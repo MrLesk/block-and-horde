@@ -1,0 +1,241 @@
+# Block & Horde Gameplay
+
+This document defines the first playable Block & Horde room experience. It
+describes product rules and gameplay behavior. Stack, rendering, physics,
+multiplayer, and Cloudflare architecture decisions remain authoritative in
+[docs/stack.md](stack.md).
+
+## Core Experience
+
+Block & Horde is a cooperative top-down survival arena game. One or two active
+players fight waves of zombies, use weapons and pickups to manage pressure, and
+survive until every active player is down.
+
+The match has no final victory condition. A completed run records the wave
+reached, survival time, and score. The player goal is to survive longer and
+clear more waves on each run.
+
+## Player Model
+
+Rooms support a maximum of two active player slots.
+
+- The host is always player 1 and always occupies one active player slot.
+- One guest may join as player 2 over the room invite link.
+- Same-browser local two-player co-op is part of the first playable scope. The
+  host browser owns both local player slots when local co-op is enabled.
+- Spectators are not supported.
+- A browser session may occupy only one room seat. Opening the same room again
+  in the same browser returns that player to their existing seat instead of
+  creating another player.
+- If a second tab or device tries to join with a seat that is already connected,
+  the room keeps the existing connection and rejects the duplicate join.
+
+The host browser owns authoritative gameplay state for every active player. A
+guest controls only their player, sends input to the host, and renders the host's
+room state. Player-facing screens should describe this as hosting, joining, and
+playing together, not as backend ownership.
+
+## Controls
+
+Player 1 uses keyboard movement and mouse aiming:
+
+- Move: `W`, `A`, `S`, `D`
+- Aim: mouse cursor
+- Fire: primary mouse button
+- Switch weapon: mouse wheel or number keys
+- Pause: `Escape`
+
+Same-browser player 2 uses keyboard-only controls:
+
+- Move: arrow keys
+- Aim: `I`, `J`, `K`, `L`
+- Fire: right `Control` or `Enter`
+- Switch weapon: `O` and `P`
+
+Same-browser local co-op uses the same room and simulation as online play. It is
+not a separate game mode. Enabling local player 2 fills the room's second active
+player slot, so no remote guest can join that room as an active player.
+
+## Room Lifecycle
+
+### Create And Invite
+
+Creating a room makes the current browser the host and creates player 1. The
+room begins in the lobby. The host may copy an invite link, wait for one guest,
+enable same-browser player 2, or start solo.
+
+The room invite is valid while the host remains connected and the match has not
+started. When the host leaves before the match starts, the room closes.
+
+### Join
+
+A guest can join from the invite link while the room is open, has an empty
+second player slot, and has not started. The guest enters the lobby as player 2.
+
+Join attempts are rejected when:
+
+- the room does not exist
+- the room already has two active players
+- the match has started
+- the joining browser already owns a connected seat
+- the requested seat is already connected from another tab or device
+
+Rejected joins do not become spectators.
+
+### Ready And Start
+
+The lobby shows each occupied player slot. Guests have a ready state. Same-browser
+player 2 is ready as soon as that local slot is enabled.
+
+The host is the only player who can start the match. The host can start solo at
+any time. With a guest present, the host can start when the guest is ready. With
+same-browser player 2 enabled, the host can start immediately because both local
+players are controlled by the host browser.
+
+Starting the match locks the room. New active players cannot join, and rejected
+late joins receive a player-facing "match already started" outcome.
+
+### In Game
+
+The host simulation starts the wave sequence, applies player inputs, owns enemy
+AI, resolves damage and physics, spawns pickups, and emits match state. Guests
+send input commands and play from the host's state.
+
+The match can be paused by the host. A guest may request a pause, but the host
+browser is the only authority that changes the shared paused state. While paused,
+gameplay simulation stops and players may resume or restart from the pause menu.
+
+### Disconnects
+
+If the host disconnects, closes the room, or loses the page, the room ends for
+all players. Guests return to a room-ended state.
+
+If a guest disconnects in the lobby, their slot becomes open again. If a guest
+disconnects during a match, their player is removed from active play and the
+match continues with the host if the host is still alive. Running-match rejoin is
+not supported.
+
+If same-browser player 2 is disabled or drops out before the match starts, the
+second slot becomes available again. During a match, local player 2 remains part
+of the active run until restart or room end.
+
+### Match End And Restart
+
+The match ends when every active player is down. The end screen shows score, wave
+reached, survival time, enemies defeated, and restart options.
+
+Restart returns the same room to the lobby with the current host and any
+currently connected guest. The host may start another run, invite a new guest if
+the second slot is open, or close the room.
+
+## Arena Rules
+
+The arena is a fixed top-down playfield with solid outer walls, player spawn
+points near the center, enemy entrances around the edges, breakable crates, and
+explosive barrels.
+
+Players, enemies, projectiles, solid walls, breakables, barrels, and
+gameplay-relevant debris participate in authoritative collision and physics.
+Purely visual particles, flashes, and gore effects do not affect gameplay state.
+
+Enemy entrances are not safe zones. Players may move near them, but enemies
+continue to spawn from valid edge entrances during waves.
+
+## Combat Loop
+
+Players survive by moving, aiming, firing, collecting pickups, using barrels and
+breakables, and clearing waves before the arena is overrun.
+
+### Movement And Aiming
+
+Players move freely in eight directions, collide with solid objects, and cannot
+leave the arena. A player can move and aim independently. Firing uses the current
+aim direction at the time the host applies the input.
+
+Players have full control while alive. A downed player cannot move, fire, collect
+pickups, or block enemies. Downed players return only on restart.
+
+### Weapons
+
+Every player starts each run with a pistol.
+
+- Pistol: unlimited ammo, single-shot cadence, reliable at medium range.
+- Shotgun: limited ammo, short-range spread, high close damage, enemy knockback.
+- Grenades: limited uses, delayed explosion, area damage and knockback.
+
+Weapon pickups grant the weapon if missing and add ammo or uses if already held.
+Weapons do not damage other players directly. Environmental explosions can damage
+players, enemies, barrels, and breakables.
+
+### Enemies
+
+The first playable enemy set contains basic zombies and brutes.
+
+- Zombies move directly toward the nearest alive player they can reach and deal
+  contact damage when close enough.
+- Brutes move slower, have more health, push harder on contact, and deal more
+  damage.
+
+Enemies choose targets from alive active players. When their target is downed or
+unreachable, they retarget to another alive player. Enemies can be damaged by
+weapons, grenades, barrel explosions, and gameplay-relevant debris.
+
+### Waves
+
+The match begins on wave 1. Each wave spawns a fixed budget of enemies from arena
+edge entrances. A new wave starts after all enemies from the current wave are
+defeated and a short intermission finishes.
+
+Wave pressure escalates by increasing enemy budget, adding brutes after early
+waves, and reducing safe downtime. The host owns spawn timing, active enemy caps,
+and escalation state.
+
+The match is a survival run. Clearing a wave is progress, not a win condition.
+
+### Damage And Health
+
+Players start with full health. Enemy contact attacks reduce player health on a
+short attack cooldown. Explosions reduce player health when players are inside
+the blast. A player is down when health reaches zero.
+
+Enemies have health, can receive knockback, and are removed when defeated.
+Breakables and barrels have their own health and react to weapon hits and
+explosions.
+
+### Pickups
+
+Pickups are spawned by the host during wave intermissions, from selected enemy
+drops, and from broken crates.
+
+- Health pickups restore health up to the player's maximum.
+- Ammo pickups refill limited weapons.
+- Weapon pickups grant or refill shotgun ammo or grenades.
+
+Only alive players can collect pickups. Pickups are shared arena resources; the
+first eligible player to touch one consumes it.
+
+### Breakables And Barrels
+
+Crates block movement and shots until destroyed. Destroying a crate may spawn a
+pickup or leave gameplay-relevant debris.
+
+Barrels explode when destroyed. Barrel explosions damage enemies, players,
+crates, and other barrels inside the blast radius and apply knockback. Chain
+explosions are allowed when one barrel blast destroys another barrel.
+
+## Scoring And Run Results
+
+Score is match-local and owned by the host simulation.
+
+- Defeating enemies awards score.
+- Clearing a wave awards a wave bonus.
+- Surviving longer contributes to the final run summary.
+- Player damage, friendly obstruction, and pickup use do not subtract score.
+
+The run result records the room's shared score, wave reached, survival time, and
+enemy defeat count. There is no persistent account progression in this gameplay
+definition.
+
+## Unresolved Product Questions
+
+None. The first playable gameplay rules above are the current product contract.
