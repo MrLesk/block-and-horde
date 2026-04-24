@@ -1,0 +1,129 @@
+{
+  "bundles": [
+    {
+      "name": "first-playable",
+      "assets": [
+        {
+          "alias": "player.host",
+          "src": "/assets/game/v1/characters/player-host.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "player.guest",
+          "src": "/assets/game/v1/characters/player-guest.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "enemy.zombie",
+          "src": "/assets/game/v1/characters/enemy-zombie.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "enemy.brute",
+          "src": "/assets/game/v1/characters/enemy-brute.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "projectile.pistol-round",
+          "src": "/assets/game/v1/projectiles/pistol-round.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "projectile.shotgun-pellet",
+          "src": "/assets/game/v1/projectiles/shotgun-pellet.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "projectile.grenade",
+          "src": "/assets/game/v1/projectiles/grenade.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "pickup.health",
+          "src": "/assets/game/v1/pickups/health.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "pickup.ammo",
+          "src": "/assets/game/v1/pickups/ammo.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "pickup.shotgun",
+          "src": "/assets/game/v1/pickups/shotgun.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "pickup.grenades",
+          "src": "/assets/game/v1/pickups/grenades.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "arena.floor-tile",
+          "src": "/assets/game/v1/arena/floor-tile.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "arena.wall-block",
+          "src": "/assets/game/v1/arena/wall-block.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "arena.spawn-marker",
+          "src": "/assets/game/v1/arena/spawn-marker.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "arena.entrance-marker",
+          "src": "/assets/game/v1/arena/entrance-marker.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "breakable.crate",
+          "src": "/assets/game/v1/breakables/crate.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "breakable.barrel",
+          "src": "/assets/game/v1/breakables/barrel.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "breakable.debris",
+          "src": "/assets/game/v1/breakables/debris.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "effect.explosion-core",
+          "src": "/assets/game/v1/effects/explosion-core.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "effect.hit-spark",
+          "src": "/assets/game/v1/effects/hit-spark.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "ui.aim-reticle",
+          "src": "/assets/game/v1/ui/aim-reticle.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "ui.downed-marker",
+          "src": "/assets/game/v1/ui/downed-marker.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "ui.interact-marker",
+          "src": "/assets/game/v1/ui/interact-marker.svg",
+          "parser": "svg"
+        },
+        {
+          "alias": "ui.wave-marker",
+          "src": "/assets/game/v1/ui/wave-marker.svg",
+          "parser": "svg"
+        }
+      ]
+    }
+  ]
+}

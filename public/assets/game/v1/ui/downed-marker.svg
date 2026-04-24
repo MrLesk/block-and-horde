@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Downed player marker">
+  <path d="M18 14l28 28M46 14L18 42" stroke="#f05c4f" stroke-width="8"/>
+  <rect x="14" y="48" width="36" height="6" fill="#f05c4f"/>
+  <rect x="20" y="54" width="24" height="4" fill="#5d2225"/>
+</svg>

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 384" role="img" aria-label="Block and Horde first playable placeholder sprite source sheet">
+  <rect width="512" height="384" fill="#12171a"/>
+  <g font-family="Arial, sans-serif" font-size="10" fill="#d8e3e7">
+    <text x="16" y="22">Block &amp; Horde original placeholder source sheet</text>
+    <text x="16" y="40">Runtime exports are served from public/assets/game/v1 and listed in manifest.json.</text>
+  </g>
+  <g transform="translate(24 72)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="18" y="18" width="28" height="28" fill="#2fd3b6"/>
+    <rect x="30" y="16" width="16" height="12" fill="#f7efd0"/>
+    <rect x="44" y="29" width="14" height="6" fill="#0d1215"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">player.host</text>
+  </g>
+  <g transform="translate(112 72)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="18" y="18" width="28" height="28" fill="#f4c84b"/>
+    <rect x="30" y="16" width="16" height="12" fill="#f7efd0"/>
+    <rect x="44" y="29" width="14" height="6" fill="#0d1215"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">player.guest</text>
+  </g>
+  <g transform="translate(200 72)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="19" y="14" width="26" height="34" fill="#6dbb58"/>
+    <rect x="14" y="30" width="36" height="14" fill="#477b3d"/>
+    <rect x="25" y="21" width="6" height="6" fill="#ee675c"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">enemy.zombie</text>
+  </g>
+  <g transform="translate(288 72)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="14" y="12" width="36" height="40" fill="#466a3c"/>
+    <rect x="8" y="30" width="48" height="16" fill="#324d31"/>
+    <rect x="22" y="21" width="8" height="7" fill="#f05c4f"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">enemy.brute</text>
+  </g>
+  <g transform="translate(376 72)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="12" y="28" width="40" height="8" fill="#e8eef1"/>
+    <rect x="44" y="24" width="10" height="16" fill="#ffcf66"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">projectiles</text>
+  </g>
+  <g transform="translate(24 184)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="16" y="16" width="32" height="32" fill="#235a4f"/>
+    <rect x="27" y="20" width="10" height="24" fill="#f7f7f0"/>
+    <rect x="20" y="27" width="24" height="10" fill="#f7f7f0"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">pickups</text>
+  </g>
+  <g transform="translate(112 184)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="8" y="8" width="48" height="48" fill="#3b4549"/>
+    <path d="M8 8h48v12H8z" fill="#56656a"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">arena</text>
+  </g>
+  <g transform="translate(200 184)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <rect x="14" y="18" width="36" height="34" fill="#8d663f"/>
+    <path d="M14 18l36 34M50 18L14 52" stroke="#4d3221" stroke-width="6"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">breakables</text>
+  </g>
+  <g transform="translate(288 184)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <path d="M32 6l8 18 18 8-18 8-8 18-8-18-18-8 18-8z" fill="#ffb03a"/>
+    <path d="M32 16l5 11 11 5-11 5-5 11-5-11-11-5 11-5z" fill="#fff0a6"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">effects</text>
+  </g>
+  <g transform="translate(376 184)">
+    <rect width="64" height="64" fill="#20292e"/>
+    <circle cx="32" cy="32" r="20" fill="none" stroke="#e8f9ff" stroke-width="4"/>
+    <path d="M32 6v14M32 44v14M6 32h14M44 32h14" stroke="#e8f9ff" stroke-width="4"/>
+    <text x="0" y="82" font-family="Arial, sans-serif" font-size="9" fill="#d8e3e7">ui markers</text>
+  </g>
+</svg>

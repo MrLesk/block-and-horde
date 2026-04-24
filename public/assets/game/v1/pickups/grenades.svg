@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Grenade pickup">
+  <rect x="15" y="28" width="16" height="20" fill="#42614f"/>
+  <rect x="33" y="24" width="17" height="24" fill="#30443b"/>
+  <rect x="18" y="23" width="10" height="6" fill="#65757a"/>
+  <rect x="37" y="18" width="10" height="7" fill="#65757a"/>
+  <rect x="25" y="17" width="8" height="4" fill="#d8e3e7"/>
+  <rect x="44" y="12" width="8" height="4" fill="#d8e3e7"/>
+  <rect x="12" y="48" width="40" height="5" fill="#11181b"/>
+</svg>

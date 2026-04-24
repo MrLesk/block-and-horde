@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Explosive barrel">
+  <rect x="18" y="10" width="28" height="44" fill="#7d2526"/>
+  <rect x="15" y="15" width="34" height="8" fill="#b83b35"/>
+  <rect x="15" y="41" width="34" height="8" fill="#b83b35"/>
+  <rect x="22" y="25" width="20" height="14" fill="#f0b13d"/>
+  <path d="M32 25l7 14H25z" fill="#3b1715"/>
+  <rect x="18" y="54" width="28" height="4" fill="#1f1010"/>
+</svg>
