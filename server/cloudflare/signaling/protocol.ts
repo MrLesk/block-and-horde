@@ -160,7 +160,7 @@ export function parseIncomingSignalingMessage(raw: string | ArrayBuffer): ParseR
 
   return {
     ok: true,
-    message: value as IncomingSignalingMessage,
+    message: value as unknown as IncomingSignalingMessage,
   }
 }
 
@@ -242,6 +242,7 @@ function isIceCandidate(value: unknown): value is IceCandidateBody {
     && hasExactKeys(value, ['candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment'])
     && typeof value.candidate === 'string'
     && typeof value.sdpMid === 'string'
+    && typeof value.sdpMLineIndex === 'number'
     && Number.isInteger(value.sdpMLineIndex)
     && value.sdpMLineIndex >= 0
     && typeof value.usernameFragment === 'string'

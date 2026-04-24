@@ -27,9 +27,10 @@ Nitro's `cloudflare_module` preset.
 
 Room signaling uses a Cloudflare Durable Object namespace named
 `ROOM_SIGNALING`. Each room id maps to one `RoomSignalingDurableObject`
-instance. Clients open a WebSocket to `/api/signaling` to create a room, or to
-`/api/signaling?roomId=<roomId>` to join an existing room. The first WebSocket
-message must use the canonical `docs/protocol.md` signaling envelope.
+instance. Hosts open a WebSocket to `/api/signaling?intent=create` to create a
+room. Guests open a WebSocket to `/api/signaling?intent=join&roomId=<roomId>` to
+join an existing room. The first WebSocket message must use the canonical
+`docs/protocol.md` signaling envelope.
 
 Signaling Durable Objects use Cloudflare's WebSocket hibernation API. Socket
 attachments hold peer identity for reconstruction after hibernation, and Durable

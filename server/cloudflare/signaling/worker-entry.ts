@@ -33,8 +33,19 @@ function handleSignalingRequest(request: Request, env: SignalingEnv, url: URL): 
     return new Response('Room signaling binding unavailable', { status: 500 })
   }
 
+  const intent = url.searchParams.get('intent')
+  if (intent !== 'create' && intent !== 'join') {
+    return new Response('Invalid signaling intent', { status: 400 })
+  }
+
   const requestedRoomId = url.searchParams.get('roomId')
-  const intent = requestedRoomId ? 'join' : 'create'
+  if (intent === 'create' && requestedRoomId) {
+    return new Response('Room creation must not include a room id', { status: 400 })
+  }
+  if (intent === 'join' && !requestedRoomId) {
+    return new Response('Room join requires a room id', { status: 400 })
+  }
+
   const roomId = requestedRoomId ?? createRoomId()
   if (!isRoomId(roomId)) {
     return new Response('Invalid room id', { status: 400 })

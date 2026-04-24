@@ -1,10 +1,34 @@
 <script setup lang="ts">
+import type { MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
+
 const props = defineProps<{
-  actor: 'host' | 'guest'
-  roomCode: string
+  room: MultiplayerRoomSnapshot
 }>()
 
-const isHost = computed(() => props.actor === 'host')
+const emit = defineEmits<{
+  start: []
+  ready: []
+}>()
+
+const isHost = computed(() => props.room.actor === 'host')
+const primaryDisabled = computed(() => {
+  if (isHost.value) {
+    return !props.room.canStart
+  }
+
+  return !props.room.canSetReady
+})
+const primaryLabel = computed(() => {
+  if (isHost.value) {
+    return props.room.status === 'started' ? 'Match started' : 'Start match'
+  }
+
+  if (props.room.status === 'started') {
+    return 'Ready'
+  }
+
+  return props.room.ready ? 'Ready' : 'Ready up'
+})
 </script>
 
 <template>
@@ -15,7 +39,7 @@ const isHost = computed(() => props.actor === 'host')
           Block & Horde
         </NuxtLink>
         <span class="border border-[#f4f0df]/20 px-3 py-2 text-[#f4f0df]">
-          Room {{ roomCode }}
+          Room {{ room.roomCode }}
         </span>
       </nav>
 
@@ -38,20 +62,46 @@ const isHost = computed(() => props.actor === 'host')
                 </template>
               </p>
             </div>
+            <p class="border-l-4 border-[#b9c7a7] bg-[#151914] px-4 py-3 text-base font-semibold leading-7 text-[#f4f0df]">
+              {{ room.message }}
+            </p>
           </div>
 
           <div class="mt-10 grid gap-3 sm:grid-cols-2">
-            <NuxtLink
-              to="/game"
-              class="border border-[#f65b4a] bg-[#f65b4a] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#10130f] transition hover:bg-[#ff725f]"
+            <button
+              type="button"
+              :disabled="primaryDisabled"
+              class="border border-[#f65b4a] bg-[#f65b4a] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#10130f] transition hover:bg-[#ff725f] disabled:cursor-not-allowed disabled:border-[#f4f0df]/20 disabled:bg-[#2a2d25] disabled:text-[#f4f0df]/45"
+              @click="isHost ? emit('start') : emit('ready')"
             >
-              {{ isHost ? 'Start match' : 'Enter arena' }}
-            </NuxtLink>
-            <NuxtLink
-              :to="isHost ? `/invite/${roomCode.toLowerCase()}` : '/lobby/host'"
+              {{ primaryLabel }}
+            </button>
+            <a
+              v-if="isHost && room.inviteUrl"
+              :href="room.inviteUrl"
               class="border border-[#f4f0df]/25 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:border-[#b9c7a7] hover:text-[#b9c7a7]"
             >
-              {{ isHost ? 'Open invite' : 'Host instead' }}
+              Open invite
+            </a>
+            <NuxtLink
+              v-else-if="!isHost"
+              to="/lobby/host"
+              class="border border-[#f4f0df]/25 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:border-[#b9c7a7] hover:text-[#b9c7a7]"
+            >
+              Host instead
+            </NuxtLink>
+            <span
+              v-else
+              class="border border-[#f4f0df]/15 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df]/45"
+            >
+              Creating invite
+            </span>
+            <NuxtLink
+              v-if="room.status === 'started'"
+              to="/game"
+              class="border border-[#b9c7a7] bg-[#1d2819] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:bg-[#263722] sm:col-span-2"
+            >
+              Enter arena
             </NuxtLink>
           </div>
         </section>
@@ -62,31 +112,28 @@ const isHost = computed(() => props.actor === 'host')
               Player slots
             </p>
             <div class="mt-5 grid gap-3">
-              <div class="border border-[#f65b4a]/45 bg-[#211c16] p-4">
+              <div
+                v-for="seat in room.seats"
+                :key="seat.seat"
+                class="border p-4"
+                :class="seat.seat === 'player1' ? 'border-[#f65b4a]/45 bg-[#211c16]' : 'border-[#b9c7a7]/35 bg-[#172015]'"
+              >
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                  <p class="text-sm font-black uppercase tracking-[0.18em] text-[#f65b4a]">
-                    Player 1
+                  <p
+                    class="text-sm font-black uppercase tracking-[0.18em]"
+                    :class="seat.seat === 'player1' ? 'text-[#f65b4a]' : 'text-[#b9c7a7]'"
+                  >
+                    {{ seat.title }}
                   </p>
-                  <span class="border border-[#f65b4a]/45 px-2 py-1 text-xs font-black uppercase tracking-[0.14em] text-[#f65b4a]">
-                    Host
+                  <span
+                    class="border px-2 py-1 text-xs font-black uppercase tracking-[0.14em]"
+                    :class="seat.seat === 'player1' ? 'border-[#f65b4a]/45 text-[#f65b4a]' : 'border-[#b9c7a7]/35 text-[#b9c7a7]'"
+                  >
+                    {{ seat.badge }}
                   </span>
                 </div>
                 <p class="mt-3 text-base font-semibold text-[#f4f0df]">
-                  {{ isHost ? 'You are in.' : 'Waiting in the room.' }}
-                </p>
-              </div>
-
-              <div class="border border-[#b9c7a7]/35 bg-[#172015] p-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <p class="text-sm font-black uppercase tracking-[0.18em] text-[#b9c7a7]">
-                    Player 2
-                  </p>
-                  <span class="border border-[#b9c7a7]/35 px-2 py-1 text-xs font-black uppercase tracking-[0.14em] text-[#b9c7a7]">
-                    {{ isHost ? 'Open' : 'You' }}
-                  </span>
-                </div>
-                <p class="mt-3 text-base font-semibold text-[#f4f0df]">
-                  {{ isHost ? 'Invite a teammate or add local co-op.' : 'Ready to play.' }}
+                  {{ seat.detail }}
                 </p>
               </div>
             </div>

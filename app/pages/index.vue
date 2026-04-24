@@ -48,17 +48,16 @@
               </span>
             </NuxtLink>
 
-            <NuxtLink
-              to="/invite/ember-27"
-              class="group border border-[#f4f0df]/25 bg-[#151914]/90 px-5 py-5 text-[#f4f0df] transition hover:border-[#b9c7a7] hover:bg-[#1e271b]"
+            <div
+              class="border border-[#f4f0df]/25 bg-[#151914]/90 px-5 py-5 text-[#f4f0df]"
             >
               <span class="block text-sm font-black uppercase tracking-[0.18em] text-[#b9c7a7]">
                 Join an invite
               </span>
               <span class="mt-3 block text-base font-semibold leading-7 text-[#d9d0b8]">
-                Open a room link from your host and take player 2.
+                Use the room link your host sends and take player 2.
               </span>
-            </NuxtLink>
+            </div>
           </div>
         </div>
 

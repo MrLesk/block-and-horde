@@ -18,27 +18,30 @@ describe('public site and lobby shell', () => {
     expect(page).toContain('Host a room')
     expect(page).toContain('Join an invite')
     expect(page).toContain('to="/lobby/host"')
-    expect(page).toContain('to="/invite/ember-27"')
+    expect(page).toContain('Use the room link your host sends')
+    expect(page).not.toContain('/invite/ember-27')
   })
 
   it('defines separate host and guest lobby routes', async () => {
     const hostPage = await readProjectFile('app/pages/lobby/host.vue')
     const invitePage = await readProjectFile('app/pages/invite/[roomCode].vue')
 
-    expect(hostPage).toContain('actor="host"')
-    expect(hostPage).toContain('room-code="EMBER-27"')
-    expect(invitePage).toContain('actor="guest"')
+    expect(hostPage).toContain('createHostRoomClient')
+    expect(hostPage).toContain('initialHostRoomSnapshot')
+    expect(invitePage).toContain('createGuestRoomClient')
     expect(invitePage).toContain('route.params.roomCode')
+    expect(invitePage).not.toContain('toUpperCase')
   })
 
   it('keeps the lobby shell player-centered and ready to hand off to the game route', async () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
-    expect(shell).toContain('Player 1')
-    expect(shell).toContain('Player 2')
+    expect(shell).toContain('Player slots')
+    expect(shell).toContain('room.seats')
+    expect(shell).toContain('seat.title')
     expect(shell).toContain('to="/game"')
     expect(shell).toContain('Start match')
-    expect(shell).toContain('Enter arena')
+    expect(shell).toContain('Ready up')
   })
 
   it('does not expose networking or backend terminology on player-facing surfaces', async () => {
