@@ -19,9 +19,9 @@ const baseConfig = {
 } satisfies GameSimulationConfig
 
 describe('game simulation fixed tick loop', () => {
-  it('advances canonical state by fixed ticks independent of render frame chunking', () => {
-    const singleFrame = createGameSimulation(baseConfig)
-    const splitFrames = createGameSimulation(baseConfig)
+  it('advances canonical state by fixed ticks independent of render frame chunking', async () => {
+    const singleFrame = await createGameSimulation(baseConfig)
+    const splitFrames = await createGameSimulation(baseConfig)
 
     singleFrame.start()
     splitFrames.start()
@@ -57,8 +57,8 @@ describe('game simulation fixed tick loop', () => {
     expect(singleSnapshot.players[0]?.position.x).toBeCloseTo(3)
   })
 
-  it('keeps elapsed time in the accumulator until a full tick is available', () => {
-    const simulation = createGameSimulation(baseConfig)
+  it('keeps elapsed time in the accumulator until a full tick is available', async () => {
+    const simulation = await createGameSimulation(baseConfig)
 
     simulation.start()
 
@@ -71,8 +71,8 @@ describe('game simulation fixed tick loop', () => {
 })
 
 describe('game simulation command application', () => {
-  it('accepts player input commands as data and applies them on the next tick', () => {
-    const simulation = createGameSimulation(baseConfig)
+  it('accepts player input commands as data and applies them on the next tick', async () => {
+    const simulation = await createGameSimulation(baseConfig)
 
     simulation.start()
     simulation.queueCommand({
@@ -105,8 +105,8 @@ describe('game simulation command application', () => {
 })
 
 describe('game simulation entity registry', () => {
-  it('registers and removes simulation entities without renderer objects', () => {
-    const simulation = createGameSimulation(baseConfig)
+  it('registers and removes simulation entities without renderer objects', async () => {
+    const simulation = await createGameSimulation(baseConfig)
 
     simulation.registerEnemy({
       id: 'enemy-1',
@@ -169,8 +169,8 @@ describe('game simulation entity registry', () => {
 })
 
 describe('game simulation lifecycle and snapshots', () => {
-  it('starts, pauses, resumes, ends, and resets through explicit APIs', () => {
-    const simulation = createGameSimulation(baseConfig)
+  it('starts, pauses, resumes, ends, and resets through explicit APIs', async () => {
+    const simulation = await createGameSimulation(baseConfig)
 
     expect(simulation.inspect().state.match.lifecycle).toBe('lobby')
 
@@ -205,8 +205,8 @@ describe('game simulation lifecycle and snapshots', () => {
     expect(simulation.inspect().events).toHaveLength(1)
   })
 
-  it('generates serializable snapshots for rendering and network state publication', () => {
-    const simulation = createGameSimulation({
+  it('generates serializable snapshots for rendering and network state publication', async () => {
+    const simulation = await createGameSimulation({
       ...baseConfig,
       enemies: [
         {

@@ -1,4 +1,11 @@
 import {
+  GamePhysicsWorld,
+  loadRapierPhysics,
+  type PhysicsCollision,
+  type PhysicsEntityRef,
+  type PhysicsEntityType,
+} from '../physics'
+import {
   SIMULATION_FIXED_DELTA_MS,
   SIMULATION_TICK_RATE,
   type GameSimulationConfig,
@@ -8,6 +15,7 @@ import {
   type SimulationEnemyState,
   type SimulationEntityType,
   type SimulationEvent,
+  type SimulationExplosionRegistration,
   type SimulationInputCommand,
   type SimulationInspection,
   type SimulationPickupRegistration,
@@ -33,15 +41,26 @@ const DEFAULT_PLAYER_HEALTH = 100
 const DEFAULT_PLAYER_MOVEMENT_SPEED = 1
 const DEFAULT_ENEMY_HEALTH = 60
 const DEFAULT_ARENA_OBJECT_HEALTH = 100
+const DEFAULT_ARENA_OBJECT_DAMAGE = 15
+const DEFAULT_BARREL_EXPLOSION_DAMAGE = 80
+const DEFAULT_BARREL_EXPLOSION_RADIUS = 3
+const DEFAULT_BARREL_KNOCKBACK_IMPULSE = 120
+const KNOCKBACK_DECAY = 0.82
+const MIN_KNOCKBACK_SPEED = 0.01
+const CRATE_DEBRIS_COUNT = 2
 
 export class GameSimulationCore {
   private commandQueue: SimulationInputCommand[] = []
   private eventSeq = 0
   private events: SimulationEvent[] = []
+  private generatedEntitySeq = 0
   private snapshotSeq = 0
   private state: SimulationState
 
-  constructor(private configuration: GameSimulationConfig) {
+  constructor(
+    private configuration: GameSimulationConfig,
+    private readonly physics: GamePhysicsWorld,
+  ) {
     this.state = createInitialState(configuration)
     this.registerInitialEntities(configuration)
   }
@@ -115,7 +134,9 @@ export class GameSimulationCore {
     this.commandQueue = []
     this.eventSeq = 0
     this.events = []
+    this.generatedEntitySeq = 0
     this.snapshotSeq = 0
+    this.physics.reset()
     this.state = createInitialState(this.configuration)
     this.registerInitialEntities(this.configuration)
   }
@@ -177,6 +198,7 @@ export class GameSimulationCore {
 
     const player = createPlayer(registration)
     this.state.entities.players[player.id] = player
+    this.physics.registerPlayer(player.id, player.position)
     this.emitEntityEvent('entity-registered', 'player', player.id)
 
     return structuredClone(player)
@@ -187,6 +209,7 @@ export class GameSimulationCore {
 
     const enemy = createEnemy(registration)
     this.state.entities.enemies[enemy.id] = enemy
+    this.physics.registerEnemy(enemy.id, enemy.position)
     this.emitEntityEvent('entity-registered', 'enemy', enemy.id)
 
     return structuredClone(enemy)
@@ -197,6 +220,7 @@ export class GameSimulationCore {
 
     const arenaObject = createArenaObject(registration)
     this.state.entities.arenaObjects[arenaObject.id] = arenaObject
+    this.physics.registerArenaObject(arenaObject)
     this.emitEntityEvent('entity-registered', 'arena-object', arenaObject.id)
 
     return structuredClone(arenaObject)
@@ -207,6 +231,7 @@ export class GameSimulationCore {
 
     const projectile = createProjectile(registration)
     this.state.entities.projectiles[projectile.id] = projectile
+    this.physics.registerProjectile(projectile.id, projectile.position)
     this.emitEntityEvent('entity-registered', 'projectile', projectile.id)
 
     return structuredClone(projectile)
@@ -222,6 +247,10 @@ export class GameSimulationCore {
     return structuredClone(pickup)
   }
 
+  detonateExplosion(explosion: SimulationExplosionRegistration): void {
+    this.resolveExplosions([structuredClone(explosion)])
+  }
+
   removeEntity(entityType: SimulationEntityType, entityId: string): void {
     switch (entityType) {
       case 'player':
@@ -229,12 +258,15 @@ export class GameSimulationCore {
         return
       case 'enemy':
         removeRegisteredEntity(this.state.entities.enemies, entityId, 'enemy')
+        this.physics.removeEntity('enemy', entityId)
         break
       case 'arena-object':
         removeRegisteredEntity(this.state.entities.arenaObjects, entityId, 'arena object')
+        this.physics.removeEntity('arena-object', entityId)
         break
       case 'projectile':
         removeRegisteredEntity(this.state.entities.projectiles, entityId, 'projectile')
+        this.physics.removeEntity('projectile', entityId)
         break
       case 'pickup':
         removeRegisteredEntity(this.state.entities.pickups, entityId, 'pickup')
@@ -276,7 +308,11 @@ export class GameSimulationCore {
       this.state.clock.tick += 1
       this.state.clock.elapsedMs = this.state.clock.tick * this.state.clock.fixedDeltaMs
       this.applyQueuedCommands()
-      this.advancePlayers()
+      this.preparePhysicsStep()
+      this.resolvePhysicsCollisions(this.physics.step())
+      this.advanceProjectileLifetimes()
+      this.syncPhysicsState()
+      this.decayKnockback()
     }
   }
 
@@ -311,27 +347,494 @@ export class GameSimulationCore {
     }
   }
 
-  private advancePlayers(): void {
+  private preparePhysicsStep(): void {
+    for (const player of sortedEntities(this.state.entities.players)) {
+      const velocity = {
+        x: player.status === 'alive'
+          ? player.movementIntent.x * player.movementSpeed + player.knockbackVelocity.x
+          : 0,
+        y: player.status === 'alive'
+          ? player.movementIntent.y * player.movementSpeed + player.knockbackVelocity.y
+          : 0,
+      }
+      this.state.entities.players[player.id] = {
+        ...player,
+        velocity,
+      }
+      this.physics.setVelocity('player', player.id, velocity)
+    }
+
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      const velocity = enemy.status === 'active'
+        ? addVectors(enemy.velocity, enemy.knockbackVelocity)
+        : { x: 0, y: 0 }
+
+      this.state.entities.enemies[enemy.id] = {
+        ...enemy,
+        velocity,
+      }
+      this.physics.setVelocity('enemy', enemy.id, velocity)
+    }
+
+    for (const projectile of sortedEntities(this.state.entities.projectiles)) {
+      this.physics.setVelocity('projectile', projectile.id, projectile.velocity)
+    }
+
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (arenaObject.status !== 'intact' || arenaObject.bodyMode !== 'dynamic') {
+        continue
+      }
+
+      const velocity = addVectors(arenaObject.velocity, arenaObject.knockbackVelocity)
+      this.state.entities.arenaObjects[arenaObject.id] = {
+        ...arenaObject,
+        velocity,
+      }
+      this.physics.setVelocity('arena-object', arenaObject.id, velocity)
+    }
+  }
+
+  private resolvePhysicsCollisions(collisions: PhysicsCollision[]): void {
+    for (const collision of collisions) {
+      const projectileRef = pickRef(collision, 'projectile')
+
+      if (projectileRef) {
+        this.resolveProjectileCollision(projectileRef, otherRef(collision, projectileRef))
+        continue
+      }
+
+      const debrisRef = pickCategory(collision, 'debris')
+      const enemyRef = pickRef(collision, 'enemy')
+
+      if (debrisRef && enemyRef) {
+        this.damageEnemy(enemyRef.entityId, DEFAULT_ARENA_OBJECT_DAMAGE)
+      }
+    }
+  }
+
+  private resolveProjectileCollision(projectileRef: PhysicsEntityRef, targetRef: PhysicsEntityRef): void {
+    const projectile = this.state.entities.projectiles[projectileRef.entityId]
+
+    if (!projectile) {
+      return
+    }
+
+    if (projectile.kind === 'grenade') {
+      this.removeProjectile(projectile.id)
+      this.resolveExplosions([projectileExplosion(projectile)])
+      return
+    }
+
+    switch (targetRef.entityType) {
+      case 'enemy':
+        this.damageEnemy(targetRef.entityId, projectile.damage)
+        break
+      case 'arena-object':
+        this.resolveExplosions(this.damageArenaObject(targetRef.entityId, projectile.damage))
+        break
+      case 'player':
+      case 'projectile':
+        break
+    }
+
+    this.removeProjectile(projectile.id)
+  }
+
+  private advanceProjectileLifetimes(): void {
+    for (const projectile of sortedEntities(this.state.entities.projectiles)) {
+      const nextProjectile = {
+        ...projectile,
+        ageTicks: projectile.ageTicks + 1,
+      }
+
+      if (nextProjectile.ageTicks >= nextProjectile.lifetimeTicks) {
+        if (nextProjectile.kind === 'grenade') {
+          this.resolveExplosions([projectileExplosion(nextProjectile)])
+        }
+
+        this.removeProjectile(nextProjectile.id)
+        continue
+      }
+
+      this.state.entities.projectiles[nextProjectile.id] = nextProjectile
+    }
+  }
+
+  private syncPhysicsState(): void {
+    for (const player of sortedEntities(this.state.entities.players)) {
+      const bodyState = this.physics.bodyState('player', player.id)
+
+      if (!bodyState) {
+        continue
+      }
+
+      this.state.entities.players[player.id] = {
+        ...player,
+        position: bodyState.position,
+        velocity: bodyState.velocity,
+      }
+    }
+
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      const bodyState = this.physics.bodyState('enemy', enemy.id)
+
+      if (!bodyState) {
+        continue
+      }
+
+      this.state.entities.enemies[enemy.id] = {
+        ...enemy,
+        position: bodyState.position,
+        velocity: bodyState.velocity,
+      }
+    }
+
+    for (const projectile of sortedEntities(this.state.entities.projectiles)) {
+      const bodyState = this.physics.bodyState('projectile', projectile.id)
+
+      if (!bodyState) {
+        continue
+      }
+
+      this.state.entities.projectiles[projectile.id] = {
+        ...projectile,
+        position: bodyState.position,
+      }
+    }
+
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (arenaObject.status !== 'intact' || arenaObject.bodyMode !== 'dynamic') {
+        continue
+      }
+
+      const bodyState = this.physics.bodyState('arena-object', arenaObject.id)
+
+      if (!bodyState) {
+        continue
+      }
+
+      this.state.entities.arenaObjects[arenaObject.id] = {
+        ...arenaObject,
+        position: bodyState.position,
+        velocity: bodyState.velocity,
+      }
+    }
+  }
+
+  private decayKnockback(): void {
+    for (const player of sortedEntities(this.state.entities.players)) {
+      this.state.entities.players[player.id] = {
+        ...player,
+        knockbackVelocity: decayVector(player.knockbackVelocity),
+      }
+    }
+
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      this.state.entities.enemies[enemy.id] = {
+        ...enemy,
+        knockbackVelocity: decayVector(enemy.knockbackVelocity),
+      }
+    }
+
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (arenaObject.bodyMode !== 'dynamic') {
+        continue
+      }
+
+      this.state.entities.arenaObjects[arenaObject.id] = {
+        ...arenaObject,
+        knockbackVelocity: decayVector(arenaObject.knockbackVelocity),
+      }
+    }
+  }
+
+  private damageEnemy(enemyId: string, damage: number): void {
+    const enemy = this.state.entities.enemies[enemyId]
+
+    if (!enemy || enemy.status !== 'active') {
+      return
+    }
+
+    const health = Math.max(0, enemy.health - damage)
+    this.state.entities.enemies[enemy.id] = {
+      ...enemy,
+      health,
+      status: health === 0 ? 'defeated' : enemy.status,
+    }
+
+    if (health === 0) {
+      this.physics.removeEntity('enemy', enemy.id)
+      this.state.match.enemyDefeatCount += 1
+      this.emit({ kind: 'enemy-defeated', entityId: enemy.id })
+    }
+  }
+
+  private damagePlayer(playerId: SimulationPlayerId, damage: number): void {
+    const player = this.state.entities.players[playerId]
+
+    if (!player || player.status !== 'alive') {
+      return
+    }
+
+    const health = Math.max(0, player.health - damage)
+    this.state.entities.players[player.id] = {
+      ...player,
+      health,
+      status: health === 0 ? 'down' : player.status,
+      velocity: health === 0 ? { x: 0, y: 0 } : player.velocity,
+    }
+
+    if (health === 0) {
+      this.physics.removeEntity('player', player.id)
+      this.emit({ kind: 'player-downed', playerId: player.id })
+    }
+  }
+
+  private damageArenaObject(arenaObjectId: string, damage: number): SimulationExplosionRegistration[] {
+    const arenaObject = this.state.entities.arenaObjects[arenaObjectId]
+
+    if (!arenaObject || arenaObject.status !== 'intact' || arenaObject.kind === 'wall') {
+      return []
+    }
+
+    const health = Math.max(0, arenaObject.health - damage)
+    this.state.entities.arenaObjects[arenaObject.id] = {
+      ...arenaObject,
+      health,
+    }
+
+    if (health === 0) {
+      return this.destroyArenaObject(arenaObject.id)
+    }
+
+    return []
+  }
+
+  private destroyArenaObject(arenaObjectId: string): SimulationExplosionRegistration[] {
+    const arenaObject = this.state.entities.arenaObjects[arenaObjectId]
+
+    if (!arenaObject || arenaObject.status === 'destroyed') {
+      return []
+    }
+
+    const spawnedEntityIds = arenaObject.kind === 'crate'
+      ? this.spawnGameplayDebris(arenaObject)
+      : []
+
+    this.state.entities.arenaObjects[arenaObject.id] = {
+      ...arenaObject,
+      status: 'destroyed',
+      solid: false,
+      health: 0,
+      velocity: { x: 0, y: 0 },
+      knockbackVelocity: { x: 0, y: 0 },
+    }
+    this.physics.removeEntity('arena-object', arenaObject.id)
+    this.emit({
+      kind: 'breakable-destroyed',
+      entityId: arenaObject.id,
+      spawnedEntityIds,
+    })
+
+    if (arenaObject.kind !== 'barrel') {
+      return []
+    }
+
+    return [barrelExplosion(arenaObject)]
+  }
+
+  private spawnGameplayDebris(source: SimulationArenaObjectState): string[] {
+    const spawnedEntityIds: string[] = []
+
+    for (let index = 0; index < CRATE_DEBRIS_COUNT; index += 1) {
+      this.generatedEntitySeq += 1
+      const id = `${source.id}-debris-${this.generatedEntitySeq}`
+      const direction = normalizeVector({
+        x: index === 0 ? -1 : 1,
+        y: index === 0 ? 0.35 : -0.35,
+      })
+      const debris: SimulationArenaObjectState = {
+        id,
+        kind: 'debris',
+        status: 'intact',
+        position: {
+          x: source.position.x + direction.x * source.size.x * 0.25,
+          y: source.position.y + direction.y * source.size.y * 0.25,
+        },
+        size: {
+          x: Math.max(source.size.x * 0.3, 0.2),
+          y: Math.max(source.size.y * 0.3, 0.2),
+        },
+        velocity: {
+          x: direction.x * 3,
+          y: direction.y * 3,
+        },
+        knockbackVelocity: {
+          x: direction.x * 18,
+          y: direction.y * 18,
+        },
+        solid: true,
+        bodyMode: 'dynamic',
+        gameplayRelevant: true,
+        damage: DEFAULT_ARENA_OBJECT_DAMAGE,
+        health: 20,
+        maxHealth: 20,
+      }
+
+      this.state.entities.arenaObjects[id] = debris
+      this.physics.registerArenaObject(debris)
+      this.emitEntityEvent('entity-registered', 'arena-object', id)
+      spawnedEntityIds.push(id)
+    }
+
+    return spawnedEntityIds
+  }
+
+  private resolveExplosions(initialExplosions: SimulationExplosionRegistration[]): void {
+    const queue = [...initialExplosions]
+
+    while (queue.length > 0) {
+      const explosion = queue.shift()
+
+      if (!explosion) {
+        continue
+      }
+
+      queue.push(...this.applyExplosion(explosion))
+    }
+  }
+
+  private applyExplosion(explosion: SimulationExplosionRegistration): SimulationExplosionRegistration[] {
+    const chainedExplosions: SimulationExplosionRegistration[] = []
+    const affectedEntityIds = new Set<string>()
+
     for (const player of sortedEntities(this.state.entities.players)) {
       if (player.status !== 'alive') {
         continue
       }
 
-      const velocity = {
-        x: player.movementIntent.x * player.movementSpeed,
-        y: player.movementIntent.y * player.movementSpeed,
-      }
-      const nextPlayer = {
-        ...player,
-        velocity,
-        position: {
-          x: player.position.x + velocity.x * (this.state.clock.fixedDeltaMs / 1000),
-          y: player.position.y + velocity.y * (this.state.clock.fixedDeltaMs / 1000),
-        },
+      const impact = explosionImpact(explosion, player.position)
+
+      if (!impact) {
+        continue
       }
 
-      this.state.entities.players[player.id] = nextPlayer
+      affectedEntityIds.add(player.id)
+      this.damagePlayer(player.id, explosion.damage * impact.strength)
+      this.applyKnockback('player', player.id, impact.direction, explosion.knockbackImpulse * impact.strength)
     }
+
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      if (enemy.status !== 'active') {
+        continue
+      }
+
+      const impact = explosionImpact(explosion, enemy.position)
+
+      if (!impact) {
+        continue
+      }
+
+      affectedEntityIds.add(enemy.id)
+      this.damageEnemy(enemy.id, explosion.damage * impact.strength)
+      this.applyKnockback('enemy', enemy.id, impact.direction, explosion.knockbackImpulse * impact.strength)
+    }
+
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (arenaObject.status !== 'intact' || arenaObject.kind === 'wall') {
+        continue
+      }
+
+      const impact = explosionImpact(explosion, arenaObject.position)
+
+      if (!impact) {
+        continue
+      }
+
+      affectedEntityIds.add(arenaObject.id)
+      this.applyKnockback('arena-object', arenaObject.id, impact.direction, explosion.knockbackImpulse * impact.strength)
+      const healthBefore = this.state.entities.arenaObjects[arenaObject.id]?.health ?? 0
+      if (healthBefore > 0) {
+        chainedExplosions.push(...this.damageArenaObject(arenaObject.id, explosion.damage * impact.strength))
+      }
+    }
+
+    this.emit({
+      kind: 'explosion',
+      entityId: explosion.entityId,
+      position: explosion.position,
+      radius: explosion.radius,
+      damage: explosion.damage,
+      knockbackImpulse: explosion.knockbackImpulse,
+      affectedEntityIds: [...affectedEntityIds].sort(),
+    })
+
+    return chainedExplosions
+  }
+
+  private applyKnockback(
+    entityType: PhysicsEntityType,
+    entityId: string,
+    direction: SimulationVector,
+    impulse: number,
+  ): void {
+    if (impulse <= 0) {
+      return
+    }
+
+    const velocity = {
+      x: direction.x * impulse,
+      y: direction.y * impulse,
+    }
+
+    switch (entityType) {
+      case 'player': {
+        const playerId = entityId as SimulationPlayerId
+        const player = this.state.entities.players[playerId]
+
+        if (player && player.status === 'alive') {
+          this.state.entities.players[playerId] = {
+            ...player,
+            knockbackVelocity: addVectors(player.knockbackVelocity, velocity),
+          }
+        }
+        break
+      }
+      case 'enemy': {
+        const enemy = this.state.entities.enemies[entityId]
+
+        if (enemy && enemy.status === 'active') {
+          this.state.entities.enemies[entityId] = {
+            ...enemy,
+            knockbackVelocity: addVectors(enemy.knockbackVelocity, velocity),
+          }
+        }
+        break
+      }
+      case 'arena-object': {
+        const arenaObject = this.state.entities.arenaObjects[entityId]
+
+        if (arenaObject && arenaObject.status === 'intact' && arenaObject.bodyMode === 'dynamic') {
+          this.state.entities.arenaObjects[entityId] = {
+            ...arenaObject,
+            knockbackVelocity: addVectors(arenaObject.knockbackVelocity, velocity),
+          }
+        }
+        break
+      }
+      case 'projectile':
+        break
+    }
+  }
+
+  private removeProjectile(projectileId: string): void {
+    if (!this.state.entities.projectiles[projectileId]) {
+      return
+    }
+
+    Reflect.deleteProperty(this.state.entities.projectiles, projectileId)
+    this.physics.removeEntity('projectile', projectileId)
+    this.emitEntityEvent('entity-removed', 'projectile', projectileId)
   }
 
   private removePlayer(entityId: string): void {
@@ -344,6 +847,7 @@ export class GameSimulationCore {
     }
 
     Reflect.deleteProperty(this.state.entities.players, entityId)
+    this.physics.removeEntity('player', entityId)
     this.commandQueue = this.commandQueue.filter((command) => command.playerId !== entityId)
     this.emitEntityEvent('entity-removed', 'player', entityId)
   }
@@ -414,8 +918,11 @@ export class GameSimulationCore {
   }
 }
 
-export function createGameSimulation(configuration: GameSimulationConfig): GameSimulationCore {
-  return new GameSimulationCore(structuredClone(configuration))
+export async function createGameSimulation(configuration: GameSimulationConfig): Promise<GameSimulationCore> {
+  const rapier = await loadRapierPhysics()
+  const physics = new GamePhysicsWorld(rapier, SIMULATION_FIXED_DELTA_MS / 1000)
+
+  return new GameSimulationCore(structuredClone(configuration), physics)
 }
 
 function createInitialState(configuration: GameSimulationConfig): SimulationState {
@@ -457,6 +964,7 @@ function createPlayer(registration: SimulationPlayerRegistration): SimulationPla
     status: 'alive',
     position: cloneVector(registration.position),
     velocity: { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
     movementIntent: { x: 0, y: 0 },
     aimDirection: normalizeAim(registration.aimDirection ?? { x: 1, y: 0 }, { x: 1, y: 0 }),
     firing: false,
@@ -478,6 +986,7 @@ function createEnemy(registration: SimulationEnemyRegistration): SimulationEnemy
     status: 'active',
     position: cloneVector(registration.position),
     velocity: { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
     health: registration.health ?? maxHealth,
     maxHealth,
     targetPlayerId: registration.targetPlayerId ?? null,
@@ -493,7 +1002,12 @@ function createArenaObject(registration: SimulationArenaObjectRegistration): Sim
     status: 'intact',
     position: cloneVector(registration.position),
     size: cloneVector(registration.size),
+    velocity: { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
     solid: registration.solid,
+    bodyMode: registration.bodyMode ?? (registration.kind === 'debris' ? 'dynamic' : 'fixed'),
+    gameplayRelevant: true,
+    damage: registration.damage ?? DEFAULT_ARENA_OBJECT_DAMAGE,
     health: registration.health ?? maxHealth,
     maxHealth,
   }
@@ -571,5 +1085,100 @@ function cloneVector(vector: SimulationVector): SimulationVector {
   return {
     x: vector.x,
     y: vector.y,
+  }
+}
+
+function addVectors(left: SimulationVector, right: SimulationVector): SimulationVector {
+  return {
+    x: left.x + right.x,
+    y: left.y + right.y,
+  }
+}
+
+function scaleVector(vector: SimulationVector, scale: number): SimulationVector {
+  return {
+    x: vector.x * scale,
+    y: vector.y * scale,
+  }
+}
+
+function decayVector(vector: SimulationVector): SimulationVector {
+  const next = scaleVector(vector, KNOCKBACK_DECAY)
+
+  if (Math.hypot(next.x, next.y) < MIN_KNOCKBACK_SPEED) {
+    return { x: 0, y: 0 }
+  }
+
+  return next
+}
+
+function pickRef(collision: PhysicsCollision, entityType: PhysicsEntityType): PhysicsEntityRef | null {
+  if (collision.left.entityType === entityType) {
+    return collision.left
+  }
+
+  if (collision.right.entityType === entityType) {
+    return collision.right
+  }
+
+  return null
+}
+
+function pickCategory(
+  collision: PhysicsCollision,
+  category: PhysicsEntityRef['category'],
+): PhysicsEntityRef | null {
+  if (collision.left.category === category) {
+    return collision.left
+  }
+
+  if (collision.right.category === category) {
+    return collision.right
+  }
+
+  return null
+}
+
+function otherRef(collision: PhysicsCollision, ref: PhysicsEntityRef): PhysicsEntityRef {
+  return collision.left === ref ? collision.right : collision.left
+}
+
+function explosionImpact(
+  explosion: SimulationExplosionRegistration,
+  position: SimulationVector,
+): { direction: SimulationVector, strength: number } | null {
+  const offset = {
+    x: position.x - explosion.position.x,
+    y: position.y - explosion.position.y,
+  }
+  const distance = Math.hypot(offset.x, offset.y)
+
+  if (distance > explosion.radius) {
+    return null
+  }
+
+  return {
+    direction: distance === 0 ? { x: 1, y: 0 } : { x: offset.x / distance, y: offset.y / distance },
+    strength: Math.max(0.2, 1 - distance / explosion.radius),
+  }
+}
+
+function projectileExplosion(projectile: SimulationProjectileState): SimulationExplosionRegistration {
+  return {
+    entityId: projectile.id,
+    position: projectile.position,
+    radius: projectile.kind === 'grenade' ? DEFAULT_BARREL_EXPLOSION_RADIUS : 0,
+    damage: projectile.damage,
+    knockbackImpulse: DEFAULT_BARREL_KNOCKBACK_IMPULSE,
+  }
+}
+
+function barrelExplosion(barrel: SimulationArenaObjectState): SimulationExplosionRegistration {
+  return {
+    entityId: barrel.id,
+    position: barrel.position,
+    radius: DEFAULT_BARREL_EXPLOSION_RADIUS,
+    damage: DEFAULT_BARREL_EXPLOSION_DAMAGE,
+    knockbackImpulse: DEFAULT_BARREL_KNOCKBACK_IMPULSE,
   }
 }

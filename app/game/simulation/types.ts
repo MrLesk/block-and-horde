@@ -13,6 +13,7 @@ export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'gren
 export type SimulationPickupKind = 'health' | 'ammo' | 'shotgun' | 'grenades'
 export type SimulationWeaponKind = 'pistol' | 'shotgun' | 'grenade'
 export type SimulationEntityType = 'player' | 'enemy' | 'arena-object' | 'projectile' | 'pickup'
+export type SimulationPhysicsBodyMode = 'fixed' | 'dynamic'
 
 export interface SimulationVector {
   x: number
@@ -52,6 +53,7 @@ export interface SimulationPlayerState {
   status: SimulationPlayerStatus
   position: SimulationVector
   velocity: SimulationVector
+  knockbackVelocity: SimulationVector
   movementIntent: SimulationVector
   aimDirection: SimulationVector
   firing: boolean
@@ -69,6 +71,7 @@ export interface SimulationEnemyState {
   status: SimulationEnemyStatus
   position: SimulationVector
   velocity: SimulationVector
+  knockbackVelocity: SimulationVector
   health: number
   maxHealth: number
   targetPlayerId: SimulationPlayerId | null
@@ -80,7 +83,12 @@ export interface SimulationArenaObjectState {
   status: SimulationArenaObjectStatus
   position: SimulationVector
   size: SimulationVector
+  velocity: SimulationVector
+  knockbackVelocity: SimulationVector
   solid: boolean
+  bodyMode: SimulationPhysicsBodyMode
+  gameplayRelevant: true
+  damage: number
   health: number
   maxHealth: number
 }
@@ -130,6 +138,7 @@ export type SimulationGameplayEventKind =
   | 'pickup-collected'
   | 'player-downed'
   | 'enemy-defeated'
+  | 'breakable-destroyed'
   | 'wave-started'
   | 'wave-cleared'
 
@@ -159,6 +168,12 @@ export type SimulationEvent =
       kind: SimulationGameplayEventKind
       entityId?: string
       playerId?: SimulationPlayerId
+      position?: SimulationVector
+      radius?: number
+      damage?: number
+      knockbackImpulse?: number
+      affectedEntityIds?: string[]
+      spawnedEntityIds?: string[]
     }
 
 export interface SimulationState {
@@ -220,8 +235,18 @@ export interface SimulationArenaObjectRegistration {
   position: SimulationVector
   size: SimulationVector
   solid: boolean
+  bodyMode?: SimulationPhysicsBodyMode
+  damage?: number
   health?: number
   maxHealth?: number
+}
+
+export interface SimulationExplosionRegistration {
+  entityId?: string
+  position: SimulationVector
+  radius: number
+  damage: number
+  knockbackImpulse: number
 }
 
 export interface SimulationProjectileRegistration {

@@ -39,5 +39,29 @@ The core exposes explicit APIs to:
 - `snapshot()` serializable state for rendering and host-authored publication
 
 The current core applies movement, aim, fire intent, selected weapon intent, and
-entity registration/removal. Full weapon behavior, enemy waves, Rapier physics,
-destruction, networking, signaling, and lobby UI are outside this boundary.
+entity registration/removal.
+
+## Physics And Destruction
+
+The simulation initializes Rapier 2D through an explicit asynchronous game
+physics loader. The loader is called by the simulation creation path, so the WASM
+module is not initialized by server-side module evaluation.
+
+Rapier advances at the same 60 Hz fixed tick as the simulation. The host
+simulation registers players, enemies, projectiles, walls, crates, barrels, and
+gameplay-relevant debris as physics bodies and then copies body positions and
+velocities back into serializable simulation state after each physics step.
+
+Explosions are authoritative simulation events. They carry position, radius,
+damage, knockback impulse, and affected entity ids so the host can publish and
+render the outcome consistently. Knockback is stored on affected gameplay
+entities and decays during fixed ticks.
+
+Crates and barrels transition from intact to destroyed in simulation state.
+Destroyed crates can spawn gameplay-relevant dynamic debris, which remains in
+the simulation and participates in physics. Purely cosmetic particles, gore, and
+visual-only debris are renderer-owned effects and are not represented in
+simulation state or authoritative snapshots.
+
+Full weapon behavior, enemy waves, networking, signaling, and lobby UI are
+outside this boundary.
