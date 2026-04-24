@@ -9,6 +9,7 @@ import {
 } from '~/game/rendering'
 import type { GamePixiRenderer } from '~/game/rendering/pixi-renderer'
 import {
+  createLocalPlayableSimulationConfig,
   createGameRuntime,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
@@ -19,7 +20,6 @@ import {
 } from '~/game/runtime'
 import {
   createGameSimulation,
-  type GameSimulationConfig,
   type GameSimulationCore,
   type SimulationPlayerId,
   type SimulationSnapshot,
@@ -97,7 +97,7 @@ async function startRuntime(): Promise<void> {
 
   runtimeInstance.start()
 
-  const simulationInstance = await createGameSimulation(createRuntimeSimulationConfig())
+  const simulationInstance = await createGameSimulation(createLocalPlayableSimulationConfig())
 
   if (disposed) {
     runtimeInstance.cleanup()
@@ -105,7 +105,6 @@ async function startRuntime(): Promise<void> {
   }
 
   simulation = simulationInstance
-  simulationInstance.start()
   simulationSnapshot.value = simulationInstance.snapshot()
 
   void mountRenderer(runtimeInstance, simulationInstance)
@@ -275,7 +274,7 @@ function restartMatch(): void {
   const simulationInstance = requireSimulation()
 
   resetInputSequences()
-  simulationInstance.reset(createRuntimeSimulationConfig())
+  simulationInstance.reset(createLocalPlayableSimulationConfig())
   syncSimulationSnapshot(simulationInstance)
 }
 
@@ -317,153 +316,6 @@ function requireSimulation(): GameSimulationCore {
   return simulation
 }
 
-function createRuntimeSimulationConfig(): GameSimulationConfig {
-  return {
-    matchId: 'local-render-preview',
-    players: [
-      {
-        id: 'player1',
-        seat: 'player1',
-        position: { x: -1.2, y: 0 },
-        movementSpeed: 5.2,
-      },
-      {
-        id: 'player2',
-        seat: 'player2',
-        position: { x: 1.2, y: 0.2 },
-        aimDirection: { x: -1, y: 0 },
-        movementSpeed: 5.2,
-      },
-    ],
-    enemies: [
-      {
-        id: 'zombie-east',
-        kind: 'zombie',
-        position: { x: 5.3, y: -2.2 },
-        targetPlayerId: 'player1',
-      },
-      {
-        id: 'brute-west',
-        kind: 'brute',
-        position: { x: -5.1, y: 2.8 },
-        targetPlayerId: 'player2',
-      },
-    ],
-    arenaObjects: [
-      {
-        id: 'wall-north',
-        kind: 'wall',
-        position: { x: 0, y: -6 },
-        size: { x: 18, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'wall-south',
-        kind: 'wall',
-        position: { x: 0, y: 6 },
-        size: { x: 18, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'wall-west',
-        kind: 'wall',
-        position: { x: -9, y: 0 },
-        size: { x: 1, y: 12 },
-        solid: true,
-      },
-      {
-        id: 'wall-east',
-        kind: 'wall',
-        position: { x: 9, y: 0 },
-        size: { x: 1, y: 12 },
-        solid: true,
-      },
-      {
-        id: 'entrance-north',
-        kind: 'entrance',
-        position: { x: 0, y: -5.35 },
-        size: { x: 2, y: 0.8 },
-        solid: false,
-      },
-      {
-        id: 'spawn-center',
-        kind: 'spawn',
-        position: { x: 0, y: 0 },
-        size: { x: 2.4, y: 2.4 },
-        solid: false,
-      },
-      {
-        id: 'crate-mid',
-        kind: 'crate',
-        position: { x: 3, y: 2.2 },
-        size: { x: 1, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'barrel-northwest',
-        kind: 'barrel',
-        position: { x: -3.7, y: -2.8 },
-        size: { x: 1, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'debris-south',
-        kind: 'debris',
-        position: { x: -0.8, y: 3.7 },
-        size: { x: 1.4, y: 0.7 },
-        solid: false,
-      },
-    ],
-    projectiles: [
-      {
-        id: 'pistol-round-preview',
-        kind: 'pistol-round',
-        ownerPlayerId: 'player1',
-        position: { x: 2.5, y: -0.8 },
-        velocity: { x: 1, y: -0.1 },
-        damage: 10,
-        knockbackImpulse: 0,
-        lifetimeTicks: 60,
-      },
-      {
-        id: 'grenade-preview',
-        kind: 'grenade',
-        ownerPlayerId: 'player2',
-        position: { x: -2.2, y: 1.8 },
-        velocity: { x: -0.6, y: 0.4 },
-        damage: 80,
-        knockbackImpulse: 0,
-        lifetimeTicks: 120,
-      },
-    ],
-    pickups: [
-      {
-        id: 'health-preview',
-        kind: 'health',
-        position: { x: 4.6, y: 3.4 },
-        amount: 25,
-      },
-      {
-        id: 'ammo-preview',
-        kind: 'ammo',
-        position: { x: -4.6, y: -3.6 },
-        amount: 24,
-      },
-      {
-        id: 'shotgun-preview',
-        kind: 'shotgun',
-        position: { x: 0.4, y: -3.5 },
-        amount: 6,
-      },
-      {
-        id: 'grenades-preview',
-        kind: 'grenades',
-        position: { x: 5.7, y: 0.9 },
-        amount: 2,
-      },
-    ],
-  }
-}
 </script>
 
 <template>

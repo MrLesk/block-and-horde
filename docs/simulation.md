@@ -41,7 +41,8 @@ The core exposes explicit APIs to:
 The current core applies movement, aim, fire intent, weapon switching, weapon
 availability, ammo, cooldowns, projectile spawning, pickup collection, damage,
 knockback, explosions, enemy targeting, contact attacks, wave spawning, wave
-intermissions, failure state, and entity registration/removal.
+intermissions, host-owned pickup spawning, failure state, and entity
+registration/removal.
 
 ## Physics And Destruction
 
@@ -72,10 +73,10 @@ Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
 pickups refill limited weapons already held.
 
 Crates and barrels transition from intact to destroyed in simulation state.
-Destroyed crates can spawn gameplay-relevant dynamic debris, which remains in
-the simulation and participates in physics. Purely cosmetic particles, gore, and
-visual-only debris are renderer-owned effects and are not represented in
-simulation state or authoritative snapshots.
+Destroyed crates spawn gameplay-relevant dynamic debris and one pickup. The
+debris remains in the simulation and participates in physics. Purely cosmetic
+particles, gore, and visual-only debris are renderer-owned effects and are not
+represented in simulation state or authoritative snapshots.
 
 Entrance and spawn markers are serializable arena objects for placement. They do
 not register Rapier bodies, block movement, or take combat damage.
@@ -118,6 +119,12 @@ intermission. The first intermission lasts 240 ticks, each later intermission is
 15 ticks shorter, and intermissions stop shrinking at 90 ticks. After
 intermission, the next wave starts automatically. There is no final victory
 condition.
+
+Clearing a wave also registers one intermission pickup near the spawn marker.
+Intermission pickups cycle through shotgun ammo, ammo refills, grenades, and
+health. Every fifth defeated enemy registers an ammo or health pickup at the
+enemy position, and destroyed crates register one crate pickup at the crate
+position.
 
 When every active player is down, the simulation marks the current wave failed
 and ends the match. The run result records the score, wave reached, survival

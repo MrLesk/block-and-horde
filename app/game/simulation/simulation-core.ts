@@ -19,6 +19,7 @@ import {
   type SimulationExplosionRegistration,
   type SimulationInputCommand,
   type SimulationInspection,
+  type SimulationPickupKind,
   type SimulationPickupRegistration,
   type SimulationPickupState,
   type SimulationPlayerId,
@@ -56,9 +57,40 @@ const KNOCKBACK_DECAY = 0.82
 const MIN_KNOCKBACK_SPEED = 0.01
 const CRATE_DEBRIS_COUNT = 2
 const AMMO_PICKUP_GRENADE_DIVISOR = 6
+const ENEMY_PICKUP_DROP_INTERVAL = 5
 const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonly SimulationWeaponKind[]
 
 type ResolvedWaveTuning = Required<SimulationWaveTuning>
+type NonEmptyReadonlyArray<T> = readonly [T, ...T[]]
+type PickupSpawnDefinition = {
+  kind: SimulationPickupKind
+  amount: number
+}
+
+const INTERMISSION_PICKUPS = [
+  { kind: 'shotgun', amount: 8 },
+  { kind: 'ammo', amount: 18 },
+  { kind: 'grenades', amount: 2 },
+  { kind: 'health', amount: 35 },
+] as const satisfies NonEmptyReadonlyArray<PickupSpawnDefinition>
+
+const INTERMISSION_PICKUP_OFFSETS = [
+  { x: -2.8, y: -2.2 },
+  { x: 2.8, y: -2.2 },
+  { x: -2.8, y: 2.2 },
+  { x: 2.8, y: 2.2 },
+] as const satisfies NonEmptyReadonlyArray<SimulationVector>
+
+const ENEMY_DROP_PICKUPS = [
+  { kind: 'ammo', amount: 12 },
+  { kind: 'health', amount: 25 },
+] as const satisfies NonEmptyReadonlyArray<PickupSpawnDefinition>
+
+const CRATE_PICKUPS = [
+  { kind: 'health', amount: 20 },
+  { kind: 'ammo', amount: 10 },
+  { kind: 'grenades', amount: 1 },
+] as const satisfies NonEmptyReadonlyArray<PickupSpawnDefinition>
 
 const ENEMY_DEFINITIONS = {
   zombie: {
@@ -932,6 +964,7 @@ export class GameSimulationCore {
     }
 
     const tuning = this.waveTuning()
+    const spawnedEntityIds = this.spawnIntermissionPickup(waveState.wave)
 
     this.state.match = {
       ...this.state.match,
@@ -947,7 +980,54 @@ export class GameSimulationCore {
     this.emit({
       kind: 'wave-cleared',
       entityId: `wave-${waveState.wave}`,
+      spawnedEntityIds,
     })
+  }
+
+  private spawnIntermissionPickup(waveNumber: number): string[] {
+    return this.spawnPickup(
+      `wave-${waveNumber}`,
+      intermissionPickupPosition(waveNumber, this.spawnMarkers()),
+      pickupDefinition(INTERMISSION_PICKUPS, waveNumber - 1),
+    )
+  }
+
+  private spawnEnemyDrop(enemy: SimulationEnemyState, defeatCount: number): string[] {
+    if (defeatCount % ENEMY_PICKUP_DROP_INTERVAL !== 0) {
+      return []
+    }
+
+    return this.spawnPickup(
+      `enemy-${enemy.id}`,
+      enemy.position,
+      pickupDefinition(ENEMY_DROP_PICKUPS, defeatCount / ENEMY_PICKUP_DROP_INTERVAL - 1),
+    )
+  }
+
+  private spawnCratePickup(arenaObject: SimulationArenaObjectState): string[] {
+    return this.spawnPickup(
+      `crate-${arenaObject.id}`,
+      arenaObject.position,
+      pickupDefinition(CRATE_PICKUPS, this.generatedEntitySeq),
+    )
+  }
+
+  private spawnPickup(
+    sourceId: string,
+    position: SimulationVector,
+    pickup: PickupSpawnDefinition,
+  ): string[] {
+    this.generatedEntitySeq += 1
+    const id = `${sourceId}-${pickup.kind}-${this.generatedEntitySeq}`
+
+    this.registerPickup({
+      id,
+      kind: pickup.kind,
+      position,
+      amount: pickup.amount,
+    })
+
+    return [id]
   }
 
   private collectPickups(): void {
@@ -1037,7 +1117,12 @@ export class GameSimulationCore {
       this.state.match.enemyDefeatCount += 1
       this.state.match.score += enemy.scoreValue
       this.markWaveEnemyDefeated(enemy.waveNumber)
-      this.emit({ kind: 'enemy-defeated', entityId: enemy.id })
+      this.emit({
+        kind: 'enemy-defeated',
+        entityId: enemy.id,
+        position: enemy.position,
+        spawnedEntityIds: this.spawnEnemyDrop(enemy, this.state.match.enemyDefeatCount),
+      })
     }
   }
 
@@ -1112,7 +1197,10 @@ export class GameSimulationCore {
     }
 
     const spawnedEntityIds = arenaObject.kind === 'crate'
-      ? this.spawnGameplayDebris(arenaObject)
+      ? [
+          ...this.spawnGameplayDebris(arenaObject),
+          ...this.spawnCratePickup(arenaObject),
+        ]
       : []
 
     this.state.entities.arenaObjects[arenaObject.id] = {
@@ -1417,6 +1505,12 @@ export class GameSimulationCore {
       .map(arenaObject => cloneVector(arenaObject.position))
   }
 
+  private spawnMarkers(): SimulationVector[] {
+    return sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject => arenaObject.kind === 'spawn' && arenaObject.status === 'intact')
+      .map(arenaObject => cloneVector(arenaObject.position))
+  }
+
   private waveTuning(): ResolvedWaveTuning {
     return resolveWaveTuning(this.configuration.waveTuning)
   }
@@ -1700,6 +1794,24 @@ function waveEnemyKind(waveState: SimulationWaveState, tuning: ResolvedWaveTunin
   }
 
   return (waveState.spawned + 1) % tuning.bruteEvery === 0 ? 'brute' : 'zombie'
+}
+
+function intermissionPickupPosition(waveNumber: number, spawnMarkers: SimulationVector[]): SimulationVector {
+  if (spawnMarkers.length === 0) {
+    throw new Error('Intermission pickup spawning requires at least one spawn marker.')
+  }
+
+  const marker = spawnMarkers[(waveNumber - 1) % spawnMarkers.length]!
+  const offset = INTERMISSION_PICKUP_OFFSETS[(waveNumber - 1) % INTERMISSION_PICKUP_OFFSETS.length]!
+
+  return addVectors(marker, offset)
+}
+
+function pickupDefinition(
+  pickups: NonEmptyReadonlyArray<PickupSpawnDefinition>,
+  index: number,
+): PickupSpawnDefinition {
+  return pickups[index % pickups.length]!
 }
 
 function createPlayerWeapons(

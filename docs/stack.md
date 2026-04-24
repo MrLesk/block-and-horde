@@ -66,6 +66,11 @@ UI shell state and input intent stay separate from game simulation state.
 Renderers and simulation systems read explicit runtime data instead of using Vue
 component state as authoritative gameplay state.
 
+The local first playable `/game` flow creates a host-owned browser match in the
+lobby with the canonical arena and local player slots. It does not seed preview
+enemies, projectiles, or pickups. The host simulation starts the wave sequence
+only when the player starts the run from the HUD.
+
 ## Multiplayer
 
 - WebRTC DataChannels for browser-to-browser game traffic

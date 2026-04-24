@@ -17,6 +17,13 @@ function waveConfig(overrides: Partial<GameSimulationConfig> = {}): GameSimulati
     ],
     arenaObjects: [
       {
+        id: 'spawn-center',
+        kind: 'spawn',
+        position: { x: 0, y: 0 },
+        size: { x: 1, y: 1 },
+        solid: false,
+      },
+      {
         id: 'entrance-east',
         kind: 'entrance',
         position: { x: 5, y: 0 },

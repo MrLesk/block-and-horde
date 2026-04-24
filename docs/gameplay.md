@@ -15,6 +15,12 @@ The match has no final victory condition. A completed run records the wave
 reached, survival time, and score. The player goal is to survive longer and
 clear more waves on each run.
 
+The standalone `/game` route is the first playable local room. It creates a
+host-owned browser match with player 1 and same-browser player 2 in the
+canonical arena. The room starts in the lobby without enemies, projectiles, or
+pickups already in play. Starting the run begins wave 1, and the HUD owns the
+player-facing start, pause, resume, end, failure, and restart flow.
+
 ## Player Model
 
 Rooms support a maximum of two active player slots.
@@ -226,7 +232,10 @@ explosions.
 ### Pickups
 
 Pickups are spawned by the host during wave intermissions, from selected enemy
-drops, and from broken crates.
+drops, and from broken crates. Clearing a wave spawns one intermission pickup
+near the player spawn area; intermission pickups cycle through shotgun ammo,
+ammo refills, grenades, and health. Every fifth defeated enemy drops an ammo or
+health pickup. Destroyed crates spawn one pickup in addition to debris.
 
 - Health pickups restore health up to the player's maximum.
 - Ammo pickups refill limited weapons already held. Shotguns receive the pickup
@@ -239,8 +248,8 @@ first eligible player to touch one consumes it.
 
 ### Breakables And Barrels
 
-Crates block movement and shots until destroyed. Destroying a crate may spawn a
-pickup or leave gameplay-relevant debris.
+Crates block movement and shots until destroyed. Destroying a crate spawns a
+pickup and leaves gameplay-relevant debris.
 
 Barrels explode when destroyed. Barrel explosions damage enemies, players,
 crates, and other barrels inside the blast radius and apply knockback. Chain

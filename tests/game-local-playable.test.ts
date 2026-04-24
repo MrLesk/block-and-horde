@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest'
+
+import { buildGameHudState } from '../app/game/hud'
+import { createGameRuntime, createLocalPlayableSimulationConfig, type RuntimeEventTarget } from '../app/game/runtime'
+import {
+  createGameSimulation,
+  type GameSimulationConfig,
+  type SimulationPlayerId,
+  type SimulationSnapshot,
+  type SimulationVector,
+} from '../app/game/simulation'
+
+type ListenerMap = Map<string, Set<EventListener>>
+
+class FakeRuntimeTarget implements RuntimeEventTarget {
+  innerWidth = 1280
+  innerHeight = 720
+  focused = true
+  readonly listeners: ListenerMap = new Map()
+  readonly document = {
+    hasFocus: () => this.focused,
+  }
+
+  addEventListener(type: string, listener: EventListener): void {
+    const listeners = this.listeners.get(type) ?? new Set<EventListener>()
+
+    listeners.add(listener)
+    this.listeners.set(type, listeners)
+  }
+
+  removeEventListener(type: string, listener: EventListener): void {
+    this.listeners.get(type)?.delete(listener)
+  }
+
+  keyDown(code: string): void {
+    this.dispatchKeyboard('keydown', code)
+  }
+
+  mouseDown(): void {
+    const event = {
+      button: 0,
+      preventDefault: () => {},
+    } as MouseEvent
+
+    this.dispatch('mousedown', event)
+  }
+
+  private dispatch(type: string, event: Event): void {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event)
+    }
+  }
+
+  private dispatchKeyboard(type: 'keydown', code: string): void {
+    const event = {
+      code,
+      repeat: false,
+      preventDefault: () => {},
+    } as KeyboardEvent
+
+    this.dispatch(type, event)
+  }
+}
+
+function fastLocalConfig(): GameSimulationConfig {
+  return {
+    ...createLocalPlayableSimulationConfig(),
+    waveTuning: {
+      initialBudget: 1,
+      budgetIncreasePerWave: 1,
+      initialActiveEnemyCap: 2,
+      activeEnemyCapIncreaseEveryWaves: 1,
+      activeEnemyCapIncrease: 0,
+      maxActiveEnemyCap: 2,
+      initialSpawnEveryTicks: 1,
+      spawnEveryTicksReductionPerWave: 0,
+      minSpawnEveryTicks: 1,
+      initialIntermissionTicks: 90,
+      intermissionReductionPerWave: 0,
+      minIntermissionTicks: 90,
+      bruteStartWave: 3,
+      bruteEvery: 5,
+      clearScoreBase: 100,
+    },
+  }
+}
+
+function queueRuntimeSnapshotInput(
+  simulation: Awaited<ReturnType<typeof createGameSimulation>>,
+  snapshot: SimulationSnapshot,
+  runtimeSnapshot: ReturnType<ReturnType<typeof createGameRuntime>['snapshot']>,
+): void {
+  const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
+    player1: 1,
+    player2: 1,
+  }
+
+  for (const player of snapshot.players) {
+    const input = runtimeSnapshot.input.players[player.id]
+
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: player.id,
+      inputSeq: inputSeqByPlayer[player.id],
+      movement: input.movement,
+      aim: input.aim.x !== 0 || input.aim.y !== 0 ? input.aim : player.aimDirection,
+      firing: input.firing,
+      switchWeapon: input.switchWeapon,
+    })
+  }
+}
+
+function directionBetween(from: SimulationVector, to: SimulationVector): SimulationVector {
+  return {
+    x: Math.sign(to.x - from.x),
+    y: Math.sign(to.y - from.y),
+  }
+}
+
+describe('local playable game flow', () => {
+  it('creates the /game match in the lobby without preview combat seeds', async () => {
+    const simulation = await createGameSimulation(createLocalPlayableSimulationConfig())
+
+    simulation.stepTicks(10)
+
+    const lobby = simulation.snapshot()
+    const arenaKinds = lobby.arenaObjects.map(arenaObject => arenaObject.kind)
+    const hud = buildGameHudState(lobby)
+
+    expect(lobby.matchId).toBe('local-playable')
+    expect(lobby.lifecycle).toBe('lobby')
+    expect(lobby.tick).toBe(0)
+    expect(lobby.players.map(player => player.id)).toEqual(['player1', 'player2'])
+    expect(arenaKinds.filter(kind => kind === 'wall')).toHaveLength(4)
+    expect(arenaKinds.filter(kind => kind === 'entrance')).toHaveLength(4)
+    expect(arenaKinds.filter(kind => kind === 'crate')).toHaveLength(2)
+    expect(arenaKinds.filter(kind => kind === 'barrel')).toHaveLength(2)
+    expect(lobby.enemies).toHaveLength(0)
+    expect(lobby.projectiles).toHaveLength(0)
+    expect(lobby.pickups).toHaveLength(0)
+    expect(hud.flowPanel?.actions.map(action => action.action)).toEqual(['start'])
+
+    simulation.start()
+
+    expect(simulation.snapshot().enemies).toHaveLength(0)
+
+    simulation.stepTicks(1)
+
+    expect(simulation.snapshot().enemies).toEqual([
+      expect.objectContaining({
+        id: 'wave-1-zombie-1',
+        kind: 'zombie',
+        waveNumber: 1,
+      }),
+    ])
+  })
+
+  it('accepts same-browser player input as host-queued simulation commands', async () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+    const simulation = await createGameSimulation(createLocalPlayableSimulationConfig())
+
+    runtime.start()
+    target.keyDown('KeyD')
+    target.mouseDown()
+    target.keyDown('ArrowLeft')
+    target.keyDown('KeyJ')
+    target.keyDown('Enter')
+
+    simulation.start()
+    queueRuntimeSnapshotInput(simulation, simulation.snapshot(), runtime.snapshot())
+    simulation.stepTicks(1)
+
+    const snapshot = simulation.snapshot()
+    const player1 = snapshot.players.find(player => player.id === 'player1')
+    const player2 = snapshot.players.find(player => player.id === 'player2')
+
+    expect(player1).toEqual(expect.objectContaining({
+      lastInputSeq: 1,
+      movementIntent: { x: 1, y: 0 },
+      firing: true,
+    }))
+    expect(player2).toEqual(expect.objectContaining({
+      lastInputSeq: 1,
+      movementIntent: { x: -1, y: 0 },
+      aimDirection: { x: -1, y: 0 },
+      firing: true,
+    }))
+
+    runtime.cleanup()
+  })
+
+  it('runs waves, pickups, pause, failure, manual end, and restart from one local config', async () => {
+    const simulation = await createGameSimulation(fastLocalConfig())
+
+    simulation.start()
+    simulation.stepTicks(1)
+    simulation.pause()
+
+    const paused = simulation.snapshot()
+    const pausedTick = paused.tick
+
+    expect(paused.lifecycle).toBe('paused')
+    expect(buildGameHudState(paused).flowPanel?.actions.map(action => action.action)).toEqual([
+      'resume',
+      'restart',
+      'end',
+    ])
+
+    simulation.resume()
+    expect(simulation.snapshot().lifecycle).toBe('running')
+
+    const enemy = simulation.snapshot().enemies[0]
+
+    simulation.detonateExplosion({
+      entityId: 'clear-first-local-wave',
+      position: enemy!.position,
+      radius: 1,
+      damage: 999,
+      knockbackImpulse: 0,
+    })
+    simulation.stepTicks(1)
+
+    let snapshot = simulation.snapshot()
+    const intermissionPickup = snapshot.pickups.find(pickup => pickup.available)
+
+    expect(snapshot.tick).toBe(pausedTick + 1)
+    expect(snapshot.match.waveState.phase).toBe('intermission')
+    expect(intermissionPickup).toEqual(expect.objectContaining({
+      kind: 'shotgun',
+      amount: 8,
+    }))
+
+    const player1 = snapshot.players.find(player => player.id === 'player1')
+
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player1',
+      inputSeq: 1,
+      movement: directionBetween(player1!.position, intermissionPickup!.position),
+      aim: player1!.aimDirection,
+      firing: false,
+      switchWeapon: 'none',
+    })
+    simulation.stepTicks(80)
+    snapshot = simulation.snapshot()
+
+    expect(snapshot.players.find(player => player.id === 'player1')?.weapons.shotgun).toEqual({
+      available: true,
+      ammo: 8,
+      cooldownTicksRemaining: 0,
+    })
+    expect(snapshot.pickups.find(pickup => pickup.id === intermissionPickup!.id)?.available).toBe(false)
+
+    simulation.detonateExplosion({
+      entityId: 'local-failure',
+      position: { x: 0, y: 0 },
+      radius: 20,
+      damage: 999,
+      knockbackImpulse: 0,
+    })
+
+    snapshot = simulation.snapshot()
+
+    expect(snapshot.lifecycle).toBe('ended')
+    expect(snapshot.match.waveState.phase).toBe('failed')
+    expect(buildGameHudState(snapshot).flowPanel?.kind).toBe('failure')
+
+    simulation.reset(createLocalPlayableSimulationConfig())
+    snapshot = simulation.snapshot()
+
+    expect(snapshot.lifecycle).toBe('lobby')
+    expect(snapshot.enemies).toHaveLength(0)
+    expect(snapshot.projectiles).toHaveLength(0)
+    expect(snapshot.pickups).toHaveLength(0)
+    expect(buildGameHudState(snapshot).flowPanel?.actions.map(action => action.action)).toEqual(['start'])
+
+    simulation.start()
+    simulation.end()
+
+    expect(buildGameHudState(simulation.snapshot()).flowPanel?.kind).toBe('ended')
+  })
+})

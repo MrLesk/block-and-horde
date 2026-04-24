@@ -1,4 +1,5 @@
 export { createGameRuntime, GameRuntimeController } from './game-runtime'
+export { createLocalPlayableSimulationConfig } from './local-playable-match'
 export type {
   GameRuntimeSnapshot,
   MovementIntent,
