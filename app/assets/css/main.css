@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  background: #10130f;
+  color: #f4f0df;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    linear-gradient(135deg, rgba(246, 91, 74, 0.18), transparent 28rem),
+    linear-gradient(315deg, rgba(101, 168, 103, 0.16), transparent 24rem),
+    #10130f;
+}
+
+#__nuxt {
+  min-height: 100vh;
+}
