@@ -50,6 +50,15 @@ The host owns zombie AI, waves, pickups, damage, breakables, scoring, and all
 gameplay-relevant physics. Guests may predict their own player movement and
 interpolate remote state for smoothness.
 
+## Game Runtime Boundary
+
+The `/game` route mounts a client-only browser runtime shell. The runtime shell
+owns start, stop, resize, focus, blur, cleanup, and raw input capture.
+
+UI shell state and input intent stay separate from game simulation state.
+Renderers and simulation systems read explicit runtime data instead of using Vue
+component state as authoritative gameplay state.
+
 ## Multiplayer
 
 - WebRTC DataChannels for browser-to-browser game traffic
