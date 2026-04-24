@@ -23,12 +23,16 @@ import {
   type SimulationPlayerId,
   type SimulationPlayerRegistration,
   type SimulationPlayerState,
+  type SimulationPlayerWeaponInventory,
+  type SimulationPlayerWeaponState,
   type SimulationProjectileRegistration,
   type SimulationProjectileState,
   type SimulationSnapshot,
   type SimulationState,
   type SimulationStepResult,
   type SimulationVector,
+  type SimulationWeaponKind,
+  type SimulationWeaponSwitchIntent,
 } from './types'
 
 type SimulationEventDraft = SimulationEvent extends infer Event
@@ -45,9 +49,58 @@ const DEFAULT_ARENA_OBJECT_DAMAGE = 15
 const DEFAULT_BARREL_EXPLOSION_DAMAGE = 80
 const DEFAULT_BARREL_EXPLOSION_RADIUS = 3
 const DEFAULT_BARREL_KNOCKBACK_IMPULSE = 120
+const PICKUP_COLLECTION_RADIUS = 0.75
 const KNOCKBACK_DECAY = 0.82
 const MIN_KNOCKBACK_SPEED = 0.01
 const CRATE_DEBRIS_COUNT = 2
+const AMMO_PICKUP_GRENADE_DIVISOR = 6
+const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonly SimulationWeaponKind[]
+
+const WEAPON_DEFINITIONS = {
+  pistol: {
+    projectileKind: 'pistol-round',
+    projectileCount: 1,
+    damage: 20,
+    cooldownTicks: 12,
+    projectileSpeed: 24,
+    lifetimeTicks: 32,
+    spreadRadians: 0,
+    knockbackImpulse: 0,
+    spawnOffset: 0.48,
+  },
+  shotgun: {
+    projectileKind: 'shotgun-pellet',
+    projectileCount: 5,
+    damage: 16,
+    cooldownTicks: 42,
+    projectileSpeed: 22,
+    lifetimeTicks: 14,
+    spreadRadians: Math.PI / 5,
+    knockbackImpulse: 24,
+    spawnOffset: 0.52,
+  },
+  grenade: {
+    projectileKind: 'grenade',
+    projectileCount: 1,
+    damage: 80,
+    cooldownTicks: 60,
+    projectileSpeed: 9,
+    lifetimeTicks: 90,
+    spreadRadians: 0,
+    knockbackImpulse: 0,
+    spawnOffset: 0.58,
+  },
+} as const satisfies Record<SimulationWeaponKind, {
+  projectileKind: SimulationProjectileState['kind']
+  projectileCount: number
+  damage: number
+  cooldownTicks: number
+  projectileSpeed: number
+  lifetimeTicks: number
+  spreadRadians: number
+  knockbackImpulse: number
+  spawnOffset: number
+}>
 
 export class GameSimulationCore {
   private commandQueue: SimulationInputCommand[] = []
@@ -146,6 +199,7 @@ export class GameSimulationCore {
       throw new Error(`Cannot queue input for unknown player ${command.playerId}.`)
     }
 
+    assertPlayerInputCommand(command)
     this.commandQueue.push(structuredClone(command))
   }
 
@@ -308,10 +362,13 @@ export class GameSimulationCore {
       this.state.clock.tick += 1
       this.state.clock.elapsedMs = this.state.clock.tick * this.state.clock.fixedDeltaMs
       this.applyQueuedCommands()
+      this.tickWeaponCooldowns()
+      this.fireReadyWeapons()
       this.preparePhysicsStep()
       this.resolvePhysicsCollisions(this.physics.step())
       this.advanceProjectileLifetimes()
       this.syncPhysicsState()
+      this.collectPickups()
       this.decayKnockback()
     }
   }
@@ -335,7 +392,7 @@ export class GameSimulationCore {
         movementIntent,
         aimDirection,
         firing: command.firing,
-        currentWeapon: command.switchWeaponTo ?? player.currentWeapon,
+        currentWeapon: this.resolveWeaponSwitch(player, command.switchWeapon),
         lastInputSeq: command.inputSeq,
         lastInputTick: this.state.clock.tick,
       }
@@ -345,6 +402,118 @@ export class GameSimulationCore {
         inputSeq: command.inputSeq,
       })
     }
+  }
+
+  private tickWeaponCooldowns(): void {
+    for (const player of sortedEntities(this.state.entities.players)) {
+      this.state.entities.players[player.id] = {
+        ...player,
+        weapons: mapWeapons(player.weapons, weapon => ({
+          ...weapon,
+          cooldownTicksRemaining: Math.max(0, weapon.cooldownTicksRemaining - 1),
+        })),
+      }
+    }
+  }
+
+  private fireReadyWeapons(): void {
+    for (const player of sortedEntities(this.state.entities.players)) {
+      if (player.status !== 'alive' || !player.firing) {
+        continue
+      }
+
+      const weapon = player.weapons[player.currentWeapon]
+
+      if (!weapon.available || weapon.cooldownTicksRemaining > 0 || weapon.ammo === 0) {
+        continue
+      }
+
+      const projectileIds = this.spawnWeaponProjectiles(player)
+      const consumedWeapon = player.weapons[player.currentWeapon]
+      const ammo = consumedWeapon.ammo === null ? null : consumedWeapon.ammo - 1
+
+      this.state.entities.players[player.id] = {
+        ...player,
+        weapons: {
+          ...player.weapons,
+          [player.currentWeapon]: {
+            ...consumedWeapon,
+            ammo,
+            cooldownTicksRemaining: WEAPON_DEFINITIONS[player.currentWeapon].cooldownTicks,
+          },
+        },
+      }
+      this.emit({
+        kind: 'weapon-fired',
+        playerId: player.id,
+        entityId: player.currentWeapon,
+        position: player.position,
+        spawnedEntityIds: projectileIds,
+      })
+    }
+  }
+
+  private spawnWeaponProjectiles(player: SimulationPlayerState): string[] {
+    const definition = WEAPON_DEFINITIONS[player.currentWeapon]
+    const aimDirection = normalizeAim(player.aimDirection, { x: 1, y: 0 })
+    const projectileIds: string[] = []
+
+    for (let index = 0; index < definition.projectileCount; index += 1) {
+      const direction = rotateVector(
+        aimDirection,
+        projectileSpreadAngle(index, definition.projectileCount, definition.spreadRadians),
+      )
+      const position = {
+        x: player.position.x + direction.x * definition.spawnOffset,
+        y: player.position.y + direction.y * definition.spawnOffset,
+      }
+
+      this.generatedEntitySeq += 1
+      const id = `${player.id}-${definition.projectileKind}-${this.generatedEntitySeq}`
+      this.registerProjectile({
+        id,
+        kind: definition.projectileKind,
+        ownerPlayerId: player.id,
+        position,
+        velocity: {
+          x: direction.x * definition.projectileSpeed,
+          y: direction.y * definition.projectileSpeed,
+        },
+        damage: definition.damage,
+        knockbackImpulse: definition.knockbackImpulse,
+        lifetimeTicks: definition.lifetimeTicks,
+      })
+      projectileIds.push(id)
+    }
+
+    return projectileIds
+  }
+
+  private resolveWeaponSwitch(
+    player: SimulationPlayerState,
+    switchWeapon: SimulationWeaponSwitchIntent,
+  ): SimulationWeaponKind {
+    switch (switchWeapon) {
+      case 'none':
+        return player.currentWeapon
+      case 'next':
+        return this.cycleWeapon(player, 1)
+      case 'previous':
+        return this.cycleWeapon(player, -1)
+      case 'pistol':
+      case 'shotgun':
+      case 'grenade':
+        return player.weapons[switchWeapon].available ? switchWeapon : player.currentWeapon
+    }
+  }
+
+  private cycleWeapon(player: SimulationPlayerState, direction: 1 | -1): SimulationWeaponKind {
+    const availableWeapons = WEAPON_ORDER.filter(weapon => player.weapons[weapon].available)
+    const currentIndex = availableWeapons.indexOf(player.currentWeapon)
+    const safeIndex = currentIndex === -1 ? 0 : currentIndex
+    const nextIndex = (safeIndex + direction + availableWeapons.length) % availableWeapons.length
+
+    return availableWeapons[nextIndex] ?? 'pistol'
   }
 
   private preparePhysicsStep(): void {
@@ -413,11 +582,16 @@ export class GameSimulationCore {
   }
 
   private resolveProjectileCollision(projectileRef: PhysicsEntityRef, targetRef: PhysicsEntityRef): void {
-    const projectile = this.state.entities.projectiles[projectileRef.entityId]
+    const storedProjectile = this.state.entities.projectiles[projectileRef.entityId]
 
-    if (!projectile) {
+    if (!storedProjectile) {
       return
     }
+
+    const bodyState = this.physics.bodyState('projectile', storedProjectile.id)
+    const projectile = bodyState
+      ? { ...storedProjectile, position: bodyState.position }
+      : storedProjectile
 
     if (projectile.kind === 'grenade') {
       this.removeProjectile(projectile.id)
@@ -428,6 +602,12 @@ export class GameSimulationCore {
     switch (targetRef.entityType) {
       case 'enemy':
         this.damageEnemy(targetRef.entityId, projectile.damage)
+        this.applyKnockback(
+          'enemy',
+          targetRef.entityId,
+          normalizeVector(projectile.velocity),
+          projectile.knockbackImpulse,
+        )
         break
       case 'arena-object':
         this.resolveExplosions(this.damageArenaObject(targetRef.entityId, projectile.damage))
@@ -519,6 +699,47 @@ export class GameSimulationCore {
         velocity: bodyState.velocity,
       }
     }
+  }
+
+  private collectPickups(): void {
+    for (const pickup of sortedEntities(this.state.entities.pickups)) {
+      if (!pickup.available) {
+        continue
+      }
+
+      const player = sortedEntities(this.state.entities.players)
+        .find(candidate =>
+          candidate.status === 'alive'
+          && distanceBetween(candidate.position, pickup.position) <= PICKUP_COLLECTION_RADIUS,
+        )
+
+      if (!player) {
+        continue
+      }
+
+      this.applyPickup(player.id, pickup.id)
+    }
+  }
+
+  private applyPickup(playerId: SimulationPlayerId, pickupId: string): void {
+    const player = this.state.entities.players[playerId]
+    const pickup = this.state.entities.pickups[pickupId]
+
+    if (!player || !pickup || !pickup.available) {
+      return
+    }
+
+    this.state.entities.players[player.id] = applyPickupToPlayer(player, pickup)
+    this.state.entities.pickups[pickup.id] = {
+      ...pickup,
+      available: false,
+    }
+    this.emit({
+      kind: 'pickup-collected',
+      entityId: pickup.id,
+      playerId: player.id,
+      position: pickup.position,
+    })
   }
 
   private decayKnockback(): void {
@@ -957,6 +1178,12 @@ function createInitialState(configuration: GameSimulationConfig): SimulationStat
 
 function createPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
   const maxHealth = registration.maxHealth ?? DEFAULT_PLAYER_HEALTH
+  const weapons = createPlayerWeapons(registration.weapons)
+  const currentWeapon = registration.currentWeapon ?? 'pistol'
+
+  if (!weapons[currentWeapon].available) {
+    throw new Error(`Player ${registration.id} cannot start with unavailable weapon ${currentWeapon}.`)
+  }
 
   return {
     id: registration.id,
@@ -968,7 +1195,8 @@ function createPlayer(registration: SimulationPlayerRegistration): SimulationPla
     movementIntent: { x: 0, y: 0 },
     aimDirection: normalizeAim(registration.aimDirection ?? { x: 1, y: 0 }, { x: 1, y: 0 }),
     firing: false,
-    currentWeapon: registration.currentWeapon ?? 'pistol',
+    currentWeapon,
+    weapons,
     health: registration.health ?? maxHealth,
     maxHealth,
     movementSpeed: registration.movementSpeed ?? DEFAULT_PLAYER_MOVEMENT_SPEED,
@@ -1021,6 +1249,7 @@ function createProjectile(registration: SimulationProjectileRegistration): Simul
     position: cloneVector(registration.position),
     velocity: cloneVector(registration.velocity),
     damage: registration.damage,
+    knockbackImpulse: registration.knockbackImpulse,
     ageTicks: 0,
     lifetimeTicks: registration.lifetimeTicks,
   }
@@ -1033,6 +1262,119 @@ function createPickup(registration: SimulationPickupRegistration): SimulationPic
     position: cloneVector(registration.position),
     amount: registration.amount,
     available: true,
+  }
+}
+
+function createPlayerWeapons(
+  registration: SimulationPlayerRegistration['weapons'] = {},
+): SimulationPlayerWeaponInventory {
+  const weapons: SimulationPlayerWeaponInventory = {
+    pistol: {
+      available: true,
+      ammo: null,
+      cooldownTicksRemaining: 0,
+    },
+    shotgun: {
+      available: false,
+      ammo: 0,
+      cooldownTicksRemaining: 0,
+    },
+    grenade: {
+      available: false,
+      ammo: 0,
+      cooldownTicksRemaining: 0,
+    },
+  }
+
+  for (const weapon of WEAPON_ORDER) {
+    const override = registration[weapon]
+
+    if (!override) {
+      continue
+    }
+
+    const nextWeapon = {
+      ...weapons[weapon],
+      ...override,
+    }
+
+    assertWeaponState(weapon, nextWeapon)
+    weapons[weapon] = nextWeapon
+  }
+
+  return weapons
+}
+
+function mapWeapons(
+  weapons: SimulationPlayerWeaponInventory,
+  mapWeapon: (weapon: SimulationPlayerWeaponState) => SimulationPlayerWeaponState,
+): SimulationPlayerWeaponInventory {
+  return {
+    pistol: mapWeapon(weapons.pistol),
+    shotgun: mapWeapon(weapons.shotgun),
+    grenade: mapWeapon(weapons.grenade),
+  }
+}
+
+function applyPickupToPlayer(
+  player: SimulationPlayerState,
+  pickup: SimulationPickupState,
+): SimulationPlayerState {
+  switch (pickup.kind) {
+    case 'health':
+      return {
+        ...player,
+        health: Math.min(player.maxHealth, player.health + pickup.amount),
+      }
+    case 'shotgun':
+      return grantLimitedWeapon(player, 'shotgun', pickup.amount)
+    case 'grenades':
+      return grantLimitedWeapon(player, 'grenade', pickup.amount)
+    case 'ammo':
+      return refillLimitedWeapons(player, pickup.amount)
+  }
+}
+
+function grantLimitedWeapon(
+  player: SimulationPlayerState,
+  weapon: Exclude<SimulationWeaponKind, 'pistol'>,
+  amount: number,
+): SimulationPlayerState {
+  const current = player.weapons[weapon]
+
+  return {
+    ...player,
+    weapons: {
+      ...player.weapons,
+      [weapon]: {
+        ...current,
+        available: true,
+        ammo: (current.ammo ?? 0) + amount,
+      },
+    },
+  }
+}
+
+function refillLimitedWeapons(player: SimulationPlayerState, amount: number): SimulationPlayerState {
+  const grenadeAmount = Math.max(1, Math.floor(amount / AMMO_PICKUP_GRENADE_DIVISOR))
+
+  return {
+    ...player,
+    weapons: {
+      ...player.weapons,
+      shotgun: player.weapons.shotgun.available
+        ? {
+            ...player.weapons.shotgun,
+            ammo: (player.weapons.shotgun.ammo ?? 0) + amount,
+          }
+        : player.weapons.shotgun,
+      grenade: player.weapons.grenade.available
+        ? {
+            ...player.weapons.grenade,
+            ammo: (player.weapons.grenade.ammo ?? 0) + grenadeAmount,
+          }
+        : player.weapons.grenade,
+    },
   }
 }
 
@@ -1056,6 +1398,66 @@ function removeRegisteredEntity<T>(entities: Record<string, T>, id: string, enti
   }
 
   Reflect.deleteProperty(entities, id)
+}
+
+function assertPlayerInputCommand(command: SimulationInputCommand): void {
+  if (!Number.isInteger(command.inputSeq) || command.inputSeq < 0) {
+    throw new Error('Player input sequence must be a non-negative integer.')
+  }
+
+  assertFiniteVector(command.movement, 'movement')
+  assertFiniteVector(command.aim, 'aim')
+
+  if (typeof command.firing !== 'boolean') {
+    throw new Error('Player input firing state must be a boolean.')
+  }
+
+  if (!isWeaponSwitchIntent(command.switchWeapon)) {
+    throw new Error(`Unknown weapon switch intent ${String(command.switchWeapon)}.`)
+  }
+}
+
+function assertFiniteVector(vector: SimulationVector, label: string): void {
+  if (!Number.isFinite(vector.x) || !Number.isFinite(vector.y)) {
+    throw new Error(`Player input ${label} vector must contain finite numbers.`)
+  }
+}
+
+function isWeaponSwitchIntent(value: unknown): value is SimulationWeaponSwitchIntent {
+  return value === 'none'
+    || value === 'next'
+    || value === 'previous'
+    || value === 'pistol'
+    || value === 'shotgun'
+    || value === 'grenade'
+}
+
+function assertWeaponState(weapon: SimulationWeaponKind, state: SimulationPlayerWeaponState): void {
+  if (typeof state.available !== 'boolean') {
+    throw new Error(`Weapon ${weapon} availability must be a boolean.`)
+  }
+
+  if (!Number.isInteger(state.cooldownTicksRemaining) || state.cooldownTicksRemaining < 0) {
+    throw new Error(`Weapon ${weapon} cooldown must be a non-negative integer.`)
+  }
+
+  if (weapon === 'pistol') {
+    if (!state.available) {
+      throw new Error('Pistol must be available because every player starts with a pistol.')
+    }
+
+    if (state.ammo !== null) {
+      throw new Error('Pistol ammo must be null because pistol ammo is unlimited.')
+    }
+
+    return
+  }
+
+  const ammo = state.ammo
+
+  if (ammo === null || !Number.isInteger(ammo) || ammo < 0) {
+    throw new Error(`Weapon ${weapon} ammo must be a non-negative integer.`)
+  }
 }
 
 function normalizeVector(vector: SimulationVector): SimulationVector {
@@ -1093,6 +1495,30 @@ function addVectors(left: SimulationVector, right: SimulationVector): Simulation
     x: left.x + right.x,
     y: left.y + right.y,
   }
+}
+
+function rotateVector(vector: SimulationVector, radians: number): SimulationVector {
+  const sin = Math.sin(radians)
+  const cos = Math.cos(radians)
+
+  return {
+    x: vector.x * cos - vector.y * sin,
+    y: vector.x * sin + vector.y * cos,
+  }
+}
+
+function projectileSpreadAngle(index: number, projectileCount: number, spreadRadians: number): number {
+  if (projectileCount === 1) {
+    return 0
+  }
+
+  const interval = spreadRadians / (projectileCount - 1)
+
+  return -spreadRadians / 2 + interval * index
+}
+
+function distanceBetween(left: SimulationVector, right: SimulationVector): number {
+  return Math.hypot(left.x - right.x, left.y - right.y)
 }
 
 function scaleVector(vector: SimulationVector, scale: number): SimulationVector {
@@ -1169,7 +1595,7 @@ function projectileExplosion(projectile: SimulationProjectileState): SimulationE
     position: projectile.position,
     radius: projectile.kind === 'grenade' ? DEFAULT_BARREL_EXPLOSION_RADIUS : 0,
     damage: projectile.damage,
-    knockbackImpulse: DEFAULT_BARREL_KNOCKBACK_IMPULSE,
+    knockbackImpulse: projectile.kind === 'grenade' ? DEFAULT_BARREL_KNOCKBACK_IMPULSE : projectile.knockbackImpulse,
   }
 }
 

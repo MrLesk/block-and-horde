@@ -38,8 +38,9 @@ The core exposes explicit APIs to:
 - `inspect()` current simulation state, queued commands, and emitted events
 - `snapshot()` serializable state for rendering and host-authored publication
 
-The current core applies movement, aim, fire intent, selected weapon intent, and
-entity registration/removal.
+The current core applies movement, aim, fire intent, weapon switching, weapon
+availability, ammo, cooldowns, projectile spawning, pickup collection, damage,
+knockback, explosions, and entity registration/removal.
 
 ## Physics And Destruction
 
@@ -57,11 +58,22 @@ damage, knockback impulse, and affected entity ids so the host can publish and
 render the outcome consistently. Knockback is stored on affected gameplay
 entities and decays during fixed ticks.
 
+Weapon firing is authoritative simulation behavior. Player input commands carry
+movement, aim, fire state, and a weapon switch intent of `none`, `next`,
+`previous`, `pistol`, `shotgun`, or `grenade`. The host simulation validates
+those commands, applies the newest queued input on the next fixed tick, and then
+fires only when the selected weapon is available, has ammo or unlimited ammo, and
+has no cooldown remaining.
+
+Players start with a pistol in their weapon inventory. Pistol ammo is unlimited
+and represented as `null`. Shotgun ammo and grenade uses are finite numbers.
+Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
+pickups refill limited weapons already held.
+
 Crates and barrels transition from intact to destroyed in simulation state.
 Destroyed crates can spawn gameplay-relevant dynamic debris, which remains in
 the simulation and participates in physics. Purely cosmetic particles, gore, and
 visual-only debris are renderer-owned effects and are not represented in
 simulation state or authoritative snapshots.
 
-Full weapon behavior, enemy waves, networking, signaling, and lobby UI are
-outside this boundary.
+Enemy waves, networking, signaling, and lobby UI are outside this boundary.

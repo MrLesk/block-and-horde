@@ -10,6 +10,24 @@ export interface MovementIntent {
   y: number
 }
 
+export type RuntimePlayerSlot = 'player1' | 'player2'
+export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
+
+export interface RuntimePointerPosition {
+  x: number
+  y: number
+}
+
+export interface RuntimePlayerInputState {
+  movement: MovementIntent
+  aim: MovementIntent
+  aimPoint: RuntimePointerPosition | null
+  firing: boolean
+  switchWeapon: RuntimeWeaponSwitchIntent
+  pressedAimKeys: string[]
+  pressedMovementKeys: string[]
+}
+
 export interface RuntimeShellState {
   status: RuntimeLifecycleStatus
   viewport: RuntimeViewport
@@ -19,8 +37,7 @@ export interface RuntimeShellState {
 }
 
 export interface RuntimeInputState {
-  movementIntent: MovementIntent
-  pressedMovementKeys: string[]
+  players: Record<RuntimePlayerSlot, RuntimePlayerInputState>
 }
 
 export interface GameRuntimeSnapshot {
@@ -36,6 +53,6 @@ export interface RuntimeEventTarget {
   innerWidth: number
   innerHeight: number
   document: RuntimeDocumentState
-  addEventListener(type: string, listener: EventListener): void
-  removeEventListener(type: string, listener: EventListener): void
+  addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions | boolean): void
+  removeEventListener(type: string, listener: EventListener, options?: EventListenerOptions | boolean): void
 }

@@ -1,44 +1,63 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
+import {
+  GAME_RENDER_WORLD_UNIT_PX,
+  type GameRenderFrame,
+} from '~/game/rendering'
 import type { GamePixiRenderer } from '~/game/rendering/pixi-renderer'
 import {
   createGameRuntime,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
+  type RuntimePlayerInputState,
+  type RuntimePlayerSlot,
+  type RuntimePointerPosition,
   type RuntimeViewport,
 } from '~/game/runtime'
 import {
   createGameSimulation,
   type GameSimulationConfig,
   type GameSimulationCore,
+  type SimulationPlayerId,
   type SimulationSnapshot,
   type SimulationVector,
+  type SimulationWeaponSwitchIntent,
 } from '~/game/simulation'
 
 let animationFrameId: number | null = null
 let disposed = false
-let inputSeq = 0
+let lastRenderFrame: GameRenderFrame | null = null
 let lastFrameMs: number | null = null
 let renderer: GamePixiRenderer | null = null
 let runtime: GameRuntimeController | null = null
+
+const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
+  player1: 0,
+  player2: 0,
+}
+const localPlayerIds = ['player1', 'player2'] as const satisfies readonly SimulationPlayerId[]
 
 const rendererHost = ref<HTMLElement | null>(null)
 const runtimeSnapshot = shallowRef<GameRuntimeSnapshot | null>(null)
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 
-const viewportLabel = computed(() => {
-  const viewport = runtimeSnapshot.value?.shell.viewport
+const waveLabel = computed(() => simulationSnapshot.value?.match.wave ?? 1)
+const runStateLabel = computed(() => simulationSnapshot.value?.lifecycle ?? 'lobby')
+const localPlayer = computed(() => simulationSnapshot.value?.players.find(player => player.id === 'player1') ?? null)
+const weaponLabel = computed(() => localPlayer.value?.currentWeapon ?? 'pistol')
+const ammoLabel = computed(() => {
+  const player = localPlayer.value
 
-  if (!viewport) {
+  if (!player) {
     return ''
   }
 
-  return `${viewport.width} x ${viewport.height}`
-})
+  const ammo = player.weapons[player.currentWeapon].ammo
 
-const waveLabel = computed(() => simulationSnapshot.value?.match.wave ?? 1)
-const runStateLabel = computed(() => simulationSnapshot.value?.lifecycle ?? 'lobby')
+  return ammo === null ? 'Unlimited' : String(ammo)
+})
+const fireLabel = computed(() => localPlayer.value?.firing ? 'On' : 'Off')
 
 onMounted(() => {
   void startRuntime()
@@ -57,6 +76,7 @@ onUnmounted(() => {
   runtime = null
   runtimeSnapshot.value = null
   simulationSnapshot.value = null
+  lastRenderFrame = null
 })
 
 async function startRuntime(): Promise<void> {
@@ -118,20 +138,12 @@ function renderFrame(
   lastFrameMs = nowMs
   runtimeSnapshot.value = runtimeState
 
-  inputSeq += 1
-  simulationInstance.queueCommand({
-    kind: 'player-input',
-    playerId: 'player1',
-    inputSeq,
-    movement: runtimeState.input.movementIntent,
-    aim: readAimDirection(runtimeState.input.movementIntent),
-    firing: false,
-  })
+  queueRuntimeInput(simulationInstance, runtimeState)
 
   const stepResult = simulationInstance.step(elapsedMs)
   const nextSnapshot = simulationInstance.snapshot()
   simulationSnapshot.value = nextSnapshot
-  renderer.renderSnapshot(nextSnapshot, {
+  lastRenderFrame = renderer.renderSnapshot(nextSnapshot, {
     viewport: readRendererViewport(),
     localPlayerId: 'player1',
     events: stepResult.events,
@@ -154,12 +166,75 @@ function readRendererViewport(): RuntimeViewport {
   }
 }
 
-function readAimDirection(movement: SimulationVector): SimulationVector {
-  if (movement.x !== 0 || movement.y !== 0) {
-    return movement
+function queueRuntimeInput(
+  simulationInstance: GameSimulationCore,
+  runtimeState: GameRuntimeSnapshot,
+): void {
+  const previousSnapshot = simulationSnapshot.value
+
+  for (const playerId of localPlayerIds) {
+    const player = previousSnapshot?.players.find(candidate => candidate.id === playerId)
+
+    if (!player) {
+      continue
+    }
+
+    const input = runtimeState.input.players[playerId]
+
+    inputSeqByPlayer[playerId] += 1
+    simulationInstance.queueCommand({
+      kind: 'player-input',
+      playerId,
+      inputSeq: inputSeqByPlayer[playerId],
+      movement: input.movement,
+      aim: readAimDirection(playerId, input, player.position, player.aimDirection),
+      firing: input.firing,
+      switchWeapon: readSimulationWeaponSwitch(input.switchWeapon),
+    })
+  }
+}
+
+function readAimDirection(
+  playerId: RuntimePlayerSlot,
+  input: RuntimePlayerInputState,
+  playerPosition: SimulationVector,
+  currentAim: SimulationVector,
+): SimulationVector {
+  if (playerId === 'player1' && input.aimPoint) {
+    const worldPoint = readWorldPoint(input.aimPoint)
+
+    if (worldPoint) {
+      return {
+        x: worldPoint.x - playerPosition.x,
+        y: worldPoint.y - playerPosition.y,
+      }
+    }
   }
 
-  return simulationSnapshot.value?.players.find(player => player.id === 'player1')?.aimDirection ?? { x: 1, y: 0 }
+  if (input.aim.x !== 0 || input.aim.y !== 0) {
+    return input.aim
+  }
+
+  return currentAim
+}
+
+function readWorldPoint(point: RuntimePointerPosition): SimulationVector | null {
+  if (!lastRenderFrame || !rendererHost.value) {
+    return null
+  }
+
+  const rect = rendererHost.value.getBoundingClientRect()
+  const camera = lastRenderFrame.camera
+  const worldScale = camera.scale * GAME_RENDER_WORLD_UNIT_PX
+
+  return {
+    x: (point.x - rect.left - camera.viewport.width / 2) / worldScale + camera.position.x,
+    y: (point.y - rect.top - camera.viewport.height / 2) / worldScale + camera.position.y,
+  }
+}
+
+function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
+  return switchWeapon
 }
 
 function createRuntimeSimulationConfig(): GameSimulationConfig {
@@ -177,6 +252,7 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
         seat: 'player2',
         position: { x: 1.2, y: 0.2 },
         aimDirection: { x: -1, y: 0 },
+        movementSpeed: 5.2,
       },
     ],
     enemies: [
@@ -266,6 +342,7 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
         position: { x: 2.5, y: -0.8 },
         velocity: { x: 1, y: -0.1 },
         damage: 10,
+        knockbackImpulse: 0,
         lifetimeTicks: 60,
       },
       {
@@ -275,6 +352,7 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
         position: { x: -2.2, y: 1.8 },
         velocity: { x: -0.6, y: 0.4 },
         damage: 80,
+        knockbackImpulse: 0,
         lifetimeTicks: 120,
       },
     ],
@@ -321,7 +399,7 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
       </div>
       <dl
         v-if="runtimeSnapshot"
-        class="grid grid-cols-3 gap-2 text-right text-xs font-bold uppercase tracking-[0.14em] text-[#d9d0b8]"
+        class="grid grid-cols-5 gap-2 text-right text-xs font-bold uppercase tracking-[0.14em] text-[#d9d0b8]"
       >
         <div>
           <dt class="text-[#79896f]">
@@ -337,9 +415,21 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
         </div>
         <div>
           <dt class="text-[#79896f]">
-            View
+            Weapon
           </dt>
-          <dd>{{ viewportLabel }}</dd>
+          <dd>{{ weaponLabel }}</dd>
+        </div>
+        <div>
+          <dt class="text-[#79896f]">
+            Ammo
+          </dt>
+          <dd>{{ ammoLabel }}</dd>
+        </div>
+        <div>
+          <dt class="text-[#79896f]">
+            Fire
+          </dt>
+          <dd>{{ fireLabel }}</dd>
         </div>
       </dl>
     </header>

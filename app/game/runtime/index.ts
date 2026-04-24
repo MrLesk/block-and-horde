@@ -5,6 +5,10 @@ export type {
   RuntimeEventTarget,
   RuntimeInputState,
   RuntimeLifecycleStatus,
+  RuntimePlayerInputState,
+  RuntimePlayerSlot,
+  RuntimePointerPosition,
   RuntimeShellState,
   RuntimeViewport,
+  RuntimeWeaponSwitchIntent,
 } from './types'

@@ -498,7 +498,7 @@ same-browser local player 2 because the host browser controls both local seats.
     "y": -0.53
   },
   "fire": true,
-  "switchWeapon": "next | previous | pistol | shotgun | grenades | none"
+  "switchWeapon": "next | previous | pistol | shotgun | grenade | none"
 }
 ```
 
@@ -560,7 +560,7 @@ contracts. They are data only and are not Pixi display objects.
   "matchId": "uuid",
   "eventSeq": 1,
   "hostTick": 42,
-  "kind": "weapon-fired | explosion | pickup-collected | player-downed | enemy-defeated | wave-started | wave-cleared",
+  "kind": "weapon-fired | explosion | pickup-collected | player-downed | enemy-defeated | breakable-destroyed | wave-started | wave-cleared",
   "data": {}
 }
 ```

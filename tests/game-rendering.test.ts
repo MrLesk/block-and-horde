@@ -73,6 +73,7 @@ const renderConfig = {
       position: { x: 1.5, y: -0.2 },
       velocity: { x: 1, y: 0 },
       damage: 10,
+      knockbackImpulse: 0,
       lifetimeTicks: 30,
     },
   ],

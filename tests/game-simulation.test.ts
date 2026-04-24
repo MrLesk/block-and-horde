@@ -33,6 +33,7 @@ describe('game simulation fixed tick loop', () => {
       movement: { x: 1, y: 0 },
       aim: { x: 1, y: 0 },
       firing: false,
+      switchWeapon: 'none',
     })
     splitFrames.queueCommand({
       kind: 'player-input',
@@ -41,6 +42,7 @@ describe('game simulation fixed tick loop', () => {
       movement: { x: 1, y: 0 },
       aim: { x: 1, y: 0 },
       firing: false,
+      switchWeapon: 'none',
     })
 
     singleFrame.step(SIMULATION_FIXED_DELTA_MS * 3)
@@ -72,7 +74,20 @@ describe('game simulation fixed tick loop', () => {
 
 describe('game simulation command application', () => {
   it('accepts player input commands as data and applies them on the next tick', async () => {
-    const simulation = await createGameSimulation(baseConfig)
+    const simulation = await createGameSimulation({
+      ...baseConfig,
+      players: [
+        {
+          ...baseConfig.players[0],
+          weapons: {
+            shotgun: {
+              available: true,
+              ammo: 6,
+            },
+          },
+        },
+      ],
+    })
 
     simulation.start()
     simulation.queueCommand({
@@ -82,7 +97,7 @@ describe('game simulation command application', () => {
       movement: { x: 0, y: -1 },
       aim: { x: 1, y: 1 },
       firing: true,
-      switchWeaponTo: 'shotgun',
+      switchWeapon: 'shotgun',
     })
 
     const result = simulation.stepTicks(1)
@@ -127,6 +142,7 @@ describe('game simulation entity registry', () => {
       position: { x: 0, y: 0 },
       velocity: { x: 1, y: 0 },
       damage: 10,
+      knockbackImpulse: 0,
       lifetimeTicks: 30,
     })
     simulation.registerPickup({
@@ -233,6 +249,7 @@ describe('game simulation lifecycle and snapshots', () => {
       movement: { x: 0, y: 0 },
       aim: { x: 0, y: -1 },
       firing: false,
+      switchWeapon: 'none',
     })
     simulation.stepTicks(1)
 
@@ -249,6 +266,11 @@ describe('game simulation lifecycle and snapshots', () => {
       }),
     )
     expect(snapshot.players).toHaveLength(1)
+    expect(snapshot.players[0]?.weapons.pistol).toEqual({
+      available: true,
+      ammo: null,
+      cooldownTicksRemaining: 0,
+    })
     expect(snapshot.enemies).toEqual([
       expect.objectContaining({
         id: 'enemy-1',

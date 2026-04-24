@@ -12,6 +12,11 @@ export type SimulationArenaObjectStatus = 'intact' | 'destroyed'
 export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'grenade'
 export type SimulationPickupKind = 'health' | 'ammo' | 'shotgun' | 'grenades'
 export type SimulationWeaponKind = 'pistol' | 'shotgun' | 'grenade'
+export type SimulationWeaponSwitchIntent =
+  | 'none'
+  | 'next'
+  | 'previous'
+  | SimulationWeaponKind
 export type SimulationEntityType = 'player' | 'enemy' | 'arena-object' | 'projectile' | 'pickup'
 export type SimulationPhysicsBodyMode = 'fixed' | 'dynamic'
 
@@ -34,6 +39,14 @@ export interface SimulationRunResult {
   survivalTicks: number
   enemiesDefeated: number
 }
+
+export interface SimulationPlayerWeaponState {
+  available: boolean
+  ammo: number | null
+  cooldownTicksRemaining: number
+}
+
+export type SimulationPlayerWeaponInventory = Record<SimulationWeaponKind, SimulationPlayerWeaponState>
 
 export interface SimulationMatchState {
   id: string
@@ -58,6 +71,7 @@ export interface SimulationPlayerState {
   aimDirection: SimulationVector
   firing: boolean
   currentWeapon: SimulationWeaponKind
+  weapons: SimulationPlayerWeaponInventory
   health: number
   maxHealth: number
   movementSpeed: number
@@ -100,6 +114,7 @@ export interface SimulationProjectileState {
   position: SimulationVector
   velocity: SimulationVector
   damage: number
+  knockbackImpulse: number
   ageTicks: number
   lifetimeTicks: number
 }
@@ -127,7 +142,7 @@ export interface SimulationPlayerInputCommand {
   movement: SimulationVector
   aim: SimulationVector
   firing: boolean
-  switchWeaponTo?: SimulationWeaponKind
+  switchWeapon: SimulationWeaponSwitchIntent
 }
 
 export type SimulationInputCommand = SimulationPlayerInputCommand
@@ -218,6 +233,7 @@ export interface SimulationPlayerRegistration {
   maxHealth?: number
   movementSpeed?: number
   currentWeapon?: SimulationWeaponKind
+  weapons?: Partial<Record<SimulationWeaponKind, Partial<SimulationPlayerWeaponState>>>
 }
 
 export interface SimulationEnemyRegistration {
@@ -256,6 +272,7 @@ export interface SimulationProjectileRegistration {
   position: SimulationVector
   velocity: SimulationVector
   damage: number
+  knockbackImpulse: number
   lifetimeTicks: number
 }
 

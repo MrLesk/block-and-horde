@@ -68,6 +68,7 @@ describe('game physics fixed-step integration', () => {
       movement: { x: 1, y: 0 },
       aim: { x: 1, y: 0 },
       firing: false,
+      switchWeapon: 'none',
     })
     simulation.stepTicks(5)
 
@@ -141,6 +142,7 @@ describe('game physics explosions and destruction', () => {
           position: { x: 0, y: 0 },
           velocity: { x: 60, y: 0 },
           damage: 12,
+          knockbackImpulse: 0,
           lifetimeTicks: 10,
         },
       ],
