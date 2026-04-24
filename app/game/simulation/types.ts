@@ -1,0 +1,251 @@
+export const SIMULATION_TICK_RATE = 60
+export const SIMULATION_FIXED_DELTA_MS = 1000 / SIMULATION_TICK_RATE
+
+export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
+export type SimulationPlayerId = 'player1' | 'player2'
+export type SimulationPlayerSeat = SimulationPlayerId
+export type SimulationPlayerStatus = 'alive' | 'down'
+export type SimulationEnemyKind = 'zombie' | 'brute'
+export type SimulationEnemyStatus = 'spawning' | 'active' | 'defeated'
+export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'debris' | 'entrance' | 'spawn'
+export type SimulationArenaObjectStatus = 'intact' | 'destroyed'
+export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'grenade'
+export type SimulationPickupKind = 'health' | 'ammo' | 'shotgun' | 'grenades'
+export type SimulationWeaponKind = 'pistol' | 'shotgun' | 'grenade'
+export type SimulationEntityType = 'player' | 'enemy' | 'arena-object' | 'projectile' | 'pickup'
+
+export interface SimulationVector {
+  x: number
+  y: number
+}
+
+export interface SimulationClockState {
+  tick: number
+  tickRate: number
+  fixedDeltaMs: number
+  elapsedMs: number
+  accumulatorMs: number
+}
+
+export interface SimulationRunResult {
+  score: number
+  waveReached: number
+  survivalTicks: number
+  enemiesDefeated: number
+}
+
+export interface SimulationMatchState {
+  id: string
+  lifecycle: SimulationLifecycle
+  wave: number
+  score: number
+  enemyDefeatCount: number
+  startedAtTick: number | null
+  pausedAtTick: number | null
+  endedAtTick: number | null
+  result: SimulationRunResult | null
+}
+
+export interface SimulationPlayerState {
+  id: SimulationPlayerId
+  seat: SimulationPlayerSeat
+  status: SimulationPlayerStatus
+  position: SimulationVector
+  velocity: SimulationVector
+  movementIntent: SimulationVector
+  aimDirection: SimulationVector
+  firing: boolean
+  currentWeapon: SimulationWeaponKind
+  health: number
+  maxHealth: number
+  movementSpeed: number
+  lastInputSeq: number
+  lastInputTick: number | null
+}
+
+export interface SimulationEnemyState {
+  id: string
+  kind: SimulationEnemyKind
+  status: SimulationEnemyStatus
+  position: SimulationVector
+  velocity: SimulationVector
+  health: number
+  maxHealth: number
+  targetPlayerId: SimulationPlayerId | null
+}
+
+export interface SimulationArenaObjectState {
+  id: string
+  kind: SimulationArenaObjectKind
+  status: SimulationArenaObjectStatus
+  position: SimulationVector
+  size: SimulationVector
+  solid: boolean
+  health: number
+  maxHealth: number
+}
+
+export interface SimulationProjectileState {
+  id: string
+  kind: SimulationProjectileKind
+  ownerPlayerId: SimulationPlayerId
+  position: SimulationVector
+  velocity: SimulationVector
+  damage: number
+  ageTicks: number
+  lifetimeTicks: number
+}
+
+export interface SimulationPickupState {
+  id: string
+  kind: SimulationPickupKind
+  position: SimulationVector
+  amount: number
+  available: boolean
+}
+
+export interface SimulationEntityRegistry {
+  players: Partial<Record<SimulationPlayerId, SimulationPlayerState>>
+  enemies: Record<string, SimulationEnemyState>
+  arenaObjects: Record<string, SimulationArenaObjectState>
+  projectiles: Record<string, SimulationProjectileState>
+  pickups: Record<string, SimulationPickupState>
+}
+
+export interface SimulationPlayerInputCommand {
+  kind: 'player-input'
+  playerId: SimulationPlayerId
+  inputSeq: number
+  movement: SimulationVector
+  aim: SimulationVector
+  firing: boolean
+  switchWeaponTo?: SimulationWeaponKind
+}
+
+export type SimulationInputCommand = SimulationPlayerInputCommand
+
+export type SimulationGameplayEventKind =
+  | 'weapon-fired'
+  | 'explosion'
+  | 'pickup-collected'
+  | 'player-downed'
+  | 'enemy-defeated'
+  | 'wave-started'
+  | 'wave-cleared'
+
+export type SimulationEvent =
+  | {
+      seq: number
+      tick: number
+      kind: 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
+    }
+  | {
+      seq: number
+      tick: number
+      kind: 'entity-registered' | 'entity-removed'
+      entityType: SimulationEntityType
+      entityId: string
+    }
+  | {
+      seq: number
+      tick: number
+      kind: 'player-input-applied'
+      playerId: SimulationPlayerId
+      inputSeq: number
+    }
+  | {
+      seq: number
+      tick: number
+      kind: SimulationGameplayEventKind
+      entityId?: string
+      playerId?: SimulationPlayerId
+    }
+
+export interface SimulationState {
+  clock: SimulationClockState
+  match: SimulationMatchState
+  entities: SimulationEntityRegistry
+}
+
+export interface SimulationInspection {
+  state: SimulationState
+  queuedCommands: SimulationInputCommand[]
+  events: SimulationEvent[]
+}
+
+export interface SimulationSnapshot {
+  matchId: string
+  snapshotSeq: number
+  tick: number
+  tickRate: number
+  lifecycle: SimulationLifecycle
+  inputSeqByPlayer: Partial<Record<SimulationPlayerId, number>>
+  match: SimulationMatchState
+  players: SimulationPlayerState[]
+  enemies: SimulationEnemyState[]
+  arenaObjects: SimulationArenaObjectState[]
+  projectiles: SimulationProjectileState[]
+  pickups: SimulationPickupState[]
+}
+
+export interface SimulationStepResult {
+  tick: number
+  ticksAdvanced: number
+  events: SimulationEvent[]
+}
+
+export interface SimulationPlayerRegistration {
+  id: SimulationPlayerId
+  seat: SimulationPlayerSeat
+  position: SimulationVector
+  aimDirection?: SimulationVector
+  health?: number
+  maxHealth?: number
+  movementSpeed?: number
+  currentWeapon?: SimulationWeaponKind
+}
+
+export interface SimulationEnemyRegistration {
+  id: string
+  kind: SimulationEnemyKind
+  position: SimulationVector
+  health?: number
+  maxHealth?: number
+  targetPlayerId?: SimulationPlayerId | null
+}
+
+export interface SimulationArenaObjectRegistration {
+  id: string
+  kind: SimulationArenaObjectKind
+  position: SimulationVector
+  size: SimulationVector
+  solid: boolean
+  health?: number
+  maxHealth?: number
+}
+
+export interface SimulationProjectileRegistration {
+  id: string
+  kind: SimulationProjectileKind
+  ownerPlayerId: SimulationPlayerId
+  position: SimulationVector
+  velocity: SimulationVector
+  damage: number
+  lifetimeTicks: number
+}
+
+export interface SimulationPickupRegistration {
+  id: string
+  kind: SimulationPickupKind
+  position: SimulationVector
+  amount: number
+}
+
+export interface GameSimulationConfig {
+  matchId: string
+  players?: SimulationPlayerRegistration[]
+  enemies?: SimulationEnemyRegistration[]
+  arenaObjects?: SimulationArenaObjectRegistration[]
+  projectiles?: SimulationProjectileRegistration[]
+  pickups?: SimulationPickupRegistration[]
+}
