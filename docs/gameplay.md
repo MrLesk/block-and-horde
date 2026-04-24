@@ -140,7 +140,9 @@ gameplay-relevant debris participate in authoritative collision and physics.
 Purely visual particles, flashes, and gore effects do not affect gameplay state.
 
 Enemy entrances are not safe zones. Players may move near them, but enemies
-continue to spawn from valid edge entrances during waves.
+continue to spawn from valid edge entrances during waves. Entrance and spawn
+markers define gameplay positions; they do not block movement and are not
+destroyed by combat damage.
 
 ## Combat Loop
 
@@ -177,25 +179,39 @@ players, enemies, barrels, and breakables.
 The first playable enemy set contains basic zombies and brutes.
 
 - Zombies move directly toward the nearest alive player they can reach and deal
-  contact damage when close enough.
+  10 contact damage when close enough. Zombies have 60 health, move at 2.6
+  units per second, attack every 36 ticks, and award 25 score when defeated.
 - Brutes move slower, have more health, push harder on contact, and deal more
-  damage.
+  damage. Brutes have 140 health, move at 1.55 units per second, deal 22 contact
+  damage, attack every 48 ticks, and award 75 score when defeated.
 
 Enemies choose targets from alive active players. When their target is downed or
-unreachable, they retarget to another alive player. Enemies can be damaged by
-weapons, grenades, barrel explosions, and gameplay-relevant debris.
+unreachable because an intact solid arena object blocks the direct route, they
+retarget to another alive player. Enemies can be damaged by weapons, grenades,
+barrel explosions, and gameplay-relevant debris.
 
 ### Waves
 
-The match begins on wave 1. Each wave spawns a fixed budget of enemies from arena
-edge entrances. A new wave starts after all enemies from the current wave are
-defeated and a short intermission finishes.
+The match begins on wave 1. Wave 1 has a budget of 6 enemies, and each later
+wave adds 4 enemies. Enemies spawn from arena edge entrances at a fixed cadence
+until the wave budget is spent. Wave 1 starts with an active cap of 8 enemies;
+the cap increases by 2 every 2 waves and stops at 24 active enemies.
 
-Wave pressure escalates by increasing enemy budget, adding brutes after early
-waves, and reducing safe downtime. The host owns spawn timing, active enemy caps,
-and escalation state.
+Wave 1 spawns one enemy every 50 ticks. Each later wave reduces the spawn cadence
+by 4 ticks until the cadence reaches a 20-tick minimum. Brutes enter the spawn
+mix on wave 3, with every fifth spawned enemy becoming a brute.
+
+A wave clears when its full budget has spawned and all enemies from that wave are
+defeated. Clearing a wave awards `100 * wave` score. The next wave starts after
+an intermission. The first intermission lasts 240 ticks, each later intermission
+is 15 ticks shorter, and intermissions do not shrink below 90 ticks.
+
+The host owns spawn timing, active enemy caps, escalation state, intermissions,
+wave clear scoring, and failure state.
 
 The match is a survival run. Clearing a wave is progress, not a win condition.
+The wave sequence continues until every active player is down. When that happens,
+the current wave is marked failed and the match ends.
 
 ### Damage And Health
 

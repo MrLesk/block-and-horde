@@ -7,6 +7,7 @@ export type SimulationPlayerSeat = SimulationPlayerId
 export type SimulationPlayerStatus = 'alive' | 'down'
 export type SimulationEnemyKind = 'zombie' | 'brute'
 export type SimulationEnemyStatus = 'spawning' | 'active' | 'defeated'
+export type SimulationWavePhase = 'pending' | 'spawning' | 'intermission' | 'failed'
 export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'debris' | 'entrance' | 'spawn'
 export type SimulationArenaObjectStatus = 'intact' | 'destroyed'
 export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'grenade'
@@ -40,6 +41,20 @@ export interface SimulationRunResult {
   enemiesDefeated: number
 }
 
+export interface SimulationWaveState {
+  wave: number
+  phase: SimulationWavePhase
+  budget: number
+  spawned: number
+  defeated: number
+  activeEnemyCap: number
+  spawnEveryTicks: number
+  nextSpawnTick: number | null
+  intermissionTicksRemaining: number
+  entranceIndex: number
+  entrances: SimulationVector[]
+}
+
 export interface SimulationPlayerWeaponState {
   available: boolean
   ammo: number | null
@@ -52,6 +67,7 @@ export interface SimulationMatchState {
   id: string
   lifecycle: SimulationLifecycle
   wave: number
+  waveState: SimulationWaveState
   score: number
   enemyDefeatCount: number
   startedAtTick: number | null
@@ -83,11 +99,19 @@ export interface SimulationEnemyState {
   id: string
   kind: SimulationEnemyKind
   status: SimulationEnemyStatus
+  waveNumber: number | null
   position: SimulationVector
   velocity: SimulationVector
   knockbackVelocity: SimulationVector
   health: number
   maxHealth: number
+  movementSpeed: number
+  contactDamage: number
+  contactRadius: number
+  attackCooldownTicks: number
+  attackCooldownTicksRemaining: number
+  contactKnockbackImpulse: number
+  scoreValue: number
   targetPlayerId: SimulationPlayerId | null
 }
 
@@ -242,6 +266,14 @@ export interface SimulationEnemyRegistration {
   position: SimulationVector
   health?: number
   maxHealth?: number
+  movementSpeed?: number
+  contactDamage?: number
+  contactRadius?: number
+  attackCooldownTicks?: number
+  attackCooldownTicksRemaining?: number
+  contactKnockbackImpulse?: number
+  scoreValue?: number
+  waveNumber?: number | null
   targetPlayerId?: SimulationPlayerId | null
 }
 
@@ -283,8 +315,27 @@ export interface SimulationPickupRegistration {
   amount: number
 }
 
+export interface SimulationWaveTuning {
+  initialBudget?: number
+  budgetIncreasePerWave?: number
+  initialActiveEnemyCap?: number
+  activeEnemyCapIncreaseEveryWaves?: number
+  activeEnemyCapIncrease?: number
+  maxActiveEnemyCap?: number
+  initialSpawnEveryTicks?: number
+  spawnEveryTicksReductionPerWave?: number
+  minSpawnEveryTicks?: number
+  initialIntermissionTicks?: number
+  intermissionReductionPerWave?: number
+  minIntermissionTicks?: number
+  bruteStartWave?: number
+  bruteEvery?: number
+  clearScoreBase?: number
+}
+
 export interface GameSimulationConfig {
   matchId: string
+  waveTuning?: SimulationWaveTuning
   players?: SimulationPlayerRegistration[]
   enemies?: SimulationEnemyRegistration[]
   arenaObjects?: SimulationArenaObjectRegistration[]

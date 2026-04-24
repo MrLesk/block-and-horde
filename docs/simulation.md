@@ -40,7 +40,8 @@ The core exposes explicit APIs to:
 
 The current core applies movement, aim, fire intent, weapon switching, weapon
 availability, ammo, cooldowns, projectile spawning, pickup collection, damage,
-knockback, explosions, and entity registration/removal.
+knockback, explosions, enemy targeting, contact attacks, wave spawning, wave
+intermissions, failure state, and entity registration/removal.
 
 ## Physics And Destruction
 
@@ -76,4 +77,50 @@ the simulation and participates in physics. Purely cosmetic particles, gore, and
 visual-only debris are renderer-owned effects and are not represented in
 simulation state or authoritative snapshots.
 
-Enemy waves, networking, signaling, and lobby UI are outside this boundary.
+Entrance and spawn markers are serializable arena objects for placement. They do
+not register Rapier bodies, block movement, or take combat damage.
+
+## Enemies And Waves
+
+Enemy state is authoritative simulation data. Each enemy snapshot includes its
+kind, status, wave number, health, movement speed, contact damage, contact
+radius, attack cooldown, score value, knockback velocity, and current target
+player id. The renderer may use those fields for presentation, but Pixi objects
+do not choose targets, apply damage, or advance waves.
+
+Each running tick, active enemies select the nearest alive player they can reach
+by a direct route that is not blocked by an intact solid arena object. Zombies
+and brutes pursue by writing desired velocity into simulation state before the
+Rapier step. Rapier resolves collisions against players, walls, crates, barrels,
+and gameplay-relevant debris, and the simulation copies the resulting positions
+back into serializable state.
+
+Enemy contact attacks are resolved after physics sync. A zombie deals 10 damage
+inside a 0.82-unit contact radius every 36 ticks. A brute deals 22 damage inside
+a 0.9-unit contact radius every 48 ticks. Contact attacks apply player
+knockback. Downed players are removed from physics and are not valid enemy
+targets.
+
+Wave state lives on `match.waveState` and is included in `inspect()` and
+`snapshot()` output. It records the current wave, phase, budget, spawned count,
+defeated count, active enemy cap, spawn cadence, next spawn tick, intermission
+ticks remaining, entrance index, and entrance positions.
+
+Wave 1 starts when the match starts. It has a budget of 6 enemies, an active cap
+of 8 enemies, and a 50-tick spawn cadence. Each later wave adds 4 enemies,
+increases the active cap by 2 every 2 waves up to 24, and reduces the spawn
+cadence by 4 ticks until it reaches 20 ticks. Brutes start on wave 3, with every
+fifth spawned enemy becoming a brute.
+
+A wave clears when its full budget has spawned and every enemy from that wave is
+defeated. Clearing a wave awards `100 * wave` score and moves the wave state to
+intermission. The first intermission lasts 240 ticks, each later intermission is
+15 ticks shorter, and intermissions stop shrinking at 90 ticks. After
+intermission, the next wave starts automatically. There is no final victory
+condition.
+
+When every active player is down, the simulation marks the current wave failed
+and ends the match. The run result records the score, wave reached, survival
+ticks, and enemy defeat count.
+
+Networking, signaling, and lobby UI are outside this boundary.

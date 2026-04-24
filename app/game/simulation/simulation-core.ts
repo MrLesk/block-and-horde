@@ -11,6 +11,7 @@ import {
   type GameSimulationConfig,
   type SimulationArenaObjectRegistration,
   type SimulationArenaObjectState,
+  type SimulationEnemyKind,
   type SimulationEnemyRegistration,
   type SimulationEnemyState,
   type SimulationEntityType,
@@ -33,6 +34,8 @@ import {
   type SimulationVector,
   type SimulationWeaponKind,
   type SimulationWeaponSwitchIntent,
+  type SimulationWaveState,
+  type SimulationWaveTuning,
 } from './types'
 
 type SimulationEventDraft = SimulationEvent extends infer Event
@@ -43,7 +46,6 @@ type SimulationEventDraft = SimulationEvent extends infer Event
 
 const DEFAULT_PLAYER_HEALTH = 100
 const DEFAULT_PLAYER_MOVEMENT_SPEED = 1
-const DEFAULT_ENEMY_HEALTH = 60
 const DEFAULT_ARENA_OBJECT_HEALTH = 100
 const DEFAULT_ARENA_OBJECT_DAMAGE = 15
 const DEFAULT_BARREL_EXPLOSION_DAMAGE = 80
@@ -55,6 +57,55 @@ const MIN_KNOCKBACK_SPEED = 0.01
 const CRATE_DEBRIS_COUNT = 2
 const AMMO_PICKUP_GRENADE_DIVISOR = 6
 const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonly SimulationWeaponKind[]
+
+type ResolvedWaveTuning = Required<SimulationWaveTuning>
+
+const ENEMY_DEFINITIONS = {
+  zombie: {
+    maxHealth: 60,
+    movementSpeed: 2.6,
+    contactDamage: 10,
+    contactRadius: 0.82,
+    attackCooldownTicks: 36,
+    contactKnockbackImpulse: 14,
+    scoreValue: 25,
+  },
+  brute: {
+    maxHealth: 140,
+    movementSpeed: 1.55,
+    contactDamage: 22,
+    contactRadius: 0.9,
+    attackCooldownTicks: 48,
+    contactKnockbackImpulse: 30,
+    scoreValue: 75,
+  },
+} as const satisfies Record<SimulationEnemyKind, {
+  maxHealth: number
+  movementSpeed: number
+  contactDamage: number
+  contactRadius: number
+  attackCooldownTicks: number
+  contactKnockbackImpulse: number
+  scoreValue: number
+}>
+
+const DEFAULT_WAVE_TUNING = {
+  initialBudget: 6,
+  budgetIncreasePerWave: 4,
+  initialActiveEnemyCap: 8,
+  activeEnemyCapIncreaseEveryWaves: 2,
+  activeEnemyCapIncrease: 2,
+  maxActiveEnemyCap: 24,
+  initialSpawnEveryTicks: 50,
+  spawnEveryTicksReductionPerWave: 4,
+  minSpawnEveryTicks: 20,
+  initialIntermissionTicks: 240,
+  intermissionReductionPerWave: 15,
+  minIntermissionTicks: 90,
+  bruteStartWave: 3,
+  bruteEvery: 5,
+  clearScoreBase: 100,
+} as const satisfies ResolvedWaveTuning
 
 const WEAPON_DEFINITIONS = {
   pistol: {
@@ -127,6 +178,8 @@ export class GameSimulationCore {
       throw new Error('Cannot start an ended simulation. Reset before starting another run.')
     }
 
+    const wasLobby = this.state.match.lifecycle === 'lobby'
+
     this.state.match = {
       ...this.state.match,
       lifecycle: 'running',
@@ -134,6 +187,10 @@ export class GameSimulationCore {
       pausedAtTick: null,
     }
     this.emit({ kind: 'match-started' })
+
+    if (wasLobby) {
+      this.startWave(1)
+    }
   }
 
   pause(): void {
@@ -303,6 +360,7 @@ export class GameSimulationCore {
 
   detonateExplosion(explosion: SimulationExplosionRegistration): void {
     this.resolveExplosions([structuredClone(explosion)])
+    this.finishMatchIfAllPlayersDown()
   }
 
   removeEntity(entityType: SimulationEntityType, entityId: string): void {
@@ -364,12 +422,20 @@ export class GameSimulationCore {
       this.applyQueuedCommands()
       this.tickWeaponCooldowns()
       this.fireReadyWeapons()
+      this.advanceWaveIntermission()
+      this.spawnWaveEnemies()
+      this.updateEnemyBehavior()
       this.preparePhysicsStep()
       this.resolvePhysicsCollisions(this.physics.step())
       this.advanceProjectileLifetimes()
       this.syncPhysicsState()
+      this.resolveEnemyContactAttacks()
+      this.finishCurrentWaveIfCleared()
       this.collectPickups()
       this.decayKnockback()
+      if (this.finishMatchIfAllPlayersDown()) {
+        break
+      }
     }
   }
 
@@ -514,6 +580,124 @@ export class GameSimulationCore {
     const nextIndex = (safeIndex + direction + availableWeapons.length) % availableWeapons.length
 
     return availableWeapons[nextIndex] ?? 'pistol'
+  }
+
+  private advanceWaveIntermission(): void {
+    const waveState = this.state.match.waveState
+
+    if (waveState.phase !== 'intermission') {
+      return
+    }
+
+    const intermissionTicksRemaining = Math.max(0, waveState.intermissionTicksRemaining - 1)
+
+    if (intermissionTicksRemaining > 0) {
+      this.state.match = {
+        ...this.state.match,
+        waveState: {
+          ...waveState,
+          intermissionTicksRemaining,
+        },
+      }
+      return
+    }
+
+    this.startWave(waveState.wave + 1)
+  }
+
+  private spawnWaveEnemies(): void {
+    const waveState = this.state.match.waveState
+
+    if (
+      waveState.phase !== 'spawning'
+      || waveState.entrances.length === 0
+      || waveState.spawned >= waveState.budget
+      || this.state.clock.tick < (waveState.nextSpawnTick ?? 0)
+      || this.activeEnemyCount() >= waveState.activeEnemyCap
+    ) {
+      return
+    }
+
+    const enemyKind = waveEnemyKind(waveState, this.waveTuning())
+    const entrance = waveState.entrances[waveState.entranceIndex % waveState.entrances.length]
+
+    if (!entrance) {
+      return
+    }
+
+    const nextSpawnNumber = waveState.spawned + 1
+    this.registerEnemy({
+      id: `wave-${waveState.wave}-${enemyKind}-${nextSpawnNumber}`,
+      kind: enemyKind,
+      position: entrance,
+      waveNumber: waveState.wave,
+    })
+
+    this.state.match = {
+      ...this.state.match,
+      waveState: {
+        ...this.state.match.waveState,
+        spawned: nextSpawnNumber,
+        nextSpawnTick: this.state.clock.tick + waveState.spawnEveryTicks,
+        entranceIndex: waveState.entranceIndex + 1,
+      },
+    }
+  }
+
+  private updateEnemyBehavior(): void {
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      if (enemy.status !== 'active') {
+        this.state.entities.enemies[enemy.id] = {
+          ...enemy,
+          velocity: { x: 0, y: 0 },
+        }
+        continue
+      }
+
+      const target = this.nearestReachableAlivePlayer(enemy)
+      const pursuit = target
+        ? scaleVector(
+            normalizeVector({
+              x: target.position.x - enemy.position.x,
+              y: target.position.y - enemy.position.y,
+            }),
+            enemy.movementSpeed,
+          )
+        : { x: 0, y: 0 }
+
+      this.state.entities.enemies[enemy.id] = {
+        ...enemy,
+        targetPlayerId: target?.id ?? null,
+        velocity: pursuit,
+        attackCooldownTicksRemaining: Math.max(0, enemy.attackCooldownTicksRemaining - 1),
+      }
+    }
+  }
+
+  private nearestReachableAlivePlayer(enemy: SimulationEnemyState): SimulationPlayerState | null {
+    const players = sortedEntities(this.state.entities.players)
+      .filter(player => player.status === 'alive' && this.canEnemyReachPlayer(enemy, player))
+      .sort((left, right) =>
+        distanceBetween(enemy.position, left.position) - distanceBetween(enemy.position, right.position),
+      )
+
+    return players[0] ?? null
+  }
+
+  private canEnemyReachPlayer(enemy: SimulationEnemyState, player: SimulationPlayerState): boolean {
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (
+        arenaObject.status !== 'intact'
+        || !arenaObject.solid
+        || !segmentIntersectsRectangle(enemy.position, player.position, arenaObject)
+      ) {
+        continue
+      }
+
+      return false
+    }
+
+    return true
   }
 
   private preparePhysicsStep(): void {
@@ -701,6 +885,71 @@ export class GameSimulationCore {
     }
   }
 
+  private resolveEnemyContactAttacks(): void {
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      if (enemy.status !== 'active' || enemy.attackCooldownTicksRemaining > 0 || !enemy.targetPlayerId) {
+        continue
+      }
+
+      const player = this.state.entities.players[enemy.targetPlayerId]
+
+      if (!player || player.status !== 'alive') {
+        continue
+      }
+
+      const direction = normalizeVector({
+        x: player.position.x - enemy.position.x,
+        y: player.position.y - enemy.position.y,
+      })
+
+      if (distanceBetween(enemy.position, player.position) > enemy.contactRadius) {
+        continue
+      }
+
+      this.damagePlayer(player.id, enemy.contactDamage)
+      this.applyKnockback('player', player.id, direction, enemy.contactKnockbackImpulse)
+
+      const currentEnemy = this.state.entities.enemies[enemy.id]
+
+      if (currentEnemy && currentEnemy.status === 'active') {
+        this.state.entities.enemies[enemy.id] = {
+          ...currentEnemy,
+          attackCooldownTicksRemaining: currentEnemy.attackCooldownTicks,
+        }
+      }
+    }
+  }
+
+  private finishCurrentWaveIfCleared(): void {
+    const waveState = this.state.match.waveState
+
+    if (
+      waveState.phase !== 'spawning'
+      || waveState.spawned < waveState.budget
+      || this.activeWaveEnemyCount(waveState.wave) > 0
+    ) {
+      return
+    }
+
+    const tuning = this.waveTuning()
+
+    this.state.match = {
+      ...this.state.match,
+      score: this.state.match.score + waveState.wave * tuning.clearScoreBase,
+      waveState: {
+        ...waveState,
+        defeated: waveState.budget,
+        phase: 'intermission',
+        nextSpawnTick: null,
+        intermissionTicksRemaining: waveIntermissionTicks(waveState.wave, tuning),
+      },
+    }
+    this.emit({
+      kind: 'wave-cleared',
+      entityId: `wave-${waveState.wave}`,
+    })
+  }
+
   private collectPickups(): void {
     for (const pickup of sortedEntities(this.state.entities.pickups)) {
       if (!pickup.available) {
@@ -786,7 +1035,25 @@ export class GameSimulationCore {
     if (health === 0) {
       this.physics.removeEntity('enemy', enemy.id)
       this.state.match.enemyDefeatCount += 1
+      this.state.match.score += enemy.scoreValue
+      this.markWaveEnemyDefeated(enemy.waveNumber)
       this.emit({ kind: 'enemy-defeated', entityId: enemy.id })
+    }
+  }
+
+  private markWaveEnemyDefeated(waveNumber: number | null): void {
+    const waveState = this.state.match.waveState
+
+    if (waveNumber === null || waveState.wave !== waveNumber) {
+      return
+    }
+
+    this.state.match = {
+      ...this.state.match,
+      waveState: {
+        ...waveState,
+        defeated: Math.min(waveState.budget, waveState.defeated + 1),
+      },
     }
   }
 
@@ -814,7 +1081,13 @@ export class GameSimulationCore {
   private damageArenaObject(arenaObjectId: string, damage: number): SimulationExplosionRegistration[] {
     const arenaObject = this.state.entities.arenaObjects[arenaObjectId]
 
-    if (!arenaObject || arenaObject.status !== 'intact' || arenaObject.kind === 'wall') {
+    if (
+      !arenaObject
+      || arenaObject.status !== 'intact'
+      || arenaObject.kind === 'wall'
+      || arenaObject.kind === 'entrance'
+      || arenaObject.kind === 'spawn'
+    ) {
       return []
     }
 
@@ -962,7 +1235,12 @@ export class GameSimulationCore {
     }
 
     for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
-      if (arenaObject.status !== 'intact' || arenaObject.kind === 'wall') {
+      if (
+        arenaObject.status !== 'intact'
+        || arenaObject.kind === 'wall'
+        || arenaObject.kind === 'entrance'
+        || arenaObject.kind === 'spawn'
+      ) {
         continue
       }
 
@@ -1073,6 +1351,76 @@ export class GameSimulationCore {
     this.emitEntityEvent('entity-removed', 'player', entityId)
   }
 
+  private startWave(waveNumber: number): void {
+    const tuning = this.waveTuning()
+    const waveState = createWaveState(
+      waveNumber,
+      tuning,
+      this.waveEntrances(),
+      this.state.clock.tick,
+    )
+
+    this.state.match = {
+      ...this.state.match,
+      wave: waveNumber,
+      waveState,
+    }
+    this.emit({
+      kind: 'wave-started',
+      entityId: `wave-${waveNumber}`,
+    })
+  }
+
+  private finishMatchIfAllPlayersDown(): boolean {
+    if (this.state.match.lifecycle !== 'running') {
+      return false
+    }
+
+    const players = sortedEntities(this.state.entities.players)
+
+    if (players.length === 0 || players.some(player => player.status === 'alive')) {
+      return false
+    }
+
+    this.state.match = {
+      ...this.state.match,
+      waveState: {
+        ...this.state.match.waveState,
+        phase: 'failed',
+        nextSpawnTick: null,
+        intermissionTicksRemaining: 0,
+      },
+    }
+    this.end()
+
+    return true
+  }
+
+  private activeEnemyCount(): number {
+    return sortedEntities(this.state.entities.enemies)
+      .filter(enemy => enemy.status === 'active' || enemy.status === 'spawning')
+      .length
+  }
+
+  private activeWaveEnemyCount(waveNumber: number): number {
+    return sortedEntities(this.state.entities.enemies)
+      .filter(enemy =>
+        enemy.waveNumber === waveNumber
+        && (enemy.status === 'active' || enemy.status === 'spawning'),
+      )
+      .length
+  }
+
+  private waveEntrances(): SimulationVector[] {
+    return sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject => arenaObject.kind === 'entrance' && arenaObject.status === 'intact')
+      .map(arenaObject => cloneVector(arenaObject.position))
+  }
+
+  private waveTuning(): ResolvedWaveTuning {
+    return resolveWaveTuning(this.configuration.waveTuning)
+  }
+
   private inputSeqByPlayer(): Partial<Record<SimulationPlayerId, number>> {
     const inputSeqByPlayer: Partial<Record<SimulationPlayerId, number>> = {}
 
@@ -1159,6 +1507,7 @@ function createInitialState(configuration: GameSimulationConfig): SimulationStat
       id: configuration.matchId,
       lifecycle: 'lobby',
       wave: 1,
+      waveState: createPendingWaveState(configuration),
       score: 0,
       enemyDefeatCount: 0,
       startedAtTick: null,
@@ -1206,17 +1555,26 @@ function createPlayer(registration: SimulationPlayerRegistration): SimulationPla
 }
 
 function createEnemy(registration: SimulationEnemyRegistration): SimulationEnemyState {
-  const maxHealth = registration.maxHealth ?? DEFAULT_ENEMY_HEALTH
+  const definition = ENEMY_DEFINITIONS[registration.kind]
+  const maxHealth = registration.maxHealth ?? definition.maxHealth
 
   return {
     id: registration.id,
     kind: registration.kind,
     status: 'active',
+    waveNumber: registration.waveNumber ?? null,
     position: cloneVector(registration.position),
     velocity: { x: 0, y: 0 },
     knockbackVelocity: { x: 0, y: 0 },
     health: registration.health ?? maxHealth,
     maxHealth,
+    movementSpeed: registration.movementSpeed ?? definition.movementSpeed,
+    contactDamage: registration.contactDamage ?? definition.contactDamage,
+    contactRadius: registration.contactRadius ?? definition.contactRadius,
+    attackCooldownTicks: registration.attackCooldownTicks ?? definition.attackCooldownTicks,
+    attackCooldownTicksRemaining: registration.attackCooldownTicksRemaining ?? 0,
+    contactKnockbackImpulse: registration.contactKnockbackImpulse ?? definition.contactKnockbackImpulse,
+    scoreValue: registration.scoreValue ?? definition.scoreValue,
     targetPlayerId: registration.targetPlayerId ?? null,
   }
 }
@@ -1263,6 +1621,85 @@ function createPickup(registration: SimulationPickupRegistration): SimulationPic
     amount: registration.amount,
     available: true,
   }
+}
+
+function createPendingWaveState(configuration: GameSimulationConfig): SimulationWaveState {
+  const tuning = resolveWaveTuning(configuration.waveTuning)
+
+  return {
+    ...createWaveState(1, tuning, waveEntrancesFromConfiguration(configuration), 0),
+    phase: 'pending',
+    nextSpawnTick: null,
+  }
+}
+
+function createWaveState(
+  waveNumber: number,
+  tuning: ResolvedWaveTuning,
+  entrances: SimulationVector[],
+  currentTick: number,
+): SimulationWaveState {
+  return {
+    wave: waveNumber,
+    phase: 'spawning',
+    budget: waveBudget(waveNumber, tuning),
+    spawned: 0,
+    defeated: 0,
+    activeEnemyCap: waveActiveEnemyCap(waveNumber, tuning),
+    spawnEveryTicks: waveSpawnEveryTicks(waveNumber, tuning),
+    nextSpawnTick: currentTick,
+    intermissionTicksRemaining: 0,
+    entranceIndex: 0,
+    entrances: entrances.map(cloneVector),
+  }
+}
+
+function waveEntrancesFromConfiguration(configuration: GameSimulationConfig): SimulationVector[] {
+  return (configuration.arenaObjects ?? [])
+    .filter(arenaObject => arenaObject.kind === 'entrance')
+    .sort((left, right) => left.id.localeCompare(right.id))
+    .map(arenaObject => cloneVector(arenaObject.position))
+}
+
+function resolveWaveTuning(tuning: SimulationWaveTuning = {}): ResolvedWaveTuning {
+  return {
+    ...DEFAULT_WAVE_TUNING,
+    ...tuning,
+  }
+}
+
+function waveBudget(waveNumber: number, tuning: ResolvedWaveTuning): number {
+  return tuning.initialBudget + (waveNumber - 1) * tuning.budgetIncreasePerWave
+}
+
+function waveActiveEnemyCap(waveNumber: number, tuning: ResolvedWaveTuning): number {
+  return Math.min(
+    tuning.maxActiveEnemyCap,
+    tuning.initialActiveEnemyCap
+      + Math.floor((waveNumber - 1) / tuning.activeEnemyCapIncreaseEveryWaves) * tuning.activeEnemyCapIncrease,
+  )
+}
+
+function waveSpawnEveryTicks(waveNumber: number, tuning: ResolvedWaveTuning): number {
+  return Math.max(
+    tuning.minSpawnEveryTicks,
+    tuning.initialSpawnEveryTicks - (waveNumber - 1) * tuning.spawnEveryTicksReductionPerWave,
+  )
+}
+
+function waveIntermissionTicks(waveNumber: number, tuning: ResolvedWaveTuning): number {
+  return Math.max(
+    tuning.minIntermissionTicks,
+    tuning.initialIntermissionTicks - (waveNumber - 1) * tuning.intermissionReductionPerWave,
+  )
+}
+
+function waveEnemyKind(waveState: SimulationWaveState, tuning: ResolvedWaveTuning): SimulationEnemyKind {
+  if (waveState.wave < tuning.bruteStartWave) {
+    return 'zombie'
+  }
+
+  return (waveState.spawned + 1) % tuning.bruteEvery === 0 ? 'brute' : 'zombie'
 }
 
 function createPlayerWeapons(
@@ -1519,6 +1956,62 @@ function projectileSpreadAngle(index: number, projectileCount: number, spreadRad
 
 function distanceBetween(left: SimulationVector, right: SimulationVector): number {
   return Math.hypot(left.x - right.x, left.y - right.y)
+}
+
+function segmentIntersectsRectangle(
+  start: SimulationVector,
+  end: SimulationVector,
+  rectangle: SimulationArenaObjectState,
+): boolean {
+  const minX = rectangle.position.x - rectangle.size.x / 2
+  const maxX = rectangle.position.x + rectangle.size.x / 2
+  const minY = rectangle.position.y - rectangle.size.y / 2
+  const maxY = rectangle.position.y + rectangle.size.y / 2
+  const delta = {
+    x: end.x - start.x,
+    y: end.y - start.y,
+  }
+  let near = 0
+  let far = 1
+
+  const xRange = clipSegmentAxis(start.x, delta.x, minX, maxX, near, far)
+
+  if (!xRange) {
+    return false
+  }
+
+  near = xRange.near
+  far = xRange.far
+
+  const yRange = clipSegmentAxis(start.y, delta.y, minY, maxY, near, far)
+
+  return Boolean(yRange)
+}
+
+function clipSegmentAxis(
+  start: number,
+  delta: number,
+  min: number,
+  max: number,
+  currentNear: number,
+  currentFar: number,
+): { near: number, far: number } | null {
+  if (Math.abs(delta) < Number.EPSILON) {
+    return start >= min && start <= max
+      ? { near: currentNear, far: currentFar }
+      : null
+  }
+
+  const first = (min - start) / delta
+  const second = (max - start) / delta
+  const near = Math.max(currentNear, Math.min(first, second))
+  const far = Math.min(currentFar, Math.max(first, second))
+
+  if (near > far) {
+    return null
+  }
+
+  return { near, far }
 }
 
 function scaleVector(vector: SimulationVector, scale: number): SimulationVector {
