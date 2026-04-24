@@ -1,0 +1,1031 @@
+import {
+  MULTIPLAYER_CONTROL_CHANNEL_LABEL,
+  MULTIPLAYER_SIMULATION_TICK_RATE,
+  MULTIPLAYER_SNAPSHOT_RATE,
+  MULTIPLAYER_STATE_CHANNEL_LABEL,
+  type MultiplayerActiveSeats,
+  type MultiplayerChannelLabel,
+  type MultiplayerEventKind,
+  type MultiplayerLeaveReason,
+  type MultiplayerMessage,
+  type MultiplayerMessageBodyByType,
+  type MultiplayerMessageType,
+  type MultiplayerPhase,
+  type MultiplayerRunResult,
+  type MultiplayerSender,
+  type MultiplayerSeat,
+  type MultiplayerSnapshotEntities,
+  type MultiplayerVector,
+  type MultiplayerWeaponSwitchIntent,
+  createMultiplayerMessage,
+  decodeMultiplayerMessage,
+  encodeMultiplayerMessage,
+  isUuid,
+} from './protocol'
+import type {
+  GameSimulationCore,
+  SimulationEvent,
+  SimulationGameplayEventKind,
+  SimulationLifecycle,
+  SimulationSnapshot,
+} from '../simulation'
+
+export const MULTIPLAYER_CONTROL_CHANNEL_OPTIONS = {
+  ordered: true,
+} as const satisfies RTCDataChannelInit
+
+export const MULTIPLAYER_STATE_CHANNEL_OPTIONS = {
+  ordered: false,
+  maxRetransmits: 0,
+} as const satisfies RTCDataChannelInit
+
+export type MultiplayerSessionStatus = 'connecting' | 'lobby' | 'running' | 'paused' | 'ended' | 'closed'
+export type MultiplayerDataChannelState = 'connecting' | 'open' | 'closing' | 'closed'
+
+export interface MultiplayerDataChannel {
+  readonly label: string
+  readonly readyState: MultiplayerDataChannelState
+  send(data: string): void
+  close(): void
+  addEventListener(type: 'message' | 'open' | 'close' | 'error', listener: EventListener): void
+  removeEventListener(type: 'message' | 'open' | 'close' | 'error', listener: EventListener): void
+}
+
+export interface MultiplayerPeerChannels {
+  control: MultiplayerDataChannel
+  state: MultiplayerDataChannel
+}
+
+export interface HostPeerSessionOptions {
+  roomId: string
+  hostPeerId: string
+  guestPeerId: string
+  channels: MultiplayerPeerChannels
+  simulation: GameSimulationCore
+}
+
+export interface GuestPeerSessionOptions {
+  roomId: string
+  hostPeerId: string
+  guestPeerId: string
+  channels: MultiplayerPeerChannels
+}
+
+export interface HostPeerSessionSnapshot {
+  role: 'host'
+  status: MultiplayerSessionStatus
+  guestReady: boolean
+  matchId: string | null
+  lastReceivedInputSeq: number
+  lastSnapshotSeq: number
+  lastEventSeq: number
+  disconnectReason: MultiplayerLeaveReason | 'invalid-message' | 'channel-closed' | null
+}
+
+export interface GuestInputState {
+  clientTick: number
+  move: MultiplayerVector
+  aim: MultiplayerVector
+  fire: boolean
+  switchWeapon: MultiplayerWeaponSwitchIntent
+}
+
+export interface GuestPredictionInput extends GuestInputState {
+  inputSeq: number
+}
+
+export interface GuestReconciliationState {
+  lastAppliedInputSeq: number
+  pendingInputs: GuestPredictionInput[]
+}
+
+export interface GuestRenderState {
+  previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null
+  currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null
+  interpolationAlpha: number
+  reconciliation: GuestReconciliationState
+  events: MultiplayerMessageBodyByType['host.event'][]
+}
+
+export interface GuestPeerSessionSnapshot {
+  role: 'guest'
+  status: MultiplayerSessionStatus
+  ready: boolean
+  matchId: string | null
+  inputSeq: number
+  lastSnapshotSeq: number
+  lastEventSeq: number
+  pauseRequested: boolean
+  disconnectReason: MultiplayerLeaveReason | 'invalid-message' | 'channel-closed' | null
+  render: GuestRenderState
+  matchResult: MultiplayerRunResult | null
+}
+
+type ReceivedMessage = MultiplayerMessage & { type: MultiplayerMessageType }
+
+const gameplayEventKinds = new Set<SimulationGameplayEventKind>([
+  'weapon-fired',
+  'explosion',
+  'pickup-collected',
+  'player-downed',
+  'enemy-defeated',
+  'breakable-destroyed',
+  'wave-started',
+  'wave-cleared',
+])
+
+export function createHostDataChannels(
+  connection: Pick<RTCPeerConnection, 'createDataChannel'>,
+): MultiplayerPeerChannels {
+  return {
+    control: connection.createDataChannel(MULTIPLAYER_CONTROL_CHANNEL_LABEL, MULTIPLAYER_CONTROL_CHANNEL_OPTIONS),
+    state: connection.createDataChannel(MULTIPLAYER_STATE_CHANNEL_LABEL, MULTIPLAYER_STATE_CHANNEL_OPTIONS),
+  }
+}
+
+export function createHostPeerSession(options: HostPeerSessionOptions): HostPeerSession {
+  return new HostPeerSession(options)
+}
+
+export function createGuestPeerSession(options: GuestPeerSessionOptions): GuestPeerSession {
+  return new GuestPeerSession(options)
+}
+
+export class HostPeerSession {
+  private readonly control: MultiplayerDataChannel
+  private readonly state: MultiplayerDataChannel
+  private readonly hostSender: MultiplayerSender
+  private readonly guestSender: MultiplayerSender
+  private status: MultiplayerSessionStatus = 'connecting'
+  private guestReady = false
+  private matchId: string | null = null
+  private lastReceivedInputSeq = 0
+  private lastSnapshotSeq = 0
+  private lastSnapshotTick: number | null = null
+  private lastEventSeq = 0
+  private disconnectReason: HostPeerSessionSnapshot['disconnectReason'] = null
+
+  private readonly handleControlMessage: EventListener = (event) => {
+    this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
+  }
+
+  private readonly handleStateMessage: EventListener = (event) => {
+    this.handleChannelMessage(MULTIPLAYER_STATE_CHANNEL_LABEL, event)
+  }
+
+  private readonly handleOpen: EventListener = () => {
+    this.syncOpenState()
+  }
+
+  private readonly handleClose: EventListener = () => {
+    this.closeFromPeer('channel-closed')
+  }
+
+  constructor(private readonly options: HostPeerSessionOptions) {
+    this.control = options.channels.control
+    this.state = options.channels.state
+    this.assertChannelLabels()
+    this.hostSender = {
+      role: 'host',
+      peerId: options.hostPeerId,
+      seat: 'player1',
+    }
+    this.guestSender = {
+      role: 'guest',
+      peerId: options.guestPeerId,
+      seat: 'player2',
+    }
+    this.attach()
+    this.syncOpenState()
+  }
+
+  snapshot(): HostPeerSessionSnapshot {
+    return {
+      role: 'host',
+      status: this.status,
+      guestReady: this.guestReady,
+      matchId: this.matchId,
+      lastReceivedInputSeq: this.lastReceivedInputSeq,
+      lastSnapshotSeq: this.lastSnapshotSeq,
+      lastEventSeq: this.lastEventSeq,
+      disconnectReason: this.disconnectReason,
+    }
+  }
+
+  startMatch(activeSeats: MultiplayerActiveSeats = ['player1', 'player2']): void {
+    this.requireOpen()
+    const beforeStart = this.options.simulation.inspect()
+    const matchId = beforeStart.state.match.id
+
+    assertProtocolMatchId(matchId)
+    assertActiveSeats(activeSeats)
+    this.options.simulation.start()
+    this.matchId = matchId
+    this.status = 'running'
+    this.lastReceivedInputSeq = 0
+    this.lastSnapshotSeq = 0
+    this.lastSnapshotTick = null
+    this.lastEventSeq = 0
+    this.sendLobbyState()
+    this.sendControl('match.start', {
+      matchId: this.matchId,
+      startTick: 0,
+      simulationTickRate: MULTIPLAYER_SIMULATION_TICK_RATE,
+      snapshotRate: MULTIPLAYER_SNAPSHOT_RATE,
+      activeSeats,
+    })
+    this.publishEvents(this.options.simulation.inspect().events.slice(beforeStart.events.length))
+    this.publishSnapshot()
+  }
+
+  step(elapsedMs: number): void {
+    this.publishStep(this.options.simulation.step(elapsedMs))
+  }
+
+  stepTicks(tickCount: number): void {
+    if (!Number.isInteger(tickCount) || tickCount < 0) {
+      throw new Error('Simulation tick count must be a non-negative integer.')
+    }
+
+    for (let tick = 0; tick < tickCount; tick += 1) {
+      this.publishStep(this.options.simulation.stepTicks(1))
+
+      if (this.status === 'ended' || this.status === 'closed') {
+        return
+      }
+    }
+  }
+
+  setPaused(paused: boolean, reason: 'host-toggle' | 'guest-request' = 'host-toggle'): void {
+    if (!this.matchId || this.status === 'closed') {
+      return
+    }
+
+    if (paused) {
+      this.options.simulation.pause()
+    } else {
+      this.options.simulation.resume()
+    }
+
+    const snapshot = this.options.simulation.snapshot()
+    this.status = statusForLifecycle(snapshot.lifecycle)
+    this.sendControl('match.pause-state', {
+      matchId: this.matchId,
+      paused: snapshot.lifecycle === 'paused',
+      hostTick: snapshot.tick,
+      reason,
+    })
+    this.publishSnapshot(snapshot)
+  }
+
+  endMatch(): void {
+    if (!this.matchId || this.status === 'closed') {
+      return
+    }
+
+    this.options.simulation.end()
+    this.status = 'ended'
+    const snapshot = this.options.simulation.snapshot()
+    this.publishSnapshot(snapshot)
+    this.sendMatchEnd(snapshot)
+  }
+
+  leave(reason: MultiplayerLeaveReason): void {
+    if (this.status !== 'closed') {
+      this.sendControl('session.leave', {
+        matchId: this.matchId,
+        reason,
+      })
+    }
+
+    this.closeLocal(reason)
+  }
+
+  private publishStep(result: ReturnType<GameSimulationCore['step']>): void {
+    this.publishEvents(result.events)
+
+    if (result.ticksAdvanced === 0) {
+      return
+    }
+
+    const inspection = this.options.simulation.inspect()
+    const lifecycle = inspection.state.match.lifecycle
+    const tick = inspection.state.clock.tick
+
+    this.status = statusForLifecycle(lifecycle)
+
+    if (lifecycle === 'ended') {
+      const snapshot = this.options.simulation.snapshot()
+      this.publishSnapshot(snapshot)
+      this.sendMatchEnd(snapshot)
+      return
+    }
+
+    if (lifecycle === 'running' && tick % 3 === 0 && tick !== this.lastSnapshotTick) {
+      this.publishSnapshot()
+    }
+  }
+
+  private publishEvents(events: readonly SimulationEvent[]): void {
+    for (const event of events) {
+      if (!gameplayEventKinds.has(event.kind as SimulationGameplayEventKind)) {
+        continue
+      }
+
+      this.lastEventSeq += 1
+      this.sendControl('host.event', {
+        matchId: this.requireMatchId(),
+        eventSeq: this.lastEventSeq,
+        hostTick: event.tick,
+        kind: event.kind as MultiplayerEventKind,
+        data: eventData(event),
+      })
+    }
+  }
+
+  private publishSnapshot(snapshot: SimulationSnapshot = this.options.simulation.snapshot()): void {
+    if (!this.matchId || snapshot.lifecycle === 'lobby') {
+      return
+    }
+
+    this.lastSnapshotSeq = snapshot.snapshotSeq
+    this.lastSnapshotTick = snapshot.tick
+    this.sendState('host.snapshot', simulationSnapshotToHostSnapshot(snapshot))
+  }
+
+  private sendMatchEnd(snapshot: SimulationSnapshot): void {
+    if (!this.matchId || !snapshot.match.result) {
+      return
+    }
+
+    this.sendControl('match.end', {
+      matchId: this.matchId,
+      hostTick: snapshot.tick,
+      result: {
+        score: snapshot.match.result.score,
+        waveReached: snapshot.match.result.waveReached,
+        survivalTimeMs: Math.round(snapshot.match.result.survivalTicks * 1000 / snapshot.tickRate),
+        enemiesDefeated: snapshot.match.result.enemiesDefeated,
+      },
+    })
+  }
+
+  private handleChannelMessage(channelLabel: MultiplayerChannelLabel, event: Event): void {
+    if (this.status === 'closed') {
+      return
+    }
+
+    const data = readMessageData(event)
+
+    if (typeof data !== 'string') {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    const parsed = decodeMultiplayerMessage(data, channelLabel)
+
+    if (!parsed.ok || !this.isExpectedGuestMessage(parsed.message)) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    this.handleGuestMessage(parsed.message)
+  }
+
+  private handleGuestMessage(message: ReceivedMessage): void {
+    switch (message.type) {
+      case 'lobby.ready':
+        this.guestReady = message.body.ready
+        this.sendLobbyState()
+        return
+      case 'guest.input':
+        this.handleGuestInput(message.body)
+        return
+      case 'match.pause-request':
+        if (message.body.matchId !== this.matchId) {
+          this.closeFromPeer('invalid-message')
+          return
+        }
+        this.setPaused(message.body.paused, 'guest-request')
+        return
+      case 'session.leave':
+        this.closeFromPeer(message.body.reason)
+        return
+      default:
+        this.closeFromPeer('invalid-message')
+    }
+  }
+
+  private handleGuestInput(body: MultiplayerMessageBodyByType['guest.input']): void {
+    if (body.matchId !== this.matchId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    if (body.inputSeq <= this.lastReceivedInputSeq) {
+      return
+    }
+
+    if (this.options.simulation.inspect().state.match.lifecycle !== 'running') {
+      return
+    }
+
+    this.lastReceivedInputSeq = body.inputSeq
+    this.options.simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player2',
+      inputSeq: body.inputSeq,
+      movement: body.move,
+      aim: body.aim,
+      firing: body.fire,
+      switchWeapon: body.switchWeapon,
+    })
+  }
+
+  private sendLobbyState(): void {
+    this.sendControl('lobby.state', {
+      seats: [
+        {
+          seat: 'player1',
+          role: 'host',
+          ready: true,
+          connected: true,
+        },
+        {
+          seat: 'player2',
+          role: 'guest',
+          ready: this.guestReady,
+          connected: this.status !== 'closed',
+        },
+      ],
+    })
+  }
+
+  private sendControl<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): void {
+    this.control.send(this.encode(type, body))
+  }
+
+  private sendState<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): void {
+    this.state.send(this.encode(type, body))
+  }
+
+  private encode<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): string {
+    return encodeMultiplayerMessage(createMultiplayerMessage(type, this.options.roomId, this.hostSender, body))
+  }
+
+  private isExpectedGuestMessage(message: MultiplayerMessage): boolean {
+    return message.roomId === this.options.roomId
+      && message.sender.role === 'guest'
+      && message.sender.peerId === this.options.guestPeerId
+      && message.sender.seat === 'player2'
+      && (
+        message.type === 'lobby.ready'
+        || message.type === 'guest.input'
+        || message.type === 'match.pause-request'
+        || message.type === 'session.leave'
+      )
+  }
+
+  private requireOpen(): void {
+    if (this.status === 'closed' || this.control.readyState !== 'open' || this.state.readyState !== 'open') {
+      throw new Error('Cannot use a multiplayer peer session before both DataChannels are open.')
+    }
+  }
+
+  private requireMatchId(): string {
+    if (!this.matchId) {
+      throw new Error('Cannot publish match state before a match starts.')
+    }
+
+    return this.matchId
+  }
+
+  private syncOpenState(): void {
+    if (this.status !== 'connecting' || this.control.readyState !== 'open' || this.state.readyState !== 'open') {
+      return
+    }
+
+    this.status = 'lobby'
+    this.sendLobbyState()
+  }
+
+  private closeFromPeer(reason: HostPeerSessionSnapshot['disconnectReason']): void {
+    if (this.status === 'closed') {
+      return
+    }
+
+    this.disconnectReason = reason
+    this.status = 'closed'
+    this.detach()
+    if (reason !== 'invalid-message') {
+      removeGuestPlayer(this.options.simulation)
+    }
+    this.closeChannels()
+  }
+
+  private closeLocal(reason: MultiplayerLeaveReason): void {
+    this.disconnectReason = reason
+    this.status = 'closed'
+    this.detach()
+    this.closeChannels()
+  }
+
+  private closeChannels(): void {
+    if (this.control.readyState !== 'closed') {
+      this.control.close()
+    }
+    if (this.state.readyState !== 'closed') {
+      this.state.close()
+    }
+  }
+
+  private attach(): void {
+    this.control.addEventListener('message', this.handleControlMessage)
+    this.state.addEventListener('message', this.handleStateMessage)
+    this.control.addEventListener('open', this.handleOpen)
+    this.state.addEventListener('open', this.handleOpen)
+    this.control.addEventListener('close', this.handleClose)
+    this.state.addEventListener('close', this.handleClose)
+    this.control.addEventListener('error', this.handleClose)
+    this.state.addEventListener('error', this.handleClose)
+  }
+
+  private detach(): void {
+    this.control.removeEventListener('message', this.handleControlMessage)
+    this.state.removeEventListener('message', this.handleStateMessage)
+    this.control.removeEventListener('open', this.handleOpen)
+    this.state.removeEventListener('open', this.handleOpen)
+    this.control.removeEventListener('close', this.handleClose)
+    this.state.removeEventListener('close', this.handleClose)
+    this.control.removeEventListener('error', this.handleClose)
+    this.state.removeEventListener('error', this.handleClose)
+  }
+
+  private assertChannelLabels(): void {
+    if (this.control.label !== MULTIPLAYER_CONTROL_CHANNEL_LABEL || this.state.label !== MULTIPLAYER_STATE_CHANNEL_LABEL) {
+      throw new Error('Multiplayer peer sessions require the canonical DataChannel labels.')
+    }
+  }
+}
+
+export class GuestPeerSession {
+  private readonly control: MultiplayerDataChannel
+  private readonly state: MultiplayerDataChannel
+  private readonly guestSender: MultiplayerSender
+  private status: MultiplayerSessionStatus = 'connecting'
+  private ready = false
+  private matchId: string | null = null
+  private inputSeq = 0
+  private lastSnapshotSeq = 0
+  private lastEventSeq = 0
+  private pauseRequested = false
+  private disconnectReason: GuestPeerSessionSnapshot['disconnectReason'] = null
+  private previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
+  private currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
+  private pendingInputs: GuestPredictionInput[] = []
+  private events: MultiplayerMessageBodyByType['host.event'][] = []
+  private matchResult: MultiplayerRunResult | null = null
+
+  private readonly handleControlMessage: EventListener = (event) => {
+    this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
+  }
+
+  private readonly handleStateMessage: EventListener = (event) => {
+    this.handleChannelMessage(MULTIPLAYER_STATE_CHANNEL_LABEL, event)
+  }
+
+  private readonly handleOpen: EventListener = () => {
+    this.syncOpenState()
+  }
+
+  private readonly handleClose: EventListener = () => {
+    this.closeFromPeer('channel-closed')
+  }
+
+  constructor(private readonly options: GuestPeerSessionOptions) {
+    this.control = options.channels.control
+    this.state = options.channels.state
+    this.assertChannelLabels()
+    this.guestSender = {
+      role: 'guest',
+      peerId: options.guestPeerId,
+      seat: 'player2',
+    }
+    this.attach()
+    this.syncOpenState()
+  }
+
+  snapshot(): GuestPeerSessionSnapshot {
+    return {
+      role: 'guest',
+      status: this.status,
+      ready: this.ready,
+      matchId: this.matchId,
+      inputSeq: this.inputSeq,
+      lastSnapshotSeq: this.lastSnapshotSeq,
+      lastEventSeq: this.lastEventSeq,
+      pauseRequested: this.pauseRequested,
+      disconnectReason: this.disconnectReason,
+      render: {
+        previousSnapshot: clone(this.previousSnapshot),
+        currentSnapshot: clone(this.currentSnapshot),
+        interpolationAlpha: this.previousSnapshot && this.currentSnapshot ? 1 : 0,
+        reconciliation: {
+          lastAppliedInputSeq: this.currentSnapshot?.lastAppliedInputSeq.player2 ?? 0,
+          pendingInputs: clone(this.pendingInputs),
+        },
+        events: clone(this.events),
+      },
+      matchResult: clone(this.matchResult),
+    }
+  }
+
+  setReady(ready: boolean): void {
+    this.requireOpen()
+    this.ready = ready
+    this.sendControl('lobby.ready', {
+      seat: 'player2',
+      ready,
+    })
+  }
+
+  sendInput(input: GuestInputState): number {
+    if (!this.matchId || this.status !== 'running') {
+      throw new Error('Cannot send guest input before the host starts a running match.')
+    }
+
+    this.inputSeq += 1
+    const pendingInput = {
+      ...clone(input),
+      inputSeq: this.inputSeq,
+    }
+
+    this.pendingInputs.push(pendingInput)
+    this.sendState('guest.input', {
+      matchId: this.matchId,
+      inputSeq: this.inputSeq,
+      clientTick: input.clientTick,
+      seat: 'player2',
+      move: input.move,
+      aim: input.aim,
+      fire: input.fire,
+      switchWeapon: input.switchWeapon,
+    })
+
+    return this.inputSeq
+  }
+
+  requestPause(paused: boolean): void {
+    if (!this.matchId) {
+      return
+    }
+
+    this.pauseRequested = paused
+    this.sendControl('match.pause-request', {
+      matchId: this.matchId,
+      paused,
+    })
+  }
+
+  leave(reason: MultiplayerLeaveReason): void {
+    if (this.status !== 'closed') {
+      this.sendControl('session.leave', {
+        matchId: this.matchId,
+        reason,
+      })
+    }
+
+    this.closeLocal(reason)
+  }
+
+  private handleChannelMessage(channelLabel: MultiplayerChannelLabel, event: Event): void {
+    if (this.status === 'closed') {
+      return
+    }
+
+    const data = readMessageData(event)
+
+    if (typeof data !== 'string') {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    const parsed = decodeMultiplayerMessage(data, channelLabel)
+
+    if (!parsed.ok || !this.isExpectedHostMessage(parsed.message)) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    this.handleHostMessage(parsed.message)
+  }
+
+  private handleHostMessage(message: ReceivedMessage): void {
+    switch (message.type) {
+      case 'lobby.state':
+        this.ready = message.body.seats.find(seat => seat.seat === 'player2')?.ready ?? this.ready
+        return
+      case 'match.start':
+        this.matchId = message.body.matchId
+        this.status = 'running'
+        this.inputSeq = 0
+        this.pendingInputs = []
+        this.previousSnapshot = null
+        this.currentSnapshot = null
+        this.matchResult = null
+        return
+      case 'host.snapshot':
+        this.handleHostSnapshot(message.body)
+        return
+      case 'host.event':
+        this.handleHostEvent(message.body)
+        return
+      case 'match.pause-state':
+        if (message.body.matchId !== this.matchId) {
+          this.closeFromPeer('invalid-message')
+          return
+        }
+        this.status = message.body.paused ? 'paused' : 'running'
+        this.pauseRequested = false
+        return
+      case 'match.end':
+        if (message.body.matchId !== this.matchId) {
+          this.closeFromPeer('invalid-message')
+          return
+        }
+        this.status = 'ended'
+        this.matchResult = clone(message.body.result)
+        return
+      case 'session.leave':
+        this.closeFromPeer(message.body.reason)
+        return
+      default:
+        this.closeFromPeer('invalid-message')
+    }
+  }
+
+  private handleHostSnapshot(body: MultiplayerMessageBodyByType['host.snapshot']): void {
+    if (body.matchId !== this.matchId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    if (body.snapshotSeq <= this.lastSnapshotSeq) {
+      return
+    }
+
+    this.previousSnapshot = this.currentSnapshot
+    this.currentSnapshot = clone(body)
+    this.lastSnapshotSeq = body.snapshotSeq
+    this.status = statusForPhase(body.phase)
+
+    const appliedInputSeq = body.lastAppliedInputSeq.player2 ?? 0
+    this.pendingInputs = this.pendingInputs.filter(input => input.inputSeq > appliedInputSeq)
+  }
+
+  private handleHostEvent(body: MultiplayerMessageBodyByType['host.event']): void {
+    if (body.matchId !== this.matchId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    if (body.eventSeq <= this.lastEventSeq) {
+      return
+    }
+
+    this.lastEventSeq = body.eventSeq
+    this.events.push(clone(body))
+  }
+
+  private sendControl<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): void {
+    this.control.send(this.encode(type, body))
+  }
+
+  private sendState<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): void {
+    this.state.send(this.encode(type, body))
+  }
+
+  private encode<Type extends MultiplayerMessageType>(
+    type: Type,
+    body: MultiplayerMessageBodyByType[Type],
+  ): string {
+    return encodeMultiplayerMessage(createMultiplayerMessage(type, this.options.roomId, this.guestSender, body))
+  }
+
+  private isExpectedHostMessage(message: MultiplayerMessage): boolean {
+    return message.roomId === this.options.roomId
+      && message.sender.role === 'host'
+      && message.sender.peerId === this.options.hostPeerId
+      && message.sender.seat === 'player1'
+      && (
+        message.type === 'lobby.state'
+        || message.type === 'match.start'
+        || message.type === 'host.snapshot'
+        || message.type === 'host.event'
+        || message.type === 'match.pause-state'
+        || message.type === 'session.leave'
+        || message.type === 'match.end'
+      )
+  }
+
+  private requireOpen(): void {
+    if (this.status === 'closed' || this.control.readyState !== 'open' || this.state.readyState !== 'open') {
+      throw new Error('Cannot use a multiplayer peer session before both DataChannels are open.')
+    }
+  }
+
+  private syncOpenState(): void {
+    if (this.status !== 'connecting' || this.control.readyState !== 'open' || this.state.readyState !== 'open') {
+      return
+    }
+
+    this.status = 'lobby'
+  }
+
+  private closeFromPeer(reason: GuestPeerSessionSnapshot['disconnectReason']): void {
+    if (this.status === 'closed') {
+      return
+    }
+
+    this.disconnectReason = reason
+    this.status = 'closed'
+    this.detach()
+    this.closeChannels()
+  }
+
+  private closeLocal(reason: MultiplayerLeaveReason): void {
+    this.disconnectReason = reason
+    this.status = 'closed'
+    this.detach()
+    this.closeChannels()
+  }
+
+  private closeChannels(): void {
+    if (this.control.readyState !== 'closed') {
+      this.control.close()
+    }
+    if (this.state.readyState !== 'closed') {
+      this.state.close()
+    }
+  }
+
+  private attach(): void {
+    this.control.addEventListener('message', this.handleControlMessage)
+    this.state.addEventListener('message', this.handleStateMessage)
+    this.control.addEventListener('open', this.handleOpen)
+    this.state.addEventListener('open', this.handleOpen)
+    this.control.addEventListener('close', this.handleClose)
+    this.state.addEventListener('close', this.handleClose)
+    this.control.addEventListener('error', this.handleClose)
+    this.state.addEventListener('error', this.handleClose)
+  }
+
+  private detach(): void {
+    this.control.removeEventListener('message', this.handleControlMessage)
+    this.state.removeEventListener('message', this.handleStateMessage)
+    this.control.removeEventListener('open', this.handleOpen)
+    this.state.removeEventListener('open', this.handleOpen)
+    this.control.removeEventListener('close', this.handleClose)
+    this.state.removeEventListener('close', this.handleClose)
+    this.control.removeEventListener('error', this.handleClose)
+    this.state.removeEventListener('error', this.handleClose)
+  }
+
+  private assertChannelLabels(): void {
+    if (this.control.label !== MULTIPLAYER_CONTROL_CHANNEL_LABEL || this.state.label !== MULTIPLAYER_STATE_CHANNEL_LABEL) {
+      throw new Error('Multiplayer peer sessions require the canonical DataChannel labels.')
+    }
+  }
+}
+
+function simulationSnapshotToHostSnapshot(snapshot: SimulationSnapshot): MultiplayerMessageBodyByType['host.snapshot'] {
+  const lastAppliedInputSeq: Partial<Record<'player2', number>> = {}
+
+  if (typeof snapshot.inputSeqByPlayer.player2 === 'number') {
+    lastAppliedInputSeq.player2 = snapshot.inputSeqByPlayer.player2
+  }
+
+  return {
+    matchId: snapshot.matchId,
+    snapshotSeq: snapshot.snapshotSeq,
+    hostTick: snapshot.tick,
+    lastAppliedInputSeq,
+    phase: phaseForLifecycle(snapshot.lifecycle),
+    wave: snapshot.match.wave,
+    score: snapshot.match.score,
+    survivalTimeMs: survivalTimeMs(snapshot),
+    entities: {
+      players: clone(snapshot.players),
+      enemies: clone(snapshot.enemies),
+      projectiles: clone(snapshot.projectiles),
+      pickups: clone(snapshot.pickups),
+      arenaObjects: clone(snapshot.arenaObjects),
+    } satisfies MultiplayerSnapshotEntities,
+  }
+}
+
+function survivalTimeMs(snapshot: SimulationSnapshot): number {
+  if (snapshot.match.result) {
+    return Math.round(snapshot.match.result.survivalTicks * 1000 / snapshot.tickRate)
+  }
+
+  if (snapshot.match.startedAtTick === null) {
+    return 0
+  }
+
+  return Math.round((snapshot.tick - snapshot.match.startedAtTick) * 1000 / snapshot.tickRate)
+}
+
+function phaseForLifecycle(lifecycle: SimulationLifecycle): MultiplayerPhase {
+  switch (lifecycle) {
+    case 'running':
+      return 'playing'
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+    case 'lobby':
+      throw new Error('Lobby simulation snapshots are not host gameplay snapshots.')
+  }
+}
+
+function statusForLifecycle(lifecycle: SimulationLifecycle): MultiplayerSessionStatus {
+  switch (lifecycle) {
+    case 'lobby':
+      return 'lobby'
+    case 'running':
+      return 'running'
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+  }
+}
+
+function statusForPhase(phase: MultiplayerPhase): MultiplayerSessionStatus {
+  switch (phase) {
+    case 'playing':
+      return 'running'
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+  }
+}
+
+function eventData(event: SimulationEvent): Record<string, unknown> {
+  const data: Record<string, unknown> = {}
+  const source = event as unknown as Record<string, unknown>
+
+  for (const [key, value] of Object.entries(source)) {
+    if (key !== 'seq' && key !== 'tick' && key !== 'kind' && value !== undefined) {
+      data[key] = clone(value)
+    }
+  }
+
+  return data
+}
+
+function removeGuestPlayer(simulation: GameSimulationCore): void {
+  if (simulation.inspect().state.entities.players.player2) {
+    simulation.removeEntity('player', 'player2')
+  }
+}
+
+function assertProtocolMatchId(matchId: string): void {
+  if (!isUuid(matchId)) {
+    throw new Error('Multiplayer peer sessions require simulation match ids to be UUIDs.')
+  }
+}
+
+function assertActiveSeats(activeSeats: readonly MultiplayerSeat[]): asserts activeSeats is MultiplayerActiveSeats {
+  const validSolo = activeSeats.length === 1 && activeSeats[0] === 'player1'
+  const validCoop = activeSeats.length === 2 && activeSeats[0] === 'player1' && activeSeats[1] === 'player2'
+
+  if (!validSolo && !validCoop) {
+    throw new Error('Multiplayer host sessions can start only player1 solo or player1 with player2.')
+  }
+}
+
+function readMessageData(event: Event): unknown {
+  return (event as MessageEvent).data
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value)
+}
