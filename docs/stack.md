@@ -29,6 +29,13 @@ HTTP/WebSocket endpoints. The game client runs inside a client-only Nuxt view.
 PixiJS is the preferred renderer because the game should remain fundamentally
 2D while still being fast and visually modern.
 
+Rendering reads simulation snapshots and gameplay events as data. Pixi display
+objects, camera position, interpolation buffers, transient effects, and resize
+state belong to the renderer and do not mutate authoritative simulation state.
+The first playable renderer loads the `first-playable` asset bundle from the
+game asset manifest and maps simulation entity kinds to those aliases at the
+rendering boundary.
+
 ## Physics
 
 - Rapier 2D WASM

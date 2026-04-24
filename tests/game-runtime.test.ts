@@ -137,7 +137,7 @@ describe('game runtime shell lifecycle', () => {
 })
 
 describe('game route runtime mount', () => {
-  it('renders a DOM placeholder scene without a canvas renderer', async () => {
+  it('mounts the Pixi renderer through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
     const component = await readFile(
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
@@ -146,8 +146,11 @@ describe('game route runtime mount', () => {
 
     expect(page).toContain('<ClientOnly>')
     expect(page).toContain('<GameRuntimeShell />')
-    expect(component).toContain('aria-label="Placeholder arena scene"')
+    expect(component).toContain("import('~/game/rendering/pixi-renderer')")
+    expect(component).toContain('ref="rendererHost"')
+    expect(component).toContain('renderer?.destroy()')
+    expect(component).toContain('createGameSimulation')
     expect(component).not.toContain('<canvas')
-    expect(component).not.toContain('pixi.js')
+    expect(component).not.toContain('aria-label="Placeholder arena scene"')
   })
 })
