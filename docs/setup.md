@@ -23,6 +23,18 @@ These versions are selected for the current bootstrap and pinned in
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through
 Nitro's `cloudflare_module` preset.
 
+## Room Signaling
+
+Room signaling uses a Cloudflare Durable Object namespace named
+`ROOM_SIGNALING`. Each room id maps to one `RoomSignalingDurableObject`
+instance. Clients open a WebSocket to `/api/signaling` to create a room, or to
+`/api/signaling?roomId=<roomId>` to join an existing room. The first WebSocket
+message must use the canonical `docs/protocol.md` signaling envelope.
+
+Signaling Durable Objects use Cloudflare's WebSocket hibernation API. Socket
+attachments hold peer identity for reconstruction after hibernation, and Durable
+Object storage holds only short-lived room metadata.
+
 ## Commands
 
 Install dependencies:

@@ -13,12 +13,27 @@ export default defineNuxtConfig({
     '/game': { ssr: false },
   },
   nitro: {
+    entry: 'cloudflare/signaling/worker-entry.ts',
     preset: 'cloudflare_module',
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
       wrangler: {
         name: 'block-and-horde',
+        durable_objects: {
+          bindings: [
+            {
+              name: 'ROOM_SIGNALING',
+              class_name: 'RoomSignalingDurableObject',
+            },
+          ],
+        },
+        migrations: [
+          {
+            tag: 'v1_room_signaling',
+            new_sqlite_classes: ['RoomSignalingDurableObject'],
+          },
+        ],
         observability: {
           enabled: true,
         },
