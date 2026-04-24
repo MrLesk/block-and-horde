@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
+import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
+import { buildGameHudState } from '~/game/hud'
 import {
   GAME_RENDER_WORLD_UNIT_PX,
   type GameRenderFrame,
@@ -31,6 +33,7 @@ let lastRenderFrame: GameRenderFrame | null = null
 let lastFrameMs: number | null = null
 let renderer: GamePixiRenderer | null = null
 let runtime: GameRuntimeController | null = null
+let simulation: GameSimulationCore | null = null
 
 const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
   player1: 0,
@@ -39,27 +42,33 @@ const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
 const localPlayerIds = ['player1', 'player2'] as const satisfies readonly SimulationPlayerId[]
 
 const rendererHost = ref<HTMLElement | null>(null)
-const runtimeSnapshot = shallowRef<GameRuntimeSnapshot | null>(null)
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 
-const waveLabel = computed(() => simulationSnapshot.value?.match.wave ?? 1)
-const runStateLabel = computed(() => simulationSnapshot.value?.lifecycle ?? 'lobby')
-const localPlayer = computed(() => simulationSnapshot.value?.players.find(player => player.id === 'player1') ?? null)
-const weaponLabel = computed(() => localPlayer.value?.currentWeapon ?? 'pistol')
-const ammoLabel = computed(() => {
-  const player = localPlayer.value
-
-  if (!player) {
-    return ''
+const hudState = computed(() => {
+  if (!simulationSnapshot.value) {
+    return null
   }
 
-  const ammo = player.weapons[player.currentWeapon].ammo
-
-  return ammo === null ? 'Unlimited' : String(ammo)
+  return buildGameHudState(simulationSnapshot.value, 'player1')
 })
-const fireLabel = computed(() => localPlayer.value?.firing ? 'On' : 'Off')
+
+const handleGlobalKeyDown = (event: KeyboardEvent) => {
+  if (event.code !== 'Escape' || event.repeat) {
+    return
+  }
+
+  const lifecycle = simulationSnapshot.value?.lifecycle
+
+  if (lifecycle !== 'running' && lifecycle !== 'paused') {
+    return
+  }
+
+  event.preventDefault()
+  togglePause()
+}
 
 onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeyDown)
   void startRuntime()
 })
 
@@ -74,9 +83,10 @@ onUnmounted(() => {
   renderer = null
   runtime?.cleanup()
   runtime = null
-  runtimeSnapshot.value = null
+  simulation = null
   simulationSnapshot.value = null
   lastRenderFrame = null
+  window.removeEventListener('keydown', handleGlobalKeyDown)
 })
 
 async function startRuntime(): Promise<void> {
@@ -86,7 +96,6 @@ async function startRuntime(): Promise<void> {
   runtime = runtimeInstance
 
   runtimeInstance.start()
-  runtimeSnapshot.value = runtimeInstance.snapshot()
 
   const simulationInstance = await createGameSimulation(createRuntimeSimulationConfig())
 
@@ -95,6 +104,7 @@ async function startRuntime(): Promise<void> {
     return
   }
 
+  simulation = simulationInstance
   simulationInstance.start()
   simulationSnapshot.value = simulationInstance.snapshot()
 
@@ -136,7 +146,6 @@ function renderFrame(
   const runtimeState = runtimeInstance.snapshot()
   const elapsedMs = lastFrameMs === null ? 0 : Math.max(0, nowMs - lastFrameMs)
   lastFrameMs = nowMs
-  runtimeSnapshot.value = runtimeState
 
   queueRuntimeInput(simulationInstance, runtimeState)
 
@@ -171,6 +180,10 @@ function queueRuntimeInput(
   runtimeState: GameRuntimeSnapshot,
 ): void {
   const previousSnapshot = simulationSnapshot.value
+
+  if (previousSnapshot?.lifecycle !== 'running') {
+    return
+  }
 
   for (const playerId of localPlayerIds) {
     const player = previousSnapshot?.players.find(candidate => candidate.id === playerId)
@@ -235,6 +248,73 @@ function readWorldPoint(point: RuntimePointerPosition): SimulationVector | null 
 
 function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
   return switchWeapon
+}
+
+function startMatch(): void {
+  const simulationInstance = requireSimulation()
+
+  simulationInstance.start()
+  syncSimulationSnapshot(simulationInstance)
+}
+
+function pauseMatch(): void {
+  const simulationInstance = requireSimulation()
+
+  simulationInstance.pause()
+  syncSimulationSnapshot(simulationInstance)
+}
+
+function resumeMatch(): void {
+  const simulationInstance = requireSimulation()
+
+  simulationInstance.resume()
+  syncSimulationSnapshot(simulationInstance)
+}
+
+function restartMatch(): void {
+  const simulationInstance = requireSimulation()
+
+  resetInputSequences()
+  simulationInstance.reset(createRuntimeSimulationConfig())
+  syncSimulationSnapshot(simulationInstance)
+}
+
+function endMatch(): void {
+  const simulationInstance = requireSimulation()
+
+  simulationInstance.end()
+  syncSimulationSnapshot(simulationInstance)
+}
+
+function togglePause(): void {
+  const lifecycle = simulationSnapshot.value?.lifecycle
+
+  if (lifecycle === 'running') {
+    pauseMatch()
+    return
+  }
+
+  if (lifecycle === 'paused') {
+    resumeMatch()
+  }
+}
+
+function syncSimulationSnapshot(simulationInstance: GameSimulationCore): void {
+  simulationSnapshot.value = simulationInstance.snapshot()
+}
+
+function resetInputSequences(): void {
+  for (const playerId of localPlayerIds) {
+    inputSeqByPlayer[playerId] = 0
+  }
+}
+
+function requireSimulation(): GameSimulationCore {
+  if (!simulation) {
+    throw new Error('Game simulation is not ready.')
+  }
+
+  return simulation
 }
 
 function createRuntimeSimulationConfig(): GameSimulationConfig {
@@ -397,47 +477,23 @@ function createRuntimeSimulationConfig(): GameSimulationConfig {
           Arena
         </h1>
       </div>
-      <dl
-        v-if="runtimeSnapshot"
-        class="grid grid-cols-5 gap-2 text-right text-xs font-bold uppercase tracking-[0.14em] text-[#d9d0b8]"
-      >
-        <div>
-          <dt class="text-[#79896f]">
-            Run
-          </dt>
-          <dd>{{ runStateLabel }}</dd>
-        </div>
-        <div>
-          <dt class="text-[#79896f]">
-            Wave
-          </dt>
-          <dd>{{ waveLabel }}</dd>
-        </div>
-        <div>
-          <dt class="text-[#79896f]">
-            Weapon
-          </dt>
-          <dd>{{ weaponLabel }}</dd>
-        </div>
-        <div>
-          <dt class="text-[#79896f]">
-            Ammo
-          </dt>
-          <dd>{{ ammoLabel }}</dd>
-        </div>
-        <div>
-          <dt class="text-[#79896f]">
-            Fire
-          </dt>
-          <dd>{{ fireLabel }}</dd>
-        </div>
-      </dl>
     </header>
 
-    <div
-      ref="rendererHost"
-      class="relative h-[360px] overflow-hidden border border-[#f4f0df]/20 bg-[#10130f] shadow-2xl shadow-black/35 sm:h-[min(72vh,760px)]"
-      aria-label="Arena"
-    />
+    <div class="relative h-[calc(100vh-8.5rem)] min-h-[420px] overflow-hidden border border-[#f4f0df]/20 bg-[#10130f] shadow-2xl shadow-black/35">
+      <div
+        ref="rendererHost"
+        class="absolute inset-0"
+        aria-label="Arena"
+      />
+      <GameHudOverlay
+        v-if="hudState"
+        :state="hudState"
+        @start="startMatch"
+        @pause="pauseMatch"
+        @resume="resumeMatch"
+        @restart="restartMatch"
+        @end="endMatch"
+      />
+    </div>
   </section>
 </template>
