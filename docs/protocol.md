@@ -573,8 +573,9 @@ for reconciliation.
 
 Entity shapes inside `entities` are the serializable simulation snapshot
 contracts. They are data only and are not Pixi display objects. Enemy entities
-include host-owned `status`, `spawnStartedTick`, and `spawnActivationTick`
-fields so guests can render entrance warnings and emergence from the same
+include host-owned `kind`, `status`, `spawnStartedTick`, `spawnActivationTick`,
+movement speed, contact fields, and target player id. Canonical enemy kinds are
+`zombie`, `brute`, and `runner`, and guests render those kinds from the same
 authoritative snapshot stream as the host.
 
 Player entities include host-owned revive state. Alive players have

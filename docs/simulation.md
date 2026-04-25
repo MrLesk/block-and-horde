@@ -134,8 +134,9 @@ When the spawn activation tick is reached, the host changes the enemy to
 `active` and starts a 12-tick contact grace by setting its attack cooldown.
 
 Each running tick, active enemies select the nearest alive player they can reach
-by a direct route that is not blocked by an intact solid arena object. Zombies
-and brutes write desired velocity into simulation state before the Rapier step.
+by a direct route that is not blocked by an intact solid arena object. Zombies,
+brutes, and runners write desired velocity into simulation state before the
+Rapier step.
 That velocity is deterministic horde steering: direct pursuit is combined with
 bounded local separation from active enemies inside a 1.1-unit radius. The
 separation vector is capped at 0.85 of direction weight, so target pursuit
@@ -153,8 +154,10 @@ resulting positions back into serializable state.
 Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
 units per second and deals 10 damage inside a 0.82-unit contact radius every 36
 ticks. A brute moves at 1.15 units per second and deals 22 damage inside a
-0.9-unit contact radius every 48 ticks. Contact attacks apply player knockback.
-Downed players are removed from physics and are not valid enemy targets.
+0.9-unit contact radius every 48 ticks. A runner moves at 2.35 units per second
+and deals 8 damage inside a 0.74-unit contact radius every 30 ticks. Contact
+attacks apply player knockback. Downed players are removed from physics and are
+not valid enemy targets.
 
 Revives are authoritative simulation state on downed player snapshots. A downed
 player records the current reviver player id, progress ticks, required ticks,

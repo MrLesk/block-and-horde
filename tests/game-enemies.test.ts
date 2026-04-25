@@ -34,6 +34,11 @@ describe('game simulation enemies', () => {
           kind: 'brute',
           position: { x: -6, y: 0 },
         },
+        {
+          id: 'runner-fast',
+          kind: 'runner',
+          position: { x: 0, y: 6 },
+        },
       ],
     })
 
@@ -43,10 +48,14 @@ describe('game simulation enemies', () => {
     const snapshot = simulation.snapshot()
     const zombie = snapshot.enemies.find(enemy => enemy.id === 'zombie-slow')
     const brute = snapshot.enemies.find(enemy => enemy.id === 'brute-slow')
+    const runner = snapshot.enemies.find(enemy => enemy.id === 'runner-fast')
 
     expect(zombie?.movementSpeed).toBe(1.45)
     expect(Math.hypot(zombie?.velocity.x ?? 0, zombie?.velocity.y ?? 0)).toBeCloseTo(1.45)
     expect(brute?.movementSpeed).toBe(1.15)
+    expect(runner?.movementSpeed).toBe(2.35)
+    expect(runner?.contactDamage).toBe(8)
+    expect(runner?.scoreValue).toBe(35)
   })
 
   it('separates nearby active enemies while preserving target pursuit', async () => {

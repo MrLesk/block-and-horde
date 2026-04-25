@@ -43,6 +43,11 @@ const renderConfig = {
       kind: 'brute',
       position: { x: -4, y: 2 },
     },
+    {
+      id: 'runner-1',
+      kind: 'runner',
+      position: { x: 1, y: -3 },
+    },
   ],
   arenaObjects: [
     {
@@ -105,6 +110,7 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('player:player2')).toBe(GAME_ASSET_ALIASES.playerGuest)
     expect(aliasesById.get('enemy:zombie-1')).toBe(GAME_ASSET_ALIASES.enemyZombie)
     expect(aliasesById.get('enemy:brute-1')).toBe(GAME_ASSET_ALIASES.enemyBrute)
+    expect(aliasesById.get('enemy:runner-1')).toBe(GAME_ASSET_ALIASES.enemyZombie)
     expect(aliasesById.get('projectile:round-1')).toBe(GAME_ASSET_ALIASES.projectilePistolRound)
     expect(aliasesById.get('pickup:health-1')).toBe(GAME_ASSET_ALIASES.pickupHealth)
     expect(aliasesById.get('arena-object:wall-north')).toBe(GAME_ASSET_ALIASES.arenaWallBlock)
@@ -115,6 +121,11 @@ describe('game render frame mapping', () => {
     expect(scalesById.get('player:player1')).toBeCloseTo(1.22)
     expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.14)
     expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.34)
+    expect(scalesById.get('enemy:runner-1')).toBeCloseTo(1.02)
+
+    const runner = frame.entities.find(entity => entity.id === 'enemy:runner-1')
+
+    expect(runner?.tint).toBe(0xffb45c)
   })
 
   it('maps gameplay debris as readable simulation-owned arena objects without mutating snapshots', async () => {

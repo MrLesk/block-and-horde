@@ -214,7 +214,7 @@ they do not change firing, damage, cooldown, projectile, fuse, or blast rules.
 
 ### Enemies
 
-The first playable enemy set contains basic zombies and brutes.
+The first playable enemy set contains basic zombies, brutes, and runners.
 
 - Zombies move directly toward the nearest alive player they can reach and deal
   10 contact damage when close enough. Zombies have 60 health, move at 1.45
@@ -222,6 +222,9 @@ The first playable enemy set contains basic zombies and brutes.
 - Brutes move slower, have more health, push harder on contact, and deal more
   damage. Brutes have 140 health, move at 1.15 units per second, deal 22 contact
   damage, attack every 48 ticks, and award 75 score when defeated.
+- Runners are the late-wave fast pressure enemy. Runners have 45 health, move at
+  2.35 units per second, deal 8 contact damage, attack every 30 ticks, and award
+  35 score when defeated.
 
 Enemies choose targets from alive active players. When their target is downed or
 unreachable because an intact solid arena object blocks the direct route, they
@@ -246,6 +249,8 @@ the cap increases by 2 every 2 waves and stops at 24 active enemies.
 Wave 1 starts one enemy entrance every 50 ticks. Each later wave reduces the
 entrance cadence by 4 ticks until the cadence reaches a 20-tick minimum. Brutes
 enter the spawn mix on wave 3, with every fifth spawned enemy becoming a brute.
+Runners enter on wave 4, with every fourth spawned enemy becoming a runner unless
+that spawn is already a brute.
 
 An enemy entrance begins with a 30-tick spawn warning at the selected edge
 entrance. During this warning the enemy is present in host snapshots with

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 22:42'
+updated_date: '2026-04-25 22:46'
 labels:
   - gameplay
   - rendering
@@ -67,6 +67,8 @@ TASK-28.2 completed: the canonical local arena is now larger, with widened/talle
 TASK-28.4 completed: generated project-owned 64 by 64 PNG gameplay sprites for first-playable players, enemies, breakables, pickups, projectiles, effects, and UI markers; updated the Pixi asset manifest, visual docs, attribution, and asset tests. Validation passed for targeted asset/rendering tests, lint, typecheck, full tests, and whitespace checks. Browser screenshot attachment was unavailable from this runtime, with /game still serving HTTP 200 locally.
 
 TASK-28.7 completed: increased player/enemy render scales for readability after the generated sprite pass and reduced canonical enemy movement speeds to zombie 1.45 units/second and brute 1.15 units/second. Validation passed for targeted enemy/rendering tests, lint, typecheck, full tests, and whitespace checks.
+
+TASK-28.3 completed: added canonical runner enemies as late-wave fast pressure after the slower base enemy pass. Runners start in the default wave mix on wave 4, every fourth spawn unless the spawn is already a brute, with distinct simulation stats and warm-tinted render identity. Validation passed for targeted enemy/wave/render/protocol tests, lint, typecheck, full tests, and whitespace checks.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

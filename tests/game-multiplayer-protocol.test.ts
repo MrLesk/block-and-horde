@@ -89,7 +89,14 @@ const validMessages = [
     },
     entities: {
       players: [],
-      enemies: [],
+      enemies: [
+        {
+          id: 'runner-1',
+          kind: 'runner',
+          status: 'active',
+          movementSpeed: 2.35,
+        },
+      ],
       projectiles: [],
       pickups: [],
       arenaObjects: [],

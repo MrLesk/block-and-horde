@@ -133,6 +133,15 @@ const ENEMY_DEFINITIONS = {
     contactKnockbackImpulse: 30,
     scoreValue: 75,
   },
+  runner: {
+    maxHealth: 45,
+    movementSpeed: 2.35,
+    contactDamage: 8,
+    contactRadius: 0.74,
+    attackCooldownTicks: 30,
+    contactKnockbackImpulse: 10,
+    scoreValue: 35,
+  },
 } as const satisfies Record<SimulationEnemyKind, {
   maxHealth: number
   movementSpeed: number
@@ -158,6 +167,8 @@ const DEFAULT_WAVE_TUNING = {
   minIntermissionTicks: 90,
   bruteStartWave: 3,
   bruteEvery: 5,
+  runnerStartWave: 4,
+  runnerEvery: 4,
   clearScoreBase: 100,
 } as const satisfies ResolvedWaveTuning
 
@@ -2217,11 +2228,17 @@ function waveIntermissionTicks(waveNumber: number, tuning: ResolvedWaveTuning): 
 }
 
 function waveEnemyKind(waveState: SimulationWaveState, tuning: ResolvedWaveTuning): SimulationEnemyKind {
-  if (waveState.wave < tuning.bruteStartWave) {
-    return 'zombie'
+  const nextSpawnNumber = waveState.spawned + 1
+
+  if (waveState.wave >= tuning.bruteStartWave && nextSpawnNumber % tuning.bruteEvery === 0) {
+    return 'brute'
   }
 
-  return (waveState.spawned + 1) % tuning.bruteEvery === 0 ? 'brute' : 'zombie'
+  if (waveState.wave >= tuning.runnerStartWave && nextSpawnNumber % tuning.runnerEvery === 0) {
+    return 'runner'
+  }
+
+  return 'zombie'
 }
 
 function intermissionPickupPosition(waveNumber: number, spawnMarkers: SimulationVector[]): SimulationVector {

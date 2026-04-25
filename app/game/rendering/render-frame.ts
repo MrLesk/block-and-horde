@@ -283,12 +283,12 @@ export function buildGameRenderFrame(
       id: entityId,
       kind: 'enemy',
       layer: 'world',
-      assetAlias: enemy.kind === 'brute' ? GAME_ASSET_ALIASES.enemyBrute : GAME_ASSET_ALIASES.enemyZombie,
+      assetAlias: enemyAssetAlias(enemy),
       position: enemyPosition,
       rotation: enemyRotation(enemy, enemyPosition, targetPosition),
       scale: enemyScale(enemy, nowMs) * spawningEnemyScale(spawnProgress) + damageFeedback * 0.08,
       alpha: spawningEnemyAlpha(spawnProgress),
-      tint: damageFeedback > 0 ? 0xffe0a3 : spawningEnemyTint(spawnProgress),
+      tint: enemyTint(enemy, spawnProgress, damageFeedback),
       zIndex: 140 + enemy.position.y,
     })
 
@@ -820,7 +820,7 @@ function collectDamageFeedbackEffects(
         `enemy:${enemy.id}`,
         enemy.position,
         nowMs,
-        enemy.kind === 'brute' ? 0.95 : 0.76,
+        enemy.kind === 'brute' ? 0.95 : enemy.kind === 'runner' ? 0.68 : 0.76,
       ))
     }
   }
@@ -1325,7 +1325,7 @@ function enemyRotation(
 }
 
 function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
-  const baseScale = enemy.kind === 'brute' ? 1.34 : 1.14
+  const baseScale = enemy.kind === 'brute' ? 1.34 : enemy.kind === 'runner' ? 1.02 : 1.14
 
   if (enemy.status !== 'active' || !nonZeroVector(enemy.velocity)) {
     return baseScale
@@ -1334,6 +1334,22 @@ function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
   const step = Math.sin(nowMs / 120 + stableEntityPhase(enemy.id)) * (enemy.kind === 'brute' ? 0.02 : 0.03)
 
   return baseScale + step
+}
+
+function enemyAssetAlias(enemy: SimulationEnemyState): GameAssetAlias {
+  return enemy.kind === 'brute' ? GAME_ASSET_ALIASES.enemyBrute : GAME_ASSET_ALIASES.enemyZombie
+}
+
+function enemyTint(
+  enemy: SimulationEnemyState,
+  spawnProgress: number | null,
+  damageFeedback: number,
+): number | undefined {
+  if (damageFeedback > 0) {
+    return 0xffe0a3
+  }
+
+  return spawningEnemyTint(spawnProgress) ?? (enemy.kind === 'runner' ? 0xffb45c : undefined)
 }
 
 function spawningEnemyProgress(enemy: SimulationEnemyState, tick: number): number | null {

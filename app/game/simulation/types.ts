@@ -18,7 +18,7 @@ export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
 export type SimulationPlayerId = 'player1' | 'player2'
 export type SimulationPlayerSeat = SimulationPlayerId
 export type SimulationPlayerStatus = 'alive' | 'down'
-export type SimulationEnemyKind = 'zombie' | 'brute'
+export type SimulationEnemyKind = 'zombie' | 'brute' | 'runner'
 export type SimulationEnemyStatus = 'spawning' | 'active' | 'defeated'
 export type SimulationWavePhase = 'pending' | 'spawning' | 'intermission' | 'failed'
 export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'debris' | 'entrance' | 'spawn'
@@ -411,6 +411,8 @@ export interface SimulationWaveTuning {
   minIntermissionTicks?: number
   bruteStartWave?: number
   bruteEvery?: number
+  runnerStartWave?: number
+  runnerEvery?: number
   clearScoreBase?: number
 }
 

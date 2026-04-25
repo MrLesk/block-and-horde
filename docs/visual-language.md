@@ -106,8 +106,9 @@ Every gameplay object must remain identifiable at combat scale.
 - Player 1 and player 2 differ by body color and marker color.
 - Player and enemy silhouettes are directional; the right side of each sprite is
   the forward side used by renderer rotation.
-- Zombies and brutes share hostile color language, but brutes are wider, darker,
-  and heavier.
+- Zombies, brutes, and runners share hostile color language. Brutes are wider,
+  darker, and heavier; runners are smaller, warmer, and visually sharper so
+  late-wave speed pressure is readable before contact.
 - Pickups must be identifiable by shape as well as color.
 - Barrels must be visually distinct from crates because barrels explode.
 - Gameplay debris uses chunk rotation, warm neutral tint, and short motion so it

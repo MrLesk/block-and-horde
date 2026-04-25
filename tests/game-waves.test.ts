@@ -46,6 +46,8 @@ function waveConfig(overrides: Partial<GameSimulationConfig> = {}): GameSimulati
       minIntermissionTicks: 1,
       bruteStartWave: 2,
       bruteEvery: 2,
+      runnerStartWave: 4,
+      runnerEvery: 4,
       clearScoreBase: 10,
     },
     ...overrides,
@@ -200,6 +202,30 @@ describe('game simulation waves', () => {
     expect(waveTwoEnemies).toHaveLength(2)
     expect(waveTwoEnemies.every(enemy => enemy.status === 'spawning')).toBe(true)
     expect(waveTwoEnemies.map(enemy => enemy.kind)).toEqual(expect.arrayContaining(['zombie', 'brute']))
+  })
+
+  it('introduces runner enemies through deterministic late-wave spawn selection', async () => {
+    const simulation = await createGameSimulation(waveConfig({
+      waveTuning: {
+        ...waveConfig().waveTuning,
+        initialBudget: 4,
+        initialActiveEnemyCap: 4,
+        maxActiveEnemyCap: 4,
+        bruteStartWave: 99,
+        runnerStartWave: 1,
+        runnerEvery: 2,
+      },
+    }))
+
+    simulation.start()
+    simulation.stepTicks(4)
+
+    const enemies = simulation.snapshot().enemies
+      .toSorted((left, right) => (left.spawnStartedTick ?? 0) - (right.spawnStartedTick ?? 0))
+
+    expect(enemies).toHaveLength(4)
+    expect(enemies.map(enemy => enemy.kind)).toEqual(['zombie', 'runner', 'zombie', 'runner'])
+    expect(enemies.filter(enemy => enemy.kind === 'runner').every(enemy => enemy.movementSpeed === 2.35)).toBe(true)
   })
 
   it('marks the wave failed and ends the run when every active player is down', async () => {
