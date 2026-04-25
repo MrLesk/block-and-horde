@@ -208,9 +208,10 @@ players, enemies, barrels, and breakables.
 
 The HUD shows the local player's selected weapon, ammo, and readiness in
 player-facing terms. Local aim presentation distinguishes the current weapon: the
-pistol keeps a tight aim cue, the shotgun shows its spread, and grenades show a
-throw arc plus blast-area cue. These cues communicate host-authored weapon state;
-they do not change firing, damage, cooldown, projectile, fuse, or blast rules.
+pistol keeps a tight guide and endpoint cue, the shotgun shows a spread anchor
+and spread pips, and grenades show a throw arc, landing core, and blast-area cue.
+These cues communicate host-authored weapon state; they do not change firing,
+damage, cooldown, projectile, fuse, or blast rules.
 
 ### Enemies
 

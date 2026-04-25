@@ -47,8 +47,9 @@ simulation snapshots and gameplay events.
 - Weapon-fired events create a short muzzle flash in the firing direction. The
   firing player can show a small bounded kick opposite the aim direction.
 - The local player's selected weapon changes aim presentation from host snapshot
-  data: pistol uses a tight cue, shotgun adds spread pips, and grenades add a
-  short throw arc with a faint blast-area marker.
+  data: pistol uses a tight guide and endpoint cue, shotgun adds a spread anchor
+  plus spread pips, and grenades add a short throw arc, landing core, and faint
+  blast-area marker.
 - In-flight grenades show a fuse spark and blast-radius ring from projectile
   `ageTicks`, `lifetimeTicks`, and `blastRadius` in the host snapshot.
 - Projectile disappearance between host snapshots creates an impact spark at
@@ -69,8 +70,8 @@ simulation snapshots and gameplay events.
 - Player-revived events create a short green recovery pulse at the revived
   player.
 - Explosion events create the explosion core effect, a visible blast-radius
-  ring, short impulse streaks toward affected objects, and bounded camera
-  feedback scaled by the event radius.
+  ring, bounded debris fragments, short impulse streaks toward affected objects,
+  and bounded camera feedback scaled by the event radius.
 - Spawning enemies create entrance warning presentation directly from host
   snapshots: a hostile marker pulse at the entrance, a translucent enemy
   silhouette during the warning window, and a short emergence pulse when the

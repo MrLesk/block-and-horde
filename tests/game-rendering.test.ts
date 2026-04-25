@@ -376,6 +376,21 @@ describe('game render frame mapping', () => {
   it('maps selected local weapons to spread and grenade arc affordances from snapshot definitions', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+    const pistolFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const pistolGuide = pistolFrame.entities.find(entity => entity.id === 'ui:aim-pistol-guide:player1')
+    const pistolEndpoint = pistolFrame.entities.find(entity => entity.id === 'ui:aim-pistol:player1')
+
+    expect(pistolGuide).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      tint: 0x67d8ff,
+    }))
+    expect(pistolEndpoint).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      tint: 0x67d8ff,
+    }))
 
     snapshot.players[playerIndex] = {
       ...snapshot.players[playerIndex]!,
@@ -398,6 +413,7 @@ describe('game render frame mapping', () => {
       .filter(entity => entity.id.startsWith('ui:aim-spread:player1:'))
       .map(entity => entity.id)
     const reticle = shotgunFrame.entities.find(entity => entity.id === 'ui:aim:player1')
+    const spreadAnchor = shotgunFrame.entities.find(entity => entity.id === 'ui:aim-spread-anchor:player1')
 
     expect(shotgunCueIds).toEqual([
       'ui:aim-spread:player1:0',
@@ -407,6 +423,10 @@ describe('game render frame mapping', () => {
       'ui:aim-spread:player1:4',
     ])
     expect(reticle?.tint).toBe(0xf4c95d)
+    expect(spreadAnchor).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      tint: 0xf4c95d,
+    }))
 
     snapshot.players[playerIndex] = {
       ...snapshot.players[playerIndex]!,
@@ -429,6 +449,7 @@ describe('game render frame mapping', () => {
       .filter(entity => entity.id.startsWith('ui:aim-arc:player1:'))
       .map(entity => entity.id)
     const blastCue = grenadeFrame.entities.find(entity => entity.id === 'ui:aim-blast:player1')
+    const landingCue = grenadeFrame.entities.find(entity => entity.id === 'ui:aim-landing:player1')
 
     expect(grenadeCueIds).toEqual([
       'ui:aim-arc:player1:1',
@@ -438,6 +459,10 @@ describe('game render frame mapping', () => {
     expect(blastCue).toEqual(expect.objectContaining({
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       scale: 6,
+      tint: 0xffb45c,
+    }))
+    expect(landingCue).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
       tint: 0xffb45c,
     }))
   })
@@ -572,6 +597,10 @@ describe('game render interpolation and effects', () => {
     expect(effects.map(effect => effect.kind)).toEqual([
       'explosion',
       'blast-ring',
+      'debris-burst',
+      'debris-burst',
+      'debris-burst',
+      'debris-burst',
       'impulse-streak',
       'impulse-streak',
       'impulse-streak',
@@ -599,6 +628,10 @@ describe('game render interpolation and effects', () => {
         tint: 0xffb45c,
       }),
     )
+    expect(effectsById.get('effect:14:explosion-debris:0')).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.breakableDebris,
+      tint: 0xe3c08e,
+    }))
     expect(effectsById.get('effect:14:impulse:barrel-1')).toEqual(
       expect.objectContaining({
         assetAlias: GAME_ASSET_ALIASES.effectHitSpark,

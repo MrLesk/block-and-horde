@@ -31,6 +31,7 @@ const DEFAULT_BOUNDS: GameRenderBounds = {
 
 const ENEMY_SPAWN_EMERGENCE_TICKS = 18
 const DEBRIS_BURST_EFFECT_COUNT = 4
+const EXPLOSION_DEBRIS_EFFECT_COUNT = 4
 const EXPLOSION_IMPULSE_EFFECT_LIMIT = 8
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
@@ -455,6 +456,7 @@ export function collectRenderEffectsFromEvents(
         scale: clamp(radius * 2, 1.2, 7),
         intensity: clamp((event.knockbackImpulse ?? 0) / 120, 0.45, 1.25),
       })
+      effects.push(...explosionDebrisEffects(event, position, radius, nowMs))
       effects.push(...explosionImpulseEffects(event, snapshot, position, radius, nowMs))
     }
 
@@ -659,18 +661,32 @@ function pistolAimCueEntities(
   direction: SimulationVector,
   definition: SimulationWeaponDefinitionSnapshot,
 ): GameRenderEntity[] {
-  return [{
-    id: `ui:aim-pistol:${player.id}`,
-    kind: 'ui-marker',
-    layer: 'ui',
-    assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-    position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
-    rotation: 0,
-    scale: 0.24,
-    alpha: 0.42,
-    tint: weaponReticleTint(player.currentWeapon),
-    zIndex: 262 + player.position.y,
-  }]
+  return [
+    {
+      id: `ui:aim-pistol-guide:${player.id}`,
+      kind: 'ui-marker',
+      layer: 'ui',
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.55)),
+      rotation: 0,
+      scale: 0.14,
+      alpha: 0.22,
+      tint: weaponReticleTint(player.currentWeapon),
+      zIndex: 261.5 + player.position.y,
+    },
+    {
+      id: `ui:aim-pistol:${player.id}`,
+      kind: 'ui-marker',
+      layer: 'ui',
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
+      rotation: 0,
+      scale: 0.27,
+      alpha: 0.52,
+      tint: weaponReticleTint(player.currentWeapon),
+      zIndex: 262 + player.position.y,
+    },
+  ]
 }
 
 function shotgunSpreadCueEntities(
@@ -679,7 +695,7 @@ function shotgunSpreadCueEntities(
   direction: SimulationVector,
   definition: SimulationWeaponDefinitionSnapshot,
 ): GameRenderEntity[] {
-  return definition.spreadAngles.map((angle, index) => {
+  const spreadMarkers: GameRenderEntity[] = definition.spreadAngles.map((angle, index) => {
     const spreadDirection = rotateVector(direction, angle)
     const centerPellet = Math.abs(angle) < 0.001
 
@@ -696,6 +712,22 @@ function shotgunSpreadCueEntities(
       zIndex: 262 + player.position.y + index * 0.001,
     }
   })
+
+  return [
+    {
+      id: `ui:aim-spread-anchor:${player.id}`,
+      kind: 'ui-marker',
+      layer: 'ui',
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.5)),
+      rotation: 0,
+      scale: 0.34,
+      alpha: 0.22,
+      tint: weaponReticleTint(player.currentWeapon),
+      zIndex: 261.5 + player.position.y,
+    },
+    ...spreadMarkers,
+  ]
 }
 
 function grenadeArcCueEntities(
@@ -726,17 +758,31 @@ function grenadeArcCueEntities(
   }
 
   if (definition.blastRadius !== null) {
+    const landingPosition = addVectors(position, scaleVector(direction, definition.aimCueDistance))
+
     markers.push({
       id: `ui:aim-blast:${player.id}`,
       kind: 'ui-marker',
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
+      position: landingPosition,
       rotation: 0,
       scale: definition.blastRadius * 2,
       alpha: 0.14,
       tint: weaponReticleTint(player.currentWeapon),
       zIndex: 261 + player.position.y,
+    })
+    markers.push({
+      id: `ui:aim-landing:${player.id}`,
+      kind: 'ui-marker',
+      layer: 'ui',
+      assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
+      position: landingPosition,
+      rotation: 0,
+      scale: 0.36,
+      alpha: 0.42,
+      tint: weaponReticleTint(player.currentWeapon),
+      zIndex: 262.5 + player.position.y,
     })
   }
 
@@ -885,6 +931,34 @@ function explosionImpulseEffects(
   }
 
   return effects
+}
+
+function explosionDebrisEffects(
+  event: { seq: number },
+  origin: SimulationVector,
+  radius: number,
+  nowMs: number,
+): GameRenderEffect[] {
+  const safeRadius = Math.max(0.1, radius)
+
+  return Array.from({ length: EXPLOSION_DEBRIS_EFFECT_COUNT }, (_, index) => {
+    const angle = stableEntityPhase(`${event.seq}:explosion-debris`) + index * Math.PI * 2 / EXPLOSION_DEBRIS_EFFECT_COUNT
+    const direction = vectorFromAngle(angle)
+
+    return {
+      id: `${event.seq}:explosion-debris:${index}`,
+      kind: 'debris-burst',
+      position: {
+        x: origin.x + direction.x * safeRadius * 0.32,
+        y: origin.y + direction.y * safeRadius * 0.32,
+      },
+      startedAtMs: nowMs,
+      durationMs: 340 + index * 20,
+      rotation: angle,
+      scale: clamp(0.28 + safeRadius * 0.05 + index * 0.03, 0.32, 0.58),
+      intensity: 0.9,
+    }
+  })
 }
 
 function breakableDebrisBurstEffects(
