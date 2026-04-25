@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 21:55'
+updated_date: '2026-04-25 22:28'
 labels:
   - gameplay
   - rendering
@@ -63,6 +63,8 @@ Current library research from primary sources: @pixi/sound is MIT, supports Pixi
 TASK-28.1 completed and committed next: helper-library decisions are now canonical in docs/stack.md. Remaining parent acceptance criterion #4 stays open until all implementation subtasks complete and are committed.
 
 TASK-28.2 completed: the canonical local arena is now larger, with widened/tallened wall bounds, moved entrances, a larger spawn marker, more spread-out crates/barrels, docs updates, local-playable/rendering coverage, and full validation passing.
+
+TASK-28.4 completed: generated project-owned 64 by 64 PNG gameplay sprites for first-playable players, enemies, breakables, pickups, projectiles, effects, and UI markers; updated the Pixi asset manifest, visual docs, attribution, and asset tests. Validation passed for targeted asset/rendering tests, lint, typecheck, full tests, and whitespace checks. Browser screenshot attachment was unavailable from this runtime, with /game still serving HTTP 200 locally.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

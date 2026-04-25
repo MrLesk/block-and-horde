@@ -49,10 +49,11 @@ Every gameplay object must remain identifiable at combat scale.
 - Projectiles and hit effects must not hide enemy contact or player health.
 - UI markers sit above gameplay art and use thin bright strokes.
 
-Runtime placeholder assets use 64 by 64 SVG view boxes with transparent
-backgrounds. The visual center of each asset is the gameplay position. Renderer
-tasks should anchor sprites at their center unless a specific UI marker states
-otherwise.
+Runtime character, enemy, breakable, pickup, projectile, effect, and gameplay UI
+sprites use 64 by 64 transparent PNG files. Arena floor, wall, entrance, and
+spawn marker assets remain SVG. The visual center of each asset is the gameplay
+position. Renderer tasks should anchor sprites at their center unless a specific
+UI marker states otherwise.
 
 ## Asset Locations
 
@@ -91,6 +92,7 @@ assets/source/game/ATTRIBUTION.md
 Runtime files use lowercase kebab-case names inside category directories:
 
 ```text
+public/assets/game/v1/<category>/<asset-name>.png
 public/assets/game/v1/<category>/<asset-name>.svg
 ```
 
@@ -127,13 +129,14 @@ await Assets.init({ manifest: GAME_ASSET_MANIFEST_PATH })
 await Assets.loadBundle(GAME_ASSET_BUNDLES.firstPlayable)
 ```
 
-The manifest uses PixiJS bundle entries with SVG sources and explicit `svg`
-parsers. The runtime SVG set is the current package format for first playable
-game art. Asset aliases and bundle names are the stable renderer contract.
+The manifest uses PixiJS bundle entries with explicit parsers. Generated PNG
+sprites use the `texture` parser. Remaining SVG arena assets use the `svg`
+parser. Asset aliases and bundle names are the stable renderer contract.
 
 ## License And Attribution
 
-The committed placeholder assets are original geometric artwork created for
-Block & Horde. They do not include third-party art, original Boxhead assets, or
-protected branding. Attribution and license records for runtime game assets are
-kept in `assets/source/game/ATTRIBUTION.md`.
+The committed generated sprite board and cropped runtime PNG sprites are
+project-owned Block & Horde artwork. They do not include third-party art,
+original Boxhead assets, or protected branding. Attribution, generation prompts,
+and license records for runtime game assets are kept under
+`assets/source/game/`.
