@@ -5,10 +5,14 @@ import {
   type RoomSocketRecord,
   RoomSignalingCoordinator,
 } from './room'
+import {
+  type TurnCredentialEnv,
+  generateCloudflareTurnIceServerConfiguration,
+} from './turn'
 
 const storageKey = 'room'
 
-export type RoomSignalingEnv = object
+export type RoomSignalingEnv = TurnCredentialEnv
 
 export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> {
   private metadataLoaded = false
@@ -65,7 +69,7 @@ export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> 
 
   private async withCoordinator(
     socket: WebSocket,
-    action: (coordinator: RoomSignalingCoordinator) => { metadata: RoomMetadata | null },
+    action: (coordinator: RoomSignalingCoordinator) => Promise<{ metadata: RoomMetadata | null }> | { metadata: RoomMetadata | null },
   ): Promise<void> {
     await this.loadMetadata()
     const attachment = readAttachment(socket)
@@ -86,8 +90,9 @@ export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> 
       attachment.roomId,
       this.metadata,
       records,
+      () => generateCloudflareTurnIceServerConfiguration(this.env),
     )
-    const result = action(coordinator)
+    const result = await action(coordinator)
     this.metadata = result.metadata
     await this.saveMetadata()
   }

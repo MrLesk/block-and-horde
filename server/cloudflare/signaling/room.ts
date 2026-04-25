@@ -1,4 +1,8 @@
 import {
+  type IceServerConfigurationProvider,
+  TurnConfigurationError,
+} from './turn'
+import {
   type IncomingSignalingMessage,
   type JoinRejectedReason,
   type MessageSender,
@@ -51,7 +55,6 @@ export interface RoomHandlingResult {
 
 const policyViolationCode = 1008
 const normalCloseCode = 1000
-const iceConfigTtlMs = 10 * 60 * 1000
 
 export class RoomSignalingCoordinator {
   private metadata: RoomMetadata | null
@@ -60,7 +63,7 @@ export class RoomSignalingCoordinator {
     private readonly roomId: string,
     metadata: RoomMetadata | null,
     private readonly sockets: RoomSocketRecord[],
-    private readonly now: () => number = () => Date.now(),
+    private readonly iceServerConfiguration: IceServerConfigurationProvider,
   ) {
     this.metadata = this.reconcile(metadata)
   }
@@ -69,7 +72,7 @@ export class RoomSignalingCoordinator {
     return this.metadata
   }
 
-  handleMessage(socket: SignalingSocket, raw: string | ArrayBuffer): RoomHandlingResult {
+  async handleMessage(socket: SignalingSocket, raw: string | ArrayBuffer): Promise<RoomHandlingResult> {
     const record = this.recordFor(socket)
     if (!record) {
       return this.done()
@@ -84,9 +87,9 @@ export class RoomSignalingCoordinator {
     const message = parsed.message
     switch (message.type) {
       case 'signaling.create-room':
-        return this.handleCreate(record, message)
+        return await this.handleCreate(record, message)
       case 'signaling.join-room':
-        return this.handleJoin(record, message)
+        return await this.handleJoin(record, message)
       case 'signaling.local-seat-state':
         return this.handleLocalSeatState(record, message)
       case 'signaling.room-locked':
@@ -99,6 +102,8 @@ export class RoomSignalingCoordinator {
         return this.handleSdpAnswer(record, message)
       case 'signaling.ice-candidate':
         return this.handleIceCandidate(record, message)
+      case 'signaling.refresh-ice-config':
+        return await this.handleRefreshIceConfig(record, message)
       case 'signaling.leave-room':
         return this.handleLeaveRoom(record, message)
     }
@@ -121,10 +126,10 @@ export class RoomSignalingCoordinator {
     return this.done()
   }
 
-  private handleCreate(
+  private async handleCreate(
     record: RoomSocketRecord,
     message: IncomingSignalingMessage,
-  ): RoomHandlingResult {
+  ): Promise<RoomHandlingResult> {
     if (!this.isPendingIntent(record, 'create') || !this.isPreAssignmentSender(message, 'host') || message.roomId !== null) {
       this.sendErrorAndClose(record, 'invalid-peer')
       return this.done()
@@ -135,6 +140,11 @@ export class RoomSignalingCoordinator {
     }
 
     const body = message.body as { browserSessionId: string }
+    const iceConfig = await this.createIceConfiguration(record)
+    if (!iceConfig) {
+      return this.done()
+    }
+
     this.metadata = {
       roomId: this.roomId,
       phase: 'lobby',
@@ -155,16 +165,16 @@ export class RoomSignalingCoordinator {
       roomId: this.roomId,
       hostPeerId: record.attachment.peerId,
       seat: 'player1',
-      iceServers: [],
-      iceConfigExpiresAt: this.iceConfigExpiresAt(),
+      iceServers: iceConfig.iceServers,
+      iceConfigExpiresAt: iceConfig.iceConfigExpiresAt,
     }))
     return this.done()
   }
 
-  private handleJoin(
+  private async handleJoin(
     record: RoomSocketRecord,
     message: IncomingSignalingMessage,
-  ): RoomHandlingResult {
+  ): Promise<RoomHandlingResult> {
     if (!this.isPendingIntent(record, 'join') || !this.isPreAssignmentSender(message, 'guest')) {
       this.sendErrorAndClose(record, 'invalid-peer')
       return this.done()
@@ -208,6 +218,11 @@ export class RoomSignalingCoordinator {
       return this.done()
     }
 
+    const iceConfig = await this.createIceConfiguration(record)
+    if (!iceConfig) {
+      return this.done()
+    }
+
     this.metadata = {
       ...this.metadata,
       guestPeerId: record.attachment.peerId,
@@ -226,13 +241,33 @@ export class RoomSignalingCoordinator {
       guestPeerId: record.attachment.peerId,
       seat: 'player2',
       roomPhase: 'lobby',
-      iceServers: [],
-      iceConfigExpiresAt: this.iceConfigExpiresAt(),
+      iceServers: iceConfig.iceServers,
+      iceConfigExpiresAt: iceConfig.iceConfigExpiresAt,
     }))
     this.send(host, createSignalingMessage('signaling.peer-joined', this.roomId, signalingSender, {
       guestPeerId: record.attachment.peerId,
       browserSessionId: body.browserSessionId,
       seat: 'player2',
+    }))
+    return this.done()
+  }
+
+  private async handleRefreshIceConfig(
+    record: RoomSocketRecord,
+    message: IncomingSignalingMessage,
+  ): Promise<RoomHandlingResult> {
+    if (!this.requireAccepted(record, message)) {
+      return this.done()
+    }
+
+    const iceConfig = await this.createIceConfiguration(record)
+    if (!iceConfig) {
+      return this.done()
+    }
+
+    this.send(record, createSignalingMessage('signaling.ice-config', this.roomId, signalingSender, {
+      iceServers: iceConfig.iceServers,
+      iceConfigExpiresAt: iceConfig.iceConfigExpiresAt,
     }))
     return this.done()
   }
@@ -519,8 +554,16 @@ export class RoomSignalingCoordinator {
     record.persistAttachment?.(attachment)
   }
 
-  private iceConfigExpiresAt(): string {
-    return new Date(this.now() + iceConfigTtlMs).toISOString()
+  private async createIceConfiguration(record: RoomSocketRecord): Promise<Awaited<ReturnType<IceServerConfigurationProvider>> | null> {
+    try {
+      return await this.iceServerConfiguration()
+    } catch (error) {
+      if (!(error instanceof TurnConfigurationError)) {
+        throw error
+      }
+      this.sendErrorAndClose(record, 'configuration-unavailable')
+      return null
+    }
   }
 
   private done(): RoomHandlingResult {

@@ -74,6 +74,8 @@ export interface MultiplayerRoomBrowserWindow {
 }
 
 const browserSessionStorageKey = 'block-and-horde.browser-session-id'
+const iceConfigRefreshLeadMs = 60_000
+const roomConnectionFailedMessage = 'The room connection could not be established.'
 
 export function createBrowserRoomEnvironment(
   browserWindow: MultiplayerRoomBrowserWindow,
@@ -158,6 +160,9 @@ export class HostRoomClient {
   private hostPeerId: string | null = null
   private guestPeerId: string | null = null
   private iceServers: RTCIceServer[] = []
+  private iceConfigExpiresAt: string | null = null
+  private iceConfigRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  private iceConfigExpirationTimer: ReturnType<typeof setTimeout> | null = null
   private readonly matchId: string
   private snapshotState = initialHostRoomSnapshot()
 
@@ -253,6 +258,9 @@ export class HostRoomClient {
       case 'signaling.ice-candidate':
         await this.acceptIceCandidate(message)
         return
+      case 'signaling.ice-config':
+        this.acceptIceConfig(message.body)
+        return
       case 'signaling.peer-left':
         this.acceptGuestLeft(message)
         return
@@ -270,7 +278,9 @@ export class HostRoomClient {
   private acceptCreatedRoom(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.room-created' }>): void {
     this.roomId = message.body.roomId
     this.hostPeerId = message.body.hostPeerId
-    this.iceServers = message.body.iceServers
+    if (!this.acceptIceConfig(message.body)) {
+      return
+    }
     this.simulationPromise = createGameSimulation({
       ...createLocalPlayableSimulationConfig(),
       matchId: this.matchId,
@@ -303,7 +313,13 @@ export class HostRoomClient {
     }))
 
     const simulation = await this.ensureSimulation()
-    const connection = new this.environment.RTCPeerConnection({ iceServers: this.iceServers })
+    const iceServers = this.currentIceServers()
+    if (!iceServers) {
+      this.fail(roomConnectionFailedMessage)
+      return
+    }
+
+    const connection = new this.environment.RTCPeerConnection({ iceServers })
     const channels = createHostDataChannels(connection)
 
     this.connection = connection
@@ -342,6 +358,32 @@ export class HostRoomClient {
     }
 
     await this.connection.addIceCandidate(message.body.candidate)
+  }
+
+  private acceptIceConfig(config: { iceServers: RTCIceServer[], iceConfigExpiresAt: string }): boolean {
+    const expiresAtMs = Date.parse(config.iceConfigExpiresAt)
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+      this.fail(roomConnectionFailedMessage)
+      return false
+    }
+
+    this.iceServers = config.iceServers
+    this.iceConfigExpiresAt = config.iceConfigExpiresAt
+    try {
+      this.connection?.setConfiguration({ iceServers: this.iceServers })
+    } catch {
+      this.fail(roomConnectionFailedMessage)
+      return false
+    }
+    this.scheduleIceConfigRefresh(expiresAtMs)
+    return true
+  }
+
+  private currentIceServers(): RTCIceServer[] | null {
+    if (!this.iceConfigExpiresAt || Date.parse(this.iceConfigExpiresAt) <= Date.now()) {
+      return null
+    }
+    return this.iceServers
   }
 
   private acceptGuestLeft(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.peer-left' }>): void {
@@ -462,12 +504,41 @@ export class HostRoomClient {
   }
 
   private closeSocket(): void {
+    this.clearIceConfigTimers()
     this.socket?.removeEventListener('open', this.handleOpen)
     this.socket?.removeEventListener('message', this.handleMessage)
     this.socket?.removeEventListener('close', this.handleClose)
     this.socket?.removeEventListener('error', this.handleError)
     this.socket?.close()
     this.socket = null
+  }
+
+  private scheduleIceConfigRefresh(expiresAtMs: number): void {
+    this.clearIceConfigTimers()
+    const remainingMs = expiresAtMs - Date.now()
+    const refreshLeadMs = Math.min(iceConfigRefreshLeadMs, Math.max(1000, Math.floor(remainingMs / 2)))
+
+    this.iceConfigRefreshTimer = setTimeout(() => {
+      if (this.socket && this.roomId && this.hostPeerId) {
+        this.sendAccepted('signaling.refresh-ice-config', {})
+      }
+    }, Math.max(0, remainingMs - refreshLeadMs))
+    this.iceConfigExpirationTimer = setTimeout(() => {
+      this.fail(roomConnectionFailedMessage)
+    }, remainingMs + 1)
+    unrefTimer(this.iceConfigRefreshTimer)
+    unrefTimer(this.iceConfigExpirationTimer)
+  }
+
+  private clearIceConfigTimers(): void {
+    if (this.iceConfigRefreshTimer) {
+      clearTimeout(this.iceConfigRefreshTimer)
+      this.iceConfigRefreshTimer = null
+    }
+    if (this.iceConfigExpirationTimer) {
+      clearTimeout(this.iceConfigExpirationTimer)
+      this.iceConfigExpirationTimer = null
+    }
   }
 }
 
@@ -478,6 +549,10 @@ export class GuestRoomClient {
   private hostPeerId: string | null = null
   private guestPeerId: string | null = null
   private pendingChannels: Partial<MultiplayerPeerChannels> = {}
+  private iceServers: RTCIceServer[] = []
+  private iceConfigExpiresAt: string | null = null
+  private iceConfigRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  private iceConfigExpirationTimer: ReturnType<typeof setTimeout> | null = null
   private snapshotState: MultiplayerRoomSnapshot
 
   constructor(
@@ -559,6 +634,9 @@ export class GuestRoomClient {
       case 'signaling.ice-candidate':
         await this.acceptIceCandidate(message)
         return
+      case 'signaling.ice-config':
+        this.acceptIceConfig(message.body)
+        return
       case 'signaling.host-left':
         this.endFromHost(message)
         return
@@ -585,7 +663,16 @@ export class GuestRoomClient {
       matchStarted: false,
     }))
 
-    const connection = new this.environment.RTCPeerConnection({ iceServers: message.body.iceServers })
+    if (!this.acceptIceConfig(message.body)) {
+      return
+    }
+    const iceServers = this.currentIceServers()
+    if (!iceServers) {
+      this.fail(roomConnectionFailedMessage)
+      return
+    }
+
+    const connection = new this.environment.RTCPeerConnection({ iceServers })
     this.connection = connection
     connection.addEventListener('datachannel', this.handleDataChannel)
     connection.addEventListener('icecandidate', this.handleGuestIceCandidate)
@@ -613,6 +700,32 @@ export class GuestRoomClient {
     }
 
     await this.connection.addIceCandidate(message.body.candidate)
+  }
+
+  private acceptIceConfig(config: { iceServers: RTCIceServer[], iceConfigExpiresAt: string }): boolean {
+    const expiresAtMs = Date.parse(config.iceConfigExpiresAt)
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+      this.fail(roomConnectionFailedMessage)
+      return false
+    }
+
+    this.iceServers = config.iceServers
+    this.iceConfigExpiresAt = config.iceConfigExpiresAt
+    try {
+      this.connection?.setConfiguration({ iceServers: this.iceServers })
+    } catch {
+      this.fail(roomConnectionFailedMessage)
+      return false
+    }
+    this.scheduleIceConfigRefresh(expiresAtMs)
+    return true
+  }
+
+  private currentIceServers(): RTCIceServer[] | null {
+    if (!this.iceConfigExpiresAt || Date.parse(this.iceConfigExpiresAt) <= Date.now()) {
+      return null
+    }
+    return this.iceServers
   }
 
   private rejectJoin(reason: 'room-not-found' | 'room-full' | 'match-started' | 'duplicate-join' | 'host-left'): void {
@@ -757,12 +870,41 @@ export class GuestRoomClient {
   }
 
   private closeSocket(): void {
+    this.clearIceConfigTimers()
     this.socket?.removeEventListener('open', this.handleOpen)
     this.socket?.removeEventListener('message', this.handleMessage)
     this.socket?.removeEventListener('close', this.handleClose)
     this.socket?.removeEventListener('error', this.handleError)
     this.socket?.close()
     this.socket = null
+  }
+
+  private scheduleIceConfigRefresh(expiresAtMs: number): void {
+    this.clearIceConfigTimers()
+    const remainingMs = expiresAtMs - Date.now()
+    const refreshLeadMs = Math.min(iceConfigRefreshLeadMs, Math.max(1000, Math.floor(remainingMs / 2)))
+
+    this.iceConfigRefreshTimer = setTimeout(() => {
+      if (this.socket && this.guestPeerId) {
+        this.sendAccepted('signaling.refresh-ice-config', {})
+      }
+    }, Math.max(0, remainingMs - refreshLeadMs))
+    this.iceConfigExpirationTimer = setTimeout(() => {
+      this.fail(roomConnectionFailedMessage)
+    }, remainingMs + 1)
+    unrefTimer(this.iceConfigRefreshTimer)
+    unrefTimer(this.iceConfigExpirationTimer)
+  }
+
+  private clearIceConfigTimers(): void {
+    if (this.iceConfigRefreshTimer) {
+      clearTimeout(this.iceConfigRefreshTimer)
+      this.iceConfigRefreshTimer = null
+    }
+    if (this.iceConfigExpirationTimer) {
+      clearTimeout(this.iceConfigExpirationTimer)
+      this.iceConfigExpirationTimer = null
+    }
   }
 }
 
@@ -891,5 +1033,11 @@ function joinRejectedMessage(reason: 'room-not-found' | 'room-full' | 'match-sta
       return 'This browser is already in that room.'
     case 'host-left':
       return 'The host left, so the room closed.'
+  }
+}
+
+function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  if (typeof timer === 'object' && timer && 'unref' in timer && typeof timer.unref === 'function') {
+    timer.unref()
   }
 }

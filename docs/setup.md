@@ -36,6 +36,57 @@ Signaling Durable Objects use Cloudflare's WebSocket hibernation API. Socket
 attachments hold peer identity for reconstruction after hibernation, and Durable
 Object storage holds only short-lived room metadata.
 
+## Cloudflare Realtime TURN
+
+Room signaling requires Cloudflare Realtime TURN credentials in the Worker
+environment. The Worker uses these server-side values to generate short-lived
+browser-safe `RTCIceServer` entries for each accepted room peer:
+
+| Variable | Purpose |
+| --- | --- |
+| `CLOUDFLARE_REALTIME_TURN_KEY_ID` | Cloudflare Realtime TURN key id used by the Worker when generating client credentials. |
+| `CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN` | Cloudflare API token authorized to generate credentials for the TURN key. |
+| `CLOUDFLARE_REALTIME_TURN_TTL_SECONDS` | Positive integer TTL for generated TURN credentials, capped at `172800` seconds or 48 hours. Use the shortest value that still covers expected room duration. |
+
+Set these values as Worker secrets for deployed environments:
+
+```bash
+wrangler secret put CLOUDFLARE_REALTIME_TURN_KEY_ID
+wrangler secret put CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
+wrangler secret put CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
+```
+
+For local Worker preview, place the same names in an uncommitted `.dev.vars`
+file before running `pnpm preview:cloudflare`.
+
+The Worker calls Cloudflare Realtime TURN's
+`generate-ice-servers` endpoint and passes only returned STUN/TURN URLs plus
+short-lived TURN username and credential values to browsers. Long-term TURN key
+ids and API tokens remain server-side. If these variables are missing, invalid,
+larger than Cloudflare's 48-hour TTL limit, or rejected by Cloudflare, room
+signaling fails as a deployment configuration error.
+
+Browsers receive `iceServers` and `iceConfigExpiresAt` when creating or joining
+a room. While the room signaling socket remains connected, each peer requests a
+refresh before expiration and applies the new `iceServers` to active peer
+connections with `RTCPeerConnection.setConfiguration()`. If credentials expire
+before a valid refresh is applied, the player sees a plain room connection
+failure.
+
+Manual restrictive-network validation:
+
+1. Configure the TURN variables above in a Cloudflare Worker preview or deployed
+   environment.
+2. Host a room in one browser profile and join the invite from a second profile
+   on a network that blocks direct peer-to-peer connectivity, or by using
+   browser/network tooling that prevents host and server-reflexive candidate
+   success.
+3. Confirm the guest reaches the lobby, the host sees Player 2 joined, ready
+   state changes propagate, and starting the match reaches both browsers.
+4. Confirm browser developer tools show relay candidates selected for the peer
+   connection and that player-facing error copy stays plain if the connection
+   cannot be established.
+
 ## Commands
 
 Install dependencies:

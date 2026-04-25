@@ -18,6 +18,7 @@ export type SignalingErrorReason =
   | 'invalid-room'
   | 'invalid-peer'
   | 'wrong-room-phase'
+  | 'configuration-unavailable'
 
 export interface MessageSender {
   role: PeerRole
@@ -43,6 +44,7 @@ export type IncomingSignalingType =
   | 'signaling.sdp-offer'
   | 'signaling.sdp-answer'
   | 'signaling.ice-candidate'
+  | 'signaling.refresh-ice-config'
   | 'signaling.leave-room'
 
 type IncomingBody =
@@ -54,6 +56,7 @@ type IncomingBody =
   | { toPeerId: string, description: { type: 'offer', sdp: string } }
   | { toPeerId: string, description: { type: 'answer', sdp: string } }
   | { toPeerId: string, candidate: IceCandidateBody | null }
+  | Record<string, never>
   | { reason: 'left' | 'closed-page' | 'room-closed' }
 
 export type IncomingSignalingMessage = SignalingEnvelope<IncomingSignalingType, IncomingBody>
@@ -78,6 +81,7 @@ const incomingTypes = new Set<IncomingSignalingType>([
   'signaling.sdp-offer',
   'signaling.sdp-answer',
   'signaling.ice-candidate',
+  'signaling.refresh-ice-config',
   'signaling.leave-room',
 ])
 
@@ -89,6 +93,7 @@ const knownTypes = new Set<string>([
   'signaling.join-rejected',
   'signaling.peer-left',
   'signaling.host-left',
+  'signaling.ice-config',
   'signaling.error',
 ])
 
@@ -224,6 +229,8 @@ function isValidBody(type: IncomingSignalingType, value: unknown): boolean {
       return hasExactKeys(value, ['toPeerId', 'candidate'])
         && isUuid(value.toPeerId)
         && (value.candidate === null || isIceCandidate(value.candidate))
+    case 'signaling.refresh-ice-config':
+      return hasExactKeys(value, [])
     case 'signaling.leave-room':
       return hasExactKeys(value, ['reason'])
         && (value.reason === 'left' || value.reason === 'closed-page' || value.reason === 'room-closed')

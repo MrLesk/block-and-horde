@@ -49,6 +49,10 @@ export type IncomingClientSignalingMessage =
   | SignalingEnvelope<'signaling.host-left', {
     reason: 'host-left' | 'room-closed'
   }>
+  | SignalingEnvelope<'signaling.ice-config', {
+    iceServers: RTCIceServer[]
+    iceConfigExpiresAt: string
+  }>
   | SignalingEnvelope<'signaling.error', {
     reason: SignalingErrorReason
   }>
@@ -78,6 +82,7 @@ const clientIncomingTypes = new Set<IncomingClientSignalingType>([
   'signaling.join-rejected',
   'signaling.peer-left',
   'signaling.host-left',
+  'signaling.ice-config',
   'signaling.error',
   'signaling.sdp-offer',
   'signaling.sdp-answer',
@@ -99,6 +104,7 @@ const signalingErrorReasons = new Set<SignalingErrorReason>([
   'invalid-room',
   'invalid-peer',
   'wrong-room-phase',
+  'configuration-unavailable',
 ])
 
 export function createClientSignalingMessage<Type extends string, Body>(
@@ -252,6 +258,10 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
         && (value.reason === 'left' || value.reason === 'disconnected')
     case 'signaling.host-left':
       return hasExactKeys(value, ['reason']) && (value.reason === 'host-left' || value.reason === 'room-closed')
+    case 'signaling.ice-config':
+      return hasExactKeys(value, ['iceServers', 'iceConfigExpiresAt'])
+        && isIceServers(value.iceServers)
+        && typeof value.iceConfigExpiresAt === 'string'
     case 'signaling.error':
       return hasExactKeys(value, ['reason']) && signalingErrorReasons.has(value.reason as SignalingErrorReason)
     case 'signaling.sdp-offer':
@@ -288,7 +298,31 @@ function isIceCandidate(value: unknown): value is IceCandidateBody {
 }
 
 function isIceServers(value: unknown): value is RTCIceServer[] {
-  return Array.isArray(value) && value.every(item => isRecord(item))
+  return Array.isArray(value) && value.every(item => isIceServer(item))
+}
+
+function isIceServer(value: unknown): value is RTCIceServer {
+  if (!isRecord(value)) {
+    return false
+  }
+  const keys = Object.keys(value)
+  const hasBaseShape = hasExactKeys(value, ['urls'])
+  const hasCredentialShape = hasExactKeys(value, ['urls', 'username', 'credential'])
+  if (!hasBaseShape && !hasCredentialShape) {
+    return false
+  }
+  if (!isIceServerUrls(value.urls)) {
+    return false
+  }
+  if (keys.includes('username') || keys.includes('credential')) {
+    return typeof value.username === 'string' && typeof value.credential === 'string'
+  }
+  return true
+}
+
+function isIceServerUrls(value: unknown): value is string | string[] {
+  return (typeof value === 'string' && value !== '')
+    || (Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string' && item !== ''))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

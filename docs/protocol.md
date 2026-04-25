@@ -154,6 +154,8 @@ health, positions, waves, scores, random seeds, or match results.
 | `signaling.sdp-offer` | Host | Signaling, then guest | Relay the host-created WebRTC SDP offer. |
 | `signaling.sdp-answer` | Guest | Signaling, then host | Relay the guest-created WebRTC SDP answer. |
 | `signaling.ice-candidate` | Host or guest | Signaling, then target peer | Relay WebRTC ICE candidates. |
+| `signaling.refresh-ice-config` | Host or guest | Signaling | Request fresh browser-safe ICE server credentials before the current TURN credentials expire. |
+| `signaling.ice-config` | Signaling | Host or guest | Return refreshed browser-safe ICE server credentials for the requesting peer. |
 | `signaling.leave-room` | Host or guest | Signaling | Gracefully leave the room signaling session. |
 | `signaling.peer-left` | Signaling | Host | Notify the host that the guest left or disconnected. |
 | `signaling.host-left` | Signaling | Guest | Notify guests that the host left and the room is ended. |
@@ -187,6 +189,11 @@ only while the host remains connected and the room phase is `lobby`.
 `iceServers` contains only browser-safe `RTCIceServer` entries. Long-term TURN
 keys, TURN token IDs, and Cloudflare API tokens never appear in protocol
 messages.
+
+The signaling Worker generates these entries through Cloudflare Realtime TURN.
+Missing or invalid TURN configuration is a deployment configuration problem. It
+does not create a different room mode and does not move gameplay state into
+Cloudflare.
 
 ### Join
 
@@ -225,6 +232,37 @@ messages.
 
 A guest can join only while the room exists, the host is connected, the room
 phase is `lobby`, and `player2` is open for a remote guest.
+
+### ICE Configuration Refresh
+
+The TURN credentials inside `iceServers` are short-lived. Cloudflare Realtime
+TURN credentials are capped at 48 hours. Each browser tracks
+`iceConfigExpiresAt` and requests a refresh before expiration while the room
+signaling socket remains connected.
+
+`signaling.refresh-ice-config` body:
+
+```json
+{}
+```
+
+Only accepted room peers send this message. Signaling validates room membership
+before generating a new Cloudflare Realtime TURN credential set for that peer.
+
+`signaling.ice-config` body:
+
+```json
+{
+  "iceServers": [],
+  "iceConfigExpiresAt": "ISO-8601 timestamp"
+}
+```
+
+When a peer has an active `RTCPeerConnection`, it applies refreshed
+`iceServers` with `RTCPeerConnection.setConfiguration()`. If the browser reaches
+`iceConfigExpiresAt` before a valid refresh is applied, the room connection is
+treated as failed and player-facing UI reports that the room connection could
+not be established.
 
 ### Join Rejections
 
@@ -380,12 +418,12 @@ Guests that receive `signaling.host-left` return to the room-ended state.
 
 ```json
 {
-  "reason": "invalid-message | unsupported-version | unknown-message-type | invalid-room | invalid-peer | wrong-room-phase"
+  "reason": "invalid-message | unsupported-version | unknown-message-type | invalid-room | invalid-peer | wrong-room-phase | configuration-unavailable"
 }
 ```
 
 `signaling.error` is not a gameplay outcome. It reports protocol validation
-failure for implementers and diagnostics.
+failure or deployment configuration failure for implementers and diagnostics.
 
 ## WebRTC DataChannels
 
@@ -395,7 +433,7 @@ channels are established.
 
 | Label | Reliability | Direction | Message types |
 | --- | --- | --- | --- |
-| `bh-control-v1` | Ordered, reliable | Host to guest and guest to host | Lobby readiness, match start, pause, reliable gameplay events, disconnect intent, match end. |
+| `bh-control-v1` | Ordered, reliable | Host to guest and guest to host | Lobby readiness, match start, pause, reliable gameplay events, room health pings, disconnect intent, match end. |
 | `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | Host to guest and guest to host | Guest input samples and host snapshots. |
 
 Valid WebRTC gameplay sessions use exactly these two DataChannel labels. If
@@ -415,6 +453,8 @@ reports a connection failure.
 | `match.pause-request` | Guest | `bh-control-v1` | Ask the host to pause or resume. |
 | `match.pause-state` | Host | `bh-control-v1` | Publish authoritative pause state. |
 | `session.leave` | Host or guest | `bh-control-v1` | Gracefully announce that the peer is leaving before channel close. |
+| `session.ping` | Host | `bh-control-v1` | Measure peer responsiveness for room health diagnostics. |
+| `session.pong` | Guest | `bh-control-v1` | Reply to the host's room health ping. |
 | `match.end` | Host | `bh-control-v1` | Publish the final run result. |
 
 No DataChannel reconnect message is defined. Running-match rejoin is not
@@ -515,8 +555,10 @@ match lifecycle state.
 
 The host simulation runs at 60 ticks per second. The host sends
 `host.snapshot` at 20 snapshots per second, every third simulation tick while
-the match is running. The host also sends a snapshot immediately after
-`match.start`, after pause/resume, and with `match.end`.
+the match is running. The host also sends lifecycle snapshots immediately after
+`match.start`, after pause/resume, and with `match.end`; those lifecycle
+snapshots update last-snapshot size diagnostics but are outside the rolling
+20-per-second cadence budget.
 
 `host.snapshot` body:
 
@@ -622,6 +664,36 @@ During a match, `matchId` is the active match UUID. In the lobby, `matchId` is
 If the host leaves, the room ends for guests. If the guest leaves during a
 match, the host removes `player2` from active play and continues if the host is
 still alive.
+
+### Room Health Diagnostics
+
+The host session tracks room health without making the guest authoritative. The
+diagnostics include DataChannel connection state, recent inbound and outbound
+message cadence, recent byte volume, outbound snapshot cadence, last encoded
+snapshot size, and peer responsiveness.
+
+While a match is running, the host sends `session.ping` once per second:
+
+```json
+{
+  "matchId": "uuid",
+  "pingSeq": 1,
+  "hostTick": 180
+}
+```
+
+The guest replies on the control channel with `session.pong`:
+
+```json
+{
+  "matchId": "uuid",
+  "pingSeq": 1
+}
+```
+
+The host measures the round trip for the matching `pingSeq`. These messages are
+diagnostic only. They do not carry input, position, health, score, enemy,
+pickup, wave, pause, or match-result authority.
 
 ### Match End
 

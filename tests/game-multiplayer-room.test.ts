@@ -17,7 +17,9 @@ import {
 import {
   type SignalingEnvelope,
   createSignalingMessage,
+  signalingSender,
 } from '../server/cloudflare/signaling/protocol'
+import type { IceServerConfigurationProvider } from '../server/cloudflare/signaling/turn'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -27,6 +29,28 @@ const guestPeerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const hostBrowserSessionId = '11111111-1111-4111-8111-111111111111'
 const guestBrowserSessionId = '22222222-2222-4222-8222-222222222222'
 const matchId = '44444444-4444-4444-8444-444444444444'
+const iceConfigExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+const refreshedIceConfigExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+const iceServers: RTCIceServer[] = [
+  { urls: ['stun:stun.cloudflare.com:3478'] },
+  {
+    urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
+    username: 'short-lived-turn-user',
+    credential: 'short-lived-turn-credential',
+  },
+]
+const refreshedIceServers: RTCIceServer[] = [
+  { urls: ['stun:stun.cloudflare.com:3478'] },
+  {
+    urls: ['turns:turn.cloudflare.com:443?transport=tcp'],
+    username: 'refreshed-turn-user',
+    credential: 'refreshed-turn-credential',
+  },
+]
+const iceServerConfiguration: IceServerConfigurationProvider = async () => ({
+  iceServers,
+  iceConfigExpiresAt,
+})
 
 class FakeStorage {
   private readonly values = new Map<string, string>()
@@ -54,7 +78,7 @@ class FakeWebSocket {
   }
 
   send(data: string): void {
-    this.server.receive(this.serverSocket, data)
+    void this.server.receive(this.serverSocket, data)
   }
 
   close(code?: number, reason?: string): void {
@@ -141,14 +165,14 @@ class FakeSignalingServer {
     return socket
   }
 
-  receive(socket: FakeServerSocket, data: string): void {
+  async receive(socket: FakeServerSocket, data: string): Promise<void> {
     const coordinator = new RoomSignalingCoordinator(
       socket.attachment.roomId,
       this.metadata,
       this.records(),
-      () => 0,
+      iceServerConfiguration,
     )
-    const result = coordinator.handleMessage(socket, data)
+    const result = await coordinator.handleMessage(socket, data)
     this.metadata = result.metadata
   }
 
@@ -157,7 +181,7 @@ class FakeSignalingServer {
       socket.attachment.roomId,
       this.metadata,
       this.records(),
-      () => 0,
+      iceServerConfiguration,
     )
     const result = coordinator.handleSocketClose(socket)
     this.metadata = result.metadata
@@ -250,10 +274,12 @@ class FakePeerConnection {
   localDescription: RTCSessionDescriptionInit | null = null
   remoteDescription: RTCSessionDescriptionInit | null = null
   readonly candidates: (RTCIceCandidateInit | null)[] = []
+  private configuration: RTCConfiguration
   private peer: FakePeerConnection | null = null
   private readonly listeners: ListenerMap = new Map()
 
-  constructor(private readonly network: FakePeerNetwork) {
+  constructor(private readonly network: FakePeerNetwork, configuration: RTCConfiguration = {}) {
+    this.configuration = configuration
     network.register(this)
   }
 
@@ -290,6 +316,14 @@ class FakePeerConnection {
     this.candidates.push(candidate)
   }
 
+  setConfiguration(configuration: RTCConfiguration): void {
+    this.configuration = configuration
+  }
+
+  getConfiguration(): RTCConfiguration {
+    return this.configuration
+  }
+
   close(): void {}
 
   addEventListener(type: string, listener: EventListener): void {
@@ -324,8 +358,8 @@ function environment(
     }
   }
   const PeerConnectionCtor = class extends FakePeerConnection {
-    constructor() {
-      super(network)
+    constructor(configuration?: RTCConfiguration) {
+      super(network, configuration)
     }
   }
 
@@ -441,6 +475,41 @@ describe('multiplayer room orchestration', () => {
       hostPeerId,
       guestPeerId,
     }))
+    expect(network.connections.map(connection => connection.getConfiguration().iceServers)).toEqual([
+      iceServers,
+      iceServers,
+    ])
+  })
+
+  it('reconfigures peer connections when signaling sends refreshed ICE credentials', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    await waitFor(() => expect(guest.snapshot().status).toBe('connected'))
+
+    hostEnvironment.sockets[0]?.deliver(JSON.stringify(createSignalingMessage('signaling.ice-config', roomId, signalingSender, {
+      iceServers: refreshedIceServers,
+      iceConfigExpiresAt: refreshedIceConfigExpiresAt,
+    })))
+    guestEnvironment.sockets[0]?.deliver(JSON.stringify(createSignalingMessage('signaling.ice-config', roomId, signalingSender, {
+      iceServers: refreshedIceServers,
+      iceConfigExpiresAt: refreshedIceConfigExpiresAt,
+    })))
+
+    await waitFor(() => {
+      expect(network.connections.map(connection => connection.getConfiguration().iceServers)).toEqual([
+        refreshedIceServers,
+        refreshedIceServers,
+      ])
+    })
   })
 
   it('shows plain player outcomes for missing rooms and host-left endings', async () => {
@@ -494,5 +563,17 @@ describe('multiplayer room orchestration', () => {
     } satisfies SignalingEnvelope & { extra: boolean }))
 
     expect(parsed).toEqual({ ok: false, reason: 'invalid-message' })
+
+    const unsafeIceConfig = parseClientSignalingMessage(JSON.stringify(createSignalingMessage('signaling.ice-config', roomId, signalingSender, {
+      iceServers: [{
+        urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
+        username: 'short-lived-user',
+        credential: 'short-lived-credential',
+        turnKeyId: 'server-side-key-id',
+      }],
+      iceConfigExpiresAt,
+    })))
+
+    expect(unsafeIceConfig).toEqual({ ok: false, reason: 'invalid-message' })
   })
 })

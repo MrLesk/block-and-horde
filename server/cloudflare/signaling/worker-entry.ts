@@ -5,9 +5,13 @@ import {
   createRoomId,
   isRoomId,
 } from './protocol'
+import {
+  type TurnCredentialEnv,
+  validateTurnRuntimeConfig,
+} from './turn'
 export { RoomSignalingDurableObject } from './room-durable-object'
 
-interface SignalingEnv {
+interface SignalingEnv extends TurnCredentialEnv {
   ROOM_SIGNALING?: DurableObjectNamespace
 }
 
@@ -31,6 +35,10 @@ function handleSignalingRequest(request: Request, env: SignalingEnv, url: URL): 
   const binding = env[ROOM_SIGNALING_BINDING]
   if (!binding) {
     return new Response('Room signaling binding unavailable', { status: 500 })
+  }
+  const turnConfigurationError = validateTurnRuntimeConfig(env)
+  if (turnConfigurationError) {
+    return new Response(turnConfigurationError.message, { status: 500 })
   }
 
   const intent = url.searchParams.get('intent')
