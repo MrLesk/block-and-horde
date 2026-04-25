@@ -2,6 +2,11 @@
 import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
+import {
+  collectGameAudioCues,
+  createGameAudioRuntime,
+  type GameAudioRuntime,
+} from '~/game/audio'
 import { buildGameHudState } from '~/game/hud'
 import {
   GAME_RENDER_WORLD_UNIT_PX,
@@ -21,6 +26,7 @@ import {
 import {
   createGameSimulation,
   type GameSimulationCore,
+  type SimulationEvent,
   type SimulationPlayerId,
   type SimulationSnapshot,
   type SimulationVector,
@@ -31,6 +37,7 @@ let animationFrameId: number | null = null
 let disposed = false
 let lastRenderFrame: GameRenderFrame | null = null
 let lastFrameMs: number | null = null
+let audioRuntime: GameAudioRuntime | null = null
 let renderer: GamePixiRenderer | null = null
 let runtime: GameRuntimeController | null = null
 let simulation: GameSimulationCore | null = null
@@ -43,6 +50,12 @@ const localPlayerIds = ['player1', 'player2'] as const satisfies readonly Simula
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
+const arenaPointerActive = shallowRef(false)
+const aimCursor = shallowRef({
+  visible: false,
+  x: 0,
+  y: 0,
+})
 
 const hudState = computed(() => {
   if (!simulationSnapshot.value) {
@@ -51,6 +64,11 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value, 'player1')
 })
+
+const aimCursorStyle = computed(() => ({
+  left: `${aimCursor.value.x}px`,
+  top: `${aimCursor.value.y}px`,
+}))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
   if (event.code !== 'Escape' || event.repeat) {
@@ -67,8 +85,40 @@ const handleGlobalKeyDown = (event: KeyboardEvent) => {
   togglePause()
 }
 
+const handleAudioGesture = () => {
+  audioRuntime?.resumeFromUserGesture()
+}
+
+function handleArenaPointerMove(event: PointerEvent): void {
+  const host = rendererHost.value
+
+  if (!host) {
+    return
+  }
+
+  const rect = host.getBoundingClientRect()
+
+  arenaPointerActive.value = true
+  aimCursor.value = {
+    visible: true,
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  }
+}
+
+function handleArenaPointerLeave(): void {
+  arenaPointerActive.value = false
+  aimCursor.value = {
+    ...aimCursor.value,
+    visible: false,
+  }
+}
+
 onMounted(() => {
+  audioRuntime = createGameAudioRuntime()
   window.addEventListener('keydown', handleGlobalKeyDown)
+  window.addEventListener('keydown', handleAudioGesture)
+  window.addEventListener('pointerdown', handleAudioGesture, { passive: true })
   void startRuntime()
 })
 
@@ -81,12 +131,16 @@ onUnmounted(() => {
 
   renderer?.destroy()
   renderer = null
+  audioRuntime?.destroy()
+  audioRuntime = null
   runtime?.cleanup()
   runtime = null
   simulation = null
   simulationSnapshot.value = null
   lastRenderFrame = null
   window.removeEventListener('keydown', handleGlobalKeyDown)
+  window.removeEventListener('keydown', handleAudioGesture)
+  window.removeEventListener('pointerdown', handleAudioGesture)
 })
 
 async function startRuntime(): Promise<void> {
@@ -152,8 +206,10 @@ function renderFrame(
 
   queueRuntimeInput(simulationInstance, runtimeState)
 
+  const previousSnapshot = simulationSnapshot.value
   const stepResult = simulationInstance.step(elapsedMs)
   const nextSnapshot = simulationInstance.snapshot()
+  playAudioCues(stepResult.events, previousSnapshot, nextSnapshot)
   simulationSnapshot.value = nextSnapshot
   lastRenderFrame = renderer.renderSnapshot(nextSnapshot, {
     viewport: readRendererViewport(),
@@ -217,7 +273,7 @@ function readAimDirection(
   currentAim: SimulationVector,
 ): SimulationVector {
   if (playerId === 'player1' && input.aimPoint) {
-    const worldPoint = readWorldPoint(input.aimPoint)
+    const worldPoint = arenaPointerActive.value ? readWorldPoint(input.aimPoint) : null
 
     if (worldPoint) {
       return {
@@ -229,6 +285,10 @@ function readAimDirection(
 
   if (input.aim.x !== 0 || input.aim.y !== 0) {
     return input.aim
+  }
+
+  if (input.movement.x !== 0 || input.movement.y !== 0) {
+    return input.movement
   }
 
   return currentAim
@@ -243,6 +303,15 @@ function readWorldPoint(point: RuntimePointerPosition): SimulationVector | null 
   const camera = lastRenderFrame.camera
   const worldScale = camera.scale * GAME_RENDER_WORLD_UNIT_PX
 
+  if (
+    point.x < rect.left
+    || point.x > rect.right
+    || point.y < rect.top
+    || point.y > rect.bottom
+  ) {
+    return null
+  }
+
   return {
     x: (point.x - rect.left - camera.viewport.width / 2) / worldScale + camera.position.x,
     y: (point.y - rect.top - camera.viewport.height / 2) / worldScale + camera.position.y,
@@ -255,9 +324,16 @@ function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switc
 
 function startMatch(): void {
   const simulationInstance = requireSimulation()
+  const previousSnapshot = simulationSnapshot.value
+  const previousEventCount = simulationInstance.inspect().events.length
 
   simulationInstance.start()
   syncSimulationSnapshot(simulationInstance)
+  playAudioCues(
+    simulationInstance.inspect().events.slice(previousEventCount),
+    previousSnapshot,
+    simulationSnapshot.value,
+  )
 }
 
 function pauseMatch(): void {
@@ -312,6 +388,22 @@ function resetInputSequences(): void {
   }
 }
 
+function playAudioCues(
+  events: readonly SimulationEvent[],
+  previousSnapshot: SimulationSnapshot | null,
+  nextSnapshot: SimulationSnapshot | null,
+): void {
+  if (!nextSnapshot) {
+    return
+  }
+
+  audioRuntime?.playCues(collectGameAudioCues({
+    events,
+    previousSnapshot,
+    snapshot: nextSnapshot,
+  }))
+}
+
 function requireSimulation(): GameSimulationCore {
   if (!simulation) {
     throw new Error('Game simulation is not ready.')
@@ -323,33 +415,46 @@ function requireSimulation(): GameSimulationCore {
 </script>
 
 <template>
-  <section class="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-4 px-4 py-6 text-[#f4f0df] sm:px-6">
-    <header class="flex flex-col justify-between gap-3 border-b border-[#f4f0df]/15 pb-4 sm:flex-row sm:items-end">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-[0.22em] text-[#b9c7a7]">
-          Block & Horde
-        </p>
-        <h1 class="text-3xl font-black sm:text-5xl">
-          Arena
-        </h1>
+  <section class="relative min-h-screen overflow-hidden bg-[#080a08] text-[#f4f0df]">
+    <h1 class="sr-only">
+      Arena
+    </h1>
+    <div class="absolute inset-0 bg-[linear-gradient(rgba(244,240,223,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(244,240,223,0.03)_1px,transparent_1px)] bg-[size:42px_42px]" />
+    <div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#1a2118] to-transparent" />
+    <div class="relative h-screen w-full p-2 sm:p-4">
+      <div class="relative h-full overflow-hidden border border-[#f4f0df]/18 bg-[#10130f] shadow-2xl shadow-black/45 outline outline-1 outline-black/60">
+        <div class="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_0,transparent_58%,rgba(0,0,0,0.46)_100%)]" />
+        <div class="pointer-events-none absolute inset-0 z-[2] border border-[#67d8ff]/10" />
+        <div
+          ref="rendererHost"
+          class="absolute inset-0 cursor-none"
+          aria-label="Arena"
+          @pointermove="handleArenaPointerMove"
+          @pointerenter="handleArenaPointerMove"
+          @pointerleave="handleArenaPointerLeave"
+        />
+        <div
+          v-if="aimCursor.visible"
+          class="pointer-events-none absolute z-[12] h-10 w-10 -translate-x-1/2 -translate-y-1/2"
+          :style="aimCursorStyle"
+          aria-hidden="true"
+        >
+          <span class="absolute left-1/2 top-0 h-3 w-px -translate-x-1/2 bg-[#67d8ff]" />
+          <span class="absolute bottom-0 left-1/2 h-3 w-px -translate-x-1/2 bg-[#67d8ff]" />
+          <span class="absolute left-0 top-1/2 h-px w-3 -translate-y-1/2 bg-[#67d8ff]" />
+          <span class="absolute right-0 top-1/2 h-px w-3 -translate-y-1/2 bg-[#67d8ff]" />
+          <span class="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-[#f65b4a] bg-[#080a08]/70" />
+        </div>
+        <GameHudOverlay
+          v-if="hudState"
+          :state="hudState"
+          @start="startMatch"
+          @pause="pauseMatch"
+          @resume="resumeMatch"
+          @restart="restartMatch"
+          @end="endMatch"
+        />
       </div>
-    </header>
-
-    <div class="relative h-[calc(100vh-8.5rem)] min-h-[420px] overflow-hidden border border-[#f4f0df]/20 bg-[#10130f] shadow-2xl shadow-black/35">
-      <div
-        ref="rendererHost"
-        class="absolute inset-0"
-        aria-label="Arena"
-      />
-      <GameHudOverlay
-        v-if="hudState"
-        :state="hudState"
-        @start="startMatch"
-        @pause="pauseMatch"
-        @resume="resumeMatch"
-        @restart="restartMatch"
-        @end="endMatch"
-      />
     </div>
   </section>
 </template>

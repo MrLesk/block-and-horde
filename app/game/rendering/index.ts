@@ -1,6 +1,7 @@
 export {
   buildGameRenderFrame,
   collectRenderEffectsFromEvents,
+  collectRenderEffectsFromSnapshots,
   computeGameRenderBounds,
   GameRenderFrameBuffer,
   GAME_RENDER_WORLD_UNIT_PX,

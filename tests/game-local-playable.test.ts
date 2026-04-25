@@ -213,7 +213,13 @@ describe('local playable game flow', () => {
     simulation.resume()
     expect(simulation.snapshot().lifecycle).toBe('running')
 
+    const warningEnemy = simulation.snapshot().enemies[0]
+
+    simulation.stepTicks(warningEnemy!.spawnActivationTick! - pausedTick)
+
     const enemy = simulation.snapshot().enemies[0]
+
+    expect(enemy?.status).toBe('active')
 
     simulation.detonateExplosion({
       entityId: 'clear-first-local-wave',
@@ -227,7 +233,7 @@ describe('local playable game flow', () => {
     let snapshot = simulation.snapshot()
     const intermissionPickup = snapshot.pickups.find(pickup => pickup.available)
 
-    expect(snapshot.tick).toBe(pausedTick + 1)
+    expect(snapshot.tick).toBe(enemy!.spawnActivationTick! + 1)
     expect(snapshot.match.waveState.phase).toBe('intermission')
     expect(intermissionPickup).toEqual(expect.objectContaining({
       kind: 'shotgun',

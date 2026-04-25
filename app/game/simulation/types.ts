@@ -76,6 +76,25 @@ export interface SimulationPlayerWeaponState {
 
 export type SimulationPlayerWeaponInventory = Record<SimulationWeaponKind, SimulationPlayerWeaponState>
 
+export interface SimulationWeaponDefinitionSnapshot {
+  cooldownTicks: number
+  aimCueDistance: number
+  spreadAngles: number[]
+  fuseTicks: number | null
+  blastRadius: number | null
+}
+
+export type SimulationWeaponDefinitionSnapshots = Record<SimulationWeaponKind, SimulationWeaponDefinitionSnapshot>
+
+export interface SimulationPlayerReviveState {
+  reviverPlayerId: SimulationPlayerId | null
+  progressTicks: number
+  requiredTicks: number
+  radius: number
+  combatBlockRadius: number
+  blockedByEnemyId: string | null
+}
+
 export interface SimulationMatchState {
   id: string
   lifecycle: SimulationLifecycle
@@ -103,6 +122,7 @@ export interface SimulationPlayerState {
   weapons: SimulationPlayerWeaponInventory
   health: number
   maxHealth: number
+  revive: SimulationPlayerReviveState | null
   movementSpeed: number
   lastInputSeq: number
   lastInputTick: number | null
@@ -113,6 +133,8 @@ export interface SimulationEnemyState {
   kind: SimulationEnemyKind
   status: SimulationEnemyStatus
   waveNumber: number | null
+  spawnStartedTick: number | null
+  spawnActivationTick: number | null
   position: SimulationVector
   velocity: SimulationVector
   knockbackVelocity: SimulationVector
@@ -152,6 +174,7 @@ export interface SimulationProjectileState {
   velocity: SimulationVector
   damage: number
   knockbackImpulse: number
+  blastRadius: number | null
   ageTicks: number
   lifetimeTicks: number
 }
@@ -226,6 +249,7 @@ export type SimulationGameplayEventKind =
   | 'explosion'
   | 'pickup-collected'
   | 'player-downed'
+  | 'player-revived'
   | 'enemy-defeated'
   | 'breakable-destroyed'
   | 'wave-started'
@@ -257,6 +281,7 @@ export type SimulationEvent =
       kind: SimulationGameplayEventKind
       entityId?: string
       playerId?: SimulationPlayerId
+      reviverPlayerId?: SimulationPlayerId
       position?: SimulationVector
       radius?: number
       damage?: number
@@ -284,6 +309,7 @@ export interface SimulationSnapshot {
   tickRate: number
   lifecycle: SimulationLifecycle
   health: SimulationHealthSnapshot
+  weaponDefinitions: SimulationWeaponDefinitionSnapshots
   inputSeqByPlayer: Partial<Record<SimulationPlayerId, number>>
   match: SimulationMatchState
   players: SimulationPlayerState[]
@@ -314,7 +340,10 @@ export interface SimulationPlayerRegistration {
 export interface SimulationEnemyRegistration {
   id: string
   kind: SimulationEnemyKind
+  status?: SimulationEnemyStatus
   position: SimulationVector
+  spawnStartedTick?: number | null
+  spawnActivationTick?: number | null
   health?: number
   maxHealth?: number
   movementSpeed?: number
@@ -356,6 +385,7 @@ export interface SimulationProjectileRegistration {
   velocity: SimulationVector
   damage: number
   knockbackImpulse: number
+  blastRadius: number | null
   lifetimeTicks: number
 }
 

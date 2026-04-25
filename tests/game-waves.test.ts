@@ -53,14 +53,14 @@ function waveConfig(overrides: Partial<GameSimulationConfig> = {}): GameSimulati
 }
 
 describe('game simulation waves', () => {
-  it('spawns wave enemies from entrances while enforcing the active enemy cap', async () => {
+  it('telegraphs wave enemies from entrances while enforcing the active enemy cap', async () => {
     const simulation = await createGameSimulation(waveConfig())
 
     simulation.start()
     simulation.stepTicks(6)
 
     const snapshot = simulation.snapshot()
-    const activeEnemies = snapshot.enemies.filter(enemy => enemy.status === 'active')
+    const spawningEnemies = snapshot.enemies.filter(enemy => enemy.status === 'spawning')
 
     expect(snapshot.match.waveState).toEqual(expect.objectContaining({
       wave: 1,
@@ -70,9 +70,77 @@ describe('game simulation waves', () => {
       activeEnemyCap: 2,
       spawnEveryTicks: 1,
     }))
-    expect(activeEnemies).toHaveLength(2)
-    expect(activeEnemies.every(enemy => enemy.waveNumber === 1)).toBe(true)
-    expect(activeEnemies.every(enemy => enemy.position.x < 5)).toBe(true)
+    expect(spawningEnemies).toHaveLength(2)
+    expect(spawningEnemies.every(enemy => enemy.waveNumber === 1)).toBe(true)
+    expect(spawningEnemies.every(enemy => enemy.position.x === 5)).toBe(true)
+    expect(spawningEnemies.map(enemy => enemy.spawnActivationTick)).toEqual([31, 32])
+  })
+
+  it('keeps telegraphed enemies harmless until they emerge with contact grace', async () => {
+    const simulation = await createGameSimulation(waveConfig({
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 5, y: 0 },
+          health: 100,
+        },
+      ],
+      waveTuning: {
+        ...waveConfig().waveTuning,
+        initialBudget: 1,
+        initialActiveEnemyCap: 1,
+        maxActiveEnemyCap: 1,
+      },
+    }))
+
+    simulation.start()
+    simulation.stepTicks(1)
+
+    let snapshot = simulation.snapshot()
+    let enemy = snapshot.enemies[0]
+
+    expect(enemy).toEqual(expect.objectContaining({
+      status: 'spawning',
+      spawnStartedTick: 1,
+      spawnActivationTick: 31,
+      targetPlayerId: null,
+      velocity: { x: 0, y: 0 },
+    }))
+    expect(snapshot.players[0]?.health).toBe(100)
+
+    simulation.stepTicks(29)
+    snapshot = simulation.snapshot()
+    enemy = snapshot.enemies[0]
+
+    expect(snapshot.tick).toBe(30)
+    expect(enemy?.status).toBe('spawning')
+    expect(enemy?.position).toEqual({ x: 5, y: 0 })
+    expect(snapshot.players[0]?.position).toEqual({ x: 5, y: 0 })
+    expect(snapshot.players[0]?.health).toBe(100)
+
+    simulation.stepTicks(1)
+    snapshot = simulation.snapshot()
+    enemy = snapshot.enemies[0]
+
+    expect(snapshot.tick).toBe(31)
+    expect(enemy?.status).toBe('active')
+    expect(enemy?.attackCooldownTicksRemaining).toBe(12)
+    expect(snapshot.players[0]?.health).toBe(100)
+
+    const firstDamageTick = enemy!.spawnActivationTick! + 12
+
+    simulation.stepTicks(firstDamageTick - 1 - snapshot.tick)
+    snapshot = simulation.snapshot()
+
+    expect(snapshot.tick).toBe(firstDamageTick - 1)
+    expect(snapshot.players[0]?.health).toBe(100)
+
+    simulation.stepTicks(1)
+    snapshot = simulation.snapshot()
+
+    expect(snapshot.tick).toBe(firstDamageTick)
+    expect(snapshot.players[0]?.health).toBe(90)
   })
 
   it('continues into later waves after all current wave enemies are defeated and intermission finishes', async () => {
@@ -85,11 +153,14 @@ describe('game simulation waves', () => {
     }))
 
     simulation.start()
-    simulation.stepTicks(1)
+    simulation.stepTicks(31)
 
     const firstEnemy = simulation.snapshot().enemies.find(enemy => enemy.waveNumber === 1)
 
-    expect(firstEnemy?.kind).toBe('zombie')
+    expect(firstEnemy).toEqual(expect.objectContaining({
+      kind: 'zombie',
+      status: 'active',
+    }))
 
     simulation.detonateExplosion({
       entityId: 'clear-wave-1',
@@ -127,6 +198,7 @@ describe('game simulation waves', () => {
     const waveTwoEnemies = simulation.snapshot().enemies.filter(enemy => enemy.waveNumber === 2)
 
     expect(waveTwoEnemies).toHaveLength(2)
+    expect(waveTwoEnemies.every(enemy => enemy.status === 'spawning')).toBe(true)
     expect(waveTwoEnemies.map(enemy => enemy.kind)).toEqual(expect.arrayContaining(['zombie', 'brute']))
   })
 

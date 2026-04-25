@@ -162,6 +162,53 @@ describe('game simulation weapon state', () => {
     expect(enemy?.knockbackVelocity.x).toBeGreaterThan(0)
   })
 
+  it('publishes shotgun spread and grenade blast affordances in authoritative snapshots', async () => {
+    const shotgunSimulation = await createGameSimulation(weaponConfig('shotgun'))
+
+    shotgunSimulation.start()
+    shotgunSimulation.queueCommand(fireCommand(1))
+    shotgunSimulation.stepTicks(1)
+
+    const shotgunSnapshot = shotgunSimulation.snapshot()
+    const pelletAngles = shotgunSnapshot.projectiles
+      .filter(projectile => projectile.kind === 'shotgun-pellet')
+      .map(projectile => Math.atan2(projectile.velocity.y, projectile.velocity.x))
+
+    expect(shotgunSnapshot.weaponDefinitions.shotgun).toEqual({
+      cooldownTicks: 42,
+      aimCueDistance: 1.45,
+      spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+      fuseTicks: null,
+      blastRadius: null,
+    })
+    expect(pelletAngles).toHaveLength(5)
+    expect(pelletAngles[0]).toBeCloseTo(-Math.PI / 8)
+    expect(pelletAngles[2]).toBeCloseTo(0)
+    expect(pelletAngles[4]).toBeCloseTo(Math.PI / 8)
+
+    const grenadeSimulation = await createGameSimulation(weaponConfig('grenade'))
+
+    grenadeSimulation.start()
+    grenadeSimulation.queueCommand(fireCommand(1))
+    grenadeSimulation.stepTicks(1)
+
+    const grenadeSnapshot = grenadeSimulation.snapshot()
+    const grenade = grenadeSnapshot.projectiles.find(projectile => projectile.kind === 'grenade')
+
+    expect(grenadeSnapshot.weaponDefinitions.grenade).toEqual({
+      cooldownTicks: 60,
+      aimCueDistance: 3.2,
+      spreadAngles: [0],
+      fuseTicks: 90,
+      blastRadius: 3,
+    })
+    expect(grenade).toEqual(expect.objectContaining({
+      blastRadius: 3,
+      lifetimeTicks: 90,
+      knockbackImpulse: 120,
+    }))
+  })
+
   it('spends grenade uses and resolves delayed area damage through explosion events', async () => {
     const simulation = await createGameSimulation({
       ...weaponConfig('grenade'),

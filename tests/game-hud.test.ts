@@ -25,6 +25,29 @@ const baseSnapshot = {
     },
     issues: [],
   },
+  weaponDefinitions: {
+    pistol: {
+      cooldownTicks: 12,
+      aimCueDistance: 2.2,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    shotgun: {
+      cooldownTicks: 42,
+      aimCueDistance: 1.45,
+      spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    grenade: {
+      cooldownTicks: 60,
+      aimCueDistance: 3.2,
+      spreadAngles: [0],
+      fuseTicks: 90,
+      blastRadius: 3,
+    },
+  },
   inputSeqByPlayer: { player1: 2 },
   match: {
     id: 'hud-test',
@@ -81,6 +104,7 @@ const baseSnapshot = {
       },
       health: 84,
       maxHealth: 100,
+      revive: null,
       movementSpeed: 5.2,
       lastInputSeq: 2,
       lastInputTick: 3,
@@ -115,6 +139,7 @@ const baseSnapshot = {
       },
       health: 100,
       maxHealth: 100,
+      revive: null,
       movementSpeed: 5.2,
       lastInputSeq: 0,
       lastInputTick: null,
@@ -199,11 +224,122 @@ describe('game HUD state mapping', () => {
         label: 'Player 1',
         healthPercent: 84,
         weaponLabel: 'Shotgun',
-        ammoLabel: '6',
+        ammoLabel: '6 shells',
+        weaponStatusLabel: 'Ready',
+        weaponDetailLabel: 'Wide close-range blast',
+        weaponReadinessPercent: 100,
+        weaponReadinessTone: 'ready',
       }),
     )
     expect(hud.topActions).toEqual([{ action: 'pause', label: 'Pause', tone: 'secondary' }])
     expect(hud.flowPanel).toBeNull()
+  })
+
+  it('maps selected weapon readiness without exposing cooldown ticks', () => {
+    const recovering = buildGameHudState(makeSnapshot({
+      players: baseSnapshot.players.map(player =>
+        player.id === 'player1'
+          ? {
+              ...player,
+              weapons: {
+                ...player.weapons,
+                shotgun: {
+                  ...player.weapons.shotgun,
+                  cooldownTicksRemaining: 21,
+                },
+              },
+            }
+          : player,
+      ),
+    }))
+    const emptyGrenades = buildGameHudState(makeSnapshot({
+      players: baseSnapshot.players.map(player =>
+        player.id === 'player1'
+          ? {
+              ...player,
+              currentWeapon: 'grenade',
+              weapons: {
+                ...player.weapons,
+                grenade: {
+                  ...player.weapons.grenade,
+                  ammo: 0,
+                },
+              },
+            }
+          : player,
+      ),
+    }))
+
+    expect(recovering.localPlayer).toEqual(expect.objectContaining({
+      weaponStatusLabel: 'Recovering',
+      weaponReadinessPercent: 50,
+      weaponReadinessTone: 'recovering',
+    }))
+    expect(emptyGrenades.localPlayer).toEqual(expect.objectContaining({
+      weaponLabel: 'Grenades',
+      ammoLabel: '0 throws',
+      weaponStatusLabel: 'Out of throws',
+      weaponReadinessPercent: 0,
+      weaponReadinessTone: 'empty',
+    }))
+    expect(collectHudCopy(recovering)).not.toMatch(/tick|cooldown/i)
+  })
+
+  it('maps revive progress into player-facing status without exposing simulation terms', () => {
+    const reviving = buildGameHudState(makeSnapshot({
+      players: baseSnapshot.players.map(player =>
+        player.id === 'player2'
+          ? {
+              ...player,
+              status: 'down',
+              health: 0,
+              revive: {
+                reviverPlayerId: 'player1',
+                progressTicks: 90,
+                requiredTicks: 180,
+                radius: 1.25,
+                combatBlockRadius: 2.25,
+                blockedByEnemyId: null,
+              },
+            }
+          : player,
+      ),
+    }))
+    const blocked = buildGameHudState(makeSnapshot({
+      players: baseSnapshot.players.map(player =>
+        player.id === 'player2'
+          ? {
+              ...player,
+              status: 'down',
+              health: 0,
+              revive: {
+                reviverPlayerId: null,
+                progressTicks: 0,
+                requiredTicks: 180,
+                radius: 1.25,
+                combatBlockRadius: 2.25,
+                blockedByEnemyId: 'zombie-1',
+              },
+            }
+          : player,
+      ),
+    }))
+    const revivingPlayer = reviving.players.find(player => player.id === 'player2')
+    const blockedPlayer = blocked.players.find(player => player.id === 'player2')
+
+    expect(revivingPlayer).toEqual(expect.objectContaining({
+      statusLabel: 'Reviving',
+      reviveLabel: 'Hold position',
+      reviveProgressPercent: 50,
+      reviveTone: 'active',
+    }))
+    expect(blockedPlayer).toEqual(expect.objectContaining({
+      statusLabel: 'Pinned down',
+      reviveLabel: 'Clear enemies nearby',
+      reviveProgressPercent: 0,
+      reviveTone: 'blocked',
+    }))
+    expect(collectHudCopy(reviving)).not.toMatch(/tick|radius|simulation|snapshot|backend|server/i)
   })
 
   it('maps pause and lobby states to explicit match-flow actions', () => {
@@ -349,7 +485,13 @@ describe('game HUD state mapping', () => {
     expect(component).toContain('(event: GameHudAction): void')
     expect(component).toContain('emit(action)')
     expect(component).toContain('state.flowPanel.badgeLabel')
+    expect(component).toContain('Readiness')
+    expect(component).toContain('weaponReadinessPercent')
+    expect(component).toContain('Revive')
+    expect(component).toContain('reviveProgressPercent')
+    expect(component).toContain('Smoothness')
     expect(component).not.toContain('Match flow')
+    expect(component).not.toContain('Room health')
   })
 })
 
@@ -367,6 +509,9 @@ function collectHudCopy(hud: ReturnType<typeof buildGameHudState>): string {
       player.statusLabel,
       player.weaponLabel,
       player.ammoLabel,
+      player.weaponStatusLabel,
+      player.weaponDetailLabel,
+      player.reviveLabel ?? '',
     ]),
   ]
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
   createGameSimulation,
   type GameSimulationConfig,
 } from '../app/game/simulation'
@@ -19,6 +20,45 @@ const enemyConfig = {
 } satisfies GameSimulationConfig
 
 describe('game simulation enemies', () => {
+  it('separates nearby active enemies while preserving target pursuit', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      players: [
+        {
+          ...enemyConfig.players[0],
+          health: 100,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-top',
+          kind: 'zombie',
+          position: { x: 6, y: 0.1 },
+        },
+        {
+          id: 'zombie-bottom',
+          kind: 'zombie',
+          position: { x: 6, y: -0.1 },
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.stepTicks(1)
+
+    const enemies = simulation.snapshot().enemies
+    const top = enemies.find(enemy => enemy.id === 'zombie-top')
+    const bottom = enemies.find(enemy => enemy.id === 'zombie-bottom')
+
+    expect(top?.targetPlayerId).toBe('player1')
+    expect(bottom?.targetPlayerId).toBe('player1')
+    expect(top?.velocity.x).toBeLessThan(0)
+    expect(bottom?.velocity.x).toBeLessThan(0)
+    expect(top?.velocity.y).toBeGreaterThan(0)
+    expect(bottom?.velocity.y).toBeLessThan(0)
+    expect((top?.position.y ?? 0) - (bottom?.position.y ?? 0)).toBeGreaterThan(0.2)
+  })
+
   it('targets the nearest reachable alive player and pursues through simulation state', async () => {
     const simulation = await createGameSimulation({
       matchId: 'enemy-targeting',
@@ -62,6 +102,79 @@ describe('game simulation enemies', () => {
     }))
     expect(zombie?.velocity.y).toBeGreaterThan(0)
     expect(zombie?.position.y).toBeGreaterThan(0)
+  })
+
+  it('slides around nearby solid objects when projected pursuit would clip them', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      players: [
+        {
+          ...enemyConfig.players[0],
+          position: { x: 0, y: 0 },
+          health: 100,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          position: { x: 3, y: 1.2 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'wall-1',
+          kind: 'wall',
+          position: { x: 2, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.stepTicks(1)
+
+    const zombie = simulation.snapshot().enemies.find(enemy => enemy.id === 'zombie-1')
+
+    expect(zombie?.targetPlayerId).toBe('player1')
+    expect(zombie?.velocity.x).toBeLessThan(0)
+    expect(zombie?.velocity.y).toBeGreaterThan(0)
+    expect(zombie?.position.y).toBeGreaterThan(1.2)
+  })
+
+  it('moves a full active horde without exceeding enemy or dynamic body budgets', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      players: [
+        {
+          ...enemyConfig.players[0],
+          health: 100,
+        },
+      ],
+      enemies: Array.from(
+        { length: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies },
+        (_, index) => ({
+          id: `zombie-${index.toString().padStart(2, '0')}`,
+          kind: 'zombie' as const,
+          position: {
+            x: 8 + Math.floor(index / 6) * 0.35,
+            y: (index % 6 - 2.5) * 0.35,
+          },
+        }),
+      ),
+    })
+
+    simulation.start()
+    simulation.stepTicks(12)
+
+    const snapshot = simulation.snapshot()
+
+    expect(snapshot.enemies).toHaveLength(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies)
+    expect(snapshot.enemies.every(enemy => enemy.targetPlayerId === 'player1')).toBe(true)
+    expect(snapshot.health.metrics.activeEnemyCount).toBe(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies)
+    expect(snapshot.health.metrics.dynamicBodyCount).toBe(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies + 1)
+    expect(snapshot.health.metrics.projectileCount).toBe(0)
   })
 
   it('deals contact damage on cooldown and applies contact knockback to alive players', async () => {
@@ -184,6 +297,7 @@ describe('game simulation enemies', () => {
           velocity: { x: 60, y: 0 },
           damage: 12,
           knockbackImpulse: 0,
+          blastRadius: null,
           lifetimeTicks: 20,
         },
       ],

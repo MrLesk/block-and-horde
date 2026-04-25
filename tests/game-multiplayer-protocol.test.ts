@@ -64,6 +64,29 @@ const validMessages = [
     wave: 1,
     score: 0,
     survivalTimeMs: 50,
+    weaponDefinitions: {
+      pistol: {
+        cooldownTicks: 12,
+        aimCueDistance: 2.2,
+        spreadAngles: [0],
+        fuseTicks: null,
+        blastRadius: null,
+      },
+      shotgun: {
+        cooldownTicks: 42,
+        aimCueDistance: 1.45,
+        spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+        fuseTicks: null,
+        blastRadius: null,
+      },
+      grenade: {
+        cooldownTicks: 60,
+        aimCueDistance: 3.2,
+        spreadAngles: [0],
+        fuseTicks: 90,
+        blastRadius: 3,
+      },
+    },
     entities: {
       players: [],
       enemies: [],
@@ -209,6 +232,31 @@ describe('multiplayer DataChannel protocol', () => {
       body: {
         ...matchStart.body,
         activeSeats: ['player1', 'player2', 'player2'],
+      },
+    }))).toEqual({ ok: false, reason: 'invalid-message' })
+  })
+
+  it('accepts only canonical gameplay event kinds', () => {
+    const revived = createMultiplayerMessage('host.event', roomId, hostSender, {
+      matchId,
+      eventSeq: 2,
+      hostTick: 180,
+      kind: 'player-revived',
+      data: {
+        playerId: 'player2',
+        reviverPlayerId: 'player1',
+      },
+    }, '10000000-0000-4000-8000-000000000013')
+
+    expect(decodeMultiplayerMessage(encodeMultiplayerMessage(revived), MULTIPLAYER_CONTROL_CHANNEL_LABEL)).toEqual({
+      ok: true,
+      message: revived,
+    })
+    expect(decodeMultiplayerMessage(JSON.stringify({
+      ...revived,
+      body: {
+        ...revived.body,
+        kind: 'revive-completed',
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
   })

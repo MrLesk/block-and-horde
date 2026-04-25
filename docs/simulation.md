@@ -41,7 +41,7 @@ The core exposes explicit APIs to:
 The current core applies movement, aim, fire intent, weapon switching, weapon
 availability, ammo, cooldowns, projectile spawning, pickup collection, damage,
 knockback, explosions, enemy targeting, contact attacks, wave spawning, wave
-intermissions, host-owned pickup spawning, failure state, and entity
+intermissions, host-owned pickup spawning, cooperative revives, failure state, and entity
 registration/removal.
 
 ## Performance Budgets And Diagnostics
@@ -61,7 +61,7 @@ browsers.
 | Active enemies | 24 | Wave spawning waits until active enemies drop below the cap. |
 | Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
-| Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris budget is full. |
+| Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris or dynamic-body budget is full. |
 | Host snapshot cadence | 20 running snapshots per second | Peer sessions track cadence snapshots and send pressure. Immediate lifecycle snapshots update last-snapshot size but do not count against the rolling cadence budget. |
 | Encoded snapshot size | 65,536 bytes | Peer sessions report snapshot pressure in diagnostics. |
 
@@ -90,8 +90,8 @@ velocities back into serializable simulation state after each physics step.
 
 Explosions are authoritative simulation events. They carry position, radius,
 damage, knockback impulse, and affected entity ids so the host can publish and
-render the outcome consistently. Knockback is stored on affected gameplay
-entities and decays during fixed ticks.
+render the blast radius, impulse, and affected objects consistently. Knockback is
+stored on affected gameplay entities and decays during fixed ticks.
 
 Weapon firing is authoritative simulation behavior. Player input commands carry
 movement, aim, fire state, and a weapon switch intent of `none`, `next`,
@@ -106,10 +106,14 @@ Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
 pickups refill limited weapons already held.
 
 Crates and barrels transition from intact to destroyed in simulation state.
-Destroyed crates spawn gameplay-relevant dynamic debris and one pickup. The
-debris remains in the simulation and participates in physics. Purely cosmetic
-particles, gore, and visual-only debris are renderer-owned effects and are not
-represented in simulation state or authoritative snapshots.
+Destroyed crates spawn one pickup and up to three deterministic
+gameplay-relevant dynamic debris pieces while the debris and dynamic-body budgets
+have room. The debris direction is derived from the projectile or explosion that
+destroyed the crate, remains in the simulation, and participates in physics.
+Destroyed barrels emit authoritative explosion and destruction events but do not
+spawn persistent gameplay debris. Purely cosmetic particles, gore, and
+visual-only debris are renderer-owned effects and are not represented in
+simulation state or authoritative snapshots.
 
 Entrance and spawn markers are serializable arena objects for placement. They do
 not register Rapier bodies, block movement, or take combat damage.
@@ -117,17 +121,34 @@ not register Rapier bodies, block movement, or take combat damage.
 ## Enemies And Waves
 
 Enemy state is authoritative simulation data. Each enemy snapshot includes its
-kind, status, wave number, health, movement speed, contact damage, contact
-radius, attack cooldown, score value, knockback velocity, and current target
-player id. The renderer may use those fields for presentation, but Pixi objects
-do not choose targets, apply damage, or advance waves.
+kind, status, wave number, spawn start tick, spawn activation tick, health,
+movement speed, contact damage, contact radius, attack cooldown, score value,
+knockback velocity, and current target player id. The renderer may use those
+fields for presentation, but Pixi objects do not choose targets, apply damage,
+or advance waves.
+
+Wave-created enemies enter snapshots with `spawning` status for 30 ticks before
+they become active. Spawning enemies reserve wave pressure and active-cap budget,
+but they do not select targets, move, apply contact attacks, or receive damage.
+When the spawn activation tick is reached, the host changes the enemy to
+`active` and starts a 12-tick contact grace by setting its attack cooldown.
 
 Each running tick, active enemies select the nearest alive player they can reach
 by a direct route that is not blocked by an intact solid arena object. Zombies
-and brutes pursue by writing desired velocity into simulation state before the
-Rapier step. Rapier resolves collisions against players, walls, crates, barrels,
-and gameplay-relevant debris, and the simulation copies the resulting positions
-back into serializable state.
+and brutes write desired velocity into simulation state before the Rapier step.
+That velocity is deterministic horde steering: direct pursuit is combined with
+bounded local separation from active enemies inside a 1.1-unit radius. The
+separation vector is capped at 0.85 of direction weight, so target pursuit
+remains dominant even in dense groups.
+
+Enemy steering also uses a 0.9-unit local lookahead with 0.4-unit solid-object
+padding. When the chosen movement would clip an intact solid wall, crate,
+barrel, or gameplay-relevant debris body, the steering adds a tangent slide and
+clearance bias around that object. This is local collision-aware movement, not
+pathfinding: direct-route target reachability still decides which player can be
+targeted. Rapier resolves the authoritative collision against players, walls,
+crates, barrels, and gameplay-relevant debris, and the simulation copies the
+resulting positions back into serializable state.
 
 Enemy contact attacks are resolved after physics sync. A zombie deals 10 damage
 inside a 0.82-unit contact radius every 36 ticks. A brute deals 22 damage inside
@@ -135,16 +156,27 @@ a 0.9-unit contact radius every 48 ticks. Contact attacks apply player
 knockback. Downed players are removed from physics and are not valid enemy
 targets.
 
+Revives are authoritative simulation state on downed player snapshots. A downed
+player records the current reviver player id, progress ticks, required ticks,
+revive radius, combat block radius, and any active enemy currently blocking the
+revive. An alive teammate must stay within 1.25 world units for 180 consecutive
+ticks to complete the revive. Progress resets when proximity is lost, the
+reviver is downed, or an active enemy is within 2.25 world units of the downed
+player. Completed revives restore the player to alive with 35 health, capped by
+max health, clear movement/firing/knockback intent, register the player in
+physics again, and emit `player-revived`.
+
 Wave state lives on `match.waveState` and is included in `inspect()` and
 `snapshot()` output. It records the current wave, phase, budget, spawned count,
 defeated count, active enemy cap, spawn cadence, next spawn tick, intermission
 ticks remaining, entrance index, and entrance positions.
 
 Wave 1 starts when the match starts. It has a budget of 6 enemies, an active cap
-of 8 enemies, and a 50-tick spawn cadence. Each later wave adds 4 enemies,
-increases the active cap by 2 every 2 waves up to 24, and reduces the spawn
+of 8 enemies, and a 50-tick entrance cadence. Each later wave adds 4 enemies,
+increases the active cap by 2 every 2 waves up to 24, and reduces the entrance
 cadence by 4 ticks until it reaches 20 ticks. Brutes start on wave 3, with every
-fifth spawned enemy becoming a brute.
+fifth spawned enemy becoming a brute. The entrance cadence starts spawn warnings;
+active threats appear after the 30-tick warning window.
 
 A wave clears when its full budget has spawned and every enemy from that wave is
 defeated. Clearing a wave awards `100 * wave` score and moves the wave state to
@@ -159,9 +191,9 @@ health. Every fifth defeated enemy registers an ammo or health pickup at the
 enemy position, and destroyed crates register one crate pickup at the crate
 position.
 
-When every active player is down, the simulation marks the current wave failed
-and ends the match. The run result records the score, wave reached, survival
-ticks, and enemy defeat count.
+When every active player is down and no revive can complete, the simulation
+marks the current wave failed and ends the match. The run result records the
+score, wave reached, survival ticks, and enemy defeat count.
 
 Networking, signaling, and lobby UI are outside this boundary.
 

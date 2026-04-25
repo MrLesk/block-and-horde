@@ -4,6 +4,7 @@ import { GAME_ASSET_ALIASES } from '../app/game/assets/manifest'
 import {
   buildGameRenderFrame,
   collectRenderEffectsFromEvents,
+  collectRenderEffectsFromSnapshots,
   GameRenderFrameBuffer,
   normalizeGameRenderViewport,
 } from '../app/game/rendering'
@@ -75,6 +76,7 @@ const renderConfig = {
       velocity: { x: 1, y: 0 },
       damage: 10,
       knockbackImpulse: 0,
+      blastRadius: null,
       lifetimeTicks: 30,
     },
   ],
@@ -109,6 +111,41 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
     expect(aliasesById.get('effect:projectile-trail:round-1')).toBe(GAME_ASSET_ALIASES.effectHitSpark)
     expect(aliasesById.get('ui:aim:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
+  })
+
+  it('maps gameplay debris as readable simulation-owned arena objects without mutating snapshots', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+
+    snapshot.arenaObjects.push({
+      id: 'crate-1-debris-99',
+      kind: 'debris',
+      status: 'intact',
+      position: { x: 1.4, y: 2.2 },
+      size: { x: 0.28, y: 0.18 },
+      velocity: { x: 3, y: 1 },
+      knockbackVelocity: { x: 0, y: 0 },
+      solid: true,
+      bodyMode: 'dynamic',
+      gameplayRelevant: true,
+      damage: 15,
+      health: 20,
+      maxHealth: 20,
+    })
+
+    const serializedSnapshot = JSON.stringify(snapshot)
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const debris = frame.entities.find(entity => entity.id === 'arena-object:crate-1-debris-99')
+
+    expect(debris).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.breakableDebris,
+      alpha: 0.92,
+      tint: 0xd9c097,
+    }))
+    expect(debris?.rotation).not.toBe(0)
+    expect(JSON.stringify(snapshot)).toBe(serializedSnapshot)
   })
 
   it('derives camera framing from viewport size without mutating snapshots', async () => {
@@ -163,6 +200,265 @@ describe('game render frame mapping', () => {
     expect(normalizeGameRenderViewport({ width: -20, height: 320.4 })).toEqual({ width: 1, height: 320 })
     expect(frame.camera.viewport).toEqual({ width: 1, height: 481 })
   })
+
+  it('rotates player art toward authoritative aim direction', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      aimDirection: { x: 0, y: -1 },
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const player = frame.entities.find(entity => entity.id === 'player:player1')
+
+    expect(player?.rotation).toBeCloseTo(-Math.PI / 2)
+  })
+
+  it('maps downed-player revive progress from authoritative snapshots', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player2')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      status: 'down',
+      health: 0,
+      revive: {
+        reviverPlayerId: 'player1',
+        progressTicks: 90,
+        requiredTicks: 180,
+        radius: 1.25,
+        combatBlockRadius: 2.25,
+        blockedByEnemyId: null,
+      },
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const downedMarker = frame.entities.find(entity => entity.id === 'ui:downed:player2')
+    const reviveMarker = frame.entities.find(entity => entity.id === 'ui:revive:player2')
+
+    expect(downedMarker).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiDownedMarker,
+    }))
+    expect(reviveMarker).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
+      tint: 0xf4c95d,
+    }))
+    expect(reviveMarker?.scale).toBeCloseTo(1.43)
+  })
+
+  it('maps blocked revives to danger-colored revive markers', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player2')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      status: 'down',
+      health: 0,
+      revive: {
+        reviverPlayerId: null,
+        progressTicks: 0,
+        requiredTicks: 180,
+        radius: 1.25,
+        combatBlockRadius: 2.25,
+        blockedByEnemyId: 'zombie-1',
+      },
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const reviveMarker = frame.entities.find(entity => entity.id === 'ui:revive:player2')
+
+    expect(reviveMarker).toEqual(expect.objectContaining({
+      tint: 0xff7a68,
+      alpha: 0.24,
+    }))
+  })
+
+  it('rotates idle enemy art toward its active target', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+    const zombieIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      position: { x: 0, y: 0 },
+    }
+    snapshot.enemies[zombieIndex] = {
+      ...snapshot.enemies[zombieIndex]!,
+      status: 'active',
+      position: { x: 4, y: 0 },
+      velocity: { x: 0, y: 0 },
+      targetPlayerId: 'player1',
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const enemy = frame.entities.find(entity => entity.id === 'enemy:zombie-1')
+
+    expect(enemy?.rotation).toBeCloseTo(Math.PI)
+  })
+
+  it('maps spawning enemies to warning and emergence presentation', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const zombieIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
+
+    snapshot.tick = 25
+    snapshot.enemies[zombieIndex] = {
+      ...snapshot.enemies[zombieIndex]!,
+      status: 'spawning',
+      spawnStartedTick: 10,
+      spawnActivationTick: 40,
+    }
+
+    const warningFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+      nowMs: 500,
+    })
+    const warning = warningFrame.entities.find(entity => entity.id === 'effect:spawn-warning:zombie-1')
+    const spawningEnemy = warningFrame.entities.find(entity => entity.id === 'enemy:zombie-1')
+
+    expect(warning).toEqual(expect.objectContaining({
+      kind: 'effect',
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
+      tint: 0xff6674,
+    }))
+    expect(spawningEnemy?.alpha).toBeLessThan(1)
+    expect(spawningEnemy?.tint).toBe(0xff7a86)
+
+    snapshot.tick = 45
+    snapshot.enemies[zombieIndex] = {
+      ...snapshot.enemies[zombieIndex]!,
+      status: 'active',
+    }
+
+    const emergenceFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+      nowMs: 650,
+    })
+    const emergence = emergenceFrame.entities.find(entity => entity.id === 'effect:spawn-emergence:zombie-1')
+
+    expect(emergence).toEqual(expect.objectContaining({
+      kind: 'effect',
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
+      tint: 0xffd982,
+    }))
+  })
+
+  it('maps selected local weapons to spread and grenade arc affordances from snapshot definitions', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      currentWeapon: 'shotgun',
+      weapons: {
+        ...snapshot.players[playerIndex]!.weapons,
+        shotgun: {
+          available: true,
+          ammo: 4,
+          cooldownTicksRemaining: 0,
+        },
+      },
+    }
+
+    const shotgunFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const shotgunCueIds = shotgunFrame.entities
+      .filter(entity => entity.id.startsWith('ui:aim-spread:player1:'))
+      .map(entity => entity.id)
+    const reticle = shotgunFrame.entities.find(entity => entity.id === 'ui:aim:player1')
+
+    expect(shotgunCueIds).toEqual([
+      'ui:aim-spread:player1:0',
+      'ui:aim-spread:player1:1',
+      'ui:aim-spread:player1:2',
+      'ui:aim-spread:player1:3',
+      'ui:aim-spread:player1:4',
+    ])
+    expect(reticle?.tint).toBe(0xf4c95d)
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      currentWeapon: 'grenade',
+      weapons: {
+        ...snapshot.players[playerIndex]!.weapons,
+        grenade: {
+          available: true,
+          ammo: 2,
+          cooldownTicksRemaining: 0,
+        },
+      },
+    }
+
+    const grenadeFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const grenadeCueIds = grenadeFrame.entities
+      .filter(entity => entity.id.startsWith('ui:aim-arc:player1:'))
+      .map(entity => entity.id)
+    const blastCue = grenadeFrame.entities.find(entity => entity.id === 'ui:aim-blast:player1')
+
+    expect(grenadeCueIds).toEqual([
+      'ui:aim-arc:player1:1',
+      'ui:aim-arc:player1:2',
+      'ui:aim-arc:player1:3',
+    ])
+    expect(blastCue).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
+      scale: 6,
+      tint: 0xffb45c,
+    }))
+  })
+
+  it('maps in-flight grenade fuse and blast-radius cues from projectile state', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+
+    snapshot.projectiles.push({
+      id: 'grenade-1',
+      kind: 'grenade',
+      ownerPlayerId: 'player1',
+      position: { x: 2, y: 1 },
+      velocity: { x: 1, y: 0 },
+      damage: 80,
+      knockbackImpulse: 120,
+      blastRadius: 3,
+      ageTicks: 72,
+      lifetimeTicks: 90,
+    })
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+    })
+    const blast = frame.entities.find(entity => entity.id === 'ui:grenade-blast:grenade-1')
+    const fuse = frame.entities.find(entity => entity.id === 'effect:grenade-fuse:grenade-1')
+
+    expect(blast).toEqual(expect.objectContaining({
+      scale: 6,
+      tint: 0xff7a68,
+    }))
+    expect(fuse).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
+      tint: 0xfff0a4,
+    }))
+  })
 })
 
 describe('game render interpolation and effects', () => {
@@ -202,6 +498,51 @@ describe('game render interpolation and effects', () => {
         kind: 'explosion',
         entityId: 'barrel-1',
         position: { x: 7, y: 8 },
+        radius: 3,
+        knockbackImpulse: 120,
+        affectedEntityIds: ['barrel-1', 'player1', 'zombie-1'],
+      },
+      {
+        seq: 15,
+        tick: 4,
+        kind: 'weapon-fired',
+        playerId: 'player1',
+        entityId: 'shotgun',
+        position: { x: 0, y: 0 },
+      },
+      {
+        seq: 16,
+        tick: 4,
+        kind: 'pickup-collected',
+        playerId: 'player1',
+        entityId: 'health-1',
+        position: { x: 3, y: 3 },
+      },
+      {
+        seq: 17,
+        tick: 4,
+        kind: 'player-downed',
+        playerId: 'player2',
+      },
+      {
+        seq: 18,
+        tick: 4,
+        kind: 'player-revived',
+        playerId: 'player2',
+        reviverPlayerId: 'player1',
+      },
+      {
+        seq: 19,
+        tick: 4,
+        kind: 'enemy-defeated',
+        entityId: 'zombie-1',
+        position: { x: 4, y: -1 },
+      },
+      {
+        seq: 20,
+        tick: 4,
+        kind: 'breakable-destroyed',
+        entityId: 'crate-1',
       },
     ]
     const effects = collectRenderEffectsFromEvents(events, snapshot, 500)
@@ -210,19 +551,178 @@ describe('game render interpolation and effects', () => {
       effects,
       nowMs: 620,
     })
-    const effect = frame.entities.find(entity => entity.id === 'effect:14:explosion')
+    const effectsById = new Map(frame.entities.map(entity => [entity.id, entity]))
+    const player = frame.entities.find(entity => entity.id === 'player:player1')
 
-    expect(effects).toEqual([
-      expect.objectContaining({
-        kind: 'explosion',
-        position: { x: 7, y: 8 },
-      }),
+    expect(effects.map(effect => effect.kind)).toEqual([
+      'explosion',
+      'blast-ring',
+      'impulse-streak',
+      'impulse-streak',
+      'impulse-streak',
+      'muzzle-flash',
+      'pickup-pulse',
+      'downed-pulse',
+      'revive-pulse',
+      'damage-spark',
+      'damage-spark',
+      'debris-burst',
+      'debris-burst',
+      'debris-burst',
+      'debris-burst',
     ])
-    expect(effect).toEqual(
+    expect(effectsById.get('effect:14:explosion')).toEqual(
       expect.objectContaining({
         assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
         position: { x: 7, y: 8 },
       }),
     )
+    expect(effectsById.get('effect:14:blast-ring')).toEqual(
+      expect.objectContaining({
+        assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
+        scale: expect.any(Number),
+        tint: 0xffb45c,
+      }),
+    )
+    expect(effectsById.get('effect:14:impulse:barrel-1')).toEqual(
+      expect.objectContaining({
+        assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
+        tint: 0xffd59a,
+      }),
+    )
+    expect(effectsById.get('effect:15:muzzle-flash')).toEqual(
+      expect.objectContaining({
+        assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
+        position: { x: 0.72, y: 0 },
+      }),
+    )
+    expect(effectsById.get('effect:16:pickup-collected')).toEqual(expect.objectContaining({ tint: 0x9fffd0 }))
+    expect(effectsById.get('effect:17:player-downed')).toEqual(expect.objectContaining({ tint: 0xffebe6 }))
+    expect(effectsById.get('effect:18:player-revived')).toEqual(expect.objectContaining({ tint: 0x9fffd0 }))
+    expect(effectsById.get('effect:20:debris-burst:0')).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.breakableDebris,
+      tint: 0xe3c08e,
+    }))
+    expect(player?.position.x).toBeLessThan(0)
+    expect(JSON.stringify(snapshot)).toBe(JSON.stringify((await createGameSimulation(renderConfig)).snapshot()))
+  })
+
+  it('derives impact and damage feedback from snapshot changes without mutating snapshots', async () => {
+    const previousSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = structuredClone(previousSnapshot)
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+    const enemyIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
+    const crateIndex = snapshot.arenaObjects.findIndex(arenaObject => arenaObject.id === 'crate-1')
+
+    snapshot.snapshotSeq = previousSnapshot.snapshotSeq + 1
+    snapshot.tick = previousSnapshot.tick + 1
+    snapshot.projectiles = []
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      health: snapshot.players[playerIndex]!.health - 8,
+    }
+    snapshot.enemies[enemyIndex] = {
+      ...snapshot.enemies[enemyIndex]!,
+      health: snapshot.enemies[enemyIndex]!.health - 10,
+    }
+    snapshot.arenaObjects[crateIndex] = {
+      ...snapshot.arenaObjects[crateIndex]!,
+      health: snapshot.arenaObjects[crateIndex]!.health - 5,
+    }
+
+    const previousSerialized = JSON.stringify(previousSnapshot)
+    const serialized = JSON.stringify(snapshot)
+    const effects = collectRenderEffectsFromSnapshots(previousSnapshot, snapshot, 1000)
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      effects,
+      nowMs: 1040,
+    })
+    const effectKinds = effects.map(effect => effect.kind)
+    const impact = frame.entities.find(entity => entity.id === 'effect:2:impact:round-1')
+    const player = frame.entities.find(entity => entity.id === 'player:player1')
+    const enemy = frame.entities.find(entity => entity.id === 'enemy:zombie-1')
+    const crate = frame.entities.find(entity => entity.id === 'arena-object:crate-1')
+
+    expect(effectKinds).toEqual(['impact-spark', 'damage-spark', 'damage-spark', 'damage-spark'])
+    expect(impact).toEqual(
+      expect.objectContaining({
+        assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
+        position: { x: 1.5, y: -0.2 },
+      }),
+    )
+    expect(player?.tint).toBe(0xfff4d8)
+    expect(enemy?.tint).toBe(0xffe0a3)
+    expect(crate?.tint).toBe(0xffef9f)
+    expect(JSON.stringify(previousSnapshot)).toBe(previousSerialized)
+    expect(JSON.stringify(snapshot)).toBe(serialized)
+  })
+
+  it('does not derive snapshot feedback across reset or stale snapshots', async () => {
+    const previousSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = structuredClone(previousSnapshot)
+    const enemyIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
+
+    snapshot.snapshotSeq = previousSnapshot.snapshotSeq + 1
+    snapshot.projectiles = []
+    snapshot.enemies[enemyIndex] = {
+      ...snapshot.enemies[enemyIndex]!,
+      health: snapshot.enemies[enemyIndex]!.health - 10,
+    }
+
+    const resetSnapshot = {
+      ...snapshot,
+      matchId: 'render-test-reset',
+    }
+    const repeatedSnapshot = {
+      ...snapshot,
+      snapshotSeq: previousSnapshot.snapshotSeq,
+    }
+    const staleSnapshot = {
+      ...snapshot,
+      snapshotSeq: previousSnapshot.snapshotSeq - 1,
+    }
+
+    expect(collectRenderEffectsFromSnapshots(previousSnapshot, resetSnapshot, 1000)).toEqual([])
+    expect(collectRenderEffectsFromSnapshots(previousSnapshot, repeatedSnapshot, 1000)).toEqual([])
+    expect(collectRenderEffectsFromSnapshots(previousSnapshot, staleSnapshot, 1000)).toEqual([])
+  })
+
+  it('expires transient effects and keeps camera feedback bounded', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const effects = collectRenderEffectsFromEvents([
+      {
+        seq: 20,
+        tick: 5,
+        kind: 'explosion',
+        entityId: 'barrel-1',
+        position: { x: 0, y: 0 },
+        radius: 4,
+      },
+      {
+        seq: 21,
+        tick: 5,
+        kind: 'player-downed',
+        playerId: 'player1',
+      },
+    ], snapshot, 2000)
+    const shakingFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+      effects,
+      nowMs: 2050,
+    })
+    const expiredFrame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerId: 'player1',
+      effects,
+      nowMs: 2500,
+    })
+
+    expect(Math.abs(shakingFrame.camera.position.x)).toBeLessThanOrEqual(0.22)
+    expect(Math.abs(shakingFrame.camera.position.y)).toBeLessThanOrEqual(0.22)
+    expect(shakingFrame.camera.position).not.toEqual({ x: 0, y: 0 })
+    expect(expiredFrame.camera.position).toEqual({ x: 0, y: 0 })
+    expect(expiredFrame.entities.some(entity => entity.id === 'effect:20:explosion')).toBe(false)
   })
 })

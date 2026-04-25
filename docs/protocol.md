@@ -532,6 +532,29 @@ snapshots update last-snapshot size diagnostics but are outside the rolling
   "wave": 1,
   "score": 0,
   "survivalTimeMs": 50,
+  "weaponDefinitions": {
+    "pistol": {
+      "cooldownTicks": 12,
+      "aimCueDistance": 2.2,
+      "spreadAngles": [0],
+      "fuseTicks": null,
+      "blastRadius": null
+    },
+    "shotgun": {
+      "cooldownTicks": 42,
+      "aimCueDistance": 1.45,
+      "spreadAngles": [-0.3926990817, -0.1963495408, 0, 0.1963495408, 0.3926990817],
+      "fuseTicks": null,
+      "blastRadius": null
+    },
+    "grenade": {
+      "cooldownTicks": 60,
+      "aimCueDistance": 3.2,
+      "spreadAngles": [0],
+      "fuseTicks": 90,
+      "blastRadius": 3
+    }
+  },
   "entities": {
     "players": [],
     "enemies": [],
@@ -549,7 +572,23 @@ predict their own movement locally, but host snapshots are the source of truth
 for reconciliation.
 
 Entity shapes inside `entities` are the serializable simulation snapshot
-contracts. They are data only and are not Pixi display objects.
+contracts. They are data only and are not Pixi display objects. Enemy entities
+include host-owned `status`, `spawnStartedTick`, and `spawnActivationTick`
+fields so guests can render entrance warnings and emergence from the same
+authoritative snapshot stream as the host.
+
+Player entities include host-owned revive state. Alive players have
+`revive: null`. Downed players expose `revive.reviverPlayerId`,
+`revive.progressTicks`, `revive.requiredTicks`, `revive.radius`,
+`revive.combatBlockRadius`, and `revive.blockedByEnemyId` so HUD and rendering
+can show revive progress and blocked status without owning revive timing.
+
+`weaponDefinitions` are host-authored weapon affordance values for the current
+match. HUD and rendering use them with player weapon state to show selected
+weapon readiness, shotgun spread cues, and grenade arc/blast cues without
+duplicating gameplay constants. Projectile entities include `ageTicks`,
+`lifetimeTicks`, and `blastRadius`; grenade fuse and in-flight blast-radius
+presentation is derived from those fields.
 
 ### Host Gameplay Events
 
@@ -560,7 +599,7 @@ contracts. They are data only and are not Pixi display objects.
   "matchId": "uuid",
   "eventSeq": 1,
   "hostTick": 42,
-  "kind": "weapon-fired | explosion | pickup-collected | player-downed | enemy-defeated | breakable-destroyed | wave-started | wave-cleared",
+  "kind": "weapon-fired | explosion | pickup-collected | player-downed | player-revived | enemy-defeated | breakable-destroyed | wave-started | wave-cleared",
   "data": {}
 }
 ```
@@ -570,7 +609,28 @@ short-lived UI, and other effects that should not depend on unreliable snapshot
 delivery. Host events do not make guests authoritative; the next host snapshot
 remains the state source of truth.
 
+The `player-revived` event data includes the revived `playerId`, the
+`reviverPlayerId`, and the revive completion position.
+
 Guests ignore duplicate `eventSeq` values for the same `matchId`.
+
+Renderers may derive visual-only feedback from the combination of host events
+and authoritative snapshots. Weapon-fired, explosion, pickup-collected,
+player-downed, player-revived, enemy-defeated, and breakable-destroyed events can create
+transient flashes, pulses, and bounded camera feedback. Projectile impacts and
+non-lethal damage feedback can be inferred from host snapshot deltas, such as a
+projectile disappearing or an entity health value decreasing. These derived
+effects are presentation only: they are not sent back to the host, do not mutate
+snapshots, and do not affect input, physics, damage, score, pickups, waves, or
+match lifecycle.
+
+Spawn warning and emergence presentation is derived from enemy status and spawn
+timing fields in `host.snapshot`. It is not a separate gameplay event and does
+not give guests authority over wave timing, enemy activation, or contact damage.
+
+Audio runtimes consume the same host events and local snapshot deltas for short
+presentation cues. Browser autoplay state only controls whether a cue is heard;
+it does not change protocol delivery or host authority.
 
 ### Pause
 
@@ -671,10 +731,11 @@ pickup, wave, pause, or match-result authority.
 ```
 
 Only the host sends `match.end`. The match ends when every active player is
-down. Restarting returns the same room to the lobby with a new `matchId`; it does
-not reuse the previous run's snapshots, events, or input sequence numbers. When
-the host returns the room to the lobby, it sends `signaling.room-opened` and then
-publishes a fresh `lobby.state` to any connected guest.
+down and no revive can complete. Restarting returns the same room to the lobby
+with a new `matchId`; it does not reuse the previous run's snapshots, events, or
+input sequence numbers. When the host returns the room to the lobby, it sends
+`signaling.room-opened` and then publishes a fresh `lobby.state` to any connected
+guest.
 
 ## Ordering And Idempotency
 

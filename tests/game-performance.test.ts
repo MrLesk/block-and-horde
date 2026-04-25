@@ -16,6 +16,7 @@ function projectile(index: number): SimulationProjectileRegistration {
     velocity: { x: 0, y: 1 },
     damage: 1,
     knockbackImpulse: 0,
+    blastRadius: null,
     lifetimeTicks: 90,
   }
 }
@@ -144,6 +145,11 @@ describe('first playable performance budgets', () => {
     const debris = simulation.snapshot().arenaObjects.filter(arenaObject => arenaObject.kind === 'debris')
 
     expect(debris).toHaveLength(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris)
+    expect(simulation.snapshot().health.metrics.gameplayDebrisCount)
+      .toBe(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris)
+    expect(simulation.snapshot().health.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'debris-budget-full' }),
+    ]))
 
     const pickup = simulation.registerPickup({
       id: 'pickup-to-prune',

@@ -4,6 +4,7 @@ import { GAME_ASSET_BUNDLES, GAME_ASSET_MANIFEST_PATH, type GameAssetAlias } fro
 import type { SimulationEvent, SimulationSnapshot } from '../simulation'
 import {
   collectRenderEffectsFromEvents,
+  collectRenderEffectsFromSnapshots,
   GameRenderFrameBuffer,
   GAME_RENDER_WORLD_UNIT_PX,
 } from './render-frame'
@@ -23,6 +24,7 @@ interface SpriteEntry {
 }
 
 let gameAssetsReady: Promise<void> | null = null
+const MAX_ACTIVE_RENDER_EFFECTS = 160
 
 export class GamePixiRenderer {
   private readonly activeEffects: GameRenderEffect[] = []
@@ -33,6 +35,7 @@ export class GamePixiRenderer {
   private readonly effectsLayer = new Container({ label: 'effects-layer', sortableChildren: true })
   private readonly uiLayer = new Container({ label: 'ui-layer', sortableChildren: true })
   private readonly sprites = new Map<string, SpriteEntry>()
+  private previousEffectSnapshot: SimulationSnapshot | null = null
   private destroyed = false
 
   private constructor(
@@ -68,7 +71,7 @@ export class GamePixiRenderer {
 
   renderSnapshot(snapshot: SimulationSnapshot, options: PixiGameRenderOptions): GameRenderFrame {
     const nowMs = options.nowMs ?? performance.now()
-    this.addEffects(options.events ?? [], snapshot, nowMs)
+    this.addEffects(options.events ?? [], this.previousEffectSnapshot, snapshot, nowMs)
     this.frameBuffer.updateSnapshot(snapshot, nowMs)
 
     const frame = this.frameBuffer.readFrame({
@@ -80,6 +83,8 @@ export class GamePixiRenderer {
     })
 
     this.renderFrame(frame)
+    this.previousEffectSnapshot = structuredClone(snapshot)
+
     return frame
   }
 
@@ -98,14 +103,27 @@ export class GamePixiRenderer {
 
     this.destroyed = true
     this.sprites.clear()
+    this.previousEffectSnapshot = null
     this.app.destroy(
       { removeView: true, releaseGlobalResources: true },
       { children: true, texture: false, textureSource: false },
     )
   }
 
-  private addEffects(events: SimulationEvent[], snapshot: SimulationSnapshot, nowMs: number): void {
-    this.activeEffects.push(...collectRenderEffectsFromEvents(events, snapshot, nowMs))
+  private addEffects(
+    events: SimulationEvent[],
+    previousSnapshot: SimulationSnapshot | null,
+    snapshot: SimulationSnapshot,
+    nowMs: number,
+  ): void {
+    this.activeEffects.push(
+      ...collectRenderEffectsFromEvents(events, snapshot, nowMs),
+      ...collectRenderEffectsFromSnapshots(previousSnapshot, snapshot, nowMs),
+    )
+
+    if (this.activeEffects.length > MAX_ACTIVE_RENDER_EFFECTS) {
+      this.activeEffects.splice(0, this.activeEffects.length - MAX_ACTIVE_RENDER_EFFECTS)
+    }
 
     for (let index = this.activeEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.activeEffects[index]
@@ -155,6 +173,7 @@ export class GamePixiRenderer {
     )
     sprite.rotation = entity.rotation
     sprite.alpha = entity.alpha
+    sprite.tint = entity.tint ?? 0xffffff
     sprite.zIndex = entity.zIndex
 
     if (entity.size) {

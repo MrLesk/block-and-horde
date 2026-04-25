@@ -152,6 +152,7 @@ const gameplayEventKinds = new Set<SimulationGameplayEventKind>([
   'explosion',
   'pickup-collected',
   'player-downed',
+  'player-revived',
   'enemy-defeated',
   'breakable-destroyed',
   'wave-started',
@@ -1138,6 +1139,7 @@ function simulationSnapshotToHostSnapshot(snapshot: SimulationSnapshot): Multipl
     wave: snapshot.match.wave,
     score: snapshot.match.score,
     survivalTimeMs: survivalTimeMs(snapshot),
+    weaponDefinitions: clone(snapshot.weaponDefinitions),
     entities: {
       players: clone(snapshot.players),
       enemies: clone(snapshot.enemies),

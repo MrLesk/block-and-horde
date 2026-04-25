@@ -26,6 +26,7 @@ import {
   type SimulationPickupRegistration,
   type SimulationPickupState,
   type SimulationPlayerId,
+  type SimulationPlayerReviveState,
   type SimulationPlayerRegistration,
   type SimulationPlayerState,
   type SimulationPlayerWeaponInventory,
@@ -36,6 +37,7 @@ import {
   type SimulationState,
   type SimulationStepResult,
   type SimulationVector,
+  type SimulationWeaponDefinitionSnapshots,
   type SimulationWeaponKind,
   type SimulationWeaponSwitchIntent,
   type SimulationWaveState,
@@ -58,9 +60,24 @@ const DEFAULT_BARREL_KNOCKBACK_IMPULSE = 120
 const PICKUP_COLLECTION_RADIUS = 0.75
 const KNOCKBACK_DECAY = 0.82
 const MIN_KNOCKBACK_SPEED = 0.01
-const CRATE_DEBRIS_COUNT = 2
+const CRATE_DEBRIS_COUNT = 3
+const CRATE_DEBRIS_SPREAD_RADIANS = Math.PI / 2.4
+const CRATE_DEBRIS_BASE_SPEED = 2.4
+const CRATE_DEBRIS_KNOCKBACK_IMPULSE = 16
 const AMMO_PICKUP_GRENADE_DIVISOR = 6
 const ENEMY_PICKUP_DROP_INTERVAL = 5
+const ENEMY_SEPARATION_RADIUS = 1.1
+const ENEMY_SEPARATION_MAX_WEIGHT = 0.85
+const ENEMY_OBSTACLE_LOOKAHEAD_DISTANCE = 0.9
+const ENEMY_OBSTACLE_PADDING = 0.4
+const ENEMY_OBSTACLE_SLIDE_WEIGHT = 0.75
+const ENEMY_OBSTACLE_CLEARANCE_WEIGHT = 0.35
+const ENEMY_SPAWN_TELEGRAPH_TICKS = 30
+const ENEMY_SPAWN_CONTACT_GRACE_TICKS = 12
+const PLAYER_REVIVE_RADIUS = 1.25
+const PLAYER_REVIVE_REQUIRED_TICKS = 180
+const PLAYER_REVIVE_RESTORE_HEALTH = 35
+const PLAYER_REVIVE_COMBAT_BLOCK_RADIUS = 2.25
 const HEALTH_SAMPLE_SIZE = 120
 const SNAPSHOT_RATE_WINDOW_MS = 1000
 const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonly SimulationWeaponKind[]
@@ -154,6 +171,9 @@ const WEAPON_DEFINITIONS = {
     lifetimeTicks: 32,
     spreadRadians: 0,
     knockbackImpulse: 0,
+    blastRadius: null,
+    fuseTicks: null,
+    aimCueDistance: 2.2,
     spawnOffset: 0.48,
   },
   shotgun: {
@@ -163,8 +183,11 @@ const WEAPON_DEFINITIONS = {
     cooldownTicks: 42,
     projectileSpeed: 22,
     lifetimeTicks: 14,
-    spreadRadians: Math.PI / 5,
-    knockbackImpulse: 24,
+    spreadRadians: Math.PI / 4,
+    knockbackImpulse: 34,
+    blastRadius: null,
+    fuseTicks: null,
+    aimCueDistance: 1.45,
     spawnOffset: 0.52,
   },
   grenade: {
@@ -175,7 +198,10 @@ const WEAPON_DEFINITIONS = {
     projectileSpeed: 9,
     lifetimeTicks: 90,
     spreadRadians: 0,
-    knockbackImpulse: 0,
+    knockbackImpulse: DEFAULT_BARREL_KNOCKBACK_IMPULSE,
+    blastRadius: DEFAULT_BARREL_EXPLOSION_RADIUS,
+    fuseTicks: 90,
+    aimCueDistance: 3.2,
     spawnOffset: 0.58,
   },
 } as const satisfies Record<SimulationWeaponKind, {
@@ -187,8 +213,33 @@ const WEAPON_DEFINITIONS = {
   lifetimeTicks: number
   spreadRadians: number
   knockbackImpulse: number
+  blastRadius: number | null
+  fuseTicks: number | null
+  aimCueDistance: number
   spawnOffset: number
 }>
+
+function weaponDefinitionSnapshots(): SimulationWeaponDefinitionSnapshots {
+  return {
+    pistol: weaponDefinitionSnapshot('pistol'),
+    shotgun: weaponDefinitionSnapshot('shotgun'),
+    grenade: weaponDefinitionSnapshot('grenade'),
+  }
+}
+
+function weaponDefinitionSnapshot(weapon: SimulationWeaponKind): SimulationWeaponDefinitionSnapshots[SimulationWeaponKind] {
+  const definition = WEAPON_DEFINITIONS[weapon]
+
+  return {
+    cooldownTicks: definition.cooldownTicks,
+    aimCueDistance: definition.aimCueDistance,
+    spreadAngles: Array.from({ length: definition.projectileCount }, (_, index) =>
+      projectileSpreadAngle(index, definition.projectileCount, definition.spreadRadians),
+    ),
+    fuseTicks: definition.fuseTicks,
+    blastRadius: definition.blastRadius,
+  }
+}
 
 export class GameSimulationCore {
   private commandQueue: SimulationInputCommand[] = []
@@ -405,7 +456,9 @@ export class GameSimulationCore {
 
     const enemy = createEnemy(registration)
     this.state.entities.enemies[enemy.id] = enemy
-    this.physics.registerEnemy(enemy.id, enemy.position)
+    if (enemy.status === 'active') {
+      this.physics.registerEnemy(enemy.id, enemy.position)
+    }
     this.emitEntityEvent('entity-registered', 'enemy', enemy.id)
 
     return structuredClone(enemy)
@@ -491,6 +544,7 @@ export class GameSimulationCore {
       tickRate: this.state.clock.tickRate,
       lifecycle: this.state.match.lifecycle,
       health: this.healthSnapshot(),
+      weaponDefinitions: weaponDefinitionSnapshots(),
       inputSeqByPlayer: this.inputSeqByPlayer(),
       match: this.state.match,
       players: sortedEntities(this.state.entities.players),
@@ -512,6 +566,7 @@ export class GameSimulationCore {
       this.fireReadyWeapons()
       this.advanceWaveIntermission()
       this.spawnWaveEnemies()
+      this.activateSpawningEnemies()
       this.updateEnemyBehavior()
       this.preparePhysicsStep()
       this.resolvePhysicsCollisions(this.physics.step())
@@ -521,6 +576,7 @@ export class GameSimulationCore {
       this.finishCurrentWaveIfCleared()
       this.collectPickups()
       this.decayKnockback()
+      this.resolveRevives()
       this.recordTickDuration(performance.now() - startedAtMs)
       if (this.finishMatchIfAllPlayersDown()) {
         break
@@ -640,6 +696,7 @@ export class GameSimulationCore {
         },
         damage: definition.damage,
         knockbackImpulse: definition.knockbackImpulse,
+        blastRadius: definition.blastRadius,
         lifetimeTicks: definition.lifetimeTicks,
       })
       projectileIds.push(id)
@@ -720,11 +777,15 @@ export class GameSimulationCore {
     }
 
     const nextSpawnNumber = waveState.spawned + 1
+    const spawnStartedTick = this.state.clock.tick
     this.registerEnemy({
       id: `wave-${waveState.wave}-${enemyKind}-${nextSpawnNumber}`,
       kind: enemyKind,
+      status: 'spawning',
       position: entrance,
       waveNumber: waveState.wave,
+      spawnStartedTick,
+      spawnActivationTick: spawnStartedTick + ENEMY_SPAWN_TELEGRAPH_TICKS,
     })
 
     this.state.match = {
@@ -738,7 +799,33 @@ export class GameSimulationCore {
     }
   }
 
+  private activateSpawningEnemies(): void {
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      if (
+        enemy.status !== 'spawning'
+        || enemy.spawnActivationTick === null
+        || this.state.clock.tick < enemy.spawnActivationTick
+      ) {
+        continue
+      }
+
+      this.state.entities.enemies[enemy.id] = {
+        ...enemy,
+        status: 'active',
+        // Active enemy cooldowns decrement later in this tick.
+        attackCooldownTicksRemaining: Math.max(
+          enemy.attackCooldownTicksRemaining,
+          ENEMY_SPAWN_CONTACT_GRACE_TICKS + 1,
+        ),
+      }
+      this.physics.registerEnemy(enemy.id, enemy.position)
+    }
+  }
+
   private updateEnemyBehavior(): void {
+    const activeEnemies = sortedEntities(this.state.entities.enemies)
+      .filter(enemy => enemy.status === 'active')
+
     for (const enemy of sortedEntities(this.state.entities.enemies)) {
       if (enemy.status !== 'active') {
         this.state.entities.enemies[enemy.id] = {
@@ -749,23 +836,82 @@ export class GameSimulationCore {
       }
 
       const target = this.nearestReachableAlivePlayer(enemy)
-      const pursuit = target
-        ? scaleVector(
-            normalizeVector({
-              x: target.position.x - enemy.position.x,
-              y: target.position.y - enemy.position.y,
-            }),
-            enemy.movementSpeed,
-          )
+      const velocity = target
+        ? this.enemySteeringVelocity(enemy, target, activeEnemies)
         : { x: 0, y: 0 }
 
       this.state.entities.enemies[enemy.id] = {
         ...enemy,
         targetPlayerId: target?.id ?? null,
-        velocity: pursuit,
+        velocity,
         attackCooldownTicksRemaining: Math.max(0, enemy.attackCooldownTicksRemaining - 1),
       }
     }
+  }
+
+  private enemySteeringVelocity(
+    enemy: SimulationEnemyState,
+    target: SimulationPlayerState,
+    activeEnemies: readonly SimulationEnemyState[],
+  ): SimulationVector {
+    const pursuitDirection = normalizeVector({
+      x: target.position.x - enemy.position.x,
+      y: target.position.y - enemy.position.y,
+    })
+    const separation = enemySeparation(enemy, activeEnemies)
+    const separatedDirection = normalizeOrFallback(
+      addVectors(pursuitDirection, separation),
+      pursuitDirection,
+    )
+    const direction = this.slideEnemyAroundObstacles(enemy, target, separatedDirection)
+
+    return scaleVector(direction, enemy.movementSpeed)
+  }
+
+  private slideEnemyAroundObstacles(
+    enemy: SimulationEnemyState,
+    target: SimulationPlayerState,
+    direction: SimulationVector,
+  ): SimulationVector {
+    if (direction.x === 0 && direction.y === 0) {
+      return direction
+    }
+
+    const projectedPosition = addVectors(
+      enemy.position,
+      scaleVector(direction, ENEMY_OBSTACLE_LOOKAHEAD_DISTANCE),
+    )
+    const obstacle = this.nearestEnemySteeringObstacle(enemy.position, projectedPosition)
+
+    if (!obstacle) {
+      return direction
+    }
+
+    return normalizeOrFallback(
+      addVectors(
+        direction,
+        scaleVector(
+          enemyObstacleSlideDirection(enemy, target, obstacle),
+          ENEMY_OBSTACLE_SLIDE_WEIGHT,
+        ),
+      ),
+      direction,
+    )
+  }
+
+  private nearestEnemySteeringObstacle(
+    start: SimulationVector,
+    end: SimulationVector,
+  ): SimulationArenaObjectState | null {
+    return sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject =>
+        arenaObject.status === 'intact'
+        && arenaObject.solid
+        && segmentIntersectsExpandedRectangle(start, end, arenaObject, ENEMY_OBSTACLE_PADDING),
+      )
+      .sort((left, right) =>
+        distanceToRectangle(start, left) - distanceToRectangle(start, right),
+      )[0] ?? null
   }
 
   private nearestReachableAlivePlayer(enemy: SimulationEnemyState): SimulationPlayerState | null {
@@ -871,7 +1017,7 @@ export class GameSimulationCore {
       ? { ...storedProjectile, position: bodyState.position }
       : storedProjectile
 
-    if (projectile.kind === 'grenade') {
+    if (projectile.blastRadius !== null) {
       this.removeProjectile(projectile.id)
       this.resolveExplosions([projectileExplosion(projectile)])
       return
@@ -888,7 +1034,11 @@ export class GameSimulationCore {
         )
         break
       case 'arena-object':
-        this.resolveExplosions(this.damageArenaObject(targetRef.entityId, projectile.damage))
+        this.resolveExplosions(this.damageArenaObject(
+          targetRef.entityId,
+          projectile.damage,
+          normalizeVector(projectile.velocity),
+        ))
         break
       case 'player':
       case 'projectile':
@@ -906,7 +1056,7 @@ export class GameSimulationCore {
       }
 
       if (nextProjectile.ageTicks >= nextProjectile.lifetimeTicks) {
-        if (nextProjectile.kind === 'grenade') {
+        if (nextProjectile.blastRadius !== null) {
           this.resolveExplosions([projectileExplosion(nextProjectile)])
         }
 
@@ -1158,6 +1308,109 @@ export class GameSimulationCore {
     }
   }
 
+  private resolveRevives(): void {
+    const players = sortedEntities(this.state.entities.players)
+    const alivePlayers = players.filter(player => player.status === 'alive')
+
+    for (const downedPlayer of players.filter(player => player.status === 'down')) {
+      const previousRevive = downedPlayer.revive ?? createReviveState()
+      const blockingEnemy = this.reviveBlockingEnemy(downedPlayer)
+
+      if (blockingEnemy) {
+        this.state.entities.players[downedPlayer.id] = {
+          ...downedPlayer,
+          revive: createReviveState({
+            blockedByEnemyId: blockingEnemy.id,
+          }),
+        }
+        continue
+      }
+
+      const reviver = this.reviveCandidate(downedPlayer, alivePlayers, previousRevive.reviverPlayerId)
+
+      if (!reviver) {
+        this.state.entities.players[downedPlayer.id] = {
+          ...downedPlayer,
+          revive: createReviveState(),
+        }
+        continue
+      }
+
+      const progressTicks = previousRevive.reviverPlayerId === reviver.id
+        ? previousRevive.progressTicks + 1
+        : 1
+
+      if (progressTicks >= PLAYER_REVIVE_REQUIRED_TICKS) {
+        this.revivePlayer(downedPlayer, reviver.id)
+        continue
+      }
+
+      this.state.entities.players[downedPlayer.id] = {
+        ...downedPlayer,
+        revive: createReviveState({
+          reviverPlayerId: reviver.id,
+          progressTicks,
+        }),
+      }
+    }
+  }
+
+  private reviveCandidate(
+    downedPlayer: SimulationPlayerState,
+    alivePlayers: readonly SimulationPlayerState[],
+    previousReviverId: SimulationPlayerId | null,
+  ): SimulationPlayerState | null {
+    const previousReviver = previousReviverId
+      ? alivePlayers.find(player =>
+          player.id === previousReviverId
+          && distanceBetween(player.position, downedPlayer.position) <= PLAYER_REVIVE_RADIUS,
+        )
+      : null
+
+    if (previousReviver) {
+      return previousReviver
+    }
+
+    return alivePlayers
+      .filter(player => distanceBetween(player.position, downedPlayer.position) <= PLAYER_REVIVE_RADIUS)
+      .sort((left, right) =>
+        distanceBetween(left.position, downedPlayer.position) - distanceBetween(right.position, downedPlayer.position),
+      )[0] ?? null
+  }
+
+  private reviveBlockingEnemy(downedPlayer: SimulationPlayerState): SimulationEnemyState | null {
+    return sortedEntities(this.state.entities.enemies)
+      .filter(enemy =>
+        enemy.status === 'active'
+        && distanceBetween(enemy.position, downedPlayer.position) <= PLAYER_REVIVE_COMBAT_BLOCK_RADIUS,
+      )
+      .sort((left, right) =>
+        distanceBetween(left.position, downedPlayer.position) - distanceBetween(right.position, downedPlayer.position),
+      )[0] ?? null
+  }
+
+  private revivePlayer(downedPlayer: SimulationPlayerState, reviverPlayerId: SimulationPlayerId): void {
+    const revivedPlayer = {
+      ...downedPlayer,
+      status: 'alive' as const,
+      health: Math.min(downedPlayer.maxHealth, PLAYER_REVIVE_RESTORE_HEALTH),
+      revive: null,
+      velocity: { x: 0, y: 0 },
+      knockbackVelocity: { x: 0, y: 0 },
+      movementIntent: { x: 0, y: 0 },
+      firing: false,
+    }
+
+    this.state.entities.players[downedPlayer.id] = revivedPlayer
+    this.physics.registerPlayer(revivedPlayer.id, revivedPlayer.position)
+    this.emit({
+      kind: 'player-revived',
+      playerId: revivedPlayer.id,
+      reviverPlayerId,
+      position: revivedPlayer.position,
+    })
+  }
+
   private damageEnemy(enemyId: string, damage: number): void {
     const enemy = this.state.entities.enemies[enemyId]
 
@@ -1217,6 +1470,10 @@ export class GameSimulationCore {
       health,
       status: health === 0 ? 'down' : player.status,
       velocity: health === 0 ? { x: 0, y: 0 } : player.velocity,
+      knockbackVelocity: health === 0 ? { x: 0, y: 0 } : player.knockbackVelocity,
+      movementIntent: health === 0 ? { x: 0, y: 0 } : player.movementIntent,
+      firing: health === 0 ? false : player.firing,
+      revive: health === 0 ? createReviveState() : player.revive,
     }
 
     if (health === 0) {
@@ -1225,7 +1482,11 @@ export class GameSimulationCore {
     }
   }
 
-  private damageArenaObject(arenaObjectId: string, damage: number): SimulationExplosionRegistration[] {
+  private damageArenaObject(
+    arenaObjectId: string,
+    damage: number,
+    destructionDirection?: SimulationVector,
+  ): SimulationExplosionRegistration[] {
     const arenaObject = this.state.entities.arenaObjects[arenaObjectId]
 
     if (
@@ -1245,13 +1506,16 @@ export class GameSimulationCore {
     }
 
     if (health === 0) {
-      return this.destroyArenaObject(arenaObject.id)
+      return this.destroyArenaObject(arenaObject.id, destructionDirection)
     }
 
     return []
   }
 
-  private destroyArenaObject(arenaObjectId: string): SimulationExplosionRegistration[] {
+  private destroyArenaObject(
+    arenaObjectId: string,
+    destructionDirection?: SimulationVector,
+  ): SimulationExplosionRegistration[] {
     const arenaObject = this.state.entities.arenaObjects[arenaObjectId]
 
     if (!arenaObject || arenaObject.status === 'destroyed') {
@@ -1260,7 +1524,7 @@ export class GameSimulationCore {
 
     const spawnedEntityIds = arenaObject.kind === 'crate'
       ? [
-          ...this.spawnGameplayDebris(arenaObject),
+          ...this.spawnGameplayDebris(arenaObject, destructionDirection),
           ...this.spawnCratePickup(arenaObject),
         ]
       : []
@@ -1277,6 +1541,7 @@ export class GameSimulationCore {
     this.emit({
       kind: 'breakable-destroyed',
       entityId: arenaObject.id,
+      position: cloneVector(arenaObject.position),
       spawnedEntityIds,
     })
 
@@ -1287,40 +1552,49 @@ export class GameSimulationCore {
     return [barrelExplosion(arenaObject)]
   }
 
-  private spawnGameplayDebris(source: SimulationArenaObjectState): string[] {
+  private spawnGameplayDebris(
+    source: SimulationArenaObjectState,
+    destructionDirection?: SimulationVector,
+  ): string[] {
     const spawnedEntityIds: string[] = []
     const budgetRemaining = Math.min(
       FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris - this.gameplayDebrisCount(),
       FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies - this.dynamicBodyCount(),
     )
     const debrisCount = Math.max(0, Math.min(CRATE_DEBRIS_COUNT, budgetRemaining))
+    const baseDirection = normalizeOrFallback(
+      destructionDirection ?? { x: 0, y: 0 },
+      stableDirectionFromId(source.id),
+    )
 
     for (let index = 0; index < debrisCount; index += 1) {
       this.generatedEntitySeq += 1
       const id = `${source.id}-debris-${this.generatedEntitySeq}`
-      const direction = normalizeVector({
-        x: index === 0 ? -1 : 1,
-        y: index === 0 ? 0.35 : -0.35,
-      })
+      const direction = rotateVector(
+        baseDirection,
+        projectileSpreadAngle(index, debrisCount, CRATE_DEBRIS_SPREAD_RADIANS),
+      )
+      const sizeScale = index === 1 ? 0.34 : 0.26
+      const speed = CRATE_DEBRIS_BASE_SPEED + index * 0.45
       const debris: SimulationArenaObjectState = {
         id,
         kind: 'debris',
         status: 'intact',
         position: {
-          x: source.position.x + direction.x * source.size.x * 0.25,
-          y: source.position.y + direction.y * source.size.y * 0.25,
+          x: source.position.x + direction.x * source.size.x * 0.28,
+          y: source.position.y + direction.y * source.size.y * 0.28,
         },
         size: {
-          x: Math.max(source.size.x * 0.3, 0.2),
-          y: Math.max(source.size.y * 0.3, 0.2),
+          x: Math.max(source.size.x * sizeScale, 0.18),
+          y: Math.max(source.size.y * (0.42 - sizeScale), 0.16),
         },
         velocity: {
-          x: direction.x * 3,
-          y: direction.y * 3,
+          x: direction.x * speed,
+          y: direction.y * speed,
         },
         knockbackVelocity: {
-          x: direction.x * 18,
-          y: direction.y * 18,
+          x: direction.x * (CRATE_DEBRIS_KNOCKBACK_IMPULSE + index * 2),
+          y: direction.y * (CRATE_DEBRIS_KNOCKBACK_IMPULSE + index * 2),
         },
         solid: true,
         bodyMode: 'dynamic',
@@ -1409,7 +1683,11 @@ export class GameSimulationCore {
       this.applyKnockback('arena-object', arenaObject.id, impact.direction, explosion.knockbackImpulse * impact.strength)
       const healthBefore = this.state.entities.arenaObjects[arenaObject.id]?.health ?? 0
       if (healthBefore > 0) {
-        chainedExplosions.push(...this.damageArenaObject(arenaObject.id, explosion.damage * impact.strength))
+        chainedExplosions.push(...this.damageArenaObject(
+          arenaObject.id,
+          explosion.damage * impact.strength,
+          impact.direction,
+        ))
       }
     }
 
@@ -1776,9 +2054,22 @@ function createPlayer(registration: SimulationPlayerRegistration): SimulationPla
     weapons,
     health: registration.health ?? maxHealth,
     maxHealth,
+    revive: null,
     movementSpeed: registration.movementSpeed ?? DEFAULT_PLAYER_MOVEMENT_SPEED,
     lastInputSeq: 0,
     lastInputTick: null,
+  }
+}
+
+function createReviveState(overrides: Partial<SimulationPlayerReviveState> = {}): SimulationPlayerReviveState {
+  return {
+    reviverPlayerId: null,
+    progressTicks: 0,
+    requiredTicks: PLAYER_REVIVE_REQUIRED_TICKS,
+    radius: PLAYER_REVIVE_RADIUS,
+    combatBlockRadius: PLAYER_REVIVE_COMBAT_BLOCK_RADIUS,
+    blockedByEnemyId: null,
+    ...overrides,
   }
 }
 
@@ -1789,8 +2080,10 @@ function createEnemy(registration: SimulationEnemyRegistration): SimulationEnemy
   return {
     id: registration.id,
     kind: registration.kind,
-    status: 'active',
+    status: registration.status ?? 'active',
     waveNumber: registration.waveNumber ?? null,
+    spawnStartedTick: registration.spawnStartedTick ?? null,
+    spawnActivationTick: registration.spawnActivationTick ?? null,
     position: cloneVector(registration.position),
     velocity: { x: 0, y: 0 },
     knockbackVelocity: { x: 0, y: 0 },
@@ -1836,6 +2129,7 @@ function createProjectile(registration: SimulationProjectileRegistration): Simul
     velocity: cloneVector(registration.velocity),
     damage: registration.damage,
     knockbackImpulse: registration.knockbackImpulse,
+    blastRadius: registration.blastRadius,
     ageTicks: 0,
     lifetimeTicks: registration.lifetimeTicks,
   }
@@ -2272,6 +2566,16 @@ function normalizeVector(vector: SimulationVector): SimulationVector {
   }
 }
 
+function normalizeOrFallback(vector: SimulationVector, fallback: SimulationVector): SimulationVector {
+  const normalized = normalizeVector(vector)
+
+  if (normalized.x === 0 && normalized.y === 0) {
+    return cloneVector(fallback)
+  }
+
+  return normalized
+}
+
 function normalizeAim(vector: SimulationVector, currentAim: SimulationVector): SimulationVector {
   const normalized = normalizeVector(vector)
 
@@ -2293,6 +2597,13 @@ function addVectors(left: SimulationVector, right: SimulationVector): Simulation
   return {
     x: left.x + right.x,
     y: left.y + right.y,
+  }
+}
+
+function subtractVectors(left: SimulationVector, right: SimulationVector): SimulationVector {
+  return {
+    x: left.x - right.x,
+    y: left.y - right.y,
   }
 }
 
@@ -2320,15 +2631,28 @@ function distanceBetween(left: SimulationVector, right: SimulationVector): numbe
   return Math.hypot(left.x - right.x, left.y - right.y)
 }
 
+function vectorLength(vector: SimulationVector): number {
+  return Math.hypot(vector.x, vector.y)
+}
+
 function segmentIntersectsRectangle(
   start: SimulationVector,
   end: SimulationVector,
   rectangle: SimulationArenaObjectState,
 ): boolean {
-  const minX = rectangle.position.x - rectangle.size.x / 2
-  const maxX = rectangle.position.x + rectangle.size.x / 2
-  const minY = rectangle.position.y - rectangle.size.y / 2
-  const maxY = rectangle.position.y + rectangle.size.y / 2
+  return segmentIntersectsExpandedRectangle(start, end, rectangle, 0)
+}
+
+function segmentIntersectsExpandedRectangle(
+  start: SimulationVector,
+  end: SimulationVector,
+  rectangle: SimulationArenaObjectState,
+  padding: number,
+): boolean {
+  const minX = rectangle.position.x - rectangle.size.x / 2 - padding
+  const maxX = rectangle.position.x + rectangle.size.x / 2 + padding
+  const minY = rectangle.position.y - rectangle.size.y / 2 - padding
+  const maxY = rectangle.position.y + rectangle.size.y / 2 + padding
   const delta = {
     x: end.x - start.x,
     y: end.y - start.y,
@@ -2381,6 +2705,125 @@ function scaleVector(vector: SimulationVector, scale: number): SimulationVector 
     x: vector.x * scale,
     y: vector.y * scale,
   }
+}
+
+function limitVector(vector: SimulationVector, maxLength: number): SimulationVector {
+  const length = vectorLength(vector)
+
+  if (length <= maxLength) {
+    return vector
+  }
+
+  return scaleVector(vector, maxLength / length)
+}
+
+function enemySeparation(
+  enemy: SimulationEnemyState,
+  activeEnemies: readonly SimulationEnemyState[],
+): SimulationVector {
+  let separation = { x: 0, y: 0 }
+
+  for (const neighbor of activeEnemies) {
+    if (neighbor.id === enemy.id) {
+      continue
+    }
+
+    const offset = subtractVectors(enemy.position, neighbor.position)
+    const distance = vectorLength(offset)
+
+    if (distance >= ENEMY_SEPARATION_RADIUS) {
+      continue
+    }
+
+    const direction = distance === 0
+      ? enemyPairFallbackDirection(enemy.id, neighbor.id)
+      : scaleVector(offset, 1 / distance)
+    const strength = (ENEMY_SEPARATION_RADIUS - distance) / ENEMY_SEPARATION_RADIUS
+    separation = addVectors(separation, scaleVector(direction, strength))
+  }
+
+  return limitVector(separation, ENEMY_SEPARATION_MAX_WEIGHT)
+}
+
+function enemyPairFallbackDirection(enemyId: string, neighborId: string): SimulationVector {
+  return enemyId.localeCompare(neighborId) <= 0
+    ? { x: 0, y: -1 }
+    : { x: 0, y: 1 }
+}
+
+function stableDirectionFromId(id: string): SimulationVector {
+  let hash = 0
+
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) % 360
+  }
+
+  const angle = hash * Math.PI / 180
+
+  return {
+    x: Math.cos(angle),
+    y: Math.sin(angle),
+  }
+}
+
+function enemyObstacleSlideDirection(
+  enemy: SimulationEnemyState,
+  target: SimulationPlayerState,
+  obstacle: SimulationArenaObjectState,
+): SimulationVector {
+  const closestPoint = closestPointOnRectangle(enemy.position, obstacle)
+  const awayFromObstacle = normalizeOrFallback(
+    subtractVectors(enemy.position, closestPoint),
+    normalizeOrFallback(
+      subtractVectors(enemy.position, obstacle.position),
+      enemyPairFallbackDirection(enemy.id, obstacle.id),
+    ),
+  )
+  const targetOffset = subtractVectors(target.position, obstacle.position)
+  const tangent = chooseObstacleTangent(awayFromObstacle, targetOffset)
+
+  return normalizeOrFallback(
+    addVectors(tangent, scaleVector(awayFromObstacle, ENEMY_OBSTACLE_CLEARANCE_WEIGHT)),
+    tangent,
+  )
+}
+
+function chooseObstacleTangent(normal: SimulationVector, targetOffset: SimulationVector): SimulationVector {
+  const tangent = { x: -normal.y, y: normal.x }
+
+  return dotVectors(tangent, targetOffset) >= 0
+    ? tangent
+    : scaleVector(tangent, -1)
+}
+
+function closestPointOnRectangle(
+  position: SimulationVector,
+  rectangle: SimulationArenaObjectState,
+): SimulationVector {
+  return {
+    x: clamp(
+      position.x,
+      rectangle.position.x - rectangle.size.x / 2,
+      rectangle.position.x + rectangle.size.x / 2,
+    ),
+    y: clamp(
+      position.y,
+      rectangle.position.y - rectangle.size.y / 2,
+      rectangle.position.y + rectangle.size.y / 2,
+    ),
+  }
+}
+
+function distanceToRectangle(position: SimulationVector, rectangle: SimulationArenaObjectState): number {
+  return distanceBetween(position, closestPointOnRectangle(position, rectangle))
+}
+
+function dotVectors(left: SimulationVector, right: SimulationVector): number {
+  return left.x * right.x + left.y * right.y
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
 }
 
 function decayVector(vector: SimulationVector): SimulationVector {
@@ -2445,12 +2888,16 @@ function explosionImpact(
 }
 
 function projectileExplosion(projectile: SimulationProjectileState): SimulationExplosionRegistration {
+  if (projectile.blastRadius === null) {
+    throw new Error(`Projectile ${projectile.id} cannot explode without a blast radius.`)
+  }
+
   return {
     entityId: projectile.id,
     position: projectile.position,
-    radius: projectile.kind === 'grenade' ? DEFAULT_BARREL_EXPLOSION_RADIUS : 0,
+    radius: projectile.blastRadius,
     damage: projectile.damage,
-    knockbackImpulse: projectile.kind === 'grenade' ? DEFAULT_BARREL_KNOCKBACK_IMPULSE : projectile.knockbackImpulse,
+    knockbackImpulse: projectile.knockbackImpulse,
   }
 }
 

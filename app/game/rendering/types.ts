@@ -45,10 +45,21 @@ export interface GameRenderEntity {
   scale: number
   size?: SimulationVector
   alpha: number
+  tint?: number
   zIndex: number
 }
 
-export type GameRenderEffectKind = 'explosion' | 'hit-spark'
+export type GameRenderEffectKind =
+  | 'blast-ring'
+  | 'damage-spark'
+  | 'debris-burst'
+  | 'downed-pulse'
+  | 'explosion'
+  | 'impact-spark'
+  | 'impulse-streak'
+  | 'muzzle-flash'
+  | 'pickup-pulse'
+  | 'revive-pulse'
 
 export interface GameRenderEffect {
   id: string
@@ -56,6 +67,10 @@ export interface GameRenderEffect {
   position: SimulationVector
   startedAtMs: number
   durationMs: number
+  rotation?: number
+  scale?: number
+  intensity?: number
+  sourceEntityId?: string
 }
 
 export interface GameRenderFrame {

@@ -143,6 +143,7 @@ describe('game physics explosions and destruction', () => {
           velocity: { x: 60, y: 0 },
           damage: 12,
           knockbackImpulse: 0,
+          blastRadius: null,
           lifetimeTicks: 10,
         },
       ],
@@ -154,13 +155,14 @@ describe('game physics explosions and destruction', () => {
     const arenaObjects = simulation.snapshot().arenaObjects
     const crate = arenaObjects.find((object) => object.id === 'crate-1')
     const debris = arenaObjects.filter((object) => object.kind === 'debris')
+    const destructionEvent = simulation.inspect().events.find((event) => event.kind === 'breakable-destroyed')
 
     expect(crate).toEqual(expect.objectContaining({
       status: 'destroyed',
       solid: false,
       health: 0,
     }))
-    expect(debris).toHaveLength(2)
+    expect(debris).toHaveLength(3)
     expect(debris).toEqual(expect.arrayContaining([
       expect.objectContaining({
         bodyMode: 'dynamic',
@@ -168,6 +170,13 @@ describe('game physics explosions and destruction', () => {
         solid: true,
       }),
     ]))
+    expect(debris.every((object) => object.position.x > 1 && object.knockbackVelocity.x > 0)).toBe(true)
+    expect(destructionEvent).toEqual(expect.objectContaining({
+      kind: 'breakable-destroyed',
+      entityId: 'crate-1',
+      position: { x: 1, y: 0 },
+      spawnedEntityIds: expect.arrayContaining(debris.map((object) => object.id)),
+    }))
   })
 
   it('allows barrel explosions to chain through nearby barrels', async () => {
@@ -206,10 +215,35 @@ describe('game physics explosions and destruction', () => {
     })
 
     const arenaObjects = simulation.snapshot().arenaObjects
-    const explosionCount = simulation.inspect().events.filter((event) => event.kind === 'explosion').length
+    const events = simulation.inspect().events
+    const explosions = events.filter((event) => event.kind === 'explosion')
+    const destroyedBreakables = events.filter((event) => event.kind === 'breakable-destroyed')
 
     expect(arenaObjects.find((object) => object.id === 'barrel-1')?.status).toBe('destroyed')
     expect(arenaObjects.find((object) => object.id === 'barrel-2')?.status).toBe('destroyed')
-    expect(explosionCount).toBeGreaterThanOrEqual(2)
+    expect(explosions.length).toBeGreaterThanOrEqual(2)
+    expect(explosions).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        affectedEntityIds: expect.arrayContaining(['barrel-1']),
+        position: { x: 0, y: 0 },
+        radius: 0.75,
+      }),
+      expect.objectContaining({
+        entityId: 'barrel-1',
+        affectedEntityIds: expect.arrayContaining(['barrel-2']),
+        position: { x: 0, y: 0 },
+        radius: 3,
+      }),
+    ]))
+    expect(destroyedBreakables).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        entityId: 'barrel-1',
+        position: { x: 0, y: 0 },
+      }),
+      expect.objectContaining({
+        entityId: 'barrel-2',
+        position: { x: 2, y: 0 },
+      }),
+    ]))
   })
 })

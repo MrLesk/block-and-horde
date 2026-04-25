@@ -282,6 +282,29 @@ function hostSnapshotBody(
     wave: 1,
     score: 0,
     survivalTimeMs: Math.round(hostTick * 1000 / 60),
+    weaponDefinitions: {
+      pistol: {
+        cooldownTicks: 12,
+        aimCueDistance: 2.2,
+        spreadAngles: [0],
+        fuseTicks: null,
+        blastRadius: null,
+      },
+      shotgun: {
+        cooldownTicks: 42,
+        aimCueDistance: 1.45,
+        spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+        fuseTicks: null,
+        blastRadius: null,
+      },
+      grenade: {
+        cooldownTicks: 60,
+        aimCueDistance: 3.2,
+        spreadAngles: [0],
+        fuseTicks: 90,
+        blastRadius: 3,
+      },
+    },
     entities: {
       players: [],
       enemies: [],
@@ -417,6 +440,70 @@ describe('multiplayer peer sessions', () => {
       expect.objectContaining({ snapshotSeq: 2, hostTick: 3 }),
       expect.objectContaining({ snapshotSeq: 3, hostTick: 6 }),
     ])
+  })
+
+  it('publishes canonical player-revived events and revived player snapshots to guests', async () => {
+    const { hostSession, guestSession, simulation, hostControl, hostState } = await createPair({
+      matchId,
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: 'player2',
+          seat: 'player2',
+          position: { x: 0.75, y: 0 },
+          health: 10,
+        },
+      ],
+    })
+
+    hostSession.startMatch()
+    simulation.detonateExplosion({
+      entityId: 'down-player2',
+      position: { x: 0.75, y: 0 },
+      radius: 0.05,
+      damage: 50,
+      knockbackImpulse: 0,
+    })
+    hostSession.stepTicks(180)
+
+    const reviveEvents = sentMessages(hostControl, 'host.event')
+      .filter(message => message.body.kind === 'player-revived')
+    const snapshots = sentMessages(hostState, 'host.snapshot')
+    const lastSnapshot = snapshots[snapshots.length - 1]
+
+    expect(reviveEvents).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          kind: 'player-revived',
+          data: {
+            playerId: 'player2',
+            reviverPlayerId: 'player1',
+            position: { x: 0.75, y: 0 },
+          },
+        }),
+      }),
+    ])
+    expect(guestSession.snapshot().render.events).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'player-revived',
+        data: expect.objectContaining({
+          playerId: 'player2',
+          reviverPlayerId: 'player1',
+        }),
+      }),
+    ]))
+    expect(lastSnapshot?.body.entities.players).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'player2',
+        status: 'alive',
+        health: 35,
+        revive: null,
+      }),
+    ]))
   })
 
   it('tracks peer latency, connection state, send volume, and message cadence', async () => {

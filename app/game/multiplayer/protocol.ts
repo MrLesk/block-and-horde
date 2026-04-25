@@ -12,6 +12,7 @@ export type MultiplayerRole = 'host' | 'guest'
 export type MultiplayerSeat = 'player1' | 'player2'
 export type MultiplayerActiveSeats = readonly ['player1'] | readonly ['player1', 'player2']
 export type MultiplayerPhase = 'playing' | 'paused' | 'ended'
+export type MultiplayerWeaponKind = 'pistol' | 'shotgun' | 'grenade'
 export type MultiplayerWeaponSwitchIntent = 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade' | 'none'
 export type MultiplayerLeaveReason = 'left' | 'closed-page' | 'room-closed'
 export type MultiplayerPauseReason = 'host-toggle' | 'guest-request'
@@ -20,6 +21,7 @@ export type MultiplayerEventKind =
   | 'explosion'
   | 'pickup-collected'
   | 'player-downed'
+  | 'player-revived'
   | 'enemy-defeated'
   | 'breakable-destroyed'
   | 'wave-started'
@@ -63,6 +65,16 @@ export interface MultiplayerSnapshotEntities {
   arenaObjects: unknown[]
 }
 
+export interface MultiplayerWeaponDefinitionSnapshot {
+  cooldownTicks: number
+  aimCueDistance: number
+  spreadAngles: number[]
+  fuseTicks: number | null
+  blastRadius: number | null
+}
+
+export type MultiplayerWeaponDefinitionSnapshots = Record<MultiplayerWeaponKind, MultiplayerWeaponDefinitionSnapshot>
+
 export interface MultiplayerMessageBodyByType {
   'lobby.ready': {
     seat: 'player2'
@@ -97,6 +109,7 @@ export interface MultiplayerMessageBodyByType {
     wave: number
     score: number
     survivalTimeMs: number
+    weaponDefinitions: MultiplayerWeaponDefinitionSnapshots
     entities: MultiplayerSnapshotEntities
   }
   'host.event': {
@@ -202,6 +215,7 @@ const eventKinds = new Set<MultiplayerEventKind>([
   'explosion',
   'pickup-collected',
   'player-downed',
+  'player-revived',
   'enemy-defeated',
   'breakable-destroyed',
   'wave-started',
@@ -344,6 +358,7 @@ function isValidBody(type: MultiplayerMessageType, value: unknown): boolean {
         'wave',
         'score',
         'survivalTimeMs',
+        'weaponDefinitions',
         'entities',
       ])
         && isUuid(value.matchId)
@@ -354,6 +369,7 @@ function isValidBody(type: MultiplayerMessageType, value: unknown): boolean {
         && isNonNegativeInteger(value.wave)
         && isNonNegativeInteger(value.score)
         && isNonNegativeFinite(value.survivalTimeMs)
+        && isWeaponDefinitionSnapshots(value.weaponDefinitions)
         && isSnapshotEntities(value.entities)
     case 'host.event':
       return hasExactKeys(value, ['matchId', 'eventSeq', 'hostTick', 'kind', 'data'])
@@ -454,6 +470,27 @@ function isSnapshotEntities(value: unknown): value is MultiplayerSnapshotEntitie
     && Array.isArray(value.projectiles)
     && Array.isArray(value.pickups)
     && Array.isArray(value.arenaObjects)
+}
+
+function isWeaponDefinitionSnapshots(value: unknown): value is MultiplayerWeaponDefinitionSnapshots {
+  if (!isRecord(value) || !hasExactKeys(value, ['pistol', 'shotgun', 'grenade'])) {
+    return false
+  }
+
+  return isWeaponDefinitionSnapshot(value.pistol)
+    && isWeaponDefinitionSnapshot(value.shotgun)
+    && isWeaponDefinitionSnapshot(value.grenade)
+}
+
+function isWeaponDefinitionSnapshot(value: unknown): value is MultiplayerWeaponDefinitionSnapshot {
+  return isRecord(value)
+    && hasExactKeys(value, ['cooldownTicks', 'aimCueDistance', 'spreadAngles', 'fuseTicks', 'blastRadius'])
+    && isNonNegativeInteger(value.cooldownTicks)
+    && isNonNegativeFinite(value.aimCueDistance)
+    && Array.isArray(value.spreadAngles)
+    && value.spreadAngles.every(angle => Number.isFinite(angle))
+    && (value.fuseTicks === null || isNonNegativeInteger(value.fuseTicks))
+    && (value.blastRadius === null || isNonNegativeFinite(value.blastRadius))
 }
 
 function isRunResult(value: unknown): value is MultiplayerRunResult {

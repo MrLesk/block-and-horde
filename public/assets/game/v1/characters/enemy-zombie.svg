@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zombie top-down token">
-  <rect x="20" y="14" width="24" height="34" fill="#6dbb58"/>
-  <rect x="14" y="30" width="36" height="13" fill="#477b3d"/>
-  <rect x="23" y="20" width="7" height="7" fill="#ee675c"/>
-  <rect x="34" y="20" width="7" height="7" fill="#263525"/>
-  <rect x="19" y="48" width="9" height="8" fill="#314f2c"/>
-  <rect x="36" y="48" width="9" height="8" fill="#314f2c"/>
-  <rect x="8" y="34" width="10" height="7" fill="#314f2c"/>
-  <rect x="46" y="34" width="10" height="7" fill="#314f2c"/>
+  <path d="M14 20h25l8 7v13l-10 8H15l-6-6V27z" fill="#5f9f4d"/>
+  <rect x="21" y="14" width="18" height="12" fill="#6dbb58"/>
+  <rect x="22" y="45" width="11" height="8" fill="#314f2c"/>
+  <rect x="37" y="43" width="10" height="8" fill="#314f2c"/>
+  <rect x="40" y="19" width="12" height="7" fill="#477b3d"/>
+  <rect x="43" y="39" width="13" height="7" fill="#477b3d"/>
+  <rect x="48" y="22" width="9" height="5" fill="#314f2c"/>
+  <rect x="52" y="41" width="8" height="5" fill="#314f2c"/>
+  <rect x="39" y="27" width="6" height="6" fill="#ee675c"/>
+  <rect x="33" y="32" width="5" height="5" fill="#263525"/>
+  <path d="M10 30h7v11h-7l-4-4v-3z" fill="#263525"/>
 </svg>

@@ -127,8 +127,9 @@ of the active run until restart or room end.
 
 ### Match End And Restart
 
-The match ends when every active player is down. The end screen shows score, wave
-reached, survival time, enemies defeated, and restart options.
+The match ends when every active player is down and no revive can complete. The
+end screen shows score, wave reached, survival time, enemies defeated, and
+restart options.
 
 Restart returns the same room to the lobby with the current host and any
 currently connected guest. The host may start another run, invite a new guest if
@@ -163,8 +164,31 @@ Players move freely in eight directions, collide with solid objects, and cannot
 leave the arena. A player can move and aim independently. Firing uses the current
 aim direction at the time the host applies the input.
 
+Player facing follows the active aim source. Pointer aim has priority for player
+1 while the pointer is inside the arena. Explicit keyboard aim has priority for
+keyboard-only controls. When no active aim source is present, movement direction
+sets the player's facing direction.
+
 Players have full control while alive. A downed player cannot move, fire, collect
-pickups, or block enemies. Downed players return only on restart.
+pickups, or block enemies.
+
+### Revives
+
+The host owns cooperative revive timing and eligibility. An alive teammate
+revives a downed player by staying within 1.25 world units of the downed player
+for 180 consecutive simulation ticks. At 60 ticks per second, the required hold
+is 3 seconds.
+
+Revive progress resets when the alive teammate leaves the revive radius, the
+reviving teammate is downed, or combat blocks the revive. Combat blocks a revive
+while any active enemy is within 2.25 world units of the downed player. Spawning
+enemies do not block revives because they cannot move, target, or deal contact
+damage.
+
+A completed revive restores the downed player to alive with 35 health, capped by
+the player's maximum health. The revived player resumes with no movement intent,
+no firing intent, and no knockback velocity. The host emits a `player-revived`
+gameplay event when the revive completes.
 
 ### Weapons
 
@@ -172,8 +196,8 @@ Every player starts each run with a pistol.
 
 - Pistol: unlimited ammo, 20 damage per round, 12-tick cooldown, reliable at
   medium range.
-- Shotgun: limited ammo, five-pellet spread, 16 damage per pellet, 42-tick
-  cooldown, short range, high close damage, and enemy knockback.
+- Shotgun: limited ammo, wide five-pellet spread, 16 damage per pellet, 42-tick
+  cooldown, short range, high close damage, and strong enemy knockback.
 - Grenades: limited uses, thrown projectile, 60-tick throw cooldown, 90-tick
   fuse, impact detonation, 3-unit blast radius, 80 base explosion damage, and
   explosion knockback.
@@ -181,6 +205,12 @@ Every player starts each run with a pistol.
 Weapon pickups grant the weapon if missing and add ammo or uses if already held.
 Weapons do not damage other players directly. Environmental explosions can damage
 players, enemies, barrels, and breakables.
+
+The HUD shows the local player's selected weapon, ammo, and readiness in
+player-facing terms. Local aim presentation distinguishes the current weapon: the
+pistol keeps a tight aim cue, the shotgun shows its spread, and grenades show a
+throw arc plus blast-area cue. These cues communicate host-authored weapon state;
+they do not change firing, damage, cooldown, projectile, fuse, or blast rules.
 
 ### Enemies
 
@@ -198,6 +228,14 @@ unreachable because an intact solid arena object blocks the direct route, they
 retarget to another alive player. Enemies can be damaged by weapons, grenades,
 barrel explosions, and gameplay-relevant debris.
 
+Enemy movement is horde steering, not single-file pursuit. Direct pursuit toward
+the selected reachable target remains the primary movement input. Active enemies
+also keep spacing from nearby active enemies inside a 1.1-unit radius, with the
+spacing contribution capped below pursuit strength so they continue closing on
+players. When an enemy's projected movement would clip a solid wall, crate,
+barrel, or gameplay-relevant debris body, it adds a short local slide along that
+object while Rapier still resolves the authoritative collision.
+
 ### Waves
 
 The match begins on wave 1. Wave 1 has a budget of 6 enemies, and each later
@@ -205,9 +243,16 @@ wave adds 4 enemies. Enemies spawn from arena edge entrances at a fixed cadence
 until the wave budget is spent. Wave 1 starts with an active cap of 8 enemies;
 the cap increases by 2 every 2 waves and stops at 24 active enemies.
 
-Wave 1 spawns one enemy every 50 ticks. Each later wave reduces the spawn cadence
-by 4 ticks until the cadence reaches a 20-tick minimum. Brutes enter the spawn
-mix on wave 3, with every fifth spawned enemy becoming a brute.
+Wave 1 starts one enemy entrance every 50 ticks. Each later wave reduces the
+entrance cadence by 4 ticks until the cadence reaches a 20-tick minimum. Brutes
+enter the spawn mix on wave 3, with every fifth spawned enemy becoming a brute.
+
+An enemy entrance begins with a 30-tick spawn warning at the selected edge
+entrance. During this warning the enemy is present in host snapshots with
+`spawning` status, but it does not choose targets, move, or deal contact damage.
+After the warning, the enemy becomes `active`. Newly active wave enemies have a
+12-tick contact grace so a player standing near an entrance does not take an
+instant unreadable hit on the activation tick.
 
 A wave clears when its full budget has spawned and all enemies from that wave are
 defeated. Clearing a wave awards `100 * wave` score. The next wave starts after
@@ -218,14 +263,16 @@ The host owns spawn timing, active enemy caps, escalation state, intermissions,
 wave clear scoring, and failure state.
 
 The match is a survival run. Clearing a wave is progress, not a win condition.
-The wave sequence continues until every active player is down. When that happens,
-the current wave is marked failed and the match ends.
+The wave sequence continues until every active player is down and no revive can
+complete. When that happens, the current wave is marked failed and the match
+ends.
 
 ### Damage And Health
 
 Players start with full health. Enemy contact attacks reduce player health on a
 short attack cooldown. Explosions reduce player health when players are inside
-the blast. A player is down when health reaches zero.
+the blast. A player is down when health reaches zero and can return only through
+a completed revive or a restarted run.
 
 Enemies have health, can receive knockback, and are removed when defeated.
 Breakables and barrels have their own health and react to weapon hits and
@@ -251,11 +298,16 @@ first eligible player to touch one consumes it.
 ### Breakables And Barrels
 
 Crates block movement and shots until destroyed. Destroying a crate spawns a
-pickup and leaves gameplay-relevant debris.
+pickup and can leave up to three deterministic gameplay-relevant debris pieces
+while the room debris and dynamic-body budgets have space. Crate debris is
+host-owned, collides with gameplay entities, and is thrown in the direction of
+the hit or blast that destroyed the crate.
 
 Barrels explode when destroyed. Barrel explosions damage enemies, players,
 crates, and other barrels inside the blast radius and apply knockback. Chain
-explosions are allowed when one barrel blast destroys another barrel.
+explosions are allowed when one barrel blast destroys another barrel. Destroyed
+barrels communicate physical breakup through renderer-owned visual debris and
+blast feedback; they do not add persistent gameplay debris.
 
 ## Scoring And Run Results
 

@@ -119,6 +119,236 @@ describe('game simulation command application', () => {
   })
 })
 
+describe('game simulation cooperative revives', () => {
+  const reviveConfig = {
+    matchId: 'revive-test',
+    players: [
+      {
+        id: 'player1',
+        seat: 'player1',
+        position: { x: 0, y: 0 },
+        movementSpeed: 60,
+      },
+      {
+        id: 'player2',
+        seat: 'player2',
+        position: { x: 0.75, y: 0 },
+        health: 10,
+      },
+    ],
+  } satisfies GameSimulationConfig
+
+  it('revives a downed teammate after the host-owned proximity hold completes', async () => {
+    const simulation = await createGameSimulation(reviveConfig)
+
+    simulation.start()
+    simulation.detonateExplosion({
+      entityId: 'down-player2',
+      position: { x: 0.75, y: 0 },
+      radius: 0.05,
+      damage: 50,
+      knockbackImpulse: 0,
+    })
+
+    expect(simulation.snapshot()).toEqual(expect.objectContaining({
+      lifecycle: 'running',
+      players: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'player2',
+          status: 'down',
+          revive: expect.objectContaining({
+            requiredTicks: 180,
+            radius: 1.25,
+            combatBlockRadius: 2.25,
+          }),
+        }),
+      ]),
+    }))
+
+    simulation.stepTicks(179)
+
+    expect(simulation.snapshot().players.find(player => player.id === 'player2')).toEqual(expect.objectContaining({
+      status: 'down',
+      revive: expect.objectContaining({
+        reviverPlayerId: 'player1',
+        progressTicks: 179,
+      }),
+    }))
+
+    const result = simulation.stepTicks(1)
+    const revivedPlayer = simulation.snapshot().players.find(player => player.id === 'player2')
+
+    expect(revivedPlayer).toEqual(expect.objectContaining({
+      status: 'alive',
+      health: 35,
+      revive: null,
+    }))
+    expect(result.events).toContainEqual(expect.objectContaining({
+      kind: 'player-revived',
+      playerId: 'player2',
+      reviverPlayerId: 'player1',
+    }))
+  })
+
+  it('resets revive progress when proximity is lost', async () => {
+    const simulation = await createGameSimulation(reviveConfig)
+
+    simulation.start()
+    simulation.detonateExplosion({
+      entityId: 'down-player2',
+      position: { x: 0.75, y: 0 },
+      radius: 0.05,
+      damage: 50,
+      knockbackImpulse: 0,
+    })
+    simulation.stepTicks(30)
+
+    expect(simulation.snapshot().players.find(player => player.id === 'player2')?.revive).toEqual(
+      expect.objectContaining({
+        progressTicks: 30,
+        reviverPlayerId: 'player1',
+      }),
+    )
+
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player1',
+      inputSeq: 1,
+      movement: { x: -1, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: false,
+      switchWeapon: 'none',
+    })
+    simulation.stepTicks(1)
+
+    expect(simulation.snapshot().players.find(player => player.id === 'player2')?.revive).toEqual(
+      expect.objectContaining({
+        progressTicks: 0,
+        reviverPlayerId: null,
+      }),
+    )
+  })
+
+  it('blocks and resets revive progress while an active enemy is near the downed player', async () => {
+    const simulation = await createGameSimulation({
+      ...reviveConfig,
+      enemies: [
+        {
+          id: 'zombie-blocker',
+          kind: 'zombie',
+          position: { x: 1.5, y: 0 },
+          movementSpeed: 0,
+          attackCooldownTicksRemaining: 999,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.detonateExplosion({
+      entityId: 'down-player2',
+      position: { x: 0.75, y: 0 },
+      radius: 0.05,
+      damage: 50,
+      knockbackImpulse: 0,
+    })
+    simulation.stepTicks(30)
+
+    expect(simulation.snapshot().players.find(player => player.id === 'player2')?.revive).toEqual(
+      expect.objectContaining({
+        blockedByEnemyId: 'zombie-blocker',
+        progressTicks: 0,
+        reviverPlayerId: null,
+      }),
+    )
+
+    simulation.detonateExplosion({
+      entityId: 'clear-blocker',
+      position: { x: 1.5, y: 0 },
+      radius: 0.05,
+      damage: 999,
+      knockbackImpulse: 0,
+    })
+    simulation.stepTicks(180)
+
+    expect(simulation.snapshot().players.find(player => player.id === 'player2')).toEqual(expect.objectContaining({
+      status: 'alive',
+      health: 35,
+      revive: null,
+    }))
+  })
+
+  it('keeps downed players from moving, firing, collecting pickups, or drawing enemy targets', async () => {
+    const simulation = await createGameSimulation({
+      matchId: 'downed-restrictions-test',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 4, y: 0 },
+        },
+        {
+          id: 'player2',
+          seat: 'player2',
+          position: { x: 0, y: 0 },
+          health: 10,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-targeting',
+          kind: 'zombie',
+          position: { x: 0.4, y: 0 },
+          movementSpeed: 0,
+          attackCooldownTicksRemaining: 999,
+        },
+      ],
+      pickups: [
+        {
+          id: 'health-on-downed-player',
+          kind: 'health',
+          position: { x: 0, y: 0 },
+          amount: 25,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.detonateExplosion({
+      entityId: 'down-player2',
+      position: { x: 0, y: 0 },
+      radius: 0.05,
+      damage: 50,
+      knockbackImpulse: 0,
+    })
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player2',
+      inputSeq: 1,
+      movement: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'pistol',
+    })
+    simulation.stepTicks(1)
+
+    const snapshot = simulation.snapshot()
+    const downedPlayer = snapshot.players.find(player => player.id === 'player2')
+
+    expect(downedPlayer).toEqual(expect.objectContaining({
+      status: 'down',
+      position: { x: 0, y: 0 },
+      movementIntent: { x: 0, y: 0 },
+      firing: false,
+      lastInputSeq: 0,
+    }))
+    expect(snapshot.projectiles).toEqual([])
+    expect(snapshot.pickups).toEqual([expect.objectContaining({ id: 'health-on-downed-player' })])
+    expect(snapshot.enemies.find(enemy => enemy.id === 'zombie-targeting')).toEqual(expect.objectContaining({
+      targetPlayerId: 'player1',
+    }))
+  })
+})
+
 describe('game simulation entity registry', () => {
   it('registers and removes simulation entities without renderer objects', async () => {
     const simulation = await createGameSimulation(baseConfig)
@@ -143,6 +373,7 @@ describe('game simulation entity registry', () => {
       velocity: { x: 1, y: 0 },
       damage: 10,
       knockbackImpulse: 0,
+      blastRadius: null,
       lifetimeTicks: 30,
     })
     simulation.registerPickup({
