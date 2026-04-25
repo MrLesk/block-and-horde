@@ -39,6 +39,21 @@ Required Cloudflare services:
 - Cloudflare Durable Objects for room signaling coordination.
 - Cloudflare Realtime TURN for WebRTC relay credentials.
 
+Workers and Durable Objects never run gameplay simulation. The host browser owns
+simulation state. Cloudflare Realtime TURN is Cloudflare-managed relay
+infrastructure and is not self-hosted inside Workers.
+
+Deployment prerequisites:
+
+- A Cloudflare account with Workers, Durable Objects, and Realtime TURN enabled.
+- Wrangler authenticated for the target account, either through the local
+  Wrangler login flow or a Cloudflare API token in the environment.
+- A Cloudflare Realtime TURN key id and API token that can generate short-lived
+  ICE server credentials for that key.
+- A selected Worker name, route, or custom domain for the deployed game. The
+  generated Worker name is `block-and-horde`; routes and custom domains are
+  attached in Cloudflare account configuration.
+
 Build and validate the Worker deployment package:
 
 ```bash
@@ -76,9 +91,11 @@ real secrets, the smoke test injects structurally valid placeholder TURN values
 and expects the Durable Object room-creation request to fail with the canonical
 operator configuration error after it reaches TURN credential generation.
 
-TASK-3 owns the full self-hosting operator runbook for Cloudflare account setup,
-route and domain selection, and creating the Cloudflare Realtime TURN key. The
-commands above assume those Cloudflare services exist.
+Commands that deploy, write Worker secrets, or validate real relay behavior
+require an authenticated Cloudflare account with those services and secrets. The
+local checks in this repository verify the generated Worker configuration,
+Wrangler command shape, HTTP/WebSocket routes, Durable Object room path, and the
+operator configuration error produced by placeholder TURN values.
 
 ## Room Signaling
 
