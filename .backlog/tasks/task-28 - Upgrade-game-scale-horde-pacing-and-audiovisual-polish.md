@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 21:52'
+updated_date: '2026-04-25 21:53'
 labels:
   - gameplay
   - rendering
@@ -37,9 +37,9 @@ Coordinate the next Block & Horde gameplay improvement pass across arena scale, 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The improvement pass is decomposed into focused subtasks with explicit dependencies and ownership boundaries.
-- [ ] #2 Subtasks cover a larger arena, slower base zombies with later faster enemy pressure, upgraded production-grade graphics, proper event-driven sounds, and improved weapons, reticles, and explosions.
-- [ ] #3 PixiJS helper-library decisions are recorded from current sources before library adoption, including why a library is or is not used.
+- [x] #1 The improvement pass is decomposed into focused subtasks with explicit dependencies and ownership boundaries.
+- [x] #2 Subtasks cover a larger arena, slower base zombies with later faster enemy pressure, upgraded production-grade graphics, proper event-driven sounds, and improved weapons, reticles, and explosions.
+- [x] #3 PixiJS helper-library decisions are recorded from current sources before library adoption, including why a library is or is not used.
 - [ ] #4 Each completed subtask updates relevant tests and docs, passes validation or records limitations, and is committed with its task file.
 <!-- AC:END -->
 
@@ -59,6 +59,8 @@ Coordinate the next Block & Horde gameplay improvement pass across arena scale, 
 
 <!-- SECTION:NOTES:BEGIN -->
 Current library research from primary sources: @pixi/sound is MIT, supports PixiJS v8 via v6, and integrates with Pixi Assets; pixi-filters is MIT and v6 targets PixiJS v8; @pixi/particle-emitter is MIT but its latest GitHub release line is older and its editor output may need upgradeConfig; Pixi v8 has built-in ParticleContainer/Particle for high-volume lightweight particles, making it the default choice for sparks/debris until declarative emitter configs are clearly needed.
+
+TASK-28.1 completed and committed next: helper-library decisions are now canonical in docs/stack.md. Remaining parent acceptance criterion #4 stays open until all implementation subtasks complete and are committed.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

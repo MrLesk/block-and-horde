@@ -41,6 +41,25 @@ The first playable renderer loads the `first-playable` asset bundle from the
 game asset manifest and maps simulation entity kinds to those aliases at the
 rendering boundary.
 
+### Rendering And Audio Helper Libraries
+
+The current runtime dependency is PixiJS itself. Extra PixiJS ecosystem
+libraries are allowed only when they remove concrete presentation complexity.
+
+- PixiJS `ParticleContainer` and `Particle` are the default implementation for
+  high-volume transient sparks, debris flecks, muzzle particles, and explosion
+  particles.
+- `pixi-filters` v6 is the supported filter package for selective PixiJS v8
+  post-processing such as bloom, glow, shockwave, or color adjustment.
+- `@pixi/sound` v6 is the supported package for asset-backed WebAudio playback
+  when game audio uses loaded sound files.
+- `@pixi/particle-emitter` is not part of the supported stack. Renderer-owned
+  effects should use direct PixiJS entities or `ParticleContainer` unless a
+  concrete effect requires declarative emitter configuration.
+
+Helper libraries must remain presentation-only. They cannot own gameplay state,
+physics, collision, damage, input, wave rules, or multiplayer authority.
+
 ## Physics
 
 - Rapier 2D WASM
