@@ -15,6 +15,18 @@ describe('bootstrap project shape', () => {
     expect(packageJson.devDependencies.wrangler).toBe('4.85.0')
   })
 
+  it('defines the Cloudflare Worker deployment commands', async () => {
+    const packageJson = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    )
+
+    expect(packageJson.scripts['build:cloudflare']).toBe('nuxt build --preset=cloudflare_module')
+    expect(packageJson.scripts['validate:cloudflare']).toContain('pnpm validate:cloudflare-config')
+    expect(packageJson.scripts['validate:cloudflare']).toContain('wrangler deploy --cwd .output --dry-run')
+    expect(packageJson.scripts['deploy:cloudflare']).toContain('wrangler deploy --cwd .output')
+    expect(packageJson.scripts['smoke:worker']).toBe('pnpm build:cloudflare && node scripts/smoke-cloudflare-worker.mjs')
+  })
+
   it('keeps the game route as a client-only placeholder', async () => {
     const config = await readFile(new URL('../nuxt.config.ts', import.meta.url), 'utf8')
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')

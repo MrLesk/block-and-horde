@@ -11,12 +11,16 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "build:cloudflare": "nuxt build --preset=cloudflare_module",
-    "preview:cloudflare": "pnpm build:cloudflare && wrangler --cwd .output dev",
+    "preview:cloudflare": "pnpm build:cloudflare && wrangler dev --cwd .output",
+    "deploy:cloudflare": "pnpm build:cloudflare && pnpm validate:cloudflare-config && wrangler deploy --cwd .output",
     "prepare": "nuxt prepare",
     "lint": "nuxt prepare && eslint .",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "validate:cloudflare": "pnpm build:cloudflare && wrangler --cwd .output deploy --dry-run",
+    "validate:multi-client": "node scripts/multi-client-smoke.mjs",
+    "validate:cloudflare-config": "node scripts/validate-cloudflare-deployment.mjs",
+    "validate:cloudflare": "pnpm build:cloudflare && pnpm validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
+    "smoke:worker": "pnpm build:cloudflare && node scripts/smoke-cloudflare-worker.mjs",
     "validate": "pnpm lint && pnpm typecheck && pnpm test && pnpm validate:cloudflare"
   },
   "dependencies": {

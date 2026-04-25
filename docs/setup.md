@@ -23,6 +23,63 @@ These versions are selected for the current bootstrap and pinned in
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through
 Nitro's `cloudflare_module` preset.
 
+## Cloudflare Workers Deployment
+
+The application deploys as a Cloudflare Worker. Nuxt generates the Worker bundle
+and Wrangler configuration in `.output/` from `nuxt.config.ts`. The generated
+configuration binds static assets to the Worker, binds the `ROOM_SIGNALING`
+Durable Object namespace, and applies the `v1_room_signaling` Durable Object
+migration for `RoomSignalingDurableObject`.
+
+Cloudflare Pages is not part of the deployment path.
+
+Required Cloudflare services:
+
+- Cloudflare Workers for the Nuxt application and HTTP/WebSocket endpoints.
+- Cloudflare Durable Objects for room signaling coordination.
+- Cloudflare Realtime TURN for WebRTC relay credentials.
+
+Build and validate the Worker deployment package:
+
+```bash
+pnpm build:cloudflare
+pnpm validate:cloudflare
+```
+
+Deploy the Worker:
+
+```bash
+pnpm deploy:cloudflare
+```
+
+Set Worker secrets after a Cloudflare build so Wrangler can use the generated
+Worker configuration:
+
+```bash
+pnpm build:cloudflare
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_ID
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
+```
+
+Run a local Worker smoke test:
+
+```bash
+pnpm smoke:worker
+```
+
+The smoke test starts the built Worker with Wrangler, verifies the public page,
+the host lobby route, the signaling endpoint, and a WebSocket room-creation
+request routed into the Durable Object. When real Cloudflare Realtime TURN
+secrets are exported in the shell, room creation must return a room id. Without
+real secrets, the smoke test injects structurally valid placeholder TURN values
+and expects the Durable Object room-creation request to fail with the canonical
+operator configuration error after it reaches TURN credential generation.
+
+TASK-3 owns the full self-hosting operator runbook for Cloudflare account setup,
+route and domain selection, and creating the Cloudflare Realtime TURN key. The
+commands above assume those Cloudflare services exist.
+
 ## Room Signaling
 
 Room signaling uses a Cloudflare Durable Object namespace named
@@ -51,9 +108,9 @@ browser-safe `RTCIceServer` entries for each accepted room peer:
 Set these values as Worker secrets for deployed environments:
 
 ```bash
-wrangler secret put CLOUDFLARE_REALTIME_TURN_KEY_ID
-wrangler secret put CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
-wrangler secret put CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_ID
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
+pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
 ```
 
 For local Worker preview, place the same names in an uncommitted `.dev.vars`
@@ -87,6 +144,85 @@ Manual restrictive-network validation:
    connection and that player-facing error copy stays plain if the connection
    cannot be established.
 
+## Multi-client Validation
+
+The multi-client harness launches two isolated Chrome browser contexts against a
+local Worker preview or deployed app URL. It validates the host lobby route,
+room creation, invite join, signaling, WebRTC DataChannel connection, guest
+ready state, match-start state, and the game route mount.
+
+Run the harness against an already running app:
+
+```bash
+pnpm validate:multi-client -- --url http://127.0.0.1:8787
+```
+
+If `--url` is omitted, the harness starts the canonical local Worker preview
+with `pnpm preview:cloudflare` and uses `http://127.0.0.1:8787`.
+
+The harness uses Chrome DevTools Protocol directly and does not run as part of
+`pnpm test` or `pnpm validate`. Browser validation is intentionally separate
+because it starts Chrome, depends on WebRTC timing, and requires a Worker
+preview or deployed app with valid Cloudflare Realtime TURN configuration.
+
+Set `CHROME_PATH` or pass `--chrome` if Chrome is not installed in a standard
+location:
+
+```bash
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pnpm validate:multi-client -- --url http://127.0.0.1:8787
+```
+
+Chrome normally hides local host ICE candidates behind mDNS names. The harness
+launches Chrome with `--disable-features=WebRtcHideLocalIpsWithMdns` so two
+local browser contexts can resolve host candidates during local validation. This
+is a harness-only browser launch flag; the application does not add an alternate
+network path or fallback mode for local testing.
+
+The harness reports failures by stage:
+
+| Stage | Meaning |
+| --- | --- |
+| `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
+| `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. Missing or invalid TURN Worker configuration appears here. |
+| `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected or ready lobby state. |
+| `gameplay-startup` | The lobby connected, but match start or the game route mount did not complete. |
+
+Limitations:
+
+- The Worker must have valid Cloudflare Realtime TURN variables. The harness
+  does not provide fake ICE configuration or change application behavior when
+  TURN credentials are missing.
+- Local automation uses the host machine's Chrome, certificate trust, firewall,
+  and network permissions. Browser, OS, VPN, and firewall policies can block
+  local WebRTC candidates or the local Worker preview.
+- Full relay behavior requires a deployed or preview Worker with real
+  Cloudflare Realtime TURN credentials and a network path that exercises relay
+  candidates.
+
+Manual LAN smoke:
+
+1. Configure TURN variables for the local Worker preview.
+2. Start `pnpm preview:cloudflare`.
+3. Open `/lobby/host` on the host machine and copy the invite link.
+4. From a second browser profile or another device on the same LAN, open the
+   invite link using the host machine's reachable LAN address.
+5. Confirm the guest reaches player 2, can ready up, the host sees player 2
+   ready, and starting the match moves both browsers to the arena entry state.
+6. Open the arena from both browsers and confirm the game route mounts without
+   console errors.
+
+Manual online smoke:
+
+1. Deploy or preview the Worker with the TURN variables configured.
+2. Open `/lobby/host` from one browser profile and share the generated invite
+   link with a browser on a different network.
+3. Confirm the guest joins as player 2, ready state propagates to the host, and
+   starting the match moves both browsers to the arena entry state.
+4. Confirm developer tools show a valid selected WebRTC candidate pair. In a
+   restrictive-network test, confirm relay candidates are used.
+5. Close the host tab and confirm the guest sees the room-ended state in plain
+   player-facing language.
+
 ## Commands
 
 Install dependencies:
@@ -107,7 +243,9 @@ Run validation:
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm validate:multi-client -- --url http://127.0.0.1:8787
 pnpm validate:cloudflare
+pnpm smoke:worker
 ```
 
 Run the full local validation chain:
