@@ -41,15 +41,16 @@ interface AudioNodeLike {
   disconnect(): void
 }
 
-interface GainNodeLike extends AudioNodeLike {
-  gain: AudioParamLike
+export type AudioBufferLike = object
+
+interface AudioBufferSourceNodeLike extends AudioNodeLike {
+  buffer: AudioBufferLike | null
+  playbackRate: AudioParamLike
+  start(when?: number): void
 }
 
-interface OscillatorNodeLike extends AudioNodeLike {
-  frequency: AudioParamLike
-  type: OscillatorType
-  start(when?: number): void
-  stop(when?: number): void
+interface GainNodeLike extends AudioNodeLike {
+  gain: AudioParamLike
 }
 
 export interface BrowserAudioContextLike {
@@ -57,38 +58,45 @@ export interface BrowserAudioContextLike {
   readonly destination: AudioNodeLike
   readonly state: AudioContextState
   close(): Promise<void>
+  createBufferSource(): AudioBufferSourceNodeLike
   createGain(): GainNodeLike
-  createOscillator(): OscillatorNodeLike
+  decodeAudioData(audioData: ArrayBuffer): Promise<AudioBufferLike>
   resume(): Promise<void>
 }
 
 export type BrowserAudioContextConstructor = new () => BrowserAudioContextLike
 
+type AudioAssetFetch = (input: string) => Promise<{
+  arrayBuffer(): Promise<ArrayBuffer>
+  ok: boolean
+}>
+
 export interface GameAudioRuntimeOptions {
   AudioContext?: BrowserAudioContextConstructor | null
+  fetch?: AudioAssetFetch | null
 }
 
-interface CueProfile {
-  durationMs: number
-  endFrequency: number
-  frequency: number
+interface AudioAssetProfile {
+  src: string
   gain: number
-  oscillator: OscillatorType
+  playbackRate: number
 }
 
-const cueProfiles: Record<GameAudioCueKind, CueProfile> = {
-  explosion: { durationMs: 420, endFrequency: 54, frequency: 96, gain: 0.42, oscillator: 'sawtooth' },
-  hit: { durationMs: 120, endFrequency: 120, frequency: 190, gain: 0.22, oscillator: 'triangle' },
-  impact: { durationMs: 90, endFrequency: 170, frequency: 340, gain: 0.2, oscillator: 'square' },
-  pickup: { durationMs: 150, endFrequency: 980, frequency: 620, gain: 0.18, oscillator: 'sine' },
-  'player-downed': { durationMs: 360, endFrequency: 110, frequency: 220, gain: 0.32, oscillator: 'triangle' },
-  revive: { durationMs: 280, endFrequency: 760, frequency: 320, gain: 0.22, oscillator: 'sine' },
-  'wave-clear': { durationMs: 360, endFrequency: 740, frequency: 370, gain: 0.24, oscillator: 'triangle' },
-  'wave-start': { durationMs: 320, endFrequency: 130, frequency: 260, gain: 0.26, oscillator: 'sawtooth' },
-  'weapon-grenade': { durationMs: 150, endFrequency: 92, frequency: 150, gain: 0.28, oscillator: 'sawtooth' },
-  'weapon-pistol': { durationMs: 80, endFrequency: 220, frequency: 460, gain: 0.2, oscillator: 'square' },
-  'weapon-shotgun': { durationMs: 130, endFrequency: 130, frequency: 280, gain: 0.3, oscillator: 'sawtooth' },
+export const GAME_AUDIO_ASSETS = {
+  explosion: { src: '/assets/game/v1/audio/explosion.wav', gain: 0.58, playbackRate: 1 },
+  hit: { src: '/assets/game/v1/audio/hit.wav', gain: 0.4, playbackRate: 1 },
+  impact: { src: '/assets/game/v1/audio/impact.wav', gain: 0.36, playbackRate: 1 },
+  pickup: { src: '/assets/game/v1/audio/pickup.wav', gain: 0.34, playbackRate: 1 },
+  'player-downed': { src: '/assets/game/v1/audio/player-downed.wav', gain: 0.5, playbackRate: 1 },
+  revive: { src: '/assets/game/v1/audio/revive.wav', gain: 0.38, playbackRate: 1 },
+  'wave-clear': { src: '/assets/game/v1/audio/wave-clear.wav', gain: 0.42, playbackRate: 1 },
+  'wave-start': { src: '/assets/game/v1/audio/wave-start.wav', gain: 0.44, playbackRate: 1 },
+  'weapon-grenade': { src: '/assets/game/v1/audio/weapon-grenade.wav', gain: 0.48, playbackRate: 1 },
+  'weapon-pistol': { src: '/assets/game/v1/audio/weapon-pistol.wav', gain: 0.34, playbackRate: 1 },
+  'weapon-shotgun': { src: '/assets/game/v1/audio/weapon-shotgun.wav', gain: 0.52, playbackRate: 1 },
 }
+
+const audioAssetEntries = Object.entries(GAME_AUDIO_ASSETS) as Array<[GameAudioCueKind, AudioAssetProfile]>
 
 const cueCooldownMs: Record<GameAudioCueKind, number> = {
   explosion: 120,
@@ -106,8 +114,11 @@ const cueCooldownMs: Record<GameAudioCueKind, number> = {
 
 export class GameAudioRuntime {
   private readonly AudioContext: BrowserAudioContextConstructor | null
+  private readonly fetchAsset: AudioAssetFetch | null
+  private readonly buffers = new Map<GameAudioCueKind, AudioBufferLike>()
   private context: BrowserAudioContextLike | null = null
   private disposed = false
+  private loadingAssets: Promise<void> | null = null
   private masterGain: GainNodeLike | null = null
   private readonly nextCueAtMs = new Map<GameAudioCueKind, number>()
 
@@ -115,6 +126,9 @@ export class GameAudioRuntime {
     this.AudioContext = options.AudioContext === undefined
       ? readBrowserAudioContext()
       : options.AudioContext
+    this.fetchAsset = options.fetch === undefined
+      ? readBrowserFetch()
+      : options.fetch
   }
 
   resumeFromUserGesture(): void {
@@ -137,6 +151,10 @@ export class GameAudioRuntime {
 
     void context.resume().catch(() => {
       // Autoplay rejection keeps audio silent; gameplay continues without waiting.
+    }).then(() => {
+      if (!this.disposed && context.state === 'running') {
+        void this.loadAssets()
+      }
     })
   }
 
@@ -155,8 +173,9 @@ export class GameAudioRuntime {
       }
 
       try {
-        this.playCue(cue)
-        this.nextCueAtMs.set(cue.kind, nowMs + cueCooldownMs[cue.kind])
+        if (this.playCue(cue)) {
+          this.nextCueAtMs.set(cue.kind, nowMs + cueCooldownMs[cue.kind])
+        }
       }
       catch {
         // Individual cue failures keep audio silent without interrupting gameplay.
@@ -170,6 +189,7 @@ export class GameAudioRuntime {
     }
 
     this.disposed = true
+    this.buffers.clear()
     this.nextCueAtMs.clear()
     this.masterGain?.disconnect()
     this.masterGain = null
@@ -206,29 +226,60 @@ export class GameAudioRuntime {
     return context
   }
 
-  private playCue(cue: GameAudioCue): void {
+  private playCue(cue: GameAudioCue): boolean {
     if (!this.context || !this.masterGain) {
-      return
+      return false
     }
 
-    const profile = cueProfiles[cue.kind]
+    const profile = GAME_AUDIO_ASSETS[cue.kind]
+    const buffer = this.buffers.get(cue.kind)
+
+    if (!buffer) {
+      return false
+    }
+
     const start = this.context.currentTime
-    const duration = profile.durationMs / 1000
     const gain = this.context.createGain()
-    const oscillator = this.context.createOscillator()
+    const source = this.context.createBufferSource()
     const volume = profile.gain * clamp(cue.intensity, 0.15, 1.35)
 
-    oscillator.type = profile.oscillator
-    oscillator.frequency.setValueAtTime(profile.frequency, start)
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, profile.endFrequency), start + duration)
-
+    source.buffer = buffer
+    source.playbackRate.setValueAtTime(profile.playbackRate, start)
     gain.gain.setValueAtTime(volume, start)
-    gain.gain.linearRampToValueAtTime(0.001, start + duration)
     gain.connect(this.masterGain)
 
-    oscillator.connect(gain)
-    oscillator.start(start)
-    oscillator.stop(start + duration)
+    source.connect(gain)
+    source.start(start)
+
+    return true
+  }
+
+  private loadAssets(): Promise<void> {
+    if (!this.context || !this.fetchAsset) {
+      return Promise.resolve()
+    }
+
+    this.loadingAssets ??= Promise.all(audioAssetEntries.map(async ([kind, asset]) => {
+      try {
+        const response = await this.fetchAsset!(asset.src)
+
+        if (!response.ok) {
+          return
+        }
+
+        const audioData = await response.arrayBuffer()
+        const buffer = await this.context!.decodeAudioData(audioData)
+
+        if (!this.disposed) {
+          this.buffers.set(kind, buffer)
+        }
+      }
+      catch {
+        // Missing or undecodable assets leave audio silent without affecting gameplay.
+      }
+    })).then(() => undefined)
+
+    return this.loadingAssets
   }
 }
 
@@ -446,6 +497,12 @@ function readBrowserAudioContext(): BrowserAudioContextConstructor | null {
   return (globalThis as typeof globalThis & {
     AudioContext?: BrowserAudioContextConstructor
   }).AudioContext ?? null
+}
+
+function readBrowserFetch(): AudioAssetFetch | null {
+  return typeof globalThis.fetch === 'function'
+    ? (input: string) => globalThis.fetch(input)
+    : null
 }
 
 function clamp(value: number, min: number, max: number): number {

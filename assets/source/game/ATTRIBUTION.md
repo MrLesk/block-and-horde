@@ -11,6 +11,16 @@
   runtime sprites. No original Boxhead assets, protected Boxhead branding, or
   third-party art are used.
 
+## Generated First Playable Audio Set
+
+- Files: `assets/source/game/audio/v1/generate-audio-assets.mjs` and runtime
+  WAV exports under `public/assets/game/v1/audio/`
+- Creator: Block & Horde project using deterministic procedural source
+- License: Project-owned generated audio for this repository
+- Notes: Short original sound effects generated as committed PCM WAV assets. No
+  original Boxhead sounds, protected Boxhead branding, or third-party audio are
+  used.
+
 ## First Playable Arena Placeholder Set
 
 - Files: `assets/source/game/v1/placeholder-sprites.svg` and runtime exports

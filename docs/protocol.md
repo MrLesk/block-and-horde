@@ -630,8 +630,8 @@ timing fields in `host.snapshot`. It is not a separate gameplay event and does
 not give guests authority over wave timing, enemy activation, or contact damage.
 
 Audio runtimes consume the same host events and local snapshot deltas for short
-presentation cues. Browser autoplay state only controls whether a cue is heard;
-it does not change protocol delivery or host authority.
+asset-backed presentation cues. Browser autoplay state only controls whether a
+cue is heard; it does not change protocol delivery or host authority.
 
 ### Pause
 

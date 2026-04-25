@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { access, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import {
+  GAME_AUDIO_ASSETS,
   collectGameAudioCues,
   createGameAudioRuntime,
+  type AudioBufferLike,
   type BrowserAudioContextLike,
   type GameAudioCue,
 } from '../app/game/audio'
@@ -57,6 +62,8 @@ const audioConfig = {
   ],
 } satisfies GameSimulationConfig
 
+const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+
 class FakeAudioParam {
   readonly values: Array<{ kind: string, time: number, value: number }> = []
 
@@ -94,18 +101,13 @@ class FakeGainNode extends FakeAudioNode {
   readonly gain = new FakeAudioParam()
 }
 
-class FakeOscillatorNode extends FakeAudioNode {
-  readonly frequency = new FakeAudioParam()
+class FakeAudioBufferSourceNode extends FakeAudioNode {
+  buffer: AudioBufferLike | null = null
+  readonly playbackRate = new FakeAudioParam()
   readonly starts: number[] = []
-  readonly stops: number[] = []
-  type: OscillatorType = 'sine'
 
   start(when = 0): void {
     this.starts.push(when)
-  }
-
-  stop(when = 0): void {
-    this.stops.push(when)
   }
 }
 
@@ -114,8 +116,9 @@ class FakeAudioContext implements BrowserAudioContextLike {
 
   closeCount = 0
   currentTime = 0
+  readonly createdBufferSources: FakeAudioBufferSourceNode[] = []
   readonly createdGains: FakeGainNode[] = []
-  readonly createdOscillators: FakeOscillatorNode[] = []
+  readonly decodedBuffers: ArrayBuffer[] = []
   readonly destination = new FakeAudioNode()
   resumeCount = 0
   state: AudioContextState = 'suspended'
@@ -130,16 +133,21 @@ class FakeAudioContext implements BrowserAudioContextLike {
     return Promise.resolve()
   }
 
+  createBufferSource(): FakeAudioBufferSourceNode {
+    const source = new FakeAudioBufferSourceNode()
+    this.createdBufferSources.push(source)
+    return source
+  }
+
   createGain(): FakeGainNode {
     const gain = new FakeGainNode()
     this.createdGains.push(gain)
     return gain
   }
 
-  createOscillator(): FakeOscillatorNode {
-    const oscillator = new FakeOscillatorNode()
-    this.createdOscillators.push(oscillator)
-    return oscillator
+  decodeAudioData(audioData: ArrayBuffer): Promise<AudioBufferLike> {
+    this.decodedBuffers.push(audioData)
+    return Promise.resolve({ audioData })
   }
 
   resume(): Promise<void> {
@@ -162,7 +170,38 @@ const pistolCue: GameAudioCue = {
   intensity: 1,
 }
 
+function createAssetFetch() {
+  const calls: string[] = []
+  const fetchAsset = async (input: string) => {
+    calls.push(input)
+
+    return {
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(8),
+    }
+  }
+
+  return { calls, fetchAsset }
+}
+
+async function settleAudioAssets(): Promise<void> {
+  for (let index = 0; index < 8; index += 1) {
+    await Promise.resolve()
+  }
+}
+
 describe('game audio cue mapping', () => {
+  it('keeps committed WAV assets for every runtime cue kind', async () => {
+    await access(join(repoRoot, 'assets/source/game/audio/v1/generate-audio-assets.mjs'))
+
+    await Promise.all(Object.values(GAME_AUDIO_ASSETS).map(async (asset) => {
+      const file = await readFile(join(repoRoot, 'public', asset.src.slice(1)))
+
+      expect(file.subarray(0, 4).toString('ascii')).toBe('RIFF')
+      expect(file.subarray(8, 12).toString('ascii')).toBe('WAVE')
+    }))
+  })
+
   it('maps host gameplay events to distinct presentation cues', async () => {
     const snapshot = (await createGameSimulation(audioConfig)).snapshot()
     const events: SimulationEvent[] = [
@@ -280,19 +319,25 @@ describe('game audio runtime', () => {
   })
 
   it('creates and plays browser audio only after a user gesture unlock', async () => {
-    const runtime = createGameAudioRuntime({ AudioContext: FakeAudioContext })
+    const assetFetch = createAssetFetch()
+    const runtime = createGameAudioRuntime({
+      AudioContext: FakeAudioContext,
+      fetch: assetFetch.fetchAsset,
+    })
 
     runtime.playCues([pistolCue])
 
     expect(FakeAudioContext.instances).toHaveLength(0)
 
     runtime.resumeFromUserGesture()
-    await Promise.resolve()
+    await settleAudioAssets()
 
     const context = FakeAudioContext.instances[0]
 
     expect(context?.resumeCount).toBe(1)
     expect(context?.state).toBe('running')
+    expect(assetFetch.calls.sort()).toEqual(Object.values(GAME_AUDIO_ASSETS).map(asset => asset.src).sort())
+    expect(context?.decodedBuffers).toHaveLength(Object.keys(GAME_AUDIO_ASSETS).length)
 
     runtime.playCues([
       pistolCue,
@@ -300,28 +345,33 @@ describe('game audio runtime', () => {
       { id: 'cue:pickup', kind: 'pickup', intensity: 1 },
     ])
 
-    expect(context?.createdOscillators).toHaveLength(2)
-    expect(context?.createdOscillators.map(oscillator => oscillator.type)).toEqual(['square', 'sine'])
+    expect(context?.createdBufferSources).toHaveLength(2)
+    expect(context?.createdBufferSources.every(source => source.buffer)).toBe(true)
 
     runtime.destroy()
     runtime.playCues([{ id: 'cue:after-destroy', kind: 'explosion', intensity: 1 }])
 
     expect(context?.closeCount).toBe(1)
-    expect(context?.createdOscillators).toHaveLength(2)
+    expect(context?.createdBufferSources).toHaveLength(2)
   })
 
   it('keeps autoplay rejection silent and non-blocking', async () => {
-    const runtime = createGameAudioRuntime({ AudioContext: RejectingFakeAudioContext })
+    const assetFetch = createAssetFetch()
+    const runtime = createGameAudioRuntime({
+      AudioContext: RejectingFakeAudioContext,
+      fetch: assetFetch.fetchAsset,
+    })
 
     runtime.resumeFromUserGesture()
-    await Promise.resolve()
+    await settleAudioAssets()
     runtime.playCues([pistolCue])
 
     const context = FakeAudioContext.instances[0]
 
     expect(context?.resumeCount).toBe(1)
     expect(context?.state).toBe('suspended')
-    expect(context?.createdOscillators).toHaveLength(0)
+    expect(assetFetch.calls).toEqual([])
+    expect(context?.createdBufferSources).toHaveLength(0)
 
     runtime.destroy()
 

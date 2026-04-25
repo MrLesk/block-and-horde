@@ -82,8 +82,9 @@ inputs, alter pickup state, or become authoritative multiplayer state.
 ## Audio Feedback
 
 Game audio is runtime presentation derived from host gameplay events and local
-authoritative snapshot deltas. It is optional and starts only after a player
-gesture allows browser audio.
+authoritative snapshot deltas. It uses short committed WAV assets decoded into
+WebAudio buffers. It is optional and starts only after a player gesture allows
+browser audio.
 
 - Weapon-fired events play short weapon-specific cues for pistol, shotgun, and
   grenade fire.

@@ -51,8 +51,9 @@ libraries are allowed only when they remove concrete presentation complexity.
   particles.
 - `pixi-filters` v6 is the supported filter package for selective PixiJS v8
   post-processing such as bloom, glow, shockwave, or color adjustment.
-- `@pixi/sound` v6 is the supported package for asset-backed WebAudio playback
-  when game audio uses loaded sound files.
+- Native WebAudio `AudioBuffer` playback is the current implementation for
+  short committed WAV gameplay cues. `@pixi/sound` v6 remains the supported
+  package if audio complexity grows beyond direct buffer playback.
 - `@pixi/particle-emitter` is not part of the supported stack. Renderer-owned
   effects should use direct PixiJS entities or `ParticleContainer` unless a
   concrete effect requires declarative emitter configuration.

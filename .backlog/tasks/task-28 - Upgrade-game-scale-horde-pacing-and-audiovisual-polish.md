@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 22:46'
+updated_date: '2026-04-25 22:51'
 labels:
   - gameplay
   - rendering
@@ -69,6 +69,8 @@ TASK-28.4 completed: generated project-owned 64 by 64 PNG gameplay sprites for f
 TASK-28.7 completed: increased player/enemy render scales for readability after the generated sprite pass and reduced canonical enemy movement speeds to zombie 1.45 units/second and brute 1.15 units/second. Validation passed for targeted enemy/rendering tests, lint, typecheck, full tests, and whitespace checks.
 
 TASK-28.3 completed: added canonical runner enemies as late-wave fast pressure after the slower base enemy pass. Runners start in the default wave mix on wave 4, every fourth spawn unless the spawn is already a brute, with distinct simulation stats and warm-tinted render identity. Validation passed for targeted enemy/wave/render/protocol tests, lint, typecheck, full tests, and whitespace checks.
+
+TASK-28.5 completed: replaced runtime oscillator synthesis with committed WAV assets decoded into native WebAudio buffers after user gesture unlock. Added deterministic audio source generation, runtime audio exports, attribution, docs, and tests. Validation passed for targeted audio/runtime tests, lint, typecheck, full tests, and whitespace checks.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
