@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 21:53'
+updated_date: '2026-04-25 21:55'
 labels:
   - gameplay
   - rendering
@@ -61,6 +61,8 @@ Coordinate the next Block & Horde gameplay improvement pass across arena scale, 
 Current library research from primary sources: @pixi/sound is MIT, supports PixiJS v8 via v6, and integrates with Pixi Assets; pixi-filters is MIT and v6 targets PixiJS v8; @pixi/particle-emitter is MIT but its latest GitHub release line is older and its editor output may need upgradeConfig; Pixi v8 has built-in ParticleContainer/Particle for high-volume lightweight particles, making it the default choice for sparks/debris until declarative emitter configs are clearly needed.
 
 TASK-28.1 completed and committed next: helper-library decisions are now canonical in docs/stack.md. Remaining parent acceptance criterion #4 stays open until all implementation subtasks complete and are committed.
+
+TASK-28.2 completed: the canonical local arena is now larger, with widened/tallened wall bounds, moved entrances, a larger spawn marker, more spread-out crates/barrels, docs updates, local-playable/rendering coverage, and full validation passing.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

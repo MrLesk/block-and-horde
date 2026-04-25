@@ -22,7 +22,9 @@ original Boxhead assets, logos, names, UI, sprites, or protected branding.
 
 The game camera is orthographic, top-down, and aligned to the arena grid. The
 camera does not rotate or pitch during gameplay. It follows the active play area
-with enough margin to keep incoming enemies, pickups, and barrels readable.
+with enough margin to keep incoming enemies, pickups, and barrels readable. The
+larger local arena is allowed to zoom below full scale so the walls, entrances,
+and pressure lanes remain understandable on desktop and mobile viewports.
 
 Camera shake is short, directional, and gameplay-weighted:
 
