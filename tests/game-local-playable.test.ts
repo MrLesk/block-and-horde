@@ -36,15 +36,6 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     this.dispatchKeyboard('keydown', code)
   }
 
-  mouseDown(): void {
-    const event = {
-      button: 0,
-      preventDefault: () => {},
-    } as MouseEvent
-
-    this.dispatch('mousedown', event)
-  }
-
   private dispatch(type: string, event: Event): void {
     for (const listener of this.listeners.get(type) ?? []) {
       listener(event)
@@ -162,10 +153,10 @@ describe('local playable game flow', () => {
 
     runtime.start()
     target.keyDown('KeyD')
-    target.mouseDown()
+    target.keyDown('ShiftLeft')
     target.keyDown('ArrowLeft')
     target.keyDown('KeyJ')
-    target.keyDown('Enter')
+    target.keyDown('ShiftRight')
 
     simulation.start()
     queueRuntimeSnapshotInput(simulation, simulation.snapshot(), runtime.snapshot())

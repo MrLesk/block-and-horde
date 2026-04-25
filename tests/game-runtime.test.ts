@@ -38,10 +38,6 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     return this.dispatchKeyboard('keyup', code, false)
   }
 
-  mouseDown(button = 0): boolean {
-    return this.dispatchMouse('mousedown', button)
-  }
-
   mouseMove(clientX: number, clientY: number): void {
     const event = {
       clientX,
@@ -49,24 +45,6 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     } as MouseEvent
 
     this.dispatch('mousemove', event)
-  }
-
-  mouseUp(button = 0): boolean {
-    return this.dispatchMouse('mouseup', button)
-  }
-
-  wheel(deltaY: number): boolean {
-    let defaultPrevented = false
-    const event = {
-      deltaY,
-      preventDefault: () => {
-        defaultPrevented = true
-      },
-    } as WheelEvent
-
-    this.dispatch('wheel', event)
-
-    return defaultPrevented
   }
 
   listenerCount(type: string): number {
@@ -82,20 +60,6 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
         defaultPrevented = true
       },
     } as KeyboardEvent
-
-    this.dispatch(type, event)
-
-    return defaultPrevented
-  }
-
-  private dispatchMouse(type: 'mousedown' | 'mouseup', button: number): boolean {
-    let defaultPrevented = false
-    const event = {
-      button,
-      preventDefault: () => {
-        defaultPrevented = true
-      },
-    } as MouseEvent
 
     this.dispatch(type, event)
 
@@ -118,10 +82,7 @@ describe('game runtime shell lifecycle', () => {
     expect(target.listenerCount('blur')).toBe(1)
     expect(target.listenerCount('keydown')).toBe(1)
     expect(target.listenerCount('keyup')).toBe(1)
-    expect(target.listenerCount('mousedown')).toBe(1)
     expect(target.listenerCount('mousemove')).toBe(1)
-    expect(target.listenerCount('mouseup')).toBe(1)
-    expect(target.listenerCount('wheel')).toBe(1)
 
     runtime.stop()
     target.keyDown('KeyW')
@@ -130,7 +91,7 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player1.movement).toEqual({ x: 0, y: 0 })
     expect(target.listenerCount('resize')).toBe(0)
     expect(target.listenerCount('keydown')).toBe(0)
-    expect(target.listenerCount('wheel')).toBe(0)
+    expect(target.listenerCount('mousemove')).toBe(0)
 
     runtime.cleanup()
 
@@ -152,7 +113,7 @@ describe('game runtime shell lifecycle', () => {
 
     target.focused = false
     target.keyDown('KeyW')
-    target.mouseDown()
+    target.keyDown('ShiftLeft')
     target.dispatch('blur')
 
     expect(runtime.snapshot().shell.focused).toBe(false)
@@ -173,8 +134,8 @@ describe('game runtime shell lifecycle', () => {
 
     expect(target.keyDown('KeyW')).toBe(true)
     target.mouseMove(640, 360)
-    expect(target.mouseDown()).toBe(true)
-    expect(target.keyDown('Digit2')).toBe(true)
+    expect(target.keyDown('ShiftLeft')).toBe(true)
+    expect(target.keyDown('KeyE')).toBe(true)
     const firstSnapshot = runtime.snapshot()
 
     expect(firstSnapshot.input.players.player1).toEqual(
@@ -183,15 +144,15 @@ describe('game runtime shell lifecycle', () => {
         aim: { x: 0, y: 0 },
         aimPoint: { x: 640, y: 360 },
         firing: true,
-        switchWeapon: 'shotgun',
+        switchWeapon: 'next',
         pressedMovementKeys: ['KeyW'],
       }),
     )
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
-    expect(target.wheel(1)).toBe(true)
-    expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('next')
-    expect(target.mouseUp()).toBe(true)
+    expect(target.keyDown('KeyQ')).toBe(true)
+    expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('previous')
 
+    expect(target.keyUp('ShiftLeft')).toBe(true)
     expect(target.keyUp('KeyW')).toBe(true)
     expect(runtime.snapshot().input.players.player1).toEqual(
       expect.objectContaining({
@@ -209,8 +170,8 @@ describe('game runtime shell lifecycle', () => {
 
     expect(target.keyDown('ArrowRight')).toBe(true)
     expect(target.keyDown('KeyI')).toBe(true)
-    expect(target.keyDown('Enter')).toBe(true)
-    expect(target.keyDown('KeyP')).toBe(true)
+    expect(target.keyDown('ShiftRight')).toBe(true)
+    expect(target.keyDown('Period')).toBe(true)
 
     const snapshot = runtime.snapshot()
 
@@ -226,8 +187,8 @@ describe('game runtime shell lifecycle', () => {
       }),
     )
 
-    expect(target.keyUp('Enter')).toBe(true)
-    expect(target.keyDown('KeyO')).toBe(true)
+    expect(target.keyUp('ShiftRight')).toBe(true)
+    expect(target.keyDown('Comma')).toBe(true)
     expect(runtime.snapshot().input.players.player2).toEqual(
       expect.objectContaining({
         firing: false,

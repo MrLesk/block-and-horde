@@ -46,18 +46,17 @@ playing together, not as backend ownership.
 Player 1 uses keyboard movement and mouse aiming:
 
 - Move: `W`, `A`, `S`, `D`
-- Aim: mouse cursor
-- Fire: primary mouse button
-- Switch weapon: mouse wheel, `1` for pistol, `2` for shotgun, or `3` for
-  grenades
+- Aim: mouse cursor while the pointer is inside the arena
+- Fire: left `Shift`
+- Switch weapon: `Q` for previous weapon and `E` for next weapon
 - Pause: `Escape`
 
 Same-browser player 2 uses keyboard-only controls:
 
 - Move: arrow keys
 - Aim: `I`, `J`, `K`, `L`
-- Fire: right `Control` or `Enter`
-- Switch weapon: `O` for previous weapon and `P` for next weapon
+- Fire: right `Shift`
+- Switch weapon: `,` for previous weapon and `.` for next weapon
 
 Same-browser local co-op uses the same room and simulation as online play. It is
 not a separate game mode. Enabling local player 2 fills the room's second active

@@ -36,16 +36,15 @@ const aimKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
 }
 
 const fireKeys: Record<string, RuntimePlayerSlot> = {
-  ControlRight: 'player2',
-  Enter: 'player2',
+  ShiftLeft: 'player1',
+  ShiftRight: 'player2',
 }
 
 const weaponKeys: Record<string, { player: RuntimePlayerSlot, switchWeapon: RuntimeWeaponSwitchIntent }> = {
-  Digit1: { player: 'player1', switchWeapon: 'pistol' },
-  Digit2: { player: 'player1', switchWeapon: 'shotgun' },
-  Digit3: { player: 'player1', switchWeapon: 'grenade' },
-  KeyO: { player: 'player2', switchWeapon: 'previous' },
-  KeyP: { player: 'player2', switchWeapon: 'next' },
+  KeyE: { player: 'player1', switchWeapon: 'next' },
+  KeyQ: { player: 'player1', switchWeapon: 'previous' },
+  Comma: { player: 'player2', switchWeapon: 'previous' },
+  Period: { player: 'player2', switchWeapon: 'next' },
 }
 
 export class KeyboardInputLayer {
@@ -61,7 +60,6 @@ export class KeyboardInputLayer {
   }
 
   private mouseAimPoint: RuntimePointerPosition | null = null
-  private player1Firing = false
   private readonly pendingWeaponSwitch: Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent> = {
     player1: 'none',
     player2: 'none',
@@ -77,17 +75,6 @@ export class KeyboardInputLayer {
     this.trackKey(event as KeyboardEvent, false)
   }
 
-  private readonly handleMouseDown: EventListener = (event) => {
-    const mouseEvent = event as MouseEvent
-
-    if (mouseEvent.button !== 0) {
-      return
-    }
-
-    mouseEvent.preventDefault()
-    this.player1Firing = true
-  }
-
   private readonly handleMouseMove: EventListener = (event) => {
     const mouseEvent = event as MouseEvent
 
@@ -95,28 +82,6 @@ export class KeyboardInputLayer {
       x: mouseEvent.clientX,
       y: mouseEvent.clientY,
     }
-  }
-
-  private readonly handleMouseUp: EventListener = (event) => {
-    const mouseEvent = event as MouseEvent
-
-    if (mouseEvent.button !== 0) {
-      return
-    }
-
-    mouseEvent.preventDefault()
-    this.player1Firing = false
-  }
-
-  private readonly handleWheel: EventListener = (event) => {
-    const wheelEvent = event as WheelEvent
-
-    if (wheelEvent.deltaY === 0) {
-      return
-    }
-
-    wheelEvent.preventDefault()
-    this.pendingWeaponSwitch.player1 = wheelEvent.deltaY > 0 ? 'next' : 'previous'
   }
 
   constructor(private readonly target: RuntimeEventTarget) {}
@@ -129,10 +94,7 @@ export class KeyboardInputLayer {
     this.running = true
     this.target.addEventListener('keydown', this.handleKeyDown)
     this.target.addEventListener('keyup', this.handleKeyUp)
-    this.target.addEventListener('mousedown', this.handleMouseDown)
     this.target.addEventListener('mousemove', this.handleMouseMove)
-    this.target.addEventListener('mouseup', this.handleMouseUp)
-    this.target.addEventListener('wheel', this.handleWheel, { passive: false })
   }
 
   stop(): void {
@@ -143,10 +105,7 @@ export class KeyboardInputLayer {
 
     this.target.removeEventListener('keydown', this.handleKeyDown)
     this.target.removeEventListener('keyup', this.handleKeyUp)
-    this.target.removeEventListener('mousedown', this.handleMouseDown)
     this.target.removeEventListener('mousemove', this.handleMouseMove)
-    this.target.removeEventListener('mouseup', this.handleMouseUp)
-    this.target.removeEventListener('wheel', this.handleWheel)
     this.running = false
     this.releaseAll()
   }
@@ -159,7 +118,6 @@ export class KeyboardInputLayer {
     }
 
     this.pressedFireCodes.clear()
-    this.player1Firing = false
   }
 
   snapshot(): RuntimeInputState {
@@ -210,16 +168,16 @@ export class KeyboardInputLayer {
       movement: this.readIntent(this.pressedMovementCodes[player], movementKeys[player]),
       aim: this.readIntent(this.pressedAimCodes[player], aimKeys[player]),
       aimPoint: player === 'player1' && this.mouseAimPoint ? { ...this.mouseAimPoint } : null,
-      firing: player === 'player1' ? this.player1Firing : this.isPlayer2Firing(),
+      firing: this.isPlayerFiring(player),
       switchWeapon: this.pendingWeaponSwitch[player],
       pressedAimKeys: Array.from(this.pressedAimCodes[player]).sort(),
       pressedMovementKeys: Array.from(this.pressedMovementCodes[player]).sort(),
     }
   }
 
-  private isPlayer2Firing(): boolean {
+  private isPlayerFiring(player: RuntimePlayerSlot): boolean {
     for (const code of this.pressedFireCodes) {
-      if (fireKeys[code] === 'player2') {
+      if (fireKeys[code] === player) {
         return true
       }
     }
