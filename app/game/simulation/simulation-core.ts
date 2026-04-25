@@ -6,6 +6,7 @@ import {
   type PhysicsEntityType,
 } from '../physics'
 import {
+  FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
   SIMULATION_FIXED_DELTA_MS,
   SIMULATION_TICK_RATE,
   type GameSimulationConfig,
@@ -17,6 +18,8 @@ import {
   type SimulationEntityType,
   type SimulationEvent,
   type SimulationExplosionRegistration,
+  type SimulationHealthMetrics,
+  type SimulationHealthSnapshot,
   type SimulationInputCommand,
   type SimulationInspection,
   type SimulationPickupKind,
@@ -58,6 +61,8 @@ const MIN_KNOCKBACK_SPEED = 0.01
 const CRATE_DEBRIS_COUNT = 2
 const AMMO_PICKUP_GRENADE_DIVISOR = 6
 const ENEMY_PICKUP_DROP_INTERVAL = 5
+const HEALTH_SAMPLE_SIZE = 120
+const SNAPSHOT_RATE_WINDOW_MS = 1000
 const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonly SimulationWeaponKind[]
 
 type ResolvedWaveTuning = Required<SimulationWaveTuning>
@@ -190,8 +195,13 @@ export class GameSimulationCore {
   private eventSeq = 0
   private events: SimulationEvent[] = []
   private generatedEntitySeq = 0
+  private lastOutboundSnapshotBytes = 0
+  private outboundSnapshotPublishedAtMs: number[] = []
+  private peerCount = 0
+  private renderFrameDurationMs: number[] = []
   private snapshotSeq = 0
   private state: SimulationState
+  private tickDurationMs: number[] = []
 
   constructor(
     private configuration: GameSimulationConfig,
@@ -277,7 +287,12 @@ export class GameSimulationCore {
     this.eventSeq = 0
     this.events = []
     this.generatedEntitySeq = 0
+    this.lastOutboundSnapshotBytes = 0
+    this.outboundSnapshotPublishedAtMs = []
+    this.peerCount = 0
+    this.renderFrameDurationMs = []
     this.snapshotSeq = 0
+    this.tickDurationMs = []
     this.physics.reset()
     this.state = createInitialState(this.configuration)
     this.registerInitialEntities(this.configuration)
@@ -290,6 +305,44 @@ export class GameSimulationCore {
 
     assertPlayerInputCommand(command)
     this.commandQueue.push(structuredClone(command))
+  }
+
+  recordRenderFrame(elapsedMs: number): void {
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+      throw new Error('Render frame duration must be a positive finite number.')
+    }
+
+    pushBounded(this.renderFrameDurationMs, elapsedMs, HEALTH_SAMPLE_SIZE)
+  }
+
+  recordPeerCount(peerCount: number): void {
+    if (!Number.isInteger(peerCount) || peerCount < 0) {
+      throw new Error('Peer count must be a non-negative integer.')
+    }
+
+    this.peerCount = peerCount
+  }
+
+  recordOutboundSnapshot(
+    snapshotBytes: number,
+    publishedAtMs: number = performance.now(),
+    countTowardRate = true,
+  ): void {
+    if (!Number.isInteger(snapshotBytes) || snapshotBytes < 0) {
+      throw new Error('Outbound snapshot size must be a non-negative integer.')
+    }
+
+    if (!Number.isFinite(publishedAtMs) || publishedAtMs < 0) {
+      throw new Error('Outbound snapshot time must be a non-negative finite number.')
+    }
+
+    this.lastOutboundSnapshotBytes = snapshotBytes
+    if (!countTowardRate) {
+      return
+    }
+
+    this.outboundSnapshotPublishedAtMs.push(publishedAtMs)
+    this.pruneOutboundSnapshotSamples(publishedAtMs)
   }
 
   step(elapsedMs: number): SimulationStepResult {
@@ -437,6 +490,7 @@ export class GameSimulationCore {
       tick: this.state.clock.tick,
       tickRate: this.state.clock.tickRate,
       lifecycle: this.state.match.lifecycle,
+      health: this.healthSnapshot(),
       inputSeqByPlayer: this.inputSeqByPlayer(),
       match: this.state.match,
       players: sortedEntities(this.state.entities.players),
@@ -449,6 +503,8 @@ export class GameSimulationCore {
 
   private advanceTicks(tickCount: number): void {
     for (let i = 0; i < tickCount; i += 1) {
+      const startedAtMs = performance.now()
+
       this.state.clock.tick += 1
       this.state.clock.elapsedMs = this.state.clock.tick * this.state.clock.fixedDeltaMs
       this.applyQueuedCommands()
@@ -465,6 +521,7 @@ export class GameSimulationCore {
       this.finishCurrentWaveIfCleared()
       this.collectPickups()
       this.decayKnockback()
+      this.recordTickDuration(performance.now() - startedAtMs)
       if (this.finishMatchIfAllPlayersDown()) {
         break
       }
@@ -523,6 +580,10 @@ export class GameSimulationCore {
       const weapon = player.weapons[player.currentWeapon]
 
       if (!weapon.available || weapon.cooldownTicksRemaining > 0 || weapon.ammo === 0) {
+        continue
+      }
+
+      if (!this.hasProjectileBudget(WEAPON_DEFINITIONS[player.currentWeapon].projectileCount)) {
         continue
       }
 
@@ -645,7 +706,8 @@ export class GameSimulationCore {
       || waveState.entrances.length === 0
       || waveState.spawned >= waveState.budget
       || this.state.clock.tick < (waveState.nextSpawnTick ?? 0)
-      || this.activeEnemyCount() >= waveState.activeEnemyCap
+      || this.activeEnemyCount() >= Math.min(waveState.activeEnemyCap, FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies)
+      || this.dynamicBodyCount() >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies
     ) {
       return
     }
@@ -1059,16 +1121,14 @@ export class GameSimulationCore {
     }
 
     this.state.entities.players[player.id] = applyPickupToPlayer(player, pickup)
-    this.state.entities.pickups[pickup.id] = {
-      ...pickup,
-      available: false,
-    }
+    Reflect.deleteProperty(this.state.entities.pickups, pickup.id)
     this.emit({
       kind: 'pickup-collected',
       entityId: pickup.id,
       playerId: player.id,
       position: pickup.position,
     })
+    this.emitEntityEvent('entity-removed', 'pickup', pickup.id)
   }
 
   private decayKnockback(): void {
@@ -1123,6 +1183,8 @@ export class GameSimulationCore {
         position: enemy.position,
         spawnedEntityIds: this.spawnEnemyDrop(enemy, this.state.match.enemyDefeatCount),
       })
+      Reflect.deleteProperty(this.state.entities.enemies, enemy.id)
+      this.emitEntityEvent('entity-removed', 'enemy', enemy.id)
     }
   }
 
@@ -1227,8 +1289,13 @@ export class GameSimulationCore {
 
   private spawnGameplayDebris(source: SimulationArenaObjectState): string[] {
     const spawnedEntityIds: string[] = []
+    const budgetRemaining = Math.min(
+      FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris - this.gameplayDebrisCount(),
+      FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies - this.dynamicBodyCount(),
+    )
+    const debrisCount = Math.max(0, Math.min(CRATE_DEBRIS_COUNT, budgetRemaining))
 
-    for (let index = 0; index < CRATE_DEBRIS_COUNT; index += 1) {
+    for (let index = 0; index < debrisCount; index += 1) {
       this.generatedEntitySeq += 1
       const id = `${source.id}-debris-${this.generatedEntitySeq}`
       const direction = normalizeVector({
@@ -1513,6 +1580,73 @@ export class GameSimulationCore {
 
   private waveTuning(): ResolvedWaveTuning {
     return resolveWaveTuning(this.configuration.waveTuning)
+  }
+
+  private hasProjectileBudget(projectileCount: number): boolean {
+    return this.projectileCount() + projectileCount <= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxProjectiles
+      && this.dynamicBodyCount() + projectileCount <= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies
+  }
+
+  private healthSnapshot(): SimulationHealthSnapshot {
+    const nowMs = performance.now()
+
+    this.pruneOutboundSnapshotSamples(nowMs)
+
+    const metrics = {
+      averageTickDurationMs: roundMetric(average(this.tickDurationMs)),
+      worstTickDurationMs: roundMetric(maximum(this.tickDurationMs)),
+      renderFrameRate: this.renderFrameRate(),
+      dynamicBodyCount: this.dynamicBodyCount(),
+      activeEnemyCount: this.activeEnemyCount(),
+      projectileCount: this.projectileCount(),
+      gameplayDebrisCount: this.gameplayDebrisCount(),
+      peerCount: this.peerCount,
+      outboundSnapshotRate: this.outboundSnapshotPublishedAtMs.length,
+      lastOutboundSnapshotBytes: this.lastOutboundSnapshotBytes,
+    }
+
+    return {
+      metrics,
+      issues: simulationHealthIssues(metrics),
+    }
+  }
+
+  private renderFrameRate(): number | null {
+    if (this.renderFrameDurationMs.length === 0) {
+      return null
+    }
+
+    return roundMetric(1000 / average(this.renderFrameDurationMs))
+  }
+
+  private recordTickDuration(durationMs: number): void {
+    pushBounded(this.tickDurationMs, Math.max(0, durationMs), HEALTH_SAMPLE_SIZE)
+  }
+
+  private pruneOutboundSnapshotSamples(nowMs: number): void {
+    this.outboundSnapshotPublishedAtMs = this.outboundSnapshotPublishedAtMs
+      .filter(sampleMs => nowMs - sampleMs <= SNAPSHOT_RATE_WINDOW_MS)
+  }
+
+  private dynamicBodyCount(): number {
+    return sortedEntities(this.state.entities.players).filter(player => player.status === 'alive').length
+      + this.activeEnemyCount()
+      + this.projectileCount()
+      + this.gameplayDebrisCount()
+  }
+
+  private projectileCount(): number {
+    return sortedEntities(this.state.entities.projectiles).length
+  }
+
+  private gameplayDebrisCount(): number {
+    return sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject =>
+        arenaObject.kind === 'debris'
+        && arenaObject.status === 'intact'
+        && arenaObject.bodyMode === 'dynamic',
+      )
+      .length
   }
 
   private inputSeqByPlayer(): Partial<Record<SimulationPlayerId, number>> {
@@ -1933,6 +2067,122 @@ function sortedEntities<T extends { id: string }>(
   return Object.values(entities)
     .filter((entity): entity is T => Boolean(entity))
     .sort((left, right) => left.id.localeCompare(right.id))
+}
+
+function simulationHealthIssues(metrics: SimulationHealthMetrics): SimulationHealthSnapshot['issues'] {
+  const issues: SimulationHealthSnapshot['issues'] = []
+
+  if (metrics.averageTickDurationMs > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxAverageTickDurationMs) {
+    issues.push({
+      kind: 'slow-simulation',
+      severity: 'warning',
+      metric: metrics.averageTickDurationMs,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxAverageTickDurationMs,
+    })
+  }
+
+  if (metrics.worstTickDurationMs > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxWorstTickDurationMs) {
+    issues.push({
+      kind: 'slow-simulation',
+      severity: 'danger',
+      metric: metrics.worstTickDurationMs,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxWorstTickDurationMs,
+    })
+  }
+
+  if (metrics.renderFrameRate !== null && metrics.renderFrameRate < FIRST_PLAYABLE_PERFORMANCE_BUDGETS.minRenderFrameRate) {
+    issues.push({
+      kind: 'slow-render',
+      severity: 'warning',
+      metric: metrics.renderFrameRate,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.minRenderFrameRate,
+    })
+  }
+
+  if (metrics.dynamicBodyCount >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies) {
+    issues.push({
+      kind: 'crowded-arena',
+      severity: 'danger',
+      metric: metrics.dynamicBodyCount,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies,
+    })
+  }
+
+  if (metrics.activeEnemyCount >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies) {
+    issues.push({
+      kind: 'enemy-budget-full',
+      severity: 'warning',
+      metric: metrics.activeEnemyCount,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies,
+    })
+  }
+
+  if (metrics.projectileCount >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxProjectiles) {
+    issues.push({
+      kind: 'projectile-budget-full',
+      severity: 'warning',
+      metric: metrics.projectileCount,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxProjectiles,
+    })
+  }
+
+  if (metrics.gameplayDebrisCount >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris) {
+    issues.push({
+      kind: 'debris-budget-full',
+      severity: 'warning',
+      metric: metrics.gameplayDebrisCount,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxGameplayDebris,
+    })
+  }
+
+  if (metrics.peerCount > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxPeers) {
+    issues.push({
+      kind: 'peer-budget-full',
+      severity: 'warning',
+      metric: metrics.peerCount,
+      budget: FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxPeers,
+    })
+  }
+
+  if (
+    metrics.outboundSnapshotRate > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotRate
+    || metrics.lastOutboundSnapshotBytes > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotBytes
+  ) {
+    issues.push({
+      kind: 'snapshot-budget-full',
+      severity: 'warning',
+      metric: Math.max(metrics.outboundSnapshotRate, metrics.lastOutboundSnapshotBytes),
+      budget: metrics.outboundSnapshotRate > FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotRate
+        ? FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotRate
+        : FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotBytes,
+    })
+  }
+
+  return issues
+}
+
+function pushBounded<T>(samples: T[], sample: T, maxSize: number): void {
+  samples.push(sample)
+
+  if (samples.length > maxSize) {
+    samples.splice(0, samples.length - maxSize)
+  }
+}
+
+function average(samples: readonly number[]): number {
+  if (samples.length === 0) {
+    return 0
+  }
+
+  return samples.reduce((sum, sample) => sum + sample, 0) / samples.length
+}
+
+function maximum(samples: readonly number[]): number {
+  return samples.length === 0 ? 0 : Math.max(...samples)
+}
+
+function roundMetric(value: number): number {
+  return Math.round(value * 100) / 100
 }
 
 function assertUnusedEntityId<T>(entities: Record<string, T>, id: string, entityName: string): void {

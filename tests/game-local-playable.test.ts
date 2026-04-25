@@ -250,7 +250,7 @@ describe('local playable game flow', () => {
       ammo: 8,
       cooldownTicksRemaining: 0,
     })
-    expect(snapshot.pickups.find(pickup => pickup.id === intermissionPickup!.id)?.available).toBe(false)
+    expect(snapshot.pickups.find(pickup => pickup.id === intermissionPickup!.id)).toBeUndefined()
 
     simulation.detonateExplosion({
       entityId: 'local-failure',

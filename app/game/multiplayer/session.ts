@@ -1,5 +1,6 @@
 import {
   MULTIPLAYER_CONTROL_CHANNEL_LABEL,
+  MULTIPLAYER_HEALTH_PING_INTERVAL_TICKS,
   MULTIPLAYER_SIMULATION_TICK_RATE,
   MULTIPLAYER_SNAPSHOT_RATE,
   MULTIPLAYER_STATE_CHANNEL_LABEL,
@@ -62,6 +63,7 @@ export interface HostPeerSessionOptions {
   guestPeerId: string
   channels: MultiplayerPeerChannels
   simulation: GameSimulationCore
+  nowMs?: () => number
 }
 
 export interface GuestPeerSessionOptions {
@@ -69,6 +71,19 @@ export interface GuestPeerSessionOptions {
   hostPeerId: string
   guestPeerId: string
   channels: MultiplayerPeerChannels
+  nowMs?: () => number
+}
+
+export interface MultiplayerPeerHealthSnapshot {
+  connectionState: MultiplayerDataChannelState
+  peerLatencyMs: number | null
+  lastMessageReceivedAtMs: number | null
+  inboundMessagesPerSecond: number
+  outboundMessagesPerSecond: number
+  inboundBytesPerSecond: number
+  outboundBytesPerSecond: number
+  outboundSnapshotsPerSecond: number
+  lastSnapshotBytes: number
 }
 
 export interface HostPeerSessionSnapshot {
@@ -80,6 +95,7 @@ export interface HostPeerSessionSnapshot {
   lastSnapshotSeq: number
   lastEventSeq: number
   disconnectReason: MultiplayerLeaveReason | 'invalid-message' | 'channel-closed' | null
+  health: MultiplayerPeerHealthSnapshot
 }
 
 export interface GuestInputState {
@@ -117,11 +133,19 @@ export interface GuestPeerSessionSnapshot {
   lastEventSeq: number
   pauseRequested: boolean
   disconnectReason: MultiplayerLeaveReason | 'invalid-message' | 'channel-closed' | null
+  health: MultiplayerPeerHealthSnapshot
   render: GuestRenderState
   matchResult: MultiplayerRunResult | null
 }
 
 type ReceivedMessage = MultiplayerMessage & { type: MultiplayerMessageType }
+type MessageHealthSample = {
+  atMs: number
+  bytes: number
+}
+
+const SESSION_HEALTH_WINDOW_MS = 1000
+const SESSION_HEALTH_SAMPLE_SIZE = 120
 
 const gameplayEventKinds = new Set<SimulationGameplayEventKind>([
   'weapon-fired',
@@ -164,6 +188,15 @@ export class HostPeerSession {
   private lastSnapshotTick: number | null = null
   private lastEventSeq = 0
   private disconnectReason: HostPeerSessionSnapshot['disconnectReason'] = null
+  private healthPingSeq = 0
+  private lastHealthPingTick: number | null = null
+  private lastMessageReceivedAtMs: number | null = null
+  private lastSnapshotBytes = 0
+  private peerLatencyMs: number | null = null
+  private readonly pendingHealthPings = new Map<number, number>()
+  private readonly inboundHealthSamples: MessageHealthSample[] = []
+  private readonly outboundHealthSamples: MessageHealthSample[] = []
+  private readonly outboundSnapshotSamples: MessageHealthSample[] = []
 
   private readonly handleControlMessage: EventListener = (event) => {
     this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
@@ -195,6 +228,7 @@ export class HostPeerSession {
       peerId: options.guestPeerId,
       seat: 'player2',
     }
+    this.options.simulation.recordPeerCount(1)
     this.attach()
     this.syncOpenState()
   }
@@ -209,6 +243,7 @@ export class HostPeerSession {
       lastSnapshotSeq: this.lastSnapshotSeq,
       lastEventSeq: this.lastEventSeq,
       disconnectReason: this.disconnectReason,
+      health: this.healthSnapshot(),
     }
   }
 
@@ -235,7 +270,7 @@ export class HostPeerSession {
       activeSeats,
     })
     this.publishEvents(this.options.simulation.inspect().events.slice(beforeStart.events.length))
-    this.publishSnapshot()
+    this.publishSnapshot(undefined, false)
   }
 
   step(elapsedMs: number): void {
@@ -324,6 +359,10 @@ export class HostPeerSession {
     if (lifecycle === 'running' && tick % 3 === 0 && tick !== this.lastSnapshotTick) {
       this.publishSnapshot()
     }
+
+    if (lifecycle === 'running') {
+      this.publishHealthPing(tick)
+    }
   }
 
   private publishEvents(events: readonly SimulationEvent[]): void {
@@ -343,14 +382,22 @@ export class HostPeerSession {
     }
   }
 
-  private publishSnapshot(snapshot: SimulationSnapshot = this.options.simulation.snapshot()): void {
+  private publishSnapshot(
+    snapshot: SimulationSnapshot = this.options.simulation.snapshot(),
+    countTowardCadence = true,
+  ): void {
     if (!this.matchId || snapshot.lifecycle === 'lobby') {
       return
     }
 
     this.lastSnapshotSeq = snapshot.snapshotSeq
     this.lastSnapshotTick = snapshot.tick
-    this.sendState('host.snapshot', simulationSnapshotToHostSnapshot(snapshot))
+    const bytes = this.sendState('host.snapshot', simulationSnapshotToHostSnapshot(snapshot))
+    this.lastSnapshotBytes = bytes
+    if (countTowardCadence) {
+      this.recordSnapshotSend(bytes)
+    }
+    this.options.simulation.recordOutboundSnapshot(bytes, this.nowMs(), countTowardCadence)
   }
 
   private sendMatchEnd(snapshot: SimulationSnapshot): void {
@@ -370,6 +417,43 @@ export class HostPeerSession {
     })
   }
 
+  private publishHealthPing(hostTick: number): void {
+    if (
+      !this.matchId
+      || (
+        this.lastHealthPingTick !== null
+        && hostTick - this.lastHealthPingTick < MULTIPLAYER_HEALTH_PING_INTERVAL_TICKS
+      )
+    ) {
+      return
+    }
+
+    this.healthPingSeq += 1
+    this.lastHealthPingTick = hostTick
+    this.pendingHealthPings.set(this.healthPingSeq, this.nowMs())
+    this.sendControl('session.ping', {
+      matchId: this.matchId,
+      pingSeq: this.healthPingSeq,
+      hostTick,
+    })
+  }
+
+  private handleHealthPong(body: MultiplayerMessageBodyByType['session.pong']): void {
+    if (body.matchId !== this.matchId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    const sentAtMs = this.pendingHealthPings.get(body.pingSeq)
+
+    if (sentAtMs === undefined) {
+      return
+    }
+
+    this.pendingHealthPings.delete(body.pingSeq)
+    this.peerLatencyMs = Math.max(0, Math.round((this.nowMs() - sentAtMs) * 100) / 100)
+  }
+
   private handleChannelMessage(channelLabel: MultiplayerChannelLabel, event: Event): void {
     if (this.status === 'closed') {
       return
@@ -382,6 +466,7 @@ export class HostPeerSession {
       return
     }
 
+    this.recordInbound(data.length)
     const parsed = decodeMultiplayerMessage(data, channelLabel)
 
     if (!parsed.ok || !this.isExpectedGuestMessage(parsed.message)) {
@@ -407,6 +492,9 @@ export class HostPeerSession {
           return
         }
         this.setPaused(message.body.paused, 'guest-request')
+        return
+      case 'session.pong':
+        this.handleHealthPong(message.body)
         return
       case 'session.leave':
         this.closeFromPeer(message.body.reason)
@@ -461,18 +549,63 @@ export class HostPeerSession {
     })
   }
 
+  private healthSnapshot(): MultiplayerPeerHealthSnapshot {
+    const nowMs = this.nowMs()
+
+    pruneSamples(this.inboundHealthSamples, nowMs)
+    pruneSamples(this.outboundHealthSamples, nowMs)
+    pruneSamples(this.outboundSnapshotSamples, nowMs)
+
+    return {
+      connectionState: combinedConnectionState(this.control.readyState, this.state.readyState),
+      peerLatencyMs: this.peerLatencyMs,
+      lastMessageReceivedAtMs: this.lastMessageReceivedAtMs,
+      inboundMessagesPerSecond: this.inboundHealthSamples.length,
+      outboundMessagesPerSecond: this.outboundHealthSamples.length,
+      inboundBytesPerSecond: sumBytes(this.inboundHealthSamples),
+      outboundBytesPerSecond: sumBytes(this.outboundHealthSamples),
+      outboundSnapshotsPerSecond: this.outboundSnapshotSamples.length,
+      lastSnapshotBytes: this.lastSnapshotBytes,
+    }
+  }
+
+  private recordInbound(bytes: number): void {
+    this.lastMessageReceivedAtMs = this.nowMs()
+    pushSample(this.inboundHealthSamples, { atMs: this.lastMessageReceivedAtMs, bytes })
+  }
+
+  private recordOutbound(bytes: number): void {
+    pushSample(this.outboundHealthSamples, { atMs: this.nowMs(), bytes })
+  }
+
+  private recordSnapshotSend(bytes: number): void {
+    pushSample(this.outboundSnapshotSamples, { atMs: this.nowMs(), bytes })
+  }
+
+  private nowMs(): number {
+    return this.options.nowMs?.() ?? performance.now()
+  }
+
   private sendControl<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
-  ): void {
-    this.control.send(this.encode(type, body))
+  ): number {
+    const encoded = this.encode(type, body)
+
+    this.recordOutbound(encoded.length)
+    this.control.send(encoded)
+    return encoded.length
   }
 
   private sendState<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
-  ): void {
-    this.state.send(this.encode(type, body))
+  ): number {
+    const encoded = this.encode(type, body)
+
+    this.recordOutbound(encoded.length)
+    this.state.send(encoded)
+    return encoded.length
   }
 
   private encode<Type extends MultiplayerMessageType>(
@@ -491,6 +624,7 @@ export class HostPeerSession {
         message.type === 'lobby.ready'
         || message.type === 'guest.input'
         || message.type === 'match.pause-request'
+        || message.type === 'session.pong'
         || message.type === 'session.leave'
       )
   }
@@ -525,6 +659,7 @@ export class HostPeerSession {
 
     this.disconnectReason = reason
     this.status = 'closed'
+    this.options.simulation.recordPeerCount(0)
     this.detach()
     if (reason !== 'invalid-message') {
       removeGuestPlayer(this.options.simulation)
@@ -535,6 +670,7 @@ export class HostPeerSession {
   private closeLocal(reason: MultiplayerLeaveReason): void {
     this.disconnectReason = reason
     this.status = 'closed'
+    this.options.simulation.recordPeerCount(0)
     this.detach()
     this.closeChannels()
   }
@@ -594,6 +730,11 @@ export class GuestPeerSession {
   private pendingInputs: GuestPredictionInput[] = []
   private events: MultiplayerMessageBodyByType['host.event'][] = []
   private matchResult: MultiplayerRunResult | null = null
+  private lastMessageReceivedAtMs: number | null = null
+  private lastSnapshotBytes = 0
+  private readonly inboundHealthSamples: MessageHealthSample[] = []
+  private readonly outboundHealthSamples: MessageHealthSample[] = []
+  private readonly inboundSnapshotSamples: MessageHealthSample[] = []
 
   private readonly handleControlMessage: EventListener = (event) => {
     this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
@@ -635,6 +776,7 @@ export class GuestPeerSession {
       lastEventSeq: this.lastEventSeq,
       pauseRequested: this.pauseRequested,
       disconnectReason: this.disconnectReason,
+      health: this.healthSnapshot(),
       render: {
         previousSnapshot: clone(this.previousSnapshot),
         currentSnapshot: clone(this.currentSnapshot),
@@ -719,11 +861,16 @@ export class GuestPeerSession {
       return
     }
 
+    this.recordInbound(data.length)
     const parsed = decodeMultiplayerMessage(data, channelLabel)
 
     if (!parsed.ok || !this.isExpectedHostMessage(parsed.message)) {
       this.closeFromPeer('invalid-message')
       return
+    }
+
+    if (parsed.message.type === 'host.snapshot') {
+      this.recordInboundSnapshot(data.length)
     }
 
     this.handleHostMessage(parsed.message)
@@ -768,6 +915,9 @@ export class GuestPeerSession {
       case 'session.leave':
         this.closeFromPeer(message.body.reason)
         return
+      case 'session.ping':
+        this.handleHealthPing(message.body)
+        return
       default:
         this.closeFromPeer('invalid-message')
     }
@@ -806,18 +956,76 @@ export class GuestPeerSession {
     this.events.push(clone(body))
   }
 
+  private handleHealthPing(body: MultiplayerMessageBodyByType['session.ping']): void {
+    if (body.matchId !== this.matchId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    this.sendControl('session.pong', {
+      matchId: body.matchId,
+      pingSeq: body.pingSeq,
+    })
+  }
+
+  private healthSnapshot(): MultiplayerPeerHealthSnapshot {
+    const nowMs = this.nowMs()
+
+    pruneSamples(this.inboundHealthSamples, nowMs)
+    pruneSamples(this.outboundHealthSamples, nowMs)
+    pruneSamples(this.inboundSnapshotSamples, nowMs)
+
+    return {
+      connectionState: combinedConnectionState(this.control.readyState, this.state.readyState),
+      peerLatencyMs: null,
+      lastMessageReceivedAtMs: this.lastMessageReceivedAtMs,
+      inboundMessagesPerSecond: this.inboundHealthSamples.length,
+      outboundMessagesPerSecond: this.outboundHealthSamples.length,
+      inboundBytesPerSecond: sumBytes(this.inboundHealthSamples),
+      outboundBytesPerSecond: sumBytes(this.outboundHealthSamples),
+      outboundSnapshotsPerSecond: this.inboundSnapshotSamples.length,
+      lastSnapshotBytes: this.lastSnapshotBytes,
+    }
+  }
+
+  private recordInbound(bytes: number): void {
+    this.lastMessageReceivedAtMs = this.nowMs()
+    pushSample(this.inboundHealthSamples, { atMs: this.lastMessageReceivedAtMs, bytes })
+  }
+
+  private recordOutbound(bytes: number): void {
+    pushSample(this.outboundHealthSamples, { atMs: this.nowMs(), bytes })
+  }
+
+  private recordInboundSnapshot(bytes: number): void {
+    this.lastSnapshotBytes = bytes
+    pushSample(this.inboundSnapshotSamples, { atMs: this.nowMs(), bytes })
+  }
+
+  private nowMs(): number {
+    return this.options.nowMs?.() ?? performance.now()
+  }
+
   private sendControl<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
-  ): void {
-    this.control.send(this.encode(type, body))
+  ): number {
+    const encoded = this.encode(type, body)
+
+    this.recordOutbound(encoded.length)
+    this.control.send(encoded)
+    return encoded.length
   }
 
   private sendState<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
-  ): void {
-    this.state.send(this.encode(type, body))
+  ): number {
+    const encoded = this.encode(type, body)
+
+    this.recordOutbound(encoded.length)
+    this.state.send(encoded)
+    return encoded.length
   }
 
   private encode<Type extends MultiplayerMessageType>(
@@ -839,6 +1047,7 @@ export class GuestPeerSession {
         || message.type === 'host.event'
         || message.type === 'match.pause-state'
         || message.type === 'session.leave'
+        || message.type === 'session.ping'
         || message.type === 'match.end'
       )
   }
@@ -1024,6 +1233,50 @@ function assertActiveSeats(activeSeats: readonly MultiplayerSeat[]): asserts act
 
 function readMessageData(event: Event): unknown {
   return (event as MessageEvent).data
+}
+
+function combinedConnectionState(
+  controlState: MultiplayerDataChannelState,
+  stateChannelState: MultiplayerDataChannelState,
+): MultiplayerDataChannelState {
+  if (controlState === 'closed' || stateChannelState === 'closed') {
+    return 'closed'
+  }
+
+  if (controlState === 'closing' || stateChannelState === 'closing') {
+    return 'closing'
+  }
+
+  if (controlState === 'open' && stateChannelState === 'open') {
+    return 'open'
+  }
+
+  return 'connecting'
+}
+
+function pushSample(samples: MessageHealthSample[], sample: MessageHealthSample): void {
+  samples.push(sample)
+
+  if (samples.length > SESSION_HEALTH_SAMPLE_SIZE) {
+    samples.splice(0, samples.length - SESSION_HEALTH_SAMPLE_SIZE)
+  }
+}
+
+function pruneSamples(samples: MessageHealthSample[], nowMs: number): void {
+  const firstRecentSample = samples.findIndex(sample => nowMs - sample.atMs <= SESSION_HEALTH_WINDOW_MS)
+
+  if (firstRecentSample > 0) {
+    samples.splice(0, firstRecentSample)
+    return
+  }
+
+  if (firstRecentSample === -1 && samples.length > 0) {
+    samples.splice(0, samples.length)
+  }
+}
+
+function sumBytes(samples: readonly MessageHealthSample[]): number {
+  return samples.reduce((sum, sample) => sum + sample.bytes, 0)
 }
 
 function clone<T>(value: T): T {

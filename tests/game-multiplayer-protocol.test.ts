@@ -95,6 +95,15 @@ const validMessages = [
     matchId: null,
     reason: 'left',
   }, '10000000-0000-4000-8000-000000000009'),
+  createMultiplayerMessage('session.ping', roomId, hostSender, {
+    matchId,
+    pingSeq: 1,
+    hostTick: 180,
+  }, '10000000-0000-4000-8000-000000000010'),
+  createMultiplayerMessage('session.pong', roomId, guestSender, {
+    matchId,
+    pingSeq: 1,
+  }, '10000000-0000-4000-8000-000000000011'),
   createMultiplayerMessage('match.end', roomId, hostSender, {
     matchId,
     hostTick: 3600,
@@ -104,7 +113,7 @@ const validMessages = [
       survivalTimeMs: 60000,
       enemiesDefeated: 85,
     },
-  }, '10000000-0000-4000-8000-000000000010'),
+  }, '10000000-0000-4000-8000-000000000012'),
 ] satisfies readonly MultiplayerMessage[]
 
 describe('multiplayer DataChannel protocol', () => {

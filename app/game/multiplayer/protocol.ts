@@ -3,6 +3,7 @@ export const MULTIPLAYER_CONTROL_CHANNEL_LABEL = 'bh-control-v1'
 export const MULTIPLAYER_STATE_CHANNEL_LABEL = 'bh-state-v1'
 export const MULTIPLAYER_SIMULATION_TICK_RATE = 60
 export const MULTIPLAYER_SNAPSHOT_RATE = 20
+export const MULTIPLAYER_HEALTH_PING_INTERVAL_TICKS = 60
 
 export type MultiplayerChannelLabel =
   | typeof MULTIPLAYER_CONTROL_CHANNEL_LABEL
@@ -119,6 +120,15 @@ export interface MultiplayerMessageBodyByType {
     matchId: string | null
     reason: MultiplayerLeaveReason
   }
+  'session.ping': {
+    matchId: string
+    pingSeq: number
+    hostTick: number
+  }
+  'session.pong': {
+    matchId: string
+    pingSeq: number
+  }
   'match.end': {
     matchId: string
     hostTick: number
@@ -155,6 +165,8 @@ const dataChannelTypes = new Set<MultiplayerMessageType>([
   'match.pause-request',
   'match.pause-state',
   'session.leave',
+  'session.ping',
+  'session.pong',
   'match.end',
 ])
 
@@ -166,6 +178,8 @@ const controlChannelTypes = new Set<MultiplayerMessageType>([
   'match.pause-request',
   'match.pause-state',
   'session.leave',
+  'session.ping',
+  'session.pong',
   'match.end',
 ])
 
@@ -362,6 +376,15 @@ function isValidBody(type: MultiplayerMessageType, value: unknown): boolean {
       return hasExactKeys(value, ['matchId', 'reason'])
         && (value.matchId === null || isUuid(value.matchId))
         && (value.reason === 'left' || value.reason === 'closed-page' || value.reason === 'room-closed')
+    case 'session.ping':
+      return hasExactKeys(value, ['matchId', 'pingSeq', 'hostTick'])
+        && isUuid(value.matchId)
+        && isPositiveInteger(value.pingSeq)
+        && isNonNegativeInteger(value.hostTick)
+    case 'session.pong':
+      return hasExactKeys(value, ['matchId', 'pingSeq'])
+        && isUuid(value.matchId)
+        && isPositiveInteger(value.pingSeq)
     case 'match.end':
       return hasExactKeys(value, ['matchId', 'hostTick', 'result'])
         && isUuid(value.matchId)

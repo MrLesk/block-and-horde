@@ -1,5 +1,7 @@
 import type {
   SimulationLifecycle,
+  SimulationHealthIssue,
+  SimulationHealthIssueKind,
   SimulationPlayerId,
   SimulationPlayerState,
   SimulationRunResult,
@@ -54,6 +56,13 @@ export interface GameHudFlowPanel {
   resultStats: GameHudStat[]
 }
 
+export interface GameHudRoomHealthState {
+  visible: boolean
+  tone: 'warning' | 'danger'
+  title: string
+  detail: string
+}
+
 export interface GameHudState {
   statusLabel: string
   statusTone: GameHudStatusTone
@@ -63,6 +72,7 @@ export interface GameHudState {
   enemyPressure: GameHudEnemyPressureState
   players: GameHudPlayerState[]
   localPlayer: GameHudPlayerState
+  roomHealth: GameHudRoomHealthState
   topActions: GameHudActionButton[]
   flowPanel: GameHudFlowPanel | null
 }
@@ -101,10 +111,77 @@ export function buildGameHudState(
     enemyPressure: enemyPressure(snapshot),
     players,
     localPlayer,
+    roomHealth: roomHealth(snapshot.health.issues),
     topActions: snapshot.lifecycle === 'running' && !allPlayersDown
       ? [{ action: 'pause', label: 'Pause', tone: 'secondary' }]
       : [],
     flowPanel,
+  }
+}
+
+function roomHealth(issues: readonly SimulationHealthIssue[]): GameHudRoomHealthState {
+  const issue = highestPriorityHealthIssue(issues)
+
+  if (!issue) {
+    return {
+      visible: false,
+      tone: 'warning',
+      title: '',
+      detail: '',
+    }
+  }
+
+  return {
+    visible: true,
+    tone: issue.severity,
+    ...roomHealthCopy(issue.kind),
+  }
+}
+
+function highestPriorityHealthIssue(issues: readonly SimulationHealthIssue[]): SimulationHealthIssue | null {
+  const visibleIssues = issues.filter(issue => issue.kind !== 'peer-budget-full')
+
+  return visibleIssues.find(issue => issue.severity === 'danger') ?? visibleIssues[0] ?? null
+}
+
+function roomHealthCopy(kind: SimulationHealthIssueKind): Pick<GameHudRoomHealthState, 'title' | 'detail'> {
+  switch (kind) {
+    case 'slow-simulation':
+      return {
+        title: 'Host under pressure',
+        detail: 'This browser is struggling to keep the room smooth.',
+      }
+    case 'slow-render':
+      return {
+        title: 'View running choppy',
+        detail: 'The fight is still on, but this screen may feel less smooth.',
+      }
+    case 'crowded-arena':
+    case 'enemy-budget-full':
+      return {
+        title: 'Arena is packed',
+        detail: 'The room is holding back extra threats until space opens up.',
+      }
+    case 'projectile-budget-full':
+      return {
+        title: 'Too much fire at once',
+        detail: 'Shots will resume as soon as the arena catches up.',
+      }
+    case 'debris-budget-full':
+      return {
+        title: 'Debris limit reached',
+        detail: 'Broken pieces are being kept in check so the fight stays playable.',
+      }
+    case 'snapshot-budget-full':
+      return {
+        title: 'Room is overloaded',
+        detail: 'The host is carrying too much at once, so play may feel rough.',
+      }
+    case 'peer-budget-full':
+      return {
+        title: 'Room is full',
+        detail: 'This room supports the host and one teammate.',
+      }
   }
 }
 

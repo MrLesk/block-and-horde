@@ -146,6 +146,10 @@ function renderFrame(
   const elapsedMs = lastFrameMs === null ? 0 : Math.max(0, nowMs - lastFrameMs)
   lastFrameMs = nowMs
 
+  if (elapsedMs > 0) {
+    simulationInstance.recordRenderFrame(elapsedMs)
+  }
+
   queueRuntimeInput(simulationInstance, runtimeState)
 
   const stepResult = simulationInstance.step(elapsedMs)

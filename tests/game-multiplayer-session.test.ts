@@ -139,7 +139,10 @@ function createLinkedChannels(): LinkedChannels {
   }
 }
 
-async function createPair(config: GameSimulationConfig = sessionSimulationConfig()): Promise<SessionPair> {
+async function createPair(
+  config: GameSimulationConfig = sessionSimulationConfig(),
+  nowMs?: () => number,
+): Promise<SessionPair> {
   const simulation = await createGameSimulation(config)
   const channels = createLinkedChannels()
   const guestSession = createGuestPeerSession({
@@ -147,6 +150,7 @@ async function createPair(config: GameSimulationConfig = sessionSimulationConfig
     hostPeerId,
     guestPeerId,
     channels: channels.guest,
+    nowMs,
   })
   const hostSession = createHostPeerSession({
     roomId,
@@ -154,6 +158,7 @@ async function createPair(config: GameSimulationConfig = sessionSimulationConfig
     guestPeerId,
     channels: channels.host,
     simulation,
+    nowMs,
   })
 
   return {
@@ -164,7 +169,7 @@ async function createPair(config: GameSimulationConfig = sessionSimulationConfig
   }
 }
 
-async function createHostOnly(config: GameSimulationConfig = sessionSimulationConfig()): Promise<{
+async function createHostOnly(config: GameSimulationConfig = sessionSimulationConfig(), nowMs?: () => number): Promise<{
   hostSession: HostPeerSession
   simulation: GameSimulationCore
   control: FakeDataChannel
@@ -179,6 +184,7 @@ async function createHostOnly(config: GameSimulationConfig = sessionSimulationCo
     guestPeerId,
     channels: { control, state },
     simulation,
+    nowMs,
   })
 
   return {
@@ -411,6 +417,36 @@ describe('multiplayer peer sessions', () => {
       expect.objectContaining({ snapshotSeq: 2, hostTick: 3 }),
       expect.objectContaining({ snapshotSeq: 3, hostTick: 6 }),
     ])
+  })
+
+  it('tracks peer latency, connection state, send volume, and message cadence', async () => {
+    let now = 1_000
+    const { hostSession, guestSession, simulation } = await createPair(sessionSimulationConfig(), () => now)
+
+    hostSession.startMatch()
+    now += 25
+    hostSession.stepTicks(60)
+
+    const hostHealth = hostSession.snapshot().health
+    const guestHealth = guestSession.snapshot().health
+    const simulationHealth = simulation.snapshot().health.metrics
+
+    expect(hostHealth.connectionState).toBe('open')
+    expect(hostHealth.peerLatencyMs).toBe(0)
+    expect(hostHealth.outboundSnapshotsPerSecond).toBe(20)
+    expect(hostHealth.lastSnapshotBytes).toBeGreaterThan(0)
+    expect(hostHealth.outboundBytesPerSecond).toBeGreaterThan(hostHealth.lastSnapshotBytes)
+    expect(hostHealth.inboundMessagesPerSecond).toBe(1)
+    expect(hostHealth.lastMessageReceivedAtMs).toBe(1_025)
+    expect(guestHealth.connectionState).toBe('open')
+    expect(guestHealth.outboundMessagesPerSecond).toBe(1)
+    expect(guestHealth.lastSnapshotBytes).toBeGreaterThan(0)
+    expect(simulationHealth.peerCount).toBe(1)
+    expect(simulationHealth.outboundSnapshotRate).toBe(20)
+    expect(simulationHealth.lastOutboundSnapshotBytes).toBe(hostHealth.lastSnapshotBytes)
+    expect(simulation.snapshot().health.issues).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'snapshot-budget-full' }),
+    ]))
   })
 
   it('drops older host snapshots, deduplicates host events, and exposes reconciliation state', async () => {

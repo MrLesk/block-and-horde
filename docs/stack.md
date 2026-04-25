@@ -57,6 +57,11 @@ The host owns zombie AI, waves, pickups, damage, breakables, scoring, and all
 gameplay-relevant physics. Guests may predict their own player movement and
 interpolate remote state for smoothness.
 
+Host rooms expose bounded health diagnostics for tick cost, render frame rate,
+entity pressure, peer count, snapshot cadence, and peer responsiveness. These
+diagnostics are observational; they do not move gameplay authority out of the
+host browser.
+
 ## Game Runtime Boundary
 
 The `/game` route mounts a client-only browser runtime shell. The runtime shell

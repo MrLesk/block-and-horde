@@ -44,6 +44,39 @@ knockback, explosions, enemy targeting, contact attacks, wave spawning, wave
 intermissions, host-owned pickup spawning, failure state, and entity
 registration/removal.
 
+## Performance Budgets And Diagnostics
+
+The first playable room uses bounded host-browser budgets so gameplay state,
+physics bodies, and network snapshots stay readable and playable on ordinary
+browsers.
+
+| Budget | Canonical limit | When the limit is reached |
+| --- | ---: | --- |
+| Fixed simulation rate | 60 ticks per second | The host continues fixed-step simulation and records tick pressure in room health diagnostics. |
+| Average simulation tick cost | 6 ms | The HUD can warn that the host browser is under pressure. |
+| Worst recent simulation tick cost | 12 ms | The HUD can show a stronger host-pressure warning. |
+| Render frame rate | 50 frames per second minimum | The HUD can warn that the view is running choppy. |
+| Active players | 2 | Extra active seats are rejected by the room model. |
+| Remote peers | 1 guest peer | Extra active players are rejected before they become gameplay participants. |
+| Active enemies | 24 | Wave spawning waits until active enemies drop below the cap. |
+| Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
+| Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
+| Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris budget is full. |
+| Host snapshot cadence | 20 running snapshots per second | Peer sessions track cadence snapshots and send pressure. Immediate lifecycle snapshots update last-snapshot size but do not count against the rolling cadence budget. |
+| Encoded snapshot size | 65,536 bytes | Peer sessions report snapshot pressure in diagnostics. |
+
+Simulation snapshots include a `health` object with recent tick duration,
+render frame rate, dynamic body count, active enemy count, projectile count,
+gameplay debris count, peer count, outbound snapshot cadence, last outbound
+snapshot size, and current health issues. These metrics are diagnostics only;
+they do not make guests or Cloudflare authoritative over gameplay.
+
+Defeated enemies and collected pickups are removed from authoritative snapshots
+after their gameplay event is emitted. Projectiles leave the simulation when
+they collide or reach their lifetime. Gameplay-relevant debris is capped by the
+room budget. Cosmetic particles, gore, flashes, and visual-only debris remain
+renderer-owned and are not part of simulation state or host snapshots.
+
 ## Physics And Destruction
 
 The simulation initializes Rapier 2D through an explicit asynchronous game
@@ -131,3 +164,20 @@ and ends the match. The run result records the score, wave reached, survival
 ticks, and enemy defeat count.
 
 Networking, signaling, and lobby UI are outside this boundary.
+
+## Browser Performance Checks
+
+Manual browser profiling for a host room uses the built Cloudflare Worker
+preview or a local Nuxt dev route:
+
+1. Open `/game`, start the run from the HUD, and keep the browser devtools
+   Performance panel recording for at least 60 seconds of active combat.
+2. Confirm the host simulation stays near 60 fixed ticks per second, render
+   frames stay at or above 50 frames per second, and the HUD does not show a
+   host-pressure warning during normal wave 1 and wave 2 play.
+3. Destroy crates and fire shotgun and grenades repeatedly; confirm active
+   projectiles, gameplay debris, and dynamic bodies stay within the budgets in
+   `snapshot().health.metrics`.
+4. For a hosted room with one guest, confirm the host peer session reports one
+   guest peer, 20 outbound snapshots per second during active play, bounded
+   snapshot size, and recent message cadence.

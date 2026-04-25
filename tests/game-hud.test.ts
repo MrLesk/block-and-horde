@@ -10,6 +10,21 @@ const baseSnapshot = {
   tick: 180,
   tickRate: 60,
   lifecycle: 'running',
+  health: {
+    metrics: {
+      averageTickDurationMs: 2,
+      worstTickDurationMs: 4,
+      renderFrameRate: 60,
+      dynamicBodyCount: 4,
+      activeEnemyCount: 1,
+      projectileCount: 0,
+      gameplayDebrisCount: 0,
+      peerCount: 0,
+      outboundSnapshotRate: 0,
+      lastOutboundSnapshotBytes: 0,
+    },
+    issues: [],
+  },
   inputSeqByPlayer: { player1: 2 },
   match: {
     id: 'hud-test',
@@ -296,6 +311,30 @@ describe('game HUD state mapping', () => {
     expect(hudCopy).not.toMatch(/webrtc|signaling|durable object|backend|server|snapshot|lifecycle/i)
   })
 
+  it('surfaces host pressure in player-facing language', () => {
+    const hud = buildGameHudState(makeSnapshot({
+      health: {
+        ...baseSnapshot.health,
+        issues: [
+          {
+            kind: 'slow-simulation',
+            severity: 'warning',
+            metric: 8,
+            budget: 6,
+          },
+        ],
+      },
+    }))
+
+    expect(hud.roomHealth).toEqual({
+      visible: true,
+      tone: 'warning',
+      title: 'Host under pressure',
+      detail: 'This browser is struggling to keep the room smooth.',
+    })
+    expect(collectHudCopy(hud)).not.toMatch(/webrtc|signaling|durable object|backend|server|snapshot|tick|fps/i)
+  })
+
   it('formats simulation ticks as run time', () => {
     expect(formatTicks(0, 60)).toBe('0:00')
     expect(formatTicks(3661, 60)).toBe('1:01')
@@ -330,6 +369,10 @@ function collectHudCopy(hud: ReturnType<typeof buildGameHudState>): string {
       player.ammoLabel,
     ]),
   ]
+
+  if (hud.roomHealth.visible) {
+    copy.push(hud.roomHealth.title, hud.roomHealth.detail)
+  }
 
   if (hud.flowPanel) {
     copy.push(

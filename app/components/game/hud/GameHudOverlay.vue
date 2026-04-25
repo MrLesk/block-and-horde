@@ -38,6 +38,15 @@ function statusClass(tone: GameHudState['statusTone']): string {
       return 'border-[#f4f0df]/30 bg-[#151914]/95 text-[#f4f0df]'
   }
 }
+
+function healthClass(tone: GameHudState['roomHealth']['tone']): string {
+  switch (tone) {
+    case 'warning':
+      return 'border-[#f4c95d]/45 bg-[#2a2110]/90 text-[#f4f0df]'
+    case 'danger':
+      return 'border-[#ff7a68]/55 bg-[#2a1512]/92 text-[#f4f0df]'
+  }
+}
 </script>
 
 <template>
@@ -112,6 +121,23 @@ function statusClass(tone: GameHudState['statusTone']): string {
             </dd>
           </div>
         </dl>
+      </section>
+
+      <section
+        v-if="state.roomHealth.visible"
+        class="max-w-sm border p-3 shadow-xl shadow-black/30 backdrop-blur-sm"
+        :class="healthClass(state.roomHealth.tone)"
+        aria-live="polite"
+      >
+        <p class="text-xs font-black uppercase tracking-[0.18em] text-[#f4c95d]">
+          Room health
+        </p>
+        <p class="mt-2 text-sm font-black">
+          {{ state.roomHealth.title }}
+        </p>
+        <p class="mt-1 text-sm leading-6 text-[#d9d0b8]">
+          {{ state.roomHealth.detail }}
+        </p>
       </section>
     </div>
 

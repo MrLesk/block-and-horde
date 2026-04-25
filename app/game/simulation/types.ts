@@ -1,6 +1,19 @@
 export const SIMULATION_TICK_RATE = 60
 export const SIMULATION_FIXED_DELTA_MS = 1000 / SIMULATION_TICK_RATE
 
+export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
+  maxAverageTickDurationMs: 6,
+  maxWorstTickDurationMs: 12,
+  minRenderFrameRate: 50,
+  maxDynamicBodies: 96,
+  maxActiveEnemies: 24,
+  maxProjectiles: 96,
+  maxGameplayDebris: 12,
+  maxPeers: 1,
+  maxOutboundSnapshotRate: 20,
+  maxOutboundSnapshotBytes: 65_536,
+} as const
+
 export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
 export type SimulationPlayerId = 'player1' | 'player2'
 export type SimulationPlayerSeat = SimulationPlayerId
@@ -159,6 +172,43 @@ export interface SimulationEntityRegistry {
   pickups: Record<string, SimulationPickupState>
 }
 
+export type SimulationHealthIssueKind =
+  | 'slow-simulation'
+  | 'slow-render'
+  | 'crowded-arena'
+  | 'enemy-budget-full'
+  | 'projectile-budget-full'
+  | 'debris-budget-full'
+  | 'peer-budget-full'
+  | 'snapshot-budget-full'
+
+export type SimulationHealthSeverity = 'warning' | 'danger'
+
+export interface SimulationHealthIssue {
+  kind: SimulationHealthIssueKind
+  severity: SimulationHealthSeverity
+  metric: number
+  budget: number
+}
+
+export interface SimulationHealthMetrics {
+  averageTickDurationMs: number
+  worstTickDurationMs: number
+  renderFrameRate: number | null
+  dynamicBodyCount: number
+  activeEnemyCount: number
+  projectileCount: number
+  gameplayDebrisCount: number
+  peerCount: number
+  outboundSnapshotRate: number
+  lastOutboundSnapshotBytes: number
+}
+
+export interface SimulationHealthSnapshot {
+  metrics: SimulationHealthMetrics
+  issues: SimulationHealthIssue[]
+}
+
 export interface SimulationPlayerInputCommand {
   kind: 'player-input'
   playerId: SimulationPlayerId
@@ -233,6 +283,7 @@ export interface SimulationSnapshot {
   tick: number
   tickRate: number
   lifecycle: SimulationLifecycle
+  health: SimulationHealthSnapshot
   inputSeqByPlayer: Partial<Record<SimulationPlayerId, number>>
   match: SimulationMatchState
   players: SimulationPlayerState[]
