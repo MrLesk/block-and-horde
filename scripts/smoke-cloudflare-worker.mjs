@@ -7,12 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 const host = '127.0.0.1'
 const port = Number(process.env.BLOCK_AND_HORDE_WORKER_SMOKE_PORT ?? await findOpenPort(8788))
 const baseUrl = `http://${host}:${port}`
-const turnEnv = readTurnEnv()
-const usingPlaceholderTurnConfig = Object.values(turnEnv).some(value => value.placeholder)
 const wranglerOutput = []
 
-const wrangler = spawn('pnpm', [
-  'exec',
+const wrangler = spawn('bun', [
+  'x',
   'wrangler',
   'dev',
   '--cwd',
@@ -25,12 +23,6 @@ const wrangler = spawn('pnpm', [
   '--log-level',
   'error',
   '--show-interactive-dev-session=false',
-  '--var',
-  `CLOUDFLARE_REALTIME_TURN_KEY_ID:${turnEnv.CLOUDFLARE_REALTIME_TURN_KEY_ID.value}`,
-  '--var',
-  `CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN:${turnEnv.CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN.value}`,
-  '--var',
-  `CLOUDFLARE_REALTIME_TURN_TTL_SECONDS:${turnEnv.CLOUDFLARE_REALTIME_TURN_TTL_SECONDS.value}`,
 ], {
   cwd: new URL('../', import.meta.url),
   env: {
@@ -48,7 +40,7 @@ try {
   await expectPage('/', 'Block & Horde')
   await expectPage('/lobby/host', 'Host lobby')
   await expectStatus('/api/signaling?intent=create', 426)
-  await expectRoomCreationPath(baseUrl, usingPlaceholderTurnConfig)
+  await expectRoomCreationPath(baseUrl)
   console.log('Local Cloudflare Worker smoke passed.')
 } finally {
   wrangler.kill('SIGTERM')
@@ -70,22 +62,15 @@ async function expectStatus(path, status) {
   assert(response.status === status, `${path} returned ${response.status}; expected ${status}.`)
 }
 
-async function expectRoomCreationPath(localBaseUrl, allowConfigurationError) {
+async function expectRoomCreationPath(localBaseUrl) {
   const url = new URL('/api/signaling?intent=create', localBaseUrl)
   url.protocol = 'ws:'
   const message = await openRoomCreationSocket(url.toString())
 
   if (message.type === 'signaling.room-created') {
     assert(typeof message.body?.roomId === 'string', 'Room creation response must include roomId.')
-    return
-  }
-
-  if (
-    allowConfigurationError
-    && message.type === 'signaling.error'
-    && message.body?.reason === 'configuration-unavailable'
-  ) {
-    console.log('Durable Object room creation path reached; placeholder TURN credentials were rejected as operator configuration.')
+    assert(Array.isArray(message.body?.iceServers), 'Room creation response must include iceServers.')
+    assert(message.body.iceServers.length === 0, 'Local room creation must use direct WebRTC ICE.')
     return
   }
 
@@ -171,22 +156,6 @@ function canListen(portCandidate) {
     })
     server.listen(portCandidate, host)
   })
-}
-
-function readTurnEnv() {
-  return {
-    CLOUDFLARE_REALTIME_TURN_KEY_ID: readTurnValue('CLOUDFLARE_REALTIME_TURN_KEY_ID', 'worker-smoke-turn-key-id'),
-    CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN: readTurnValue('CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN', 'worker-smoke-turn-api-token'),
-    CLOUDFLARE_REALTIME_TURN_TTL_SECONDS: readTurnValue('CLOUDFLARE_REALTIME_TURN_TTL_SECONDS', '60'),
-  }
-}
-
-function readTurnValue(name, placeholder) {
-  const value = process.env[name]
-  if (typeof value === 'string' && value.trim() !== '') {
-    return { value: value.trim(), placeholder: false }
-  }
-  return { value: placeholder, placeholder: true }
 }
 
 function onceExit(child) {

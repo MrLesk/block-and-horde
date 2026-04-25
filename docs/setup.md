@@ -1,23 +1,23 @@
 # Block & Horde Setup
 
-The web application is a Nuxt 4 app built for Cloudflare Workers. Use pnpm from
+The web application is a Nuxt 4 app built for Cloudflare Workers. Use Bun from
 the repository root.
 
 ## Selected Package Versions
 
-These versions are selected for the current bootstrap and pinned in
-`package.json` and `pnpm-lock.yaml`.
+These versions are pinned in `package.json` and `bun.lock`.
 
 | Package | Version | Role |
 | --- | ---: | --- |
+| Bun | 1.3.11 | Package manager and script runner |
 | Nuxt | 4.4.2 | Web application framework |
 | Vue | 3.5.33 | UI runtime |
 | Vue Router | 5.0.6 | Nuxt route runtime |
 | TypeScript | 6.0.3 | Type checking |
 | Tailwind CSS | 4.2.4 | Utility CSS |
 | @tailwindcss/vite | 4.2.4 | Tailwind CSS 4 Nuxt/Vite integration |
-| PixiJS | 8.18.1 | Future 2D renderer |
-| Rapier 2D | 0.19.3 | Future gameplay physics |
+| PixiJS | 8.18.1 | 2D renderer |
+| Rapier 2D | 0.19.3 | Gameplay physics |
 | Wrangler | 4.85.0 | Cloudflare Workers build and preview tooling |
 
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through
@@ -37,19 +37,16 @@ Required Cloudflare services:
 
 - Cloudflare Workers for the Nuxt application and HTTP/WebSocket endpoints.
 - Cloudflare Durable Objects for room signaling coordination.
-- Cloudflare Realtime TURN for WebRTC relay credentials.
 
-Workers and Durable Objects never run gameplay simulation. The host browser owns
-simulation state. Cloudflare Realtime TURN is Cloudflare-managed relay
-infrastructure and is not self-hosted inside Workers.
+Workers and Durable Objects never run gameplay simulation and never relay
+gameplay traffic. The host browser owns simulation state and peers exchange game
+traffic over direct WebRTC DataChannels.
 
 Deployment prerequisites:
 
-- A Cloudflare account with Workers, Durable Objects, and Realtime TURN enabled.
+- A Cloudflare account with Workers and Durable Objects enabled.
 - Wrangler authenticated for the target account, either through the local
   Wrangler login flow or a Cloudflare API token in the environment.
-- A Cloudflare Realtime TURN key id and API token that can generate short-lived
-  ICE server credentials for that key.
 - A selected Worker name, route, or custom domain for the deployed game. The
   generated Worker name is `block-and-horde`; routes and custom domains are
   attached in Cloudflare account configuration.
@@ -57,45 +54,32 @@ Deployment prerequisites:
 Build and validate the Worker deployment package:
 
 ```bash
-pnpm build:cloudflare
-pnpm validate:cloudflare
+bun run build:cloudflare
+bun run validate:cloudflare
 ```
 
 Deploy the Worker:
 
 ```bash
-pnpm deploy:cloudflare
-```
-
-Set Worker secrets after a Cloudflare build so Wrangler can use the generated
-Worker configuration:
-
-```bash
-pnpm build:cloudflare
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_ID
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
+bun run deploy:cloudflare
 ```
 
 Run a local Worker smoke test:
 
 ```bash
-pnpm smoke:worker
+bun run smoke:worker
 ```
 
 The smoke test starts the built Worker with Wrangler, verifies the public page,
 the host lobby route, the signaling endpoint, and a WebSocket room-creation
-request routed into the Durable Object. When real Cloudflare Realtime TURN
-secrets are exported in the shell, room creation must return a room id. Without
-real secrets, the smoke test injects structurally valid placeholder TURN values
-and expects the Durable Object room-creation request to fail with the canonical
-operator configuration error after it reaches TURN credential generation.
+request routed into the Durable Object. Room creation must return a room id and
+the canonical direct WebRTC ICE configuration.
 
-Commands that deploy, write Worker secrets, or validate real relay behavior
-require an authenticated Cloudflare account with those services and secrets. The
-local checks in this repository verify the generated Worker configuration,
-Wrangler command shape, HTTP/WebSocket routes, Durable Object room path, and the
-operator configuration error produced by placeholder TURN values.
+Commands that deploy or validate deployed network behavior require an
+authenticated Cloudflare account with the required services. The local checks in
+this repository verify the generated Worker configuration, Wrangler command
+shape, HTTP/WebSocket routes, Durable Object room path, and direct WebRTC room
+flow.
 
 ## Room Signaling
 
@@ -110,56 +94,9 @@ Signaling Durable Objects use Cloudflare's WebSocket hibernation API. Socket
 attachments hold peer identity for reconstruction after hibernation, and Durable
 Object storage holds only short-lived room metadata.
 
-## Cloudflare Realtime TURN
-
-Room signaling requires Cloudflare Realtime TURN credentials in the Worker
-environment. The Worker uses these server-side values to generate short-lived
-browser-safe `RTCIceServer` entries for each accepted room peer:
-
-| Variable | Purpose |
-| --- | --- |
-| `CLOUDFLARE_REALTIME_TURN_KEY_ID` | Cloudflare Realtime TURN key id used by the Worker when generating client credentials. |
-| `CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN` | Cloudflare API token authorized to generate credentials for the TURN key. |
-| `CLOUDFLARE_REALTIME_TURN_TTL_SECONDS` | Positive integer TTL for generated TURN credentials, capped at `172800` seconds or 48 hours. Use the shortest value that still covers expected room duration. |
-
-Set these values as Worker secrets for deployed environments:
-
-```bash
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_ID
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN
-pnpm exec wrangler secret put --cwd .output CLOUDFLARE_REALTIME_TURN_TTL_SECONDS
-```
-
-For local Worker preview, place the same names in an uncommitted `.dev.vars`
-file before running `pnpm preview:cloudflare`.
-
-The Worker calls Cloudflare Realtime TURN's
-`generate-ice-servers` endpoint and passes only returned STUN/TURN URLs plus
-short-lived TURN username and credential values to browsers. Long-term TURN key
-ids and API tokens remain server-side. If these variables are missing, invalid,
-larger than Cloudflare's 48-hour TTL limit, or rejected by Cloudflare, room
-signaling fails as a deployment configuration error.
-
-Browsers receive `iceServers` and `iceConfigExpiresAt` when creating or joining
-a room. While the room signaling socket remains connected, each peer requests a
-refresh before expiration and applies the new `iceServers` to active peer
-connections with `RTCPeerConnection.setConfiguration()`. If credentials expire
-before a valid refresh is applied, the player sees a plain room connection
-failure.
-
-Manual restrictive-network validation:
-
-1. Configure the TURN variables above in a Cloudflare Worker preview or deployed
-   environment.
-2. Host a room in one browser profile and join the invite from a second profile
-   on a network that blocks direct peer-to-peer connectivity, or by using
-   browser/network tooling that prevents host and server-reflexive candidate
-   success.
-3. Confirm the guest reaches the lobby, the host sees Player 2 joined, ready
-   state changes propagate, and starting the match reaches both browsers.
-4. Confirm browser developer tools show relay candidates selected for the peer
-   connection and that player-facing error copy stays plain if the connection
-   cannot be established.
+Accepted host and guest peers receive `iceServers: []`. Browsers gather direct
+ICE candidates and attempt the WebRTC connection without a relay service. LAN,
+local, and online rooms use the same signaling and WebRTC code path.
 
 ## Multi-client Validation
 
@@ -171,22 +108,22 @@ ready state, match-start state, and the game route mount.
 Run the harness against an already running app:
 
 ```bash
-pnpm validate:multi-client -- --url http://127.0.0.1:8787
+bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
 If `--url` is omitted, the harness starts the canonical local Worker preview
-with `pnpm preview:cloudflare` and uses `http://127.0.0.1:8787`.
+with `bun run preview:cloudflare` and uses `http://127.0.0.1:8787`.
 
 The harness uses Chrome DevTools Protocol directly and does not run as part of
-`pnpm test` or `pnpm validate`. Browser validation is intentionally separate
-because it starts Chrome, depends on WebRTC timing, and requires a Worker
-preview or deployed app with valid Cloudflare Realtime TURN configuration.
+`bun run test` or `bun run validate`. Browser validation is intentionally
+separate because it starts Chrome, depends on WebRTC timing, and requires a
+Worker preview or deployed app.
 
 Set `CHROME_PATH` or pass `--chrome` if Chrome is not installed in a standard
 location:
 
 ```bash
-CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pnpm validate:multi-client -- --url http://127.0.0.1:8787
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
 Chrome normally hides local host ICE candidates behind mDNS names. The harness
@@ -200,43 +137,37 @@ The harness reports failures by stage:
 | Stage | Meaning |
 | --- | --- |
 | `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
-| `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. Missing or invalid TURN Worker configuration appears here. |
+| `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. |
 | `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected or ready lobby state. |
 | `gameplay-startup` | The lobby connected, but match start or the game route mount did not complete. |
 
 Limitations:
 
-- The Worker must have valid Cloudflare Realtime TURN variables. The harness
-  does not provide fake ICE configuration or change application behavior when
-  TURN credentials are missing.
 - Local automation uses the host machine's Chrome, certificate trust, firewall,
   and network permissions. Browser, OS, VPN, and firewall policies can block
-  local WebRTC candidates or the local Worker preview.
-- Full relay behavior requires a deployed or preview Worker with real
-  Cloudflare Realtime TURN credentials and a network path that exercises relay
-  candidates.
+  direct WebRTC candidates or the local Worker preview.
+- Deployed online play still uses direct WebRTC. Some network pairs cannot
+  establish a direct browser-to-browser connection.
 
 Manual LAN smoke:
 
-1. Configure TURN variables for the local Worker preview.
-2. Start `pnpm preview:cloudflare`.
-3. Open `/lobby/host` on the host machine and copy the invite link.
-4. From a second browser profile or another device on the same LAN, open the
+1. Start `bun run preview:cloudflare`.
+2. Open `/lobby/host` on the host machine and copy the invite link.
+3. From a second browser profile or another device on the same LAN, open the
    invite link using the host machine's reachable LAN address.
-5. Confirm the guest reaches player 2, can ready up, the host sees player 2
+4. Confirm the guest reaches player 2, can ready up, the host sees player 2
    ready, and starting the match moves both browsers to the arena entry state.
-6. Open the arena from both browsers and confirm the game route mounts without
+5. Open the arena from both browsers and confirm the game route mounts without
    console errors.
 
 Manual online smoke:
 
-1. Deploy or preview the Worker with the TURN variables configured.
+1. Deploy the Worker.
 2. Open `/lobby/host` from one browser profile and share the generated invite
    link with a browser on a different network.
 3. Confirm the guest joins as player 2, ready state propagates to the host, and
    starting the match moves both browsers to the arena entry state.
-4. Confirm developer tools show a valid selected WebRTC candidate pair. In a
-   restrictive-network test, confirm relay candidates are used.
+4. Confirm developer tools show a valid selected WebRTC candidate pair.
 5. Close the host tab and confirm the guest sees the room-ended state in plain
    player-facing language.
 
@@ -245,28 +176,28 @@ Manual online smoke:
 Install dependencies:
 
 ```bash
-pnpm install
+bun install
 ```
 
 Run local development:
 
 ```bash
-pnpm dev
+bun run dev
 ```
 
 Run validation:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm validate:multi-client -- --url http://127.0.0.1:8787
-pnpm validate:cloudflare
-pnpm smoke:worker
+bun run lint
+bun run typecheck
+bun run test
+bun run validate:multi-client -- --url http://127.0.0.1:8787
+bun run validate:cloudflare
+bun run smoke:worker
 ```
 
 Run the full local validation chain:
 
 ```bash
-pnpm validate
+bun run validate
 ```

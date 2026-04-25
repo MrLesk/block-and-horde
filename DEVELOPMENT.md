@@ -8,17 +8,16 @@ the canonical source of truth.
 ## Required Tooling
 
 - Node.js `>=22.12.0`
-- pnpm `>=10.29.2`
+- Bun `>=1.3.11`
 - Chrome or Chromium for multi-client browser validation
 - Wrangler, installed through the project dev dependency and run with
-  `pnpm exec wrangler`
-- Cloudflare account access for Worker secret writes, deploys, and deployed
-  network validation
+  `bun x wrangler`
+- Cloudflare account access for deploys and deployed network validation
 
 Install dependencies from the repository root:
 
 ```bash
-pnpm install
+bun install
 ```
 
 ## Local Commands
@@ -26,28 +25,19 @@ pnpm install
 Run the Nuxt development server:
 
 ```bash
-pnpm dev
+bun run dev
 ```
 
 Build the Cloudflare Worker package:
 
 ```bash
-pnpm build:cloudflare
+bun run build:cloudflare
 ```
 
 Run the generated Worker locally with Wrangler:
 
 ```bash
-pnpm preview:cloudflare
-```
-
-For local Worker preview with real room creation, provide these names in an
-uncommitted `.dev.vars` file or exported shell environment:
-
-```text
-CLOUDFLARE_REALTIME_TURN_KEY_ID=
-CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN=
-CLOUDFLARE_REALTIME_TURN_TTL_SECONDS=
+bun run preview:cloudflare
 ```
 
 ## Validation Commands
@@ -55,40 +45,40 @@ CLOUDFLARE_REALTIME_TURN_TTL_SECONDS=
 Run the required validation before handing off code or documentation changes:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm validate:cloudflare
-pnpm smoke:worker
+bun run lint
+bun run typecheck
+bun run test
+bun run validate:cloudflare
+bun run smoke:worker
 git diff --check
 ```
 
-`pnpm validate` runs lint, typecheck, tests, and the Cloudflare dry-run
+`bun run validate` runs lint, typecheck, tests, and the Cloudflare dry-run
 validation:
 
 ```bash
-pnpm validate
+bun run validate
 ```
 
 Run the two-browser room harness against an already running Worker preview:
 
 ```bash
-pnpm validate:multi-client -- --url http://127.0.0.1:8787
+bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
-Without `--url`, the harness starts `pnpm preview:cloudflare` and uses
+Without `--url`, the harness starts `bun run preview:cloudflare` and uses
 `http://127.0.0.1:8787`.
 
 If Chrome is not in a standard location, set `CHROME_PATH` or pass `--chrome`:
 
 ```bash
-CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pnpm validate:multi-client -- --url http://127.0.0.1:8787
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
-Commands that write Worker secrets, deploy to Cloudflare, or prove real TURN
-relay behavior require a Cloudflare account with the required services and
-secrets. Local validation verifies the generated Worker config, command shape,
-signaling route, Durable Object path, and placeholder-secret error path.
+Commands that deploy to Cloudflare or prove deployed network behavior require a
+Cloudflare account with the required services. Local validation verifies the
+generated Worker config, command shape, signaling route, Durable Object path,
+direct WebRTC room flow, and game route mount.
 
 ## Backlog Workflow
 

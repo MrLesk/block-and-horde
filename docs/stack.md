@@ -13,6 +13,7 @@ authoritative game server.
 - Vue 3
 - TypeScript
 - Tailwind CSS 4 latest
+- Bun for package management and local scripts
 - Cloudflare Workers for hosting
 
 Nuxt owns the public website, lobby UI, invite links, game route, and backend
@@ -81,12 +82,11 @@ only when the player starts the run from the HUD.
 - WebRTC DataChannels for browser-to-browser game traffic
 - Host-browser-as-server room topology
 - Guests connect only to the host
-- Cloudflare Realtime TURN for relay fallback
-- Public STUN where appropriate
+- Direct browser ICE candidates
 
-The same WebRTC flow is used for LAN and online rooms. LAN connections should
-usually resolve to local network candidates, while online rooms can use direct
-peer connections or Cloudflare TURN when NAT traversal fails.
+The same WebRTC flow is used for LAN and online rooms. Signaling returns an
+empty `iceServers` array, so browsers gather direct ICE candidates and connect
+without a relay service.
 
 ## Signaling
 
@@ -110,13 +110,10 @@ No game simulation runs in Cloudflare Workers or Durable Objects.
 
 - Cloudflare Workers for the Nuxt application
 - Cloudflare Durable Objects for signaling room coordination
-- Cloudflare Realtime TURN for WebRTC relay fallback
 
-TURN is not self-hosted inside Workers. Cloudflare's managed TURN service is
-used as infrastructure for hard NAT cases while the game logic remains inside
-the browser host.
+Cloudflare does not run gameplay simulation and does not relay game traffic.
 
 ## Architecture Rule
 
 Gameplay-relevant state is authoritative on the host browser. Cloudflare only
-hosts the website, coordinates WebRTC setup, and provides TURN relay fallback.
+hosts the website and coordinates WebRTC setup.

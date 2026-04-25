@@ -22,7 +22,6 @@ export type IncomingClientSignalingMessage =
     hostPeerId: string
     seat: 'player1'
     iceServers: RTCIceServer[]
-    iceConfigExpiresAt: string
   }>
   | SignalingEnvelope<'signaling.join-accepted', {
     roomId: string
@@ -31,7 +30,6 @@ export type IncomingClientSignalingMessage =
     seat: 'player2'
     roomPhase: Extract<RoomPhase, 'lobby'>
     iceServers: RTCIceServer[]
-    iceConfigExpiresAt: string
   }>
   | SignalingEnvelope<'signaling.peer-joined', {
     guestPeerId: string
@@ -48,10 +46,6 @@ export type IncomingClientSignalingMessage =
   }>
   | SignalingEnvelope<'signaling.host-left', {
     reason: 'host-left' | 'room-closed'
-  }>
-  | SignalingEnvelope<'signaling.ice-config', {
-    iceServers: RTCIceServer[]
-    iceConfigExpiresAt: string
   }>
   | SignalingEnvelope<'signaling.error', {
     reason: SignalingErrorReason
@@ -82,7 +76,6 @@ const clientIncomingTypes = new Set<IncomingClientSignalingType>([
   'signaling.join-rejected',
   'signaling.peer-left',
   'signaling.host-left',
-  'signaling.ice-config',
   'signaling.error',
   'signaling.sdp-offer',
   'signaling.sdp-answer',
@@ -104,7 +97,6 @@ const signalingErrorReasons = new Set<SignalingErrorReason>([
   'invalid-room',
   'invalid-peer',
   'wrong-room-phase',
-  'configuration-unavailable',
 ])
 
 export function createClientSignalingMessage<Type extends string, Body>(
@@ -227,15 +219,14 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
 
   switch (type) {
     case 'signaling.room-created':
-      return hasExactKeys(value, ['roomId', 'hostPeerId', 'seat', 'iceServers', 'iceConfigExpiresAt'])
+      return hasExactKeys(value, ['roomId', 'hostPeerId', 'seat', 'iceServers'])
         && value.roomId === envelopeRoomId
         && isRoomId(value.roomId)
         && isUuid(value.hostPeerId)
         && value.seat === 'player1'
         && isIceServers(value.iceServers)
-        && typeof value.iceConfigExpiresAt === 'string'
     case 'signaling.join-accepted':
-      return hasExactKeys(value, ['roomId', 'hostPeerId', 'guestPeerId', 'seat', 'roomPhase', 'iceServers', 'iceConfigExpiresAt'])
+      return hasExactKeys(value, ['roomId', 'hostPeerId', 'guestPeerId', 'seat', 'roomPhase', 'iceServers'])
         && value.roomId === envelopeRoomId
         && isRoomId(value.roomId)
         && isUuid(value.hostPeerId)
@@ -243,7 +234,6 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
         && value.seat === 'player2'
         && value.roomPhase === 'lobby'
         && isIceServers(value.iceServers)
-        && typeof value.iceConfigExpiresAt === 'string'
     case 'signaling.peer-joined':
       return hasExactKeys(value, ['guestPeerId', 'browserSessionId', 'seat'])
         && isUuid(value.guestPeerId)
@@ -258,10 +248,6 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
         && (value.reason === 'left' || value.reason === 'disconnected')
     case 'signaling.host-left':
       return hasExactKeys(value, ['reason']) && (value.reason === 'host-left' || value.reason === 'room-closed')
-    case 'signaling.ice-config':
-      return hasExactKeys(value, ['iceServers', 'iceConfigExpiresAt'])
-        && isIceServers(value.iceServers)
-        && typeof value.iceConfigExpiresAt === 'string'
     case 'signaling.error':
       return hasExactKeys(value, ['reason']) && signalingErrorReasons.has(value.reason as SignalingErrorReason)
     case 'signaling.sdp-offer':

@@ -5,14 +5,10 @@ import {
   type RoomSocketRecord,
   RoomSignalingCoordinator,
 } from './room'
-import {
-  type TurnCredentialEnv,
-  generateCloudflareTurnIceServerConfiguration,
-} from './turn'
 
 const storageKey = 'room'
 
-export type RoomSignalingEnv = TurnCredentialEnv
+export type RoomSignalingEnv = Record<string, never>
 
 export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> {
   private metadataLoaded = false
@@ -90,7 +86,6 @@ export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> 
       attachment.roomId,
       this.metadata,
       records,
-      () => generateCloudflareTurnIceServerConfiguration(this.env),
     )
     const result = await action(coordinator)
     this.metadata = result.metadata

@@ -18,9 +18,9 @@ state.
 
 Cloudflare Workers and Durable Objects never own gameplay simulation state. They
 host the website, coordinate room WebSocket signaling, relay WebRTC setup
-messages, track short-lived room membership, and provide TURN relay
-configuration. They do not run simulation ticks, resolve physics, spawn enemies,
-apply damage, score points, pause gameplay, or decide match results.
+messages, and track short-lived room membership. They do not run simulation
+ticks, resolve physics, spawn enemies, apply damage, score points, pause
+gameplay, or decide match results.
 
 LAN and online rooms use the same protocol. LAN play is not a separate transport
 or room mode; it is the same WebRTC flow using local ICE candidates when the
@@ -133,7 +133,6 @@ short-lived signaling state:
 - whether `player2` is occupied by same-browser local co-op
 - room phase: `lobby`, `locked`, or `closing`
 - WebRTC SDP and ICE relay state needed for the current handshake
-- TURN/STUN ICE configuration issued to accepted peers
 
 The Durable Object does not store snapshots, input commands, gameplay events,
 health, positions, waves, scores, random seeds, or match results.
@@ -154,8 +153,6 @@ health, positions, waves, scores, random seeds, or match results.
 | `signaling.sdp-offer` | Host | Signaling, then guest | Relay the host-created WebRTC SDP offer. |
 | `signaling.sdp-answer` | Guest | Signaling, then host | Relay the guest-created WebRTC SDP answer. |
 | `signaling.ice-candidate` | Host or guest | Signaling, then target peer | Relay WebRTC ICE candidates. |
-| `signaling.refresh-ice-config` | Host or guest | Signaling | Request fresh browser-safe ICE server credentials before the current TURN credentials expire. |
-| `signaling.ice-config` | Signaling | Host or guest | Return refreshed browser-safe ICE server credentials for the requesting peer. |
 | `signaling.leave-room` | Host or guest | Signaling | Gracefully leave the room signaling session. |
 | `signaling.peer-left` | Signaling | Host | Notify the host that the guest left or disconnected. |
 | `signaling.host-left` | Signaling | Guest | Notify guests that the host left and the room is ended. |
@@ -178,22 +175,15 @@ health, positions, waves, scores, random seeds, or match results.
   "roomId": "room id",
   "hostPeerId": "peer id",
   "seat": "player1",
-  "iceServers": [],
-  "iceConfigExpiresAt": "ISO-8601 timestamp"
+  "iceServers": []
 }
 ```
 
 The host becomes `player1`, the room starts in the lobby, and the invite is valid
 only while the host remains connected and the room phase is `lobby`.
 
-`iceServers` contains only browser-safe `RTCIceServer` entries. Long-term TURN
-keys, TURN token IDs, and Cloudflare API tokens never appear in protocol
-messages.
-
-The signaling Worker generates these entries through Cloudflare Realtime TURN.
-Missing or invalid TURN configuration is a deployment configuration problem. It
-does not create a different room mode and does not move gameplay state into
-Cloudflare.
+`iceServers` is the canonical direct WebRTC configuration. It is an empty array,
+so browsers gather direct ICE candidates without a relay service.
 
 ### Join
 
@@ -215,8 +205,7 @@ Cloudflare.
   "guestPeerId": "peer id",
   "seat": "player2",
   "roomPhase": "lobby",
-  "iceServers": [],
-  "iceConfigExpiresAt": "ISO-8601 timestamp"
+  "iceServers": []
 }
 ```
 
@@ -232,37 +221,6 @@ Cloudflare.
 
 A guest can join only while the room exists, the host is connected, the room
 phase is `lobby`, and `player2` is open for a remote guest.
-
-### ICE Configuration Refresh
-
-The TURN credentials inside `iceServers` are short-lived. Cloudflare Realtime
-TURN credentials are capped at 48 hours. Each browser tracks
-`iceConfigExpiresAt` and requests a refresh before expiration while the room
-signaling socket remains connected.
-
-`signaling.refresh-ice-config` body:
-
-```json
-{}
-```
-
-Only accepted room peers send this message. Signaling validates room membership
-before generating a new Cloudflare Realtime TURN credential set for that peer.
-
-`signaling.ice-config` body:
-
-```json
-{
-  "iceServers": [],
-  "iceConfigExpiresAt": "ISO-8601 timestamp"
-}
-```
-
-When a peer has an active `RTCPeerConnection`, it applies refreshed
-`iceServers` with `RTCPeerConnection.setConfiguration()`. If the browser reaches
-`iceConfigExpiresAt` before a valid refresh is applied, the room connection is
-treated as failed and player-facing UI reports that the room connection could
-not be established.
 
 ### Join Rejections
 
@@ -418,12 +376,12 @@ Guests that receive `signaling.host-left` return to the room-ended state.
 
 ```json
 {
-  "reason": "invalid-message | unsupported-version | unknown-message-type | invalid-room | invalid-peer | wrong-room-phase | configuration-unavailable"
+  "reason": "invalid-message | unsupported-version | unknown-message-type | invalid-room | invalid-peer | wrong-room-phase"
 }
 ```
 
 `signaling.error` is not a gameplay outcome. It reports protocol validation
-failure or deployment configuration failure for implementers and diagnostics.
+failure for implementers and diagnostics.
 
 ## WebRTC DataChannels
 

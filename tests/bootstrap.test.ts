@@ -7,6 +7,8 @@ describe('bootstrap project shape', () => {
       await readFile(new URL('../package.json', import.meta.url), 'utf8'),
     )
 
+    expect(packageJson.packageManager).toBe('bun@1.3.11')
+    expect(packageJson.engines.bun).toBe('>=1.3.11')
     expect(packageJson.dependencies.nuxt).toBe('4.4.2')
     expect(packageJson.dependencies.vue).toBe('3.5.33')
     expect(packageJson.devDependencies.tailwindcss).toBe('4.2.4')
@@ -21,10 +23,10 @@ describe('bootstrap project shape', () => {
     )
 
     expect(packageJson.scripts['build:cloudflare']).toBe('nuxt build --preset=cloudflare_module')
-    expect(packageJson.scripts['validate:cloudflare']).toContain('pnpm validate:cloudflare-config')
+    expect(packageJson.scripts['validate:cloudflare']).toContain('bun run validate:cloudflare-config')
     expect(packageJson.scripts['validate:cloudflare']).toContain('wrangler deploy --cwd .output --dry-run')
     expect(packageJson.scripts['deploy:cloudflare']).toContain('wrangler deploy --cwd .output')
-    expect(packageJson.scripts['smoke:worker']).toBe('pnpm build:cloudflare && node scripts/smoke-cloudflare-worker.mjs')
+    expect(packageJson.scripts['smoke:worker']).toBe('bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs')
   })
 
   it('keeps the game route as a client-only placeholder', async () => {

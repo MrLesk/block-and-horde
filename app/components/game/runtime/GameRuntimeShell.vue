@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import { buildGameHudState } from '~/game/hud'
@@ -41,7 +41,7 @@ const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
 }
 const localPlayerIds = ['player1', 'player2'] as const satisfies readonly SimulationPlayerId[]
 
-const rendererHost = ref<HTMLElement | null>(null)
+const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 
 const hudState = computed(() => {

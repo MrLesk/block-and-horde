@@ -11,10 +11,6 @@ import {
   type RoomSocketRecord,
   RoomSignalingCoordinator,
 } from '../server/cloudflare/signaling/room'
-import {
-  type IceServerConfigurationProvider,
-  TurnConfigurationError,
-} from '../server/cloudflare/signaling/turn'
 
 const roomId = 'room_1234567890abcdef'
 const hostBrowserSessionId = '11111111-1111-4111-8111-111111111111'
@@ -24,19 +20,7 @@ const hostPeerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const guestPeerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const otherPeerId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const matchId = '44444444-4444-4444-8444-444444444444'
-const iceConfigExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
-const iceServers: RTCIceServer[] = [
-  { urls: ['stun:stun.cloudflare.com:3478'] },
-  {
-    urls: ['turn:turn.cloudflare.com:3478?transport=udp'],
-    username: 'short-lived-turn-user',
-    credential: 'short-lived-turn-credential',
-  },
-]
-const iceServerConfiguration: IceServerConfigurationProvider = async () => ({
-  iceServers,
-  iceConfigExpiresAt,
-})
+const iceServers: RTCIceServer[] = []
 
 class FakeSocket {
   messages: SignalingEnvelope[] = []
@@ -83,10 +67,8 @@ describe('Cloudflare room signaling coordinator', () => {
         hostPeerId,
         seat: 'player1',
         iceServers,
-        iceConfigExpiresAt,
       },
     })
-    expect(JSON.stringify(host.messages.at(-1))).not.toContain('CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN')
 
     const guest = pendingSocket('join', guestPeerId)
     room = makeRoom(result.metadata, [host, guest])
@@ -114,7 +96,6 @@ describe('Cloudflare room signaling coordinator', () => {
         seat: 'player2',
         roomPhase: 'lobby',
         iceServers,
-        iceConfigExpiresAt,
       },
     })
     expect(host.messages.at(-1)).toMatchObject({
@@ -277,42 +258,11 @@ describe('Cloudflare room signaling coordinator', () => {
     })
   })
 
-  it('refreshes browser-safe ICE configuration for accepted peers', async () => {
-    const host = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
-    await makeRoom(openMetadata(), [host]).handleMessage(host, clientMessage('signaling.refresh-ice-config', roomId, senderFor(host), {}))
-
-    expect(host.messages.at(-1)).toMatchObject({
-      type: 'signaling.ice-config',
-      body: {
-        iceServers,
-        iceConfigExpiresAt,
-      },
-    })
-  })
-
-  it('treats unavailable TURN credentials as deployment configuration errors', async () => {
-    const host = pendingSocket('create', hostPeerId)
-    const failingIceConfig: IceServerConfigurationProvider = async () => {
-      throw new TurnConfigurationError('CLOUDFLARE_REALTIME_TURN_KEY_API_TOKEN is required.')
-    }
-
-    const result = await makeRoom(null, [host], failingIceConfig).handleMessage(host, clientMessage('signaling.create-room', null, preSender('host'), {
-      browserSessionId: hostBrowserSessionId,
-    }))
-
-    expect(result.metadata).toBeNull()
-    expect(host.messages.at(-1)).toMatchObject({
-      type: 'signaling.error',
-      body: { reason: 'configuration-unavailable' },
-    })
-    expect(host.closed).toMatchObject({ code: 1008, reason: 'protocol-error' })
-  })
 })
 
 function makeRoom(
   metadata: RoomMetadata | null,
   sockets: FakeSocket[],
-  iceConfig: IceServerConfigurationProvider = iceServerConfiguration,
 ): RoomSignalingCoordinator {
   const records: RoomSocketRecord[] = sockets.map(socket => ({
     socket,
@@ -321,7 +271,7 @@ function makeRoom(
       socket.attachment = attachment
     },
   }))
-  return new RoomSignalingCoordinator(roomId, metadata, records, iceConfig)
+  return new RoomSignalingCoordinator(roomId, metadata, records)
 }
 
 function pendingSocket(intent: ConnectionIntent, peerId: string): FakeSocket {

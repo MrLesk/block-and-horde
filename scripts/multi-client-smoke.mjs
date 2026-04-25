@@ -375,8 +375,8 @@ async function newPage(cdp, label) {
 }
 
 async function startPreview(appUrl) {
-  console.log('starting local Cloudflare Worker preview with pnpm preview:cloudflare')
-  const child = spawn('pnpm', ['preview:cloudflare'], {
+  console.log('starting local Cloudflare Worker preview with bun run preview:cloudflare')
+  const child = spawn('bun', ['run', 'preview:cloudflare'], {
     cwd: repoRoot(),
     env: process.env,
     detached: true,
@@ -643,7 +643,7 @@ function sleep(ms) {
 }
 
 function printHelp() {
-  console.log(`Usage: pnpm validate:multi-client [-- --url http://127.0.0.1:8787 --timeout 45000]
+  console.log(`Usage: bun run validate:multi-client [-- --url http://127.0.0.1:8787 --timeout 45000]
 
 Launches two isolated Chrome browser contexts against the Block & Horde app and
 validates the host invite, guest join, WebRTC DataChannel readiness, match-start
@@ -651,7 +651,7 @@ state, and game route mount.
 
 Options:
   --url <url>       Use an already-running local Worker preview or deployed app.
-                   Without --url, the script starts pnpm preview:cloudflare.
+                   Without --url, the script starts bun run preview:cloudflare.
   --chrome <path>  Chrome or Chromium executable path. CHROME_PATH also works.
   --timeout <ms>   Per-step timeout. Default: ${defaultTimeoutMs}.
   --headed         Run Chrome with a visible window.

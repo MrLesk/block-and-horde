@@ -6,7 +6,7 @@ This repository is the canonical design and implementation workspace for **Block
 
 - Block & Horde runs as a website and supports LAN and online play through the same code path.
 - There is no authoritative game server: the host browser owns authoritative gameplay state, and guests connect to the host via WebRTC.
-- Cloudflare only hosts the website, coordinates WebRTC signaling, and provides TURN relay fallback.
+- Cloudflare only hosts the website and coordinates WebRTC signaling.
 - The product is still being designed. Existing starter-template code is not authoritative for product or stack behavior.
 - The `docs/` directory is the source of truth for product rules, stack decisions, domain definitions, and architectural constraints.
 
@@ -15,10 +15,11 @@ This repository is the canonical design and implementation workspace for **Block
 Authoritative details live in [docs/stack.md](docs/stack.md). At a glance:
 
 - **Application:** Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, hosted on Cloudflare Workers.
+- **Tooling:** Bun for package management and local scripts.
 - **Rendering:** PixiJS, 2D top-down.
 - **Physics:** Rapier 2D WASM, fixed-step, owned by the host browser.
 - **Simulation:** Custom fixed-tick game core; state kept separate from Pixi display objects.
-- **Multiplayer:** WebRTC DataChannels, host-browser-as-server topology, Cloudflare Realtime TURN fallback.
+- **Multiplayer:** WebRTC DataChannels, host-browser-as-server topology, direct browser ICE candidates.
 - **Signaling:** WebSocket signaling on Cloudflare Workers, Durable Object per room.
 
 When stack decisions change, update `docs/stack.md` first and treat it as authoritative.
@@ -67,7 +68,7 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 ## Architectural Guardrails
 
 - Gameplay-relevant state is authoritative on the host browser. Never move gameplay logic into Workers or Durable Objects.
-- Cloudflare Workers and Durable Objects only handle the website, WebRTC signaling, room coordination, and TURN fallback. No game simulation runs there.
+- Cloudflare Workers and Durable Objects only handle the website, WebRTC signaling, and room coordination. No game simulation runs there.
 - Keep simulation state separate from Pixi display objects. Rendering should read from simulation state, not drive it.
 - Use Rapier for gameplay-relevant physics. Purely cosmetic debris and particles may live outside the fixed-tick simulation.
 - LAN and online play use the same WebRTC code path. Do not fork room logic by transport.

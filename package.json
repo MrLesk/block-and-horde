@@ -2,26 +2,26 @@
   "name": "block-and-horde",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.29.2",
+  "packageManager": "bun@1.3.11",
   "engines": {
     "node": ">=22.12.0",
-    "pnpm": ">=10.29.2"
+    "bun": ">=1.3.11"
   },
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
     "build:cloudflare": "nuxt build --preset=cloudflare_module",
-    "preview:cloudflare": "pnpm build:cloudflare && wrangler dev --cwd .output",
-    "deploy:cloudflare": "pnpm build:cloudflare && pnpm validate:cloudflare-config && wrangler deploy --cwd .output",
+    "preview:cloudflare": "bun run build:cloudflare && wrangler dev --cwd .output",
+    "deploy:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output",
     "prepare": "nuxt prepare",
     "lint": "nuxt prepare && eslint .",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "validate:multi-client": "node scripts/multi-client-smoke.mjs",
-    "validate:cloudflare-config": "node scripts/validate-cloudflare-deployment.mjs",
-    "validate:cloudflare": "pnpm build:cloudflare && pnpm validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
-    "smoke:worker": "pnpm build:cloudflare && node scripts/smoke-cloudflare-worker.mjs",
-    "validate": "pnpm lint && pnpm typecheck && pnpm test && pnpm validate:cloudflare"
+    "validate:multi-client": "bun scripts/multi-client-smoke.mjs",
+    "validate:cloudflare-config": "bun scripts/validate-cloudflare-deployment.mjs",
+    "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
+    "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
+    "validate": "bun run lint && bun run typecheck && bun run test && bun run validate:cloudflare"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "0.19.3",
