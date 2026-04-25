@@ -1,11 +1,11 @@
 ---
 id: TASK-28
 title: 'Upgrade game scale, horde pacing, and audiovisual polish'
-status: In Progress
+status: Done
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 22:51'
+updated_date: '2026-04-25 22:56'
 labels:
   - gameplay
   - rendering
@@ -40,7 +40,7 @@ Coordinate the next Block & Horde gameplay improvement pass across arena scale, 
 - [x] #1 The improvement pass is decomposed into focused subtasks with explicit dependencies and ownership boundaries.
 - [x] #2 Subtasks cover a larger arena, slower base zombies with later faster enemy pressure, upgraded production-grade graphics, proper event-driven sounds, and improved weapons, reticles, and explosions.
 - [x] #3 PixiJS helper-library decisions are recorded from current sources before library adoption, including why a library is or is not used.
-- [ ] #4 Each completed subtask updates relevant tests and docs, passes validation or records limitations, and is committed with its task file.
+- [x] #4 Each completed subtask updates relevant tests and docs, passes validation or records limitations, and is committed with its task file.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -71,13 +71,23 @@ TASK-28.7 completed: increased player/enemy render scales for readability after 
 TASK-28.3 completed: added canonical runner enemies as late-wave fast pressure after the slower base enemy pass. Runners start in the default wave mix on wave 4, every fourth spawn unless the spawn is already a brute, with distinct simulation stats and warm-tinted render identity. Validation passed for targeted enemy/wave/render/protocol tests, lint, typecheck, full tests, and whitespace checks.
 
 TASK-28.5 completed: replaced runtime oscillator synthesis with committed WAV assets decoded into native WebAudio buffers after user gesture unlock. Added deterministic audio source generation, runtime audio exports, attribution, docs, and tests. Validation passed for targeted audio/runtime tests, lint, typecheck, full tests, and whitespace checks.
+
+TASK-28.6 completed and committed: weapon reticles now have distinct renderer-owned pistol, shotgun, and grenade aim affordances, and explosion events now include bounded debris fragments alongside the core, blast ring, impulse streaks, and camera feedback. Final validation for the improvement pass passed after the last code change: bun test tests/game-rendering.test.ts tests/game-weapons.test.ts; bun run lint; bun run typecheck; bun run test; git diff --check.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Completed the gameplay audiovisual improvement pass across all focused subtasks. The current game now has a larger canonical arena, slower base zombie pacing with late runner pressure, generated project-owned gameplay sprites, asset-backed WebAudio cues, larger readable characters/enemies, distinct weapon aim affordances, and layered bounded explosion presentation. Docs, tests, and task records were updated with each subtask and committed task-by-task.
+
+Final verification after the last implementation change passed: `bun test tests/game-rendering.test.ts tests/game-weapons.test.ts`, `bun run lint`, `bun run typecheck`, `bun run test`, and `git diff --check`.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Relevant docs updated
-- [ ] #2 Lint passes or limitation documented
-- [ ] #3 Typecheck passes or limitation documented
-- [ ] #4 Tests pass or limitation documented
-- [ ] #5 Task final summary captures changes and verification
+- [x] #1 Relevant docs updated
+- [x] #2 Lint passes or limitation documented
+- [x] #3 Typecheck passes or limitation documented
+- [x] #4 Tests pass or limitation documented
+- [x] #5 Task final summary captures changes and verification
 <!-- DOD:END -->
