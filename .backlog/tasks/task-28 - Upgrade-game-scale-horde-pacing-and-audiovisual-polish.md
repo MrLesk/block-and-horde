@@ -1,0 +1,71 @@
+---
+id: TASK-28
+title: 'Upgrade game scale, horde pacing, and audiovisual polish'
+status: In Progress
+assignee:
+  - Codex
+created_date: '2026-04-25 21:51'
+updated_date: '2026-04-25 21:52'
+labels:
+  - gameplay
+  - rendering
+  - audio
+  - assets
+  - planning
+milestone: m-0
+dependencies:
+  - TASK-26
+  - TASK-27
+documentation:
+  - AGENTS.md
+  - docs/stack.md
+  - docs/gameplay.md
+  - docs/visual-language.md
+  - app/game/runtime/local-playable-match.ts
+  - app/game/simulation/simulation-core.ts
+  - app/game/rendering/render-frame.ts
+  - app/game/rendering/pixi-renderer.ts
+  - app/game/audio/index.ts
+priority: high
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Coordinate the next Block & Horde gameplay improvement pass across arena scale, enemy pacing, generated visual assets, richer effects, weapon affordances, and proper game audio. The current architecture remains canonical: host-owned simulation state, render-frame presentation mapping into PixiJS, assets through the v1 manifest, and docs as source of truth. Work should be delivered through focused subtasks and committed after each completed task.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The improvement pass is decomposed into focused subtasks with explicit dependencies and ownership boundaries.
+- [ ] #2 Subtasks cover a larger arena, slower base zombies with later faster enemy pressure, upgraded production-grade graphics, proper event-driven sounds, and improved weapons, reticles, and explosions.
+- [ ] #3 PixiJS helper-library decisions are recorded from current sources before library adoption, including why a library is or is not used.
+- [ ] #4 Each completed subtask updates relevant tests and docs, passes validation or records limitations, and is committed with its task file.
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Complete TASK-28.1 first to record current PixiJS helper-library decisions from primary sources so later implementation tasks do not add dependencies speculatively.
+2. Complete TASK-28.2 to enlarge the canonical arena and verify camera/render bounds before changing horde pressure.
+3. Complete TASK-28.3 to retune enemy pacing with slower base zombies and a distinct late-wave fast threat.
+4. Complete TASK-28.4 to replace placeholder gameplay art with a cohesive generated/runtime asset pass.
+5. Complete TASK-28.5 to upgrade audio from synthetic cues to proper asset-backed playback.
+6. Complete TASK-28.6 to polish weapon reticles, muzzle/projectile feedback, and explosion presentation after the asset pass.
+7. Commit each completed task with its Backlog task file and matching code/docs/tests only.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Current library research from primary sources: @pixi/sound is MIT, supports PixiJS v8 via v6, and integrates with Pixi Assets; pixi-filters is MIT and v6 targets PixiJS v8; @pixi/particle-emitter is MIT but its latest GitHub release line is older and its editor output may need upgradeConfig; Pixi v8 has built-in ParticleContainer/Particle for high-volume lightweight particles, making it the default choice for sparks/debris until declarative emitter configs are clearly needed.
+<!-- SECTION:NOTES:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Relevant docs updated
+- [ ] #2 Lint passes or limitation documented
+- [ ] #3 Typecheck passes or limitation documented
+- [ ] #4 Tests pass or limitation documented
+- [ ] #5 Task final summary captures changes and verification
+<!-- DOD:END -->
