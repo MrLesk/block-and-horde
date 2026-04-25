@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "block-and-horde-dev",
+  "main": "./server/cloudflare/dev/worker-entry.ts",
+  "compatibility_date": "2026-04-24",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "BLOCK_AND_HORDE_NUXT_DEV_ORIGIN": "http://127.0.0.1:3000"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOM_SIGNALING",
+        "class_name": "RoomSignalingDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1_room_signaling",
+      "new_sqlite_classes": [
+        "RoomSignalingDurableObject"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

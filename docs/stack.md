@@ -19,6 +19,10 @@ authoritative game server.
 Nuxt owns the public website, lobby UI, invite links, game route, and backend
 HTTP/WebSocket endpoints. The game client runs inside a client-only Nuxt view.
 
+Local development uses `bun run dev`. That command exposes the app through a
+local Wrangler Worker with the room Durable Object binding while Nuxt runs
+behind it with HMR.
+
 ## Rendering
 
 - PixiJS

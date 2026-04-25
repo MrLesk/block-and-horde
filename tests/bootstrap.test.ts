@@ -22,11 +22,25 @@ describe('bootstrap project shape', () => {
       await readFile(new URL('../package.json', import.meta.url), 'utf8'),
     )
 
+    expect(packageJson.scripts.dev).toBe('bun scripts/dev-local-worker.mjs')
     expect(packageJson.scripts['build:cloudflare']).toBe('nuxt build --preset=cloudflare_module')
     expect(packageJson.scripts['validate:cloudflare']).toContain('bun run validate:cloudflare-config')
     expect(packageJson.scripts['validate:cloudflare']).toContain('wrangler deploy --cwd .output --dry-run')
     expect(packageJson.scripts['deploy:cloudflare']).toContain('wrangler deploy --cwd .output')
     expect(packageJson.scripts['smoke:worker']).toBe('bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs')
+  })
+
+  it('defines the local Worker dev proxy with room signaling bindings', async () => {
+    const config = JSON.parse(
+      await readFile(new URL('../wrangler.dev.jsonc', import.meta.url), 'utf8'),
+    )
+
+    expect(config.main).toBe('./server/cloudflare/dev/worker-entry.ts')
+    expect(config.durable_objects.bindings).toContainEqual({
+      name: 'ROOM_SIGNALING',
+      class_name: 'RoomSignalingDurableObject',
+    })
+    expect(config.vars.BLOCK_AND_HORDE_NUXT_DEV_ORIGIN).toBe('http://127.0.0.1:3000')
   })
 
   it('keeps the game route as a client-only placeholder', async () => {

@@ -22,11 +22,15 @@ bun install
 
 ## Local Commands
 
-Run the Nuxt development server:
+Run the local multiplayer development server:
 
 ```bash
 bun run dev
 ```
+
+The public local app URL is `http://127.0.0.1:8787`. The dev command runs Nuxt
+with HMR behind a local Wrangler Worker proxy, so room creation and invite links
+use the same Durable Object signaling path as the Cloudflare Worker build.
 
 Build the Cloudflare Worker package:
 
@@ -34,7 +38,7 @@ Build the Cloudflare Worker package:
 bun run build:cloudflare
 ```
 
-Run the generated Worker locally with Wrangler:
+Preview the generated production Worker locally with Wrangler:
 
 ```bash
 bun run preview:cloudflare
@@ -60,13 +64,13 @@ validation:
 bun run validate
 ```
 
-Run the two-browser room harness against an already running Worker preview:
+Run the two-browser room harness against an already running local dev server:
 
 ```bash
 bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
-Without `--url`, the harness starts `bun run preview:cloudflare` and uses
+Without `--url`, the harness starts `bun run dev` and uses
 `http://127.0.0.1:8787`.
 
 If Chrome is not in a standard location, set `CHROME_PATH` or pass `--chrome`:
@@ -76,9 +80,9 @@ CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bun r
 ```
 
 Commands that deploy to Cloudflare or prove deployed network behavior require a
-Cloudflare account with the required services. Local validation verifies the
-generated Worker config, command shape, signaling route, Durable Object path,
-direct WebRTC room flow, and game route mount.
+Cloudflare account with the required services. Local validation verifies the dev
+Worker proxy, generated Worker config, command shape, signaling route, Durable
+Object path, direct WebRTC room flow, and game route mount.
 
 ## Backlog Workflow
 

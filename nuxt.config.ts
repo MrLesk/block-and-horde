@@ -1,5 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const isLocalNuxtDevOrigin = process.env.BLOCK_AND_HORDE_NUXT_DEV_ORIGIN === '1'
+const localDevPublicPort = Number(process.env.BLOCK_AND_HORDE_DEV_PORT ?? 8787)
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-24',
   devtools: { enabled: true },
@@ -13,7 +16,7 @@ export default defineNuxtConfig({
     '/game': { ssr: false },
   },
   nitro: {
-    entry: 'cloudflare/signaling/worker-entry.ts',
+    entry: isLocalNuxtDevOrigin ? undefined : 'cloudflare/signaling/worker-entry.ts',
     preset: 'cloudflare_module',
     cloudflare: {
       deployConfig: true,
@@ -45,6 +48,13 @@ export default defineNuxtConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    server: {
+      hmr: {
+        protocol: 'ws',
+        host: '127.0.0.1',
+        clientPort: localDevPublicPort,
+      },
+    },
   },
   app: {
     head: {

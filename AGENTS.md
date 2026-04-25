@@ -15,7 +15,7 @@ This repository is the canonical design and implementation workspace for **Block
 Authoritative details live in [docs/stack.md](docs/stack.md). At a glance:
 
 - **Application:** Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, hosted on Cloudflare Workers.
-- **Tooling:** Bun for package management and local scripts.
+- **Tooling:** Bun for package management and local scripts; `bun run dev` is the local Worker + HMR development command.
 - **Rendering:** PixiJS, 2D top-down.
 - **Physics:** Rapier 2D WASM, fixed-step, owned by the host browser.
 - **Simulation:** Custom fixed-tick game core; state kept separate from Pixi display objects.

@@ -38,8 +38,12 @@ assert(
 
 assert(nuxtConfig.includes("preset: 'cloudflare_module'"), 'Nuxt must build with the cloudflare_module preset.')
 assert(
-  nuxtConfig.includes("entry: 'cloudflare/signaling/worker-entry.ts'"),
-  'Nuxt must use the signaling Worker entry.',
+  nuxtConfig.includes("entry: isLocalNuxtDevOrigin ? undefined : 'cloudflare/signaling/worker-entry.ts'"),
+  'Nuxt must use the signaling Worker entry outside local Nuxt dev origin mode.',
+)
+assert(
+  nuxtConfig.includes("process.env.BLOCK_AND_HORDE_NUXT_DEV_ORIGIN === '1'"),
+  'Nuxt local dev origin mode must be explicit.',
 )
 
 for (const [path, content] of serverCloudflareFiles) {

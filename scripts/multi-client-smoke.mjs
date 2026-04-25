@@ -250,14 +250,14 @@ async function main() {
 
   const appUrl = normalizeAppUrl(options.appUrl ?? process.env.BLOCK_AND_HORDE_APP_URL ?? defaultAppUrl)
   const chromePath = await resolveChromePath(options.chromePath ?? process.env.CHROME_PATH)
-  let preview = null
+  let devServer = null
   let chrome = null
   let cdp = null
   const pages = []
 
   try {
     if (!options.appUrl && !process.env.BLOCK_AND_HORDE_APP_URL) {
-      preview = await startPreview(appUrl)
+      devServer = await startDevServer(appUrl)
     } else {
       await waitForHttp(appUrl, 15_000)
     }
@@ -286,7 +286,7 @@ async function main() {
       cdp.close()
     }
     await chrome?.cleanup()
-    await preview?.cleanup()
+    await devServer?.cleanup()
   }
 }
 
@@ -374,9 +374,9 @@ async function newPage(cdp, label) {
   return page
 }
 
-async function startPreview(appUrl) {
-  console.log('starting local Cloudflare Worker preview with bun run preview:cloudflare')
-  const child = spawn('bun', ['run', 'preview:cloudflare'], {
+async function startDevServer(appUrl) {
+  console.log('starting local multiplayer dev server with bun run dev')
+  const child = spawn('bun', ['run', 'dev'], {
     cwd: repoRoot(),
     env: process.env,
     detached: true,
@@ -395,9 +395,9 @@ async function startPreview(appUrl) {
     }
   } catch (error) {
     stopProcessGroup(child)
-    throw new ValidationFailure('routing', `Local Worker preview did not become reachable at ${appUrl}.`, {
+    throw new ValidationFailure('routing', `Local multiplayer dev server did not become reachable at ${appUrl}.`, {
       cause: error instanceof Error ? error.message : String(error),
-      previewOutput: tail(output.flatMap(value => value.split('\n')), 40),
+      devOutput: tail(output.flatMap(value => value.split('\n')), 40),
     })
   }
 }
@@ -650,8 +650,8 @@ validates the host invite, guest join, WebRTC DataChannel readiness, match-start
 state, and game route mount.
 
 Options:
-  --url <url>       Use an already-running local Worker preview or deployed app.
-                   Without --url, the script starts bun run preview:cloudflare.
+  --url <url>       Use an already-running local dev server or deployed app.
+                   Without --url, the script starts bun run dev.
   --chrome <path>  Chrome or Chromium executable path. CHROME_PATH also works.
   --timeout <ms>   Per-step timeout. Default: ${defaultTimeoutMs}.
   --headed         Run Chrome with a visible window.

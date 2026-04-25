@@ -23,6 +23,26 @@ These versions are pinned in `package.json` and `bun.lock`.
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through
 Nitro's `cloudflare_module` preset.
 
+## Local Development
+
+Run the canonical local development server:
+
+```bash
+bun run dev
+```
+
+The public local app URL is `http://127.0.0.1:8787`. The dev command starts
+Nuxt with HMR on an internal local origin and exposes the app through a local
+Wrangler Worker configured by `wrangler.dev.jsonc`. The Worker handles
+`/api/signaling` with the same room signaling router and
+`RoomSignalingDurableObject` used by the Cloudflare Worker build, then proxies
+page and asset requests to Nuxt.
+
+The internal Nuxt origin defaults to `http://127.0.0.1:3000`, and the public
+Worker origin defaults to `http://127.0.0.1:8787`. Set
+`BLOCK_AND_HORDE_NUXT_DEV_PORT` or `BLOCK_AND_HORDE_DEV_PORT` only when those
+ports are unavailable.
+
 ## Cloudflare Workers Deployment
 
 The application deploys as a Cloudflare Worker. Nuxt generates the Worker bundle
@@ -101,9 +121,9 @@ local, and online rooms use the same signaling and WebRTC code path.
 ## Multi-client Validation
 
 The multi-client harness launches two isolated Chrome browser contexts against a
-local Worker preview or deployed app URL. It validates the host lobby route,
-room creation, invite join, signaling, WebRTC DataChannel connection, guest
-ready state, match-start state, and the game route mount.
+local dev server or deployed app URL. It validates the host lobby route, room
+creation, invite join, signaling, WebRTC DataChannel connection, guest ready
+state, match-start state, and the game route mount.
 
 Run the harness against an already running app:
 
@@ -111,13 +131,13 @@ Run the harness against an already running app:
 bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
-If `--url` is omitted, the harness starts the canonical local Worker preview
-with `bun run preview:cloudflare` and uses `http://127.0.0.1:8787`.
+If `--url` is omitted, the harness starts the canonical local development server
+with `bun run dev` and uses `http://127.0.0.1:8787`.
 
 The harness uses Chrome DevTools Protocol directly and does not run as part of
 `bun run test` or `bun run validate`. Browser validation is intentionally
 separate because it starts Chrome, depends on WebRTC timing, and requires a
-Worker preview or deployed app.
+local dev server or deployed app.
 
 Set `CHROME_PATH` or pass `--chrome` if Chrome is not installed in a standard
 location:
@@ -145,13 +165,13 @@ Limitations:
 
 - Local automation uses the host machine's Chrome, certificate trust, firewall,
   and network permissions. Browser, OS, VPN, and firewall policies can block
-  direct WebRTC candidates or the local Worker preview.
+  direct WebRTC candidates or the local dev server.
 - Deployed online play still uses direct WebRTC. Some network pairs cannot
   establish a direct browser-to-browser connection.
 
 Manual LAN smoke:
 
-1. Start `bun run preview:cloudflare`.
+1. Start `bun run dev`.
 2. Open `/lobby/host` on the host machine and copy the invite link.
 3. From a second browser profile or another device on the same LAN, open the
    invite link using the host machine's reachable LAN address.
