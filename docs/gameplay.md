@@ -217,10 +217,10 @@ they do not change firing, damage, cooldown, projectile, fuse, or blast rules.
 The first playable enemy set contains basic zombies and brutes.
 
 - Zombies move directly toward the nearest alive player they can reach and deal
-  10 contact damage when close enough. Zombies have 60 health, move at 2.6
+  10 contact damage when close enough. Zombies have 60 health, move at 1.45
   units per second, attack every 36 ticks, and award 25 score when defeated.
 - Brutes move slower, have more health, push harder on contact, and deal more
-  damage. Brutes have 140 health, move at 1.55 units per second, deal 22 contact
+  damage. Brutes have 140 health, move at 1.15 units per second, deal 22 contact
   damage, attack every 48 ticks, and award 75 score when defeated.
 
 Enemies choose targets from alive active players. When their target is downed or

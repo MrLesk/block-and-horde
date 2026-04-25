@@ -20,6 +20,35 @@ const enemyConfig = {
 } satisfies GameSimulationConfig
 
 describe('game simulation enemies', () => {
+  it('uses slower canonical enemy movement speeds for readable early pressure', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      enemies: [
+        {
+          id: 'zombie-slow',
+          kind: 'zombie',
+          position: { x: 6, y: 0 },
+        },
+        {
+          id: 'brute-slow',
+          kind: 'brute',
+          position: { x: -6, y: 0 },
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.stepTicks(1)
+
+    const snapshot = simulation.snapshot()
+    const zombie = snapshot.enemies.find(enemy => enemy.id === 'zombie-slow')
+    const brute = snapshot.enemies.find(enemy => enemy.id === 'brute-slow')
+
+    expect(zombie?.movementSpeed).toBe(1.45)
+    expect(Math.hypot(zombie?.velocity.x ?? 0, zombie?.velocity.y ?? 0)).toBeCloseTo(1.45)
+    expect(brute?.movementSpeed).toBe(1.15)
+  })
+
   it('separates nearby active enemies while preserving target pursuit', async () => {
     const simulation = await createGameSimulation({
       ...enemyConfig,

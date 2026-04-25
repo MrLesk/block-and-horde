@@ -324,7 +324,7 @@ export function buildGameRenderFrame(
       assetAlias: player.id === 'player1' ? GAME_ASSET_ALIASES.playerHost : GAME_ASSET_ALIASES.playerGuest,
       position: playerVisualPosition,
       rotation: vectorAngle(player.aimDirection),
-      scale: 1 + damageFeedback * 0.05,
+      scale: 1.22 + damageFeedback * 0.05,
       alpha: player.status === 'down' ? 0.62 : 1,
       tint: damageFeedback > 0 ? 0xfff4d8 : undefined,
       zIndex: 160 + player.position.y,
@@ -1325,7 +1325,7 @@ function enemyRotation(
 }
 
 function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
-  const baseScale = enemy.kind === 'brute' ? 1.2 : 0.94
+  const baseScale = enemy.kind === 'brute' ? 1.34 : 1.14
 
   if (enemy.status !== 'active' || !nonZeroVector(enemy.velocity)) {
     return baseScale

@@ -98,6 +98,7 @@ describe('game render frame mapping', () => {
       localPlayerId: 'player1',
     })
     const aliasesById = new Map(frame.entities.map(entity => [entity.id, entity.assetAlias]))
+    const scalesById = new Map(frame.entities.map(entity => [entity.id, entity.scale]))
 
     expect(aliasesById.get('arena-floor')).toBe(GAME_ASSET_ALIASES.arenaFloorTile)
     expect(aliasesById.get('player:player1')).toBe(GAME_ASSET_ALIASES.playerHost)
@@ -111,6 +112,9 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
     expect(aliasesById.get('effect:projectile-trail:round-1')).toBe(GAME_ASSET_ALIASES.effectHitSpark)
     expect(aliasesById.get('ui:aim:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
+    expect(scalesById.get('player:player1')).toBeCloseTo(1.22)
+    expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.14)
+    expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.34)
   })
 
   it('maps gameplay debris as readable simulation-owned arena objects without mutating snapshots', async () => {

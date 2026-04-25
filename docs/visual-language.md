@@ -127,7 +127,9 @@ Runtime character, enemy, breakable, pickup, projectile, effect, and gameplay UI
 sprites use 64 by 64 transparent PNG files. Arena floor, wall, entrance, and
 spawn marker assets remain SVG. The visual center of each asset is the gameplay
 position. Renderer tasks should anchor sprites at their center unless a specific
-UI marker states otherwise.
+UI marker states otherwise. Player and enemy runtime sprites are rendered larger
+than one world unit so they remain readable at the current arena zoom without
+changing simulation collision bodies.
 
 ## Asset Locations
 

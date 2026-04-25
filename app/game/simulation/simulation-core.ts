@@ -117,7 +117,7 @@ const CRATE_PICKUPS = [
 const ENEMY_DEFINITIONS = {
   zombie: {
     maxHealth: 60,
-    movementSpeed: 2.6,
+    movementSpeed: 1.45,
     contactDamage: 10,
     contactRadius: 0.82,
     attackCooldownTicks: 36,
@@ -126,7 +126,7 @@ const ENEMY_DEFINITIONS = {
   },
   brute: {
     maxHealth: 140,
-    movementSpeed: 1.55,
+    movementSpeed: 1.15,
     contactDamage: 22,
     contactRadius: 0.9,
     attackCooldownTicks: 48,

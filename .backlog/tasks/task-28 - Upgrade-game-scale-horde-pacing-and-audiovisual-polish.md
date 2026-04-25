@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-04-25 21:51'
-updated_date: '2026-04-25 22:28'
+updated_date: '2026-04-25 22:42'
 labels:
   - gameplay
   - rendering
@@ -65,6 +65,8 @@ TASK-28.1 completed and committed next: helper-library decisions are now canonic
 TASK-28.2 completed: the canonical local arena is now larger, with widened/tallened wall bounds, moved entrances, a larger spawn marker, more spread-out crates/barrels, docs updates, local-playable/rendering coverage, and full validation passing.
 
 TASK-28.4 completed: generated project-owned 64 by 64 PNG gameplay sprites for first-playable players, enemies, breakables, pickups, projectiles, effects, and UI markers; updated the Pixi asset manifest, visual docs, attribution, and asset tests. Validation passed for targeted asset/rendering tests, lint, typecheck, full tests, and whitespace checks. Browser screenshot attachment was unavailable from this runtime, with /game still serving HTTP 200 locally.
+
+TASK-28.7 completed: increased player/enemy render scales for readability after the generated sprite pass and reduced canonical enemy movement speeds to zombie 1.45 units/second and brute 1.15 units/second. Validation passed for targeted enemy/rendering tests, lint, typecheck, full tests, and whitespace checks.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

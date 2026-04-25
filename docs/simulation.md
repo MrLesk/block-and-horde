@@ -150,11 +150,11 @@ targeted. Rapier resolves the authoritative collision against players, walls,
 crates, barrels, and gameplay-relevant debris, and the simulation copies the
 resulting positions back into serializable state.
 
-Enemy contact attacks are resolved after physics sync. A zombie deals 10 damage
-inside a 0.82-unit contact radius every 36 ticks. A brute deals 22 damage inside
-a 0.9-unit contact radius every 48 ticks. Contact attacks apply player
-knockback. Downed players are removed from physics and are not valid enemy
-targets.
+Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
+units per second and deals 10 damage inside a 0.82-unit contact radius every 36
+ticks. A brute moves at 1.15 units per second and deals 22 damage inside a
+0.9-unit contact radius every 48 ticks. Contact attacks apply player knockback.
+Downed players are removed from physics and are not valid enemy targets.
 
 Revives are authoritative simulation state on downed player snapshots. A downed
 player records the current reviver player id, progress ticks, required ticks,
