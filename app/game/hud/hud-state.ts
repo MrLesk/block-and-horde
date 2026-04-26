@@ -13,6 +13,7 @@ import type {
 export type GameHudAction = 'start' | 'pause' | 'resume' | 'restart' | 'end'
 export type GameHudActionTone = 'primary' | 'secondary' | 'danger'
 export type GameHudFlowKind = 'lobby' | 'paused' | 'failure' | 'ended'
+export type GameHudPlayerCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type GameHudStatusTone = 'ready' | 'active' | 'paused' | 'danger' | 'ended'
 
 export interface GameHudActionButton {
@@ -29,6 +30,7 @@ export interface GameHudStat {
 export interface GameHudPlayerState {
   id: SimulationPlayerId
   label: string
+  corner: GameHudPlayerCorner
   health: number
   maxHealth: number
   healthPercent: number
@@ -44,6 +46,7 @@ export interface GameHudPlayerState {
   weaponDetailLabel: string
   weaponReadinessPercent: number
   weaponReadinessTone: 'ready' | 'recovering' | 'empty'
+  weaponKind: SimulationWeaponKind
 }
 
 export interface GameHudEnemyPressureState {
@@ -91,6 +94,13 @@ const playerLabels = {
   player3: 'Player 3',
   player4: 'Player 4',
 } satisfies Record<SimulationPlayerId, string>
+
+const playerCorners = {
+  player1: 'top-left',
+  player2: 'top-right',
+  player3: 'bottom-left',
+  player4: 'bottom-right',
+} satisfies Record<SimulationPlayerId, GameHudPlayerCorner>
 
 const weaponLabels = {
   pistol: 'Pistol',
@@ -261,6 +271,7 @@ function playerHudState(
   return {
     id: player.id,
     label: playerLabels[player.id],
+    corner: playerCorners[player.id],
     health: player.health,
     maxHealth: player.maxHealth,
     healthPercent: healthPercent(player),
@@ -276,6 +287,7 @@ function playerHudState(
     weaponDetailLabel: weaponDetailLabel(player.currentWeapon),
     weaponReadinessPercent: weaponReadinessPercent(weapon.ammo, weapon.cooldownTicksRemaining, definition.cooldownTicks),
     weaponReadinessTone: weaponReadinessTone(weapon.ammo, weapon.cooldownTicksRemaining),
+    weaponKind: player.currentWeapon,
   }
 }
 

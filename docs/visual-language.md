@@ -124,8 +124,13 @@ Every gameplay object must remain identifiable at combat scale.
 - Damage flashes and muzzle flashes must be short enough that silhouettes remain
   readable during dense combat.
 - UI markers sit above gameplay art and use thin bright strokes.
-- HUD weapon copy uses player terms such as ready, recovering, shells, and
-  throws. It does not show tick counts, protocol fields, or networking details.
+- The combat HUD uses one minimal player panel per active player, anchored to
+  the four screen corners. Player 1 is top-left, player 2 is top-right, player 3
+  is bottom-left, and player 4 is bottom-right.
+- Each player panel shows a character icon, a life bar, the current weapon icon,
+  ammo/readiness, and revive progress only when relevant. HUD weapon copy uses
+  player terms such as ready, recovering, shells, and throws. It does not show
+  tick counts, protocol fields, or networking details.
 
 Runtime character, enemy, breakable, pickup, projectile, effect, and gameplay UI
 sprites use 64 by 64 transparent PNG files. Arena floor, wall, entrance, and

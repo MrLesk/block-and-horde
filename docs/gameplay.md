@@ -231,8 +231,10 @@ Weapon projectile knockback is intentionally arcade-exaggerated from projectile
 mass and projectile speed. These masses tune game feel rather than model
 real-world ballistics.
 
-The HUD shows the local player's selected weapon, ammo, and readiness in
-player-facing terms. Local aim presentation distinguishes the current weapon
+The HUD shows each active local player's health, character, selected weapon,
+ammo, and readiness from that player's screen corner. Player 1 appears top-left,
+player 2 top-right, player 3 bottom-left, and player 4 bottom-right.
+Local aim presentation distinguishes the current weapon
 without adding a second generic crosshair: the pistol keeps a tight endpoint cue,
 the shotgun uses spread pips, and grenades show a throw arc, landing core, and
 blast-area cue.

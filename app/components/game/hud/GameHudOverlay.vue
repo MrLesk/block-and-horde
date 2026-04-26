@@ -69,76 +69,181 @@ function reviveClass(tone: NonNullable<GameHudState['localPlayer']['reviveTone']
       return 'bg-[#b9c7a7]'
   }
 }
+
+function playerCornerClass(player: GameHudState['players'][number]): string {
+  switch (player.corner) {
+    case 'top-left':
+      return 'left-3 top-3 sm:left-4 sm:top-4'
+    case 'top-right':
+      return 'right-3 top-3 text-right sm:right-4 sm:top-4'
+    case 'bottom-left':
+      return 'bottom-3 left-3 sm:bottom-4 sm:left-4'
+    case 'bottom-right':
+      return 'bottom-3 right-3 text-right sm:bottom-4 sm:right-4'
+  }
+}
+
+function playerRowClass(player: GameHudState['players'][number]): string {
+  return player.corner === 'top-right' || player.corner === 'bottom-right'
+    ? 'flex-row-reverse'
+    : ''
+}
+
+function playerAccentClass(player: GameHudState['players'][number]): string {
+  if (player.isDown) {
+    return 'border-[#ff7a68] text-[#ffb0a5]'
+  }
+
+  switch (player.id) {
+    case 'player1':
+      return 'border-[#67d8ff] text-[#67d8ff]'
+    case 'player2':
+      return 'border-[#f4c95d] text-[#f4c95d]'
+    case 'player3':
+      return 'border-[#9fffd0] text-[#9fffd0]'
+    case 'player4':
+      return 'border-[#ff9fd5] text-[#ff9fd5]'
+  }
+}
+
+function healthBarClass(player: GameHudState['players'][number]): string {
+  if (player.isDown) {
+    return 'bg-[#ff7a68]'
+  }
+
+  return player.healthPercent <= 35 ? 'bg-[#f4c95d]' : 'bg-[#9fffd0]'
+}
+
+function characterIconSrc(player: GameHudState['players'][number]): string {
+  return player.id === 'player1'
+    ? '/assets/game/v1/characters/player-host.png'
+    : '/assets/game/v1/characters/player-guest.png'
+}
+
+function weaponIconSrc(player: GameHudState['players'][number]): string {
+  switch (player.weaponKind) {
+    case 'pistol':
+      return '/assets/game/v1/projectiles/pistol-round.png'
+    case 'shotgun':
+      return '/assets/game/v1/projectiles/shotgun-pellet.png'
+    case 'grenade':
+      return '/assets/game/v1/projectiles/grenade.png'
+  }
+}
 </script>
 
 <template>
-  <div class="pointer-events-none absolute inset-0 z-10 grid grid-rows-[auto_1fr_auto] gap-3 p-3 text-[#f4f0df] sm:p-4">
-    <div class="grid items-start gap-3 md:grid-cols-[minmax(16rem,20rem)_minmax(16rem,1fr)_minmax(16rem,20rem)]">
-      <section class="justify-self-start border border-[#f4f0df]/18 bg-[#090c09]/78 p-3 shadow-xl shadow-black/35 backdrop-blur-sm">
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            class="border px-2 py-1 text-xs font-black uppercase"
-            :class="statusClass(state.statusTone)"
+  <div class="pointer-events-none absolute inset-0 z-10 text-[#f4f0df]">
+    <section class="absolute left-1/2 top-3 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 flex-wrap items-center justify-center gap-2 text-center sm:top-4">
+      <span
+        class="border px-2 py-1 text-[0.65rem] font-black uppercase tracking-[0.14em]"
+        :class="statusClass(state.statusTone)"
+      >
+        {{ state.statusLabel }}
+      </span>
+      <span class="bg-[#090c09]/62 px-2 py-1 text-[0.7rem] font-black uppercase tracking-[0.12em] text-[#f4f0df] backdrop-blur-sm">
+        {{ state.waveLabel }}
+      </span>
+      <span class="bg-[#160d0b]/66 px-2 py-1 text-[0.7rem] font-black uppercase tracking-[0.12em] text-[#f65b4a] backdrop-blur-sm">
+        {{ state.enemyPressure.label }}
+      </span>
+      <span class="bg-[#090c09]/62 px-2 py-1 text-[0.7rem] font-black uppercase tracking-[0.12em] text-[#d9d0b8] backdrop-blur-sm">
+        {{ state.scoreLabel }} / {{ state.survivalTimeLabel }}
+      </span>
+      <button
+        v-for="action in state.topActions"
+        :key="action.action"
+        type="button"
+        class="pointer-events-auto border px-2 py-1 text-[0.65rem] font-black uppercase tracking-[0.12em] transition"
+        :class="actionClass(action.tone)"
+        @click="sendAction(action.action)"
+      >
+        {{ action.label }}
+      </button>
+    </section>
+
+    <article
+      v-for="player in state.players"
+      :key="player.id"
+      class="absolute w-[min(12rem,43vw)] text-xs drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] sm:w-52"
+      :class="playerCornerClass(player)"
+    >
+      <div
+        class="flex items-center gap-2"
+        :class="playerRowClass(player)"
+      >
+        <span
+          class="grid size-9 shrink-0 place-items-center border bg-[#090c09]/54 backdrop-blur-sm"
+          :class="playerAccentClass(player)"
+        >
+          <img
+            :src="characterIconSrc(player)"
+            :alt="player.label"
+            class="size-7 object-contain"
+            draggable="false"
           >
-            {{ state.statusLabel }}
-          </span>
-          <button
-            v-for="action in state.topActions"
-            :key="action.action"
-            type="button"
-            class="pointer-events-auto border px-3 py-1.5 text-xs font-black uppercase transition"
-            :class="actionClass(action.tone)"
-            @click="sendAction(action.action)"
+        </span>
+        <div class="min-w-0 flex-1">
+          <div
+            class="flex items-center gap-2"
+            :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
           >
-            {{ action.label }}
-          </button>
+            <p
+              class="truncate text-[0.68rem] font-black uppercase tracking-[0.14em]"
+              :class="playerAccentClass(player)"
+            >
+              {{ player.label }}
+            </p>
+            <img
+              :src="weaponIconSrc(player)"
+              :alt="player.weaponLabel"
+              class="size-5 shrink-0 object-contain"
+              draggable="false"
+            >
+          </div>
+          <div class="mt-1 h-1.5 bg-[#050705]/72">
+            <div
+              class="h-full"
+              :class="healthBarClass(player)"
+              :style="{ width: `${player.healthPercent}%` }"
+            />
+          </div>
+          <div
+            class="mt-1 flex items-center gap-2 text-[0.62rem] font-black uppercase tracking-[0.1em] text-[#d9d0b8]/88"
+            :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
+          >
+            <span class="tabular-nums">{{ player.health }}/{{ player.maxHealth }}</span>
+            <span>{{ player.ammoLabel }}</span>
+            <span class="inline-flex h-1 w-5 bg-[#050705]/72" aria-label="Readiness">
+              <span
+                class="h-full"
+                :class="readinessClass(player.weaponReadinessTone)"
+                :style="{ width: `${player.weaponReadinessPercent}%` }"
+              />
+            </span>
+          </div>
         </div>
-        <p class="mt-3 text-2xl font-black leading-none text-[#f4f0df]">
-          {{ state.waveLabel }}
-        </p>
-      </section>
-
-      <section class="justify-self-center border border-[#f65b4a]/30 bg-[#160d0b]/78 p-3 text-center shadow-xl shadow-black/35 backdrop-blur-sm md:min-w-72">
-        <p class="text-xs font-black uppercase text-[#b9867c]">
-          Pressure
-        </p>
-        <p class="mt-1 text-2xl font-black text-[#f65b4a]">
-          {{ state.enemyPressure.label }}
-        </p>
-        <p class="mt-1 text-xs font-bold uppercase text-[#d9d0b8]">
-          {{ state.enemyPressure.detailLabel }}
-        </p>
-      </section>
-
-      <section class="justify-self-end border border-[#f4f0df]/18 bg-[#090c09]/78 p-3 text-right shadow-xl shadow-black/35 backdrop-blur-sm">
-        <dl class="grid grid-cols-3 gap-4 text-sm">
-          <div>
-            <dt class="text-xs font-bold uppercase text-[#79896f]">
-              Score
-            </dt>
-            <dd class="mt-1 font-black tabular-nums">
-              {{ state.scoreLabel }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-xs font-bold uppercase text-[#79896f]">
-              Time
-            </dt>
-            <dd class="mt-1 font-black tabular-nums">
-              {{ state.survivalTimeLabel }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-xs font-bold uppercase text-[#79896f]">
-              Defeated
-            </dt>
-            <dd class="mt-1 font-black tabular-nums">
-              {{ state.enemyPressure.defeatedCount }}
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </div>
+      </div>
+      <div
+        v-if="player.reviveTone && player.reviveLabel"
+        class="mt-2"
+      >
+        <div
+          class="flex items-center gap-2 text-[0.62rem] font-black uppercase tracking-[0.1em] text-[#ffebe6]"
+          :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
+        >
+          <span>Revive</span>
+          <span>{{ player.reviveLabel }}</span>
+        </div>
+        <div class="mt-1 h-1.5 bg-[#050705]/72">
+          <div
+            class="h-full"
+            :class="reviveClass(player.reviveTone)"
+            :style="{ width: `${player.reviveProgressPercent}%` }"
+          />
+        </div>
+      </div>
+    </article>
 
     <section
       v-if="state.flowPanel"
@@ -188,120 +293,21 @@ function reviveClass(tone: NonNullable<GameHudState['localPlayer']['reviveTone']
       </div>
     </section>
 
-    <div class="self-end">
-      <section
-        v-if="state.roomHealth.visible"
-        class="mb-3 max-w-sm border p-3 shadow-xl shadow-black/35 backdrop-blur-sm"
-        :class="healthClass(state.roomHealth.tone)"
-        aria-live="polite"
-      >
-        <p class="text-xs font-black uppercase text-[#f4c95d]">
-          Smoothness
-        </p>
-        <p class="mt-2 text-sm font-black">
-          {{ state.roomHealth.title }}
-        </p>
-        <p class="mt-1 text-sm leading-6 text-[#d9d0b8]">
-          {{ state.roomHealth.detail }}
-        </p>
-      </section>
-
-      <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <section class="grid gap-2 sm:grid-cols-2">
-          <article
-            v-for="player in state.players"
-            :key="player.id"
-            class="border bg-[#090c09]/82 p-3 shadow-xl shadow-black/35 backdrop-blur-sm"
-            :class="player.isDown ? 'border-[#ff7a68]/48' : player.isLocal ? 'border-[#67d8ff]/48' : 'border-[#f4c95d]/45'"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p
-                  class="text-sm font-black uppercase"
-                  :class="player.isLocal ? 'text-[#67d8ff]' : 'text-[#f4c95d]'"
-                >
-                  {{ player.label }}
-                </p>
-                <p
-                  class="mt-1 text-xs font-bold uppercase"
-                  :class="player.isDown ? 'text-[#ffb0a5]' : 'text-[#d9d0b8]'"
-                >
-                  {{ player.statusLabel }}
-                </p>
-              </div>
-              <p class="text-right text-xl font-black tabular-nums">
-                {{ player.health }}<span class="text-sm text-[#79896f]">/{{ player.maxHealth }}</span>
-              </p>
-            </div>
-            <div class="mt-3 h-2 border border-[#f4f0df]/15 bg-[#080a07]">
-              <div
-                class="h-full"
-                :class="player.isDown ? 'bg-[#ff7a68]' : player.isLocal ? 'bg-[#67d8ff]' : 'bg-[#f4c95d]'"
-                :style="{ width: `${player.healthPercent}%` }"
-              />
-            </div>
-            <div
-              v-if="player.reviveTone && player.reviveLabel"
-              class="mt-3"
-            >
-              <div class="flex items-center justify-between gap-3 text-xs font-bold uppercase text-[#79896f]">
-                <span>Revive</span>
-                <span class="text-[#f4f0df]">{{ player.reviveLabel }}</span>
-              </div>
-              <div class="mt-2 h-2 border border-[#f4f0df]/15 bg-[#080a07]">
-                <div
-                  class="h-full"
-                  :class="reviveClass(player.reviveTone)"
-                  :style="{ width: `${player.reviveProgressPercent}%` }"
-                />
-              </div>
-            </div>
-          </article>
-        </section>
-
-        <section class="border border-[#f4f0df]/18 bg-[#090c09]/82 p-3 shadow-xl shadow-black/35 backdrop-blur-sm">
-          <p class="text-xs font-bold uppercase text-[#79896f]">
-            Weapon
-          </p>
-          <p class="mt-1 text-2xl font-black">
-            {{ state.localPlayer.weaponLabel }}
-          </p>
-          <p class="mt-1 text-xs font-bold uppercase text-[#d9d0b8]">
-            {{ state.localPlayer.weaponDetailLabel }}
-          </p>
-          <div class="mt-3">
-            <div class="flex items-center justify-between gap-3 text-xs font-bold uppercase text-[#79896f]">
-              <span>Readiness</span>
-              <span class="text-[#f4f0df]">{{ state.localPlayer.weaponStatusLabel }}</span>
-            </div>
-            <div class="mt-2 h-2 border border-[#f4f0df]/15 bg-[#080a07]">
-              <div
-                class="h-full"
-                :class="readinessClass(state.localPlayer.weaponReadinessTone)"
-                :style="{ width: `${state.localPlayer.weaponReadinessPercent}%` }"
-              />
-            </div>
-          </div>
-          <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt class="text-xs font-bold uppercase text-[#79896f]">
-                Ammo
-              </dt>
-              <dd class="mt-1 font-black tabular-nums">
-                {{ state.localPlayer.ammoLabel }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-xs font-bold uppercase text-[#79896f]">
-                Player
-              </dt>
-              <dd class="mt-1 font-black">
-                {{ state.localPlayer.statusLabel }}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </div>
-    </div>
+    <section
+      v-if="state.roomHealth.visible"
+      class="absolute bottom-4 left-1/2 w-[min(24rem,calc(100%-2rem))] -translate-x-1/2 border p-3 text-center shadow-xl shadow-black/35 backdrop-blur-sm"
+      :class="healthClass(state.roomHealth.tone)"
+      aria-live="polite"
+    >
+      <p class="text-xs font-black uppercase text-[#f4c95d]">
+        Smoothness
+      </p>
+      <p class="mt-1 text-sm font-black">
+        {{ state.roomHealth.title }}
+      </p>
+      <p class="mt-1 text-xs leading-5 text-[#d9d0b8]">
+        {{ state.roomHealth.detail }}
+      </p>
+    </section>
   </div>
 </template>
