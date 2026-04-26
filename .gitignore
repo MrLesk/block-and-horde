@@ -10,4 +10,5 @@ node_modules
 .dev.vars.*
 dist
 coverage
+tmp/
 *.log
