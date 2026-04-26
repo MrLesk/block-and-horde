@@ -24,6 +24,10 @@ import type {
 
 export const GAME_RENDER_WORLD_UNIT_PX = 64
 
+const CAMERA_MAX_SCALE = 1.25
+const CAMERA_FIT_MARGIN = 0.92
+const CAMERA_SUBJECT_PADDING: SimulationVector = { x: 6, y: 4.8 }
+
 const DEFAULT_BOUNDS: GameRenderBounds = {
   min: { x: -10, y: -6 },
   max: { x: 10, y: 6 },
@@ -125,7 +129,7 @@ export function buildGameRenderFrame(
   const entities: GameRenderEntity[] = []
   const interpolate = (key: string, position: SimulationVector) =>
     interpolatePosition(previousByKey.get(key), position, alpha)
-  const localPlayerId = options.localPlayerId ?? 'player1'
+  const localPlayerIds = new Set<SimulationPlayerId>(options.localPlayerIds ?? ['player1'])
   const playerPositionsById = new Map(snapshot.players.map(player => [
     player.id,
     interpolate(`player:${player.id}`, player.position),
@@ -315,8 +319,9 @@ export function buildGameRenderFrame(
     const playerVisualPosition = addVectors(playerPosition, kickByEntityId.get(entityId) ?? { x: 0, y: 0 })
     const damageFeedback = feedbackByEntityId.get(entityId) ?? 0
     const markerOffset = normalizeVector(player.aimDirection)
-    const isLocalPlayer = player.id === localPlayerId
+    const isLocalPlayer = localPlayerIds.has(player.id)
     const weaponDefinition = snapshot.weaponDefinitions[player.currentWeapon]
+    const reticleDistance = isLocalPlayer ? weaponDefinition.aimCueDistance : 0.88
 
     entities.push({
       id: entityId,
@@ -337,8 +342,8 @@ export function buildGameRenderFrame(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
       position: {
-        x: playerPosition.x + markerOffset.x * 0.88,
-        y: playerPosition.y + markerOffset.y * 0.88,
+        x: playerPosition.x + markerOffset.x * reticleDistance,
+        y: playerPosition.y + markerOffset.y * reticleDistance,
       },
       rotation: 0,
       scale: isLocalPlayer ? weaponReticleScale(player.currentWeapon) : 0.46,
@@ -418,8 +423,9 @@ export function buildGameRenderFrame(
       entities,
       bounds,
       viewport,
-      options.localPlayerId,
+      options.localPlayerIds,
       options.cameraTarget,
+      options.cameraSubjects,
       cameraShake,
     ),
     entities: entities.sort((left, right) => left.zIndex - right.zIndex || left.id.localeCompare(right.id)),
@@ -609,25 +615,33 @@ export function resolveGameRenderCamera(
   entities: GameRenderEntity[],
   bounds: GameRenderBounds,
   viewport: GameRenderViewport,
-  localPlayerId: SimulationPlayerId = 'player1',
+  localPlayerIds: readonly SimulationPlayerId[] = ['player1'],
   cameraTarget?: SimulationVector,
+  cameraSubjects?: readonly SimulationVector[],
   feedbackOffset: SimulationVector = { x: 0, y: 0 },
 ): GameRenderFrame['camera'] {
   const normalizedViewport = normalizeGameRenderViewport(viewport)
   const target = cameraTarget
     ? cloneVector(cameraTarget)
-    : entities.find(entity => entity.id === `player:${localPlayerId}`)?.position
+    : localPlayerIds
+        .map(playerId => entities.find(entity => entity.id === `player:${playerId}`)?.position)
+        .find(position => position !== undefined)
       ?? entities.find(entity => entity.kind === 'player')?.position
       ?? boundsCenter(bounds)
   const boundsDimensions = boundsSize(bounds)
-  const fitScale = Math.min(
-    normalizedViewport.width / (boundsDimensions.x * GAME_RENDER_WORLD_UNIT_PX),
-    normalizedViewport.height / (boundsDimensions.y * GAME_RENDER_WORLD_UNIT_PX),
-  ) * 0.92
+  const fitScale = cameraScaleForWorldSize(boundsDimensions, normalizedViewport)
+  const minimumScale = Math.min(CAMERA_MAX_SCALE, fitScale)
+  const subjectScale = cameraSubjects && cameraSubjects.length > 0
+    ? cameraScaleForSubjects(cameraSubjects, normalizedViewport)
+    : fitScale
+  const scale = clamp(subjectScale, minimumScale, CAMERA_MAX_SCALE)
+  const position = addVectors(target, feedbackOffset)
 
   return {
-    position: addVectors(target, feedbackOffset),
-    scale: Math.min(1.25, fitScale),
+    position: cameraSubjects && cameraSubjects.length > 0
+      ? clampCameraPosition(position, bounds, normalizedViewport, scale)
+      : position,
+    scale,
     viewport: normalizedViewport,
   }
 }
@@ -639,6 +653,58 @@ export function normalizeGameRenderViewport(viewport: GameRenderViewport): GameR
   }
 }
 
+function cameraScaleForSubjects(
+  subjects: readonly SimulationVector[],
+  viewport: GameRenderViewport,
+): number {
+  const subjectBounds = subjects.reduce<GameRenderBounds>((bounds, subject) => {
+    includeSizedPoint(bounds, subject, { x: 0, y: 0 })
+    return bounds
+  }, {
+    min: cloneVector(subjects[0]!),
+    max: cloneVector(subjects[0]!),
+  })
+  const subjectSize = boundsSize(subjectBounds)
+
+  return cameraScaleForWorldSize({
+    x: subjectSize.x + CAMERA_SUBJECT_PADDING.x,
+    y: subjectSize.y + CAMERA_SUBJECT_PADDING.y,
+  }, viewport)
+}
+
+function cameraScaleForWorldSize(
+  size: SimulationVector,
+  viewport: GameRenderViewport,
+): number {
+  return Math.min(
+    viewport.width / (Math.max(0.1, size.x) * GAME_RENDER_WORLD_UNIT_PX),
+    viewport.height / (Math.max(0.1, size.y) * GAME_RENDER_WORLD_UNIT_PX),
+  ) * CAMERA_FIT_MARGIN
+}
+
+function clampCameraPosition(
+  position: SimulationVector,
+  bounds: GameRenderBounds,
+  viewport: GameRenderViewport,
+  scale: number,
+): SimulationVector {
+  const halfWidth = viewport.width / (GAME_RENDER_WORLD_UNIT_PX * scale) / 2
+  const halfHeight = viewport.height / (GAME_RENDER_WORLD_UNIT_PX * scale) / 2
+
+  return {
+    x: clampCameraAxis(position.x, bounds.min.x, bounds.max.x, halfWidth),
+    y: clampCameraAxis(position.y, bounds.min.y, bounds.max.y, halfHeight),
+  }
+}
+
+function clampCameraAxis(value: number, min: number, max: number, halfSize: number): number {
+  if (max - min <= halfSize * 2) {
+    return (min + max) / 2
+  }
+
+  return clamp(value, min + halfSize, max - halfSize)
+}
+
 function weaponAimCueEntities(
   player: SimulationPlayerState,
   position: SimulationVector,
@@ -647,46 +713,12 @@ function weaponAimCueEntities(
 ): GameRenderEntity[] {
   switch (player.currentWeapon) {
     case 'pistol':
-      return pistolAimCueEntities(player, position, direction, definition)
+      return []
     case 'shotgun':
       return shotgunSpreadCueEntities(player, position, direction, definition)
     case 'grenade':
       return grenadeArcCueEntities(player, position, direction, definition)
   }
-}
-
-function pistolAimCueEntities(
-  player: SimulationPlayerState,
-  position: SimulationVector,
-  direction: SimulationVector,
-  definition: SimulationWeaponDefinitionSnapshot,
-): GameRenderEntity[] {
-  return [
-    {
-      id: `ui:aim-pistol-guide:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.55)),
-      rotation: 0,
-      scale: 0.14,
-      alpha: 0.22,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 261.5 + player.position.y,
-    },
-    {
-      id: `ui:aim-pistol:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
-      rotation: 0,
-      scale: 0.27,
-      alpha: 0.52,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 262 + player.position.y,
-    },
-  ]
 }
 
 function shotgunSpreadCueEntities(
@@ -695,19 +727,23 @@ function shotgunSpreadCueEntities(
   direction: SimulationVector,
   definition: SimulationWeaponDefinitionSnapshot,
 ): GameRenderEntity[] {
-  const spreadMarkers: GameRenderEntity[] = definition.spreadAngles.map((angle, index) => {
+  const spreadMarkers: GameRenderEntity[] = definition.spreadAngles.flatMap((angle, index) => {
     const spreadDirection = rotateVector(direction, angle)
     const centerPellet = Math.abs(angle) < 0.001
+
+    if (centerPellet) {
+      return []
+    }
 
     return {
       id: `ui:aim-spread:${player.id}:${index}`,
       kind: 'ui-marker',
       layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: addVectors(position, scaleVector(spreadDirection, definition.aimCueDistance)),
       rotation: 0,
-      scale: centerPellet ? 0.26 : 0.2,
-      alpha: centerPellet ? 0.64 : 0.5,
+      scale: 0.2,
+      alpha: 0.5,
       tint: weaponReticleTint(player.currentWeapon),
       zIndex: 262 + player.position.y + index * 0.001,
     }
@@ -718,10 +754,10 @@ function shotgunSpreadCueEntities(
       id: `ui:aim-spread-anchor:${player.id}`,
       kind: 'ui-marker',
       layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.5)),
       rotation: 0,
-      scale: 0.34,
+      scale: 0.24,
       alpha: 0.22,
       tint: weaponReticleTint(player.currentWeapon),
       zIndex: 261.5 + player.position.y,

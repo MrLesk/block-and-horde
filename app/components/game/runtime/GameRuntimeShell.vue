@@ -157,7 +157,7 @@ async function mountRenderer(
 
   const { createPixiGameRenderer } = await import('~/game/rendering/pixi-renderer')
   const rendererInstance = await createPixiGameRenderer(rendererHost.value, {
-    localPlayerId: 'player1',
+    localPlayerIds: activeLocalPlayerIds(),
   })
 
   if (disposed) {
@@ -202,8 +202,9 @@ function renderFrame(
   simulationSnapshot.value = nextSnapshot
   renderer.renderSnapshot(nextSnapshot, {
     viewport: readRendererViewport(),
-    localPlayerId: 'player1',
+    localPlayerIds: activeLocalPlayerIds(),
     cameraTarget: localCoopCameraTarget(nextSnapshot),
+    cameraSubjects: nextSnapshot.players.map(player => player.position),
     events: stepResult.events,
     nowMs,
   })

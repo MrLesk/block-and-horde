@@ -8,7 +8,7 @@ import {
   GameRenderFrameBuffer,
   normalizeGameRenderViewport,
 } from '../app/game/rendering'
-import { createLocalPlayableSimulationConfig } from '../app/game/runtime'
+import { createLocalPlayableSimulationConfig, localCoopCameraTarget } from '../app/game/runtime'
 import {
   createGameSimulation,
   SIMULATION_FIXED_DELTA_MS,
@@ -100,7 +100,7 @@ describe('game render frame mapping', () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const aliasesById = new Map(frame.entities.map(entity => [entity.id, entity.assetAlias]))
     const scalesById = new Map(frame.entities.map(entity => [entity.id, entity.scale]))
@@ -150,7 +150,7 @@ describe('game render frame mapping', () => {
     const serializedSnapshot = JSON.stringify(snapshot)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const debris = frame.entities.find(entity => entity.id === 'arena-object:crate-1-debris-99')
 
@@ -168,11 +168,11 @@ describe('game render frame mapping', () => {
     const serializedSnapshot = JSON.stringify(snapshot)
     const desktopFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player2',
+      localPlayerIds: ['player2'],
     })
     const mobileFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 390, height: 620 },
-      localPlayerId: 'player2',
+      localPlayerIds: ['player2'],
     })
     const targetFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
@@ -191,11 +191,11 @@ describe('game render frame mapping', () => {
     const snapshot = (await createGameSimulation(createLocalPlayableSimulationConfig())).snapshot()
     const desktopFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const mobileFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 390, height: 620 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const floor = desktopFrame.entities.find(entity => entity.id === 'arena-floor')
 
@@ -205,11 +205,47 @@ describe('game render frame mapping', () => {
     expect(mobileFrame.camera.viewport).toEqual({ width: 390, height: 620 })
   })
 
+  it('zooms the local co-op camera from active player spread', async () => {
+    const closeSnapshot = (await createGameSimulation(createLocalPlayableSimulationConfig())).snapshot()
+    const closeFrame = buildGameRenderFrame(closeSnapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1', 'player2'],
+      cameraTarget: localCoopCameraTarget(closeSnapshot),
+      cameraSubjects: closeSnapshot.players.map(player => player.position),
+    })
+    const farSnapshot = structuredClone(closeSnapshot)
+
+    farSnapshot.players = farSnapshot.players.map(player => ({
+      ...player,
+      position: player.id === 'player1' ? { x: -10, y: 0 } : { x: 10, y: 0 },
+    }))
+
+    const farFrame = buildGameRenderFrame(farSnapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1', 'player2'],
+      cameraTarget: localCoopCameraTarget(farSnapshot),
+      cameraSubjects: farSnapshot.players.map(player => player.position),
+    })
+    const soloSnapshot = (await createGameSimulation(createLocalPlayableSimulationConfig(['player1']))).snapshot()
+    const soloFrame = buildGameRenderFrame(soloSnapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      cameraTarget: localCoopCameraTarget(soloSnapshot),
+      cameraSubjects: soloSnapshot.players.map(player => player.position),
+    })
+
+    expect(closeFrame.camera.scale).toBeCloseTo(1.25)
+    expect(soloFrame.camera.scale).toBeCloseTo(1.25)
+    expect(farFrame.camera.scale).toBeLessThan(closeFrame.camera.scale)
+    expect(farFrame.camera.scale).toBeGreaterThan(0.5)
+    expect(farFrame.camera.position).toEqual({ x: 0, y: 0 })
+  })
+
   it('normalizes invalid render viewport sizes before camera and resize use', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 0, height: 480.6 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
 
     expect(normalizeGameRenderViewport({ width: -20, height: 320.4 })).toEqual({ width: 1, height: 320 })
@@ -227,7 +263,7 @@ describe('game render frame mapping', () => {
 
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const player = frame.entities.find(entity => entity.id === 'player:player1')
 
@@ -254,7 +290,7 @@ describe('game render frame mapping', () => {
 
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const downedMarker = frame.entities.find(entity => entity.id === 'ui:downed:player2')
     const reviveMarker = frame.entities.find(entity => entity.id === 'ui:revive:player2')
@@ -289,7 +325,7 @@ describe('game render frame mapping', () => {
 
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const reviveMarker = frame.entities.find(entity => entity.id === 'ui:revive:player2')
 
@@ -318,7 +354,7 @@ describe('game render frame mapping', () => {
 
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const enemy = frame.entities.find(entity => entity.id === 'enemy:zombie-1')
 
@@ -339,7 +375,7 @@ describe('game render frame mapping', () => {
 
     const warningFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
       nowMs: 500,
     })
     const warning = warningFrame.entities.find(entity => entity.id === 'effect:spawn-warning:zombie-1')
@@ -361,7 +397,7 @@ describe('game render frame mapping', () => {
 
     const emergenceFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
       nowMs: 650,
     })
     const emergence = emergenceFrame.entities.find(entity => entity.id === 'effect:spawn-emergence:zombie-1')
@@ -373,23 +409,23 @@ describe('game render frame mapping', () => {
     }))
   })
 
-  it('maps selected local weapons to spread and grenade arc affordances from snapshot definitions', async () => {
+  it('maps selected local weapons to one primary reticle plus supplemental weapon affordances', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const pistolFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
-    const pistolGuide = pistolFrame.entities.find(entity => entity.id === 'ui:aim-pistol-guide:player1')
-    const pistolEndpoint = pistolFrame.entities.find(entity => entity.id === 'ui:aim-pistol:player1')
+    const pistolReticles = pistolFrame.entities.filter(entity =>
+      entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.includes('player1'),
+    )
 
-    expect(pistolGuide).toEqual(expect.objectContaining({
+    expect(pistolReticles).toHaveLength(1)
+    expect(pistolReticles[0]).toEqual(expect.objectContaining({
+      id: 'ui:aim:player1',
       assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
       tint: 0x67d8ff,
-    }))
-    expect(pistolEndpoint).toEqual(expect.objectContaining({
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      tint: 0x67d8ff,
+      position: { x: 2.2, y: 0 },
     }))
 
     snapshot.players[playerIndex] = {
@@ -407,7 +443,7 @@ describe('game render frame mapping', () => {
 
     const shotgunFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const shotgunCueIds = shotgunFrame.entities
       .filter(entity => entity.id.startsWith('ui:aim-spread:player1:'))
@@ -418,13 +454,13 @@ describe('game render frame mapping', () => {
     expect(shotgunCueIds).toEqual([
       'ui:aim-spread:player1:0',
       'ui:aim-spread:player1:1',
-      'ui:aim-spread:player1:2',
       'ui:aim-spread:player1:3',
       'ui:aim-spread:player1:4',
     ])
     expect(reticle?.tint).toBe(0xf4c95d)
+    expect(reticle?.position).toEqual({ x: 1.45, y: 0 })
     expect(spreadAnchor).toEqual(expect.objectContaining({
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       tint: 0xf4c95d,
     }))
 
@@ -443,7 +479,7 @@ describe('game render frame mapping', () => {
 
     const grenadeFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const grenadeCueIds = grenadeFrame.entities
       .filter(entity => entity.id.startsWith('ui:aim-arc:player1:'))
@@ -467,6 +503,23 @@ describe('game render frame mapping', () => {
     }))
   })
 
+  it('renders both same-device players as local without duplicate primary reticles', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1', 'player2'],
+    })
+    const reticleIds = frame.entities
+      .filter(entity => entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.startsWith('ui:aim:player'))
+      .map(entity => entity.id)
+      .sort()
+    const player2Reticle = frame.entities.find(entity => entity.id === 'ui:aim:player2')
+
+    expect(reticleIds).toEqual(['ui:aim:player1', 'ui:aim:player2'])
+    expect(frame.entities.some(entity => entity.id.startsWith('ui:aim-pistol:'))).toBe(false)
+    expect(player2Reticle?.tint).toBe(0x67d8ff)
+  })
+
   it('maps in-flight grenade fuse and blast-radius cues from projectile state', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
 
@@ -485,7 +538,7 @@ describe('game render frame mapping', () => {
 
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
     })
     const blast = frame.entities.find(entity => entity.id === 'ui:grenade-blast:grenade-1')
     const fuse = frame.entities.find(entity => entity.id === 'effect:grenade-fuse:grenade-1')
@@ -520,7 +573,7 @@ describe('game render interpolation and effects', () => {
 
     const frame = buffer.readFrame({
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
       nowMs: 100 + SIMULATION_FIXED_DELTA_MS / 2,
     })
     const player = frame.entities.find(entity => entity.id === 'player:player1')
@@ -756,13 +809,13 @@ describe('game render interpolation and effects', () => {
     ], snapshot, 2000)
     const shakingFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
       effects,
       nowMs: 2050,
     })
     const expiredFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
-      localPlayerId: 'player1',
+      localPlayerIds: ['player1'],
       effects,
       nowMs: 2500,
     })

@@ -76,8 +76,9 @@ export class GamePixiRenderer {
 
     const frame = this.frameBuffer.readFrame({
       viewport: options.viewport,
-      localPlayerId: options.localPlayerId ?? this.options.localPlayerId,
+      localPlayerIds: options.localPlayerIds ?? this.options.localPlayerIds,
       cameraTarget: options.cameraTarget,
+      cameraSubjects: options.cameraSubjects,
       effects: this.activeEffects,
       nowMs,
     })

@@ -84,8 +84,9 @@ export interface GameRenderFrame {
 
 export interface GameRenderFrameOptions {
   viewport: GameRenderViewport
-  localPlayerId?: SimulationPlayerId
+  localPlayerIds?: readonly SimulationPlayerId[]
   cameraTarget?: SimulationVector
+  cameraSubjects?: readonly SimulationVector[]
   previousSnapshot?: SimulationSnapshot | null
   interpolationAlpha?: number
   effects?: GameRenderEffect[]
@@ -93,13 +94,14 @@ export interface GameRenderFrameOptions {
 }
 
 export interface PixiGameRendererOptions {
-  localPlayerId?: SimulationPlayerId
+  localPlayerIds?: readonly SimulationPlayerId[]
 }
 
 export interface PixiGameRenderOptions {
   viewport: GameRenderViewport
-  localPlayerId?: SimulationPlayerId
+  localPlayerIds?: readonly SimulationPlayerId[]
   cameraTarget?: SimulationVector
+  cameraSubjects?: readonly SimulationVector[]
   events?: SimulationEvent[]
   nowMs?: number
 }

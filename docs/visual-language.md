@@ -15,8 +15,8 @@ The arena is dark neutral concrete with bright interactive objects. Players use
 cool cooperative colors, enemies use sick greens and deep reds, pickups use
 simple icon shapes, and explosions use warm light with sharp debris edges.
 The playable room uses the arena itself as the primary surface, with the HUD
-floating over the combat space and a custom crosshair visible only while the
-pointer is inside the arena.
+floating over the combat space and local aim reticles rendered from the current
+simulation aim and weapon state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, sprites, or protected branding.
@@ -24,10 +24,11 @@ original Boxhead assets, logos, names, UI, sprites, or protected branding.
 ## Camera And Motion Feel
 
 The game camera is orthographic, top-down, and aligned to the arena grid. The
-camera does not rotate or pitch during gameplay. It follows the active play area
-with enough margin to keep incoming enemies, pickups, and barrels readable. The
-larger local arena is allowed to zoom below full scale so the walls, entrances,
-and pressure lanes remain understandable on desktop and mobile viewports.
+camera does not rotate or pitch during gameplay. Local play frames the active
+player set: it zooms in when active local players are close together and zooms
+out when they separate, while keeping enough margin for incoming enemies,
+pickups, barrels, walls, entrances, and pressure lanes to remain understandable
+on desktop and mobile viewports.
 
 Camera shake is short, directional, and gameplay-weighted:
 
