@@ -1,23 +1,33 @@
-import type { GameSimulationConfig, SimulationSnapshot, SimulationVector } from '../simulation'
+import type {
+  GameSimulationConfig,
+  SimulationPlayerId,
+  SimulationPlayerRegistration,
+  SimulationSnapshot,
+  SimulationVector,
+} from '../simulation'
 
-export function createLocalPlayableSimulationConfig(): GameSimulationConfig {
+const localPlayerRegistrations = {
+  player1: {
+    id: 'player1',
+    seat: 'player1',
+    position: { x: -1.2, y: 0 },
+    movementSpeed: 5.2,
+  },
+  player2: {
+    id: 'player2',
+    seat: 'player2',
+    position: { x: 1.2, y: 0.2 },
+    aimDirection: { x: -1, y: 0 },
+    movementSpeed: 5.2,
+  },
+} as const satisfies Record<SimulationPlayerId, SimulationPlayerRegistration>
+
+export function createLocalPlayableSimulationConfig(
+  activePlayerIds: readonly SimulationPlayerId[] = ['player1', 'player2'],
+): GameSimulationConfig {
   return {
     matchId: 'local-playable',
-    players: [
-      {
-        id: 'player1',
-        seat: 'player1',
-        position: { x: -1.2, y: 0 },
-        movementSpeed: 5.2,
-      },
-      {
-        id: 'player2',
-        seat: 'player2',
-        position: { x: 1.2, y: 0.2 },
-        aimDirection: { x: -1, y: 0 },
-        movementSpeed: 5.2,
-      },
-    ],
+    players: activePlayerIds.map(playerId => localPlayerRegistrations[playerId]),
     arenaObjects: [
       {
         id: 'wall-north',

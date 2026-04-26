@@ -49,7 +49,6 @@ Same-keyboard player 1 uses keyboard-only controls:
 - Aim: movement direction; when standing still, keep the last facing direction
 - Fire: left `Shift`
 - Switch weapon: `Q` for previous weapon and `E` for next weapon
-- Pause: `Escape`
 
 Same-browser player 2 uses keyboard-only controls:
 
@@ -58,11 +57,27 @@ Same-browser player 2 uses keyboard-only controls:
 - Fire: right `Shift`
 - Switch weapon: `,` for previous weapon and `.` for next weapon
 
+Local gamepads use the browser Gamepad API:
+
+- Gamepad 1 controls player 1.
+- Gamepad 2 controls player 2.
+- Left stick or directional pad moves.
+- Right stick aims when present.
+- South face button fires.
+- Left and right shoulder buttons switch weapons.
+- Start requests match start from the local lobby.
+
+Local keyboard players can request match start with `Enter` or `Space`. Pause is
+`Escape`.
+
 Same-browser local co-op uses the same room and simulation as online play. It is
 not a separate game mode. Enabling local player 2 fills the room's second active
 player slot, so no remote guest can join that room as an active player.
 The same-keyboard camera centers between the active local players so both stay
 visible instead of following a single player.
+In the local `/game` route, player 1 is active when the lobby opens. Player 2
+becomes active before match start by pressing player-2 keyboard controls or
+using gamepad 2.
 
 ## Room Lifecycle
 
@@ -93,7 +108,9 @@ Rejected joins do not become spectators.
 ### Ready And Start
 
 The lobby shows each occupied player slot. Guests have a ready state. Same-browser
-player 2 is ready as soon as that local slot is enabled.
+player 2 is ready as soon as that local slot is enabled. In the local `/game`
+route, the lobby shows local player slots; player 2 joins that local run by
+pressing player-2 controls before the match starts.
 
 The host is the only player who can start the match. The host can start solo at
 any time. With a guest present, the host can start when the guest is ready. With

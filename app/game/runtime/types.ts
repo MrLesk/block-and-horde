@@ -12,12 +12,16 @@ export interface MovementIntent {
 
 export type RuntimePlayerSlot = 'player1' | 'player2'
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
+export type RuntimeInputSource = 'none' | 'keyboard' | 'gamepad' | 'mixed'
 
 export interface RuntimePlayerInputState {
   movement: MovementIntent
   aim: MovementIntent
   firing: boolean
   switchWeapon: RuntimeWeaponSwitchIntent
+  active: boolean
+  source: RuntimeInputSource
+  assignedGamepadIndex: number | null
   pressedAimKeys: string[]
   pressedMovementKeys: string[]
 }
@@ -32,6 +36,24 @@ export interface RuntimeShellState {
 
 export interface RuntimeInputState {
   players: Record<RuntimePlayerSlot, RuntimePlayerInputState>
+  startRequested: boolean
+}
+
+export interface RuntimeGamepadButtonLike {
+  pressed: boolean
+  value: number
+}
+
+export interface RuntimeGamepadLike {
+  index: number
+  id: string
+  connected: boolean
+  axes: readonly number[]
+  buttons: readonly RuntimeGamepadButtonLike[]
+}
+
+export interface RuntimeNavigatorState {
+  getGamepads(): readonly (RuntimeGamepadLike | null)[]
 }
 
 export interface GameRuntimeSnapshot {
@@ -47,6 +69,7 @@ export interface RuntimeEventTarget {
   innerWidth: number
   innerHeight: number
   document: RuntimeDocumentState
+  navigator?: RuntimeNavigatorState
   addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions | boolean): void
   removeEventListener(type: string, listener: EventListener, options?: EventListenerOptions | boolean): void
 }

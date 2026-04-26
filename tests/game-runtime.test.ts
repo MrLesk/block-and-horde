@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
-import { createGameRuntime, type RuntimeEventTarget } from '../app/game/runtime'
+import { createGameRuntime, type RuntimeEventTarget, type RuntimeGamepadLike } from '../app/game/runtime'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -9,9 +9,13 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
   innerWidth = 1280
   innerHeight = 720
   focused = true
+  gamepads: Array<RuntimeGamepadLike | null> = []
   readonly listeners: ListenerMap = new Map()
   readonly document = {
     hasFocus: () => this.focused,
+  }
+  readonly navigator = {
+    getGamepads: () => this.gamepads,
   }
 
   addEventListener(type: string, listener: EventListener): void {
@@ -36,6 +40,25 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
 
   keyUp(code: string): boolean {
     return this.dispatchKeyboard('keyup', code, false)
+  }
+
+  setGamepad(
+    index: number,
+    options: {
+      axes?: readonly number[]
+      pressedButtons?: readonly number[]
+    },
+  ): void {
+    this.gamepads[index] = {
+      index,
+      id: `Fake Gamepad ${index + 1}`,
+      connected: true,
+      axes: options.axes ?? [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, buttonIndex) => ({
+        pressed: options.pressedButtons?.includes(buttonIndex) ?? false,
+        value: options.pressedButtons?.includes(buttonIndex) ? 1 : 0,
+      })),
+    }
   }
 
   listenerCount(type: string): number {
@@ -140,6 +163,9 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
     expect(target.keyDown('KeyQ')).toBe(true)
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('previous')
+    expect(target.keyDown('Enter')).toBe(true)
+    expect(runtime.snapshot().input.startRequested).toBe(true)
+    expect(runtime.snapshot().input.startRequested).toBe(false)
 
     expect(target.keyUp('ShiftLeft')).toBe(true)
     expect(target.keyUp('KeyW')).toBe(true)
@@ -184,6 +210,46 @@ describe('game runtime shell lifecycle', () => {
       }),
     )
   })
+
+  it('polls assigned gamepads into the same local player input snapshot', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+    target.setGamepad(0, {
+      axes: [0.7, 0, 0, -0.8],
+      pressedButtons: [0, 5],
+    })
+    target.setGamepad(1, {
+      axes: [0, 1, -0.9, 0],
+      pressedButtons: [0, 4, 9],
+    })
+
+    const snapshot = runtime.snapshot()
+
+    expect(snapshot.input.players.player1).toEqual(expect.objectContaining({
+      movement: { x: 0.7, y: 0 },
+      aim: { x: 0, y: -0.8 },
+      firing: true,
+      switchWeapon: 'next',
+      active: true,
+      source: 'gamepad',
+      assignedGamepadIndex: 0,
+    }))
+    expect(snapshot.input.players.player2).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 1 },
+      aim: { x: -0.9, y: 0 },
+      firing: true,
+      switchWeapon: 'previous',
+      active: true,
+      source: 'gamepad',
+      assignedGamepadIndex: 1,
+    }))
+    expect(snapshot.input.startRequested).toBe(true)
+
+    expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
+    expect(runtime.snapshot().input.startRequested).toBe(false)
+  })
 })
 
 describe('game route runtime mount', () => {
@@ -208,6 +274,13 @@ describe('game route runtime mount', () => {
     expect(component).toContain("window.removeEventListener('pointerdown', handleAudioGesture)")
     expect(component).toContain('GameHudOverlay')
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
+    expect(component).toContain('syncLocalLobbySeats')
+    expect(component).toContain("playerId === 'player2'")
+    expect(component).toContain('!input.active')
+    expect(component).toContain('simulationInstance.reset(createActiveLocalSimulationConfig())')
+    expect(component).toContain('runtimeState.input.startRequested')
+    expect(component).toContain('Press fire to join')
+    expect(component).toContain('Local players')
     expect(component).not.toContain('arenaPointerActive')
     expect(component).not.toContain('aimCursor')
     expect(component).not.toContain('cursor-none')

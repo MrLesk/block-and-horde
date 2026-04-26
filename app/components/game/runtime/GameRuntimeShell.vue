@@ -15,6 +15,7 @@ import {
   localCoopCameraTarget,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
+  type RuntimeInputSource,
   type RuntimePlayerInputState,
   type RuntimeViewport,
 } from '~/game/runtime'
@@ -44,6 +45,21 @@ const localPlayerIds = ['player1', 'player2'] as const satisfies readonly Simula
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
+const localSeatState = shallowRef<Record<SimulationPlayerId, LocalSeatState>>({
+  player1: {
+    active: true,
+    deviceLabel: 'Keyboard',
+  },
+  player2: {
+    active: false,
+    deviceLabel: 'Open',
+  },
+})
+
+interface LocalSeatState {
+  active: boolean
+  deviceLabel: string
+}
 
 const hudState = computed(() => {
   if (!simulationSnapshot.value) {
@@ -52,6 +68,16 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value, 'player1')
 })
+const localLobbyVisible = computed(() => simulationSnapshot.value?.lifecycle === 'lobby')
+const localLobbySeats = computed(() => localPlayerIds.map(playerId => ({
+  id: playerId,
+  label: playerId === 'player1' ? 'Player 1' : 'Player 2',
+  active: localSeatState.value[playerId].active,
+  deviceLabel: localSeatState.value[playerId].deviceLabel,
+  detail: playerId === 'player1'
+    ? 'Ready'
+    : localSeatState.value.player2.active ? 'Ready' : 'Press fire to join',
+})))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
   if (event.code !== 'Escape' || event.repeat) {
@@ -108,7 +134,7 @@ async function startRuntime(): Promise<void> {
 
   runtimeInstance.start()
 
-  const simulationInstance = await createGameSimulation(createLocalPlayableSimulationConfig())
+  const simulationInstance = await createGameSimulation(createActiveLocalSimulationConfig())
 
   if (disposed) {
     runtimeInstance.cleanup()
@@ -161,6 +187,12 @@ function renderFrame(
     simulationInstance.recordRenderFrame(elapsedMs)
   }
 
+  const joinedLocalSeat = syncLocalLobbySeats(simulationInstance, runtimeState)
+
+  if (!joinedLocalSeat && runtimeState.input.startRequested && simulationSnapshot.value?.lifecycle === 'lobby') {
+    startMatch()
+  }
+
   queueRuntimeInput(simulationInstance, runtimeState)
 
   const previousSnapshot = simulationSnapshot.value
@@ -179,6 +211,61 @@ function renderFrame(
   animationFrameId = window.requestAnimationFrame((nextFrameMs) => {
     renderFrame(runtimeInstance, simulationInstance, nextFrameMs)
   })
+}
+
+function syncLocalLobbySeats(
+  simulationInstance: GameSimulationCore,
+  runtimeState: GameRuntimeSnapshot,
+): boolean {
+  if (simulationSnapshot.value?.lifecycle !== 'lobby') {
+    return false
+  }
+
+  let changed = false
+  let joinedSeat = false
+  const nextSeatState = structuredClone(localSeatState.value)
+
+  for (const playerId of localPlayerIds) {
+    const input = runtimeState.input.players[playerId]
+
+    if (!input.active) {
+      continue
+    }
+
+    const deviceLabel = localInputDeviceLabel(playerId, input.source, input.assignedGamepadIndex)
+
+    if (!nextSeatState[playerId].active && playerId === 'player2') {
+      nextSeatState[playerId] = {
+        active: true,
+        deviceLabel,
+      }
+      changed = true
+      joinedSeat = true
+      continue
+    }
+
+    if (nextSeatState[playerId].active && nextSeatState[playerId].deviceLabel !== deviceLabel) {
+      nextSeatState[playerId] = {
+        ...nextSeatState[playerId],
+        deviceLabel,
+      }
+      changed = true
+    }
+  }
+
+  if (!changed) {
+    return false
+  }
+
+  localSeatState.value = nextSeatState
+
+  if (joinedSeat) {
+    resetInputSequences()
+    simulationInstance.reset(createActiveLocalSimulationConfig())
+    syncSimulationSnapshot(simulationInstance)
+  }
+
+  return joinedSeat
 }
 
 function readRendererViewport(): RuntimeViewport {
@@ -275,7 +362,7 @@ function restartMatch(): void {
   const simulationInstance = requireSimulation()
 
   resetInputSequences()
-  simulationInstance.reset(createLocalPlayableSimulationConfig())
+  simulationInstance.reset(createActiveLocalSimulationConfig())
   syncSimulationSnapshot(simulationInstance)
 }
 
@@ -307,6 +394,34 @@ function resetInputSequences(): void {
   for (const playerId of localPlayerIds) {
     inputSeqByPlayer[playerId] = 0
   }
+}
+
+function createActiveLocalSimulationConfig() {
+  return createLocalPlayableSimulationConfig(activeLocalPlayerIds())
+}
+
+function activeLocalPlayerIds(): SimulationPlayerId[] {
+  return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
+}
+
+function localInputDeviceLabel(
+  playerId: SimulationPlayerId,
+  source: RuntimeInputSource,
+  gamepadIndex: number | null,
+): string {
+  if (source === 'mixed') {
+    return gamepadIndex === null ? 'Keyboard' : `Keyboard + Gamepad ${gamepadIndex + 1}`
+  }
+
+  if (source === 'gamepad' && gamepadIndex !== null) {
+    return `Gamepad ${gamepadIndex + 1}`
+  }
+
+  if (playerId === 'player2') {
+    return 'Keyboard right side'
+  }
+
+  return 'Keyboard'
 }
 
 function playAudioCues(
@@ -351,6 +466,39 @@ function requireSimulation(): GameSimulationCore {
           class="absolute inset-0"
           aria-label="Arena"
         />
+        <section
+          v-if="localLobbyVisible"
+          class="pointer-events-none absolute bottom-4 left-4 z-[15] grid w-[min(34rem,calc(100%-2rem))] gap-2 sm:grid-cols-2"
+          aria-label="Local players"
+        >
+          <div
+            v-for="seat in localLobbySeats"
+            :key="seat.id"
+            class="border bg-[#10130f]/88 p-3 shadow-xl shadow-black/35 backdrop-blur-sm"
+            :class="seat.active ? 'border-[#b9c7a7]/55' : 'border-[#f4f0df]/18'"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <p
+                class="text-xs font-black uppercase tracking-[0.16em]"
+                :class="seat.active ? 'text-[#b9c7a7]' : 'text-[#f4f0df]/55'"
+              >
+                {{ seat.label }}
+              </p>
+              <span
+                class="border px-2 py-1 text-[0.65rem] font-black uppercase tracking-[0.12em]"
+                :class="seat.active ? 'border-[#b9c7a7]/45 text-[#b9c7a7]' : 'border-[#f4f0df]/15 text-[#f4f0df]/45'"
+              >
+                {{ seat.active ? 'Active' : 'Open' }}
+              </span>
+            </div>
+            <p class="mt-2 text-sm font-semibold text-[#f4f0df]">
+              {{ seat.detail }}
+            </p>
+            <p class="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#d9d0b8]/75">
+              {{ seat.deviceLabel }}
+            </p>
+          </div>
+        </section>
         <GameHudOverlay
           v-if="hudState"
           :state="hudState"

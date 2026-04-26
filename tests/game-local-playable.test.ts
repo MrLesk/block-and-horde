@@ -179,6 +179,15 @@ describe('local playable game flow', () => {
     expect(localCoopCameraTarget(spreadSnapshot)).toEqual({ x: -1, y: 1 })
   })
 
+  it('can build local simulations from the currently active local seats', async () => {
+    const soloSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+    const coopSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
+
+    expect(soloSimulation.snapshot().players.map(player => player.id)).toEqual(['player1'])
+    expect(localCoopCameraTarget(soloSimulation.snapshot())).toEqual({ x: -1.2, y: 0 })
+    expect(coopSimulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player2'])
+  })
+
   it('accepts same-browser player input as host-queued simulation commands', async () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
