@@ -19,6 +19,10 @@ const playerWeapons = {
   },
 } satisfies SimulationPlayerRegistration['weapons']
 
+const EXPECTED_PISTOL_KNOCKBACK = 0.18 * 24 * 2.2
+const EXPECTED_SHOTGUN_PELLET_KNOCKBACK = 0.7 * 22 * 2.2
+const EXPECTED_GRENADE_KNOCKBACK = 6.1 * 9 * 2.2
+
 function weaponConfig(currentWeapon: SimulationWeaponKind = 'pistol'): GameSimulationConfig {
   return {
     matchId: `weapon-${currentWeapon}`,
@@ -122,6 +126,8 @@ describe('game simulation weapon state', () => {
       cooldownTicksRemaining: 12,
     })
     expect(snapshot.projectiles.filter(projectile => projectile.kind === 'pistol-round')).toHaveLength(1)
+    expect(snapshot.projectiles.find(projectile => projectile.kind === 'pistol-round')?.knockbackImpulse)
+      .toBeCloseTo(EXPECTED_PISTOL_KNOCKBACK)
 
     simulation.stepTicks(11)
     snapshot = simulation.snapshot()
@@ -132,6 +138,31 @@ describe('game simulation weapon state', () => {
     snapshot = simulation.snapshot()
 
     expect(snapshot.projectiles.filter(projectile => projectile.kind === 'pistol-round')).toHaveLength(2)
+  })
+
+  it('applies light mass-derived pistol pushback to enemies', async () => {
+    const simulation = await createGameSimulation({
+      ...weaponConfig(),
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          position: { x: 2, y: 0 },
+          health: 100,
+          maxHealth: 100,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.queueCommand(fireCommand(1))
+    simulation.stepTicks(6)
+
+    const enemy = simulation.snapshot().enemies.find(candidate => candidate.id === 'zombie-1')
+
+    expect(enemy?.health).toBe(80)
+    expect(enemy?.knockbackVelocity.x).toBeGreaterThan(0)
+    expect(enemy?.knockbackVelocity.x).toBeLessThan(EXPECTED_SHOTGUN_PELLET_KNOCKBACK)
   })
 
   it('spends shotgun ammo and applies close-range projectile damage and knockback', async () => {
@@ -170,8 +201,9 @@ describe('game simulation weapon state', () => {
     shotgunSimulation.stepTicks(1)
 
     const shotgunSnapshot = shotgunSimulation.snapshot()
-    const pelletAngles = shotgunSnapshot.projectiles
+    const shotgunPellets = shotgunSnapshot.projectiles
       .filter(projectile => projectile.kind === 'shotgun-pellet')
+    const pelletAngles = shotgunPellets
       .map(projectile => Math.atan2(projectile.velocity.y, projectile.velocity.x))
 
     expect(shotgunSnapshot.weaponDefinitions.shotgun).toEqual({
@@ -185,6 +217,10 @@ describe('game simulation weapon state', () => {
     expect(pelletAngles[0]).toBeCloseTo(-Math.PI / 8)
     expect(pelletAngles[2]).toBeCloseTo(0)
     expect(pelletAngles[4]).toBeCloseTo(Math.PI / 8)
+    expect(shotgunPellets.map(projectile => projectile.knockbackImpulse)).toHaveLength(5)
+    for (const pellet of shotgunPellets) {
+      expect(pellet.knockbackImpulse).toBeCloseTo(EXPECTED_SHOTGUN_PELLET_KNOCKBACK)
+    }
 
     const grenadeSimulation = await createGameSimulation(weaponConfig('grenade'))
 
@@ -205,8 +241,8 @@ describe('game simulation weapon state', () => {
     expect(grenade).toEqual(expect.objectContaining({
       blastRadius: 3,
       lifetimeTicks: 90,
-      knockbackImpulse: 120,
     }))
+    expect(grenade?.knockbackImpulse).toBeCloseTo(EXPECTED_GRENADE_KNOCKBACK)
   })
 
   it('spends grenade uses and resolves delayed area damage through explosion events', async () => {

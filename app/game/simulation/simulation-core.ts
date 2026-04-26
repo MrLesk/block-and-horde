@@ -57,6 +57,7 @@ const DEFAULT_ARENA_OBJECT_DAMAGE = 15
 const DEFAULT_BARREL_EXPLOSION_DAMAGE = 80
 const DEFAULT_BARREL_EXPLOSION_RADIUS = 3
 const DEFAULT_BARREL_KNOCKBACK_IMPULSE = 120
+const PROJECTILE_KNOCKBACK_EXAGGERATION = 2.2
 const PICKUP_COLLECTION_RADIUS = 0.75
 const KNOCKBACK_DECAY = 0.82
 const MIN_KNOCKBACK_SPEED = 0.01
@@ -179,9 +180,9 @@ const WEAPON_DEFINITIONS = {
     damage: 20,
     cooldownTicks: 12,
     projectileSpeed: 24,
+    projectileMass: 0.18,
     lifetimeTicks: 32,
     spreadRadians: 0,
-    knockbackImpulse: 0,
     blastRadius: null,
     fuseTicks: null,
     aimCueDistance: 2.2,
@@ -193,9 +194,9 @@ const WEAPON_DEFINITIONS = {
     damage: 16,
     cooldownTicks: 42,
     projectileSpeed: 22,
+    projectileMass: 0.7,
     lifetimeTicks: 14,
     spreadRadians: Math.PI / 4,
-    knockbackImpulse: 34,
     blastRadius: null,
     fuseTicks: null,
     aimCueDistance: 1.45,
@@ -207,9 +208,9 @@ const WEAPON_DEFINITIONS = {
     damage: 80,
     cooldownTicks: 60,
     projectileSpeed: 9,
+    projectileMass: 6.1,
     lifetimeTicks: 90,
     spreadRadians: 0,
-    knockbackImpulse: DEFAULT_BARREL_KNOCKBACK_IMPULSE,
     blastRadius: DEFAULT_BARREL_EXPLOSION_RADIUS,
     fuseTicks: 90,
     aimCueDistance: 3.2,
@@ -221,9 +222,9 @@ const WEAPON_DEFINITIONS = {
   damage: number
   cooldownTicks: number
   projectileSpeed: number
+  projectileMass: number
   lifetimeTicks: number
   spreadRadians: number
-  knockbackImpulse: number
   blastRadius: number | null
   fuseTicks: number | null
   aimCueDistance: number
@@ -706,7 +707,7 @@ export class GameSimulationCore {
           y: direction.y * definition.projectileSpeed,
         },
         damage: definition.damage,
-        knockbackImpulse: definition.knockbackImpulse,
+        knockbackImpulse: projectileKnockbackImpulse(definition),
         blastRadius: definition.blastRadius,
         lifetimeTicks: definition.lifetimeTicks,
       })
@@ -2642,6 +2643,10 @@ function projectileSpreadAngle(index: number, projectileCount: number, spreadRad
   const interval = spreadRadians / (projectileCount - 1)
 
   return -spreadRadians / 2 + interval * index
+}
+
+function projectileKnockbackImpulse(definition: { projectileMass: number, projectileSpeed: number }): number {
+  return definition.projectileMass * definition.projectileSpeed * PROJECTILE_KNOCKBACK_EXAGGERATION
 }
 
 function distanceBetween(left: SimulationVector, right: SimulationVector): number {

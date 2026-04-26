@@ -195,16 +195,21 @@ gameplay event when the revive completes.
 Every player starts each run with a pistol.
 
 - Pistol: unlimited ammo, 20 damage per round, 12-tick cooldown, reliable at
-  medium range.
+  medium range, and light bullet-mass pushback.
 - Shotgun: limited ammo, wide five-pellet spread, 16 damage per pellet, 42-tick
-  cooldown, short range, high close damage, and strong enemy knockback.
+  cooldown, short range, high close damage, and strong pellet-mass enemy
+  knockback.
 - Grenades: limited uses, thrown projectile, 60-tick throw cooldown, 90-tick
   fuse, impact detonation, 3-unit blast radius, 80 base explosion damage, and
-  explosion knockback.
+  heavy projectile-mass explosion knockback.
 
 Weapon pickups grant the weapon if missing and add ammo or uses if already held.
 Weapons do not damage other players directly. Environmental explosions can damage
 players, enemies, barrels, and breakables.
+
+Weapon projectile knockback is intentionally arcade-exaggerated from projectile
+mass and projectile speed. These masses tune game feel rather than model
+real-world ballistics.
 
 The HUD shows the local player's selected weapon, ammo, and readiness in
 player-facing terms. Local aim presentation distinguishes the current weapon: the

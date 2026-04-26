@@ -105,6 +105,13 @@ and represented as `null`. Shotgun ammo and grenade uses are finite numbers.
 Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
 pickups refill limited weapons already held.
 
+Weapon projectiles have canonical projectile mass values in the host simulation.
+When a weapon fires, the host derives projectile `knockbackImpulse` from
+projectile mass, projectile speed, and a 2.2x arcade exaggeration multiplier.
+Pistol rounds therefore produce a light shove, shotgun pellets produce stronger
+per-pellet enemy knockback, and grenade projectiles use the same mass-derived
+impulse as their explosion knockback.
+
 Crates and barrels transition from intact to destroyed in simulation state.
 Destroyed crates spawn one pickup and up to three deterministic
 gameplay-relevant dynamic debris pieces while the debris and dynamic-body budgets
