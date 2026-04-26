@@ -74,8 +74,8 @@ Same-browser local co-op uses the same room and simulation as online play. It is
 not a separate game mode. Enabling local player 2 fills the room's second active
 player slot, so no remote guest can join that room as an active player.
 The same-keyboard camera centers between the active local players. It uses a
-moderate close-range zoom when active players are close together and zooms out
-when they separate, so both stay visible instead of following a single player.
+wide close-range zoom when active players are close together and zooms out when
+they separate, so both stay visible instead of following a single player.
 In the local `/game` route, player 1 is active when the lobby opens. Player 2
 becomes active before match start by pressing player-2 keyboard controls or
 using gamepad 2.
@@ -232,10 +232,10 @@ mass and projectile speed. These masses tune game feel rather than model
 real-world ballistics.
 
 The HUD shows the local player's selected weapon, ammo, and readiness in
-player-facing terms. Local aim presentation distinguishes the current weapon with
-one primary reticle per local player: the pistol keeps a tight endpoint cue, the
-shotgun adds spread pips around the primary reticle, and grenades show a throw
-arc, landing core, and blast-area cue.
+player-facing terms. Local aim presentation distinguishes the current weapon
+without adding a second generic crosshair: the pistol keeps a tight endpoint cue,
+the shotgun uses spread pips, and grenades show a throw arc, landing core, and
+blast-area cue.
 These cues communicate host-authored weapon state; they do not change firing,
 damage, cooldown, projectile, fuse, or blast rules.
 

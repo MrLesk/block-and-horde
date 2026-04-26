@@ -24,9 +24,9 @@ import type {
 
 export const GAME_RENDER_WORLD_UNIT_PX = 64
 
-const CAMERA_MAX_SCALE = 0.92
+const CAMERA_MAX_SCALE = 0.82
 const CAMERA_FIT_MARGIN = 0.92
-const CAMERA_SUBJECT_PADDING: SimulationVector = { x: 10, y: 7.2 }
+const CAMERA_SUBJECT_PADDING: SimulationVector = { x: 12, y: 8.4 }
 
 const DEFAULT_BOUNDS: GameRenderBounds = {
   min: { x: -10, y: -6 },
@@ -336,24 +336,24 @@ export function buildGameRenderFrame(
       zIndex: 160 + player.position.y,
     })
 
-    entities.push({
-      id: `ui:aim:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      position: {
-        x: playerPosition.x + markerOffset.x * reticleDistance,
-        y: playerPosition.y + markerOffset.y * reticleDistance,
-      },
-      rotation: 0,
-      scale: isLocalPlayer ? weaponReticleScale(player.currentWeapon) : 0.46,
-      alpha: player.status === 'alive' ? 1 : 0.35,
-      tint: isLocalPlayer ? weaponReticleTint(player.currentWeapon) : undefined,
-      zIndex: 260 + player.position.y,
-    })
-
     if (isLocalPlayer && player.status === 'alive') {
       entities.push(...weaponAimCueEntities(player, playerPosition, markerOffset, weaponDefinition))
+    }
+    else {
+      entities.push({
+        id: `ui:aim:${player.id}`,
+        kind: 'ui-marker',
+        layer: 'ui',
+        assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+        position: {
+          x: playerPosition.x + markerOffset.x * reticleDistance,
+          y: playerPosition.y + markerOffset.y * reticleDistance,
+        },
+        rotation: 0,
+        scale: 0.46,
+        alpha: player.status === 'alive' ? 1 : 0.35,
+        zIndex: 260 + player.position.y,
+      })
     }
 
     if (player.status === 'down') {
@@ -713,12 +713,34 @@ function weaponAimCueEntities(
 ): GameRenderEntity[] {
   switch (player.currentWeapon) {
     case 'pistol':
-      return []
+      return pistolAimCueEntities(player, position, direction, definition)
     case 'shotgun':
       return shotgunSpreadCueEntities(player, position, direction, definition)
     case 'grenade':
       return grenadeArcCueEntities(player, position, direction, definition)
   }
+}
+
+function pistolAimCueEntities(
+  player: SimulationPlayerState,
+  position: SimulationVector,
+  direction: SimulationVector,
+  definition: SimulationWeaponDefinitionSnapshot,
+): GameRenderEntity[] {
+  return [
+    {
+      id: `ui:aim-pistol:${player.id}`,
+      kind: 'ui-marker',
+      layer: 'ui',
+      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
+      position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
+      rotation: 0,
+      scale: weaponReticleScale(player.currentWeapon),
+      alpha: 1,
+      tint: weaponReticleTint(player.currentWeapon),
+      zIndex: 262 + player.position.y,
+    },
+  ]
 }
 
 function shotgunSpreadCueEntities(

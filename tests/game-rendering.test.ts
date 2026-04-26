@@ -117,7 +117,7 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
     expect(aliasesById.get('effect:projectile-trail:round-1')).toBe(GAME_ASSET_ALIASES.effectHitSpark)
-    expect(aliasesById.get('ui:aim:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
+    expect(aliasesById.get('ui:aim-pistol:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
     expect(scalesById.get('player:player1')).toBeCloseTo(1.22)
     expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.14)
     expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.34)
@@ -234,8 +234,8 @@ describe('game render frame mapping', () => {
       cameraSubjects: soloSnapshot.players.map(player => player.position),
     })
 
-    expect(closeFrame.camera.scale).toBeCloseTo(0.92)
-    expect(soloFrame.camera.scale).toBeCloseTo(0.92)
+    expect(closeFrame.camera.scale).toBeCloseTo(0.82)
+    expect(soloFrame.camera.scale).toBeCloseTo(0.82)
     expect(farFrame.camera.scale).toBeLessThan(closeFrame.camera.scale)
     expect(farFrame.camera.scale).toBeGreaterThan(0.5)
     expect(farFrame.camera.position).toEqual({ x: 0, y: 0 })
@@ -422,7 +422,7 @@ describe('game render frame mapping', () => {
 
     expect(pistolReticles).toHaveLength(1)
     expect(pistolReticles[0]).toEqual(expect.objectContaining({
-      id: 'ui:aim:player1',
+      id: 'ui:aim-pistol:player1',
       assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
       tint: 0x67d8ff,
       position: { x: 2.2, y: 0 },
@@ -457,8 +457,7 @@ describe('game render frame mapping', () => {
       'ui:aim-spread:player1:3',
       'ui:aim-spread:player1:4',
     ])
-    expect(reticle?.tint).toBe(0xf4c95d)
-    expect(reticle?.position).toEqual({ x: 1.45, y: 0 })
+    expect(reticle).toBeUndefined()
     expect(spreadAnchor).toEqual(expect.objectContaining({
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       tint: 0xf4c95d,
@@ -510,13 +509,13 @@ describe('game render frame mapping', () => {
       localPlayerIds: ['player1', 'player2'],
     })
     const reticleIds = frame.entities
-      .filter(entity => entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.startsWith('ui:aim:player'))
+      .filter(entity => entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.startsWith('ui:aim-pistol:player'))
       .map(entity => entity.id)
       .sort()
-    const player2Reticle = frame.entities.find(entity => entity.id === 'ui:aim:player2')
+    const player2Reticle = frame.entities.find(entity => entity.id === 'ui:aim-pistol:player2')
 
-    expect(reticleIds).toEqual(['ui:aim:player1', 'ui:aim:player2'])
-    expect(frame.entities.some(entity => entity.id.startsWith('ui:aim-pistol:'))).toBe(false)
+    expect(reticleIds).toEqual(['ui:aim-pistol:player1', 'ui:aim-pistol:player2'])
+    expect(frame.entities.some(entity => entity.id === 'ui:aim:player1' || entity.id === 'ui:aim:player2')).toBe(false)
     expect(player2Reticle?.tint).toBe(0x67d8ff)
   })
 
