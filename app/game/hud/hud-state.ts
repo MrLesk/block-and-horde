@@ -88,6 +88,8 @@ export interface GameHudState {
 const playerLabels = {
   player1: 'Player 1',
   player2: 'Player 2',
+  player3: 'Player 3',
+  player4: 'Player 4',
 } satisfies Record<SimulationPlayerId, string>
 
 const weaponLabels = {

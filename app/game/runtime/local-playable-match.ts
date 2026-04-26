@@ -20,6 +20,19 @@ const localPlayerRegistrations = {
     aimDirection: { x: -1, y: 0 },
     movementSpeed: 5.2,
   },
+  player3: {
+    id: 'player3',
+    seat: 'player3',
+    position: { x: -1.2, y: 1 },
+    movementSpeed: 5.2,
+  },
+  player4: {
+    id: 'player4',
+    seat: 'player4',
+    position: { x: 1.2, y: 1.2 },
+    aimDirection: { x: -1, y: 0 },
+    movementSpeed: 5.2,
+  },
 } as const satisfies Record<SimulationPlayerId, SimulationPlayerRegistration>
 
 export function createLocalPlayableSimulationConfig(

@@ -40,8 +40,10 @@ let simulation: GameSimulationCore | null = null
 const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
   player1: 0,
   player2: 0,
+  player3: 0,
+  player4: 0,
 }
-const localPlayerIds = ['player1', 'player2'] as const satisfies readonly SimulationPlayerId[]
+const localPlayerIds = ['player1', 'player2', 'player3', 'player4'] as const satisfies readonly SimulationPlayerId[]
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
@@ -51,6 +53,14 @@ const localSeatState = shallowRef<Record<SimulationPlayerId, LocalSeatState>>({
     deviceLabel: 'Keyboard',
   },
   player2: {
+    active: false,
+    deviceLabel: 'Open',
+  },
+  player3: {
+    active: false,
+    deviceLabel: 'Open',
+  },
+  player4: {
     active: false,
     deviceLabel: 'Open',
   },
@@ -71,12 +81,12 @@ const hudState = computed(() => {
 const localLobbyVisible = computed(() => simulationSnapshot.value?.lifecycle === 'lobby')
 const localLobbySeats = computed(() => localPlayerIds.map(playerId => ({
   id: playerId,
-  label: playerId === 'player1' ? 'Player 1' : 'Player 2',
+  label: localPlayerLabel(playerId),
   active: localSeatState.value[playerId].active,
   deviceLabel: localSeatState.value[playerId].deviceLabel,
   detail: playerId === 'player1'
     ? 'Ready'
-    : localSeatState.value.player2.active ? 'Ready' : 'Press fire to join',
+    : localSeatState.value[playerId].active ? 'Ready' : 'Press fire to join',
 })))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -235,7 +245,7 @@ function syncLocalLobbySeats(
 
     const deviceLabel = localInputDeviceLabel(playerId, input.source, input.assignedGamepadIndex)
 
-    if (!nextSeatState[playerId].active && playerId === 'player2') {
+    if (!nextSeatState[playerId].active && playerId !== 'player1') {
       nextSeatState[playerId] = {
         active: true,
         deviceLabel,
@@ -422,7 +432,20 @@ function localInputDeviceLabel(
     return 'Keyboard right side'
   }
 
-  return 'Keyboard'
+  return playerId === 'player1' ? 'Keyboard' : 'Gamepad'
+}
+
+function localPlayerLabel(playerId: SimulationPlayerId): string {
+  switch (playerId) {
+    case 'player1':
+      return 'Player 1'
+    case 'player2':
+      return 'Player 2'
+    case 'player3':
+      return 'Player 3'
+    case 'player4':
+      return 'Player 4'
+  }
 }
 
 function playAudioCues(

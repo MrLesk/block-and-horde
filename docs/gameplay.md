@@ -59,8 +59,7 @@ Same-browser player 2 uses keyboard-only controls:
 
 Local gamepads use the browser Gamepad API:
 
-- Gamepad 1 controls player 1.
-- Gamepad 2 controls player 2.
+- Gamepads 1 through 4 control players 1 through 4 in the local `/game` route.
 - Left stick or directional pad moves.
 - Right stick aims when present.
 - South face button fires.
@@ -70,15 +69,16 @@ Local gamepads use the browser Gamepad API:
 Local keyboard players can request match start with `Enter` or `Space`. Pause is
 `Escape`.
 
-Same-browser local co-op uses the same room and simulation as online play. It is
-not a separate game mode. Enabling local player 2 fills the room's second active
-player slot, so no remote guest can join that room as an active player.
+Same-browser local co-op uses the same host-owned simulation model as online
+play. The local `/game` route supports up to four same-screen players; online
+invite rooms support the host and one remote guest.
 The same-keyboard camera centers between the active local players. It uses a
 wide close-range zoom when active players are close together and zooms out when
 they separate, so both stay visible instead of following a single player.
 In the local `/game` route, player 1 is active when the lobby opens. Player 2
 becomes active before match start by pressing player-2 keyboard controls or
-using gamepad 2.
+using gamepad 2. Players 3 and 4 become active before match start by using
+gamepads 3 and 4.
 
 ## Room Lifecycle
 

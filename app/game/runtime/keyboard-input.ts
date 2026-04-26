@@ -9,7 +9,7 @@ import type {
   RuntimeWeaponSwitchIntent,
 } from './types'
 
-const playerSlots = ['player1', 'player2'] as const satisfies readonly RuntimePlayerSlot[]
+const playerSlots = ['player1', 'player2', 'player3', 'player4'] as const satisfies readonly RuntimePlayerSlot[]
 
 const movementKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
   player1: {
@@ -24,6 +24,8 @@ const movementKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = 
     ArrowRight: { x: 1, y: 0 },
     ArrowUp: { x: 0, y: -1 },
   },
+  player3: {},
+  player4: {},
 }
 
 const aimKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
@@ -34,6 +36,8 @@ const aimKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
     KeyK: { x: 0, y: 1 },
     KeyL: { x: 1, y: 0 },
   },
+  player3: {},
+  player4: {},
 }
 
 const fireKeys: Record<string, RuntimePlayerSlot> = {
@@ -52,6 +56,8 @@ const startKeys = new Set(['Enter', 'Space'])
 const gamepadSlotIndex = {
   player1: 0,
   player2: 1,
+  player3: 2,
+  player4: 3,
 } satisfies Record<RuntimePlayerSlot, number>
 const GAMEPAD_DEADZONE = 0.28
 const GAMEPAD_FIRE_BUTTON = 0
@@ -63,17 +69,23 @@ export class KeyboardInputLayer {
   private readonly pressedAimCodes: Record<RuntimePlayerSlot, Set<string>> = {
     player1: new Set(),
     player2: new Set(),
+    player3: new Set(),
+    player4: new Set(),
   }
 
   private readonly pressedFireCodes = new Set<string>()
   private readonly pressedMovementCodes: Record<RuntimePlayerSlot, Set<string>> = {
     player1: new Set(),
     player2: new Set(),
+    player3: new Set(),
+    player4: new Set(),
   }
 
   private readonly pendingWeaponSwitch: Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent> = {
     player1: 'none',
     player2: 'none',
+    player3: 'none',
+    player4: 'none',
   }
 
   private readonly previousGamepadButtonsByIndex = new Map<number, Set<number>>()
@@ -130,12 +142,15 @@ export class KeyboardInputLayer {
       players: {
         player1: this.readPlayerInput('player1', gamepadInputs.player1),
         player2: this.readPlayerInput('player2', gamepadInputs.player2),
+        player3: this.readPlayerInput('player3', gamepadInputs.player3),
+        player4: this.readPlayerInput('player4', gamepadInputs.player4),
       },
       startRequested: this.pendingStart || gamepadInputs.startRequested,
     }
 
-    this.pendingWeaponSwitch.player1 = 'none'
-    this.pendingWeaponSwitch.player2 = 'none'
+    for (const player of playerSlots) {
+      this.pendingWeaponSwitch[player] = 'none'
+    }
     this.pendingStart = false
 
     return input
@@ -232,6 +247,8 @@ export class KeyboardInputLayer {
     const inputs: RuntimeGamepadInputs = {
       player1: emptyGamepadInput(gamepadSlotIndex.player1),
       player2: emptyGamepadInput(gamepadSlotIndex.player2),
+      player3: emptyGamepadInput(gamepadSlotIndex.player3),
+      player4: emptyGamepadInput(gamepadSlotIndex.player4),
       startRequested: false,
     }
     const gamepads = this.target.navigator?.getGamepads() ?? []
@@ -274,6 +291,8 @@ interface RuntimeGamepadInput {
 interface RuntimeGamepadInputs {
   player1: RuntimeGamepadInput
   player2: RuntimeGamepadInput
+  player3: RuntimeGamepadInput
+  player4: RuntimeGamepadInput
   startRequested: boolean
 }
 

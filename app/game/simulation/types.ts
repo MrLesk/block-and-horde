@@ -15,7 +15,7 @@ export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
 } as const
 
 export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
-export type SimulationPlayerId = 'player1' | 'player2'
+export type SimulationPlayerId = 'player1' | 'player2' | 'player3' | 'player4'
 export type SimulationPlayerSeat = SimulationPlayerId
 export type SimulationPlayerStatus = 'alive' | 'down'
 export type SimulationEnemyKind = 'zombie' | 'brute' | 'runner'

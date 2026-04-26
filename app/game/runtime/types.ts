@@ -10,7 +10,7 @@ export interface MovementIntent {
   y: number
 }
 
-export type RuntimePlayerSlot = 'player1' | 'player2'
+export type RuntimePlayerSlot = 'player1' | 'player2' | 'player3' | 'player4'
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
 export type RuntimeInputSource = 'none' | 'keyboard' | 'gamepad' | 'mixed'
 

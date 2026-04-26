@@ -1782,7 +1782,7 @@ export class GameSimulationCore {
   }
 
   private removePlayer(entityId: string): void {
-    if (entityId !== 'player1' && entityId !== 'player2') {
+    if (entityId !== 'player1' && entityId !== 'player2' && entityId !== 'player3' && entityId !== 'player4') {
       throw new Error(`Unknown player ${entityId}.`)
     }
 

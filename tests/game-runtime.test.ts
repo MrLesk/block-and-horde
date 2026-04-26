@@ -224,6 +224,14 @@ describe('game runtime shell lifecycle', () => {
       axes: [0, 1, -0.9, 0],
       pressedButtons: [0, 4, 9],
     })
+    target.setGamepad(2, {
+      axes: [-0.6, 0, 0.8, 0],
+      pressedButtons: [0, 5],
+    })
+    target.setGamepad(3, {
+      axes: [0, -0.7, 0, 0.9],
+      pressedButtons: [4],
+    })
 
     const snapshot = runtime.snapshot()
 
@@ -244,6 +252,24 @@ describe('game runtime shell lifecycle', () => {
       active: true,
       source: 'gamepad',
       assignedGamepadIndex: 1,
+    }))
+    expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: -0.6, y: 0 },
+      aim: { x: 0.8, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+      active: true,
+      source: 'gamepad',
+      assignedGamepadIndex: 2,
+    }))
+    expect(snapshot.input.players.player4).toEqual(expect.objectContaining({
+      movement: { x: 0, y: -0.7 },
+      aim: { x: 0, y: 0.9 },
+      firing: false,
+      switchWeapon: 'previous',
+      active: true,
+      source: 'gamepad',
+      assignedGamepadIndex: 3,
     }))
     expect(snapshot.input.startRequested).toBe(true)
 
@@ -274,10 +300,12 @@ describe('game route runtime mount', () => {
     expect(component).toContain("window.removeEventListener('pointerdown', handleAudioGesture)")
     expect(component).toContain('GameHudOverlay')
     expect(component).toContain('localPlayerIds: activeLocalPlayerIds()')
+    expect(component).toContain("'player3'")
+    expect(component).toContain("'player4'")
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
     expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
     expect(component).toContain('syncLocalLobbySeats')
-    expect(component).toContain("playerId === 'player2'")
+    expect(component).toContain("playerId !== 'player1'")
     expect(component).toContain('!input.active')
     expect(component).toContain('simulationInstance.reset(createActiveLocalSimulationConfig())')
     expect(component).toContain('runtimeState.input.startRequested')

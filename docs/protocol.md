@@ -120,6 +120,12 @@ gameplay state. Guests reject DataChannel messages not sent by the host. Invalid
 DataChannel messages do not mutate simulation state. A peer that sends invalid
 messages is disconnected from the room session.
 
+The standalone local `/game` route can run same-screen local play with
+`player1` through `player4` from the same browser. That local controller-only
+capacity does not add extra signaling seats, guest peers, WebRTC connections, or
+DataChannel roles. Online invite rooms remain host `player1` plus optional
+remote `player2`.
+
 ## Signaling Transport
 
 Signaling runs over WebSocket connections to the Cloudflare Worker. Each active

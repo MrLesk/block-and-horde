@@ -89,6 +89,8 @@ function queueRuntimeSnapshotInput(
   const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
     player1: 1,
     player2: 1,
+    player3: 1,
+    player4: 1,
   }
 
   for (const player of snapshot.players) {
@@ -182,10 +184,70 @@ describe('local playable game flow', () => {
   it('can build local simulations from the currently active local seats', async () => {
     const soloSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1']))
     const coopSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
+    const fourPlayerSimulation = await createGameSimulation(createLocalPlayableSimulationConfig([
+      'player1',
+      'player2',
+      'player3',
+      'player4',
+    ]))
+    const subsetSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
 
     expect(soloSimulation.snapshot().players.map(player => player.id)).toEqual(['player1'])
     expect(localCoopCameraTarget(soloSimulation.snapshot())).toEqual({ x: -1.2, y: 0 })
     expect(coopSimulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player2'])
+    expect(fourPlayerSimulation.snapshot().players.map(player => player.id)).toEqual([
+      'player1',
+      'player2',
+      'player3',
+      'player4',
+    ])
+    expect(localCoopCameraTarget(fourPlayerSimulation.snapshot())).toEqual({ x: 0, y: 0.6 })
+    expect(subsetSimulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player3', 'player4'])
+  })
+
+  it('accepts four-player local simulation commands', async () => {
+    const simulation = await createGameSimulation(createLocalPlayableSimulationConfig([
+      'player1',
+      'player2',
+      'player3',
+      'player4',
+    ]))
+
+    simulation.start()
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player3',
+      inputSeq: 1,
+      movement: { x: -1, y: 0 },
+      aim: { x: -1, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+    })
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player4',
+      inputSeq: 1,
+      movement: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+    })
+    simulation.stepTicks(1)
+
+    const snapshot = simulation.snapshot()
+
+    expect(snapshot.players.find(player => player.id === 'player3')).toEqual(expect.objectContaining({
+      lastInputSeq: 1,
+      movementIntent: { x: -1, y: 0 },
+      aimDirection: { x: -1, y: 0 },
+      firing: true,
+    }))
+    expect(snapshot.players.find(player => player.id === 'player4')).toEqual(expect.objectContaining({
+      lastInputSeq: 1,
+      movementIntent: { x: 1, y: 0 },
+      aimDirection: { x: 1, y: 0 },
+      firing: true,
+    }))
   })
 
   it('accepts same-browser player input as host-queued simulation commands', async () => {
