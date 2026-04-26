@@ -234,8 +234,8 @@ describe('game render frame mapping', () => {
       cameraSubjects: soloSnapshot.players.map(player => player.position),
     })
 
-    expect(closeFrame.camera.scale).toBeCloseTo(1.25)
-    expect(soloFrame.camera.scale).toBeCloseTo(1.25)
+    expect(closeFrame.camera.scale).toBeCloseTo(0.92)
+    expect(soloFrame.camera.scale).toBeCloseTo(0.92)
     expect(farFrame.camera.scale).toBeLessThan(closeFrame.camera.scale)
     expect(farFrame.camera.scale).toBeGreaterThan(0.5)
     expect(farFrame.camera.position).toEqual({ x: 0, y: 0 })

@@ -25,10 +25,10 @@ original Boxhead assets, logos, names, UI, sprites, or protected branding.
 
 The game camera is orthographic, top-down, and aligned to the arena grid. The
 camera does not rotate or pitch during gameplay. Local play frames the active
-player set: it zooms in when active local players are close together and zooms
-out when they separate, while keeping enough margin for incoming enemies,
-pickups, barrels, walls, entrances, and pressure lanes to remain understandable
-on desktop and mobile viewports.
+player set: it uses a moderate close-range zoom when active local players are
+near each other and zooms out when they separate, while keeping enough margin
+for incoming enemies, pickups, barrels, walls, entrances, and pressure lanes to
+remain understandable on desktop and mobile viewports.
 
 Camera shake is short, directional, and gameplay-weighted:
 

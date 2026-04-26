@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
+
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
 import {
   type GuestRoomClient,

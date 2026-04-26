@@ -24,9 +24,9 @@ import type {
 
 export const GAME_RENDER_WORLD_UNIT_PX = 64
 
-const CAMERA_MAX_SCALE = 1.25
+const CAMERA_MAX_SCALE = 0.92
 const CAMERA_FIT_MARGIN = 0.92
-const CAMERA_SUBJECT_PADDING: SimulationVector = { x: 6, y: 4.8 }
+const CAMERA_SUBJECT_PADDING: SimulationVector = { x: 10, y: 7.2 }
 
 const DEFAULT_BOUNDS: GameRenderBounds = {
   min: { x: -10, y: -6 },

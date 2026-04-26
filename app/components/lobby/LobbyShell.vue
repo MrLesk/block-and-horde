@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
 
 const props = defineProps<{
