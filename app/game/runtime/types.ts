@@ -13,15 +13,9 @@ export interface MovementIntent {
 export type RuntimePlayerSlot = 'player1' | 'player2'
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
 
-export interface RuntimePointerPosition {
-  x: number
-  y: number
-}
-
 export interface RuntimePlayerInputState {
   movement: MovementIntent
   aim: MovementIntent
-  aimPoint: RuntimePointerPosition | null
   firing: boolean
   switchWeapon: RuntimeWeaponSwitchIntent
   pressedAimKeys: string[]

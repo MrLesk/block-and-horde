@@ -4,7 +4,6 @@ import type {
   RuntimeInputState,
   RuntimePlayerInputState,
   RuntimePlayerSlot,
-  RuntimePointerPosition,
   RuntimeWeaponSwitchIntent,
 } from './types'
 
@@ -59,7 +58,6 @@ export class KeyboardInputLayer {
     player2: new Set(),
   }
 
-  private mouseAimPoint: RuntimePointerPosition | null = null
   private readonly pendingWeaponSwitch: Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent> = {
     player1: 'none',
     player2: 'none',
@@ -75,15 +73,6 @@ export class KeyboardInputLayer {
     this.trackKey(event as KeyboardEvent, false)
   }
 
-  private readonly handleMouseMove: EventListener = (event) => {
-    const mouseEvent = event as MouseEvent
-
-    this.mouseAimPoint = {
-      x: mouseEvent.clientX,
-      y: mouseEvent.clientY,
-    }
-  }
-
   constructor(private readonly target: RuntimeEventTarget) {}
 
   start(): void {
@@ -94,7 +83,6 @@ export class KeyboardInputLayer {
     this.running = true
     this.target.addEventListener('keydown', this.handleKeyDown)
     this.target.addEventListener('keyup', this.handleKeyUp)
-    this.target.addEventListener('mousemove', this.handleMouseMove)
   }
 
   stop(): void {
@@ -105,7 +93,6 @@ export class KeyboardInputLayer {
 
     this.target.removeEventListener('keydown', this.handleKeyDown)
     this.target.removeEventListener('keyup', this.handleKeyUp)
-    this.target.removeEventListener('mousemove', this.handleMouseMove)
     this.running = false
     this.releaseAll()
   }
@@ -167,7 +154,6 @@ export class KeyboardInputLayer {
     return {
       movement: this.readIntent(this.pressedMovementCodes[player], movementKeys[player]),
       aim: this.readIntent(this.pressedAimCodes[player], aimKeys[player]),
-      aimPoint: player === 'player1' && this.mouseAimPoint ? { ...this.mouseAimPoint } : null,
       firing: this.isPlayerFiring(player),
       switchWeapon: this.pendingWeaponSwitch[player],
       pressedAimKeys: Array.from(this.pressedAimCodes[player]).sort(),

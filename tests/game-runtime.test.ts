@@ -38,15 +38,6 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     return this.dispatchKeyboard('keyup', code, false)
   }
 
-  mouseMove(clientX: number, clientY: number): void {
-    const event = {
-      clientX,
-      clientY,
-    } as MouseEvent
-
-    this.dispatch('mousemove', event)
-  }
-
   listenerCount(type: string): number {
     return this.listeners.get(type)?.size ?? 0
   }
@@ -82,7 +73,7 @@ describe('game runtime shell lifecycle', () => {
     expect(target.listenerCount('blur')).toBe(1)
     expect(target.listenerCount('keydown')).toBe(1)
     expect(target.listenerCount('keyup')).toBe(1)
-    expect(target.listenerCount('mousemove')).toBe(1)
+    expect(target.listenerCount('mousemove')).toBe(0)
 
     runtime.stop()
     target.keyDown('KeyW')
@@ -126,14 +117,13 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().shell.focused).toBe(true)
   })
 
-  it('captures player 1 movement, mouse aim, fire, and weapon switching', () => {
+  it('captures player 1 keyboard movement, fire, and weapon switching without mouse aim', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
 
     runtime.start()
 
     expect(target.keyDown('KeyW')).toBe(true)
-    target.mouseMove(640, 360)
     expect(target.keyDown('ShiftLeft')).toBe(true)
     expect(target.keyDown('KeyE')).toBe(true)
     const firstSnapshot = runtime.snapshot()
@@ -142,7 +132,6 @@ describe('game runtime shell lifecycle', () => {
       expect.objectContaining({
         movement: { x: 0, y: -1 },
         aim: { x: 0, y: 0 },
-        aimPoint: { x: 640, y: 360 },
         firing: true,
         switchWeapon: 'next',
         pressedMovementKeys: ['KeyW'],
@@ -179,7 +168,6 @@ describe('game runtime shell lifecycle', () => {
       expect.objectContaining({
         movement: { x: 1, y: 0 },
         aim: { x: 0, y: -1 },
-        aimPoint: null,
         firing: true,
         switchWeapon: 'next',
         pressedAimKeys: ['KeyI'],
@@ -219,12 +207,12 @@ describe('game route runtime mount', () => {
     expect(component).toContain("window.addEventListener('pointerdown', handleAudioGesture")
     expect(component).toContain("window.removeEventListener('pointerdown', handleAudioGesture)")
     expect(component).toContain('GameHudOverlay')
-    expect(component).toContain('arenaPointerActive')
-    expect(component).toContain('aimCursor')
-    expect(component).toContain('cursor-none')
-    expect(component).toContain('@pointermove="handleArenaPointerMove"')
-    expect(component).toContain('@pointerleave="handleArenaPointerLeave"')
-    expect(component).toContain('arenaPointerActive.value ? readWorldPoint(input.aimPoint) : null')
+    expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
+    expect(component).not.toContain('arenaPointerActive')
+    expect(component).not.toContain('aimCursor')
+    expect(component).not.toContain('cursor-none')
+    expect(component).not.toContain('@pointermove')
+    expect(component).not.toContain('readWorldPoint')
     expect(component).toContain('input.movement.x !== 0')
     expect(component).toContain('return input.movement')
     expect(component).toContain('@pause="pauseMatch"')

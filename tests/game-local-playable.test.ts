@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildGameHudState } from '../app/game/hud'
-import { createGameRuntime, createLocalPlayableSimulationConfig, type RuntimeEventTarget } from '../app/game/runtime'
+import {
+  createGameRuntime,
+  createLocalPlayableSimulationConfig,
+  localCoopCameraTarget,
+  type RuntimeEventTarget,
+} from '../app/game/runtime'
 import {
   createGameSimulation,
   type GameSimulationConfig,
@@ -158,6 +163,22 @@ describe('local playable game flow', () => {
     ])
   })
 
+  it('centers local co-op camera target between both same-keyboard players', async () => {
+    const simulation = await createGameSimulation(createLocalPlayableSimulationConfig())
+    const snapshot = simulation.snapshot()
+
+    expect(localCoopCameraTarget(snapshot)).toEqual({ x: 0, y: 0.1 })
+
+    const spreadSnapshot = {
+      ...snapshot,
+      players: snapshot.players.map(player => player.id === 'player1'
+        ? { ...player, position: { x: -8, y: -3 } }
+        : { ...player, position: { x: 6, y: 5 } }),
+    }
+
+    expect(localCoopCameraTarget(spreadSnapshot)).toEqual({ x: -1, y: 1 })
+  })
+
   it('accepts same-browser player input as host-queued simulation commands', async () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
@@ -181,6 +202,7 @@ describe('local playable game flow', () => {
     expect(player1).toEqual(expect.objectContaining({
       lastInputSeq: 1,
       movementIntent: { x: 1, y: 0 },
+      aimDirection: { x: 1, y: 0 },
       firing: true,
     }))
     expect(player2).toEqual(expect.objectContaining({

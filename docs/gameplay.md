@@ -43,10 +43,10 @@ playing together, not as backend ownership.
 
 ## Controls
 
-Player 1 uses keyboard movement and mouse aiming:
+Same-keyboard player 1 uses keyboard-only controls:
 
 - Move: `W`, `A`, `S`, `D`
-- Aim: mouse cursor while the pointer is inside the arena
+- Aim: movement direction; when standing still, keep the last facing direction
 - Fire: left `Shift`
 - Switch weapon: `Q` for previous weapon and `E` for next weapon
 - Pause: `Escape`
@@ -61,6 +61,8 @@ Same-browser player 2 uses keyboard-only controls:
 Same-browser local co-op uses the same room and simulation as online play. It is
 not a separate game mode. Enabling local player 2 fills the room's second active
 player slot, so no remote guest can join that room as an active player.
+The same-keyboard camera centers between the active local players so both stay
+visible instead of following a single player.
 
 ## Room Lifecycle
 
@@ -161,13 +163,13 @@ breakables, and clearing waves before the arena is overrun.
 ### Movement And Aiming
 
 Players move freely in eight directions, collide with solid objects, and cannot
-leave the arena. A player can move and aim independently. Firing uses the current
-aim direction at the time the host applies the input.
+leave the arena. Firing uses the current aim direction at the time the host
+applies the input.
 
-Player facing follows the active aim source. Pointer aim has priority for player
-1 while the pointer is inside the arena. Explicit keyboard aim has priority for
-keyboard-only controls. When no active aim source is present, movement direction
-sets the player's facing direction.
+Player facing follows the active aim source. Same-keyboard player 1 aims with
+movement direction and keeps the last facing direction while standing still.
+Same-keyboard player 2 uses explicit keyboard aim. When no active aim source is
+present, movement direction sets the player's facing direction.
 
 Players have full control while alive. A downed player cannot move, fire, collect
 pickups, or block enemies.

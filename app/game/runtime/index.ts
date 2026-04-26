@@ -1,5 +1,5 @@
 export { createGameRuntime, GameRuntimeController } from './game-runtime'
-export { createLocalPlayableSimulationConfig } from './local-playable-match'
+export { createLocalPlayableSimulationConfig, localCoopCameraTarget } from './local-playable-match'
 export type {
   GameRuntimeSnapshot,
   MovementIntent,
@@ -8,7 +8,6 @@ export type {
   RuntimeLifecycleStatus,
   RuntimePlayerInputState,
   RuntimePlayerSlot,
-  RuntimePointerPosition,
   RuntimeShellState,
   RuntimeViewport,
   RuntimeWeaponSwitchIntent,

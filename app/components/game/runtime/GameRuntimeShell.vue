@@ -8,19 +8,14 @@ import {
   type GameAudioRuntime,
 } from '~/game/audio'
 import { buildGameHudState } from '~/game/hud'
-import {
-  GAME_RENDER_WORLD_UNIT_PX,
-  type GameRenderFrame,
-} from '~/game/rendering'
 import type { GamePixiRenderer } from '~/game/rendering/pixi-renderer'
 import {
   createLocalPlayableSimulationConfig,
   createGameRuntime,
+  localCoopCameraTarget,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
   type RuntimePlayerInputState,
-  type RuntimePlayerSlot,
-  type RuntimePointerPosition,
   type RuntimeViewport,
 } from '~/game/runtime'
 import {
@@ -35,7 +30,6 @@ import {
 
 let animationFrameId: number | null = null
 let disposed = false
-let lastRenderFrame: GameRenderFrame | null = null
 let lastFrameMs: number | null = null
 let audioRuntime: GameAudioRuntime | null = null
 let renderer: GamePixiRenderer | null = null
@@ -50,12 +44,6 @@ const localPlayerIds = ['player1', 'player2'] as const satisfies readonly Simula
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
-const arenaPointerActive = shallowRef(false)
-const aimCursor = shallowRef({
-  visible: false,
-  x: 0,
-  y: 0,
-})
 
 const hudState = computed(() => {
   if (!simulationSnapshot.value) {
@@ -64,11 +52,6 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value, 'player1')
 })
-
-const aimCursorStyle = computed(() => ({
-  left: `${aimCursor.value.x}px`,
-  top: `${aimCursor.value.y}px`,
-}))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
   if (event.code !== 'Escape' || event.repeat) {
@@ -87,31 +70,6 @@ const handleGlobalKeyDown = (event: KeyboardEvent) => {
 
 const handleAudioGesture = () => {
   audioRuntime?.resumeFromUserGesture()
-}
-
-function handleArenaPointerMove(event: PointerEvent): void {
-  const host = rendererHost.value
-
-  if (!host) {
-    return
-  }
-
-  const rect = host.getBoundingClientRect()
-
-  arenaPointerActive.value = true
-  aimCursor.value = {
-    visible: true,
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top,
-  }
-}
-
-function handleArenaPointerLeave(): void {
-  arenaPointerActive.value = false
-  aimCursor.value = {
-    ...aimCursor.value,
-    visible: false,
-  }
 }
 
 onMounted(() => {
@@ -137,7 +95,6 @@ onUnmounted(() => {
   runtime = null
   simulation = null
   simulationSnapshot.value = null
-  lastRenderFrame = null
   window.removeEventListener('keydown', handleGlobalKeyDown)
   window.removeEventListener('keydown', handleAudioGesture)
   window.removeEventListener('pointerdown', handleAudioGesture)
@@ -211,9 +168,10 @@ function renderFrame(
   const nextSnapshot = simulationInstance.snapshot()
   playAudioCues(stepResult.events, previousSnapshot, nextSnapshot)
   simulationSnapshot.value = nextSnapshot
-  lastRenderFrame = renderer.renderSnapshot(nextSnapshot, {
+  renderer.renderSnapshot(nextSnapshot, {
     viewport: readRendererViewport(),
     localPlayerId: 'player1',
+    cameraTarget: localCoopCameraTarget(nextSnapshot),
     events: stepResult.events,
     nowMs,
   })
@@ -259,7 +217,7 @@ function queueRuntimeInput(
       playerId,
       inputSeq: inputSeqByPlayer[playerId],
       movement: input.movement,
-      aim: readAimDirection(playerId, input, player.position, player.aimDirection),
+      aim: readAimDirection(input, player.aimDirection),
       firing: input.firing,
       switchWeapon: readSimulationWeaponSwitch(input.switchWeapon),
     })
@@ -267,22 +225,9 @@ function queueRuntimeInput(
 }
 
 function readAimDirection(
-  playerId: RuntimePlayerSlot,
   input: RuntimePlayerInputState,
-  playerPosition: SimulationVector,
   currentAim: SimulationVector,
 ): SimulationVector {
-  if (playerId === 'player1' && input.aimPoint) {
-    const worldPoint = arenaPointerActive.value ? readWorldPoint(input.aimPoint) : null
-
-    if (worldPoint) {
-      return {
-        x: worldPoint.x - playerPosition.x,
-        y: worldPoint.y - playerPosition.y,
-      }
-    }
-  }
-
   if (input.aim.x !== 0 || input.aim.y !== 0) {
     return input.aim
   }
@@ -292,30 +237,6 @@ function readAimDirection(
   }
 
   return currentAim
-}
-
-function readWorldPoint(point: RuntimePointerPosition): SimulationVector | null {
-  if (!lastRenderFrame || !rendererHost.value) {
-    return null
-  }
-
-  const rect = rendererHost.value.getBoundingClientRect()
-  const camera = lastRenderFrame.camera
-  const worldScale = camera.scale * GAME_RENDER_WORLD_UNIT_PX
-
-  if (
-    point.x < rect.left
-    || point.x > rect.right
-    || point.y < rect.top
-    || point.y > rect.bottom
-  ) {
-    return null
-  }
-
-  return {
-    x: (point.x - rect.left - camera.viewport.width / 2) / worldScale + camera.position.x,
-    y: (point.y - rect.top - camera.viewport.height / 2) / worldScale + camera.position.y,
-  }
 }
 
 function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
@@ -427,24 +348,9 @@ function requireSimulation(): GameSimulationCore {
         <div class="pointer-events-none absolute inset-0 z-[2] border border-[#67d8ff]/10" />
         <div
           ref="rendererHost"
-          class="absolute inset-0 cursor-none"
+          class="absolute inset-0"
           aria-label="Arena"
-          @pointermove="handleArenaPointerMove"
-          @pointerenter="handleArenaPointerMove"
-          @pointerleave="handleArenaPointerLeave"
         />
-        <div
-          v-if="aimCursor.visible"
-          class="pointer-events-none absolute z-[12] h-10 w-10 -translate-x-1/2 -translate-y-1/2"
-          :style="aimCursorStyle"
-          aria-hidden="true"
-        >
-          <span class="absolute left-1/2 top-0 h-3 w-px -translate-x-1/2 bg-[#67d8ff]" />
-          <span class="absolute bottom-0 left-1/2 h-3 w-px -translate-x-1/2 bg-[#67d8ff]" />
-          <span class="absolute left-0 top-1/2 h-px w-3 -translate-y-1/2 bg-[#67d8ff]" />
-          <span class="absolute right-0 top-1/2 h-px w-3 -translate-y-1/2 bg-[#67d8ff]" />
-          <span class="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-[#f65b4a] bg-[#080a08]/70" />
-        </div>
         <GameHudOverlay
           v-if="hudState"
           :state="hudState"

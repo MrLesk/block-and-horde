@@ -1,4 +1,4 @@
-import type { GameSimulationConfig } from '../simulation'
+import type { GameSimulationConfig, SimulationSnapshot, SimulationVector } from '../simulation'
 
 export function createLocalPlayableSimulationConfig(): GameSimulationConfig {
   return {
@@ -139,5 +139,24 @@ export function createLocalPlayableSimulationConfig(): GameSimulationConfig {
         solid: true,
       },
     ],
+  }
+}
+
+export function localCoopCameraTarget(snapshot: Pick<SimulationSnapshot, 'players'>): SimulationVector {
+  if (snapshot.players.length === 0) {
+    throw new Error('Cannot target local co-op camera without players.')
+  }
+
+  const total = snapshot.players.reduce<SimulationVector>(
+    (sum, player) => ({
+      x: sum.x + player.position.x,
+      y: sum.y + player.position.y,
+    }),
+    { x: 0, y: 0 },
+  )
+
+  return {
+    x: total.x / snapshot.players.length,
+    y: total.y / snapshot.players.length,
   }
 }
