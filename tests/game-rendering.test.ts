@@ -123,7 +123,7 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
     expect(aliasesById.get('effect:projectile-trail:round-1')).toBe(GAME_ASSET_ALIASES.effectHitSpark)
-    expect(aliasesById.get('ui:aim-pistol:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
+    expect(aliasesById.get('ui:weapon:player1')).toBe(GAME_ASSET_ALIASES.projectilePistolRound)
     expect(scalesById.get('player:player1')).toBeCloseTo(1.46)
     expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.28)
     expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.5)
@@ -537,24 +537,24 @@ describe('game render frame mapping', () => {
     }))
   })
 
-  it('maps selected local weapons to one primary reticle plus supplemental weapon affordances', async () => {
+  it('maps selected local weapons to overhead weapon indicators without aim crosshairs', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const pistolFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
     })
-    const pistolReticles = pistolFrame.entities.filter(entity =>
-      entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.includes('player1'),
-    )
+    const pistolWeapon = pistolFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
+    const pistolHealth = pistolFrame.entities.find(entity => entity.id === 'ui:health:player1')
 
-    expect(pistolReticles).toHaveLength(1)
-    expect(pistolReticles[0]).toEqual(expect.objectContaining({
-      id: 'ui:aim-pistol:player1',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      tint: 0x67d8ff,
-      position: { x: 2.2, y: 0 },
+    expect(pistolFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
+    expect(pistolWeapon).toEqual(expect.objectContaining({
+      kind: 'ui-marker',
+      assetAlias: GAME_ASSET_ALIASES.projectilePistolRound,
+      position: { x: 0.76, y: 0 },
     }))
+    expect(pistolWeapon?.heightOffset).toBe(pistolHealth?.heightOffset)
+    expect(pistolWeapon && sceneObjectSignature(pistolWeapon)).toBe('ui-marker:weapon-indicator')
 
     snapshot.players[playerIndex] = {
       ...snapshot.players[playerIndex]!,
@@ -573,22 +573,11 @@ describe('game render frame mapping', () => {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
     })
-    const shotgunCueIds = shotgunFrame.entities
-      .filter(entity => entity.id.startsWith('ui:aim-spread:player1:'))
-      .map(entity => entity.id)
-    const reticle = shotgunFrame.entities.find(entity => entity.id === 'ui:aim:player1')
-    const spreadAnchor = shotgunFrame.entities.find(entity => entity.id === 'ui:aim-spread-anchor:player1')
+    const shotgunWeapon = shotgunFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
 
-    expect(shotgunCueIds).toEqual([
-      'ui:aim-spread:player1:0',
-      'ui:aim-spread:player1:1',
-      'ui:aim-spread:player1:3',
-      'ui:aim-spread:player1:4',
-    ])
-    expect(reticle).toBeUndefined()
-    expect(spreadAnchor).toEqual(expect.objectContaining({
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      tint: 0xf4c95d,
+    expect(shotgunFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
+    expect(shotgunWeapon).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.pickupShotgun,
     }))
 
     snapshot.players[playerIndex] = {
@@ -608,43 +597,27 @@ describe('game render frame mapping', () => {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
     })
-    const grenadeCueIds = grenadeFrame.entities
-      .filter(entity => entity.id.startsWith('ui:aim-arc:player1:'))
-      .map(entity => entity.id)
-    const blastCue = grenadeFrame.entities.find(entity => entity.id === 'ui:aim-blast:player1')
-    const landingCue = grenadeFrame.entities.find(entity => entity.id === 'ui:aim-landing:player1')
+    const grenadeWeapon = grenadeFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
 
-    expect(grenadeCueIds).toEqual([
-      'ui:aim-arc:player1:1',
-      'ui:aim-arc:player1:2',
-      'ui:aim-arc:player1:3',
-    ])
-    expect(blastCue).toEqual(expect.objectContaining({
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      scale: 6,
-      tint: 0xffb45c,
-    }))
-    expect(landingCue).toEqual(expect.objectContaining({
-      assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
-      tint: 0xffb45c,
+    expect(grenadeFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
+    expect(grenadeWeapon).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.projectileGrenade,
     }))
   })
 
-  it('renders both same-device players as local without duplicate primary reticles', async () => {
+  it('renders both same-device players with overhead weapon indicators and no crosshairs', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1', 'player2'],
     })
-    const reticleIds = frame.entities
-      .filter(entity => entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle && entity.id.startsWith('ui:aim-pistol:player'))
+    const weaponIds = frame.entities
+      .filter(entity => entity.id.startsWith('ui:weapon:player'))
       .map(entity => entity.id)
       .sort()
-    const player2Reticle = frame.entities.find(entity => entity.id === 'ui:aim-pistol:player2')
 
-    expect(reticleIds).toEqual(['ui:aim-pistol:player1', 'ui:aim-pistol:player2'])
-    expect(frame.entities.some(entity => entity.id === 'ui:aim:player1' || entity.id === 'ui:aim:player2')).toBe(false)
-    expect(player2Reticle?.tint).toBe(0x67d8ff)
+    expect(weaponIds).toEqual(['ui:weapon:player1', 'ui:weapon:player2'])
+    expect(frame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
   })
 
   it('maps in-flight grenade fuse and blast-radius cues from projectile state', async () => {

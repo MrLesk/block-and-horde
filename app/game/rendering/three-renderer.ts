@@ -619,13 +619,8 @@ function createUiMarkerModel(entity: GameRenderEntity): Group {
     return createHealthBarModel()
   }
 
-  if (entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle) {
-    const group = createGroundRing(baseMaterials.markerBlue, 0.18, 0.24)
-
-    addBox(group, { x: 0, y: SURFACE_Y + 0.01, z: 0 }, { x: 0.04, y: 0.02, z: 0.62 }, baseMaterials.markerBlue)
-    addBox(group, { x: 0, y: SURFACE_Y + 0.01, z: 0 }, { x: 0.62, y: 0.02, z: 0.04 }, baseMaterials.markerBlue)
-
-    return group
+  if (uiMarkerPresentationKind(entity) === 'weapon-indicator') {
+    return createWeaponIndicatorModel(entity)
   }
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.uiDownedMarker) {
@@ -665,6 +660,32 @@ function createHealthBarModel(): Group {
   fill.name = 'health-fill'
   fill.position.z = 0.055
   group.add(back, empty, fill)
+
+  return group
+}
+
+function createWeaponIndicatorModel(entity: GameRenderEntity): Group {
+  const group = new Group()
+
+  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.46, y: 0.28, z: 0.04 }, baseMaterials.healthBarBack)
+
+  if (entity.assetAlias === GAME_ASSET_ALIASES.projectileGrenade) {
+    const grenade = new Mesh(new SphereGeometry(0.12, 10, 8), cloneMaterial(baseMaterials.grenade))
+
+    grenade.position.z = 0.05
+    group.add(grenade)
+    return group
+  }
+
+  if (entity.assetAlias === GAME_ASSET_ALIASES.pickupShotgun) {
+    addBox(group, { x: 0.02, y: 0.04, z: 0.06 }, { x: 0.38, y: 0.05, z: 0.05 }, baseMaterials.weaponLight)
+    addBox(group, { x: 0.02, y: -0.04, z: 0.06 }, { x: 0.38, y: 0.05, z: 0.05 }, baseMaterials.weaponLight)
+    addBox(group, { x: -0.17, y: 0, z: 0.065 }, { x: 0.1, y: 0.16, z: 0.05 }, baseMaterials.weapon)
+    return group
+  }
+
+  addBox(group, { x: 0.02, y: 0.02, z: 0.06 }, { x: 0.36, y: 0.07, z: 0.05 }, baseMaterials.projectile)
+  addBox(group, { x: -0.12, y: -0.06, z: 0.065 }, { x: 0.12, y: 0.12, z: 0.05 }, baseMaterials.weapon)
 
   return group
 }
@@ -713,13 +734,13 @@ function effectPresentationKind(entity: GameRenderEntity): 'debris' | 'explosion
   return 'spark'
 }
 
-function uiMarkerPresentationKind(entity: GameRenderEntity): 'aim' | 'downed' | 'health-bar' | 'ring' {
+function uiMarkerPresentationKind(entity: GameRenderEntity): 'downed' | 'health-bar' | 'ring' | 'weapon-indicator' {
   if (entity.id.startsWith('ui:health:')) {
     return 'health-bar'
   }
 
-  if (entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle) {
-    return 'aim'
+  if (entity.id.startsWith('ui:weapon:')) {
+    return 'weapon-indicator'
   }
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.uiDownedMarker) {

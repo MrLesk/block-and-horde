@@ -116,7 +116,6 @@ describe('game asset manifest', () => {
       '/assets/game/v1/projectiles/grenade.png',
       '/assets/game/v1/projectiles/pistol-round.png',
       '/assets/game/v1/projectiles/shotgun-pellet.png',
-      '/assets/game/v1/ui/aim-reticle.png',
       '/assets/game/v1/ui/downed-marker.png',
       '/assets/game/v1/ui/interact-marker.png',
       '/assets/game/v1/ui/wave-marker.png',

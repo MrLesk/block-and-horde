@@ -186,15 +186,6 @@ const assets = [
   },
   {
     category: 'ui',
-    name: 'aim-reticle',
-    svg: svg('Weapon aim reticle', `
-    <circle cx="32" cy="32" r="5" fill="none" stroke="#67d8ff" stroke-width="2"/>
-    <path d="M32 8v14M32 42v14M8 32h14M42 32h14" stroke="#67d8ff" stroke-width="3"/>
-    <path d="M28 32h8M32 28v8" stroke="#ff6f62" stroke-width="2"/>
-  `),
-  },
-  {
-    category: 'ui',
     name: 'downed-marker',
     svg: svg('Downed player marker', '<path d="M22 18l20 28M42 18L22 46" stroke="#ff6f62" stroke-width="7"/><path d="M22 18l20 28M42 18L22 46" stroke="#15191e" stroke-width="3"/>'),
   },

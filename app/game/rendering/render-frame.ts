@@ -10,7 +10,6 @@ import type {
   SimulationProjectileKind,
   SimulationSnapshot,
   SimulationVector,
-  SimulationWeaponDefinitionSnapshot,
   SimulationWeaponKind,
 } from '../simulation'
 import type {
@@ -46,6 +45,7 @@ const FOOT_ANCHOR: SimulationVector = { x: 0.5, y: 0.84 }
 const PROP_ANCHOR: SimulationVector = { x: 0.5, y: 0.76 }
 const PICKUP_ANCHOR: SimulationVector = { x: 0.5, y: 0.74 }
 const PLAYER_HEALTH_BAR_HEIGHT = 1.86
+const PLAYER_WEAPON_ICON_OFFSET: SimulationVector = { x: 0.76, y: 0 }
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
   barrel: GAME_ASSET_ALIASES.breakableBarrel,
@@ -138,7 +138,6 @@ export function buildGameRenderFrame(
   const entities: GameRenderEntity[] = []
   const interpolate = (key: string, position: SimulationVector) =>
     interpolatePosition(previousByKey.get(key), position, alpha)
-  const localPlayerIds = new Set<SimulationPlayerId>(options.localPlayerIds ?? ['player1'])
   const playerPositionsById = new Map(snapshot.players.map(player => [
     player.id,
     interpolate(`player:${player.id}`, player.position),
@@ -386,10 +385,6 @@ export function buildGameRenderFrame(
     const playerPosition = interpolate(`player:${player.id}`, player.position)
     const playerVisualPosition = addVectors(playerPosition, kickByEntityId.get(entityId) ?? { x: 0, y: 0 })
     const damageFeedback = feedbackByEntityId.get(entityId) ?? 0
-    const markerOffset = normalizeVector(player.aimDirection)
-    const isLocalPlayer = localPlayerIds.has(player.id)
-    const weaponDefinition = snapshot.weaponDefinitions[player.currentWeapon]
-    const reticleDistance = isLocalPlayer ? weaponDefinition.aimCueDistance : 0.88
     const playerScale = 1.46 + damageFeedback * 0.05
     const playerZIndex = worldDepth(playerVisualPosition, 14)
 
@@ -430,26 +425,19 @@ export function buildGameRenderFrame(
         alpha: 0.96,
         zIndex: uiDepth(playerVisualPosition, 34),
       })
-    }
 
-    if (isLocalPlayer && player.status === 'alive') {
-      entities.push(...weaponAimCueEntities(player, playerPosition, markerOffset, weaponDefinition))
-    }
-    else {
       entities.push({
-        id: `ui:aim:${player.id}`,
+        id: `ui:weapon:${player.id}`,
         kind: 'ui-marker',
         layer: 'ui',
-        assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-        position: {
-          x: playerPosition.x + markerOffset.x * reticleDistance,
-          y: playerPosition.y + markerOffset.y * reticleDistance,
-        },
+        assetAlias: playerWeaponIndicatorAsset(player.currentWeapon),
+        position: addVectors(playerVisualPosition, PLAYER_WEAPON_ICON_OFFSET),
         anchor: CENTER_ANCHOR,
+        heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
         rotation: 0,
-        scale: 0.46,
-        alpha: player.status === 'alive' ? 1 : 0.35,
-        zIndex: uiDepth(playerPosition, 22),
+        scale: 0.9,
+        alpha: 0.98,
+        zIndex: uiDepth(playerVisualPosition, 35),
       })
     }
 
@@ -806,173 +794,14 @@ function clampCameraAxis(value: number, min: number, max: number, halfSize: numb
   return clamp(value, min + halfSize, max - halfSize)
 }
 
-function weaponAimCueEntities(
-  player: SimulationPlayerState,
-  position: SimulationVector,
-  direction: SimulationVector,
-  definition: SimulationWeaponDefinitionSnapshot,
-): GameRenderEntity[] {
-  switch (player.currentWeapon) {
-    case 'pistol':
-      return pistolAimCueEntities(player, position, direction, definition)
-    case 'shotgun':
-      return shotgunSpreadCueEntities(player, position, direction, definition)
-    case 'grenade':
-      return grenadeArcCueEntities(player, position, direction, definition)
-  }
-}
-
-function pistolAimCueEntities(
-  player: SimulationPlayerState,
-  position: SimulationVector,
-  direction: SimulationVector,
-  definition: SimulationWeaponDefinitionSnapshot,
-): GameRenderEntity[] {
-  return [
-    {
-      id: `ui:aim-pistol:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
-      position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: weaponReticleScale(player.currentWeapon),
-      alpha: 1,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 22),
-    },
-  ]
-}
-
-function shotgunSpreadCueEntities(
-  player: SimulationPlayerState,
-  position: SimulationVector,
-  direction: SimulationVector,
-  definition: SimulationWeaponDefinitionSnapshot,
-): GameRenderEntity[] {
-  const spreadMarkers: GameRenderEntity[] = definition.spreadAngles.flatMap((angle, index) => {
-    const spreadDirection = rotateVector(direction, angle)
-    const centerPellet = Math.abs(angle) < 0.001
-
-    if (centerPellet) {
-      return []
-    }
-
-    return {
-      id: `ui:aim-spread:${player.id}:${index}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      position: addVectors(position, scaleVector(spreadDirection, definition.aimCueDistance)),
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: 0.2,
-      alpha: 0.5,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 22 + index * 0.001),
-    }
-  })
-
-  return [
-    {
-      id: `ui:aim-spread-anchor:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.5)),
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: 0.24,
-      alpha: 0.22,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 21.5),
-    },
-    ...spreadMarkers,
-  ]
-}
-
-function grenadeArcCueEntities(
-  player: SimulationPlayerState,
-  position: SimulationVector,
-  direction: SimulationVector,
-  definition: SimulationWeaponDefinitionSnapshot,
-): GameRenderEntity[] {
-  const perpendicular = { x: -direction.y, y: direction.x }
-  const markers: GameRenderEntity[] = []
-
-  for (let index = 1; index <= 3; index += 1) {
-    const progress = index / 4
-    const forward = scaleVector(direction, definition.aimCueDistance * progress)
-    const lift = scaleVector(perpendicular, Math.sin(progress * Math.PI) * 0.34)
-    markers.push({
-      id: `ui:aim-arc:${player.id}:${index}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      position: addVectors(position, addVectors(forward, lift)),
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: 0.18 + progress * 0.1,
-      alpha: 0.66 - progress * 0.14,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 22 + index * 0.001),
-    })
-  }
-
-  if (definition.blastRadius !== null) {
-    const landingPosition = addVectors(position, scaleVector(direction, definition.aimCueDistance))
-
-    markers.push({
-      id: `ui:aim-blast:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
-      position: landingPosition,
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: definition.blastRadius * 2,
-      alpha: 0.14,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 21),
-    })
-    markers.push({
-      id: `ui:aim-landing:${player.id}`,
-      kind: 'ui-marker',
-      layer: 'ui',
-      assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
-      position: landingPosition,
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: 0.36,
-      alpha: 0.42,
-      tint: weaponReticleTint(player.currentWeapon),
-      zIndex: uiDepth(position, 22.5),
-    })
-  }
-
-  return markers
-}
-
-function weaponReticleScale(weapon: SimulationWeaponKind): number {
+function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlias {
   switch (weapon) {
     case 'pistol':
-      return 0.42
+      return GAME_ASSET_ALIASES.projectilePistolRound
     case 'shotgun':
-      return 0.48
+      return GAME_ASSET_ALIASES.pickupShotgun
     case 'grenade':
-      return 0.5
-  }
-}
-
-function weaponReticleTint(weapon: SimulationWeaponKind): number {
-  switch (weapon) {
-    case 'pistol':
-      return 0x67d8ff
-    case 'shotgun':
-      return 0xf4c95d
-    case 'grenade':
-      return 0xffb45c
+      return GAME_ASSET_ALIASES.projectileGrenade
   }
 }
 
@@ -1808,16 +1637,6 @@ function vectorFromAngle(angle: number): SimulationVector {
   return {
     x: Math.cos(angle),
     y: Math.sin(angle),
-  }
-}
-
-function rotateVector(vector: SimulationVector, radians: number): SimulationVector {
-  const sin = Math.sin(radians)
-  const cos = Math.cos(radians)
-
-  return {
-    x: vector.x * cos - vector.y * sin,
-    y: vector.x * sin + vector.y * cos,
   }
 }
 

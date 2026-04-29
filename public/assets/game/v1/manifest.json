@@ -109,11 +109,6 @@
           "parser": "texture"
         },
         {
-          "alias": "ui.aim-reticle",
-          "src": "/assets/game/v1/ui/aim-reticle.png",
-          "parser": "texture"
-        },
-        {
           "alias": "ui.downed-marker",
           "src": "/assets/game/v1/ui/downed-marker.png",
           "parser": "texture"

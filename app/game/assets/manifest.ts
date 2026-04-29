@@ -26,7 +26,6 @@ export const GAME_ASSET_ALIASES = {
   effectExplosionCore: 'effect.explosion-core',
   effectGroundShadow: 'effect.ground-shadow',
   effectHitSpark: 'effect.hit-spark',
-  uiAimReticle: 'ui.aim-reticle',
   uiDownedMarker: 'ui.downed-marker',
   uiInteractMarker: 'ui.interact-marker',
   uiWaveMarker: 'ui.wave-marker',

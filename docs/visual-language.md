@@ -15,8 +15,8 @@ The arena is dark neutral concrete with bright interactive objects. Players use
 cool cooperative colors, enemies use sick greens and deep reds, pickups use
 simple icon shapes on small raised blocks, and explosions use warm light with
 sharp debris edges. The playable room uses the arena itself as the primary
-surface, with the HUD floating over the combat space and local aim reticles
-rendered from the current simulation aim and weapon state.
+surface, with the HUD floating over the combat space and compact overhead
+player indicators rendered from current simulation health and weapon state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
@@ -49,10 +49,6 @@ simulation snapshots and gameplay events.
 
 - Weapon-fired events create a short muzzle flash in the firing direction. The
   firing player can show a small bounded kick opposite the aim direction.
-- The local player's selected weapon changes aim presentation from host snapshot
-  data: pistol uses a tight guide and endpoint cue, shotgun adds a spread anchor
-  plus spread pips, and grenades add a short throw arc, landing core, and faint
-  blast-area marker.
 - In-flight grenades show a fuse spark and blast-radius ring from projectile
   `ageTicks`, `lifetimeTicks`, and `blastRadius` in the host snapshot.
 - Projectile disappearance between host snapshots creates an impact spark at
@@ -112,9 +108,9 @@ Every gameplay object must remain identifiable at combat scale.
 - Player 1 and player 2 differ by body color and marker color.
 - Player and enemy silhouettes are directional mesh groups. Actors rotate around
   the vertical axis from authoritative aim, movement, or target direction.
-- Active players show a compact in-world health bar above the character. The bar
-  is presentation derived from host health state and does not replace the corner
-  player HUD.
+- Active players show a compact in-world health bar above the character with the
+  current weapon indicator beside it. This presentation is derived from host
+  health and weapon state and does not replace the corner player HUD.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
