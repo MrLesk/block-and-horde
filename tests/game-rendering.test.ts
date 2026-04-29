@@ -118,6 +118,7 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('enemy:runner-1')).toBe(GAME_ASSET_ALIASES.enemyZombie)
     expect(aliasesById.get('projectile:round-1')).toBe(GAME_ASSET_ALIASES.projectilePistolRound)
     expect(aliasesById.get('pickup:health-1')).toBe(GAME_ASSET_ALIASES.pickupHealth)
+    expect(aliasesById.get('ui:health:player1')).toBe(GAME_ASSET_ALIASES.uiInteractMarker)
     expect(aliasesById.get('arena-object:wall-north')).toBe(GAME_ASSET_ALIASES.arenaWallBlock)
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
@@ -332,6 +333,34 @@ describe('game render frame mapping', () => {
     expect(simulationAngleToThreeYaw(-Math.PI / 2)).toBeCloseTo(Math.PI / 2)
   })
 
+  it('maps player health to an in-world bar above the active character', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      health: 42,
+      maxHealth: 100,
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+    const player = frame.entities.find(entity => entity.id === 'player:player1')
+    const health = frame.entities.find(entity => entity.id === 'ui:health:player1')
+
+    expect(health).toEqual(expect.objectContaining({
+      kind: 'ui-marker',
+      assetAlias: GAME_ASSET_ALIASES.uiInteractMarker,
+      position: player?.position,
+      progress: 0.42,
+    }))
+    expect(health?.heightOffset).toBeGreaterThan(1.6)
+    expect(health && sceneObjectSignature(health)).toBe('ui-marker:health-bar')
+    expect(health?.zIndex).toBeGreaterThan(player?.zIndex ?? 0)
+  })
+
   it('derives Three.js scene object signatures from render entities', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const frame = buildGameRenderFrame(snapshot, {
@@ -363,7 +392,9 @@ describe('game render frame mapping', () => {
     expect(plan.bottom).toBeLessThan(0)
     expect(plan.target.x).toBe(frame.camera.position.x)
     expect(plan.target.z).toBe(frame.camera.position.y)
+    expect(plan.position.x).toBe(plan.target.x)
     expect(plan.position.y).toBeGreaterThan(plan.target.y)
+    expect(plan.position.z).toBeGreaterThan(plan.target.z)
   })
 
   it('maps downed-player revive progress from authoritative snapshots', async () => {

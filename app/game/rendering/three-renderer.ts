@@ -59,9 +59,10 @@ interface ThreeCameraPlan {
 type TintableMaterial = MeshBasicMaterial | MeshStandardMaterial
 
 const MAX_ACTIVE_RENDER_EFFECTS = 160
-const CAMERA_OFFSET = new Vector3(12, 16, 12)
+const CAMERA_OFFSET = new Vector3(0, 16, 17)
 const FLOOR_Y = 0
 const SURFACE_Y = 0.025
+const HEALTH_BAR_WIDTH = 0.96
 
 const baseMaterials = {
   concrete: standardMaterial(0x293638, 0.95, 0.05),
@@ -96,6 +97,9 @@ const baseMaterials = {
   markerOrange: basicMaterial(0xffb45c, 0.72),
   markerRed: basicMaterial(0xff6674, 0.76),
   markerGreen: basicMaterial(0x9fffd0, 0.72),
+  healthBarBack: basicMaterial(0x111718, 0.82),
+  healthBarEmpty: basicMaterial(0x311b1f, 0.9),
+  healthBarFill: basicMaterial(0x44e060, 0.96),
   spark: basicMaterial(0xfff0a4, 0.9),
   explosion: basicMaterial(0xff8f3c, 0.78),
 }
@@ -250,6 +254,7 @@ export class GameSceneRenderer {
     entry.group.rotation.y = entity.kind === 'ui-marker' ? 0 : simulationAngleToThreeYaw(entity.rotation)
     applyEntityScale(entry.group, entity)
     applyEntityMaterialState(entry.materials, entity)
+    applyEntityPresentationState(entry.group, entity)
   }
 
   private replaceEntity(
@@ -370,8 +375,12 @@ export function sceneObjectSignature(entity: GameRenderEntity): string {
     return `${entity.kind}:${entity.assetAlias}`
   }
 
-  if (entity.kind === 'effect' || entity.kind === 'ui-marker') {
+  if (entity.kind === 'effect') {
     return `${entity.kind}:${effectPresentationKind(entity)}`
+  }
+
+  if (entity.kind === 'ui-marker') {
+    return `${entity.kind}:${uiMarkerPresentationKind(entity)}`
   }
 
   if (entity.kind === 'player') {
@@ -606,6 +615,10 @@ function createEffectModel(entity: GameRenderEntity): Group {
 }
 
 function createUiMarkerModel(entity: GameRenderEntity): Group {
+  if (uiMarkerPresentationKind(entity) === 'health-bar') {
+    return createHealthBarModel()
+  }
+
   if (entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle) {
     const group = createGroundRing(baseMaterials.markerBlue, 0.18, 0.24)
 
@@ -638,6 +651,20 @@ function createGroundRing(material: TintableMaterial, innerRadius: number, outer
   ring.rotation.x = -Math.PI / 2
   ring.position.y = SURFACE_Y
   group.add(ring)
+
+  return group
+}
+
+function createHealthBarModel(): Group {
+  const group = new Group()
+  const back = new Mesh(new BoxGeometry(1.08, 0.2, 0.035), cloneMaterial(baseMaterials.healthBarBack))
+  const empty = new Mesh(new BoxGeometry(HEALTH_BAR_WIDTH, 0.1, 0.04), cloneMaterial(baseMaterials.healthBarEmpty))
+  const fill = new Mesh(new BoxGeometry(HEALTH_BAR_WIDTH, 0.1, 0.045), cloneMaterial(baseMaterials.healthBarFill))
+
+  empty.position.z = 0.025
+  fill.name = 'health-fill'
+  fill.position.z = 0.055
+  group.add(back, empty, fill)
 
   return group
 }
@@ -686,6 +713,22 @@ function effectPresentationKind(entity: GameRenderEntity): 'debris' | 'explosion
   return 'spark'
 }
 
+function uiMarkerPresentationKind(entity: GameRenderEntity): 'aim' | 'downed' | 'health-bar' | 'ring' {
+  if (entity.id.startsWith('ui:health:')) {
+    return 'health-bar'
+  }
+
+  if (entity.assetAlias === GAME_ASSET_ALIASES.uiAimReticle) {
+    return 'aim'
+  }
+
+  if (entity.assetAlias === GAME_ASSET_ALIASES.uiDownedMarker) {
+    return 'downed'
+  }
+
+  return 'ring'
+}
+
 function addBox(
   group: Group,
   position: { x: number, y: number, z: number },
@@ -724,6 +767,44 @@ function applyEntityMaterialState(materials: TintableMaterial[], entity: GameRen
     material.transparent = material.opacity < 1
     material.depthWrite = material.opacity >= 1
   }
+}
+
+function applyEntityPresentationState(group: Group, entity: GameRenderEntity): void {
+  if (uiMarkerPresentationKind(entity) !== 'health-bar') {
+    return
+  }
+
+  const fill = group.getObjectByName('health-fill')
+  const progress = clamp(entity.progress ?? 0, 0, 1)
+
+  if (!(fill instanceof Mesh)) {
+    return
+  }
+
+  fill.scale.x = progress
+  fill.position.x = -HEALTH_BAR_WIDTH * (1 - progress) / 2
+
+  const material = Array.isArray(fill.material) ? fill.material[0] : fill.material
+
+  if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
+    material.color.setHex(healthBarColor(progress))
+  }
+}
+
+function healthBarColor(progress: number): number {
+  if (progress <= 0.28) {
+    return 0xff5e55
+  }
+
+  if (progress <= 0.55) {
+    return 0xf2c94c
+  }
+
+  return 0x44e060
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
 }
 
 function collectTintableMaterials(object: Object3D): TintableMaterial[] {

@@ -46,6 +46,7 @@ export interface GameRenderEntity {
   rotation: number
   scale: number
   size?: SimulationVector
+  progress?: number
   alpha: number
   tint?: number
   zIndex: number

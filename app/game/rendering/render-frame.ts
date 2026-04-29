@@ -45,6 +45,7 @@ const CENTER_ANCHOR: SimulationVector = { x: 0.5, y: 0.5 }
 const FOOT_ANCHOR: SimulationVector = { x: 0.5, y: 0.84 }
 const PROP_ANCHOR: SimulationVector = { x: 0.5, y: 0.76 }
 const PICKUP_ANCHOR: SimulationVector = { x: 0.5, y: 0.74 }
+const PLAYER_HEALTH_BAR_HEIGHT = 1.86
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
   barrel: GAME_ASSET_ALIASES.breakableBarrel,
@@ -413,6 +414,23 @@ export function buildGameRenderFrame(
       tint: damageFeedback > 0 ? 0xfff4d8 : undefined,
       zIndex: playerZIndex,
     })
+
+    if (player.status === 'alive') {
+      entities.push({
+        id: `ui:health:${player.id}`,
+        kind: 'ui-marker',
+        layer: 'ui',
+        assetAlias: GAME_ASSET_ALIASES.uiInteractMarker,
+        position: playerVisualPosition,
+        anchor: CENTER_ANCHOR,
+        heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
+        rotation: 0,
+        scale: 1,
+        progress: playerHealthRatio(player),
+        alpha: 0.96,
+        zIndex: uiDepth(playerVisualPosition, 34),
+      })
+    }
 
     if (isLocalPlayer && player.status === 'alive') {
       entities.push(...weaponAimCueEntities(player, playerPosition, markerOffset, weaponDefinition))
@@ -1512,6 +1530,10 @@ function reviveProgressRatio(player: SimulationPlayerState): number {
   }
 
   return clamp(player.revive.progressTicks / Math.max(1, player.revive.requiredTicks), 0, 1)
+}
+
+function playerHealthRatio(player: SimulationPlayerState): number {
+  return clamp(player.health / Math.max(1, player.maxHealth), 0, 1)
 }
 
 function reviveMarkerTint(player: SimulationPlayerState): number {

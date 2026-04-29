@@ -24,9 +24,9 @@ branding.
 
 ## Camera And Motion Feel
 
-The game camera is orthographic and fixed at an oblique angle above the arena.
-The renderer presents the world as simple 3D mesh groups, but gameplay remains a
-2D Rapier simulation. The camera does not rotate during gameplay. Local play
+The game camera is orthographic and fixed at a screen-aligned oblique angle
+above the arena. The renderer presents the world as simple 3D mesh groups, but
+gameplay remains a 2D Rapier simulation. The camera does not rotate during gameplay. Local play
 frames the active player set: it uses a wide close-range zoom when active local
 players are near each other and zooms out when they separate, while keeping
 enough margin for incoming enemies, pickups, barrels, walls, entrances, and
@@ -112,6 +112,9 @@ Every gameplay object must remain identifiable at combat scale.
 - Player 1 and player 2 differ by body color and marker color.
 - Player and enemy silhouettes are directional mesh groups. Actors rotate around
   the vertical axis from authoritative aim, movement, or target direction.
+- Active players show a compact in-world health bar above the character. The bar
+  is presentation derived from host health state and does not replace the corner
+  player HUD.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
