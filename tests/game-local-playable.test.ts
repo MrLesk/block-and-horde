@@ -135,15 +135,15 @@ describe('local playable game flow', () => {
     expect(arenaKinds.filter(kind => kind === 'crate')).toHaveLength(4)
     expect(arenaKinds.filter(kind => kind === 'barrel')).toHaveLength(4)
     expect(arenaObjects.get('wall-north')).toEqual(expect.objectContaining({
-      position: { x: 0, y: -8 },
+      position: { x: 0, y: -13 },
       size: { x: 26, y: 1 },
     }))
     expect(arenaObjects.get('wall-east')).toEqual(expect.objectContaining({
       position: { x: 13, y: 0 },
-      size: { x: 1, y: 16 },
+      size: { x: 1, y: 26 },
     }))
     expect(arenaObjects.get('entrance-west')?.position).toEqual({ x: -12.35, y: 0 })
-    expect(arenaObjects.get('entrance-south')?.position).toEqual({ x: 0, y: 7.35 })
+    expect(arenaObjects.get('entrance-south')?.position).toEqual({ x: 0, y: 12.35 })
     expect(arenaObjects.get('spawn-center')?.size).toEqual({ x: 3.2, y: 3 })
     expect(lobby.enemies).toHaveLength(0)
     expect(lobby.projectiles).toHaveLength(0)

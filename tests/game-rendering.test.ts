@@ -256,7 +256,7 @@ describe('game render frame mapping', () => {
     })
     const floor = desktopFrame.entities.find(entity => entity.id === 'arena-floor')
 
-    expect(floor?.size).toEqual({ x: 30.2, y: 20.2 })
+    expect(floor?.size).toEqual({ x: 30.2, y: 30.2 })
     expect(desktopFrame.camera.scale).toBeLessThan(0.7)
     expect(mobileFrame.camera.scale).toBeLessThan(desktopFrame.camera.scale)
     expect(mobileFrame.camera.viewport).toEqual({ width: 390, height: 620 })
