@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Shotgun pellet spread projectile">
-  <rect x="20" y="15" width="8" height="8" fill="#e8eef1"/>
-  <rect x="31" y="27" width="8" height="8" fill="#e8eef1"/>
-  <rect x="19" y="40" width="8" height="8" fill="#e8eef1"/>
-  <rect x="43" y="22" width="7" height="7" fill="#ffcf66"/>
-  <rect x="43" y="35" width="7" height="7" fill="#ffcf66"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique shotgun pellet" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="31" cy="48" rx="10" ry="2.8" fill="#020507" fill-opacity="0.12"/>
+        <path d="M24 34l11-5 8 3-7 6-12 2z" fill="#e8d7b2" stroke="#5a3316" stroke-width="3"/><path d="M15 41l8-2" stroke="#ffefad" stroke-width="3"/>
+  </g>
 </svg>

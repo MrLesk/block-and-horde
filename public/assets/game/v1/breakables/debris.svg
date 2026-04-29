@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Gameplay debris">
-  <rect x="10" y="36" width="17" height="10" fill="#8d663f" transform="rotate(-18 18.5 41)"/>
-  <rect x="33" y="18" width="15" height="12" fill="#56656a" transform="rotate(19 40.5 24)"/>
-  <rect x="31" y="41" width="22" height="8" fill="#4d3221" transform="rotate(-9 42 45)"/>
-  <rect x="18" y="21" width="10" height="7" fill="#a97949" transform="rotate(28 23 24.5)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique wood and metal debris" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="31" cy="51" rx="14" ry="4" fill="#020507" fill-opacity="0.16"/>
+        <path d="M15 36l13-7 7 5-12 8z" fill="#a86f3f" stroke="#4c2d18" stroke-width="3"/>
+        <path d="M36 26l12 6-3 9-13-5z" fill="#6e4a2e" stroke="#332012" stroke-width="3"/>
+        <path d="M22 43l22 4" stroke="#d29a5b" stroke-width="4"/>
+        <path d="M38 31l7-10" stroke="#262f33" stroke-width="4"/>
+  </g>
 </svg>

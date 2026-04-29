@@ -26,20 +26,23 @@ behind it with HMR.
 ## Rendering
 
 - PixiJS
-- 2D top-down rendering
-- Sprite atlases for players, zombies, weapons, pickups, and effects
+- 2.5D oblique rendering over 2D simulation state
+- Oblique sprites for players, zombies, weapons, pickups, props, and effects
 - Camera shake, particles, lighting-style effects, and screen-space polish in
   the renderer
 
-PixiJS is the preferred renderer because the game should remain fundamentally
-2D while still being fast and visually modern.
+PixiJS is the preferred renderer because the game remains fundamentally 2D
+while presenting the arena with raised 2.5D sprites, shadows, fake height, and
+y-sorted depth.
 
 Rendering reads simulation snapshots and gameplay events as data. Pixi display
 objects, camera position, interpolation buffers, transient effects, and resize
 state belong to the renderer and do not mutate authoritative simulation state.
 The first playable renderer loads the `first-playable` asset bundle from the
-game asset manifest and maps simulation entity kinds to those aliases at the
-rendering boundary.
+game asset manifest and maps simulation entity kinds to oblique sprite aliases
+at the rendering boundary. Character, enemy, prop, pickup, projectile, and
+effect sprites use renderer-owned foot anchors, fake vertical offsets, ground
+shadows, and y-depth sorting without changing Rapier bodies or gameplay state.
 
 ### Rendering And Audio Helper Libraries
 

@@ -118,14 +118,65 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:barrel-1')).toBe(GAME_ASSET_ALIASES.breakableBarrel)
     expect(aliasesById.get('effect:projectile-trail:round-1')).toBe(GAME_ASSET_ALIASES.effectHitSpark)
     expect(aliasesById.get('ui:aim-pistol:player1')).toBe(GAME_ASSET_ALIASES.uiAimReticle)
-    expect(scalesById.get('player:player1')).toBeCloseTo(1.22)
-    expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.14)
-    expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.34)
-    expect(scalesById.get('enemy:runner-1')).toBeCloseTo(1.02)
+    expect(scalesById.get('player:player1')).toBeCloseTo(1.46)
+    expect(scalesById.get('enemy:zombie-1')).toBeCloseTo(1.28)
+    expect(scalesById.get('enemy:brute-1')).toBeCloseTo(1.5)
+    expect(scalesById.get('enemy:runner-1')).toBeCloseTo(1.16)
 
     const runner = frame.entities.find(entity => entity.id === 'enemy:runner-1')
 
     expect(runner?.tint).toBe(0xffb45c)
+  })
+
+  it('uses foot anchors, ground shadows, fake height, and y-depth for oblique presentation', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
+    const crateIndex = snapshot.arenaObjects.findIndex(arenaObject => arenaObject.id === 'crate-1')
+
+    snapshot.players[playerIndex] = {
+      ...snapshot.players[playerIndex]!,
+      position: { x: 0, y: -2 },
+    }
+    snapshot.arenaObjects[crateIndex] = {
+      ...snapshot.arenaObjects[crateIndex]!,
+      position: { x: 0, y: 2 },
+    }
+
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+    const entityById = new Map(frame.entities.map(entity => [entity.id, entity]))
+    const player = entityById.get('player:player1')
+    const playerShadow = entityById.get('shadow:player:player1')
+    const crate = entityById.get('arena-object:crate-1')
+    const crateShadow = entityById.get('shadow:arena-object:crate-1')
+    const pickup = entityById.get('pickup:health-1')
+    const projectile = entityById.get('projectile:round-1')
+    const projectileShadow = entityById.get('shadow:projectile:round-1')
+
+    expect(player).toEqual(expect.objectContaining({
+      anchor: { x: 0.5, y: 0.84 },
+    }))
+    expect(crate).toEqual(expect.objectContaining({
+      anchor: { x: 0.5, y: 0.76 },
+    }))
+    expect(pickup).toEqual(expect.objectContaining({
+      anchor: { x: 0.5, y: 0.74 },
+    }))
+    expect(projectile?.heightOffset).toBeGreaterThan(0)
+    expect(playerShadow).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.effectGroundShadow,
+    }))
+    expect(crateShadow).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.effectGroundShadow,
+    }))
+    expect(projectileShadow).toEqual(expect.objectContaining({
+      assetAlias: GAME_ASSET_ALIASES.effectGroundShadow,
+    }))
+    expect(playerShadow?.zIndex).toBeLessThan(player?.zIndex ?? 0)
+    expect(frame.entities.findIndex(entity => entity.id === 'arena-object:crate-1'))
+      .toBeGreaterThan(frame.entities.findIndex(entity => entity.id === 'player:player1'))
   })
 
   it('maps gameplay debris as readable simulation-owned arena objects without mutating snapshots', async () => {

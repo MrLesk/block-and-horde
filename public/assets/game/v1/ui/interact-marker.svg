@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Interact marker">
-  <rect x="24" y="8" width="16" height="16" fill="#f4c84b"/>
-  <rect x="28" y="24" width="8" height="22" fill="#f4c84b"/>
-  <rect x="24" y="50" width="16" height="6" fill="#f4c84b"/>
-  <path d="M16 32h-8M56 32h-8" stroke="#fff7d1" stroke-width="4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Interaction marker" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 8l7 17 17 7-17 7-7 17-7-17-17-7 17-7z" fill="#2fd3b6" fill-opacity="0.7" stroke="#092522" stroke-width="4"/><path d="M32 19v26M19 32h26" stroke="#eafff9" stroke-width="5"/>
+  </g>
 </svg>

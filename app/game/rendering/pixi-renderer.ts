@@ -170,8 +170,9 @@ export class GamePixiRenderer {
 
     sprite.position.set(
       entity.position.x * GAME_RENDER_WORLD_UNIT_PX,
-      entity.position.y * GAME_RENDER_WORLD_UNIT_PX,
+      (entity.position.y - (entity.heightOffset ?? 0)) * GAME_RENDER_WORLD_UNIT_PX,
     )
+    sprite.anchor.set(entity.anchor?.x ?? 0.5, entity.anchor?.y ?? 0.5)
     sprite.rotation = entity.rotation
     sprite.alpha = entity.alpha
     sprite.tint = entity.tint ?? 0xffffff

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique breakable crate" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="32" cy="51" rx="17" ry="4.5" fill="#020507" fill-opacity="0.2"/>
+        <path d="M17 26l15-10 15 8-15 10z" fill="#c58b4d" stroke="#4c2d18" stroke-width="3"/>
+        <path d="M17 26l15 8v18l-15-9z" fill="#8c5a32" stroke="#4c2d18" stroke-width="3"/>
+        <path d="M32 34l15-10v18L32 52z" fill="#a66b38" stroke="#4c2d18" stroke-width="3"/>
+        <path d="M20 31l24 14M44 29L22 45" stroke="#4c2d18" stroke-width="4"/>
+        <path d="M24 22l15 8M32 17v16" stroke="#f0b568" stroke-width="3"/>
+  </g>
+</svg>

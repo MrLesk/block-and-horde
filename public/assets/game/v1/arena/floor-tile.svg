@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Arena floor tile">
-  <rect width="64" height="64" fill="#242b2f"/>
-  <rect x="2" y="2" width="60" height="60" fill="#2d363a"/>
-  <path d="M2 32h60M32 2v60" stroke="#21282c" stroke-width="3"/>
-  <rect x="8" y="9" width="13" height="3" fill="#3a454a"/>
-  <rect x="42" y="47" width="12" height="3" fill="#3a454a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique concrete arena floor" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <rect x="0" y="0" width="64" height="64" fill="#263335"/>
+        <path d="M0 0h64v64H0z" fill="#1b2527" fill-opacity="0.28"/>
+        <path d="M0 32h64M32 0v64" stroke="#334043" stroke-width="2" stroke-opacity="0.34"/>
+        <path d="M10 14h15M40 45h14M9 52h7M45 16h8" stroke="#516064" stroke-width="2" stroke-opacity="0.22"/>
+  </g>
 </svg>

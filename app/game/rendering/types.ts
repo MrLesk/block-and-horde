@@ -41,6 +41,8 @@ export interface GameRenderEntity {
   layer: GameRenderLayer
   assetAlias: GameAssetAlias
   position: SimulationVector
+  anchor?: SimulationVector
+  heightOffset?: number
   rotation: number
   scale: number
   size?: SimulationVector

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique grenade projectile" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="31" cy="48" rx="10" ry="2.8" fill="#020507" fill-opacity="0.12"/>
+        <circle cx="33" cy="33" r="12" fill="#31443b" stroke="#101817" stroke-width="3"/><path d="M27 24l14 18M43 27L25 39" stroke="#17241f" stroke-width="3"/><path d="M31 18h11l3 6" stroke="#d7d0a2" stroke-width="4"/><path d="M45 17l7-5" stroke="#ffcf58" stroke-width="3"/>
+  </g>
+</svg>

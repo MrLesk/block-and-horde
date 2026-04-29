@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Downed player marker" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 18l20 28M42 18L22 46" stroke="#ff6f62" stroke-width="7"/><path d="M22 18l20 28M42 18L22 46" stroke="#15191e" stroke-width="3"/>
+  </g>
+</svg>

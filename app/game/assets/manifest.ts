@@ -24,6 +24,7 @@ export const GAME_ASSET_ALIASES = {
   breakableBarrel: 'breakable.barrel',
   breakableDebris: 'breakable.debris',
   effectExplosionCore: 'effect.explosion-core',
+  effectGroundShadow: 'effect.ground-shadow',
   effectHitSpark: 'effect.hit-spark',
   uiAimReticle: 'ui.aim-reticle',
   uiDownedMarker: 'ui.downed-marker',

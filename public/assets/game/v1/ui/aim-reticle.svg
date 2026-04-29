@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Aim reticle marker">
-  <circle cx="32" cy="32" r="18" fill="none" stroke="#e8f9ff" stroke-width="3"/>
-  <path d="M32 6v14M32 44v14M6 32h14M44 32h14" stroke="#e8f9ff" stroke-width="3"/>
-  <rect x="30" y="30" width="4" height="4" fill="#2fd3b6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Weapon aim reticle" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="32" cy="32" r="5" fill="none" stroke="#67d8ff" stroke-width="2"/>
+        <path d="M32 8v14M32 42v14M8 32h14M42 32h14" stroke="#67d8ff" stroke-width="3"/>
+        <path d="M28 32h8M32 28v8" stroke="#ff6f62" stroke-width="2"/>
+  </g>
 </svg>

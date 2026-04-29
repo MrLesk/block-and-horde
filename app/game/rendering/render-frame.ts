@@ -37,6 +37,14 @@ const ENEMY_SPAWN_EMERGENCE_TICKS = 18
 const DEBRIS_BURST_EFFECT_COUNT = 4
 const EXPLOSION_DEBRIS_EFFECT_COUNT = 4
 const EXPLOSION_IMPULSE_EFFECT_LIMIT = 8
+const WORLD_DEPTH_BASE = 1000
+const WORLD_DEPTH_STEP = 10
+const UI_DEPTH_BASE = 3000
+
+const CENTER_ANCHOR: SimulationVector = { x: 0.5, y: 0.5 }
+const FOOT_ANCHOR: SimulationVector = { x: 0.5, y: 0.84 }
+const PROP_ANCHOR: SimulationVector = { x: 0.5, y: 0.76 }
+const PICKUP_ANCHOR: SimulationVector = { x: 0.5, y: 0.74 }
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
   barrel: GAME_ASSET_ALIASES.breakableBarrel,
@@ -141,10 +149,11 @@ export function buildGameRenderFrame(
     id: 'arena-floor',
     kind: 'arena-floor',
     layer: 'ground',
-    assetAlias: GAME_ASSET_ALIASES.arenaFloorTile,
-    position: boundsCenter(bounds),
-    rotation: 0,
-    scale: 1,
+      assetAlias: GAME_ASSET_ALIASES.arenaFloorTile,
+      position: boundsCenter(bounds),
+      anchor: CENTER_ANCHOR,
+      rotation: 0,
+      scale: 1,
     size: boundsSize(bounds),
     alpha: 1,
     zIndex: 0,
@@ -157,19 +166,35 @@ export function buildGameRenderFrame(
 
     const entityId = `arena-object:${arenaObject.id}`
     const damageFeedback = feedbackByEntityId.get(entityId) ?? 0
+    const objectPosition = interpolate(`arena-object:${arenaObject.id}`, arenaObject.position)
+    const objectSize = damageFeedback > 0
+      ? scaleVector(arenaObject.size, 1 + damageFeedback * 0.08)
+      : arenaObject.size
+    const zIndex = arenaObjectZIndex(arenaObject, objectPosition)
+
+    if (arenaObjectCastsShadow(arenaObject)) {
+      entities.push(groundShadowEntity(
+        `shadow:${entityId}`,
+        objectPosition,
+        arenaObjectShadowSize(arenaObject),
+        arenaObject.kind === 'debris' ? 0.18 : 0.28,
+        zIndex - 2,
+      ))
+    }
 
     entities.push({
       id: entityId,
       kind: 'arena-object',
       layer: 'world',
       assetAlias: arenaObjectAssets[arenaObject.kind],
-      position: interpolate(`arena-object:${arenaObject.id}`, arenaObject.position),
+      position: objectPosition,
+      anchor: arenaObjectAnchor(arenaObject),
       rotation: arenaObjectRotation(arenaObject),
       scale: 1,
-      size: damageFeedback > 0 ? scaleVector(arenaObject.size, 1 + damageFeedback * 0.08) : arenaObject.size,
+      size: objectSize,
       alpha: arenaObject.kind === 'debris' ? 0.92 : arenaObject.solid ? 1 : 0.88,
       tint: damageFeedback > 0 ? 0xffef9f : arenaObject.kind === 'debris' ? 0xd9c097 : undefined,
-      zIndex: 20 + arenaObject.position.y,
+      zIndex,
     })
   }
 
@@ -178,21 +203,43 @@ export function buildGameRenderFrame(
       continue
     }
 
+    const pickupPosition = interpolate(`pickup:${pickup.id}`, pickup.position)
+    const zIndex = worldDepth(pickupPosition, 6)
+
+    entities.push(groundShadowEntity(
+      `shadow:pickup:${pickup.id}`,
+      pickupPosition,
+      { x: 0.62, y: 0.32 },
+      0.18,
+      zIndex - 2,
+    ))
+
     entities.push({
       id: `pickup:${pickup.id}`,
       kind: 'pickup',
       layer: 'world',
       assetAlias: pickupAssets[pickup.kind],
-      position: interpolate(`pickup:${pickup.id}`, pickup.position),
+      position: pickupPosition,
+      anchor: PICKUP_ANCHOR,
       rotation: 0,
-      scale: 0.72,
+      scale: 0.8,
       alpha: 1,
-      zIndex: 70 + pickup.position.y,
+      zIndex,
     })
   }
 
   for (const projectile of snapshot.projectiles) {
     const projectilePosition = interpolate(`projectile:${projectile.id}`, projectile.position)
+    const projectileHeight = projectileHeightOffset(projectile)
+    const projectileZIndex = worldDepth(projectilePosition, 18)
+
+    entities.push(groundShadowEntity(
+      `shadow:projectile:${projectile.id}`,
+      projectilePosition,
+      projectile.kind === 'grenade' ? { x: 0.34, y: 0.2 } : { x: 0.22, y: 0.12 },
+      projectile.kind === 'grenade' ? 0.2 : 0.12,
+      projectileZIndex - 3,
+    ))
 
     entities.push({
       id: `projectile:${projectile.id}`,
@@ -200,10 +247,12 @@ export function buildGameRenderFrame(
       layer: 'world',
       assetAlias: projectileAssets[projectile.kind],
       position: projectilePosition,
+      anchor: CENTER_ANCHOR,
+      heightOffset: projectileHeight,
       rotation: vectorAngle(projectile.velocity),
-      scale: projectile.kind === 'grenade' ? 0.62 : 0.38,
+      scale: projectile.kind === 'grenade' ? 0.72 : 0.46,
       alpha: 1,
-      zIndex: 120 + projectile.position.y,
+      zIndex: projectileZIndex,
     })
 
     entities.push({
@@ -215,10 +264,12 @@ export function buildGameRenderFrame(
         x: projectilePosition.x - normalizeVector(projectile.velocity).x * 0.32,
         y: projectilePosition.y - normalizeVector(projectile.velocity).y * 0.32,
       },
+      anchor: CENTER_ANCHOR,
+      heightOffset: projectileHeight * 0.82,
       rotation: vectorAngle(projectile.velocity),
       scale: 0.34,
       alpha: 0.72,
-      zIndex: 180 + projectile.position.y,
+      zIndex: projectileZIndex + 1,
     })
 
     if (projectile.blastRadius !== null) {
@@ -231,11 +282,12 @@ export function buildGameRenderFrame(
         layer: 'ui',
         assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
         position: projectilePosition,
+        anchor: CENTER_ANCHOR,
         rotation: 0,
         scale: projectile.blastRadius * 2,
         alpha: 0.16 + fuseProgress * 0.18,
         tint: urgentFuse ? 0xff7a68 : 0xffb45c,
-        zIndex: 230 + projectile.position.y,
+        zIndex: uiDepth(projectilePosition, 8),
       })
       entities.push({
         id: `effect:grenade-fuse:${projectile.id}`,
@@ -243,11 +295,13 @@ export function buildGameRenderFrame(
         layer: 'effects',
         assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
         position: projectilePosition,
+        anchor: CENTER_ANCHOR,
+        heightOffset: projectileHeight + 0.1,
         rotation: vectorAngle(projectile.velocity),
         scale: 0.22 + fuseProgress * 0.18,
         alpha: 0.48 + fuseProgress * 0.34,
         tint: urgentFuse ? 0xfff0a4 : 0xffd59a,
-        zIndex: 235 + projectile.position.y,
+        zIndex: projectileZIndex + 2,
       })
     }
   }
@@ -266,6 +320,8 @@ export function buildGameRenderFrame(
     const damageFeedback = feedbackByEntityId.get(entityId) ?? 0
     const spawnProgress = spawningEnemyProgress(enemy, snapshot.tick)
     const emergenceProgress = emergedEnemyProgress(enemy, snapshot.tick)
+    const enemyVisualScale = enemyScale(enemy, nowMs) * spawningEnemyScale(spawnProgress) + damageFeedback * 0.08
+    const enemyZIndex = worldDepth(enemyPosition, 12)
 
     if (spawnProgress !== null) {
       const pulse = spawnPulse(enemy.id, nowMs)
@@ -276,13 +332,22 @@ export function buildGameRenderFrame(
         layer: 'effects',
         assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
         position: enemyPosition,
+        anchor: CENTER_ANCHOR,
         rotation: 0,
         scale: 0.9 + spawnProgress * 0.55 + pulse * 0.1,
         alpha: 0.34 + spawnProgress * 0.32 + pulse * 0.18,
         tint: 0xff6674,
-        zIndex: 130 + enemy.position.y,
+        zIndex: worldDepth(enemyPosition, 2),
       })
     }
+
+    entities.push(groundShadowEntity(
+      `shadow:${entityId}`,
+      enemyPosition,
+      enemyShadowSize(enemy, enemyVisualScale),
+      0.2 * spawningEnemyAlpha(spawnProgress),
+      enemyZIndex - 2,
+    ))
 
     entities.push({
       id: entityId,
@@ -290,11 +355,12 @@ export function buildGameRenderFrame(
       layer: 'world',
       assetAlias: enemyAssetAlias(enemy),
       position: enemyPosition,
+      anchor: FOOT_ANCHOR,
       rotation: enemyRotation(enemy, enemyPosition, targetPosition),
-      scale: enemyScale(enemy, nowMs) * spawningEnemyScale(spawnProgress) + damageFeedback * 0.08,
+      scale: enemyVisualScale,
       alpha: spawningEnemyAlpha(spawnProgress),
       tint: enemyTint(enemy, spawnProgress, damageFeedback),
-      zIndex: 140 + enemy.position.y,
+      zIndex: enemyZIndex,
     })
 
     if (emergenceProgress !== null) {
@@ -304,11 +370,12 @@ export function buildGameRenderFrame(
         layer: 'effects',
         assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
         position: enemyPosition,
+        anchor: CENTER_ANCHOR,
         rotation: 0,
         scale: 1.2 + emergenceProgress * 0.5,
         alpha: 0.54 * (1 - emergenceProgress),
         tint: 0xffd982,
-        zIndex: 145 + enemy.position.y,
+        zIndex: worldDepth(enemyPosition, 4),
       })
     }
   }
@@ -322,6 +389,16 @@ export function buildGameRenderFrame(
     const isLocalPlayer = localPlayerIds.has(player.id)
     const weaponDefinition = snapshot.weaponDefinitions[player.currentWeapon]
     const reticleDistance = isLocalPlayer ? weaponDefinition.aimCueDistance : 0.88
+    const playerScale = 1.46 + damageFeedback * 0.05
+    const playerZIndex = worldDepth(playerVisualPosition, 14)
+
+    entities.push(groundShadowEntity(
+      `shadow:${entityId}`,
+      playerVisualPosition,
+      { x: 0.78 * playerScale, y: 0.36 * playerScale },
+      player.status === 'down' ? 0.12 : 0.24,
+      playerZIndex - 2,
+    ))
 
     entities.push({
       id: entityId,
@@ -329,11 +406,12 @@ export function buildGameRenderFrame(
       layer: 'world',
       assetAlias: player.id === 'player1' ? GAME_ASSET_ALIASES.playerHost : GAME_ASSET_ALIASES.playerGuest,
       position: playerVisualPosition,
+      anchor: FOOT_ANCHOR,
       rotation: vectorAngle(player.aimDirection),
-      scale: 1.22 + damageFeedback * 0.05,
+      scale: playerScale,
       alpha: player.status === 'down' ? 0.62 : 1,
       tint: damageFeedback > 0 ? 0xfff4d8 : undefined,
-      zIndex: 160 + player.position.y,
+      zIndex: playerZIndex,
     })
 
     if (isLocalPlayer && player.status === 'alive') {
@@ -349,10 +427,11 @@ export function buildGameRenderFrame(
           x: playerPosition.x + markerOffset.x * reticleDistance,
           y: playerPosition.y + markerOffset.y * reticleDistance,
         },
+        anchor: CENTER_ANCHOR,
         rotation: 0,
         scale: 0.46,
         alpha: player.status === 'alive' ? 1 : 0.35,
-        zIndex: 260 + player.position.y,
+        zIndex: uiDepth(playerPosition, 22),
       })
     }
 
@@ -364,12 +443,13 @@ export function buildGameRenderFrame(
         assetAlias: GAME_ASSET_ALIASES.uiDownedMarker,
         position: {
           x: playerPosition.x,
-          y: playerPosition.y - 0.74,
+          y: playerPosition.y - 1,
         },
+        anchor: CENTER_ANCHOR,
         rotation: 0,
         scale: 0.48,
         alpha: 1,
-        zIndex: 270 + player.position.y,
+        zIndex: uiDepth(playerPosition, 30),
       })
 
       if (player.revive) {
@@ -381,11 +461,12 @@ export function buildGameRenderFrame(
           layer: 'ui',
           assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
           position: playerPosition,
+          anchor: CENTER_ANCHOR,
           rotation: 0,
           scale: 1.08 + reviveProgress * 0.7,
           alpha: player.revive.blockedByEnemyId ? 0.24 : 0.18 + reviveProgress * 0.26,
           tint: reviveMarkerTint(player),
-          zIndex: 265 + player.position.y,
+          zIndex: uiDepth(playerPosition, 26),
         })
       }
     }
@@ -404,11 +485,13 @@ export function buildGameRenderFrame(
       layer: 'effects',
       assetAlias: effectAssets[effect.kind],
       position: cloneVector(effect.position),
+      anchor: CENTER_ANCHOR,
+      heightOffset: effectHeightOffset(effect, progress),
       rotation: effect.rotation ?? 0,
       scale: effectScale(effect, progress),
       alpha: effectAlpha(effect, progress),
       tint: effectTint(effect),
-      zIndex: 220 + effect.position.y,
+      zIndex: effectZIndex(effect, progress),
     })
   }
 
@@ -734,11 +817,12 @@ function pistolAimCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiAimReticle,
       position: addVectors(position, scaleVector(direction, definition.aimCueDistance)),
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: weaponReticleScale(player.currentWeapon),
       alpha: 1,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 262 + player.position.y,
+      zIndex: uiDepth(position, 22),
     },
   ]
 }
@@ -763,11 +847,12 @@ function shotgunSpreadCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: addVectors(position, scaleVector(spreadDirection, definition.aimCueDistance)),
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: 0.2,
       alpha: 0.5,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 262 + player.position.y + index * 0.001,
+      zIndex: uiDepth(position, 22 + index * 0.001),
     }
   })
 
@@ -778,11 +863,12 @@ function shotgunSpreadCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: addVectors(position, scaleVector(direction, definition.aimCueDistance * 0.5)),
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: 0.24,
       alpha: 0.22,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 261.5 + player.position.y,
+      zIndex: uiDepth(position, 21.5),
     },
     ...spreadMarkers,
   ]
@@ -807,11 +893,12 @@ function grenadeArcCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: addVectors(position, addVectors(forward, lift)),
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: 0.18 + progress * 0.1,
       alpha: 0.66 - progress * 0.14,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 262 + player.position.y + index * 0.001,
+      zIndex: uiDepth(position, 22 + index * 0.001),
     })
   }
 
@@ -824,11 +911,12 @@ function grenadeArcCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.uiWaveMarker,
       position: landingPosition,
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: definition.blastRadius * 2,
       alpha: 0.14,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 261 + player.position.y,
+      zIndex: uiDepth(position, 21),
     })
     markers.push({
       id: `ui:aim-landing:${player.id}`,
@@ -836,11 +924,12 @@ function grenadeArcCueEntities(
       layer: 'ui',
       assetAlias: GAME_ASSET_ALIASES.effectExplosionCore,
       position: landingPosition,
+      anchor: CENTER_ANCHOR,
       rotation: 0,
       scale: 0.36,
       alpha: 0.42,
       tint: weaponReticleTint(player.currentWeapon),
-      zIndex: 262.5 + player.position.y,
+      zIndex: uiDepth(position, 22.5),
     })
   }
 
@@ -1231,6 +1320,144 @@ function effectTint(effect: GameRenderEffect): number | undefined {
   }
 }
 
+function effectHeightOffset(effect: GameRenderEffect, progress: number): number {
+  switch (effect.kind) {
+    case 'debris-burst':
+      return 0.12 + Math.sin(progress * Math.PI) * 0.34
+    case 'muzzle-flash':
+      return 0.22
+    case 'damage-spark':
+    case 'impact-spark':
+    case 'impulse-streak':
+      return 0.16
+    case 'blast-ring':
+    case 'downed-pulse':
+    case 'explosion':
+    case 'pickup-pulse':
+    case 'revive-pulse':
+      return 0
+  }
+}
+
+function effectZIndex(effect: GameRenderEffect, progress: number): number {
+  switch (effect.kind) {
+    case 'blast-ring':
+    case 'downed-pulse':
+    case 'pickup-pulse':
+    case 'revive-pulse':
+      return uiDepth(effect.position, 8)
+    case 'debris-burst':
+      return worldDepth(effect.position, 16 + progress)
+    case 'explosion':
+      return worldDepth(effect.position, 24)
+    case 'damage-spark':
+    case 'impact-spark':
+    case 'impulse-streak':
+    case 'muzzle-flash':
+      return worldDepth(effect.position, 28)
+  }
+}
+
+function projectileHeightOffset(projectile: { kind: SimulationProjectileKind, ageTicks: number, lifetimeTicks: number }): number {
+  if (projectile.kind === 'grenade') {
+    const progress = projectileFuseProgress(projectile.ageTicks, projectile.lifetimeTicks)
+
+    return 0.24 + Math.sin(progress * Math.PI) * 0.46
+  }
+
+  return projectile.kind === 'shotgun-pellet' ? 0.1 : 0.14
+}
+
+function arenaObjectAnchor(arenaObject: SimulationArenaObjectState): SimulationVector {
+  return arenaObject.kind === 'entrance' || arenaObject.kind === 'spawn'
+    ? CENTER_ANCHOR
+    : PROP_ANCHOR
+}
+
+function arenaObjectCastsShadow(arenaObject: SimulationArenaObjectState): boolean {
+  return arenaObject.kind === 'barrel'
+    || arenaObject.kind === 'crate'
+    || arenaObject.kind === 'debris'
+    || arenaObject.kind === 'wall'
+}
+
+function arenaObjectShadowSize(arenaObject: SimulationArenaObjectState): SimulationVector {
+  if (arenaObject.kind === 'wall') {
+    return {
+      x: Math.max(0.6, arenaObject.size.x * 0.94),
+      y: Math.max(0.28, arenaObject.size.y * 0.46),
+    }
+  }
+
+  if (arenaObject.kind === 'debris') {
+    return {
+      x: Math.max(0.16, arenaObject.size.x * 0.9),
+      y: Math.max(0.1, arenaObject.size.y * 0.6),
+    }
+  }
+
+  return {
+    x: Math.max(0.5, arenaObject.size.x * 0.82),
+    y: Math.max(0.3, arenaObject.size.y * 0.44),
+  }
+}
+
+function arenaObjectZIndex(
+  arenaObject: SimulationArenaObjectState,
+  position: SimulationVector,
+): number {
+  if (arenaObject.kind === 'entrance' || arenaObject.kind === 'spawn') {
+    return worldDepth(position, 1)
+  }
+
+  return worldDepth({
+    x: position.x,
+    y: position.y + arenaObject.size.y * 0.5,
+  }, arenaObject.kind === 'debris' ? 4 : 8)
+}
+
+function enemyShadowSize(enemy: SimulationEnemyState, scale: number): SimulationVector {
+  switch (enemy.kind) {
+    case 'brute':
+      return { x: 0.82 * scale, y: 0.34 * scale }
+    case 'runner':
+      return { x: 0.56 * scale, y: 0.26 * scale }
+    case 'zombie':
+      return { x: 0.66 * scale, y: 0.3 * scale }
+  }
+}
+
+function groundShadowEntity(
+  id: string,
+  position: SimulationVector,
+  size: SimulationVector,
+  alpha: number,
+  zIndex: number,
+): GameRenderEntity {
+  return {
+    id,
+    kind: 'effect',
+    layer: 'world',
+    assetAlias: GAME_ASSET_ALIASES.effectGroundShadow,
+    position,
+    anchor: CENTER_ANCHOR,
+    rotation: 0,
+    scale: 1,
+    size,
+    alpha,
+    tint: 0x000000,
+    zIndex,
+  }
+}
+
+function worldDepth(position: SimulationVector, offset = 0): number {
+  return WORLD_DEPTH_BASE + position.y * WORLD_DEPTH_STEP + offset
+}
+
+function uiDepth(position: SimulationVector, offset = 0): number {
+  return UI_DEPTH_BASE + position.y * WORLD_DEPTH_STEP + offset
+}
+
 function cameraFeedbackOffset(effects: GameRenderEffect[], nowMs: number): SimulationVector {
   let x = 0
   let y = 0
@@ -1457,7 +1684,7 @@ function enemyRotation(
 }
 
 function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
-  const baseScale = enemy.kind === 'brute' ? 1.34 : enemy.kind === 'runner' ? 1.02 : 1.14
+  const baseScale = enemy.kind === 'brute' ? 1.5 : enemy.kind === 'runner' ? 1.16 : 1.28
 
   if (enemy.status !== 'active' || !nonZeroVector(enemy.velocity)) {
     return baseScale

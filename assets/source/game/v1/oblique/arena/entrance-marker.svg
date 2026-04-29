@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique entrance arrow marker" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 18h31l17 14-17 14H8z" fill="#341c1b" stroke="#141010" stroke-width="4"/><path d="M16 32h27M34 21l11 11-11 11" stroke="#ff675c" stroke-width="6"/>
+  </g>
+</svg>

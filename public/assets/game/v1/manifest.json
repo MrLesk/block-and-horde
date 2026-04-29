@@ -99,6 +99,11 @@
           "parser": "texture"
         },
         {
+          "alias": "effect.ground-shadow",
+          "src": "/assets/game/v1/effects/ground-shadow.png",
+          "parser": "texture"
+        },
+        {
           "alias": "effect.hit-spark",
           "src": "/assets/game/v1/effects/hit-spark.png",
           "parser": "texture"

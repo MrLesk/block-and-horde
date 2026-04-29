@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique hit spark" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M31 12l5 16 17-5-14 12 12 13-17-7-9 13 2-16-16-3 16-6z" fill="#fff2a8"/>
+        <path d="M32 24l3 8 8-2-7 6 5 7-8-4-6 6 1-8-8-2 8-3z" fill="#ff7a68"/>
+  </g>
+</svg>

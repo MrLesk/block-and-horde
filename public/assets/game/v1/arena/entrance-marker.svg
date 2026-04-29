@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Enemy entrance marker">
-  <rect x="10" y="12" width="44" height="40" fill="#2a191b"/>
-  <rect x="16" y="18" width="32" height="28" fill="#5d2225"/>
-  <path d="M16 32h27" stroke="#f05c4f" stroke-width="5"/>
-  <path d="M38 22l12 10-12 10z" fill="#f05c4f"/>
-  <rect x="10" y="52" width="44" height="4" fill="#120c0d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique entrance arrow marker" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 18h31l17 14-17 14H8z" fill="#341c1b" stroke="#141010" stroke-width="4"/><path d="M16 32h27M34 21l11 11-11 11" stroke="#ff675c" stroke-width="6"/>
+  </g>
 </svg>

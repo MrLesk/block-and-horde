@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Arena wall block">
-  <rect x="6" y="10" width="52" height="44" fill="#263035"/>
-  <rect x="6" y="10" width="52" height="12" fill="#58666a"/>
-  <rect x="12" y="26" width="16" height="10" fill="#3c484d"/>
-  <rect x="32" y="26" width="20" height="10" fill="#323d42"/>
-  <rect x="12" y="40" width="22" height="9" fill="#303a3f"/>
-  <rect x="38" y="40" width="14" height="9" fill="#3c484d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique arena wall block" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 23l24-13 24 12-24 14z" fill="#647075" stroke="#1c2528" stroke-width="3"/>
+        <path d="M8 23l24 13v18L8 41z" fill="#303c40" stroke="#1c2528" stroke-width="3"/>
+        <path d="M32 36l24-14v18L32 54z" fill="#253136" stroke="#1c2528" stroke-width="3"/>
+        <path d="M18 28l24-13M19 43l23 11" stroke="#6f7a7e" stroke-width="2" stroke-opacity="0.38"/>
+  </g>
 </svg>

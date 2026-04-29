@@ -107,6 +107,7 @@ describe('game asset manifest', () => {
       '/assets/game/v1/characters/player-guest.png',
       '/assets/game/v1/characters/player-host.png',
       '/assets/game/v1/effects/explosion-core.png',
+      '/assets/game/v1/effects/ground-shadow.png',
       '/assets/game/v1/effects/hit-spark.png',
       '/assets/game/v1/pickups/ammo.png',
       '/assets/game/v1/pickups/grenades.png',
@@ -128,8 +129,8 @@ describe('game asset manifest', () => {
 
   it('keeps source art and attribution with the runtime exports', async () => {
     await access(join(repoRoot, 'assets/source/game/ATTRIBUTION.md'))
-    await access(join(repoRoot, 'assets/source/game/v1/placeholder-sprites.svg'))
-    await access(join(repoRoot, 'assets/source/game/v1/generated/task-28.4-sprite-board.png'))
-    await access(join(repoRoot, 'assets/source/game/v1/generated/task-28.4-prompts.md'))
+    await access(join(repoRoot, 'assets/source/game/v1/generate-oblique-sprites.mjs'))
+    await access(join(repoRoot, 'assets/source/game/v1/oblique/characters/player-host.svg'))
+    await access(join(repoRoot, 'assets/source/game/v1/oblique/effects/ground-shadow.svg'))
   })
 })

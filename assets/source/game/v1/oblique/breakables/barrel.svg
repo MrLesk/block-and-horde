@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique explosive barrel" shape-rendering="geometricPrecision">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="32" cy="52" rx="14" ry="4" fill="#020507" fill-opacity="0.22"/>
+        <path d="M18 22h28v25c0 5-28 5-28 0z" fill="#8f1821" stroke="#3a0b0f" stroke-width="3"/>
+        <ellipse cx="32" cy="22" rx="14" ry="7" fill="#c93032" stroke="#3a0b0f" stroke-width="3"/>
+        <path d="M20 28h24v7H20z" fill="#e24735"/>
+        <path d="M20 38h24v7H20z" fill="#5b1117"/>
+        <path d="M27 30l5-8 6 8z" fill="#ffcf58" stroke="#3a0b0f" stroke-width="2"/>
+        <path d="M34 16c6 1 10 3 12 6" stroke="#ff7b62" stroke-width="3"/>
+  </g>
+</svg>

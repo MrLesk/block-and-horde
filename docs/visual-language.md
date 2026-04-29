@@ -6,29 +6,30 @@ and stack decisions remain authoritative in [stack.md](stack.md).
 
 ## Art Direction
 
-Block & Horde uses a clean blocky top-down style built from chunky silhouettes,
-hard edges, and a small set of high-contrast team and threat colors. Characters,
-weapons, pickups, and arena objects read as compact tactical tokens rather than
-realistic bodies.
+Block & Horde uses a clean blocky 2.5D oblique style built from chunky raised
+silhouettes, hard edges, and a small set of high-contrast team and threat
+colors. Characters, weapons, pickups, and arena objects read as compact
+physical pieces in an arena rather than flat tactical tokens.
 
 The arena is dark neutral concrete with bright interactive objects. Players use
 cool cooperative colors, enemies use sick greens and deep reds, pickups use
-simple icon shapes, and explosions use warm light with sharp debris edges.
-The playable room uses the arena itself as the primary surface, with the HUD
-floating over the combat space and local aim reticles rendered from the current
-simulation aim and weapon state.
+simple icon shapes on small raised blocks, and explosions use warm light with
+sharp debris edges. The playable room uses the arena itself as the primary
+surface, with the HUD floating over the combat space and local aim reticles
+rendered from the current simulation aim and weapon state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, sprites, or protected branding.
 
 ## Camera And Motion Feel
 
-The game camera is orthographic, top-down, and aligned to the arena grid. The
-camera does not rotate or pitch during gameplay. Local play frames the active
-player set: it uses a wide close-range zoom when active local players are near
-each other and zooms out when they separate, while keeping enough margin for
-incoming enemies, pickups, barrels, walls, entrances, and pressure lanes to
-remain understandable on desktop and mobile viewports.
+The game camera is orthographic and aligned to the arena grid. The renderer
+presents the world as oblique 2.5D sprites, but gameplay remains a 2D Rapier
+simulation. The camera does not rotate or pitch during gameplay. Local play
+frames the active player set: it uses a wide close-range zoom when active local
+players are near each other and zooms out when they separate, while keeping
+enough margin for incoming enemies, pickups, barrels, walls, entrances, and
+pressure lanes to remain understandable on desktop and mobile viewports.
 
 Camera shake is short, directional, and gameplay-weighted:
 
@@ -105,17 +106,23 @@ or match lifecycle.
 
 Every gameplay object must remain identifiable at combat scale.
 
-- Player silhouettes are wider and cleaner than enemy silhouettes.
+- Player silhouettes are wider and cleaner than enemy silhouettes, with a
+  visible head, torso, weapon side, feet, and ground shadow.
 - Player 1 and player 2 differ by body color and marker color.
 - Player and enemy silhouettes are directional; the right side of each sprite is
   the forward side used by renderer rotation.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
-- Pickups must be identifiable by shape as well as color.
-- Barrels must be visually distinct from crates because barrels explode.
+- Pickups must be identifiable by shape as well as color and must read as
+  raised objects sitting on the floor.
+- Barrels must be visually distinct from crates because barrels explode. Crates,
+  barrels, walls, and debris use visible top and side faces.
 - Gameplay debris uses chunk rotation, warm neutral tint, and short motion so it
   reads as physical debris without looking like a pickup or enemy.
+- Projectiles and hit effects use fake vertical offsets and small ground
+  shadows so bullets, shells, grenades, sparks, and debris read above the floor
+  without becoming gameplay state.
 - Projectiles and hit effects must not hide enemy contact or player health.
 - Explosion rings and impulse streaks must fade quickly enough that players can
   still read threats inside the blast area.
@@ -134,11 +141,14 @@ Every gameplay object must remain identifiable at combat scale.
 
 Runtime character, enemy, breakable, pickup, projectile, effect, and gameplay UI
 sprites use 64 by 64 transparent PNG files. Arena floor, wall, entrance, and
-spawn marker assets remain SVG. The visual center of each asset is the gameplay
-position. Renderer tasks should anchor sprites at their center unless a specific
-UI marker states otherwise. Player and enemy runtime sprites are rendered larger
-than one world unit so they remain readable at the current arena zoom without
-changing simulation collision bodies.
+spawn marker assets remain SVG. World sprites are positioned with explicit
+renderer anchors: characters and enemies use foot anchors, pickups and props use
+low body anchors, and UI markers use center anchors. Y-depth sorting uses each
+object's ground position so lower objects render in front of higher objects.
+Ground shadows and fake height offsets are renderer presentation metadata and do
+not change simulation collision bodies, damage, pickup radius, or multiplayer
+state. Player and enemy runtime sprites are rendered larger than one world unit
+so they remain readable at the current arena zoom.
 
 ## Asset Locations
 
@@ -158,6 +168,12 @@ The runtime manifest lives at:
 
 ```text
 public/assets/game/v1/manifest.json
+```
+
+The oblique source generator lives at:
+
+```text
+assets/source/game/v1/generate-oblique-sprites.mjs
 ```
 
 Renderer-facing constants live at:
