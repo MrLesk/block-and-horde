@@ -25,41 +25,37 @@ behind it with HMR.
 
 ## Rendering
 
-- PixiJS
-- 2.5D oblique rendering over 2D simulation state
-- Oblique sprites for players, zombies, weapons, pickups, props, and effects
+- Three.js
+- Orthographic 3D scene rendering over 2D simulation state
+- Low-poly/blocky meshes for players, zombies, weapons, pickups, props, walls,
+  and effects
 - Camera shake, particles, lighting-style effects, and screen-space polish in
   the renderer
 
-PixiJS is the preferred renderer because the game remains fundamentally 2D
-while presenting the arena with raised 2.5D sprites, shadows, fake height, and
-y-sorted depth.
+Three.js is the game scene renderer because the game needs real actor yaw,
+simple mesh height, cast shadows, and raised props while the gameplay remains a
+2D Rapier simulation.
 
-Rendering reads simulation snapshots and gameplay events as data. Pixi display
-objects, camera position, interpolation buffers, transient effects, and resize
-state belong to the renderer and do not mutate authoritative simulation state.
-The first playable renderer loads the `first-playable` asset bundle from the
-game asset manifest and maps simulation entity kinds to oblique sprite aliases
-at the rendering boundary. Character, enemy, prop, pickup, projectile, and
-effect sprites use renderer-owned foot anchors, fake vertical offsets, ground
-shadows, and y-depth sorting without changing Rapier bodies or gameplay state.
+Rendering reads simulation snapshots and gameplay events as data. Three.js
+objects, camera position, interpolation buffers, transient effects, lighting,
+shadows, and resize state belong to the renderer and do not mutate
+authoritative simulation state. Character and enemy groups rotate around the
+vertical axis from host-owned aim or movement vectors. Mesh scale, height,
+materials, shadows, and particles are presentation only and do not change Rapier
+bodies or gameplay state.
 
 ### Rendering And Audio Helper Libraries
 
-The current runtime dependency is PixiJS itself. Extra PixiJS ecosystem
-libraries are allowed only when they remove concrete presentation complexity.
+The current game scene runtime dependency is Three.js itself. Extra Three.js
+ecosystem libraries are allowed only when they remove concrete presentation
+complexity.
 
-- PixiJS `ParticleContainer` and `Particle` are the default implementation for
-  high-volume transient sparks, debris flecks, muzzle particles, and explosion
-  particles.
-- `pixi-filters` v6 is the supported filter package for selective PixiJS v8
-  post-processing such as bloom, glow, shockwave, or color adjustment.
+- Built-in Three.js geometry and materials are the default implementation for
+  actors, props, pickups, projectiles, shadows, and transient effects.
 - Native WebAudio `AudioBuffer` playback is the current implementation for
-  short committed WAV gameplay cues. `@pixi/sound` v6 remains the supported
-  package if audio complexity grows beyond direct buffer playback.
-- `@pixi/particle-emitter` is not part of the supported stack. Renderer-owned
-  effects should use direct PixiJS entities or `ParticleContainer` unless a
-  concrete effect requires declarative emitter configuration.
+  short committed WAV gameplay cues.
+- Imported model, animation, or post-processing libraries are not part of the
+  supported stack unless a concrete game-scene requirement needs them.
 
 Helper libraries must remain presentation-only. They cannot own gameplay state,
 physics, collision, damage, input, wave rules, or multiplayer authority.
@@ -77,7 +73,7 @@ do not affect gameplay.
 ## Game Simulation
 
 - Custom fixed-tick game core
-- Simulation state kept separate from Pixi display objects
+- Simulation state kept separate from Three.js scene objects
 - Host browser owns authoritative state
 - Guests send inputs and render host snapshots
 

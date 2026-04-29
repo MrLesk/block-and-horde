@@ -2,7 +2,7 @@
 
 The host browser owns the authoritative simulation. The simulation core is a
 fixed-tick TypeScript module under `app/game/simulation/` and keeps gameplay
-state separate from Pixi display objects, Vue component state, WebRTC messages,
+state separate from Three.js scene objects, Vue component state, WebRTC messages,
 and Cloudflare Worker room coordination.
 
 ## Boundary
@@ -15,7 +15,7 @@ The simulation owns canonical match state:
 - snapshots and gameplay events for renderers, physics integration, and network
   publication
 
-The simulation does not mount UI, capture browser input, render Pixi objects,
+The simulation does not mount UI, capture browser input, render Three.js objects,
 run WebRTC, coordinate signaling, or execute Cloudflare Worker logic.
 
 ## Tick Model
@@ -131,7 +131,7 @@ Enemy state is authoritative simulation data. Each enemy snapshot includes its
 kind, status, wave number, spawn start tick, spawn activation tick, health,
 movement speed, contact damage, contact radius, attack cooldown, score value,
 knockback velocity, and current target player id. The renderer may use those
-fields for presentation, but Pixi objects do not choose targets, apply damage,
+fields for presentation, but Three.js objects do not choose targets, apply damage,
 or advance waves.
 
 Wave-created enemies enter snapshots with `spawning` status for 30 ticks before

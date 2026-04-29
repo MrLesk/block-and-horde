@@ -8,7 +8,7 @@ import {
   type GameAudioRuntime,
 } from '~/game/audio'
 import { buildGameHudState } from '~/game/hud'
-import type { GamePixiRenderer } from '~/game/rendering/pixi-renderer'
+import type { GameSceneRenderer } from '~/game/rendering'
 import {
   createLocalPlayableSimulationConfig,
   createGameRuntime,
@@ -33,7 +33,7 @@ let animationFrameId: number | null = null
 let disposed = false
 let lastFrameMs: number | null = null
 let audioRuntime: GameAudioRuntime | null = null
-let renderer: GamePixiRenderer | null = null
+let renderer: GameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 let simulation: GameSimulationCore | null = null
 
@@ -165,8 +165,8 @@ async function mountRenderer(
     throw new Error('Game renderer host is missing.')
   }
 
-  const { createPixiGameRenderer } = await import('~/game/rendering/pixi-renderer')
-  const rendererInstance = await createPixiGameRenderer(rendererHost.value, {
+  const { createGameSceneRenderer } = await import('~/game/rendering')
+  const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
     localPlayerIds: activeLocalPlayerIds(),
   })
 

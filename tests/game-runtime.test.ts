@@ -279,7 +279,7 @@ describe('game runtime shell lifecycle', () => {
 })
 
 describe('game route runtime mount', () => {
-  it('mounts the Pixi renderer through the client-only runtime shell', async () => {
+  it('mounts the Three.js scene renderer through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
     const component = await readFile(
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
@@ -288,7 +288,7 @@ describe('game route runtime mount', () => {
 
     expect(page).toContain('<ClientOnly>')
     expect(page).toContain('<GameRuntimeShell />')
-    expect(component).toContain("import('~/game/rendering/pixi-renderer')")
+    expect(component).toContain("import('~/game/rendering')")
     expect(component).toContain('ref="rendererHost"')
     expect(component).toContain('renderer?.destroy()')
     expect(component).toContain('createGameSimulation')

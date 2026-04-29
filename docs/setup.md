@@ -16,7 +16,7 @@ These versions are pinned in `package.json` and `bun.lock`.
 | TypeScript | 6.0.3 | Type checking |
 | Tailwind CSS | 4.2.4 | Utility CSS |
 | @tailwindcss/vite | 4.2.4 | Tailwind CSS 4 Nuxt/Vite integration |
-| PixiJS | 8.18.1 | 2D renderer |
+| Three.js | 0.184.0 | Game scene renderer |
 | Rapier 2D | 0.19.3 | Gameplay physics |
 | Wrangler | 4.85.0 | Cloudflare Workers build and preview tooling |
 

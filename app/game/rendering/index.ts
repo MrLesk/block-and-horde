@@ -19,6 +19,10 @@ export type {
   GameRenderFrameOptions,
   GameRenderLayer,
   GameRenderViewport,
-  PixiGameRendererOptions,
-  PixiGameRenderOptions,
+  GameSceneRendererOptions,
+  GameSceneRenderOptions,
 } from './types'
+export {
+  createGameSceneRenderer,
+  GameSceneRenderer,
+} from './three-renderer'

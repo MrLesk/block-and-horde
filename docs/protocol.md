@@ -578,7 +578,7 @@ predict their own movement locally, but host snapshots are the source of truth
 for reconciliation.
 
 Entity shapes inside `entities` are the serializable simulation snapshot
-contracts. They are data only and are not Pixi display objects. Enemy entities
+contracts. They are data only and are not Three.js scene objects. Enemy entities
 include host-owned `kind`, `status`, `spawnStartedTick`, `spawnActivationTick`,
 movement speed, contact fields, and target player id. Canonical enemy kinds are
 `zombie`, `brute`, and `runner`, and guests render those kinds from the same

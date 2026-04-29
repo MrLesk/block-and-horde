@@ -58,7 +58,7 @@ async function readPngSize(path: string) {
 }
 
 describe('game asset manifest', () => {
-  it('defines one consumable first-playable PixiJS bundle', async () => {
+  it('defines one consumable first-playable runtime asset bundle', async () => {
     const manifest = JSON.parse(
       await readFile(publicPathToFile(GAME_ASSET_MANIFEST_PATH), 'utf8'),
     ) as GameAssetManifest

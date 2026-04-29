@@ -95,11 +95,11 @@ export interface GameRenderFrameOptions {
   nowMs?: number
 }
 
-export interface PixiGameRendererOptions {
+export interface GameSceneRendererOptions {
   localPlayerIds?: readonly SimulationPlayerId[]
 }
 
-export interface PixiGameRenderOptions {
+export interface GameSceneRenderOptions {
   viewport: GameRenderViewport
   localPlayerIds?: readonly SimulationPlayerId[]
   cameraTarget?: SimulationVector
