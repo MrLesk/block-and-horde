@@ -1,10 +1,11 @@
 ---
 id: TASK-38
 title: Pivot game room to Three.js scene renderer
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - Codex
 created_date: '2026-04-29 17:32'
-updated_date: '2026-04-29 17:32'
+updated_date: '2026-04-29 17:52'
 labels:
   - architecture
   - rendering
@@ -33,10 +34,10 @@ Parent initiative for replacing the PixiJS game scene with a Three.js orthograph
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The canonical stack and visual docs describe Three.js as the game scene renderer, with Vue owning HUD/UI and Rapier 2D remaining authoritative gameplay physics.
-- [ ] #2 The playable /game route renders the arena with Three.js orthographic camera, real mesh rotation for actors/props, lighting, shadows, and readable Boxhead-like composition.
-- [ ] #3 PixiJS is removed from the gameplay renderer path instead of kept as a compatibility fallback.
-- [ ] #4 Automated tests, linting, typechecking, documentation updates, and browser visual verification are completed in the child tasks before this parent is marked Done.
+- [x] #1 The canonical stack and visual docs describe Three.js as the game scene renderer, with Vue owning HUD/UI and Rapier 2D remaining authoritative gameplay physics.
+- [x] #2 The playable /game route renders the arena with Three.js orthographic camera, real mesh rotation for actors/props, lighting, shadows, and readable Boxhead-like composition.
+- [x] #3 PixiJS is removed from the gameplay renderer path instead of kept as a compatibility fallback.
+- [x] #4 Automated tests, linting, typechecking, documentation updates, and browser visual verification are completed in the child tasks before this parent is marked Done.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,11 +51,31 @@ Create and complete three child tasks in sequence:
 Parent completion waits for all child tasks and validation results.
 <!-- SECTION:PLAN:END -->
 
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Completed child tasks TASK-38.1, TASK-38.2, and TASK-38.3. The stack now uses Three.js for the game scene, PixiJS is removed from dependencies/runtime renderer path, /game renders a Three.js mesh scene with 3D actor yaw, and browser verification captured a started run with no renderer-breaking console/runtime errors. Full validation passed after browser QA: bun run lint; bun run typecheck; bun run test; git diff --check.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Completed the Three.js scene renderer pivot across all child tasks.
+
+TASK-38.1 made Three.js canonical: package.json/bun.lock now use three and @types/three, pixi.js is removed, docs describe Three.js orthographic 3D presentation over host-owned 2D Rapier simulation, and GameRuntimeShell mounts createGameSceneRenderer from the canonical rendering module.
+
+TASK-38.2 implemented the scene: a pooled Three.js renderer with floor/grid, lighting, shadows, mesh players/enemies/props/pickups/projectiles/effects, and simulation-driven vertical-axis yaw so actors rotate as 3D forms instead of flat sprites.
+
+TASK-38.3 verified the live browser output: bun run dev served /game at http://127.0.0.1:8787, browser QA loaded one canvas, clicked Start run, reached FIGHTING with 6 threats, captured tmp/task-38-three-game-started.png, and found no Runtime.exceptionThrown or console error/assert events.
+
+Validation passed: bun run lint; bun run typecheck; bun run test; git diff --check.
+<!-- SECTION:FINAL_SUMMARY:END -->
+
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Relevant docs updated
-- [ ] #2 Lint passes or limitation documented
-- [ ] #3 Typecheck passes or limitation documented
-- [ ] #4 Tests pass or limitation documented
-- [ ] #5 Task final summary captures changes and verification
+- [x] #1 Relevant docs updated
+- [x] #2 Lint passes or limitation documented
+- [x] #3 Typecheck passes or limitation documented
+- [x] #4 Tests pass or limitation documented
+- [x] #5 Task final summary captures changes and verification
 <!-- DOD:END -->
