@@ -462,7 +462,7 @@ describe('game render frame mapping', () => {
     }))
   })
 
-  it('rotates idle enemy art toward its active target', async () => {
+  it('rotates enemy art toward its active target while pushback moves it away', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const zombieIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
@@ -475,7 +475,8 @@ describe('game render frame mapping', () => {
       ...snapshot.enemies[zombieIndex]!,
       status: 'active',
       position: { x: 4, y: 0 },
-      velocity: { x: 0, y: 0 },
+      velocity: { x: 1, y: 0 },
+      knockbackVelocity: { x: 1, y: 0 },
       targetPlayerId: 'player1',
     }
 

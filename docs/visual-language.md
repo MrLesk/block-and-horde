@@ -173,10 +173,11 @@ assets/source/game/ATTRIBUTION.md
 
 ## Renderer Contract
 
-Enemy render facing is derived from simulation state. Active enemies face their
-movement intent, and idle enemies face their current target when a target exists.
-Spawning enemies use host-owned spawn timing fields for warning progress; the
-renderer does not invent its own spawn schedule.
+Enemy render facing is derived from simulation state. Enemies with a target face
+their target player even when bullet or explosion pushback moves them away.
+Enemies without a target use movement or knockback direction as the fallback
+facing cue. Spawning enemies use host-owned spawn timing fields for warning
+progress; the renderer does not invent its own spawn schedule.
 
 Three.js renderer code owns scene object creation, material reuse, mesh pooling,
 camera projection, lights, shadows, transient effects, and cleanup. Renderer

@@ -1689,12 +1689,6 @@ function enemyRotation(
   enemyPosition: SimulationVector,
   targetPosition: SimulationVector | undefined,
 ): number {
-  const pursuit = nonZeroVector(enemy.velocity)
-
-  if (pursuit) {
-    return vectorAngle(pursuit)
-  }
-
   if (targetPosition) {
     return vectorAngle({
       x: targetPosition.x - enemyPosition.x,
@@ -1702,7 +1696,7 @@ function enemyRotation(
     })
   }
 
-  return vectorAngle(enemy.knockbackVelocity)
+  return vectorAngle(nonZeroVector(enemy.velocity) ?? enemy.knockbackVelocity)
 }
 
 function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
