@@ -8,6 +8,11 @@ import {
   GameRenderFrameBuffer,
   normalizeGameRenderViewport,
 } from '../app/game/rendering'
+import {
+  resolveThreeCameraPlan,
+  sceneObjectSignature,
+  simulationAngleToThreeYaw,
+} from '../app/game/rendering/three-renderer'
 import { createLocalPlayableSimulationConfig, localCoopCameraTarget } from '../app/game/runtime'
 import {
   createGameSimulation,
@@ -319,6 +324,46 @@ describe('game render frame mapping', () => {
     const player = frame.entities.find(entity => entity.id === 'player:player1')
 
     expect(player?.rotation).toBeCloseTo(-Math.PI / 2)
+  })
+
+  it('maps simulation facing to Three.js vertical-axis yaw', () => {
+    expect(simulationAngleToThreeYaw(0)).toBeCloseTo(0)
+    expect(simulationAngleToThreeYaw(Math.PI / 2)).toBeCloseTo(-Math.PI / 2)
+    expect(simulationAngleToThreeYaw(-Math.PI / 2)).toBeCloseTo(Math.PI / 2)
+  })
+
+  it('derives Three.js scene object signatures from render entities', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+    const player = frame.entities.find(entity => entity.id === 'player:player1')
+    const enemy = frame.entities.find(entity => entity.id === 'enemy:brute-1')
+    const crate = frame.entities.find(entity => entity.id === 'arena-object:crate-1')
+    const projectile = frame.entities.find(entity => entity.id === 'projectile:round-1')
+
+    expect(player && sceneObjectSignature(player)).toBe('player:player:player1')
+    expect(enemy && sceneObjectSignature(enemy)).toBe(`enemy:${GAME_ASSET_ALIASES.enemyBrute}`)
+    expect(crate && sceneObjectSignature(crate)).toBe(`arena-object:${GAME_ASSET_ALIASES.breakableCrate}`)
+    expect(projectile && sceneObjectSignature(projectile)).toBe(`projectile:${GAME_ASSET_ALIASES.projectilePistolRound}`)
+  })
+
+  it('derives a Three.js orthographic camera plan from render camera output', async () => {
+    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+    const plan = resolveThreeCameraPlan(frame.camera)
+
+    expect(plan.left).toBeLessThan(0)
+    expect(plan.right).toBeGreaterThan(0)
+    expect(plan.top).toBeGreaterThan(0)
+    expect(plan.bottom).toBeLessThan(0)
+    expect(plan.target.x).toBe(frame.camera.position.x)
+    expect(plan.target.z).toBe(frame.camera.position.y)
+    expect(plan.position.y).toBeGreaterThan(plan.target.y)
   })
 
   it('maps downed-player revive progress from authoritative snapshots', async () => {
