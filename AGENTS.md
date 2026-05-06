@@ -78,10 +78,11 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 - Keep domain language stable and intentional.
 - Assume high concurrency in this repository. Other agents or collaborators may be editing nearby files at the same time.
 - Do not stop work just because you notice unrelated or unexpected changes in the worktree. Expect parallel work by default and continue unless those changes directly block the task you are doing.
-- Inspect the worktree before staging, committing, or reverting anything, and isolate only the files required for your task.
+- Inspect the worktree before staging, committing, pushing, or reverting anything, and isolate only the files required for your task.
 - When parallel work is present, adapt to it. Read carefully, avoid overwriting others, and stage or commit only the changes required for your task.
 - Do not overwrite, revert, or "clean up" changes you did not make unless the user explicitly asks you to do so.
 - Default git workflow for this repository is to commit directly on `main` and push to `origin/main`.
+- When a user-requested change is complete, commit and push it unless the user explicitly asks not to.
 - Do not create feature branches or PRs unless the user explicitly asks for them.
 - Prefer updating existing canonical docs over creating duplicate notes.
 - Separate product concepts from storage and transport details when possible.
@@ -169,6 +170,8 @@ This project uses Backlog.md MCP for all task and project management activities.
 - If your client only supports tools or the above request fails, call `backlog.get_backlog_instructions()` to load the tool-oriented overview. Use the `instruction` selector when you need `task-creation`, `task-execution`, or `task-finalization`.
 - When committing work tied to a Backlog.md task, use this commit message format: `{taskId} - {taskTitle}`.
 - Always commit related `.backlog/tasks/task-*.md` files together with the corresponding code/doc changes in the same commit.
+- If finalizing a task moves or updates files under `.backlog/completed/`, commit those Backlog.md changes with the same task commit.
+- Do not leave completed Backlog.md task updates uncommitted or unpushed.
 - Do not create subtasks under parent tasks that are already `Done` unless the user explicitly requests it.
 
 - **First time working here?** Read the overview resource IMMEDIATELY to learn the workflow
