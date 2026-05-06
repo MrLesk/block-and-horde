@@ -18,6 +18,59 @@ const baseConfig = {
   ],
 } satisfies GameSimulationConfig
 
+function breakablePropSpawnConfig(
+  extraArenaObjects: NonNullable<GameSimulationConfig['arenaObjects']> = [],
+): GameSimulationConfig {
+  return {
+    matchId: 'breakable-spawn-test',
+    players: [
+      {
+        id: 'player1',
+        seat: 'player1',
+        position: { x: 0, y: 0 },
+      },
+    ],
+    arenaObjects: [
+      {
+        id: 'wall-north',
+        kind: 'wall',
+        position: { x: 0, y: -8 },
+        size: { x: 16, y: 1 },
+        solid: true,
+      },
+      {
+        id: 'wall-south',
+        kind: 'wall',
+        position: { x: 0, y: 8 },
+        size: { x: 16, y: 1 },
+        solid: true,
+      },
+      {
+        id: 'wall-west',
+        kind: 'wall',
+        position: { x: -8, y: 0 },
+        size: { x: 1, y: 16 },
+        solid: true,
+      },
+      {
+        id: 'wall-east',
+        kind: 'wall',
+        position: { x: 8, y: 0 },
+        size: { x: 1, y: 16 },
+        solid: true,
+      },
+      {
+        id: 'spawn-center',
+        kind: 'spawn',
+        position: { x: 0, y: 0 },
+        size: { x: 3.2, y: 3 },
+        solid: false,
+      },
+      ...extraArenaObjects,
+    ],
+  }
+}
+
 describe('game simulation fixed tick loop', () => {
   it('advances canonical state by fixed ticks independent of render frame chunking', async () => {
     const singleFrame = await createGameSimulation(baseConfig)
@@ -69,6 +122,61 @@ describe('game simulation fixed tick loop', () => {
 
     expect(simulation.step(SIMULATION_FIXED_DELTA_MS / 2).ticksAdvanced).toBe(1)
     expect(simulation.inspect().state.clock.tick).toBe(1)
+  })
+})
+
+describe('game simulation timed breakable props', () => {
+  it('spawns deterministic crate and barrel props as authoritative arena objects over time', async () => {
+    const simulation = await createGameSimulation(breakablePropSpawnConfig())
+
+    simulation.start()
+    const firstResult = simulation.stepTicks(360)
+
+    let timedBreakables = simulation.snapshot().arenaObjects
+      .filter(arenaObject => arenaObject.id.startsWith('timed-'))
+
+    expect(timedBreakables).toHaveLength(1)
+    expect(timedBreakables[0]).toEqual(expect.objectContaining({
+      kind: expect.stringMatching(/^(crate|barrel)$/),
+      status: 'intact',
+      size: { x: 1, y: 1 },
+      solid: true,
+      health: 100,
+      maxHealth: 100,
+    }))
+    expect(Math.hypot(timedBreakables[0]!.position.x, timedBreakables[0]!.position.y)).toBeGreaterThan(2.5)
+    expect(firstResult.events).toContainEqual(expect.objectContaining({
+      kind: 'entity-registered',
+      entityType: 'arena-object',
+      entityId: timedBreakables[0]!.id,
+    }))
+
+    simulation.stepTicks(480)
+    timedBreakables = simulation.snapshot().arenaObjects
+      .filter(arenaObject => arenaObject.id.startsWith('timed-'))
+
+    expect(timedBreakables).toHaveLength(2)
+    expect(new Set(timedBreakables.map(arenaObject => arenaObject.id)).size).toBe(2)
+    expect(new Set(timedBreakables.map(arenaObject =>
+      `${arenaObject.position.x},${arenaObject.position.y}`,
+    )).size).toBe(2)
+  })
+
+  it('does not add timed breakables once the active prop budget is full', async () => {
+    const existingBreakables = Array.from({ length: 14 }, (_, index) => ({
+      id: `budget-crate-${index}`,
+      kind: 'crate' as const,
+      position: { x: -6 + (index % 7) * 2, y: index < 7 ? -5 : 5 },
+      size: { x: 1, y: 1 },
+      solid: true,
+    }))
+    const simulation = await createGameSimulation(breakablePropSpawnConfig(existingBreakables))
+
+    simulation.start()
+    simulation.stepTicks(360)
+
+    expect(simulation.snapshot().arenaObjects.filter(arenaObject => arenaObject.id.startsWith('timed-')))
+      .toHaveLength(0)
   })
 })
 

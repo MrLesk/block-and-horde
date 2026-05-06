@@ -5,6 +5,7 @@ import type {
   SimulationPlayerId,
   SimulationSnapshot,
   SimulationVector,
+  SimulationWeaponKind,
 } from '../simulation'
 
 export interface GameRenderViewport {
@@ -35,6 +36,9 @@ export type GameRenderEntityKind =
   | 'effect'
   | 'ui-marker'
 
+export type GameRenderAnimationState = 'idle' | 'walk' | 'attack'
+export type GameRenderPresentationVariant = 'zombie' | 'brute' | 'runner'
+
 export interface GameRenderEntity {
   id: string
   kind: GameRenderEntityKind
@@ -47,6 +51,10 @@ export interface GameRenderEntity {
   scale: number
   size?: SimulationVector
   progress?: number
+  animationState?: GameRenderAnimationState
+  animationPhase?: number
+  presentationVariant?: GameRenderPresentationVariant
+  weaponKind?: SimulationWeaponKind
   alpha: number
   tint?: number
   zIndex: number
@@ -68,6 +76,7 @@ export interface GameRenderEffect {
   id: string
   kind: GameRenderEffectKind
   position: SimulationVector
+  heightOffset?: number
   startedAtMs: number
   durationMs: number
   rotation?: number

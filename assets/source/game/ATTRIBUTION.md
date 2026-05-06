@@ -21,6 +21,15 @@
   original Boxhead sounds, protected Boxhead branding, or third-party audio are
   used.
 
+## Procedural Zombie Runtime Actor
+
+- Files: `app/game/rendering/three-renderer.ts`
+- Creator: Block & Horde project
+- License: Project-owned geometric artwork for this repository
+- Notes: Standard zombie runtime art is authored from simple Three.js geometry
+  in renderer code. No original Boxhead assets, protected Boxhead branding,
+  third-party model files, or AI-generated runtime model files are used.
+
 ## First Playable Arena Placeholder Set
 
 - Files: `assets/source/game/v1/placeholder-sprites.svg` and runtime exports

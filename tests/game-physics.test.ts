@@ -34,14 +34,17 @@ describe('game physics loading and collision groups', () => {
     const player = physicsInteractionGroups('player')
     const projectile = physicsInteractionGroups('projectile')
     const enemy = physicsInteractionGroups('enemy')
+    const enemyHitbox = physicsInteractionGroups('enemy-hitbox')
     const wall = physicsInteractionGroups('wall')
     const barrel = physicsInteractionGroups('barrel')
 
     expect(canCollisionGroupsInteract(projectile, enemy)).toBe(true)
+    expect(canCollisionGroupsInteract(projectile, enemyHitbox)).toBe(true)
     expect(canCollisionGroupsInteract(projectile, wall)).toBe(true)
     expect(canCollisionGroupsInteract(projectile, barrel)).toBe(true)
     expect(canCollisionGroupsInteract(player, wall)).toBe(true)
     expect(canCollisionGroupsInteract(player, projectile)).toBe(false)
+    expect(canCollisionGroupsInteract(player, enemyHitbox)).toBe(false)
   })
 })
 
@@ -76,6 +79,39 @@ describe('game physics fixed-step integration', () => {
 
     expect(player?.position.x).toBeLessThan(0.25)
     expect(player?.position.y).toBeCloseTo(0)
+  })
+
+  it('hits enemies when projectiles cross the visible arm silhouette', async () => {
+    const simulation = await createGameSimulation({
+      ...physicsConfig,
+      enemies: [
+        {
+          id: 'zombie-arm-graze',
+          kind: 'zombie',
+          position: { x: 2, y: 0.95 },
+          health: 100,
+          maxHealth: 100,
+          movementSpeed: 0,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.queueCommand({
+      kind: 'player-input',
+      playerId: 'player1',
+      inputSeq: 1,
+      movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'none',
+    })
+    simulation.stepTicks(2)
+
+    const enemy = simulation.snapshot().enemies.find(candidate => candidate.id === 'zombie-arm-graze')
+
+    expect(enemy?.health).toBe(80)
+    expect(enemy?.knockbackVelocity.x).toBeGreaterThan(0)
   })
 })
 

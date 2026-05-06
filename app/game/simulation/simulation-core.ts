@@ -66,6 +66,8 @@ const CRATE_DEBRIS_SPREAD_RADIANS = Math.PI / 2.4
 const CRATE_DEBRIS_BASE_SPEED = 2.4
 const CRATE_DEBRIS_KNOCKBACK_IMPULSE = 16
 const AMMO_PICKUP_GRENADE_DIVISOR = 6
+const GRENADE_COLLISION_BOUNCE_DAMPING = 0.58
+const GRENADE_WALL_BOUNCE_CLEARANCE = 0.1
 const ENEMY_PICKUP_DROP_INTERVAL = 5
 const ENEMY_SEPARATION_RADIUS = 1.1
 const ENEMY_SEPARATION_MAX_WEIGHT = 0.85
@@ -75,6 +77,13 @@ const ENEMY_OBSTACLE_SLIDE_WEIGHT = 0.75
 const ENEMY_OBSTACLE_CLEARANCE_WEIGHT = 0.35
 const ENEMY_SPAWN_TELEGRAPH_TICKS = 30
 const ENEMY_SPAWN_CONTACT_GRACE_TICKS = 12
+const BREAKABLE_PROP_SPAWN_START_TICKS = 360
+const BREAKABLE_PROP_SPAWN_INTERVAL_TICKS = 480
+const BREAKABLE_PROP_SPAWN_ACTIVE_LIMIT = 14
+const BREAKABLE_PROP_WALL_CLEARANCE = 1.15
+const BREAKABLE_PROP_OBJECT_CLEARANCE = 1.25
+const BREAKABLE_PROP_PLAYER_CLEARANCE = 2.5
+const BREAKABLE_PROP_ENEMY_CLEARANCE = 1.45
 const PLAYER_REVIVE_RADIUS = 1.25
 const PLAYER_REVIVE_REQUIRED_TICKS = 180
 const PLAYER_REVIVE_RESTORE_HEALTH = 35
@@ -85,6 +94,13 @@ const WEAPON_ORDER = ['pistol', 'shotgun', 'grenade'] as const satisfies readonl
 
 type ResolvedWaveTuning = Required<SimulationWaveTuning>
 type NonEmptyReadonlyArray<T> = readonly [T, ...T[]]
+type BreakablePropKind = 'crate' | 'barrel'
+type ArenaBounds = {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
 type PickupSpawnDefinition = {
   kind: SimulationPickupKind
   amount: number
@@ -114,6 +130,27 @@ const CRATE_PICKUPS = [
   { kind: 'ammo', amount: 10 },
   { kind: 'grenades', amount: 1 },
 ] as const satisfies NonEmptyReadonlyArray<PickupSpawnDefinition>
+
+const BREAKABLE_PROP_SPAWN_KINDS = [
+  'crate',
+  'crate',
+  'barrel',
+] as const satisfies NonEmptyReadonlyArray<BreakablePropKind>
+
+const BREAKABLE_PROP_SPAWN_CANDIDATES = [
+  { x: -0.58, y: -0.34 },
+  { x: 0.52, y: -0.38 },
+  { x: -0.3, y: 0.58 },
+  { x: 0.34, y: 0.56 },
+  { x: -0.78, y: -0.08 },
+  { x: 0.76, y: 0.1 },
+  { x: -0.12, y: -0.76 },
+  { x: 0.14, y: 0.78 },
+  { x: -0.72, y: 0.42 },
+  { x: 0.7, y: -0.46 },
+  { x: -0.42, y: 0.16 },
+  { x: 0.46, y: -0.14 },
+] as const satisfies NonEmptyReadonlyArray<SimulationVector>
 
 const ENEMY_DEFINITIONS = {
   zombie: {
@@ -173,12 +210,28 @@ const DEFAULT_WAVE_TUNING = {
   clearScoreBase: 100,
 } as const satisfies ResolvedWaveTuning
 
+const PLAYER_RENDER_SCALE = 1.46
+const FIREARM_PROJECTILE_RENDER_SCALE = 0.46
+const FIREARM_PROJECTILE_RENDER_LENGTHS = {
+  pistol: 0.44,
+  shotgun: 0.26,
+} as const
+const FIREARM_PROJECTILE_FIRST_TICK_TRAVEL = {
+  pistol: 24 / SIMULATION_TICK_RATE,
+  shotgun: 22 / SIMULATION_TICK_RATE,
+} as const
+const FIREARM_MUZZLE_FORWARD_OFFSETS = {
+  pistol: 1.16 * PLAYER_RENDER_SCALE,
+  shotgun: 1.5 * PLAYER_RENDER_SCALE,
+} as const
+const FIREARM_MUZZLE_SIDE_OFFSET = 0.31 * PLAYER_RENDER_SCALE
+
 const WEAPON_DEFINITIONS = {
   pistol: {
     projectileKind: 'pistol-round',
     projectileCount: 1,
     damage: 20,
-    cooldownTicks: 12,
+    cooldownTicks: 18,
     projectileSpeed: 24,
     projectileMass: 0.18,
     lifetimeTicks: 32,
@@ -186,7 +239,8 @@ const WEAPON_DEFINITIONS = {
     blastRadius: null,
     fuseTicks: null,
     aimCueDistance: 2.2,
-    spawnOffset: 0.48,
+    spawnOffset: firearmProjectileSpawnOffset('pistol'),
+    spawnSideOffset: FIREARM_MUZZLE_SIDE_OFFSET,
   },
   shotgun: {
     projectileKind: 'shotgun-pellet',
@@ -196,11 +250,12 @@ const WEAPON_DEFINITIONS = {
     projectileSpeed: 22,
     projectileMass: 0.7,
     lifetimeTicks: 14,
-    spreadRadians: Math.PI / 4,
+    spreadRadians: Math.PI / 6,
     blastRadius: null,
     fuseTicks: null,
     aimCueDistance: 1.45,
-    spawnOffset: 0.52,
+    spawnOffset: firearmProjectileSpawnOffset('shotgun'),
+    spawnSideOffset: FIREARM_MUZZLE_SIDE_OFFSET,
   },
   grenade: {
     projectileKind: 'grenade',
@@ -215,6 +270,7 @@ const WEAPON_DEFINITIONS = {
     fuseTicks: 90,
     aimCueDistance: 3.2,
     spawnOffset: 0.58,
+    spawnSideOffset: 0,
   },
 } as const satisfies Record<SimulationWeaponKind, {
   projectileKind: SimulationProjectileState['kind']
@@ -229,6 +285,7 @@ const WEAPON_DEFINITIONS = {
   fuseTicks: number | null
   aimCueDistance: number
   spawnOffset: number
+  spawnSideOffset: number
 }>
 
 function weaponDefinitionSnapshots(): SimulationWeaponDefinitionSnapshots {
@@ -251,6 +308,12 @@ function weaponDefinitionSnapshot(weapon: SimulationWeaponKind): SimulationWeapo
     fuseTicks: definition.fuseTicks,
     blastRadius: definition.blastRadius,
   }
+}
+
+function firearmProjectileSpawnOffset(weapon: 'pistol' | 'shotgun'): number {
+  return FIREARM_MUZZLE_FORWARD_OFFSETS[weapon]
+    + (FIREARM_PROJECTILE_RENDER_LENGTHS[weapon] * FIREARM_PROJECTILE_RENDER_SCALE) / 2
+    - FIREARM_PROJECTILE_FIRST_TICK_TRAVEL[weapon]
 }
 
 export class GameSimulationCore {
@@ -578,6 +641,7 @@ export class GameSimulationCore {
       this.fireReadyWeapons()
       this.advanceWaveIntermission()
       this.spawnWaveEnemies()
+      this.spawnBreakablePropsOverTime()
       this.activateSpawningEnemies()
       this.updateEnemyBehavior()
       this.preparePhysicsStep()
@@ -594,6 +658,127 @@ export class GameSimulationCore {
         break
       }
     }
+  }
+
+  private spawnBreakablePropsOverTime(): void {
+    if (this.state.match.startedAtTick === null) {
+      return
+    }
+
+    const runTick = this.state.clock.tick - this.state.match.startedAtTick
+
+    if (
+      runTick < BREAKABLE_PROP_SPAWN_START_TICKS
+      || (runTick - BREAKABLE_PROP_SPAWN_START_TICKS) % BREAKABLE_PROP_SPAWN_INTERVAL_TICKS !== 0
+      || this.activeBreakablePropCount() >= BREAKABLE_PROP_SPAWN_ACTIVE_LIMIT
+      || this.dynamicBodyCount() >= FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxDynamicBodies
+    ) {
+      return
+    }
+
+    const bounds = this.playableArenaBounds()
+
+    if (!bounds) {
+      return
+    }
+
+    const position = this.breakablePropSpawnPosition(bounds, runTick)
+
+    if (!position) {
+      return
+    }
+
+    const kind = BREAKABLE_PROP_SPAWN_KINDS[
+      stableIndexFromId(`${this.state.match.id}:${runTick}:breakable-kind`, BREAKABLE_PROP_SPAWN_KINDS.length)
+    ]!
+
+    this.registerArenaObject({
+      id: `timed-${kind}-${runTick}`,
+      kind,
+      position,
+      size: { x: 1, y: 1 },
+      solid: true,
+    })
+  }
+
+  private breakablePropSpawnPosition(bounds: ArenaBounds, runTick: number): SimulationVector | null {
+    const startIndex = stableIndexFromId(
+      `${this.state.match.id}:${runTick}:breakable-position`,
+      BREAKABLE_PROP_SPAWN_CANDIDATES.length,
+    )
+
+    for (let offset = 0; offset < BREAKABLE_PROP_SPAWN_CANDIDATES.length; offset += 1) {
+      const ratio = BREAKABLE_PROP_SPAWN_CANDIDATES[
+        (startIndex + offset) % BREAKABLE_PROP_SPAWN_CANDIDATES.length
+      ]!
+      const position = {
+        x: roundSpawnCoordinate(lerp(bounds.minX, bounds.maxX, (ratio.x + 1) / 2)),
+        y: roundSpawnCoordinate(lerp(bounds.minY, bounds.maxY, (ratio.y + 1) / 2)),
+      }
+
+      if (this.canSpawnBreakablePropAt(position)) {
+        return position
+      }
+    }
+
+    return null
+  }
+
+  private playableArenaBounds(): ArenaBounds | null {
+    const walls = sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject => arenaObject.kind === 'wall' && arenaObject.status === 'intact')
+    const verticalWalls = walls.filter(arenaObject => arenaObject.size.x <= arenaObject.size.y)
+      .sort((left, right) => left.position.x - right.position.x)
+    const horizontalWalls = walls.filter(arenaObject => arenaObject.size.y < arenaObject.size.x)
+      .sort((left, right) => left.position.y - right.position.y)
+    const west = verticalWalls[0]
+    const east = verticalWalls.at(-1)
+    const north = horizontalWalls[0]
+    const south = horizontalWalls.at(-1)
+
+    if (!west || !east || !north || !south || west.id === east.id || north.id === south.id) {
+      return null
+    }
+
+    const bounds = {
+      minX: west.position.x + west.size.x / 2 + BREAKABLE_PROP_WALL_CLEARANCE,
+      maxX: east.position.x - east.size.x / 2 - BREAKABLE_PROP_WALL_CLEARANCE,
+      minY: north.position.y + north.size.y / 2 + BREAKABLE_PROP_WALL_CLEARANCE,
+      maxY: south.position.y - south.size.y / 2 - BREAKABLE_PROP_WALL_CLEARANCE,
+    }
+
+    return bounds.minX < bounds.maxX && bounds.minY < bounds.maxY ? bounds : null
+  }
+
+  private canSpawnBreakablePropAt(position: SimulationVector): boolean {
+    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
+      if (
+        arenaObject.status === 'intact'
+        && distanceToRectangle(position, arenaObject) < BREAKABLE_PROP_OBJECT_CLEARANCE
+      ) {
+        return false
+      }
+    }
+
+    for (const player of sortedEntities(this.state.entities.players)) {
+      if (
+        player.status === 'alive'
+        && distanceBetween(position, player.position) < BREAKABLE_PROP_PLAYER_CLEARANCE
+      ) {
+        return false
+      }
+    }
+
+    for (const enemy of sortedEntities(this.state.entities.enemies)) {
+      if (
+        (enemy.status === 'active' || enemy.status === 'spawning')
+        && distanceBetween(position, enemy.position) < BREAKABLE_PROP_ENEMY_CLEARANCE
+      ) {
+        return false
+      }
+    }
+
+    return true
   }
 
   private applyQueuedCommands(): void {
@@ -683,6 +868,10 @@ export class GameSimulationCore {
   private spawnWeaponProjectiles(player: SimulationPlayerState): string[] {
     const definition = WEAPON_DEFINITIONS[player.currentWeapon]
     const aimDirection = normalizeAim(player.aimDirection, { x: 1, y: 0 })
+    const spawnPosition = {
+      x: player.position.x + aimDirection.x * definition.spawnOffset - aimDirection.y * definition.spawnSideOffset,
+      y: player.position.y + aimDirection.y * definition.spawnOffset + aimDirection.x * definition.spawnSideOffset,
+    }
     const projectileIds: string[] = []
 
     for (let index = 0; index < definition.projectileCount; index += 1) {
@@ -690,18 +879,13 @@ export class GameSimulationCore {
         aimDirection,
         projectileSpreadAngle(index, definition.projectileCount, definition.spreadRadians),
       )
-      const position = {
-        x: player.position.x + direction.x * definition.spawnOffset,
-        y: player.position.y + direction.y * definition.spawnOffset,
-      }
-
       this.generatedEntitySeq += 1
       const id = `${player.id}-${definition.projectileKind}-${this.generatedEntitySeq}`
       this.registerProjectile({
         id,
         kind: definition.projectileKind,
         ownerPlayerId: player.id,
-        position,
+        position: spawnPosition,
         velocity: {
           x: direction.x * definition.projectileSpeed,
           y: direction.y * definition.projectileSpeed,
@@ -847,7 +1031,7 @@ export class GameSimulationCore {
         continue
       }
 
-      const target = this.nearestReachableAlivePlayer(enemy)
+      const target = this.nearestAlivePlayer(enemy)
       const velocity = target
         ? this.enemySteeringVelocity(enemy, target, activeEnemies)
         : { x: 0, y: 0 }
@@ -926,30 +1110,14 @@ export class GameSimulationCore {
       )[0] ?? null
   }
 
-  private nearestReachableAlivePlayer(enemy: SimulationEnemyState): SimulationPlayerState | null {
+  private nearestAlivePlayer(enemy: SimulationEnemyState): SimulationPlayerState | null {
     const players = sortedEntities(this.state.entities.players)
-      .filter(player => player.status === 'alive' && this.canEnemyReachPlayer(enemy, player))
+      .filter(player => player.status === 'alive')
       .sort((left, right) =>
         distanceBetween(enemy.position, left.position) - distanceBetween(enemy.position, right.position),
       )
 
     return players[0] ?? null
-  }
-
-  private canEnemyReachPlayer(enemy: SimulationEnemyState, player: SimulationPlayerState): boolean {
-    for (const arenaObject of sortedEntities(this.state.entities.arenaObjects)) {
-      if (
-        arenaObject.status !== 'intact'
-        || !arenaObject.solid
-        || !segmentIntersectsRectangle(enemy.position, player.position, arenaObject)
-      ) {
-        continue
-      }
-
-      return false
-    }
-
-    return true
   }
 
   private preparePhysicsStep(): void {
@@ -1029,9 +1197,8 @@ export class GameSimulationCore {
       ? { ...storedProjectile, position: bodyState.position }
       : storedProjectile
 
-    if (projectile.blastRadius !== null) {
-      this.removeProjectile(projectile.id)
-      this.resolveExplosions([projectileExplosion(projectile)])
+    if (projectile.kind === 'grenade') {
+      this.resolveGrenadeCollision(projectile, targetRef)
       return
     }
 
@@ -1058,6 +1225,66 @@ export class GameSimulationCore {
     }
 
     this.removeProjectile(projectile.id)
+  }
+
+  private resolveGrenadeCollision(projectile: SimulationProjectileState, targetRef: PhysicsEntityRef): void {
+    const wall = targetRef.category === 'wall'
+      ? this.state.entities.arenaObjects[targetRef.entityId]
+      : null
+
+    if (wall?.kind === 'wall') {
+      const position = grenadeWallBouncePosition(projectile.position, projectile.velocity, wall)
+      const velocity = grenadeWallBounceVelocity(projectile.velocity, wall)
+
+      this.state.entities.projectiles[projectile.id] = {
+        ...projectile,
+        position,
+        velocity,
+      }
+      this.physics.setPosition('projectile', projectile.id, position)
+      this.physics.setVelocity('projectile', projectile.id, velocity)
+      return
+    }
+
+    const targetPosition = this.collisionTargetPosition(targetRef)
+
+    if (!targetPosition) {
+      return
+    }
+
+    const collisionNormal = normalizeOrFallback(
+      subtractVectors(projectile.position, targetPosition),
+      scaleVector(normalizeOrFallback(projectile.velocity, { x: 1, y: 0 }), -1),
+    )
+    const velocity = scaleVector(
+      reflectVector(projectile.velocity, collisionNormal),
+      GRENADE_COLLISION_BOUNCE_DAMPING,
+    )
+
+    this.state.entities.projectiles[projectile.id] = {
+      ...projectile,
+      velocity,
+    }
+    this.physics.setVelocity('projectile', projectile.id, velocity)
+  }
+
+  private collisionTargetPosition(targetRef: PhysicsEntityRef): SimulationVector | null {
+    const bodyState = this.physics.bodyState(targetRef.entityType, targetRef.entityId)
+
+    if (bodyState) {
+      return bodyState.position
+    }
+
+    switch (targetRef.entityType) {
+      case 'player':
+        return this.state.entities.players[targetRef.entityId as SimulationPlayerId]?.position ?? null
+      case 'enemy':
+        return this.state.entities.enemies[targetRef.entityId]?.position ?? null
+      case 'arena-object':
+        return this.state.entities.arenaObjects[targetRef.entityId]?.position ?? null
+      case 'projectile':
+        return this.state.entities.projectiles[targetRef.entityId]?.position ?? null
+    }
   }
 
   private advanceProjectileLifetimes(): void {
@@ -1671,7 +1898,7 @@ export class GameSimulationCore {
       }
 
       affectedEntityIds.add(enemy.id)
-      this.damageEnemy(enemy.id, explosion.damage * impact.strength)
+      this.damageEnemy(enemy.id, this.enemyExplosionDamage(explosion, enemy, impact.strength))
       this.applyKnockback('enemy', enemy.id, impact.direction, explosion.knockbackImpulse * impact.strength)
     }
 
@@ -1714,6 +1941,23 @@ export class GameSimulationCore {
     })
 
     return chainedExplosions
+  }
+
+  private enemyExplosionDamage(
+    explosion: SimulationExplosionRegistration,
+    enemy: SimulationEnemyState,
+    impactStrength: number,
+  ): number {
+    const damage = explosion.damage * impactStrength
+    const sourceArenaObject = explosion.entityId
+      ? this.state.entities.arenaObjects[explosion.entityId]
+      : undefined
+
+    if (sourceArenaObject?.kind === 'barrel' && enemy.kind === 'zombie') {
+      return Math.max(damage, enemy.health)
+    }
+
+    return damage
   }
 
   private applyKnockback(
@@ -1844,6 +2088,15 @@ export class GameSimulationCore {
   private activeEnemyCount(): number {
     return sortedEntities(this.state.entities.enemies)
       .filter(enemy => enemy.status === 'active' || enemy.status === 'spawning')
+      .length
+  }
+
+  private activeBreakablePropCount(): number {
+    return sortedEntities(this.state.entities.arenaObjects)
+      .filter(arenaObject =>
+        arenaObject.status === 'intact'
+        && (arenaObject.kind === 'crate' || arenaObject.kind === 'barrel'),
+      )
       .length
   }
 
@@ -2635,6 +2888,61 @@ function rotateVector(vector: SimulationVector, radians: number): SimulationVect
   }
 }
 
+function reflectVector(vector: SimulationVector, normal: SimulationVector): SimulationVector {
+  const unitNormal = normalizeVector(normal)
+  const projection = dotProduct(vector, unitNormal)
+
+  if (projection >= 0) {
+    return cloneVector(vector)
+  }
+
+  return subtractVectors(vector, scaleVector(unitNormal, 2 * projection))
+}
+
+function grenadeWallBouncePosition(
+  position: SimulationVector,
+  velocity: SimulationVector,
+  wall: SimulationArenaObjectState,
+): SimulationVector {
+  if (wall.size.y >= wall.size.x) {
+    const side = velocity.x > 0
+      ? -1
+      : velocity.x < 0 ? 1 : Math.sign(position.x - wall.position.x) || 1
+
+    return {
+      ...position,
+      x: wall.position.x + side * (wall.size.x / 2 + GRENADE_WALL_BOUNCE_CLEARANCE),
+    }
+  }
+
+  const side = velocity.y > 0
+    ? -1
+    : velocity.y < 0 ? 1 : Math.sign(position.y - wall.position.y) || 1
+
+  return {
+    ...position,
+    y: wall.position.y + side * (wall.size.y / 2 + GRENADE_WALL_BOUNCE_CLEARANCE),
+  }
+}
+
+function grenadeWallBounceVelocity(velocity: SimulationVector, wall: SimulationArenaObjectState): SimulationVector {
+  if (wall.size.y >= wall.size.x) {
+    return {
+      x: -velocity.x * GRENADE_COLLISION_BOUNCE_DAMPING,
+      y: velocity.y * GRENADE_COLLISION_BOUNCE_DAMPING,
+    }
+  }
+
+  return {
+    x: velocity.x * GRENADE_COLLISION_BOUNCE_DAMPING,
+    y: -velocity.y * GRENADE_COLLISION_BOUNCE_DAMPING,
+  }
+}
+
+function dotProduct(left: SimulationVector, right: SimulationVector): number {
+  return left.x * right.x + left.y * right.y
+}
+
 function projectileSpreadAngle(index: number, projectileCount: number, spreadRadians: number): number {
   if (projectileCount === 1) {
     return 0
@@ -2655,14 +2963,6 @@ function distanceBetween(left: SimulationVector, right: SimulationVector): numbe
 
 function vectorLength(vector: SimulationVector): number {
   return Math.hypot(vector.x, vector.y)
-}
-
-function segmentIntersectsRectangle(
-  start: SimulationVector,
-  end: SimulationVector,
-  rectangle: SimulationArenaObjectState,
-): boolean {
-  return segmentIntersectsExpandedRectangle(start, end, rectangle, 0)
 }
 
 function segmentIntersectsExpandedRectangle(
@@ -2773,6 +3073,16 @@ function enemyPairFallbackDirection(enemyId: string, neighborId: string): Simula
     : { x: 0, y: 1 }
 }
 
+function stableIndexFromId(id: string, length: number): number {
+  let hash = 0
+
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (Math.imul(hash, 31) + id.charCodeAt(index)) >>> 0
+  }
+
+  return hash % length
+}
+
 function stableDirectionFromId(id: string): SimulationVector {
   let hash = 0
 
@@ -2786,6 +3096,14 @@ function stableDirectionFromId(id: string): SimulationVector {
     x: Math.cos(angle),
     y: Math.sin(angle),
   }
+}
+
+function lerp(start: number, end: number, amount: number): number {
+  return start + (end - start) * amount
+}
+
+function roundSpawnCoordinate(value: number): number {
+  return Number(value.toFixed(2))
 }
 
 function enemyObstacleSlideDirection(

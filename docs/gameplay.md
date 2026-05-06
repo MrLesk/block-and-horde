@@ -160,7 +160,7 @@ the second slot is open, or close the room.
 The arena is a fixed top-down playfield with a square interior, solid outer
 walls, player spawn points near the center, enemy entrances centered on each
 edge, breakable crates, and explosive barrels. The canonical local arena has
-about 25 by 25 world units of playable interior space so players have room to
+about 35 by 35 world units of playable interior space so players have room to
 kite, revive, and use explosives without immediately pinning the horde at the
 spawn area.
 
@@ -172,6 +172,10 @@ Enemy entrances are not safe zones. Players may move near them, but enemies
 continue to spawn from valid edge entrances during waves. Entrance and spawn
 markers define gameplay positions; they do not block movement and are not
 destroyed by combat damage.
+
+During a running match, the host periodically adds new crates and barrels in
+open arena space. Timed prop spawns avoid walls, entrances, the central spawn
+area, immediate player space, and the active prop cap.
 
 ## Combat Loop
 
@@ -214,14 +218,14 @@ gameplay event when the revive completes.
 
 Every player starts each run with a pistol.
 
-- Pistol: unlimited ammo, 20 damage per round, 12-tick cooldown, reliable at
+- Pistol: unlimited ammo, 20 damage per round, 18-tick cooldown, reliable at
   medium range, and light bullet-mass pushback.
-- Shotgun: limited ammo, wide five-pellet spread, 16 damage per pellet, 42-tick
+- Shotgun: limited ammo, focused five-pellet spread, 16 damage per pellet, 42-tick
   cooldown, short range, high close damage, and strong pellet-mass enemy
   knockback.
 - Grenades: limited uses, thrown projectile, 60-tick throw cooldown, 90-tick
-  fuse, impact detonation, 3-unit blast radius, 80 base explosion damage, and
-  heavy projectile-mass explosion knockback.
+  fuse, wall and arena-object bounce, 3-unit blast radius, 80 base explosion
+  damage, and heavy projectile-mass explosion knockback.
 
 Weapon pickups grant the weapon if missing and add ammo or uses if already held.
 Weapons do not damage other players directly. Environmental explosions can damage
@@ -245,7 +249,7 @@ damage, cooldown, projectile, fuse, or blast rules.
 
 The first playable enemy set contains basic zombies, brutes, and runners.
 
-- Zombies move directly toward the nearest alive player they can reach and deal
+- Zombies steer toward the nearest alive player and deal
   10 contact damage when close enough. Zombies have 60 health, move at 1.45
   units per second, attack every 36 ticks, and award 25 score when defeated.
 - Brutes move slower, have more health, push harder on contact, and deal more
@@ -255,18 +259,18 @@ The first playable enemy set contains basic zombies, brutes, and runners.
   2.35 units per second, deal 8 contact damage, attack every 30 ticks, and award
   35 score when defeated.
 
-Enemies choose targets from alive active players. When their target is downed or
-unreachable because an intact solid arena object blocks the direct route, they
-retarget to another alive player. Enemies can be damaged by weapons, grenades,
-barrel explosions, and gameplay-relevant debris.
+Enemies choose targets from alive active players. When their target is downed,
+they retarget to another alive player. Intact solid arena objects do not make an
+alive player untargetable. Enemies can be damaged by weapons, grenades, barrel
+explosions, and gameplay-relevant debris.
 
 Enemy movement is horde steering, not single-file pursuit. Direct pursuit toward
-the selected reachable target remains the primary movement input. Active enemies
-also keep spacing from nearby active enemies inside a 1.1-unit radius, with the
-spacing contribution capped below pursuit strength so they continue closing on
-players. When an enemy's projected movement would clip a solid wall, crate,
-barrel, or gameplay-relevant debris body, it adds a short local slide along that
-object while Rapier still resolves the authoritative collision.
+the selected target remains the primary movement input. Active enemies also keep
+spacing from nearby active enemies inside a 1.1-unit radius, with the spacing
+contribution capped below pursuit strength so they continue closing on players.
+When an enemy's projected movement would clip a solid wall, crate, barrel, or
+gameplay-relevant debris body, it adds a short local slide along that object
+while Rapier still resolves the authoritative collision.
 
 ### Waves
 
@@ -337,11 +341,17 @@ while the room debris and dynamic-body budgets have space. Crate debris is
 host-owned, collides with gameplay entities, and is thrown in the direction of
 the hit or blast that destroyed the crate.
 
-Barrels explode when destroyed. Barrel explosions damage enemies, players,
-crates, and other barrels inside the blast radius and apply knockback. Chain
-explosions are allowed when one barrel blast destroys another barrel. Destroyed
-barrels communicate physical breakup through renderer-owned visual debris and
-blast feedback; they do not add persistent gameplay debris.
+New crates and barrels can appear over time while the run is active. Spawned
+props use the same health, collision, destruction, pickup, and explosion rules
+as props present at match start.
+
+Barrels explode when destroyed. Barrel explosions kill basic zombies caught in
+the blast, damage players, stronger enemy variants, crates, and other barrels
+inside the blast radius, and apply knockback. Brutes and runners use their
+normal health and scaled explosion damage. Chain explosions are allowed when one
+barrel blast destroys another barrel. Destroyed barrels communicate physical
+breakup through renderer-owned visual debris and blast feedback; they do not add
+persistent gameplay debris.
 
 ## Scoring And Run Results
 

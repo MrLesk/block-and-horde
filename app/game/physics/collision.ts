@@ -1,6 +1,7 @@
 export type PhysicsCollisionCategory =
   | 'player'
   | 'enemy'
+  | 'enemy-hitbox'
   | 'projectile'
   | 'wall'
   | 'breakable'
@@ -10,6 +11,7 @@ export type PhysicsCollisionCategory =
 export const PHYSICS_CATEGORY_BITS = {
   player: 1 << 0,
   enemy: 1 << 1,
+  'enemy-hitbox': 1 << 7,
   projectile: 1 << 2,
   wall: 1 << 3,
   breakable: 1 << 4,
@@ -26,8 +28,10 @@ const SOLID_ARENA_BITS =
 export const PHYSICS_COLLISION_MASKS = {
   player: PHYSICS_CATEGORY_BITS.enemy | SOLID_ARENA_BITS,
   enemy: PHYSICS_CATEGORY_BITS.player | PHYSICS_CATEGORY_BITS.projectile | SOLID_ARENA_BITS,
+  'enemy-hitbox': PHYSICS_CATEGORY_BITS.projectile,
   projectile:
     PHYSICS_CATEGORY_BITS.enemy
+    | PHYSICS_CATEGORY_BITS['enemy-hitbox']
     | PHYSICS_CATEGORY_BITS.wall
     | PHYSICS_CATEGORY_BITS.breakable
     | PHYSICS_CATEGORY_BITS.barrel

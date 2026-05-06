@@ -81,7 +81,7 @@ describe('game simulation weapon state', () => {
           pistol: {
             available: true,
             ammo: null,
-            cooldownTicksRemaining: 12,
+            cooldownTicksRemaining: 18,
           },
           shotgun: {
             available: true,
@@ -123,13 +123,17 @@ describe('game simulation weapon state', () => {
     expect(snapshot.players[0]?.weapons.pistol).toEqual({
       available: true,
       ammo: null,
-      cooldownTicksRemaining: 12,
+      cooldownTicksRemaining: 18,
     })
+    const pistolRound = snapshot.projectiles.find(projectile => projectile.kind === 'pistol-round')
+
     expect(snapshot.projectiles.filter(projectile => projectile.kind === 'pistol-round')).toHaveLength(1)
-    expect(snapshot.projectiles.find(projectile => projectile.kind === 'pistol-round')?.knockbackImpulse)
+    expect(pistolRound?.position.x).toBeCloseTo(1.7948)
+    expect(pistolRound?.position.y).toBeCloseTo(0.4526)
+    expect(pistolRound?.knockbackImpulse)
       .toBeCloseTo(EXPECTED_PISTOL_KNOCKBACK)
 
-    simulation.stepTicks(11)
+    simulation.stepTicks(17)
     snapshot = simulation.snapshot()
 
     expect(snapshot.projectiles.filter(projectile => projectile.kind === 'pistol-round')).toHaveLength(1)
@@ -147,7 +151,7 @@ describe('game simulation weapon state', () => {
         {
           id: 'zombie-1',
           kind: 'zombie',
-          position: { x: 2, y: 0 },
+          position: { x: 2, y: 0.4526 },
           health: 100,
           maxHealth: 100,
         },
@@ -172,7 +176,7 @@ describe('game simulation weapon state', () => {
         {
           id: 'zombie-1',
           kind: 'zombie',
-          position: { x: 2, y: 0 },
+          position: { x: 2, y: 0.4526 },
           health: 100,
           maxHealth: 100,
         },
@@ -205,18 +209,28 @@ describe('game simulation weapon state', () => {
       .filter(projectile => projectile.kind === 'shotgun-pellet')
     const pelletAngles = shotgunPellets
       .map(projectile => Math.atan2(projectile.velocity.y, projectile.velocity.x))
+    const shotgunSpreadRadians = Math.PI / 6
+    const shotgunSpreadInterval = shotgunSpreadRadians / 4
 
     expect(shotgunSnapshot.weaponDefinitions.shotgun).toEqual({
       cooldownTicks: 42,
       aimCueDistance: 1.45,
-      spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+      spreadAngles: [
+        -shotgunSpreadRadians / 2,
+        -shotgunSpreadRadians / 2 + shotgunSpreadInterval,
+        0,
+        -shotgunSpreadRadians / 2 + shotgunSpreadInterval * 3,
+        shotgunSpreadRadians / 2,
+      ],
       fuseTicks: null,
       blastRadius: null,
     })
     expect(pelletAngles).toHaveLength(5)
-    expect(pelletAngles[0]).toBeCloseTo(-Math.PI / 8)
+    expect(pelletAngles[0]).toBeCloseTo(-Math.PI / 12)
     expect(pelletAngles[2]).toBeCloseTo(0)
-    expect(pelletAngles[4]).toBeCloseTo(Math.PI / 8)
+    expect(pelletAngles[4]).toBeCloseTo(Math.PI / 12)
+    expect(shotgunPellets[2]?.position.x).toBeCloseTo(2.2498)
+    expect(shotgunPellets[2]?.position.y).toBeCloseTo(0.4526)
     expect(shotgunPellets.map(projectile => projectile.knockbackImpulse)).toHaveLength(5)
     for (const pellet of shotgunPellets) {
       expect(pellet.knockbackImpulse).toBeCloseTo(EXPECTED_SHOTGUN_PELLET_KNOCKBACK)
@@ -275,13 +289,111 @@ describe('game simulation weapon state', () => {
     expect(snapshot.players[0]?.weapons.grenade.ammo).toBe(1)
     expect(snapshot.projectiles.filter(projectile => projectile.kind === 'grenade')).toHaveLength(0)
     expect(enemy?.health).toBeLessThan(120)
-    expect(enemy?.knockbackVelocity.x).toBeGreaterThan(0)
+    expect(Math.hypot(enemy?.knockbackVelocity.x ?? 0, enemy?.knockbackVelocity.y ?? 0)).toBeGreaterThan(0)
     expect(explosion).toEqual(
       expect.objectContaining({
         kind: 'explosion',
         affectedEntityIds: expect.arrayContaining(['brute-1']),
       }),
     )
+  })
+
+  it('bounces grenade projectile collisions without immediate detonation', async () => {
+    const simulation = await createGameSimulation({
+      ...weaponConfig('grenade'),
+      players: [
+        {
+          ...weaponConfig('grenade').players![0]!,
+          position: { x: -4, y: 0 },
+          movementSpeed: 0,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-bounce-target',
+          kind: 'zombie',
+          position: { x: 0.9, y: 0 },
+          health: 60,
+          movementSpeed: 0,
+          attackCooldownTicksRemaining: 999,
+        },
+      ],
+      projectiles: [
+        {
+          id: 'grenade-bounce',
+          kind: 'grenade',
+          ownerPlayerId: 'player1',
+          position: { x: 0.35, y: 0 },
+          velocity: { x: 9, y: 0 },
+          damage: 80,
+          knockbackImpulse: EXPECTED_GRENADE_KNOCKBACK,
+          blastRadius: 3,
+          lifetimeTicks: 90,
+        },
+      ],
+    })
+
+    simulation.start()
+    const step = simulation.stepTicks(2)
+    const snapshot = simulation.snapshot()
+    const grenade = snapshot.projectiles.find(projectile => projectile.id === 'grenade-bounce')
+    const enemy = snapshot.enemies.find(candidate => candidate.id === 'zombie-bounce-target')
+
+    expect(step.events.some(event => event.kind === 'explosion')).toBe(false)
+    expect(grenade).toEqual(expect.objectContaining({
+      kind: 'grenade',
+      ageTicks: 2,
+    }))
+    expect(grenade?.velocity.x).toBeLessThan(0)
+    expect(Math.abs(grenade?.velocity.x ?? 0)).toBeLessThan(9)
+    expect(enemy?.health).toBe(60)
+  })
+
+  it('keeps grenades thrown from a wall corner inside the arena', async () => {
+    const simulation = await createGameSimulation({
+      ...weaponConfig('grenade'),
+      players: [
+        {
+          ...weaponConfig('grenade').players![0]!,
+          position: { x: 12.15, y: 12.15 },
+          movementSpeed: 0,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'wall-east',
+          kind: 'wall',
+          position: { x: 13, y: 0 },
+          size: { x: 1, y: 26 },
+          solid: true,
+        },
+        {
+          id: 'wall-south',
+          kind: 'wall',
+          position: { x: 0, y: 13 },
+          size: { x: 26, y: 1 },
+          solid: true,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.queueCommand({
+      ...fireCommand(1),
+      aim: { x: 1, y: 1 },
+    })
+    simulation.stepTicks(30)
+
+    const grenade = simulation.snapshot().projectiles.find(projectile => projectile.kind === 'grenade')
+
+    expect(grenade).toEqual(expect.objectContaining({
+      kind: 'grenade',
+      ageTicks: 30,
+    }))
+    expect(grenade?.position.x).toBeLessThan(12.5)
+    expect(grenade?.position.y).toBeLessThan(12.5)
+    expect(grenade?.velocity.x).toBeLessThan(0)
+    expect(grenade?.velocity.y).toBeLessThan(0)
   })
 
   it('collects weapon and ammo pickups into authoritative player weapon state', async () => {

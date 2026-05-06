@@ -66,7 +66,7 @@ const validMessages = [
     survivalTimeMs: 50,
     weaponDefinitions: {
       pistol: {
-        cooldownTicks: 12,
+        cooldownTicks: 18,
         aimCueDistance: 2.2,
         spreadAngles: [0],
         fuseTicks: null,
@@ -75,7 +75,7 @@ const validMessages = [
       shotgun: {
         cooldownTicks: 42,
         aimCueDistance: 1.45,
-        spreadAngles: [-Math.PI / 8, -Math.PI / 16, 0, Math.PI / 16, Math.PI / 8],
+        spreadAngles: [-Math.PI / 12, -Math.PI / 24, 0, Math.PI / 24, Math.PI / 12],
         fuseTicks: null,
         blastRadius: null,
       },

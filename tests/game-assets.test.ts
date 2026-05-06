@@ -74,10 +74,12 @@ describe('game asset manifest', () => {
 
     const aliases = bundle.assets.flatMap(entryAliases)
     const expectedAliases = Object.values(GAME_ASSET_ALIASES)
+    const paths = bundle.assets.map(entry => entry.src)
 
     expect(aliases).toHaveLength(new Set(aliases).size)
     expect([...aliases].sort()).toEqual([...expectedAliases].sort())
     expect(bundle.assets.every(entry => entry.parser === expectedParser(entry))).toBe(true)
+    expect(paths.some(path => path.endsWith('.glb') || path.endsWith('.gltf'))).toBe(false)
   })
 
   it('points every runtime asset at an existing public file', async () => {

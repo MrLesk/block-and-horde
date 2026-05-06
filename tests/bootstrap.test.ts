@@ -15,6 +15,7 @@ describe('bootstrap project shape', () => {
     expect(packageJson.dependencies.three).toBe('^0.184.0')
     expect(packageJson.dependencies['pixi.js']).toBeUndefined()
     expect(packageJson.dependencies['@dimforge/rapier2d-compat']).toBe('0.19.3')
+    expect(packageJson.devDependencies['@cloudflare/workers-types']).toBe('4.20260424.1')
     expect(packageJson.devDependencies.wrangler).toBe('4.85.0')
   })
 
@@ -37,11 +38,22 @@ describe('bootstrap project shape', () => {
     )
 
     expect(config.main).toBe('./server/cloudflare/dev/worker-entry.ts')
+    expect(config.tsconfig).toBe('./tsconfig.worker.json')
     expect(config.durable_objects.bindings).toContainEqual({
       name: 'ROOM_SIGNALING',
       class_name: 'RoomSignalingDurableObject',
     })
     expect(config.vars.BLOCK_AND_HORDE_NUXT_DEV_ORIGIN).toBe('http://127.0.0.1:3000')
+  })
+
+  it('keeps Worker TypeScript config independent from Nuxt generated state', async () => {
+    const workerTsconfig = JSON.parse(
+      await readFile(new URL('../tsconfig.worker.json', import.meta.url), 'utf8'),
+    )
+
+    expect(workerTsconfig.extends).toBeUndefined()
+    expect(workerTsconfig.compilerOptions.types).toEqual(['@cloudflare/workers-types'])
+    expect(workerTsconfig.include).toEqual(['server/cloudflare/dev/**/*.ts'])
   })
 
   it('keeps the game route as a client-only placeholder', async () => {

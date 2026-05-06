@@ -31,12 +31,17 @@ export interface PhysicsCollision {
 
 interface PhysicsBodyBinding {
   body: RigidBody
+  colliders: Collider[]
+}
+
+interface PhysicsColliderBinding {
   collider: Collider
   ref: PhysicsEntityRef
 }
 
 const PLAYER_RADIUS = 0.35
 const ENEMY_RADIUS = 0.35
+const ENEMY_PROJECTILE_HITBOX_RADIUS = 0.52
 const PROJECTILE_RADIUS = 0.08
 
 export class GamePhysicsWorld {
@@ -74,7 +79,9 @@ export class GamePhysicsWorld {
   }
 
   registerEnemy(enemyId: string, position: SimulationVector): void {
-    this.registerCircle('enemy', enemyId, 'enemy', position, ENEMY_RADIUS, 'dynamic')
+    this.registerCircle('enemy', enemyId, 'enemy', position, ENEMY_RADIUS, 'dynamic', false, [
+      { category: 'enemy-hitbox', radius: ENEMY_PROJECTILE_HITBOX_RADIUS },
+    ])
   }
 
   registerProjectile(projectileId: string, position: SimulationVector): void {
@@ -104,11 +111,14 @@ export class GamePhysicsWorld {
       rigidBody,
     )
 
-    this.bindBody(rigidBody, collider, {
-      entityType: 'arena-object',
-      entityId: arenaObject.id,
-      category,
-    })
+    this.bindBody(rigidBody, [{
+      collider,
+      ref: {
+        entityType: 'arena-object',
+        entityId: arenaObject.id,
+        category,
+      },
+    }])
   }
 
   removeEntity(entityType: PhysicsEntityType, entityId: string): void {
@@ -118,7 +128,9 @@ export class GamePhysicsWorld {
       return
     }
 
-    this.colliderRefs.delete(binding.collider.handle)
+    for (const collider of binding.colliders) {
+      this.colliderRefs.delete(collider.handle)
+    }
     this.world.removeRigidBody(binding.body)
     this.bodies.delete(entityKey(entityType, entityId))
   }
@@ -182,6 +194,7 @@ export class GamePhysicsWorld {
     radius: number,
     bodyMode: 'dynamic' | 'fixed',
     sensor = false,
+    additionalColliders: Array<{ category: PhysicsCollisionCategory, radius: number }> = [],
   ): void {
     const body = bodyMode === 'dynamic'
       ? this.rapier.RigidBodyDesc.dynamic()
@@ -200,21 +213,47 @@ export class GamePhysicsWorld {
         .setActiveEvents(this.rapier.ActiveEvents.COLLISION_EVENTS),
       rigidBody,
     )
+    const colliders: PhysicsColliderBinding[] = [{
+      collider,
+      ref: {
+        entityType,
+        entityId,
+        category,
+      },
+    }]
 
-    this.bindBody(rigidBody, collider, {
-      entityType,
-      entityId,
-      category,
-    })
+    for (const additionalCollider of additionalColliders) {
+      const hitboxCollider = this.world.createCollider(
+        this.rapier.ColliderDesc
+          .ball(additionalCollider.radius)
+          .setCollisionGroups(physicsInteractionGroups(additionalCollider.category))
+          .setActiveEvents(this.rapier.ActiveEvents.COLLISION_EVENTS),
+        rigidBody,
+      )
+
+      colliders.push({
+        collider: hitboxCollider,
+        ref: {
+          entityType,
+          entityId,
+          category: additionalCollider.category,
+        },
+      })
+    }
+
+    this.bindBody(rigidBody, colliders)
   }
 
-  private bindBody(body: RigidBody, collider: Collider, ref: PhysicsEntityRef): void {
-    this.bodies.set(entityKey(ref.entityType, ref.entityId), {
+  private bindBody(body: RigidBody, colliders: PhysicsColliderBinding[]): void {
+    const firstRef = colliders[0]!.ref
+
+    this.bodies.set(entityKey(firstRef.entityType, firstRef.entityId), {
       body,
-      collider,
-      ref,
+      colliders: colliders.map(({ collider }) => collider),
     })
-    this.colliderRefs.set(collider.handle, ref)
+    for (const { collider, ref } of colliders) {
+      this.colliderRefs.set(collider.handle, ref)
+    }
   }
 }
 

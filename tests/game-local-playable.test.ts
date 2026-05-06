@@ -124,7 +124,18 @@ describe('local playable game flow', () => {
     const lobby = simulation.snapshot()
     const arenaKinds = lobby.arenaObjects.map(arenaObject => arenaObject.kind)
     const arenaObjects = new Map(lobby.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject]))
+    const wallEast = arenaObjects.get('wall-east')
     const hud = buildGameHudState(lobby)
+
+    if (!wallEast) {
+      throw new Error('Expected east wall in local playable arena')
+    }
+
+    const playableHalfExtent = wallEast.position.x - wallEast.size.x / 2
+    const layoutCoordinate = (ratio: number) => Number((ratio * playableHalfExtent).toFixed(2))
+    const breakableObjects = lobby.arenaObjects.filter(arenaObject =>
+      arenaObject.kind === 'crate' || arenaObject.kind === 'barrel',
+    )
 
     expect(lobby.matchId).toBe('local-playable')
     expect(lobby.lifecycle).toBe('lobby')
@@ -135,16 +146,43 @@ describe('local playable game flow', () => {
     expect(arenaKinds.filter(kind => kind === 'crate')).toHaveLength(4)
     expect(arenaKinds.filter(kind => kind === 'barrel')).toHaveLength(4)
     expect(arenaObjects.get('wall-north')).toEqual(expect.objectContaining({
-      position: { x: 0, y: -13 },
-      size: { x: 26, y: 1 },
+      position: { x: 0, y: -18 },
+      size: { x: 36, y: 1 },
     }))
-    expect(arenaObjects.get('wall-east')).toEqual(expect.objectContaining({
-      position: { x: 13, y: 0 },
-      size: { x: 1, y: 26 },
+    expect(wallEast).toEqual(expect.objectContaining({
+      position: { x: 18, y: 0 },
+      size: { x: 1, y: 36 },
     }))
-    expect(arenaObjects.get('entrance-west')?.position).toEqual({ x: -12.35, y: 0 })
-    expect(arenaObjects.get('entrance-south')?.position).toEqual({ x: 0, y: 12.35 })
+    expect(arenaObjects.get('entrance-west')?.position).toEqual({ x: -17.35, y: 0 })
+    expect(arenaObjects.get('entrance-south')?.position).toEqual({ x: 0, y: 17.35 })
     expect(arenaObjects.get('spawn-center')?.size).toEqual({ x: 3.2, y: 3 })
+    expect(arenaObjects.get('crate-mid-east')?.position).toEqual({
+      x: layoutCoordinate(0.62),
+      y: layoutCoordinate(0.36),
+    })
+    expect(arenaObjects.get('crate-mid-west')?.position).toEqual({
+      x: layoutCoordinate(-0.62),
+      y: layoutCoordinate(0.38),
+    })
+    expect(arenaObjects.get('crate-north-center')?.position).toEqual({
+      x: layoutCoordinate(-0.2),
+      y: layoutCoordinate(-0.6),
+    })
+    expect(arenaObjects.get('crate-south-center')?.position).toEqual({
+      x: layoutCoordinate(0.24),
+      y: layoutCoordinate(0.64),
+    })
+    expect(breakableObjects.every(arenaObject =>
+      Math.abs(arenaObject.position.x) <= playableHalfExtent - arenaObject.size.x / 2
+      && Math.abs(arenaObject.position.y) <= playableHalfExtent - arenaObject.size.y / 2
+      && Math.hypot(arenaObject.position.x, arenaObject.position.y) > 6,
+    )).toBe(true)
+    expect(breakableObjects.some(arenaObject =>
+      Math.abs(arenaObject.position.x) > playableHalfExtent * 0.7,
+    )).toBe(true)
+    expect(breakableObjects.some(arenaObject =>
+      Math.abs(arenaObject.position.y) > playableHalfExtent * 0.6,
+    )).toBe(true)
     expect(lobby.enemies).toHaveLength(0)
     expect(lobby.projectiles).toHaveLength(0)
     expect(lobby.pickups).toHaveLength(0)

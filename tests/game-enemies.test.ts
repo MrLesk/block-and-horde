@@ -97,7 +97,7 @@ describe('game simulation enemies', () => {
     expect((top?.position.y ?? 0) - (bottom?.position.y ?? 0)).toBeGreaterThan(0.2)
   })
 
-  it('targets the nearest reachable alive player and pursues through simulation state', async () => {
+  it('targets the nearest alive player even when a solid object blocks the direct line', async () => {
     const simulation = await createGameSimulation({
       matchId: 'enemy-targeting',
       players: [
@@ -109,7 +109,7 @@ describe('game simulation enemies', () => {
         {
           id: 'player2',
           seat: 'player2',
-          position: { x: 6, y: 4 },
+          position: { x: 6, y: 8 },
         },
       ],
       enemies: [
@@ -136,10 +136,47 @@ describe('game simulation enemies', () => {
     const zombie = simulation.snapshot().enemies.find(enemy => enemy.id === 'zombie-1')
 
     expect(zombie).toEqual(expect.objectContaining({
-      targetPlayerId: 'player2',
+      targetPlayerId: 'player1',
     }))
-    expect(zombie?.velocity.y).toBeGreaterThan(0)
-    expect(zombie?.position.y).toBeGreaterThan(0)
+    expect(zombie?.velocity.x).toBeLessThan(0)
+  })
+
+  it('keeps pursuing when a crate stands between the enemy and target', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      players: [
+        {
+          ...enemyConfig.players[0],
+          position: { x: 0, y: 0 },
+          health: 100,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          position: { x: 3, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-between',
+          kind: 'crate',
+          position: { x: 2, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+        },
+      ],
+    })
+
+    simulation.start()
+    simulation.stepTicks(1)
+
+    const zombie = simulation.snapshot().enemies.find(enemy => enemy.id === 'zombie-1')
+
+    expect(zombie?.targetPlayerId).toBe('player1')
+    expect(Math.hypot(zombie?.velocity.x ?? 0, zombie?.velocity.y ?? 0)).toBeGreaterThan(0)
+    expect(zombie?.position.x).toBeLessThan(3)
   })
 
   it('slides around nearby solid objects when projected pursuit would clip them', async () => {
@@ -262,7 +299,7 @@ describe('game simulation enemies', () => {
         {
           id: 'zombie-1',
           kind: 'zombie',
-          position: { x: 2, y: 0 },
+          position: { x: 2, y: 0.4526 },
           health: 100,
           maxHealth: 100,
         },
@@ -305,7 +342,66 @@ describe('game simulation enemies', () => {
     expect(Math.abs(blastedEnemy?.knockbackVelocity.x ?? 0)).toBeGreaterThan(0)
   })
 
-  it('respects intact breakables as obstacles and pursues after they are destroyed', async () => {
+  it('kills basic zombies caught in barrel explosions without one-shotting stronger variants by special case', async () => {
+    const simulation = await createGameSimulation({
+      ...enemyConfig,
+      players: [
+        {
+          ...enemyConfig.players[0],
+          position: { x: -8, y: -8 },
+          health: 100,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-in-blast',
+          kind: 'zombie',
+          position: { x: 2.8, y: 0 },
+        },
+        {
+          id: 'brute-in-blast',
+          kind: 'brute',
+          position: { x: 0, y: 2.8 },
+        },
+        {
+          id: 'runner-in-blast',
+          kind: 'runner',
+          position: { x: -2.8, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'barrel-source',
+          kind: 'barrel',
+          position: { x: 0, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+        },
+      ],
+    })
+
+    simulation.detonateExplosion({
+      entityId: 'barrel-source',
+      position: { x: 0, y: 0 },
+      radius: 3,
+      damage: 80,
+      knockbackImpulse: 120,
+    })
+
+    const snapshot = simulation.snapshot()
+    const brute = snapshot.enemies.find(enemy => enemy.id === 'brute-in-blast')
+    const runner = snapshot.enemies.find(enemy => enemy.id === 'runner-in-blast')
+
+    expect(snapshot.enemies.find(enemy => enemy.id === 'zombie-in-blast')).toBeUndefined()
+    expect(snapshot.match.enemyDefeatCount).toBe(1)
+    expect(snapshot.match.score).toBe(25)
+    expect(brute?.health).toBeGreaterThan(0)
+    expect(brute?.health).toBeLessThan(140)
+    expect(runner?.health).toBeGreaterThan(0)
+    expect(runner?.health).toBeLessThan(45)
+  })
+
+  it('keeps pursuing through intact breakables and after they are destroyed', async () => {
     const simulation = await createGameSimulation({
       ...enemyConfig,
       enemies: [
@@ -344,12 +440,10 @@ describe('game simulation enemies', () => {
     simulation.start()
     simulation.stepTicks(1)
 
-    expect(simulation.snapshot().enemies.find(enemy => enemy.id === 'zombie-1')).toEqual(
-      expect.objectContaining({
-        targetPlayerId: null,
-        velocity: { x: 0, y: 0 },
-      }),
-    )
+    const blockedZombie = simulation.snapshot().enemies.find(enemy => enemy.id === 'zombie-1')
+
+    expect(blockedZombie?.targetPlayerId).toBe('player1')
+    expect(blockedZombie?.velocity.x).toBeLessThan(0)
 
     simulation.stepTicks(3)
 

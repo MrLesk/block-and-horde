@@ -540,7 +540,7 @@ snapshots update last-snapshot size diagnostics but are outside the rolling
   "survivalTimeMs": 50,
   "weaponDefinitions": {
     "pistol": {
-      "cooldownTicks": 12,
+      "cooldownTicks": 18,
       "aimCueDistance": 2.2,
       "spreadAngles": [0],
       "fuseTicks": null,
@@ -549,7 +549,7 @@ snapshots update last-snapshot size diagnostics but are outside the rolling
     "shotgun": {
       "cooldownTicks": 42,
       "aimCueDistance": 1.45,
-      "spreadAngles": [-0.3926990817, -0.1963495408, 0, 0.1963495408, 0.3926990817],
+      "spreadAngles": [-0.2617993878, -0.1308996939, 0, 0.1308996939, 0.2617993878],
       "fuseTicks": null,
       "blastRadius": null
     },
@@ -595,7 +595,9 @@ match. HUD and rendering use them with player weapon state to show selected
 weapon readiness, shotgun spread cues, and grenade arc/blast cues without
 duplicating gameplay constants. Projectile entities include `ageTicks`,
 `lifetimeTicks`, and `blastRadius`; grenade fuse and in-flight blast-radius
-presentation is derived from those fields.
+presentation is derived from those fields. Grenade projectile collisions are
+reported only through subsequent authoritative projectile snapshots: they bounce
+with damped velocity and do not emit explosion events until the fuse expires.
 
 ### Host Gameplay Events
 

@@ -87,6 +87,8 @@ Rapier advances at the same 60 Hz fixed tick as the simulation. The host
 simulation registers players, enemies, projectiles, walls, crates, barrels, and
 gameplay-relevant debris as physics bodies and then copies body positions and
 velocities back into serializable simulation state after each physics step.
+Enemy projectile hitboxes cover the visible combat silhouette, including arms
+and shoulders, so projectiles that visually cross an enemy count as hits.
 
 Explosions are authoritative simulation events. They carry position, radius,
 damage, knockback impulse, and affected entity ids so the host can publish and
@@ -111,14 +113,26 @@ projectile mass, projectile speed, and a 2.2x arcade exaggeration multiplier.
 Pistol rounds therefore produce a light shove, shotgun pellets produce stronger
 per-pellet enemy knockback, and grenade projectiles use the same mass-derived
 impulse as their explosion knockback.
+Grenade projectiles are fuse-driven explosives: collisions with enemies or
+arena objects bounce and damp their velocity, but do not detonate them. The
+host keeps wall-thrown grenades on the playable side of solid walls. The
+grenade explodes only when its fuse/lifetime expires.
 
 Crates and barrels transition from intact to destroyed in simulation state.
 Destroyed crates spawn one pickup and up to three deterministic
 gameplay-relevant dynamic debris pieces while the debris and dynamic-body budgets
 have room. The debris direction is derived from the projectile or explosion that
 destroyed the crate, remains in the simulation, and participates in physics.
+After the run has been active for 360 ticks, the host evaluates timed breakable
+prop spawns every 480 ticks. The spawn choice and candidate position are
+deterministic from the match id and simulation tick. The host registers a new
+crate or barrel only when the active breakable prop cap has room and the chosen
+open arena position avoids walls, entrances, the spawn marker, players, and
+nearby enemies.
 Destroyed barrels emit authoritative explosion and destruction events but do not
-spawn persistent gameplay debris. Purely cosmetic particles, gore, and
+spawn persistent gameplay debris. Barrel explosions defeat any active basic
+zombie caught inside the blast; brutes and runners receive the normal scaled
+explosion damage from the same event. Purely cosmetic particles, gore, and
 visual-only debris are renderer-owned effects and are not represented in
 simulation state or authoritative snapshots.
 
@@ -140,10 +154,9 @@ but they do not select targets, move, apply contact attacks, or receive damage.
 When the spawn activation tick is reached, the host changes the enemy to
 `active` and starts a 12-tick contact grace by setting its attack cooldown.
 
-Each running tick, active enemies select the nearest alive player they can reach
-by a direct route that is not blocked by an intact solid arena object. Zombies,
-brutes, and runners write desired velocity into simulation state before the
-Rapier step.
+Each running tick, active enemies select the nearest alive player. Intact solid
+arena objects do not make an alive player untargetable. Zombies, brutes, and
+runners write desired velocity into simulation state before the Rapier step.
 That velocity is deterministic horde steering: direct pursuit is combined with
 bounded local separation from active enemies inside a 1.1-unit radius. The
 separation vector is capped at 0.85 of direction weight, so target pursuit
@@ -153,10 +166,9 @@ Enemy steering also uses a 0.9-unit local lookahead with 0.4-unit solid-object
 padding. When the chosen movement would clip an intact solid wall, crate,
 barrel, or gameplay-relevant debris body, the steering adds a tangent slide and
 clearance bias around that object. This is local collision-aware movement, not
-pathfinding: direct-route target reachability still decides which player can be
-targeted. Rapier resolves the authoritative collision against players, walls,
-crates, barrels, and gameplay-relevant debris, and the simulation copies the
-resulting positions back into serializable state.
+global pathfinding. Rapier resolves the authoritative collision against players,
+walls, crates, barrels, and gameplay-relevant debris, and the simulation copies
+the resulting positions back into serializable state.
 
 Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
 units per second and deals 10 damage inside a 0.82-unit contact radius every 36

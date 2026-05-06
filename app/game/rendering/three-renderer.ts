@@ -3,7 +3,6 @@ import {
   AmbientLight,
   BoxGeometry,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
@@ -25,7 +24,7 @@ import {
 } from 'three'
 
 import { GAME_ASSET_ALIASES } from '../assets/manifest'
-import type { SimulationEvent, SimulationSnapshot } from '../simulation'
+import type { SimulationEvent, SimulationSnapshot, SimulationWeaponKind } from '../simulation'
 import {
   collectRenderEffectsFromEvents,
   collectRenderEffectsFromSnapshots,
@@ -63,6 +62,18 @@ const CAMERA_OFFSET = new Vector3(0, 16, 17)
 const FLOOR_Y = 0
 const SURFACE_Y = 0.025
 const HEALTH_BAR_WIDTH = 0.96
+const TAU = Math.PI * 2
+const ZOMBIE_PARTS = {
+  torso: 'zombie:torso',
+  head: 'zombie:head',
+  jaw: 'zombie:jaw',
+  leftArm: 'zombie:left-arm',
+  rightArm: 'zombie:right-arm',
+  leftLeg: 'zombie:left-leg',
+  rightLeg: 'zombie:right-leg',
+  leftFoot: 'zombie:left-foot',
+  rightFoot: 'zombie:right-foot',
+} as const
 
 const baseMaterials = {
   concrete: standardMaterial(0x293638, 0.95, 0.05),
@@ -84,8 +95,15 @@ const baseMaterials = {
   weaponLight: standardMaterial(0xdbe7e8, 0.35, 0.2),
   zombie: standardMaterial(0x5f9f4d, 0.88, 0.04),
   zombieDark: standardMaterial(0x2d4427, 0.94, 0.02),
+  zombieSkin: standardMaterial(0xb7c49b, 0.88, 0.03),
+  zombieSkinDark: standardMaterial(0x6f805d, 0.92, 0.03),
+  zombieCloth: standardMaterial(0x2c3138, 0.82, 0.08),
+  zombiePants: standardMaterial(0x5b332c, 0.86, 0.04),
+  zombieBoot: standardMaterial(0x27262c, 0.72, 0.12),
+  zombiePatch: standardMaterial(0x7c352d, 0.86, 0.04),
+  zombieBone: standardMaterial(0xd8d4aa, 0.72, 0.02),
   brute: standardMaterial(0x5c7b61, 0.88, 0.04),
-  runner: standardMaterial(0x77b05a, 0.86, 0.04),
+  runner: standardMaterial(0xff9b35, 0.62, 0.08),
   hostileGlow: standardMaterial(0xff675c, 0.38, 0.1, 0xb3302e, 0.65),
   pickupHealth: standardMaterial(0xe7f4ef, 0.58, 0.03),
   pickupAmmo: standardMaterial(0xe6bd5d, 0.62, 0.1),
@@ -384,11 +402,11 @@ export function sceneObjectSignature(entity: GameRenderEntity): string {
   }
 
   if (entity.kind === 'player') {
-    return `${entity.kind}:${entity.id}`
+    return `${entity.kind}:${entity.id}:${entity.weaponKind ?? 'pistol'}`
   }
 
   if (entity.kind === 'enemy') {
-    return `${entity.kind}:${entity.assetAlias}`
+    return `${entity.kind}:${entity.presentationVariant ?? entity.assetAlias}`
   }
 
   return entity.kind
@@ -399,10 +417,10 @@ function shouldRenderEntity(entity: GameRenderEntity): boolean {
     && entity.assetAlias !== GAME_ASSET_ALIASES.effectGroundShadow
 }
 
-function createEntityGroup(entity: GameRenderEntity): Group {
+export function createEntityGroup(entity: GameRenderEntity): Group {
   switch (entity.kind) {
     case 'player':
-      return createPlayerModel(entity.id)
+      return createPlayerModel(entity)
     case 'enemy':
       return createEnemyModel(entity)
     case 'arena-object':
@@ -420,43 +438,254 @@ function createEntityGroup(entity: GameRenderEntity): Group {
   }
 }
 
-function createPlayerModel(id: string): Group {
-  const playerIndex = Number(id.replace('player:player', '')) || 1
+function createPlayerModel(entity: GameRenderEntity): Group {
+  const playerIndex = Number(entity.id.replace('player:player', '')) || 1
   const host = playerIndex === 1
   const group = new Group()
   const bodyMaterial = cloneMaterial(host ? baseMaterials.playerHost : baseMaterials.playerGuest)
   const accentMaterial = cloneMaterial(host ? baseMaterials.playerAccentHost : baseMaterials.playerAccentGuest)
   const visorMaterial = cloneMaterial(host ? baseMaterials.visorHost : baseMaterials.visorGuest)
 
-  addBox(group, { x: 0, y: 0.38, z: 0 }, { x: 0.72, y: 0.72, z: 0.46 }, bodyMaterial)
-  addBox(group, { x: 0.17, y: 0.88, z: 0 }, { x: 0.42, y: 0.34, z: 0.38 }, baseMaterials.skin)
-  addBox(group, { x: 0.25, y: 1.04, z: 0 }, { x: 0.48, y: 0.18, z: 0.42 }, baseMaterials.weapon)
-  addBox(group, { x: 0.42, y: 0.9, z: 0 }, { x: 0.08, y: 0.1, z: 0.34 }, visorMaterial)
-  addBox(group, { x: 0.12, y: 0.48, z: -0.35 }, { x: 0.18, y: 0.46, z: 0.16 }, accentMaterial)
-  addBox(group, { x: 0.12, y: 0.48, z: 0.35 }, { x: 0.18, y: 0.46, z: 0.16 }, accentMaterial)
-  addBox(group, { x: -0.16, y: 0.1, z: -0.16 }, { x: 0.18, y: 0.2, z: 0.16 }, baseMaterials.weapon)
-  addBox(group, { x: -0.16, y: 0.1, z: 0.16 }, { x: 0.18, y: 0.2, z: 0.16 }, baseMaterials.weapon)
-  addBox(group, { x: 0.62, y: 0.48, z: 0 }, { x: 0.7, y: 0.16, z: 0.18 }, baseMaterials.weapon)
-  addBox(group, { x: 1.01, y: 0.48, z: 0 }, { x: 0.18, y: 0.2, z: 0.2 }, baseMaterials.weaponLight)
+  addBox(group, { x: -0.02, y: 0.48, z: 0 }, { x: 0.66, y: 0.7, z: 0.44 }, bodyMaterial, 'player:body')
+  addBox(group, { x: 0.08, y: 0.66, z: 0 }, { x: 0.48, y: 0.16, z: 0.48 }, accentMaterial, 'player:chest-accent')
+  addBox(group, { x: -0.18, y: 0.72, z: 0 }, { x: 0.12, y: 0.32, z: 0.36 }, baseMaterials.weapon, 'player:pack')
+  addBox(group, { x: -0.02, y: 0.96, z: 0 }, { x: 0.42, y: 0.36, z: 0.38 }, baseMaterials.skin, 'player:head')
+  addBox(group, { x: -0.01, y: 1.13, z: 0 }, { x: 0.5, y: 0.12, z: 0.44 }, bodyMaterial, 'player:helmet')
+  addBox(group, { x: 0.23, y: 0.98, z: 0 }, { x: 0.08, y: 0.1, z: 0.34 }, visorMaterial, 'player:visor')
+  addBox(group, { x: 0.04, y: 0.5, z: -0.31 }, { x: 0.24, y: 0.48, z: 0.14 }, accentMaterial, 'player:off-arm')
+  addBox(group, { x: 0.24, y: 0.53, z: 0.31 }, { x: 0.34, y: 0.16, z: 0.14 }, accentMaterial, 'player:weapon-arm')
+  addBox(group, { x: 0.48, y: 0.51, z: 0.31 }, { x: 0.18, y: 0.14, z: 0.14 }, baseMaterials.skin, 'player:weapon-hand')
+  addBox(group, { x: -0.14, y: 0.1, z: -0.16 }, { x: 0.22, y: 0.2, z: 0.16 }, baseMaterials.weapon, 'player:left-boot')
+  addBox(group, { x: -0.14, y: 0.1, z: 0.16 }, { x: 0.22, y: 0.2, z: 0.16 }, baseMaterials.weapon, 'player:right-boot')
+  addPlayerHeldWeapon(group, entity.weaponKind ?? 'pistol')
 
   return group
 }
 
-function createEnemyModel(entity: GameRenderEntity): Group {
-  const brute = entity.assetAlias === GAME_ASSET_ALIASES.enemyBrute
-  const runner = entity.tint === 0xffb45c
-  const group = new Group()
-  const bodyMaterial = cloneMaterial(brute ? baseMaterials.brute : runner ? baseMaterials.runner : baseMaterials.zombie)
+function addPlayerHeldWeapon(group: Group, weaponKind: SimulationWeaponKind): void {
+  const z = 0.31
 
-  addBox(group, { x: -0.03, y: 0.35, z: 0 }, { x: brute ? 0.82 : 0.68, y: brute ? 0.72 : 0.58, z: brute ? 0.55 : 0.46 }, bodyMaterial)
-  addBox(group, { x: 0.18, y: brute ? 0.85 : 0.75, z: 0 }, { x: brute ? 0.48 : 0.38, y: brute ? 0.36 : 0.3, z: brute ? 0.48 : 0.38 }, bodyMaterial)
-  addBox(group, { x: 0.4, y: brute ? 0.86 : 0.76, z: 0 }, { x: 0.08, y: 0.1, z: brute ? 0.38 : 0.3 }, baseMaterials.hostileGlow)
-  addBox(group, { x: 0.14, y: 0.3, z: -0.42 }, { x: brute ? 0.58 : 0.48, y: 0.16, z: 0.14 }, bodyMaterial)
-  addBox(group, { x: 0.14, y: 0.3, z: 0.42 }, { x: brute ? 0.58 : 0.48, y: 0.16, z: 0.14 }, bodyMaterial)
-  addBox(group, { x: -0.14, y: 0.08, z: -0.16 }, { x: 0.2, y: 0.16, z: 0.16 }, baseMaterials.zombieDark)
-  addBox(group, { x: -0.14, y: 0.08, z: 0.16 }, { x: 0.2, y: 0.16, z: 0.16 }, baseMaterials.zombieDark)
+  if (weaponKind === 'shotgun') {
+    addBox(group, { x: 0.56, y: 0.51, z }, { x: 0.2, y: 0.2, z: 0.18 }, baseMaterials.weapon, 'player:weapon:shotgun-stock')
+    addBox(group, { x: 0.76, y: 0.54, z }, { x: 0.34, y: 0.16, z: 0.18 }, baseMaterials.weapon, 'player:weapon:shotgun-receiver')
+    addBox(group, { x: 0.98, y: 0.49, z }, { x: 0.28, y: 0.1, z: 0.18 }, baseMaterials.weaponLight, 'player:weapon:shotgun-pump')
+    addBox(group, { x: 1.16, y: 0.57, z }, { x: 0.5, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'player:weapon:shotgun-barrel')
+    addBox(group, { x: 1.45, y: 0.57, z }, { x: 0.1, y: 0.1, z: 0.1 }, baseMaterials.weaponLight, 'player:weapon:shotgun-muzzle')
+    return
+  }
+
+  if (weaponKind === 'grenade') {
+    const grenade = new Mesh(new SphereGeometry(0.18, 12, 8), cloneMaterial(baseMaterials.grenade))
+
+    grenade.name = 'player:weapon:held-grenade'
+    grenade.position.set(0.62, 0.55, z)
+    grenade.castShadow = true
+    grenade.receiveShadow = true
+    group.add(grenade)
+    addBox(group, { x: 0.62, y: 0.73, z }, { x: 0.13, y: 0.04, z: 0.12 }, baseMaterials.weaponLight, 'player:weapon:grenade-pin')
+    addBox(group, { x: 0.72, y: 0.58, z }, { x: 0.05, y: 0.16, z: 0.1 }, baseMaterials.weapon, 'player:weapon:grenade-lever')
+    return
+  }
+
+  addBox(group, { x: 0.58, y: 0.42, z }, { x: 0.11, y: 0.24, z: 0.12 }, baseMaterials.weapon, 'player:weapon:pistol-grip')
+  addBox(group, { x: 0.74, y: 0.54, z }, { x: 0.52, y: 0.14, z: 0.16 }, baseMaterials.weapon, 'player:weapon:pistol-slide')
+  addBox(group, { x: 1.06, y: 0.55, z }, { x: 0.2, y: 0.09, z: 0.1 }, baseMaterials.weaponLight, 'player:weapon:pistol-barrel')
+  addBox(group, { x: 0.66, y: 0.45, z }, { x: 0.16, y: 0.06, z: 0.12 }, baseMaterials.weaponLight, 'player:weapon:pistol-trigger-guard')
+}
+
+function createEnemyModel(entity: GameRenderEntity): Group {
+  const brute = entity.presentationVariant === 'brute'
+  const runner = entity.presentationVariant === 'runner'
+
+  if (!brute && !runner) {
+    return createStandardZombieModel()
+  }
+
+  return brute ? createBruteZombieModel() : createRunnerZombieModel()
+}
+
+function createBruteZombieModel(): Group {
+  const group = new Group()
+  const torso = zombiePart('brute:torso', { x: -0.1, y: 0.78, z: 0 })
+  const head = zombiePart('brute:head', { x: -0.1, y: 1.38, z: 0 })
+  const jaw = zombiePart('brute:jaw', { x: 0.35, y: 1.23, z: 0 })
+  const leftArm = zombiePart('brute:left-arm', { x: 0.02, y: 0.94, z: -0.39 })
+  const rightArm = zombiePart('brute:right-arm', { x: 0.02, y: 0.94, z: 0.39 })
+  const leftLeg = zombiePart('brute:left-leg', { x: -0.11, y: 0.43, z: -0.15 })
+  const rightLeg = zombiePart('brute:right-leg', { x: -0.11, y: 0.43, z: 0.15 })
+  const leftFoot = zombiePart('brute:left-foot', { x: -0.11, y: 0.08, z: -0.15 })
+  const rightFoot = zombiePart('brute:right-foot', { x: -0.11, y: 0.08, z: 0.15 })
+
+  addBox(torso, { x: 0, y: 0, z: 0 }, { x: 0.68, y: 0.78, z: 0.56 }, baseMaterials.brute)
+  addBox(torso, { x: -0.02, y: 0.42, z: 0 }, { x: 0.72, y: 0.08, z: 0.6 }, baseMaterials.zombieDark)
+  addBox(torso, { x: 0.22, y: 0.03, z: 0.17 }, { x: 0.18, y: 0.42, z: 0.15 }, baseMaterials.zombiePatch)
+  addBox(torso, { x: 0.21, y: -0.07, z: -0.17 }, { x: 0.17, y: 0.3, z: 0.15 }, baseMaterials.zombieSkinDark)
+  addBox(torso, { x: -0.22, y: 0.16, z: -0.22 }, { x: 0.2, y: 0.18, z: 0.1 }, baseMaterials.zombieBone)
+  addBox(torso, { x: -0.2, y: 0.2, z: 0.22 }, { x: 0.24, y: 0.16, z: 0.1 }, baseMaterials.zombieBone)
+  addBox(torso, { x: -0.02, y: -0.4, z: 0 }, { x: 0.48, y: 0.12, z: 0.44 }, baseMaterials.zombiePants)
+
+  addBox(head, { x: 0, y: 0, z: 0 }, { x: 0.68, y: 0.62, z: 0.68 }, baseMaterials.zombieSkin)
+  addBox(head, { x: -0.02, y: 0.34, z: 0 }, { x: 0.7, y: 0.06, z: 0.7 }, baseMaterials.zombieSkinDark)
+  addBox(head, { x: -0.18, y: 0.08, z: -0.34 }, { x: 0.22, y: 0.24, z: 0.04 }, baseMaterials.zombieSkinDark)
+  addBox(head, { x: 0.38, y: 0.02, z: -0.13 }, { x: 0.05, y: 0.11, z: 0.14 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.38, y: 0.02, z: 0.13 }, { x: 0.05, y: 0.11, z: 0.14 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.42, y: 0.02, z: -0.13 }, { x: 0.03, y: 0.05, z: 0.08 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.42, y: 0.02, z: 0.13 }, { x: 0.03, y: 0.05, z: 0.08 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.14, y: 0.18, z: 0.27 }, { x: 0.18, y: 0.14, z: 0.14 }, baseMaterials.zombiePatch)
+
+  addBox(jaw, { x: 0, y: 0, z: 0 }, { x: 0.22, y: 0.14, z: 0.36 }, baseMaterials.zombieDark)
+  addBox(jaw, { x: 0.12, y: 0.04, z: -0.1 }, { x: 0.05, y: 0.09, z: 0.06 }, baseMaterials.zombieBone)
+  addBox(jaw, { x: 0.12, y: 0.04, z: 0.1 }, { x: 0.05, y: 0.09, z: 0.06 }, baseMaterials.zombieBone)
+
+  addVariantZombieArm(leftArm, baseMaterials.brute, { upper: 0.44, forearm: 0.34, hand: 0.24, depth: 0.26 })
+  addVariantZombieArm(rightArm, baseMaterials.brute, { upper: 0.44, forearm: 0.34, hand: 0.24, depth: 0.26 })
+  addVariantZombieLeg(leftLeg, { width: 0.26, height: 0.62, depth: 0.18 })
+  addVariantZombieLeg(rightLeg, { width: 0.26, height: 0.62, depth: 0.18 })
+  addVariantZombieFoot(leftFoot, { width: 0.26, height: 0.18, depth: 0.19 })
+  addVariantZombieFoot(rightFoot, { width: 0.26, height: 0.18, depth: 0.19 })
+
+  group.add(torso, head, jaw, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot)
 
   return group
+}
+
+function createRunnerZombieModel(): Group {
+  const group = new Group()
+  const torso = zombiePart('runner:torso', { x: -0.06, y: 0.66, z: 0 })
+  const head = zombiePart('runner:head', { x: -0.06, y: 1.18, z: 0 })
+  const jaw = zombiePart('runner:jaw', { x: 0.23, y: 1.07, z: 0 })
+  const leftArm = zombiePart('runner:left-arm', { x: 0.12, y: 0.77, z: -0.25 })
+  const rightArm = zombiePart('runner:right-arm', { x: 0.12, y: 0.77, z: 0.25 })
+  const leftLeg = zombiePart('runner:left-leg', { x: -0.06, y: 0.38, z: -0.09 })
+  const rightLeg = zombiePart('runner:right-leg', { x: -0.06, y: 0.38, z: 0.09 })
+  const leftFoot = zombiePart('runner:left-foot', { x: -0.06, y: 0.07, z: -0.09 })
+  const rightFoot = zombiePart('runner:right-foot', { x: -0.06, y: 0.07, z: 0.09 })
+
+  addBox(torso, { x: 0, y: 0, z: 0 }, { x: 0.42, y: 0.66, z: 0.34 }, baseMaterials.runner)
+  addBox(torso, { x: 0.15, y: 0.04, z: 0.11 }, { x: 0.12, y: 0.36, z: 0.1 }, baseMaterials.zombiePatch)
+  addBox(torso, { x: 0.13, y: -0.1, z: -0.11 }, { x: 0.1, y: 0.22, z: 0.09 }, baseMaterials.zombieSkinDark)
+  addBox(torso, { x: -0.13, y: 0.22, z: -0.14 }, { x: 0.15, y: 0.08, z: 0.07 }, baseMaterials.zombieBone)
+  addBox(torso, { x: -0.12, y: 0.22, z: 0.14 }, { x: 0.14, y: 0.08, z: 0.07 }, baseMaterials.zombieBone)
+  addBox(torso, { x: 0, y: -0.35, z: 0 }, { x: 0.32, y: 0.1, z: 0.28 }, baseMaterials.zombiePants)
+
+  addBox(head, { x: 0, y: 0, z: 0 }, { x: 0.5, y: 0.46, z: 0.5 }, baseMaterials.runner)
+  addBox(head, { x: -0.02, y: 0.26, z: 0 }, { x: 0.52, y: 0.05, z: 0.52 }, baseMaterials.zombieDark)
+  addBox(head, { x: -0.12, y: 0.04, z: -0.25 }, { x: 0.16, y: 0.2, z: 0.035 }, baseMaterials.zombieSkinDark)
+  addBox(head, { x: 0.28, y: 0.01, z: -0.1 }, { x: 0.045, y: 0.09, z: 0.11 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.28, y: 0.01, z: 0.1 }, { x: 0.045, y: 0.09, z: 0.11 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.31, y: 0.01, z: -0.1 }, { x: 0.025, y: 0.04, z: 0.07 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.31, y: 0.01, z: 0.1 }, { x: 0.025, y: 0.04, z: 0.07 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.09, y: 0.13, z: 0.2 }, { x: 0.12, y: 0.1, z: 0.1 }, baseMaterials.zombiePatch)
+
+  addBox(jaw, { x: 0, y: 0, z: 0 }, { x: 0.16, y: 0.1, z: 0.26 }, baseMaterials.zombieDark)
+  addBox(jaw, { x: 0.08, y: 0.03, z: -0.08 }, { x: 0.035, y: 0.07, z: 0.045 }, baseMaterials.zombieBone)
+  addBox(jaw, { x: 0.08, y: 0.03, z: 0.08 }, { x: 0.035, y: 0.07, z: 0.045 }, baseMaterials.zombieBone)
+
+  addVariantZombieArm(leftArm, baseMaterials.runner, { upper: 0.36, forearm: 0.28, hand: 0.18, depth: 0.18 })
+  addVariantZombieArm(rightArm, baseMaterials.runner, { upper: 0.36, forearm: 0.28, hand: 0.18, depth: 0.18 })
+  addVariantZombieLeg(leftLeg, { width: 0.16, height: 0.56, depth: 0.13 })
+  addVariantZombieLeg(rightLeg, { width: 0.16, height: 0.56, depth: 0.13 })
+  addVariantZombieFoot(leftFoot, { width: 0.16, height: 0.15, depth: 0.13 })
+  addVariantZombieFoot(rightFoot, { width: 0.16, height: 0.15, depth: 0.13 })
+
+  group.add(torso, head, jaw, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot)
+
+  return group
+}
+
+function createStandardZombieModel(): Group {
+  const group = new Group()
+  const torso = zombiePart(ZOMBIE_PARTS.torso, { x: -0.05, y: 0.76, z: 0 })
+  const head = zombiePart(ZOMBIE_PARTS.head, { x: -0.12, y: 1.34, z: 0 })
+  const jaw = zombiePart(ZOMBIE_PARTS.jaw, { x: 0.28, y: 1.21, z: 0 })
+  const leftArm = zombiePart(ZOMBIE_PARTS.leftArm, { x: 0.08, y: 0.92, z: -0.31 })
+  const rightArm = zombiePart(ZOMBIE_PARTS.rightArm, { x: 0.08, y: 0.92, z: 0.31 })
+  const leftLeg = zombiePart(ZOMBIE_PARTS.leftLeg, { x: -0.12, y: 0.45, z: -0.11 })
+  const rightLeg = zombiePart(ZOMBIE_PARTS.rightLeg, { x: -0.12, y: 0.45, z: 0.11 })
+  const leftFoot = zombiePart(ZOMBIE_PARTS.leftFoot, { x: -0.12, y: 0.08, z: -0.11 })
+  const rightFoot = zombiePart(ZOMBIE_PARTS.rightFoot, { x: -0.12, y: 0.08, z: 0.11 })
+
+  addBox(torso, { x: -0.07, y: 0, z: 0 }, { x: 0.48, y: 0.64, z: 0.44 }, baseMaterials.zombieCloth)
+  addBox(torso, { x: 0.17, y: -0.04, z: 0.16 }, { x: 0.14, y: 0.32, z: 0.14 }, baseMaterials.zombiePatch)
+  addBox(torso, { x: 0.16, y: -0.1, z: -0.16 }, { x: 0.14, y: 0.22, z: 0.14 }, baseMaterials.zombieSkinDark)
+  addBox(torso, { x: -0.06, y: -0.34, z: -0.12 }, { x: 0.16, y: 0.12, z: 0.14 }, baseMaterials.zombieSkinDark)
+  addBox(torso, { x: -0.03, y: -0.34, z: 0.12 }, { x: 0.14, y: 0.12, z: 0.14 }, baseMaterials.zombiePatch)
+  addBox(torso, { x: -0.08, y: 0.34, z: -0.19 }, { x: 0.26, y: 0.07, z: 0.07 }, baseMaterials.zombieBone)
+  addBox(torso, { x: -0.1, y: 0.34, z: 0.19 }, { x: 0.2, y: 0.07, z: 0.07 }, baseMaterials.zombieBone)
+
+  addBox(head, { x: 0, y: 0, z: 0 }, { x: 0.62, y: 0.58, z: 0.62 }, baseMaterials.zombieSkin)
+  addBox(head, { x: -0.02, y: 0.32, z: 0 }, { x: 0.64, y: 0.05, z: 0.64 }, baseMaterials.zombieSkinDark)
+  addBox(head, { x: 0.1, y: 0.05, z: -0.33 }, { x: 0.28, y: 0.28, z: 0.03 }, baseMaterials.zombieSkinDark)
+  addBox(head, { x: 0.34, y: 0.02, z: -0.12 }, { x: 0.045, y: 0.1, z: 0.14 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.34, y: 0.02, z: 0.12 }, { x: 0.045, y: 0.1, z: 0.14 }, baseMaterials.hostileGlow)
+  addBox(head, { x: 0.37, y: 0.02, z: -0.12 }, { x: 0.03, y: 0.045, z: 0.08 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.37, y: 0.02, z: 0.12 }, { x: 0.03, y: 0.045, z: 0.08 }, baseMaterials.zombieBone)
+  addBox(head, { x: 0.12, y: 0.17, z: 0.23 }, { x: 0.16, y: 0.12, z: 0.13 }, baseMaterials.zombiePatch)
+  addBox(jaw, { x: 0, y: 0, z: 0 }, { x: 0.18, y: 0.13, z: 0.32 }, baseMaterials.zombieDark)
+  addBox(jaw, { x: 0.1, y: 0.04, z: -0.09 }, { x: 0.04, y: 0.08, z: 0.05 }, baseMaterials.zombieBone)
+  addBox(jaw, { x: 0.1, y: 0.04, z: 0.09 }, { x: 0.04, y: 0.08, z: 0.05 }, baseMaterials.zombieBone)
+
+  addZombieArm(leftArm)
+  addZombieArm(rightArm)
+  addZombieLeg(leftLeg)
+  addZombieLeg(rightLeg)
+  addZombieFoot(leftFoot)
+  addZombieFoot(rightFoot)
+
+  group.add(torso, head, jaw, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot)
+
+  return group
+}
+
+function zombiePart(name: string, position: { x: number, y: number, z: number }): Group {
+  const part = new Group()
+
+  part.name = name
+  part.position.set(position.x, position.y, position.z)
+
+  return part
+}
+
+function addZombieArm(group: Group): void {
+  addBox(group, { x: 0.14, y: -0.01, z: 0 }, { x: 0.42, y: 0.2, z: 0.26 }, baseMaterials.zombieCloth)
+  addBox(group, { x: 0.43, y: -0.05, z: 0 }, { x: 0.32, y: 0.16, z: 0.18 }, baseMaterials.zombieSkinDark)
+  addBox(group, { x: 0.64, y: -0.07, z: 0 }, { x: 0.2, y: 0.2, z: 0.18 }, baseMaterials.zombieSkin)
+  addBox(group, { x: 0.78, y: -0.03, z: 0 }, { x: 0.16, y: 0.07, z: 0.14 }, baseMaterials.zombieSkin)
+  addBox(group, { x: 0.12, y: 0.08, z: 0 }, { x: 0.22, y: 0.06, z: 0.15 }, baseMaterials.zombieBone)
+}
+
+function addVariantZombieArm(
+  group: Group,
+  sleeveMaterial: TintableMaterial,
+  size: { upper: number, forearm: number, hand: number, depth: number },
+): void {
+  addBox(group, { x: size.upper / 2 - 0.06, y: 0, z: 0 }, { x: size.upper, y: 0.2, z: size.depth }, sleeveMaterial)
+  addBox(group, { x: size.upper + size.forearm / 2 - 0.08, y: -0.04, z: 0 }, { x: size.forearm, y: 0.16, z: size.depth * 0.78 }, baseMaterials.zombieSkinDark)
+  addBox(group, { x: size.upper + size.forearm + size.hand / 2 - 0.1, y: -0.06, z: 0 }, { x: size.hand, y: 0.18, z: size.depth * 0.82 }, baseMaterials.zombieSkin)
+  addBox(group, { x: size.upper + size.forearm + size.hand - 0.04, y: -0.02, z: 0 }, { x: size.hand * 0.74, y: 0.06, z: size.depth * 0.62 }, baseMaterials.zombieBone)
+  addBox(group, { x: 0.03, y: 0.08, z: 0 }, { x: size.upper * 0.52, y: 0.06, z: size.depth * 0.55 }, baseMaterials.zombieBone)
+}
+
+function addZombieLeg(group: Group): void {
+  addBox(group, { x: 0, y: -0.03, z: 0 }, { x: 0.22, y: 0.58, z: 0.16 }, baseMaterials.zombiePants)
+  addBox(group, { x: 0.02, y: -0.05, z: 0.04 }, { x: 0.12, y: 0.2, z: 0.07 }, baseMaterials.zombieSkinDark)
+  addBox(group, { x: 0.01, y: -0.31, z: -0.02 }, { x: 0.13, y: 0.12, z: 0.07 }, baseMaterials.zombiePatch)
+}
+
+function addVariantZombieLeg(group: Group, size: { width: number, height: number, depth: number }): void {
+  addBox(group, { x: 0, y: -0.03, z: 0 }, { x: size.width, y: size.height, z: size.depth }, baseMaterials.zombiePants)
+  addBox(group, { x: 0.02, y: -0.05, z: size.depth * 0.22 }, { x: size.width * 0.56, y: size.height * 0.34, z: size.depth * 0.44 }, baseMaterials.zombieSkinDark)
+  addBox(group, { x: 0.01, y: -size.height / 2 - 0.03, z: -size.depth * 0.12 }, { x: size.width * 0.62, y: 0.1, z: size.depth * 0.48 }, baseMaterials.zombiePatch)
+}
+
+function addZombieFoot(group: Group): void {
+  addBox(group, { x: 0, y: 0.06, z: 0 }, { x: 0.22, y: 0.16, z: 0.16 }, baseMaterials.zombieBoot)
+  addBox(group, { x: 0, y: 0.17, z: 0 }, { x: 0.2, y: 0.1, z: 0.15 }, baseMaterials.zombiePants)
+}
+
+function addVariantZombieFoot(group: Group, size: { width: number, height: number, depth: number }): void {
+  addBox(group, { x: 0, y: size.height / 2 - 0.02, z: 0 }, { x: size.width, y: size.height, z: size.depth }, baseMaterials.zombieBoot)
+  addBox(group, { x: 0, y: size.height + 0.04, z: 0 }, { x: size.width * 0.88, y: 0.08, z: size.depth * 0.9 }, baseMaterials.zombiePants)
 }
 
 function createArenaObjectModel(entity: GameRenderEntity): Group {
@@ -482,8 +711,13 @@ function createArenaObjectModel(entity: GameRenderEntity): Group {
 
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0.45, z: 0 }, { x: 1, y: 0.9, z: 1 }, baseMaterials.wall)
-  addBox(group, { x: 0, y: 0.96, z: 0 }, { x: 1.04, y: 0.12, z: 1.04 }, baseMaterials.wallDark)
+  addBox(group, { x: 0, y: 0.36, z: 0 }, { x: 1, y: 0.72, z: 0.9 }, baseMaterials.wall)
+  addBox(group, { x: 0, y: 0.76, z: 0 }, { x: 1.08, y: 0.12, z: 1 }, baseMaterials.wallDark)
+  addBox(group, { x: 0, y: 0.12, z: 0 }, { x: 1.06, y: 0.14, z: 1 }, baseMaterials.wallDark)
+  addBox(group, { x: -0.34, y: 0.43, z: -0.34 }, { x: 0.2, y: 0.46, z: 0.18 }, baseMaterials.wallDark)
+  addBox(group, { x: 0.34, y: 0.43, z: 0.34 }, { x: 0.2, y: 0.46, z: 0.18 }, baseMaterials.wallDark)
+  addBox(group, { x: 0, y: 0.48, z: 0.39 }, { x: 0.48, y: 0.08, z: 0.08 }, baseMaterials.wallDark)
+  addBox(group, { x: 0.02, y: 0.55, z: -0.4 }, { x: 0.34, y: 0.07, z: 0.07 }, baseMaterials.wallDark)
 
   return group
 }
@@ -491,27 +725,44 @@ function createArenaObjectModel(entity: GameRenderEntity): Group {
 function createCrateModel(): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0.36, z: 0 }, { x: 0.78, y: 0.72, z: 0.78 }, baseMaterials.crate)
-  addBox(group, { x: 0, y: 0.76, z: 0 }, { x: 0.86, y: 0.08, z: 0.86 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.38, z: 0 }, { x: 0.9, y: 0.1, z: 0.14 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.38, z: 0 }, { x: 0.14, y: 0.1, z: 0.9 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.3, z: 0 }, { x: 0.76, y: 0.6, z: 0.76 }, baseMaterials.crate)
+  addBox(group, { x: 0, y: 0.64, z: 0 }, { x: 0.88, y: 0.1, z: 0.88 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.07, z: 0 }, { x: 0.86, y: 0.12, z: 0.86 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.36, z: -0.42 }, { x: 0.9, y: 0.14, z: 0.08 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.36, z: 0.42 }, { x: 0.9, y: 0.14, z: 0.08 }, baseMaterials.crateTrim)
+  addBox(group, { x: -0.42, y: 0.36, z: 0 }, { x: 0.08, y: 0.14, z: 0.9 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0.42, y: 0.36, z: 0 }, { x: 0.08, y: 0.14, z: 0.9 }, baseMaterials.crateTrim)
+  const frontBrace = addBox(group, { x: -0.18, y: 0.42, z: 0.47 }, { x: 0.52, y: 0.11, z: 0.06 }, baseMaterials.crateTrim)
+  const backBrace = addBox(group, { x: 0.18, y: 0.42, z: -0.47 }, { x: 0.52, y: 0.11, z: 0.06 }, baseMaterials.crateTrim)
+  frontBrace.rotation.y = -Math.PI / 6
+  backBrace.rotation.y = Math.PI / 6
+  addBox(group, { x: -0.22, y: 0.72, z: 0 }, { x: 0.1, y: 0.06, z: 0.62 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0.22, y: 0.72, z: 0 }, { x: 0.1, y: 0.06, z: 0.62 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.74, z: 0 }, { x: 0.54, y: 0.04, z: 0.1 }, baseMaterials.wallDark)
 
   return group
 }
 
 function createBarrelModel(): Group {
   const group = new Group()
-  const barrel = new Mesh(new CylinderGeometry(0.34, 0.36, 0.82, 18), cloneMaterial(baseMaterials.barrel))
-  const top = new Mesh(new CylinderGeometry(0.36, 0.36, 0.08, 18), cloneMaterial(baseMaterials.barrelBand))
-  const band = new Mesh(new CylinderGeometry(0.365, 0.365, 0.08, 18), cloneMaterial(baseMaterials.barrelBand))
-  const warning = new Mesh(new ConeGeometry(0.16, 0.04, 3), cloneMaterial(baseMaterials.pickupAmmo))
+  const body = new Mesh(new CylinderGeometry(0.5, 0.43, 0.72, 8), cloneMaterial(baseMaterials.barrel))
+  const topRing = new Mesh(new CylinderGeometry(0.52, 0.48, 0.12, 8), cloneMaterial(baseMaterials.barrelBand))
+  const baseRing = new Mesh(new CylinderGeometry(0.46, 0.52, 0.12, 8), cloneMaterial(baseMaterials.barrelBand))
+  const topPlate = new Mesh(new CylinderGeometry(0.27, 0.33, 0.08, 8), cloneMaterial(baseMaterials.pickupAmmo))
+  const fuseCap = new Mesh(new CylinderGeometry(0.08, 0.1, 0.08, 8), cloneMaterial(baseMaterials.weapon))
 
-  barrel.position.y = 0.41
-  top.position.y = 0.86
-  band.position.y = 0.46
-  warning.position.set(0.02, 0.93, 0)
-  warning.rotation.y = Math.PI / 2
-  group.add(barrel, top, band, warning)
+  body.position.y = 0.43
+  topRing.position.y = 0.78
+  baseRing.position.y = 0.1
+  topPlate.position.y = 0.9
+  fuseCap.position.y = 0.99
+  group.add(body, topRing, baseRing, topPlate, fuseCap)
+  addBox(group, { x: -0.3, y: 0.44, z: 0.36 }, { x: 0.08, y: 0.58, z: 0.06 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0.3, y: 0.44, z: 0.36 }, { x: 0.08, y: 0.58, z: 0.06 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0, y: 0.49, z: 0.5 }, { x: 0.16, y: 0.42, z: 0.05 }, baseMaterials.pickupAmmo)
+  addBox(group, { x: 0, y: 0.51, z: 0.54 }, { x: 0.06, y: 0.5, z: 0.04 }, baseMaterials.weapon)
+  addBox(group, { x: 0, y: 0.97, z: -0.14 }, { x: 0.34, y: 0.04, z: 0.06 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0, y: 0.97, z: 0.14 }, { x: 0.34, y: 0.04, z: 0.06 }, baseMaterials.barrelBand)
   configureShadow(group)
 
   return group
@@ -520,8 +771,13 @@ function createBarrelModel(): Group {
 function createDebrisModel(): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0.11, z: 0 }, { x: 0.44, y: 0.16, z: 0.22 }, baseMaterials.debris)
-  group.rotation.y = Math.PI / 5
+  const plank = addBox(group, { x: -0.04, y: 0.11, z: 0 }, { x: 0.5, y: 0.13, z: 0.18 }, baseMaterials.debris)
+  const chip = addBox(group, { x: 0.22, y: 0.08, z: -0.14 }, { x: 0.22, y: 0.1, z: 0.14 }, baseMaterials.crateTrim)
+  const splinter = addBox(group, { x: -0.2, y: 0.08, z: 0.16 }, { x: 0.26, y: 0.08, z: 0.08 }, baseMaterials.wallDark)
+
+  plank.rotation.y = Math.PI / 6
+  chip.rotation.y = -Math.PI / 8
+  splinter.rotation.y = Math.PI / 3
 
   return group
 }
@@ -529,8 +785,14 @@ function createDebrisModel(): Group {
 function createEntranceMarkerModel(): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: SURFACE_Y, z: 0 }, { x: 1.1, y: 0.03, z: 0.3 }, baseMaterials.markerRed)
-  addBox(group, { x: 0.42, y: SURFACE_Y + 0.02, z: 0 }, { x: 0.34, y: 0.04, z: 0.52 }, baseMaterials.markerRed)
+  addBox(group, { x: 0, y: SURFACE_Y, z: 0 }, { x: 1.22, y: 0.03, z: 0.36 }, baseMaterials.markerRed)
+  addBox(group, { x: -0.46, y: SURFACE_Y + 0.02, z: 0 }, { x: 0.12, y: 0.04, z: 0.62 }, baseMaterials.markerRed)
+  addBox(group, { x: 0.46, y: SURFACE_Y + 0.02, z: 0 }, { x: 0.12, y: 0.04, z: 0.62 }, baseMaterials.markerRed)
+  const leftChevron = addBox(group, { x: -0.12, y: SURFACE_Y + 0.03, z: 0.1 }, { x: 0.42, y: 0.04, z: 0.08 }, baseMaterials.markerOrange)
+  const rightChevron = addBox(group, { x: -0.12, y: SURFACE_Y + 0.03, z: -0.1 }, { x: 0.42, y: 0.04, z: 0.08 }, baseMaterials.markerOrange)
+
+  leftChevron.rotation.y = Math.PI / 6
+  rightChevron.rotation.y = -Math.PI / 6
 
   return group
 }
@@ -540,8 +802,13 @@ function createSpawnMarkerModel(): Group {
   const ring = new Mesh(new RingGeometry(0.34, 0.46, 6), cloneMaterial(baseMaterials.markerGreen))
 
   ring.rotation.x = -Math.PI / 2
-  ring.position.y = SURFACE_Y
+  ring.position.y = SURFACE_Y + 0.025
   group.add(ring)
+  addBox(group, { x: 0, y: SURFACE_Y - 0.01, z: 0 }, { x: 0.82, y: 0.02, z: 0.82 }, baseMaterials.markerBlue)
+  addBox(group, { x: -0.36, y: SURFACE_Y + 0.02, z: -0.36 }, { x: 0.14, y: 0.04, z: 0.14 }, baseMaterials.markerGreen)
+  addBox(group, { x: 0.36, y: SURFACE_Y + 0.02, z: -0.36 }, { x: 0.14, y: 0.04, z: 0.14 }, baseMaterials.markerGreen)
+  addBox(group, { x: -0.36, y: SURFACE_Y + 0.02, z: 0.36 }, { x: 0.14, y: 0.04, z: 0.14 }, baseMaterials.markerGreen)
+  addBox(group, { x: 0.36, y: SURFACE_Y + 0.02, z: 0.36 }, { x: 0.14, y: 0.04, z: 0.14 }, baseMaterials.markerGreen)
 
   return group
 }
@@ -550,20 +817,26 @@ function createPickupModel(entity: GameRenderEntity): Group {
   const group = new Group()
   const material = pickupMaterial(entity)
 
-  addBox(group, { x: 0, y: 0.18, z: 0 }, { x: 0.46, y: 0.36, z: 0.46 }, material)
+  addBox(group, { x: 0, y: 0.16, z: 0 }, { x: 0.68, y: 0.24, z: 0.68 }, baseMaterials.healthBarBack)
+  addBox(group, { x: 0, y: 0.38, z: 0 }, { x: 0.56, y: 0.36, z: 0.56 }, material)
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.pickupHealth) {
-    addBox(group, { x: 0.01, y: 0.42, z: 0 }, { x: 0.08, y: 0.06, z: 0.3 }, baseMaterials.markerRed)
-    addBox(group, { x: 0.01, y: 0.42, z: 0 }, { x: 0.3, y: 0.06, z: 0.08 }, baseMaterials.markerRed)
+    addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.1, y: 0.08, z: 0.36 }, baseMaterials.markerRed)
+    addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.36, y: 0.08, z: 0.1 }, baseMaterials.markerRed)
   }
   else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupGrenades) {
-    const sphere = new Mesh(new SphereGeometry(0.18, 12, 8), cloneMaterial(baseMaterials.grenade))
-    sphere.position.y = 0.48
-    sphere.castShadow = true
-    group.add(sphere)
+    const left = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
+    const right = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
+
+    left.position.set(0.02, 0.66, -0.16)
+    right.position.set(0.02, 0.66, 0.16)
+    left.castShadow = true
+    right.castShadow = true
+    group.add(left, right)
   }
   else {
-    addBox(group, { x: 0.05, y: 0.45, z: 0 }, { x: 0.44, y: 0.08, z: 0.1 }, baseMaterials.weapon)
+    addBox(group, { x: 0.12, y: 0.66, z: 0 }, { x: 0.6, y: 0.1, z: 0.14 }, baseMaterials.weapon)
+    addBox(group, { x: -0.2, y: 0.68, z: 0 }, { x: 0.16, y: 0.18, z: 0.18 }, baseMaterials.weaponLight)
   }
 
   return group
@@ -755,8 +1028,13 @@ function addBox(
   position: { x: number, y: number, z: number },
   size: { x: number, y: number, z: number },
   material: TintableMaterial,
+  name?: string,
 ): Mesh {
   const mesh = new Mesh(new BoxGeometry(size.x, size.y, size.z), cloneMaterial(material))
+
+  if (name) {
+    mesh.name = name
+  }
 
   mesh.position.set(position.x, position.y, position.z)
   mesh.castShadow = true
@@ -790,11 +1068,18 @@ function applyEntityMaterialState(materials: TintableMaterial[], entity: GameRen
   }
 }
 
-function applyEntityPresentationState(group: Group, entity: GameRenderEntity): void {
-  if (uiMarkerPresentationKind(entity) !== 'health-bar') {
+export function applyEntityPresentationState(group: Group, entity: GameRenderEntity): void {
+  if (uiMarkerPresentationKind(entity) === 'health-bar') {
+    applyHealthBarPresentationState(group, entity)
     return
   }
 
+  if (entity.presentationVariant === 'zombie' && entity.animationState) {
+    applyStandardZombiePresentationState(group, entity)
+  }
+}
+
+function applyHealthBarPresentationState(group: Group, entity: GameRenderEntity): void {
   const fill = group.getObjectByName('health-fill')
   const progress = clamp(entity.progress ?? 0, 0, 1)
 
@@ -810,6 +1095,122 @@ function applyEntityPresentationState(group: Group, entity: GameRenderEntity): v
   if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
     material.color.setHex(healthBarColor(progress))
   }
+}
+
+function applyStandardZombiePresentationState(group: Group, entity: GameRenderEntity): void {
+  const phase = entity.animationPhase ?? 0
+  const torso = group.getObjectByName(ZOMBIE_PARTS.torso)
+  const head = group.getObjectByName(ZOMBIE_PARTS.head)
+  const jaw = group.getObjectByName(ZOMBIE_PARTS.jaw)
+  const leftArm = group.getObjectByName(ZOMBIE_PARTS.leftArm)
+  const rightArm = group.getObjectByName(ZOMBIE_PARTS.rightArm)
+  const leftLeg = group.getObjectByName(ZOMBIE_PARTS.leftLeg)
+  const rightLeg = group.getObjectByName(ZOMBIE_PARTS.rightLeg)
+  const leftFoot = group.getObjectByName(ZOMBIE_PARTS.leftFoot)
+  const rightFoot = group.getObjectByName(ZOMBIE_PARTS.rightFoot)
+
+  resetStandardZombiePose(group)
+
+  if (
+    !torso
+    || !head
+    || !jaw
+    || !leftArm
+    || !rightArm
+    || !leftLeg
+    || !rightLeg
+    || !leftFoot
+    || !rightFoot
+  ) {
+    return
+  }
+
+  if (entity.animationState === 'attack') {
+    const lunge = Math.sin(clamp(phase, 0, 1) * Math.PI)
+
+    torso.position.x += 0.1 * lunge
+    torso.position.y -= 0.03 * lunge
+    torso.rotation.z = -0.06 * lunge
+    head.position.x += 0.12 * lunge
+    head.position.y -= 0.03 * lunge
+    head.rotation.z = -0.12 * lunge
+    jaw.position.x += 0.14 * lunge
+    jaw.scale.y = 1 + 0.42 * lunge
+    leftArm.position.x += 0.28 * lunge
+    rightArm.position.x += 0.28 * lunge
+    leftArm.position.z -= 0.015 * lunge
+    rightArm.position.z += 0.015 * lunge
+    leftArm.rotation.z = -0.42 * lunge
+    rightArm.rotation.z = -0.36 * lunge
+    leftLeg.rotation.z = 0.08 * lunge
+    rightLeg.rotation.z = -0.08 * lunge
+    leftFoot.position.x -= 0.04 * lunge
+    rightFoot.position.x -= 0.02 * lunge
+    return
+  }
+
+  if (entity.animationState === 'walk') {
+    const stride = Math.sin(phase * TAU)
+    const lift = Math.max(0, Math.sin(phase * TAU))
+    const counterLift = Math.max(0, Math.sin(phase * TAU + Math.PI))
+
+    torso.position.y += Math.abs(stride) * 0.035
+    torso.rotation.z = stride * 0.035
+    head.position.y += Math.abs(stride) * 0.025
+    head.rotation.z = stride * 0.045
+    jaw.position.y += Math.abs(stride) * 0.025
+    leftArm.rotation.z = -0.08 - stride * 0.18
+    rightArm.rotation.z = -0.08 + stride * 0.18
+    leftArm.position.x += 0.04 + stride * 0.03
+    rightArm.position.x += 0.04 - stride * 0.03
+    leftLeg.rotation.z = stride * 0.26
+    rightLeg.rotation.z = -stride * 0.26
+    leftFoot.position.x += stride * 0.08
+    rightFoot.position.x -= stride * 0.08
+    leftFoot.position.y += lift * 0.035
+    rightFoot.position.y += counterLift * 0.035
+    return
+  }
+
+  const sway = Math.sin(phase * TAU)
+
+  torso.position.y += sway * 0.018
+  torso.rotation.z = sway * 0.025
+  head.position.y += Math.sin(phase * TAU + 0.7) * 0.018
+  head.rotation.z = sway * 0.035
+  jaw.scale.y = 1 + Math.max(0, sway) * 0.12
+  leftArm.position.x += 0.03
+  rightArm.position.x += 0.03
+  leftArm.rotation.z = -0.08 + sway * 0.04
+  rightArm.rotation.z = -0.08 - sway * 0.04
+}
+
+function resetStandardZombiePose(group: Group): void {
+  setPartPose(group, ZOMBIE_PARTS.torso, { x: -0.05, y: 0.76, z: 0 })
+  setPartPose(group, ZOMBIE_PARTS.head, { x: -0.12, y: 1.34, z: 0 })
+  setPartPose(group, ZOMBIE_PARTS.jaw, { x: 0.28, y: 1.21, z: 0 })
+  setPartPose(group, ZOMBIE_PARTS.leftArm, { x: 0.08, y: 0.92, z: -0.31 })
+  setPartPose(group, ZOMBIE_PARTS.rightArm, { x: 0.08, y: 0.92, z: 0.31 })
+  setPartPose(group, ZOMBIE_PARTS.leftLeg, { x: -0.12, y: 0.45, z: -0.11 })
+  setPartPose(group, ZOMBIE_PARTS.rightLeg, { x: -0.12, y: 0.45, z: 0.11 })
+  setPartPose(group, ZOMBIE_PARTS.leftFoot, { x: -0.12, y: 0.08, z: -0.11 })
+  setPartPose(group, ZOMBIE_PARTS.rightFoot, { x: -0.12, y: 0.08, z: 0.11 })
+}
+
+function setPartPose(
+  root: Group,
+  name: string,
+  position: { x: number, y: number, z: number },
+): void {
+  const part = root.getObjectByName(name)
+
+  if (!part) {
+    return
+  }
+
+  part.position.set(position.x, position.y, position.z)
+  part.rotation.set(0, 0, 0)
+  part.scale.set(1, 1, 1)
 }
 
 function healthBarColor(progress: number): number {

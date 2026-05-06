@@ -13,6 +13,7 @@ import type {
   SimulationWeaponKind,
 } from '../simulation'
 import type {
+  GameRenderAnimationState,
   GameRenderBounds,
   GameRenderEffect,
   GameRenderEntity,
@@ -36,6 +37,7 @@ const ENEMY_SPAWN_EMERGENCE_TICKS = 18
 const DEBRIS_BURST_EFFECT_COUNT = 4
 const EXPLOSION_DEBRIS_EFFECT_COUNT = 4
 const EXPLOSION_IMPULSE_EFFECT_LIMIT = 8
+const ENEMY_ATTACK_ANIMATION_TICKS = 16
 const WORLD_DEPTH_BASE = 1000
 const WORLD_DEPTH_STEP = 10
 const UI_DEPTH_BASE = 3000
@@ -44,8 +46,24 @@ const CENTER_ANCHOR: SimulationVector = { x: 0.5, y: 0.5 }
 const FOOT_ANCHOR: SimulationVector = { x: 0.5, y: 0.84 }
 const PROP_ANCHOR: SimulationVector = { x: 0.5, y: 0.76 }
 const PICKUP_ANCHOR: SimulationVector = { x: 0.5, y: 0.74 }
+const PLAYER_BASE_SCALE = 1.46
 const PLAYER_HEALTH_BAR_HEIGHT = 1.86
 const PLAYER_WEAPON_ICON_OFFSET: SimulationVector = { x: 0.76, y: 0 }
+const PLAYER_WEAPON_SIDE_OFFSET = 0.31 * PLAYER_BASE_SCALE
+const FIREARM_PROJECTILE_MODEL_CENTER_Y = 0.32
+const FIREARM_PROJECTILE_MODEL_SCALE = 0.46
+const MUZZLE_FLASH_MODEL_CENTER_Y = 0.2
+const MUZZLE_FLASH_MODEL_HALF_LENGTH = 0.38
+const WEAPON_MUZZLE_FORWARD_OFFSETS: Record<SimulationWeaponKind, number> = {
+  pistol: 1.16 * PLAYER_BASE_SCALE,
+  shotgun: 1.5 * PLAYER_BASE_SCALE,
+  grenade: 0.58,
+}
+const WEAPON_BARREL_CENTER_HEIGHTS: Record<SimulationWeaponKind, number> = {
+  pistol: 0.55 * PLAYER_BASE_SCALE,
+  shotgun: 0.57 * PLAYER_BASE_SCALE,
+  grenade: 0.55 * PLAYER_BASE_SCALE,
+}
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
   barrel: GAME_ASSET_ALIASES.breakableBarrel,
@@ -134,7 +152,6 @@ export function buildGameRenderFrame(
     : new Map<string, SimulationVector>()
   const activeEffects = options.effects ?? []
   const feedbackByEntityId = buildEntityFeedbackIndex(activeEffects, nowMs)
-  const kickByEntityId = buildPlayerKickIndex(activeEffects, nowMs)
   const entities: GameRenderEntity[] = []
   const interpolate = (key: string, position: SimulationVector) =>
     interpolatePosition(previousByKey.get(key), position, alpha)
@@ -209,8 +226,8 @@ export function buildGameRenderFrame(
     entities.push(groundShadowEntity(
       `shadow:pickup:${pickup.id}`,
       pickupPosition,
-      { x: 0.62, y: 0.32 },
-      0.18,
+      { x: 0.86, y: 0.46 },
+      0.22,
       zIndex - 2,
     ))
 
@@ -222,7 +239,7 @@ export function buildGameRenderFrame(
       position: pickupPosition,
       anchor: PICKUP_ANCHOR,
       rotation: 0,
-      scale: 0.8,
+      scale: 1.12,
       alpha: 1,
       zIndex,
     })
@@ -233,13 +250,15 @@ export function buildGameRenderFrame(
     const projectileHeight = projectileHeightOffset(projectile)
     const projectileZIndex = worldDepth(projectilePosition, 18)
 
-    entities.push(groundShadowEntity(
-      `shadow:projectile:${projectile.id}`,
-      projectilePosition,
-      projectile.kind === 'grenade' ? { x: 0.34, y: 0.2 } : { x: 0.22, y: 0.12 },
-      projectile.kind === 'grenade' ? 0.2 : 0.12,
-      projectileZIndex - 3,
-    ))
+    if (projectile.kind === 'grenade') {
+      entities.push(groundShadowEntity(
+        `shadow:projectile:${projectile.id}`,
+        projectilePosition,
+        { x: 0.34, y: 0.2 },
+        0.2,
+        projectileZIndex - 3,
+      ))
+    }
 
     entities.push({
       id: `projectile:${projectile.id}`,
@@ -253,23 +272,6 @@ export function buildGameRenderFrame(
       scale: projectile.kind === 'grenade' ? 0.72 : 0.46,
       alpha: 1,
       zIndex: projectileZIndex,
-    })
-
-    entities.push({
-      id: `effect:projectile-trail:${projectile.id}`,
-      kind: 'effect',
-      layer: 'effects',
-      assetAlias: GAME_ASSET_ALIASES.effectHitSpark,
-      position: {
-        x: projectilePosition.x - normalizeVector(projectile.velocity).x * 0.32,
-        y: projectilePosition.y - normalizeVector(projectile.velocity).y * 0.32,
-      },
-      anchor: CENTER_ANCHOR,
-      heightOffset: projectileHeight * 0.82,
-      rotation: vectorAngle(projectile.velocity),
-      scale: 0.34,
-      alpha: 0.72,
-      zIndex: projectileZIndex + 1,
     })
 
     if (projectile.blastRadius !== null) {
@@ -322,6 +324,7 @@ export function buildGameRenderFrame(
     const emergenceProgress = emergedEnemyProgress(enemy, snapshot.tick)
     const enemyVisualScale = enemyScale(enemy, nowMs) * spawningEnemyScale(spawnProgress) + damageFeedback * 0.08
     const enemyZIndex = worldDepth(enemyPosition, 12)
+    const enemyAnimation = enemy.kind === 'zombie' ? enemyAnimationState(enemy, nowMs) : null
 
     if (spawnProgress !== null) {
       const pulse = spawnPulse(enemy.id, nowMs)
@@ -358,6 +361,9 @@ export function buildGameRenderFrame(
       anchor: FOOT_ANCHOR,
       rotation: enemyRotation(enemy, enemyPosition, targetPosition),
       scale: enemyVisualScale,
+      animationState: enemyAnimation?.state,
+      animationPhase: enemyAnimation?.phase,
+      presentationVariant: enemy.kind,
       alpha: spawningEnemyAlpha(spawnProgress),
       tint: enemyTint(enemy, spawnProgress, damageFeedback),
       zIndex: enemyZIndex,
@@ -383,9 +389,9 @@ export function buildGameRenderFrame(
   for (const player of snapshot.players) {
     const entityId = `player:${player.id}`
     const playerPosition = interpolate(`player:${player.id}`, player.position)
-    const playerVisualPosition = addVectors(playerPosition, kickByEntityId.get(entityId) ?? { x: 0, y: 0 })
+    const playerVisualPosition = playerPosition
     const damageFeedback = feedbackByEntityId.get(entityId) ?? 0
-    const playerScale = 1.46 + damageFeedback * 0.05
+    const playerScale = PLAYER_BASE_SCALE + damageFeedback * 0.05
     const playerZIndex = worldDepth(playerVisualPosition, 14)
 
     entities.push(groundShadowEntity(
@@ -405,6 +411,7 @@ export function buildGameRenderFrame(
       anchor: FOOT_ANCHOR,
       rotation: vectorAngle(player.aimDirection),
       scale: playerScale,
+      weaponKind: player.currentWeapon,
       alpha: player.status === 'down' ? 0.62 : 1,
       tint: damageFeedback > 0 ? 0xfff4d8 : undefined,
       zIndex: playerZIndex,
@@ -562,14 +569,20 @@ export function collectRenderEffectsFromEvents(
       const direction = normalizeVector(player?.aimDirection ?? { x: 1, y: 0 })
       const feedback = weaponFireFeedback(event.entityId)
       const origin = eventPosition(event, snapshot)
+      const forwardOffset = weaponMuzzleForwardOffset(event.entityId)
+      const effectCenterOffset = event.entityId === 'grenade'
+        ? forwardOffset
+        : forwardOffset + MUZZLE_FLASH_MODEL_HALF_LENGTH * feedback.scale
+      const sideOffset = event.entityId === 'grenade' ? 0 : PLAYER_WEAPON_SIDE_OFFSET
 
       effects.push({
         id: `${event.seq}:muzzle-flash`,
         kind: 'muzzle-flash',
         position: {
-          x: origin.x + direction.x * 0.72,
-          y: origin.y + direction.y * 0.72,
+          x: origin.x + direction.x * effectCenterOffset - direction.y * sideOffset,
+          y: origin.y + direction.y * effectCenterOffset + direction.x * sideOffset,
         },
+        heightOffset: weaponMuzzleFlashHeightOffset(event.entityId, feedback.scale),
         startedAtMs: nowMs,
         durationMs: feedback.durationMs,
         rotation: vectorAngle(direction),
@@ -1053,33 +1066,6 @@ function buildEntityFeedbackIndex(effects: GameRenderEffect[], nowMs: number): M
   return feedbackByEntityId
 }
 
-function buildPlayerKickIndex(effects: GameRenderEffect[], nowMs: number): Map<string, SimulationVector> {
-  const kickByEntityId = new Map<string, SimulationVector>()
-
-  for (const effect of effects) {
-    if (!effect.sourceEntityId || effect.kind !== 'muzzle-flash') {
-      continue
-    }
-
-    const progress = effectProgress(effect, nowMs)
-
-    if (progress === null) {
-      continue
-    }
-
-    const direction = vectorFromAngle(effect.rotation ?? 0)
-    const distance = clamp(0.12 * (effect.intensity ?? 1) * (1 - progress), 0, 0.16)
-    const currentKick = kickByEntityId.get(effect.sourceEntityId) ?? { x: 0, y: 0 }
-
-    kickByEntityId.set(effect.sourceEntityId, {
-      x: currentKick.x - direction.x * distance,
-      y: currentKick.y - direction.y * distance,
-    })
-  }
-
-  return kickByEntityId
-}
-
 function effectProgress(effect: GameRenderEffect, nowMs: number): number | null {
   if (effect.durationMs <= 0) {
     return null
@@ -1172,7 +1158,7 @@ function effectHeightOffset(effect: GameRenderEffect, progress: number): number 
     case 'debris-burst':
       return 0.12 + Math.sin(progress * Math.PI) * 0.34
     case 'muzzle-flash':
-      return 0.22
+      return effect.heightOffset ?? weaponMuzzleFlashHeightOffset(undefined, effect.scale ?? 1)
     case 'damage-spark':
     case 'impact-spark':
     case 'impulse-streak':
@@ -1208,11 +1194,17 @@ function effectZIndex(effect: GameRenderEffect, progress: number): number {
 function projectileHeightOffset(projectile: { kind: SimulationProjectileKind, ageTicks: number, lifetimeTicks: number }): number {
   if (projectile.kind === 'grenade') {
     const progress = projectileFuseProgress(projectile.ageTicks, projectile.lifetimeTicks)
+    const bounce = Math.abs(Math.sin(progress * Math.PI * 5.5))
+    const envelope = Math.max(0, 1 - progress)
 
-    return 0.24 + Math.sin(progress * Math.PI) * 0.46
+    return 0.12 + bounce * envelope * 0.46
   }
 
-  return projectile.kind === 'shotgun-pellet' ? 0.1 : 0.14
+  const barrelCenterHeight = projectile.kind === 'shotgun-pellet'
+    ? WEAPON_BARREL_CENTER_HEIGHTS.shotgun
+    : WEAPON_BARREL_CENTER_HEIGHTS.pistol
+
+  return barrelCenterHeight - FIREARM_PROJECTILE_MODEL_CENTER_Y * FIREARM_PROJECTILE_MODEL_SCALE
 }
 
 function arenaObjectAnchor(arenaObject: SimulationArenaObjectState): SimulationVector {
@@ -1380,13 +1372,32 @@ function reviveMarkerTint(player: SimulationPlayerState): number {
 function weaponFireFeedback(weapon: string | undefined): { durationMs: number, scale: number, intensity: number } {
   switch (weapon) {
     case 'shotgun':
-      return { durationMs: 190, scale: 0.68, intensity: 1.25 }
+      return { durationMs: 160, scale: 0.48, intensity: 1.15 }
     case 'grenade':
       return { durationMs: 210, scale: 0.6, intensity: 0.95 }
     case 'pistol':
     default:
-      return { durationMs: 140, scale: 0.5, intensity: 0.65 }
+      return { durationMs: 90, scale: 0.22, intensity: 0.45 }
   }
+}
+
+function weaponMuzzleForwardOffset(weapon: string | undefined): number {
+  if (weapon === 'pistol' || weapon === 'shotgun' || weapon === 'grenade') {
+    return WEAPON_MUZZLE_FORWARD_OFFSETS[weapon]
+  }
+
+  return WEAPON_MUZZLE_FORWARD_OFFSETS.pistol
+}
+
+function weaponMuzzleFlashHeightOffset(weapon: string | undefined, scale: number): number {
+  const barrelCenterHeight =
+    weapon === 'shotgun'
+      ? WEAPON_BARREL_CENTER_HEIGHTS.shotgun
+      : weapon === 'grenade'
+        ? WEAPON_BARREL_CENTER_HEIGHTS.grenade
+        : WEAPON_BARREL_CENTER_HEIGHTS.pistol
+
+  return barrelCenterHeight - MUZZLE_FLASH_MODEL_CENTER_Y * scale
 }
 
 function buildPreviousPositionIndex(snapshot: SimulationSnapshot): Map<string, SimulationVector> {
@@ -1540,6 +1551,45 @@ function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
   return baseScale + step
 }
 
+function enemyAnimationState(
+  enemy: SimulationEnemyState,
+  nowMs: number,
+): { state: GameRenderAnimationState, phase: number } {
+  const attackPhase = enemyAttackAnimationPhase(enemy)
+
+  if (attackPhase !== null) {
+    return { state: 'attack', phase: attackPhase }
+  }
+
+  if (enemy.status === 'active' && nonZeroVector(enemy.velocity)) {
+    return { state: 'walk', phase: cyclePhase(nowMs / 420 + stableEntityPhase(enemy.id)) }
+  }
+
+  return { state: 'idle', phase: cyclePhase(nowMs / 1300 + stableEntityPhase(enemy.id)) }
+}
+
+function enemyAttackAnimationPhase(enemy: SimulationEnemyState): number | null {
+  if (
+    enemy.status !== 'active'
+    || !enemy.targetPlayerId
+    || enemy.attackCooldownTicks <= 0
+  ) {
+    return null
+  }
+
+  const elapsedTicks = enemy.attackCooldownTicks - enemy.attackCooldownTicksRemaining
+
+  if (elapsedTicks < 0 || elapsedTicks > ENEMY_ATTACK_ANIMATION_TICKS) {
+    return null
+  }
+
+  return clamp(elapsedTicks / ENEMY_ATTACK_ANIMATION_TICKS, 0, 1)
+}
+
+function cyclePhase(value: number): number {
+  return value - Math.floor(value)
+}
+
 function enemyAssetAlias(enemy: SimulationEnemyState): GameAssetAlias {
   return enemy.kind === 'brute' ? GAME_ASSET_ALIASES.enemyBrute : GAME_ASSET_ALIASES.enemyZombie
 }
@@ -1553,7 +1603,7 @@ function enemyTint(
     return 0xffe0a3
   }
 
-  return spawningEnemyTint(spawnProgress) ?? (enemy.kind === 'runner' ? 0xffb45c : undefined)
+  return spawningEnemyTint(spawnProgress)
 }
 
 function spawningEnemyProgress(enemy: SimulationEnemyState, tick: number): number | null {
