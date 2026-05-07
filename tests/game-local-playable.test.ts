@@ -179,7 +179,7 @@ describe('local playable game flow', () => {
     expect(lobby.enemies).toHaveLength(0)
     expect(lobby.projectiles).toHaveLength(0)
     expect(lobby.pickups).toHaveLength(0)
-    expect(hud.flowPanel?.actions.map(action => action.action)).toEqual(['start'])
+    expect(hud.flowPanel?.actions).toEqual([{ action: 'start', label: 'Enter Arena', tone: 'primary' }])
 
     simulation.start()
 

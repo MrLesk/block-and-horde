@@ -2,6 +2,8 @@ import type {
   MovementIntent,
   RuntimeGamepadLike,
   RuntimeEventTarget,
+  RuntimeInputDeviceKind,
+  RuntimeInputDeviceState,
   RuntimeInputSource,
   RuntimeInputState,
   RuntimePlayerInputState,
@@ -167,11 +169,17 @@ export class KeyboardInputLayer {
     const players = {} as Record<RuntimePlayerSlot, RuntimePlayerInputState>
 
     for (const player of playerSlots) {
-      players[player] = this.readPlayerInput(player, gamepadInputs[player], player === mousePlayer ? mouseInput : emptyMouseInput())
+      players[player] = this.readPlayerInput(player, gamepadInputs.players[player], player === mousePlayer ? mouseInput : emptyMouseInput())
     }
 
     const input = {
       players,
+      devices: [
+        this.readKeyboardDeviceInput('keyboard-left', 'Keyboard left side', 'player1'),
+        this.readKeyboardDeviceInput('keyboard-right', 'Keyboard right side', 'player2'),
+        inputDeviceFromState('mouse', 'mouse', 'Mouse', playerInputFromMouse(mouseInput)),
+        ...gamepadInputs.devices,
+      ],
       startRequested: this.pendingStart || gamepadInputs.startRequested,
     }
 
@@ -294,6 +302,33 @@ export class KeyboardInputLayer {
     }
   }
 
+  private readKeyboardDeviceInput(
+    deviceId: string,
+    deviceLabel: string,
+    player: RuntimePlayerSlot,
+  ): RuntimeInputDeviceState {
+    const movement = this.readIntent(this.pressedMovementCodes[player], movementKeys[player])
+    const aim = this.readIntent(this.pressedAimCodes[player], aimKeys[player])
+    const firing = this.isPlayerFiring(player)
+    const switchWeapon = this.pendingWeaponSwitch[player]
+    const active = vectorIsActive(movement)
+      || vectorIsActive(aim)
+      || firing
+      || switchWeapon !== 'none'
+
+    return inputDeviceFromState(deviceId, 'keyboard', deviceLabel, {
+      movement,
+      aim,
+      firing,
+      switchWeapon,
+      active,
+      source: active ? 'keyboard' : 'none',
+      assignedGamepadIndex: null,
+      pressedAimKeys: Array.from(this.pressedAimCodes[player]).sort(),
+      pressedMovementKeys: Array.from(this.pressedMovementCodes[player]).sort(),
+    })
+  }
+
   private isPlayerFiring(player: RuntimePlayerSlot): boolean {
     for (const code of this.pressedFireCodes) {
       if (fireKeys[code] === player) {
@@ -323,8 +358,9 @@ export class KeyboardInputLayer {
   }
 
   private readGamepadInputs(): RuntimeGamepadInputs {
-    const inputs = Object.fromEntries(playerSlots.map(player => [player, emptyGamepadInput(gamepadSlotIndex[player])])) as unknown as RuntimeGamepadInputs
-    inputs.startRequested = false
+    const inputs = Object.fromEntries(playerSlots.map(player => [player, emptyGamepadInput(gamepadSlotIndex[player])])) as Record<RuntimePlayerSlot, RuntimeGamepadInput>
+    const devices: RuntimeInputDeviceState[] = []
+    let startRequested = false
     const gamepads = this.target.navigator?.getGamepads() ?? []
     const currentButtonsByIndex = new Map<number, Set<number>>()
 
@@ -341,7 +377,13 @@ export class KeyboardInputLayer {
 
       currentButtonsByIndex.set(gamepad.index, pressedButtons)
       inputs[player] = gamepadInputFromState(gamepad, pressedButtons, previousButtons)
-      inputs.startRequested ||= edgePressed(pressedButtons, previousButtons, GAMEPAD_START_BUTTON)
+      devices.push(inputDeviceFromState(
+        `gamepad-${gamepad.index}`,
+        'gamepad',
+        `Gamepad ${gamepad.index + 1}`,
+        playerInputFromGamepad(inputs[player]),
+      ))
+      startRequested ||= edgePressed(pressedButtons, previousButtons, GAMEPAD_START_BUTTON)
     }
 
     this.previousGamepadButtonsByIndex.clear()
@@ -349,7 +391,11 @@ export class KeyboardInputLayer {
       this.previousGamepadButtonsByIndex.set(index, buttons)
     }
 
-    return inputs
+    return {
+      players: inputs,
+      devices,
+      startRequested,
+    }
   }
 }
 
@@ -370,7 +416,9 @@ interface RuntimeMouseInput {
   active: boolean
 }
 
-type RuntimeGamepadInputs = Record<RuntimePlayerSlot, RuntimeGamepadInput> & {
+interface RuntimeGamepadInputs {
+  players: Record<RuntimePlayerSlot, RuntimeGamepadInput>
+  devices: RuntimeInputDeviceState[]
   startRequested: boolean
 }
 
@@ -401,6 +449,48 @@ function emptyMouseInput(): RuntimeMouseInput {
     firing: false,
     switchWeapon: 'none',
     active: false,
+  }
+}
+
+function playerInputFromMouse(mouseInput: RuntimeMouseInput): RuntimePlayerInputState {
+  return {
+    movement: mouseInput.movement,
+    aim: mouseInput.aim,
+    firing: mouseInput.firing,
+    switchWeapon: mouseInput.switchWeapon,
+    active: mouseInput.active,
+    source: mouseInput.active ? 'mouse' : 'none',
+    assignedGamepadIndex: null,
+    pressedAimKeys: [],
+    pressedMovementKeys: [],
+  }
+}
+
+function playerInputFromGamepad(gamepadInput: RuntimeGamepadInput): RuntimePlayerInputState {
+  return {
+    movement: gamepadInput.movement,
+    aim: gamepadInput.aim,
+    firing: gamepadInput.firing,
+    switchWeapon: gamepadInput.switchWeapon,
+    active: gamepadInput.active,
+    source: gamepadInput.active ? 'gamepad' : 'none',
+    assignedGamepadIndex: gamepadInput.assignedGamepadIndex,
+    pressedAimKeys: [],
+    pressedMovementKeys: [],
+  }
+}
+
+function inputDeviceFromState(
+  deviceId: string,
+  deviceKind: RuntimeInputDeviceKind,
+  deviceLabel: string,
+  input: RuntimePlayerInputState,
+): RuntimeInputDeviceState {
+  return {
+    ...input,
+    deviceId,
+    deviceKind,
+    deviceLabel,
   }
 }
 

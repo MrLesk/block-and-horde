@@ -15,6 +15,7 @@ export interface MovementIntent {
 export type RuntimePlayerSlot = SimulationPlayerId
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
 export type RuntimeInputSource = 'none' | 'keyboard' | 'mouse' | 'gamepad' | 'mixed'
+export type RuntimeInputDeviceKind = 'keyboard' | 'mouse' | 'gamepad'
 
 export interface RuntimePlayerInputState {
   movement: MovementIntent
@@ -28,6 +29,12 @@ export interface RuntimePlayerInputState {
   pressedMovementKeys: string[]
 }
 
+export interface RuntimeInputDeviceState extends RuntimePlayerInputState {
+  deviceId: string
+  deviceKind: RuntimeInputDeviceKind
+  deviceLabel: string
+}
+
 export interface RuntimeShellState {
   status: RuntimeLifecycleStatus
   viewport: RuntimeViewport
@@ -38,6 +45,7 @@ export interface RuntimeShellState {
 
 export interface RuntimeInputState {
   players: Record<RuntimePlayerSlot, RuntimePlayerInputState>
+  devices: RuntimeInputDeviceState[]
   startRequested: boolean
 }
 

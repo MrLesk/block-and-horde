@@ -112,7 +112,7 @@ Every gameplay object must remain identifiable at combat scale.
   the vertical axis from authoritative aim, movement, or target direction.
 - Active players show a compact in-world health bar above the character with the
   current weapon indicator beside it. This presentation is derived from host
-  health and weapon state and does not replace the corner player HUD.
+  health and weapon state and does not replace the combat HUD roster.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
@@ -136,6 +136,9 @@ Every gameplay object must remain identifiable at combat scale.
 - The combat HUD uses a compact roster for active local players instead of
   assigning player panels to screen corners. The roster can scale to sixteen
   active local players without covering the combat edges.
+- The local ready room uses square player slots before combat starts. It shows
+  active local players plus the next open slot, reaching two rows of eight at
+  full capacity without placing joining controls over the arena.
 - Each roster entry shows a character icon, a life bar, the current weapon icon,
   ammo/readiness, and revive progress only when relevant. HUD weapon copy uses
   player terms such as ready, recovering, shells, and throws. It does not show

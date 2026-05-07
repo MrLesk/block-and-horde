@@ -7,19 +7,19 @@ multiplayer, and Cloudflare architecture decisions remain authoritative in
 
 ## Core Experience
 
-Block & Horde is a cooperative top-down survival arena game. One or two active
-players fight waves of zombies, use weapons and pickups to manage pressure, and
-survive until every active player is down.
+Block & Horde is a cooperative top-down survival arena game. Active players
+fight waves of zombies, use weapons and pickups to manage pressure, and survive
+until every active player is down.
 
 The match has no final victory condition. A completed run records the wave
 reached, survival time, and score. The player goal is to survive longer and
 clear more waves on each run.
 
-The standalone `/game` route is the first playable local room. It creates a
-host-owned browser match with player 1 and same-browser player 2 in the
-canonical arena. The room starts in the lobby without enemies, projectiles, or
-pickups already in play. Starting the run begins wave 1, and the HUD owns the
-player-facing start, pause, resume, end, failure, and restart flow.
+The standalone `/game` route is the first playable local room. It starts in a
+ready room where local players join from their controls before entering the
+canonical arena. Enter Arena creates the host-owned browser match for the active
+local players and begins wave 1. The arena HUD owns pause, resume, end, failure,
+and restart flow after the run has started.
 
 ## Player Model
 
@@ -42,26 +42,27 @@ room state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
 
 The standalone local `/game` route supports up to sixteen same-screen local
-players from one browser. Local players do not create extra online seats,
+players from one browser. Local players join automatically from supported input
+devices before the arena starts. Local players do not create extra online seats,
 signaling peers, WebRTC connections, or DataChannel roles.
 
 ## Controls
 
-Same-keyboard player 1 uses keyboard-only controls:
+The left-side keyboard control set uses:
 
 - Move: `W`, `A`, `S`, `D`
 - Aim: movement direction; when standing still, keep the last facing direction
 - Fire: left `Shift`
 - Switch weapon: `Q` for previous weapon and `E` for next weapon
 
-Same-browser player 2 uses keyboard-only controls:
+The right-side keyboard control set uses:
 
 - Move: arrow keys
 - Aim: `I`, `J`, `K`, `L`
 - Fire: right `Shift`
 - Switch weapon: `,` for previous weapon and `.` for next weapon
 
-Same-browser player 3 uses mouse-only controls:
+The mouse-only control set uses:
 
 - Move: hold right mouse button
 - Aim: follow the cursor while moving or firing
@@ -70,28 +71,29 @@ Same-browser player 3 uses mouse-only controls:
 
 Local gamepads use the browser Gamepad API:
 
-- Gamepads 1 through 16 control players 1 through 16 in the local `/game`
-  route.
+- Gamepads 1 through 16 can claim local player slots in the local `/game` route.
 - Left stick or directional pad moves.
 - Right stick aims when present.
 - South face button fires.
 - Left and right shoulder buttons switch weapons.
-- Start requests match start from the local lobby.
+- Start enters the arena from the local ready room after at least one local
+  player has joined.
 
-Local keyboard players can request match start with `Enter` or `Space`. Gamepad
-Start also requests match start. Pause is `Escape`.
+Local keyboard players can enter the arena with `Enter` or `Space` after at
+least one local player has joined. Gamepad Start also enters the arena. Pause is
+`Escape`.
 
 Same-browser local co-op uses the same host-owned simulation model as online
 play. The local camera centers between the active local players. It uses a wide
 close-range zoom when active players are close together and zooms out when they
 separate, so the group stays visible instead of following a single player.
 
-The local `/game` lobby starts with no active player. With no active player it
-shows one open player square. With one or more active players it shows every
-active player square plus the next open square, until all sixteen seats are
-active. At full capacity the local lobby uses two rows of eight player squares.
-Players become active before match start by using the controls assigned to their
-seat.
+The local `/game` ready room starts with no active player. With no active player
+it shows one open player square. With one or more active players it shows every
+active player square plus the next open square, until all sixteen slots are
+active. At full capacity the local ready room uses two rows of eight player
+squares. There is no manual seat selection: a supported keyboard, mouse, or
+gamepad input claims the next open local player square.
 
 ## Room Lifecycle
 
@@ -122,9 +124,7 @@ Rejected joins do not become spectators.
 ### Ready And Start
 
 The lobby shows each occupied player slot. Guests have a ready state. Same-browser
-player 2 is ready as soon as that local slot is enabled. In the local `/game`
-route, the lobby shows local player slots; player 2 joins that local run by
-pressing player-2 controls before the match starts.
+player 2 is ready as soon as that local slot is enabled.
 
 The host is the only player who can start the match. The host can start solo at
 any time. With a guest present, the host can start when the guest is ready. With
@@ -201,10 +201,11 @@ Players move freely in eight directions, collide with solid objects, and cannot
 leave the arena. Firing uses the current aim direction at the time the host
 applies the input.
 
-Player facing follows the active aim source. Same-keyboard player 1 aims with
-movement direction and keeps the last facing direction while standing still.
-Same-keyboard player 2 uses explicit keyboard aim. When no active aim source is
-present, movement direction sets the player's facing direction.
+Player facing follows the active aim source. The left-side keyboard control set
+aims with movement direction and keeps the last facing direction while standing
+still. The right-side keyboard control set uses explicit keyboard aim. When no
+active aim source is present, movement direction sets the player's facing
+direction.
 
 Players have full control while alive. A downed player cannot move, fire, collect
 pickups, or block enemies.

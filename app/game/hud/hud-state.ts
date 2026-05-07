@@ -193,9 +193,9 @@ function buildFlowPanel(snapshot: SimulationSnapshot, allPlayersDown: boolean): 
     return {
       kind: 'lobby',
       badgeLabel: hasPlayers ? 'Ready' : 'Open',
-      title: hasPlayers ? 'Ready to fight' : 'Choose a seat',
-      body: hasPlayers ? 'Start the run when everyone is ready.' : 'Use a control to claim the first player square.',
-      actions: hasPlayers ? [{ action: 'start', label: 'Start run', tone: 'primary' }] : [],
+      title: hasPlayers ? 'Ready to enter' : 'Waiting for players',
+      body: hasPlayers ? 'Enter the arena when everyone is in.' : 'Press a control to join.',
+      actions: hasPlayers ? [{ action: 'start', label: 'Enter Arena', tone: 'primary' }] : [],
       resultStats: [],
     }
   }

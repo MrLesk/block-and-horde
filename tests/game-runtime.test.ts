@@ -202,6 +202,15 @@ describe('game runtime shell lifecycle', () => {
         pressedMovementKeys: ['KeyW'],
       }),
     )
+    expect(firstSnapshot.input.devices.find(device => device.deviceId === 'keyboard-left')).toEqual(
+      expect.objectContaining({
+        deviceKind: 'keyboard',
+        deviceLabel: 'Keyboard left side',
+        movement: { x: 0, y: -1 },
+        firing: true,
+        active: true,
+      }),
+    )
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
     expect(target.keyDown('KeyQ')).toBe(true)
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('previous')
@@ -282,6 +291,13 @@ describe('game runtime shell lifecycle', () => {
       switchWeapon: 'next',
       active: true,
       source: 'mouse',
+    }))
+    expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
+      deviceKind: 'mouse',
+      deviceLabel: 'Mouse',
+      movement: { x: 1, y: 0 },
+      firing: true,
+      active: true,
     }))
 
     target.pointer('pointerup', {
@@ -378,6 +394,14 @@ describe('game runtime shell lifecycle', () => {
       source: 'gamepad',
       assignedGamepadIndex: 15,
     }))
+    expect(snapshot.input.devices.find(device => device.deviceId === 'gamepad-15')).toEqual(expect.objectContaining({
+      deviceKind: 'gamepad',
+      deviceLabel: 'Gamepad 16',
+      movement: { x: 1, y: 0 },
+      firing: true,
+      active: true,
+      assignedGamepadIndex: 15,
+    }))
     expect(snapshot.input.startRequested).toBe(true)
 
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
@@ -410,12 +434,19 @@ describe('game route runtime mount', () => {
     expect(component).toContain('simulationPlayerIds')
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
     expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
-    expect(component).toContain('syncLocalLobbySeats')
-    expect(component).toContain('!input.active')
+    expect(component).toContain('syncReadyRoomPlayers')
+    expect(component).toContain('runtimeState.input.devices')
+    expect(component).toContain('assignedInputDeviceIds')
     expect(component).toContain('simulationInstance.reset(createActiveLocalSimulationConfig())')
     expect(component).toContain('runtimeState.input.startRequested')
-    expect(component).toContain('visibleLocalLobbyPlayerIds')
+    expect(component).toContain('readyRoomVisible')
+    expect(component).toContain('readyRoomSeats')
+    expect(component).toContain('Enter Arena')
     expect(component).toContain('Local players')
+    expect(component).not.toContain('localLobbyVisible')
+    expect(component).not.toContain('localLobbySeats')
+    expect(component).not.toContain('Choose a seat')
+    expect(component).not.toContain('Start run')
     expect(component).not.toContain('arenaPointerActive')
     expect(component).not.toContain('aimCursor')
     expect(component).not.toContain('cursor-none')

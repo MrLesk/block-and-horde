@@ -6,6 +6,8 @@ export type {
   RuntimeEventTarget,
   RuntimeGamepadButtonLike,
   RuntimeGamepadLike,
+  RuntimeInputDeviceKind,
+  RuntimeInputDeviceState,
   RuntimeInputState,
   RuntimeInputSource,
   RuntimeLifecycleStatus,

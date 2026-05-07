@@ -419,7 +419,7 @@ describe('game HUD state mapping', () => {
     expect(paused.statusLabel).toBe('Paused')
     expect(paused.topActions).toEqual([])
     expect(paused.flowPanel?.actions.map(action => action.action)).toEqual(['resume', 'restart', 'end'])
-    expect(lobby.flowPanel?.actions.map(action => action.action)).toEqual(['start'])
+    expect(lobby.flowPanel?.actions).toEqual([{ action: 'start', label: 'Enter Arena', tone: 'primary' }])
   })
 
   it('maps downed-player failure prompts and completed run results', () => {

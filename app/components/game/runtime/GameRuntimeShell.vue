@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import {
@@ -15,7 +15,7 @@ import {
   localCoopCameraTarget,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
-  type RuntimeInputSource,
+  type RuntimeInputDeviceState,
   type RuntimePlayerInputState,
   type RuntimeViewport,
 } from '~/game/runtime'
@@ -37,17 +37,20 @@ let audioRuntime: GameAudioRuntime | null = null
 let renderer: GameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 let simulation: GameSimulationCore | null = null
+let enteringArena = false
 
 const localPlayerIds = simulationPlayerIds satisfies readonly SimulationPlayerId[]
 const inputSeqByPlayer = playerNumberRecord()
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
+const localFlowPhase = shallowRef<'ready-room' | 'arena'>('ready-room')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 const localSeatState = shallowRef(createInitialLocalSeatState())
 
 interface LocalSeatState {
   active: boolean
   deviceLabel: string
+  inputDeviceId: string | null
 }
 
 const hudState = computed(() => {
@@ -57,13 +60,15 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value, activeLocalPlayerIds()[0] ?? simulationSnapshot.value.players[0]?.id ?? 'player1')
 })
-const localLobbyVisible = computed(() => simulationSnapshot.value?.lifecycle === 'lobby')
-const localLobbySeats = computed(() => visibleLocalLobbyPlayerIds().map(playerId => ({
+const readyRoomVisible = computed(() => localFlowPhase.value === 'ready-room')
+const arenaVisible = computed(() => localFlowPhase.value === 'arena')
+const canEnterArena = computed(() => readyRoomVisible.value && activeLocalPlayerIds().length > 0)
+const readyRoomSeats = computed(() => visibleLocalPlayerIds().map(playerId => ({
   id: playerId,
   label: localPlayerLabel(playerId),
   active: localSeatState.value[playerId].active,
   deviceLabel: localSeatState.value[playerId].deviceLabel,
-  detail: localSeatState.value[playerId].active ? 'Ready' : localJoinPrompt(playerId),
+  detail: localSeatState.value[playerId].active ? localSeatState.value[playerId].deviceLabel : 'Press any control',
 })))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -120,18 +125,41 @@ async function startRuntime(): Promise<void> {
   runtime = runtimeInstance
 
   runtimeInstance.start()
+  animationFrameId = window.requestAnimationFrame(() => {
+    renderReadyRoomFrame(runtimeInstance)
+  })
+}
 
+async function enterArena(): Promise<void> {
+  const runtimeInstance = runtime
+
+  if (enteringArena || !runtimeInstance || activeLocalPlayerIds().length === 0) {
+    return
+  }
+
+  enteringArena = true
+  localFlowPhase.value = 'arena'
+  resetInputSequences()
   const simulationInstance = await createGameSimulation(createActiveLocalSimulationConfig())
 
   if (disposed) {
-    runtimeInstance.cleanup()
+    enteringArena = false
     return
   }
 
   simulation = simulationInstance
+  simulationInstance.start()
   simulationSnapshot.value = simulationInstance.snapshot()
+  await nextTick()
 
-  void mountRenderer(runtimeInstance, simulationInstance)
+  if (disposed) {
+    enteringArena = false
+    return
+  }
+
+  await mountRenderer(runtimeInstance, simulationInstance)
+  playAudioCues(simulationInstance.inspect().events, null, simulationSnapshot.value)
+  enteringArena = false
 }
 
 async function mountRenderer(
@@ -174,12 +202,6 @@ function renderFrame(
     simulationInstance.recordRenderFrame(elapsedMs)
   }
 
-  const joinedLocalSeat = syncLocalLobbySeats(simulationInstance, runtimeState)
-
-  if (!joinedLocalSeat && runtimeState.input.startRequested && simulationSnapshot.value?.lifecycle === 'lobby') {
-    startMatch()
-  }
-
   queueRuntimeInput(simulationInstance, runtimeState)
 
   const previousSnapshot = simulationSnapshot.value
@@ -201,59 +223,94 @@ function renderFrame(
   })
 }
 
-function syncLocalLobbySeats(
-  simulationInstance: GameSimulationCore,
-  runtimeState: GameRuntimeSnapshot,
-): boolean {
-  if (simulationSnapshot.value?.lifecycle !== 'lobby') {
-    return false
+function renderReadyRoomFrame(runtimeInstance: GameRuntimeController): void {
+  if (disposed || localFlowPhase.value !== 'ready-room') {
+    return
   }
 
+  const runtimeState = runtimeInstance.snapshot()
+  syncReadyRoomPlayers(runtimeState)
+
+  if (runtimeState.input.startRequested && canEnterArena.value) {
+    void enterArena()
+    return
+  }
+
+  animationFrameId = window.requestAnimationFrame(() => {
+    renderReadyRoomFrame(runtimeInstance)
+  })
+}
+
+function syncReadyRoomPlayers(runtimeState: GameRuntimeSnapshot): void {
   let changed = false
-  let joinedSeat = false
   const nextSeatState = structuredClone(localSeatState.value)
+  const assignedDeviceIds = assignedInputDeviceIds(nextSeatState)
+
+  for (const inputDevice of runtimeState.input.devices) {
+    if (!inputDevice.active) {
+      continue
+    }
+
+    const currentPlayerId = playerIdForInputDevice(nextSeatState, inputDevice.deviceId)
+
+    if (currentPlayerId) {
+      if (nextSeatState[currentPlayerId].deviceLabel !== inputDevice.deviceLabel) {
+        nextSeatState[currentPlayerId] = {
+          ...nextSeatState[currentPlayerId],
+          deviceLabel: inputDevice.deviceLabel,
+        }
+        changed = true
+      }
+      continue
+    }
+
+    if (assignedDeviceIds.has(inputDevice.deviceId)) {
+      continue
+    }
+
+    const nextPlayerId = nextOpenLocalPlayerId(nextSeatState)
+
+    if (!nextPlayerId) {
+      continue
+    }
+
+    nextSeatState[nextPlayerId] = {
+      active: true,
+      deviceLabel: inputDevice.deviceLabel,
+      inputDeviceId: inputDevice.deviceId,
+    }
+    assignedDeviceIds.add(inputDevice.deviceId)
+    changed = true
+  }
+
+  if (changed) {
+    localSeatState.value = nextSeatState
+  }
+}
+
+function playerIdForInputDevice(
+  seatState: Record<SimulationPlayerId, LocalSeatState>,
+  inputDeviceId: string,
+): SimulationPlayerId | null {
+  return localPlayerIds.find(playerId => seatState[playerId].inputDeviceId === inputDeviceId) ?? null
+}
+
+function assignedInputDeviceIds(seatState: Record<SimulationPlayerId, LocalSeatState>): Set<string> {
+  const deviceIds = new Set<string>()
 
   for (const playerId of localPlayerIds) {
-    const input = runtimeState.input.players[playerId]
+    const inputDeviceId = seatState[playerId].inputDeviceId
 
-    if (!input.active) {
-      continue
-    }
-
-    const deviceLabel = localInputDeviceLabel(playerId, input.source, input.assignedGamepadIndex)
-
-    if (!nextSeatState[playerId].active) {
-      nextSeatState[playerId] = {
-        active: true,
-        deviceLabel,
-      }
-      changed = true
-      joinedSeat = true
-      continue
-    }
-
-    if (nextSeatState[playerId].active && nextSeatState[playerId].deviceLabel !== deviceLabel) {
-      nextSeatState[playerId] = {
-        ...nextSeatState[playerId],
-        deviceLabel,
-      }
-      changed = true
+    if (inputDeviceId) {
+      deviceIds.add(inputDeviceId)
     }
   }
 
-  if (!changed) {
-    return false
-  }
+  return deviceIds
+}
 
-  localSeatState.value = nextSeatState
-
-  if (joinedSeat) {
-    resetInputSequences()
-    simulationInstance.reset(createActiveLocalSimulationConfig())
-    syncSimulationSnapshot(simulationInstance)
-  }
-
-  return joinedSeat
+function nextOpenLocalPlayerId(seatState: Record<SimulationPlayerId, LocalSeatState>): SimulationPlayerId | null {
+  return localPlayerIds.find(playerId => !seatState[playerId].active) ?? null
 }
 
 function readRendererViewport(): RuntimeViewport {
@@ -277,6 +334,8 @@ function queueRuntimeInput(
     return
   }
 
+  const inputDevicesById = new Map(runtimeState.input.devices.map(device => [device.deviceId, device]))
+
   for (const playerId of localPlayerIds) {
     const player = previousSnapshot?.players.find(candidate => candidate.id === playerId)
 
@@ -284,7 +343,7 @@ function queueRuntimeInput(
       continue
     }
 
-    const input = runtimeState.input.players[playerId]
+    const input = localInputForPlayer(playerId, runtimeState, inputDevicesById)
 
     inputSeqByPlayer[playerId] += 1
     simulationInstance.queueCommand({
@@ -297,6 +356,20 @@ function queueRuntimeInput(
       switchWeapon: readSimulationWeaponSwitch(input.switchWeapon),
     })
   }
+}
+
+function localInputForPlayer(
+  playerId: SimulationPlayerId,
+  runtimeState: GameRuntimeSnapshot,
+  inputDevicesById: ReadonlyMap<string, RuntimeInputDeviceState>,
+): RuntimePlayerInputState {
+  const inputDeviceId = localSeatState.value[playerId].inputDeviceId
+
+  if (!inputDeviceId) {
+    return runtimeState.input.players[playerId]
+  }
+
+  return inputDevicesById.get(inputDeviceId) ?? emptyRuntimePlayerInput()
 }
 
 function readAimDirection(
@@ -318,22 +391,18 @@ function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switc
   return switchWeapon
 }
 
-function startMatch(): void {
-  if (activeLocalPlayerIds().length === 0) {
-    return
+function emptyRuntimePlayerInput(): RuntimePlayerInputState {
+  return {
+    movement: { x: 0, y: 0 },
+    aim: { x: 0, y: 0 },
+    firing: false,
+    switchWeapon: 'none',
+    active: false,
+    source: 'none',
+    assignedGamepadIndex: null,
+    pressedAimKeys: [],
+    pressedMovementKeys: [],
   }
-
-  const simulationInstance = requireSimulation()
-  const previousSnapshot = simulationSnapshot.value
-  const previousEventCount = simulationInstance.inspect().events.length
-
-  simulationInstance.start()
-  syncSimulationSnapshot(simulationInstance)
-  playAudioCues(
-    simulationInstance.inspect().events.slice(previousEventCount),
-    previousSnapshot,
-    simulationSnapshot.value,
-  )
 }
 
 function pauseMatch(): void {
@@ -352,10 +421,18 @@ function resumeMatch(): void {
 
 function restartMatch(): void {
   const simulationInstance = requireSimulation()
+  const previousSnapshot = simulationSnapshot.value
+  const previousEventCount = simulationInstance.inspect().events.length
 
   resetInputSequences()
   simulationInstance.reset(createActiveLocalSimulationConfig())
+  simulationInstance.start()
   syncSimulationSnapshot(simulationInstance)
+  playAudioCues(
+    simulationInstance.inspect().events.slice(previousEventCount),
+    previousSnapshot,
+    simulationSnapshot.value,
+  )
 }
 
 function endMatch(): void {
@@ -396,59 +473,11 @@ function activeLocalPlayerIds(): SimulationPlayerId[] {
   return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
 }
 
-function localInputDeviceLabel(
-  playerId: SimulationPlayerId,
-  source: RuntimeInputSource,
-  gamepadIndex: number | null,
-): string {
-  if (source === 'mixed') {
-    if (playerId === 'player3') {
-      return gamepadIndex === null ? 'Mouse' : `Mouse + Gamepad ${gamepadIndex + 1}`
-    }
-
-    return gamepadIndex === null ? 'Keyboard' : `Keyboard + Gamepad ${gamepadIndex + 1}`
-  }
-
-  if (source === 'gamepad' && gamepadIndex !== null) {
-    return `Gamepad ${gamepadIndex + 1}`
-  }
-
-  if (source === 'mouse') {
-    return 'Mouse'
-  }
-
-  if (playerId === 'player2') {
-    return 'Keyboard right side'
-  }
-
-  if (playerId === 'player3') {
-    return 'Mouse'
-  }
-
-  return playerId === 'player1' ? 'Keyboard' : 'Gamepad'
-}
-
 function localPlayerLabel(playerId: SimulationPlayerId): string {
   return `Player ${localPlayerNumber(playerId)}`
 }
 
-function localJoinPrompt(playerId: SimulationPlayerId): string {
-  if (playerId === 'player1') {
-    return 'Use WASD, left Shift, or gamepad 1'
-  }
-
-  if (playerId === 'player2') {
-    return 'Use arrows, right Shift, or gamepad 2'
-  }
-
-  if (playerId === 'player3') {
-    return 'Use mouse or gamepad 3'
-  }
-
-  return `Use gamepad ${localPlayerNumber(playerId)}`
-}
-
-function visibleLocalLobbyPlayerIds(): SimulationPlayerId[] {
+function visibleLocalPlayerIds(): SimulationPlayerId[] {
   const activePlayerIds = localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
   const nextOpenPlayerId = localPlayerIds.find(playerId => !localSeatState.value[playerId].active)
 
@@ -459,6 +488,7 @@ function createInitialLocalSeatState(): Record<SimulationPlayerId, LocalSeatStat
   return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
     active: false,
     deviceLabel: 'Open',
+    inputDeviceId: null,
   }])) as Record<SimulationPlayerId, LocalSeatState>
 }
 
@@ -499,11 +529,77 @@ function requireSimulation(): GameSimulationCore {
 <template>
   <section class="relative min-h-screen overflow-hidden bg-[#080a08] text-[#f4f0df]">
     <h1 class="sr-only">
-      Arena
+      Block & Horde
     </h1>
     <div class="absolute inset-0 bg-[linear-gradient(rgba(244,240,223,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(244,240,223,0.03)_1px,transparent_1px)] bg-[size:42px_42px]" />
     <div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#1a2118] to-transparent" />
-    <div class="relative h-screen w-full p-2 sm:p-4">
+    <section
+      v-if="readyRoomVisible"
+      class="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col justify-center gap-6 px-4 py-8 sm:px-6"
+      aria-label="Local ready room"
+    >
+      <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div class="max-w-xl">
+          <p class="text-xs font-black uppercase tracking-[0.18em] text-[#67d8ff]">
+            Local run
+          </p>
+          <h2 class="mt-2 text-4xl font-black uppercase leading-none text-[#f4f0df] sm:text-6xl">
+            Enter Arena
+          </h2>
+          <p class="mt-3 text-sm font-semibold leading-6 text-[#d9d0b8] sm:text-base">
+            Press any movement, fire, weapon, mouse, or gamepad control to join. Enter the arena when everyone is in.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="min-h-12 border px-5 py-3 text-sm font-black uppercase tracking-[0.12em] transition disabled:cursor-not-allowed disabled:border-[#f4f0df]/20 disabled:bg-[#10130f]/70 disabled:text-[#f4f0df]/35 enabled:border-[#f0b84a] enabled:bg-[#f0b84a] enabled:text-[#15110a] enabled:hover:bg-[#ffd166]"
+          :disabled="!canEnterArena"
+          @click="enterArena"
+        >
+          {{ canEnterArena ? 'Enter Arena' : 'Waiting' }}
+        </button>
+      </div>
+      <section
+        class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"
+        aria-label="Local players"
+      >
+        <div
+          v-for="seat in readyRoomSeats"
+          :key="seat.id"
+          class="aspect-square min-h-0 border bg-[#10130f]/88 p-3 shadow-xl shadow-black/35 backdrop-blur-sm"
+          :class="seat.active ? 'border-[#b9c7a7]/60' : 'border-[#f4f0df]/18'"
+        >
+          <div class="flex h-full flex-col justify-between gap-2">
+            <div>
+              <p
+                class="text-[0.62rem] font-black uppercase tracking-[0.12em]"
+                :class="seat.active ? 'text-[#b9c7a7]' : 'text-[#f4f0df]/55'"
+              >
+                {{ seat.label }}
+              </p>
+              <span
+                class="mt-2 inline-flex border px-1.5 py-1 text-[0.58rem] font-black uppercase tracking-[0.08em]"
+                :class="seat.active ? 'border-[#b9c7a7]/45 text-[#b9c7a7]' : 'border-[#f4f0df]/15 text-[#f4f0df]/45'"
+              >
+                {{ seat.active ? 'Active' : 'Open' }}
+              </span>
+            </div>
+            <div>
+              <p class="text-xs font-semibold leading-tight text-[#f4f0df]">
+                {{ seat.detail }}
+              </p>
+              <p class="mt-1 text-[0.58rem] font-semibold uppercase tracking-[0.08em] text-[#d9d0b8]/75">
+                {{ seat.deviceLabel }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+    <div
+      v-else-if="arenaVisible"
+      class="relative h-screen w-full p-2 sm:p-4"
+    >
       <div class="relative h-full overflow-hidden border border-[#f4f0df]/18 bg-[#10130f] shadow-2xl shadow-black/45 outline outline-1 outline-black/60">
         <div class="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_0,transparent_58%,rgba(0,0,0,0.46)_100%)]" />
         <div class="pointer-events-none absolute inset-0 z-[2] border border-[#67d8ff]/10" />
@@ -512,45 +608,9 @@ function requireSimulation(): GameSimulationCore {
           class="absolute inset-0"
           aria-label="Arena"
         />
-        <section
-          v-if="localLobbyVisible"
-          class="pointer-events-none absolute inset-x-3 bottom-4 z-[15] mx-auto grid max-w-5xl grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"
-          aria-label="Local players"
-        >
-          <div
-            v-for="seat in localLobbySeats"
-            :key="seat.id"
-            class="aspect-square min-h-0 border bg-[#10130f]/88 p-2 shadow-xl shadow-black/35 backdrop-blur-sm"
-            :class="seat.active ? 'border-[#b9c7a7]/55' : 'border-[#f4f0df]/18'"
-          >
-            <div class="flex h-full flex-col justify-between gap-2">
-              <p
-                class="text-[0.62rem] font-black uppercase tracking-[0.12em]"
-                :class="seat.active ? 'text-[#b9c7a7]' : 'text-[#f4f0df]/55'"
-              >
-                {{ seat.label }}
-              </p>
-              <span
-                class="w-fit border px-1.5 py-1 text-[0.58rem] font-black uppercase tracking-[0.08em]"
-                :class="seat.active ? 'border-[#b9c7a7]/45 text-[#b9c7a7]' : 'border-[#f4f0df]/15 text-[#f4f0df]/45'"
-              >
-                {{ seat.active ? 'Active' : 'Open' }}
-              </span>
-              <div>
-                <p class="text-xs font-semibold leading-tight text-[#f4f0df]">
-                  {{ seat.detail }}
-                </p>
-                <p class="mt-1 text-[0.58rem] font-semibold uppercase tracking-[0.08em] text-[#d9d0b8]/75">
-                  {{ seat.deviceLabel }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
         <GameHudOverlay
           v-if="hudState"
           :state="hudState"
-          @start="startMatch"
           @pause="pauseMatch"
           @resume="resumeMatch"
           @restart="restartMatch"
