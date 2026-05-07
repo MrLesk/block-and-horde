@@ -14,8 +14,27 @@ export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
   maxOutboundSnapshotBytes: 65_536,
 } as const
 
+export const simulationPlayerIds = [
+  'player1',
+  'player2',
+  'player3',
+  'player4',
+  'player5',
+  'player6',
+  'player7',
+  'player8',
+  'player9',
+  'player10',
+  'player11',
+  'player12',
+  'player13',
+  'player14',
+  'player15',
+  'player16',
+] as const
+
 export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
-export type SimulationPlayerId = 'player1' | 'player2' | 'player3' | 'player4'
+export type SimulationPlayerId = typeof simulationPlayerIds[number]
 export type SimulationPlayerSeat = SimulationPlayerId
 export type SimulationPlayerStatus = 'alive' | 'down'
 export type SimulationEnemyKind = 'zombie' | 'brute' | 'runner'

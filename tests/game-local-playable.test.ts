@@ -86,20 +86,13 @@ function queueRuntimeSnapshotInput(
   snapshot: SimulationSnapshot,
   runtimeSnapshot: ReturnType<ReturnType<typeof createGameRuntime>['snapshot']>,
 ): void {
-  const inputSeqByPlayer: Record<SimulationPlayerId, number> = {
-    player1: 1,
-    player2: 1,
-    player3: 1,
-    player4: 1,
-  }
-
   for (const player of snapshot.players) {
     const input = runtimeSnapshot.input.players[player.id]
 
     simulation.queueCommand({
       kind: 'player-input',
       playerId: player.id,
-      inputSeq: inputSeqByPlayer[player.id],
+      inputSeq: 1,
       movement: input.movement,
       aim: input.aim.x !== 0 || input.aim.y !== 0 ? input.aim : player.aimDirection,
       firing: input.firing,
@@ -220,8 +213,10 @@ describe('local playable game flow', () => {
   })
 
   it('can build local simulations from the currently active local seats', async () => {
+    const emptySimulation = await createGameSimulation(createLocalPlayableSimulationConfig([]))
     const soloSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1']))
     const coopSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
+    const sixteenPlayerIds = Array.from({ length: 16 }, (_, index) => `player${index + 1}` as SimulationPlayerId)
     const fourPlayerSimulation = await createGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
@@ -229,7 +224,10 @@ describe('local playable game flow', () => {
       'player4',
     ]))
     const subsetSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
+    const sixteenPlayerSimulation = await createGameSimulation(createLocalPlayableSimulationConfig(sixteenPlayerIds))
 
+    expect(emptySimulation.snapshot().players).toEqual([])
+    expect(localCoopCameraTarget(emptySimulation.snapshot())).toEqual({ x: 0, y: 0 })
     expect(soloSimulation.snapshot().players.map(player => player.id)).toEqual(['player1'])
     expect(localCoopCameraTarget(soloSimulation.snapshot())).toEqual({ x: -1.2, y: 0 })
     expect(coopSimulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player2'])
@@ -241,14 +239,17 @@ describe('local playable game flow', () => {
     ])
     expect(localCoopCameraTarget(fourPlayerSimulation.snapshot())).toEqual({ x: 0, y: 0.6 })
     expect(subsetSimulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player3', 'player4'])
+    expect(sixteenPlayerSimulation.snapshot().players).toHaveLength(16)
+    expect(sixteenPlayerSimulation.snapshot().players.map(player => player.id)).toEqual(expect.arrayContaining(sixteenPlayerIds))
   })
 
-  it('accepts four-player local simulation commands', async () => {
+  it('accepts sixteen-player local simulation commands', async () => {
     const simulation = await createGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
       'player3',
       'player4',
+      'player16',
     ]))
 
     simulation.start()
@@ -263,7 +264,7 @@ describe('local playable game flow', () => {
     })
     simulation.queueCommand({
       kind: 'player-input',
-      playerId: 'player4',
+      playerId: 'player16',
       inputSeq: 1,
       movement: { x: 1, y: 0 },
       aim: { x: 1, y: 0 },
@@ -280,7 +281,7 @@ describe('local playable game flow', () => {
       aimDirection: { x: -1, y: 0 },
       firing: true,
     }))
-    expect(snapshot.players.find(player => player.id === 'player4')).toEqual(expect.objectContaining({
+    expect(snapshot.players.find(player => player.id === 'player16')).toEqual(expect.objectContaining({
       lastInputSeq: 1,
       movementIntent: { x: 1, y: 0 },
       aimDirection: { x: 1, y: 0 },

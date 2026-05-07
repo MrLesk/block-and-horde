@@ -23,12 +23,12 @@ player-facing start, pause, resume, end, failure, and restart flow.
 
 ## Player Model
 
-Rooms support a maximum of two active player slots.
+Online invite rooms support a maximum of two active player slots.
 
 - The host is always player 1 and always occupies one active player slot.
 - One guest may join as player 2 over the room invite link.
-- Same-browser local two-player co-op is part of the first playable scope. The
-  host browser owns both local player slots when local co-op is enabled.
+- Same-browser local two-player co-op remains available inside an online host
+  room when player 2 is not occupied by a remote guest.
 - Spectators are not supported.
 - A browser session may occupy only one room seat. Opening the same room again
   in the same browser returns that player to their existing seat instead of
@@ -40,6 +40,10 @@ The host browser owns authoritative gameplay state for every active player. A
 guest controls only their player, sends input to the host, and renders the host's
 room state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
+
+The standalone local `/game` route supports up to sixteen same-screen local
+players from one browser. Local players do not create extra online seats,
+signaling peers, WebRTC connections, or DataChannel roles.
 
 ## Controls
 
@@ -57,28 +61,37 @@ Same-browser player 2 uses keyboard-only controls:
 - Fire: right `Shift`
 - Switch weapon: `,` for previous weapon and `.` for next weapon
 
+Same-browser player 3 uses mouse-only controls:
+
+- Move: hold right mouse button
+- Aim: follow the cursor while moving or firing
+- Fire: left mouse button
+- Switch weapon: mouse wheel
+
 Local gamepads use the browser Gamepad API:
 
-- Gamepads 1 through 4 control players 1 through 4 in the local `/game` route.
+- Gamepads 1 through 16 control players 1 through 16 in the local `/game`
+  route.
 - Left stick or directional pad moves.
 - Right stick aims when present.
 - South face button fires.
 - Left and right shoulder buttons switch weapons.
 - Start requests match start from the local lobby.
 
-Local keyboard players can request match start with `Enter` or `Space`. Pause is
-`Escape`.
+Local keyboard players can request match start with `Enter` or `Space`. Gamepad
+Start also requests match start. Pause is `Escape`.
 
 Same-browser local co-op uses the same host-owned simulation model as online
-play. The local `/game` route supports up to four same-screen players; online
-invite rooms support the host and one remote guest.
-The same-keyboard camera centers between the active local players. It uses a
-wide close-range zoom when active players are close together and zooms out when
-they separate, so both stay visible instead of following a single player.
-In the local `/game` route, player 1 is active when the lobby opens. Player 2
-becomes active before match start by pressing player-2 keyboard controls or
-using gamepad 2. Players 3 and 4 become active before match start by using
-gamepads 3 and 4.
+play. The local camera centers between the active local players. It uses a wide
+close-range zoom when active players are close together and zooms out when they
+separate, so the group stays visible instead of following a single player.
+
+The local `/game` lobby starts with no active player. With no active player it
+shows one open player square. With one or more active players it shows every
+active player square plus the next open square, until all sixteen seats are
+active. At full capacity the local lobby uses two rows of eight player squares.
+Players become active before match start by using the controls assigned to their
+seat.
 
 ## Room Lifecycle
 

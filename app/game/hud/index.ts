@@ -8,7 +8,6 @@ export {
   type GameHudFlowKind,
   type GameHudFlowPanel,
   type GameHudPlayerState,
-  type GameHudPlayerCorner,
   type GameHudStat,
   type GameHudState,
   type GameHudStatusTone,

@@ -42,6 +42,43 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     return this.dispatchKeyboard('keyup', code, false)
   }
 
+  pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', options: {
+    button?: number
+    buttons?: number
+    clientX?: number
+    clientY?: number
+  }): boolean {
+    let defaultPrevented = false
+    const event = {
+      type,
+      button: options.button ?? -1,
+      buttons: options.buttons ?? 0,
+      clientX: options.clientX ?? this.innerWidth / 2,
+      clientY: options.clientY ?? this.innerHeight / 2,
+      preventDefault: () => {
+        defaultPrevented = true
+      },
+    } as MouseEvent
+
+    this.dispatch(type, event)
+
+    return defaultPrevented
+  }
+
+  wheel(deltaY: number): boolean {
+    let defaultPrevented = false
+    const event = {
+      deltaY,
+      preventDefault: () => {
+        defaultPrevented = true
+      },
+    } as WheelEvent
+
+    this.dispatch('wheel', event)
+
+    return defaultPrevented
+  }
+
   setGamepad(
     index: number,
     options: {
@@ -96,7 +133,11 @@ describe('game runtime shell lifecycle', () => {
     expect(target.listenerCount('blur')).toBe(1)
     expect(target.listenerCount('keydown')).toBe(1)
     expect(target.listenerCount('keyup')).toBe(1)
-    expect(target.listenerCount('mousemove')).toBe(0)
+    expect(target.listenerCount('pointerdown')).toBe(1)
+    expect(target.listenerCount('pointermove')).toBe(1)
+    expect(target.listenerCount('pointerup')).toBe(1)
+    expect(target.listenerCount('wheel')).toBe(1)
+    expect(target.listenerCount('contextmenu')).toBe(1)
 
     runtime.stop()
     target.keyDown('KeyW')
@@ -105,7 +146,8 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player1.movement).toEqual({ x: 0, y: 0 })
     expect(target.listenerCount('resize')).toBe(0)
     expect(target.listenerCount('keydown')).toBe(0)
-    expect(target.listenerCount('mousemove')).toBe(0)
+    expect(target.listenerCount('pointermove')).toBe(0)
+    expect(target.listenerCount('wheel')).toBe(0)
 
     runtime.cleanup()
 
@@ -211,6 +253,58 @@ describe('game runtime shell lifecycle', () => {
     )
   })
 
+  it('captures player 3 mouse-only movement, fire, aim, and weapon switching', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+
+    expect(target.pointer('pointerdown', {
+      button: 2,
+      buttons: 2,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })).toBe(true)
+    target.pointer('pointerdown', {
+      button: 0,
+      buttons: 3,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    expect(target.wheel(1)).toBe(true)
+
+    const snapshot = runtime.snapshot()
+
+    expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+      active: true,
+      source: 'mouse',
+    }))
+
+    target.pointer('pointerup', {
+      button: 0,
+      buttons: 2,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    target.pointer('pointerup', {
+      button: 2,
+      buttons: 0,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+
+    expect(runtime.snapshot().input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      firing: false,
+      switchWeapon: 'none',
+      active: false,
+    }))
+  })
+
   it('polls assigned gamepads into the same local player input snapshot', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
@@ -231,6 +325,10 @@ describe('game runtime shell lifecycle', () => {
     target.setGamepad(3, {
       axes: [0, -0.7, 0, 0.9],
       pressedButtons: [4],
+    })
+    target.setGamepad(15, {
+      axes: [1, 0, 0, 1],
+      pressedButtons: [0, 5],
     })
 
     const snapshot = runtime.snapshot()
@@ -271,6 +369,15 @@ describe('game runtime shell lifecycle', () => {
       source: 'gamepad',
       assignedGamepadIndex: 3,
     }))
+    expect(snapshot.input.players.player16).toEqual(expect.objectContaining({
+      movement: { x: 1, y: 0 },
+      aim: { x: 0, y: 1 },
+      firing: true,
+      switchWeapon: 'next',
+      active: true,
+      source: 'gamepad',
+      assignedGamepadIndex: 15,
+    }))
     expect(snapshot.input.startRequested).toBe(true)
 
     expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
@@ -300,16 +407,14 @@ describe('game route runtime mount', () => {
     expect(component).toContain("window.removeEventListener('pointerdown', handleAudioGesture)")
     expect(component).toContain('GameHudOverlay')
     expect(component).toContain('localPlayerIds: activeLocalPlayerIds()')
-    expect(component).toContain("'player3'")
-    expect(component).toContain("'player4'")
+    expect(component).toContain('simulationPlayerIds')
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
     expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
     expect(component).toContain('syncLocalLobbySeats')
-    expect(component).toContain("playerId !== 'player1'")
     expect(component).toContain('!input.active')
     expect(component).toContain('simulationInstance.reset(createActiveLocalSimulationConfig())')
     expect(component).toContain('runtimeState.input.startRequested')
-    expect(component).toContain('Press fire to join')
+    expect(component).toContain('visibleLocalLobbyPlayerIds')
     expect(component).toContain('Local players')
     expect(component).not.toContain('arenaPointerActive')
     expect(component).not.toContain('aimCursor')

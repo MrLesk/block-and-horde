@@ -13,7 +13,6 @@ import type {
 export type GameHudAction = 'start' | 'pause' | 'resume' | 'restart' | 'end'
 export type GameHudActionTone = 'primary' | 'secondary' | 'danger'
 export type GameHudFlowKind = 'lobby' | 'paused' | 'failure' | 'ended'
-export type GameHudPlayerCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type GameHudStatusTone = 'ready' | 'active' | 'paused' | 'danger' | 'ended'
 
 export interface GameHudActionButton {
@@ -30,7 +29,7 @@ export interface GameHudStat {
 export interface GameHudPlayerState {
   id: SimulationPlayerId
   label: string
-  corner: GameHudPlayerCorner
+  slotNumber: number
   health: number
   maxHealth: number
   healthPercent: number
@@ -82,25 +81,11 @@ export interface GameHudState {
   survivalTimeLabel: string
   enemyPressure: GameHudEnemyPressureState
   players: GameHudPlayerState[]
-  localPlayer: GameHudPlayerState
+  localPlayer: GameHudPlayerState | null
   roomHealth: GameHudRoomHealthState
   topActions: GameHudActionButton[]
   flowPanel: GameHudFlowPanel | null
 }
-
-const playerLabels = {
-  player1: 'Player 1',
-  player2: 'Player 2',
-  player3: 'Player 3',
-  player4: 'Player 4',
-} satisfies Record<SimulationPlayerId, string>
-
-const playerCorners = {
-  player1: 'top-left',
-  player2: 'top-right',
-  player3: 'bottom-left',
-  player4: 'bottom-right',
-} satisfies Record<SimulationPlayerId, GameHudPlayerCorner>
 
 const weaponLabels = {
   pistol: 'Pistol',
@@ -116,11 +101,7 @@ export function buildGameHudState(
     && snapshot.players.every(player => player.status === 'down')
   const flowPanel = buildFlowPanel(snapshot, allPlayersDown)
   const players = snapshot.players.map(player => playerHudState(player, localPlayerId, snapshot.weaponDefinitions))
-  const localPlayer = players.find(player => player.id === localPlayerId)
-
-  if (!localPlayer) {
-    throw new Error(`HUD snapshot is missing ${playerLabels[localPlayerId]}.`)
-  }
+  const localPlayer = players.find(player => player.id === localPlayerId) ?? null
 
   return {
     statusLabel: statusLabel(snapshot.lifecycle, allPlayersDown),
@@ -207,12 +188,14 @@ function roomHealthCopy(kind: SimulationHealthIssueKind): Pick<GameHudRoomHealth
 
 function buildFlowPanel(snapshot: SimulationSnapshot, allPlayersDown: boolean): GameHudFlowPanel | null {
   if (snapshot.lifecycle === 'lobby') {
+    const hasPlayers = snapshot.players.length > 0
+
     return {
       kind: 'lobby',
-      badgeLabel: 'Ready',
-      title: 'Ready to fight',
-      body: 'Start the run when everyone is ready.',
-      actions: [{ action: 'start', label: 'Start run', tone: 'primary' }],
+      badgeLabel: hasPlayers ? 'Ready' : 'Open',
+      title: hasPlayers ? 'Ready to fight' : 'Choose a seat',
+      body: hasPlayers ? 'Start the run when everyone is ready.' : 'Use a control to claim the first player square.',
+      actions: hasPlayers ? [{ action: 'start', label: 'Start run', tone: 'primary' }] : [],
       resultStats: [],
     }
   }
@@ -270,8 +253,8 @@ function playerHudState(
 
   return {
     id: player.id,
-    label: playerLabels[player.id],
-    corner: playerCorners[player.id],
+    label: playerLabel(player.id),
+    slotNumber: playerNumber(player.id),
     health: player.health,
     maxHealth: player.maxHealth,
     healthPercent: healthPercent(player),
@@ -289,6 +272,14 @@ function playerHudState(
     weaponReadinessTone: weaponReadinessTone(weapon.ammo, weapon.cooldownTicksRemaining),
     weaponKind: player.currentWeapon,
   }
+}
+
+function playerLabel(playerId: SimulationPlayerId): string {
+  return `Player ${playerNumber(playerId)}`
+}
+
+function playerNumber(playerId: SimulationPlayerId): number {
+  return Number(playerId.replace('player', ''))
 }
 
 function playerStatusLabel(player: SimulationPlayerState): string {

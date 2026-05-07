@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GameHudAction, GameHudActionTone, GameHudState } from '~/game/hud'
+import type { GameHudAction, GameHudActionTone, GameHudPlayerState, GameHudState } from '~/game/hud'
 
 defineProps<{
   state: GameHudState
@@ -48,7 +48,18 @@ function healthClass(tone: GameHudState['roomHealth']['tone']): string {
   }
 }
 
-function readinessClass(tone: GameHudState['localPlayer']['weaponReadinessTone']): string {
+const playerAccentClasses = [
+  'border-[#67d8ff] text-[#67d8ff]',
+  'border-[#f4c95d] text-[#f4c95d]',
+  'border-[#9fffd0] text-[#9fffd0]',
+  'border-[#ff9fd5] text-[#ff9fd5]',
+  'border-[#ff9f7a] text-[#ff9f7a]',
+  'border-[#c6ff6b] text-[#c6ff6b]',
+  'border-[#b69cff] text-[#b69cff]',
+  'border-[#7affc8] text-[#7affc8]',
+] as const
+
+function readinessClass(tone: GameHudPlayerState['weaponReadinessTone']): string {
   switch (tone) {
     case 'ready':
       return 'bg-[#67d8ff]'
@@ -59,7 +70,7 @@ function readinessClass(tone: GameHudState['localPlayer']['weaponReadinessTone']
   }
 }
 
-function reviveClass(tone: NonNullable<GameHudState['localPlayer']['reviveTone']>): string {
+function reviveClass(tone: NonNullable<GameHudPlayerState['reviveTone']>): string {
   switch (tone) {
     case 'active':
       return 'bg-[#f4c95d]'
@@ -70,40 +81,12 @@ function reviveClass(tone: NonNullable<GameHudState['localPlayer']['reviveTone']
   }
 }
 
-function playerCornerClass(player: GameHudState['players'][number]): string {
-  switch (player.corner) {
-    case 'top-left':
-      return 'left-3 top-3 sm:left-4 sm:top-4'
-    case 'top-right':
-      return 'right-3 top-3 text-right sm:right-4 sm:top-4'
-    case 'bottom-left':
-      return 'bottom-3 left-3 sm:bottom-4 sm:left-4'
-    case 'bottom-right':
-      return 'bottom-3 right-3 text-right sm:bottom-4 sm:right-4'
-  }
-}
-
-function playerRowClass(player: GameHudState['players'][number]): string {
-  return player.corner === 'top-right' || player.corner === 'bottom-right'
-    ? 'flex-row-reverse'
-    : ''
-}
-
 function playerAccentClass(player: GameHudState['players'][number]): string {
   if (player.isDown) {
     return 'border-[#ff7a68] text-[#ffb0a5]'
   }
 
-  switch (player.id) {
-    case 'player1':
-      return 'border-[#67d8ff] text-[#67d8ff]'
-    case 'player2':
-      return 'border-[#f4c95d] text-[#f4c95d]'
-    case 'player3':
-      return 'border-[#9fffd0] text-[#9fffd0]'
-    case 'player4':
-      return 'border-[#ff9fd5] text-[#ff9fd5]'
-  }
+  return playerAccentClasses[(player.slotNumber - 1) % playerAccentClasses.length] ?? playerAccentClasses[0]
 }
 
 function healthBarClass(player: GameHudState['players'][number]): string {
@@ -162,88 +145,78 @@ function weaponIconSrc(player: GameHudState['players'][number]): string {
       </button>
     </section>
 
-    <article
-      v-for="player in state.players"
-      :key="player.id"
-      class="absolute w-[min(12rem,43vw)] text-xs drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] sm:w-52"
-      :class="playerCornerClass(player)"
+    <section
+      v-if="state.players.length > 0"
+      class="absolute left-1/2 top-16 grid w-[min(48rem,calc(100%-1.5rem))] -translate-x-1/2 grid-cols-2 gap-1.5 text-xs drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] sm:grid-cols-4 lg:grid-cols-8"
+      aria-label="Active players"
     >
-      <div
-        class="flex items-center gap-2"
-        :class="playerRowClass(player)"
+      <article
+        v-for="player in state.players"
+        :key="player.id"
+        class="min-w-0 border bg-[#090c09]/58 p-1.5 backdrop-blur-sm"
+        :class="playerAccentClass(player)"
       >
-        <span
-          class="grid size-9 shrink-0 place-items-center border bg-[#090c09]/54 backdrop-blur-sm"
-          :class="playerAccentClass(player)"
-        >
-          <img
-            :src="characterIconSrc(player)"
-            :alt="player.label"
-            class="size-7 object-contain"
-            draggable="false"
-          >
-        </span>
-        <div class="min-w-0 flex-1">
-          <div
-            class="flex items-center gap-2"
-            :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
-          >
-            <p
-              class="truncate text-[0.68rem] font-black uppercase tracking-[0.14em]"
-              :class="playerAccentClass(player)"
-            >
-              {{ player.label }}
-            </p>
+        <div class="flex items-center gap-1.5">
+          <span class="grid size-7 shrink-0 place-items-center border border-current bg-[#090c09]/54">
             <img
-              :src="weaponIconSrc(player)"
-              :alt="player.weaponLabel"
-              class="size-5 shrink-0 object-contain"
+              :src="characterIconSrc(player)"
+              :alt="player.label"
+              class="size-5 object-contain"
               draggable="false"
             >
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 items-center gap-1.5">
+              <p class="truncate text-[0.58rem] font-black uppercase tracking-[0.08em]">
+                {{ player.label }}
+              </p>
+              <img
+                :src="weaponIconSrc(player)"
+                :alt="player.weaponLabel"
+                class="size-4 shrink-0 object-contain"
+                draggable="false"
+              >
+            </div>
+            <div class="mt-1 h-1 bg-[#050705]/72">
+              <div
+                class="h-full"
+                :class="healthBarClass(player)"
+                :style="{ width: `${player.healthPercent}%` }"
+              />
+            </div>
           </div>
-          <div class="mt-1 h-1.5 bg-[#050705]/72">
+        </div>
+        <div class="mt-1 flex items-center gap-1.5 text-[0.55rem] font-black uppercase tracking-[0.06em] text-[#d9d0b8]/88">
+          <span class="tabular-nums">{{ player.health }}/{{ player.maxHealth }}</span>
+          <span class="truncate">{{ player.ammoLabel }}</span>
+          <span
+            class="inline-flex h-1 w-4 shrink-0 bg-[#050705]/72"
+            aria-label="Readiness"
+          >
+            <span
+              class="h-full"
+              :class="readinessClass(player.weaponReadinessTone)"
+              :style="{ width: `${player.weaponReadinessPercent}%` }"
+            />
+          </span>
+        </div>
+        <div
+          v-if="player.reviveTone && player.reviveLabel"
+          class="mt-1 text-[0.55rem] font-black uppercase tracking-[0.06em] text-[#ffebe6]"
+        >
+          <div class="truncate">
+            {{ player.reviveLabel }}
+          </div>
+          <div class="mt-1 h-1 bg-[#050705]/72">
             <div
               class="h-full"
-              :class="healthBarClass(player)"
-              :style="{ width: `${player.healthPercent}%` }"
+              :class="reviveClass(player.reviveTone)"
+              :style="{ width: `${player.reviveProgressPercent}%` }"
             />
           </div>
-          <div
-            class="mt-1 flex items-center gap-2 text-[0.62rem] font-black uppercase tracking-[0.1em] text-[#d9d0b8]/88"
-            :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
-          >
-            <span class="tabular-nums">{{ player.health }}/{{ player.maxHealth }}</span>
-            <span>{{ player.ammoLabel }}</span>
-            <span class="inline-flex h-1 w-5 bg-[#050705]/72" aria-label="Readiness">
-              <span
-                class="h-full"
-                :class="readinessClass(player.weaponReadinessTone)"
-                :style="{ width: `${player.weaponReadinessPercent}%` }"
-              />
-            </span>
-          </div>
         </div>
-      </div>
-      <div
-        v-if="player.reviveTone && player.reviveLabel"
-        class="mt-2"
-      >
-        <div
-          class="flex items-center gap-2 text-[0.62rem] font-black uppercase tracking-[0.1em] text-[#ffebe6]"
-          :class="player.corner === 'top-right' || player.corner === 'bottom-right' ? 'justify-end' : ''"
-        >
-          <span>Revive</span>
-          <span>{{ player.reviveLabel }}</span>
-        </div>
-        <div class="mt-1 h-1.5 bg-[#050705]/72">
-          <div
-            class="h-full"
-            :class="reviveClass(player.reviveTone)"
-            :style="{ width: `${player.reviveProgressPercent}%` }"
-          />
-        </div>
-      </div>
-    </article>
+      </article>
+    </section>
 
     <section
       v-if="state.flowPanel"

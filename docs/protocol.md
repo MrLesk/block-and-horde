@@ -45,9 +45,10 @@ messages use the version 1 envelope and schemas defined in this document.
 | `matchId` | Host browser | UUID string generated when a match starts | Identifies one run inside a room. Restarting creates a new `matchId` in the same `roomId`. |
 | `messageId` | Sender | UUID string generated for each protocol message | Used for validation, diagnostics, and idempotent handling of reliable events. |
 
-The host browser may also own same-browser local player 2. Local player 2 does
-not create a signaling peer, WebRTC connection, or DataChannel session. The host
-includes local player 2 in host-authored room state and snapshots.
+The host browser may also own same-browser local player 2 in an online invite
+room. Local player 2 does not create a signaling peer, WebRTC connection, or
+DataChannel session. The host includes local player 2 in host-authored room state
+and snapshots.
 
 ## Peer Roles
 
@@ -121,8 +122,8 @@ DataChannel messages do not mutate simulation state. A peer that sends invalid
 messages is disconnected from the room session.
 
 The standalone local `/game` route can run same-screen local play with
-`player1` through `player4` from the same browser. That local controller-only
-capacity does not add extra signaling seats, guest peers, WebRTC connections, or
+`player1` through `player16` from the same browser. That local-only capacity
+does not add extra signaling seats, guest peers, WebRTC connections, or
 DataChannel roles. Online invite rooms remain host `player1` plus optional
 remote `player2`.
 

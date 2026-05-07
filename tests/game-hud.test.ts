@@ -222,7 +222,7 @@ describe('game HUD state mapping', () => {
     expect(hud.localPlayer).toEqual(
       expect.objectContaining({
         label: 'Player 1',
-        corner: 'top-left',
+        slotNumber: 1,
         healthPercent: 84,
         weaponKind: 'shotgun',
         weaponLabel: 'Shotgun',
@@ -237,7 +237,7 @@ describe('game HUD state mapping', () => {
     expect(hud.flowPanel).toBeNull()
   })
 
-  it('maps active players to four-corner HUD positions with their own weapons', () => {
+  it('maps active players into scalable roster state with their own weapons', () => {
     const player3 = {
       ...baseSnapshot.players[0]!,
       id: 'player3' as const,
@@ -259,25 +259,34 @@ describe('game HUD state mapping', () => {
         },
       },
     }
+    const player16 = {
+      ...baseSnapshot.players[0]!,
+      id: 'player16' as const,
+      seat: 'player16' as const,
+      currentWeapon: 'grenade' as const,
+    }
     const hud = buildGameHudState(makeSnapshot({
       players: [
         ...baseSnapshot.players,
         player3,
         player4,
+        player16,
       ],
     }))
 
-    expect(hud.players.map(player => [player.id, player.corner, player.weaponKind])).toEqual([
-      ['player1', 'top-left', 'shotgun'],
-      ['player2', 'top-right', 'pistol'],
-      ['player3', 'bottom-left', 'grenade'],
-      ['player4', 'bottom-right', 'shotgun'],
+    expect(hud.players.map(player => [player.id, player.slotNumber, player.weaponKind])).toEqual([
+      ['player1', 1, 'shotgun'],
+      ['player2', 2, 'pistol'],
+      ['player3', 3, 'grenade'],
+      ['player4', 4, 'shotgun'],
+      ['player16', 16, 'grenade'],
     ])
     expect(hud.players.map(player => [player.id, player.weaponLabel, player.ammoLabel])).toEqual([
       ['player1', 'Shotgun', '6 shells'],
       ['player2', 'Pistol', 'Unlimited'],
       ['player3', 'Grenades', '2 throws'],
       ['player4', 'Shotgun', '3 shells'],
+      ['player16', 'Grenades', '2 throws'],
     ])
   })
 
@@ -531,13 +540,12 @@ describe('game HUD state mapping', () => {
     expect(component).toContain('(event: GameHudAction): void')
     expect(component).toContain('emit(action)')
     expect(component).toContain('state.flowPanel.badgeLabel')
-    expect(component).toContain('playerCornerClass')
+    expect(component).toContain('grid-cols-8')
     expect(component).toContain('characterIconSrc')
     expect(component).toContain('weaponIconSrc')
     expect(component).toContain('state.players')
     expect(component).toContain('Readiness')
     expect(component).toContain('weaponReadinessPercent')
-    expect(component).toContain('Revive')
     expect(component).toContain('reviveProgressPercent')
     expect(component).toContain('Smoothness')
     expect(component).not.toContain('state.localPlayer.weaponLabel')

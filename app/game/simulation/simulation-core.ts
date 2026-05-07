@@ -9,6 +9,7 @@ import {
   FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
   SIMULATION_FIXED_DELTA_MS,
   SIMULATION_TICK_RATE,
+  simulationPlayerIds,
   type GameSimulationConfig,
   type SimulationArenaObjectRegistration,
   type SimulationArenaObjectState,
@@ -2026,18 +2027,19 @@ export class GameSimulationCore {
   }
 
   private removePlayer(entityId: string): void {
-    if (entityId !== 'player1' && entityId !== 'player2' && entityId !== 'player3' && entityId !== 'player4') {
+    if (!simulationPlayerIds.includes(entityId as SimulationPlayerId)) {
+      throw new Error(`Unknown player ${entityId}.`)
+    }
+    const playerId = entityId as SimulationPlayerId
+
+    if (!this.state.entities.players[playerId]) {
       throw new Error(`Unknown player ${entityId}.`)
     }
 
-    if (!this.state.entities.players[entityId]) {
-      throw new Error(`Unknown player ${entityId}.`)
-    }
-
-    Reflect.deleteProperty(this.state.entities.players, entityId)
-    this.physics.removeEntity('player', entityId)
-    this.commandQueue = this.commandQueue.filter((command) => command.playerId !== entityId)
-    this.emitEntityEvent('entity-removed', 'player', entityId)
+    Reflect.deleteProperty(this.state.entities.players, playerId)
+    this.physics.removeEntity('player', playerId)
+    this.commandQueue = this.commandQueue.filter((command) => command.playerId !== playerId)
+    this.emitEntityEvent('entity-removed', 'player', playerId)
   }
 
   private startWave(waveNumber: number): void {

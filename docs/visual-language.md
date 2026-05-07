@@ -133,10 +133,10 @@ Every gameplay object must remain identifiable at combat scale.
 - Damage flashes and muzzle flashes must be short enough that silhouettes remain
   readable during dense combat.
 - UI markers sit above gameplay art and use thin bright strokes.
-- The combat HUD uses one minimal player panel per active player, anchored to
-  the four screen corners. Player 1 is top-left, player 2 is top-right, player 3
-  is bottom-left, and player 4 is bottom-right.
-- Each player panel shows a character icon, a life bar, the current weapon icon,
+- The combat HUD uses a compact roster for active local players instead of
+  assigning player panels to screen corners. The roster can scale to sixteen
+  active local players without covering the combat edges.
+- Each roster entry shows a character icon, a life bar, the current weapon icon,
   ammo/readiness, and revive progress only when relevant. HUD weapon copy uses
   player terms such as ready, recovering, shells, and throws. It does not show
   tick counts, protocol fields, or networking details.

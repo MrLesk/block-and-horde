@@ -1,3 +1,5 @@
+import type { SimulationPlayerId } from '../simulation'
+
 export type RuntimeLifecycleStatus = 'idle' | 'running' | 'stopped' | 'disposed'
 
 export interface RuntimeViewport {
@@ -10,9 +12,9 @@ export interface MovementIntent {
   y: number
 }
 
-export type RuntimePlayerSlot = 'player1' | 'player2' | 'player3' | 'player4'
+export type RuntimePlayerSlot = SimulationPlayerId
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
-export type RuntimeInputSource = 'none' | 'keyboard' | 'gamepad' | 'mixed'
+export type RuntimeInputSource = 'none' | 'keyboard' | 'mouse' | 'gamepad' | 'mixed'
 
 export interface RuntimePlayerInputState {
   movement: MovementIntent

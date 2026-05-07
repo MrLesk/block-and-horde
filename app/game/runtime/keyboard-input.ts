@@ -8,10 +8,12 @@ import type {
   RuntimePlayerSlot,
   RuntimeWeaponSwitchIntent,
 } from './types'
+import { simulationPlayerIds } from '../simulation'
 
-const playerSlots = ['player1', 'player2', 'player3', 'player4'] as const satisfies readonly RuntimePlayerSlot[]
+const playerSlots = simulationPlayerIds satisfies readonly RuntimePlayerSlot[]
+const mousePlayer = 'player3' satisfies RuntimePlayerSlot
 
-const movementKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
+const movementKeys = playerKeyMap({
   player1: {
     KeyA: { x: -1, y: 0 },
     KeyD: { x: 1, y: 0 },
@@ -24,21 +26,16 @@ const movementKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = 
     ArrowRight: { x: 1, y: 0 },
     ArrowUp: { x: 0, y: -1 },
   },
-  player3: {},
-  player4: {},
-}
+})
 
-const aimKeys: Record<RuntimePlayerSlot, Record<string, MovementIntent>> = {
-  player1: {},
+const aimKeys = playerKeyMap({
   player2: {
     KeyI: { x: 0, y: -1 },
     KeyJ: { x: -1, y: 0 },
     KeyK: { x: 0, y: 1 },
     KeyL: { x: 1, y: 0 },
   },
-  player3: {},
-  player4: {},
-}
+})
 
 const fireKeys: Record<string, RuntimePlayerSlot> = {
   ShiftLeft: 'player1',
@@ -53,42 +50,30 @@ const weaponKeys: Record<string, { player: RuntimePlayerSlot, switchWeapon: Runt
 }
 
 const startKeys = new Set(['Enter', 'Space'])
-const gamepadSlotIndex = {
-  player1: 0,
-  player2: 1,
-  player3: 2,
-  player4: 3,
-} satisfies Record<RuntimePlayerSlot, number>
+const gamepadSlotIndex = Object.fromEntries(playerSlots.map((player, index) => [player, index])) as Record<RuntimePlayerSlot, number>
 const GAMEPAD_DEADZONE = 0.28
 const GAMEPAD_FIRE_BUTTON = 0
 const GAMEPAD_PREVIOUS_WEAPON_BUTTON = 4
 const GAMEPAD_NEXT_WEAPON_BUTTON = 5
 const GAMEPAD_START_BUTTON = 9
+const MOUSE_POINTER_DEADZONE = 0.08
+const MOUSE_PRIMARY_BUTTON = 1
+const MOUSE_SECONDARY_BUTTON = 2
 
 export class KeyboardInputLayer {
-  private readonly pressedAimCodes: Record<RuntimePlayerSlot, Set<string>> = {
-    player1: new Set(),
-    player2: new Set(),
-    player3: new Set(),
-    player4: new Set(),
-  }
+  private readonly pressedAimCodes = playerSetRecord()
 
   private readonly pressedFireCodes = new Set<string>()
-  private readonly pressedMovementCodes: Record<RuntimePlayerSlot, Set<string>> = {
-    player1: new Set(),
-    player2: new Set(),
-    player3: new Set(),
-    player4: new Set(),
-  }
+  private readonly pressedMovementCodes = playerSetRecord()
 
-  private readonly pendingWeaponSwitch: Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent> = {
-    player1: 'none',
-    player2: 'none',
-    player3: 'none',
-    player4: 'none',
-  }
+  private readonly pendingWeaponSwitch = playerWeaponSwitchRecord()
 
   private readonly previousGamepadButtonsByIndex = new Map<number, Set<number>>()
+  private mouseLeftDown = false
+  private mouseRightDown = false
+  private mousePointer: MovementIntent = { x: 0, y: 0 }
+  private mousePointerActive = false
+  private pendingMouseWeaponSwitch: RuntimeWeaponSwitchIntent = 'none'
   private pendingStart = false
   private running = false
 
@@ -98,6 +83,33 @@ export class KeyboardInputLayer {
 
   private readonly handleKeyUp: EventListener = (event) => {
     this.trackKey(event as KeyboardEvent, false)
+  }
+
+  private readonly handlePointerDown: EventListener = (event) => {
+    this.trackPointer(event as MouseEvent)
+  }
+
+  private readonly handlePointerMove: EventListener = (event) => {
+    this.trackPointer(event as MouseEvent)
+  }
+
+  private readonly handlePointerUp: EventListener = (event) => {
+    this.trackPointer(event as MouseEvent)
+  }
+
+  private readonly handleContextMenu: EventListener = (event) => {
+    event.preventDefault()
+  }
+
+  private readonly handleWheel: EventListener = (event) => {
+    const wheelEvent = event as WheelEvent
+
+    if (wheelEvent.deltaY === 0) {
+      return
+    }
+
+    wheelEvent.preventDefault()
+    this.pendingMouseWeaponSwitch = wheelEvent.deltaY > 0 ? 'next' : 'previous'
   }
 
   constructor(private readonly target: RuntimeEventTarget) {}
@@ -110,6 +122,11 @@ export class KeyboardInputLayer {
     this.running = true
     this.target.addEventListener('keydown', this.handleKeyDown)
     this.target.addEventListener('keyup', this.handleKeyUp)
+    this.target.addEventListener('pointerdown', this.handlePointerDown)
+    this.target.addEventListener('pointermove', this.handlePointerMove)
+    this.target.addEventListener('pointerup', this.handlePointerUp)
+    this.target.addEventListener('contextmenu', this.handleContextMenu)
+    this.target.addEventListener('wheel', this.handleWheel, { passive: false })
   }
 
   stop(): void {
@@ -120,6 +137,11 @@ export class KeyboardInputLayer {
 
     this.target.removeEventListener('keydown', this.handleKeyDown)
     this.target.removeEventListener('keyup', this.handleKeyUp)
+    this.target.removeEventListener('pointerdown', this.handlePointerDown)
+    this.target.removeEventListener('pointermove', this.handlePointerMove)
+    this.target.removeEventListener('pointerup', this.handlePointerUp)
+    this.target.removeEventListener('contextmenu', this.handleContextMenu)
+    this.target.removeEventListener('wheel', this.handleWheel)
     this.running = false
     this.releaseAll()
   }
@@ -133,18 +155,23 @@ export class KeyboardInputLayer {
 
     this.pressedFireCodes.clear()
     this.previousGamepadButtonsByIndex.clear()
+    this.mouseLeftDown = false
+    this.mouseRightDown = false
+    this.pendingMouseWeaponSwitch = 'none'
     this.pendingStart = false
   }
 
   snapshot(): RuntimeInputState {
     const gamepadInputs = this.readGamepadInputs()
+    const mouseInput = this.readMouseInput()
+    const players = {} as Record<RuntimePlayerSlot, RuntimePlayerInputState>
+
+    for (const player of playerSlots) {
+      players[player] = this.readPlayerInput(player, gamepadInputs[player], player === mousePlayer ? mouseInput : emptyMouseInput())
+    }
+
     const input = {
-      players: {
-        player1: this.readPlayerInput('player1', gamepadInputs.player1),
-        player2: this.readPlayerInput('player2', gamepadInputs.player2),
-        player3: this.readPlayerInput('player3', gamepadInputs.player3),
-        player4: this.readPlayerInput('player4', gamepadInputs.player4),
-      },
+      players,
       startRequested: this.pendingStart || gamepadInputs.startRequested,
     }
 
@@ -152,6 +179,7 @@ export class KeyboardInputLayer {
       this.pendingWeaponSwitch[player] = 'none'
     }
     this.pendingStart = false
+    this.pendingMouseWeaponSwitch = 'none'
 
     return input
   }
@@ -189,7 +217,56 @@ export class KeyboardInputLayer {
     }
   }
 
-  private readPlayerInput(player: RuntimePlayerSlot, gamepadInput: RuntimeGamepadInput): RuntimePlayerInputState {
+  private trackPointer(event: MouseEvent): void {
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
+      return
+    }
+
+    const halfWidth = Math.max(1, this.target.innerWidth / 2)
+    const halfHeight = Math.max(1, this.target.innerHeight / 2)
+    this.mousePointer = {
+      x: (event.clientX - halfWidth) / halfWidth,
+      y: (event.clientY - halfHeight) / halfHeight,
+    }
+    this.mousePointerActive = true
+
+    if (typeof event.buttons === 'number') {
+      this.mouseLeftDown = (event.buttons & MOUSE_PRIMARY_BUTTON) !== 0
+      this.mouseRightDown = (event.buttons & MOUSE_SECONDARY_BUTTON) !== 0
+    }
+
+    if (event.button === 0) {
+      this.mouseLeftDown = event.type !== 'pointerup'
+    }
+
+    if (event.button === 2) {
+      this.mouseRightDown = event.type !== 'pointerup'
+      event.preventDefault()
+    }
+  }
+
+  private readMouseInput(): RuntimeMouseInput {
+    const pointerIntent = this.mousePointerActive ? directionalIntent(this.mousePointer) : { x: 0, y: 0 }
+    const movement = this.mouseRightDown ? pointerIntent : { x: 0, y: 0 }
+    const aim = this.mouseLeftDown || this.mouseRightDown ? pointerIntent : { x: 0, y: 0 }
+    const active = this.mouseLeftDown
+      || this.mouseRightDown
+      || this.pendingMouseWeaponSwitch !== 'none'
+
+    return {
+      movement,
+      aim,
+      firing: this.mouseLeftDown,
+      switchWeapon: this.pendingMouseWeaponSwitch,
+      active,
+    }
+  }
+
+  private readPlayerInput(
+    player: RuntimePlayerSlot,
+    gamepadInput: RuntimeGamepadInput,
+    mouseInput: RuntimeMouseInput,
+  ): RuntimePlayerInputState {
     const keyboardMovement = this.readIntent(this.pressedMovementCodes[player], movementKeys[player])
     const keyboardAim = this.readIntent(this.pressedAimCodes[player], aimKeys[player])
     const keyboardFiring = this.isPlayerFiring(player)
@@ -198,16 +275,18 @@ export class KeyboardInputLayer {
       || keyboardFiring
       || this.pendingWeaponSwitch[player] !== 'none'
     const gamepadActive = gamepadInput.active
-    const source = inputSource(keyboardActive, gamepadActive)
+    const mouseActive = mouseInput.active
+    const source = inputSource(keyboardActive, gamepadActive, mouseActive)
+    const switchWeapon = this.pendingWeaponSwitch[player] !== 'none'
+      ? this.pendingWeaponSwitch[player]
+      : mouseInput.switchWeapon !== 'none' ? mouseInput.switchWeapon : gamepadInput.switchWeapon
 
     return {
-      movement: combineIntent(keyboardMovement, gamepadInput.movement),
-      aim: combineIntent(keyboardAim, gamepadInput.aim),
-      firing: keyboardFiring || gamepadInput.firing,
-      switchWeapon: this.pendingWeaponSwitch[player] !== 'none'
-        ? this.pendingWeaponSwitch[player]
-        : gamepadInput.switchWeapon,
-      active: keyboardActive || gamepadActive,
+      movement: combineIntent(combineIntent(keyboardMovement, mouseInput.movement), gamepadInput.movement),
+      aim: combineIntent(combineIntent(keyboardAim, mouseInput.aim), gamepadInput.aim),
+      firing: keyboardFiring || mouseInput.firing || gamepadInput.firing,
+      switchWeapon,
+      active: keyboardActive || mouseActive || gamepadActive,
       source,
       assignedGamepadIndex: gamepadInput.assignedGamepadIndex,
       pressedAimKeys: Array.from(this.pressedAimCodes[player]).sort(),
@@ -244,13 +323,8 @@ export class KeyboardInputLayer {
   }
 
   private readGamepadInputs(): RuntimeGamepadInputs {
-    const inputs: RuntimeGamepadInputs = {
-      player1: emptyGamepadInput(gamepadSlotIndex.player1),
-      player2: emptyGamepadInput(gamepadSlotIndex.player2),
-      player3: emptyGamepadInput(gamepadSlotIndex.player3),
-      player4: emptyGamepadInput(gamepadSlotIndex.player4),
-      startRequested: false,
-    }
+    const inputs = Object.fromEntries(playerSlots.map(player => [player, emptyGamepadInput(gamepadSlotIndex[player])])) as unknown as RuntimeGamepadInputs
+    inputs.startRequested = false
     const gamepads = this.target.navigator?.getGamepads() ?? []
     const currentButtonsByIndex = new Map<number, Set<number>>()
 
@@ -288,11 +362,15 @@ interface RuntimeGamepadInput {
   assignedGamepadIndex: number
 }
 
-interface RuntimeGamepadInputs {
-  player1: RuntimeGamepadInput
-  player2: RuntimeGamepadInput
-  player3: RuntimeGamepadInput
-  player4: RuntimeGamepadInput
+interface RuntimeMouseInput {
+  movement: MovementIntent
+  aim: MovementIntent
+  firing: boolean
+  switchWeapon: RuntimeWeaponSwitchIntent
+  active: boolean
+}
+
+type RuntimeGamepadInputs = Record<RuntimePlayerSlot, RuntimeGamepadInput> & {
   startRequested: boolean
 }
 
@@ -313,6 +391,16 @@ function emptyGamepadInput(assignedGamepadIndex: number): RuntimeGamepadInput {
     switchWeapon: 'none',
     active: false,
     assignedGamepadIndex,
+  }
+}
+
+function emptyMouseInput(): RuntimeMouseInput {
+  return {
+    movement: { x: 0, y: 0 },
+    aim: { x: 0, y: 0 },
+    firing: false,
+    switchWeapon: 'none',
+    active: false,
   }
 }
 
@@ -365,6 +453,19 @@ function analogIntent(x: number, y: number): MovementIntent {
   }
 }
 
+function directionalIntent(intent: MovementIntent): MovementIntent {
+  const length = Math.hypot(intent.x, intent.y)
+
+  if (length < MOUSE_POINTER_DEADZONE) {
+    return { x: 0, y: 0 }
+  }
+
+  return {
+    x: clampIntent(intent.x / length),
+    y: clampIntent(intent.y / length),
+  }
+}
+
 function dpadMovement(pressedButtons: Set<number>): MovementIntent {
   return {
     x: (pressedButtons.has(15) ? 1 : 0) + (pressedButtons.has(14) ? -1 : 0),
@@ -391,8 +492,10 @@ function edgePressed(current: Set<number>, previous: Set<number>, button: number
   return current.has(button) && !previous.has(button)
 }
 
-function inputSource(keyboardActive: boolean, gamepadActive: boolean): RuntimeInputSource {
-  if (keyboardActive && gamepadActive) {
+function inputSource(keyboardActive: boolean, gamepadActive: boolean, mouseActive: boolean): RuntimeInputSource {
+  const activeSourceCount = Number(keyboardActive) + Number(gamepadActive) + Number(mouseActive)
+
+  if (activeSourceCount > 1) {
     return 'mixed'
   }
 
@@ -400,5 +503,23 @@ function inputSource(keyboardActive: boolean, gamepadActive: boolean): RuntimeIn
     return 'keyboard'
   }
 
+  if (mouseActive) {
+    return 'mouse'
+  }
+
   return gamepadActive ? 'gamepad' : 'none'
+}
+
+function playerKeyMap(
+  values: Partial<Record<RuntimePlayerSlot, Record<string, MovementIntent>>>,
+): Record<RuntimePlayerSlot, Record<string, MovementIntent>> {
+  return Object.fromEntries(playerSlots.map(player => [player, values[player] ?? {}])) as Record<RuntimePlayerSlot, Record<string, MovementIntent>>
+}
+
+function playerSetRecord(): Record<RuntimePlayerSlot, Set<string>> {
+  return Object.fromEntries(playerSlots.map(player => [player, new Set<string>()])) as Record<RuntimePlayerSlot, Set<string>>
+}
+
+function playerWeaponSwitchRecord(): Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent> {
+  return Object.fromEntries(playerSlots.map(player => [player, 'none'])) as Record<RuntimePlayerSlot, RuntimeWeaponSwitchIntent>
 }
