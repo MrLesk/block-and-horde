@@ -93,7 +93,8 @@ it shows one open player square. With one or more active players it shows every
 active player square plus the next open square, until all sixteen slots are
 active. At full capacity the local ready room uses two rows of eight player
 squares. There is no manual seat selection: a supported keyboard, mouse, or
-gamepad input claims the next open local player square.
+gamepad input claims the next open local player square. Mouse claims the mouse
+player only while the right mouse button is held.
 
 ## Room Lifecycle
 
@@ -122,16 +123,15 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The host lobby shows host-computer local fighters separately from online
-players. Local fighters use square tiles and are claimed automatically by local
-keyboard, mouse, or gamepad input. Zero local fighters is valid.
+The host lobby shows host-computer local fighters and online players in one
+player roster. Local fighters are claimed automatically by local keyboard,
+right-mouse movement, or gamepad input. Zero local fighters is valid.
 
-The online player area shows online players as square player tiles. It shows at
-most the first sixteen online player tiles in the preview. When more than
-sixteen online players are present, the lobby shows a `+X online players`
-overflow control that opens the full online player list. With no online players,
-the preview shows one open placeholder tile. With fewer than sixteen online
-players, it shows the active online players plus one open placeholder tile.
+The player roster uses square player tiles and previews the first sixteen active
+players. With no active players, the roster shows one open placeholder tile.
+With fewer than sixteen active players, it shows the active players plus one
+open placeholder tile. When more than sixteen players are active, the lobby
+shows a `+X online players` overflow control that opens the full player list.
 
 The host is the only actor who can start the match. The player-facing action is
 `Start Game`. The host can start with any number of active local and online

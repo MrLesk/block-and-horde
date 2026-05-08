@@ -48,7 +48,6 @@ export interface MultiplayerRoomSnapshot {
   roomCode: string
   inviteUrl: string | null
   message: string
-  localPlayers: MultiplayerRoomPlayerSnapshot[]
   players: MultiplayerRoomPlayerSnapshot[]
   canStart: boolean
 }
@@ -134,7 +133,6 @@ export function initialHostRoomSnapshot(): MultiplayerRoomSnapshot {
     roomId: null,
     inviteUrl: null,
     message: 'Creating your room...',
-    localPlayers: [],
     players: [],
   })
 }
@@ -144,7 +142,6 @@ export function initialGuestRoomSnapshot(roomId: string): MultiplayerRoomSnapsho
     status: 'joining',
     roomId,
     message: 'Joining the room...',
-    localPlayers: [],
     players: [],
     matchStarted: false,
   })
@@ -155,7 +152,6 @@ export function unavailableGuestRoomSnapshot(roomId: string): MultiplayerRoomSna
     status: 'error',
     roomId,
     message: 'That room is no longer open.',
-    localPlayers: [],
     players: [],
     matchStarted: false,
   })
@@ -229,7 +225,6 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: 'The game is running.',
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers(),
     }))
   }
@@ -311,7 +306,6 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: 'Room ready. Share the invite or start when you want.',
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers(),
     }))
   }
@@ -327,7 +321,6 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: 'A player is joining.',
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers([{ playerId, connected: false }]),
     }))
 
@@ -406,7 +399,6 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: 'A player left. The invite is still open.',
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers(),
     }))
     this.broadcastLobbyState()
@@ -442,7 +434,6 @@ export class HostRoomClient {
         : connectingCount > 0
           ? `${playerCount} online ${playerCount === 1 ? 'player is' : 'players are'} joining.`
           : `${connectedCount} online ${connectedCount === 1 ? 'player is' : 'players are'} in.`,
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers(),
     }))
   }
@@ -523,26 +514,27 @@ export class HostRoomClient {
     ]
   }
 
-  private roomLocalPlayers(): MultiplayerRoomPlayerSnapshot[] {
-    return this.localPlayers.map(player => playerSnapshot({
+  private roomPlayers(extraPlayers: { playerId: string, connected: boolean }[] = []): MultiplayerRoomPlayerSnapshot[] {
+    const extras = new Map(extraPlayers.map(player => [player.playerId, player.connected]))
+    const players = this.localPlayers.map((player, index) => playerSnapshot({
       playerId: player.playerId,
-      index: localPlayerDisplayIndex(player.playerId),
+      index,
       badge: 'Local',
       connected: true,
       current: true,
       detail: player.deviceLabel,
     }))
-  }
 
-  private roomPlayers(extraPlayers: { playerId: string, connected: boolean }[] = []): MultiplayerRoomPlayerSnapshot[] {
-    const extras = new Map(extraPlayers.map(player => [player.playerId, player.connected]))
-    const players = Array.from(this.guests.values(), (guest, index) => playerSnapshot({
-      playerId: guest.playerId,
-      index,
-      badge: guest.session.snapshot().status === 'connecting' ? 'Joining' : 'Online',
-      connected: guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed',
-      current: false,
-    }))
+    for (const guest of this.guests.values()) {
+      const snapshot = guest.session.snapshot()
+      players.push(playerSnapshot({
+        playerId: guest.playerId,
+        index: players.length,
+        badge: snapshot.status === 'connecting' ? 'Joining' : 'Online',
+        connected: snapshot.status !== 'connecting' && snapshot.status !== 'closed',
+        current: false,
+      }))
+    }
 
     for (const [playerId, connected] of extras) {
       if (!players.some(player => player.playerId === playerId)) {
@@ -605,7 +597,6 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message,
-      localPlayers: this.roomLocalPlayers(),
       players: this.roomPlayers(),
     }))
   }
@@ -750,7 +741,6 @@ export class GuestRoomClient {
       status: 'connecting',
       roomId: this.roomId,
       message: 'Joined the room. Waiting for Start Game.',
-      localPlayers: [],
       players: [playerSnapshot({
         playerId: message.body.playerId,
         index: 0,
@@ -798,7 +788,6 @@ export class GuestRoomClient {
       status: 'error',
       roomId: this.roomId,
       message: joinRejectedMessage(reason),
-      localPlayers: [],
       players: [],
       matchStarted: false,
     }))
@@ -811,7 +800,6 @@ export class GuestRoomClient {
       status: 'ended',
       roomId: this.roomId,
       message: message.body.reason === 'room-closed' ? 'The host closed the room.' : 'The host left, so the room closed.',
-      localPlayers: this.snapshotState.localPlayers,
       players: this.snapshotState.players,
       matchStarted: false,
     }))
@@ -873,7 +861,6 @@ export class GuestRoomClient {
       status: matchStarted ? 'started' : 'connected',
       roomId: this.roomId,
       message: matchStarted ? 'The game is running.' : 'You are in. Waiting for Start Game.',
-      localPlayers: localPlayersForGuest(peer.lobbyPlayers),
       players: roomPlayersForGuest(peer.lobbyPlayers, peer.playerId),
       matchStarted,
     }))
@@ -918,7 +905,6 @@ export class GuestRoomClient {
       status: 'error',
       roomId: this.roomId,
       message,
-      localPlayers: this.snapshotState.localPlayers,
       players: this.snapshotState.players,
       matchStarted: false,
     }))
@@ -949,7 +935,6 @@ function hostSnapshot(options: {
   roomId: string | null
   inviteUrl: string | null
   message: string
-  localPlayers: MultiplayerRoomPlayerSnapshot[]
   players: MultiplayerRoomPlayerSnapshot[]
 }): MultiplayerRoomSnapshot {
   const roomCode = options.roomId ?? 'Creating'
@@ -962,7 +947,6 @@ function hostSnapshot(options: {
     roomCode,
     inviteUrl: options.inviteUrl,
     message: options.message,
-    localPlayers: options.localPlayers,
     players: options.players,
     canStart,
   }
@@ -972,7 +956,6 @@ function guestSnapshot(options: {
   status: MultiplayerRoomStatus
   roomId: string
   message: string
-  localPlayers: MultiplayerRoomPlayerSnapshot[]
   players: MultiplayerRoomPlayerSnapshot[]
   matchStarted: boolean
 }): MultiplayerRoomSnapshot {
@@ -983,40 +966,26 @@ function guestSnapshot(options: {
     roomCode: options.roomId,
     inviteUrl: null,
     message: options.message,
-    localPlayers: options.localPlayers,
     players: options.players,
     canStart: false,
   }
-}
-
-function localPlayersForGuest(
-  players: readonly { playerId: string, role: 'host' | 'guest', connected: boolean }[],
-): MultiplayerRoomPlayerSnapshot[] {
-  return players
-    .filter(player => player.role === 'host')
-    .map(player => playerSnapshot({
-      playerId: player.playerId,
-      index: localPlayerDisplayIndex(player.playerId),
-      badge: 'Host',
-      connected: player.connected,
-      current: false,
-      detail: 'Host computer',
-    }))
 }
 
 function roomPlayersForGuest(
   players: readonly { playerId: string, role: 'host' | 'guest', connected: boolean }[],
   currentPlayerId: string,
 ): MultiplayerRoomPlayerSnapshot[] {
-  const onlinePlayers = players.filter(player => player.role === 'guest')
-  const listedPlayers = onlinePlayers.length > 0 ? onlinePlayers : [{ playerId: currentPlayerId, role: 'guest' as const, connected: true }]
+  const listedPlayers = players.length > 0
+    ? players
+    : [{ playerId: currentPlayerId, role: 'guest' as const, connected: true }]
 
   return listedPlayers.map((player, index) => playerSnapshot({
     playerId: player.playerId,
     index,
-    badge: player.playerId === currentPlayerId ? 'You' : 'Online',
+    badge: player.playerId === currentPlayerId ? 'You' : player.role === 'host' ? 'Host' : 'Online',
     connected: player.connected,
     current: player.playerId === currentPlayerId,
+    detail: player.role === 'host' ? 'Host computer' : undefined,
   }))
 }
 
@@ -1041,12 +1010,6 @@ function playerSnapshot(options: {
 
 function localPlayerIndex(playerId: LocalSimulationPlayerId): number {
   return simulationPlayerIds.findIndex(candidate => candidate === playerId)
-}
-
-function localPlayerDisplayIndex(playerId: string): number {
-  const index = simulationPlayerIds.findIndex(candidate => candidate === playerId)
-
-  return index >= 0 ? index : 0
 }
 
 function dedupeLocalPlayers(players: readonly MultiplayerRoomLocalPlayer[]): MultiplayerRoomLocalPlayer[] {

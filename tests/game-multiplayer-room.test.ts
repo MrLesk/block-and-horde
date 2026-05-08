@@ -472,10 +472,57 @@ describe('multiplayer room orchestration', () => {
         { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
       ],
     }))
+    expect(hostControlMessages(network).find(message => message.type === 'match.start')?.body)
+      .toEqual(expect.objectContaining({
+        activePlayerIds: ['online-1'],
+      }))
     expect(network.connections.map(connection => connection.getConfiguration().iceServers)).toEqual([
       iceServers,
       iceServers,
     ])
+  })
+
+  it('starts rooms with zero active players', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    await host.startMatch()
+
+    await waitFor(() => expect(host.snapshot()).toEqual(expect.objectContaining({
+      status: 'started',
+      players: [],
+    })))
+    expect(server.metadata).toEqual(expect.objectContaining({
+      phase: 'locked',
+      guests: [],
+    }))
+  })
+
+  it('starts rooms with local-only players', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    host.setLocalPlayers([
+      { playerId: 'player1', deviceLabel: 'Keyboard left side' },
+    ])
+
+    await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1']))
+    await host.startMatch()
+
+    await waitFor(() => expect(host.snapshot()).toEqual(expect.objectContaining({
+      status: 'started',
+    })))
+    expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1'])
   })
 
   it('keeps every online joiner active and exposes overflow-ready player lists', async () => {
@@ -508,9 +555,13 @@ describe('multiplayer room orchestration', () => {
         expect.objectContaining({ playerId: 'online-2' }),
       ],
     }))
+    expect(hostControlMessages(network).find(message => message.type === 'match.start')?.body)
+      .toEqual(expect.objectContaining({
+        activePlayerIds: ['online-1', 'online-2'],
+      }))
   })
 
-  it('keeps host-computer local players joinable while online players remain unbounded', async () => {
+  it('keeps host-local and online players in one active roster', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
     const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
@@ -526,11 +577,10 @@ describe('multiplayer room orchestration', () => {
     ])
 
     await waitFor(() => {
-      expect(host.snapshot().localPlayers.map(player => [player.playerId, player.detail])).toEqual([
-        ['player1', 'Keyboard left side'],
-        ['player3', 'Mouse'],
+      expect(host.snapshot().players.map(player => [player.playerId, player.badge, player.detail])).toEqual([
+        ['player1', 'Local', 'Keyboard left side'],
+        ['player3', 'Local', 'Mouse'],
       ])
-      expect(host.snapshot().players).toEqual([])
       expect(host.snapshot().canStart).toBe(true)
     })
 
@@ -538,8 +588,12 @@ describe('multiplayer room orchestration', () => {
     guest.connect()
 
     await waitFor(() => {
-      expect(guest.snapshot().localPlayers.map(player => player.playerId)).toEqual(['player1', 'player3'])
-      expect(guest.snapshot().players.map(player => player.playerId)).toEqual(['online-1'])
+      expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1', 'player3', 'online-1'])
+      expect(guest.snapshot().players.map(player => [player.playerId, player.badge])).toEqual([
+        ['player1', 'Host'],
+        ['player3', 'Host'],
+        ['online-1', 'You'],
+      ])
     })
 
     await host.startMatch()

@@ -78,7 +78,7 @@ function syncLocalLobbyFrame(): void {
     publishLocalPlayers()
   }
 
-  if (runtimeState.input.startRequested && activeLocalPlayerIds().length > 0 && room.value.canStart) {
+  if (runtimeState.input.startRequested && room.value.canStart) {
     startMatch()
   }
 

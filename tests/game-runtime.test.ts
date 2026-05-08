@@ -321,6 +321,38 @@ describe('game runtime shell lifecycle', () => {
     }))
   })
 
+  it('does not activate the mouse device from left click or scroll alone', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+
+    target.pointer('pointerdown', {
+      button: 0,
+      buttons: 1,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    expect(target.wheel(1)).toBe(true)
+
+    const snapshot = runtime.snapshot()
+
+    expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+      active: false,
+      source: 'none',
+    }))
+    expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
+      firing: true,
+      switchWeapon: 'next',
+      active: false,
+      source: 'none',
+    }))
+  })
+
   it('polls assigned gamepads into the same local player input snapshot', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
