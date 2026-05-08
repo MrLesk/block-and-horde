@@ -141,6 +141,10 @@ players, including zero local players.
 Starting the match locks the room. New active players cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
 
+After `Start Game`, the host and connected guests leave the lobby view and enter
+the arena view for the running room. A host with zero local fighters still sees
+the running arena from the host browser.
+
 ### In Game
 
 The host simulation starts the wave sequence, applies player inputs, owns enemy

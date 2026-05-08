@@ -4,9 +4,19 @@ import {
   isUuid,
 } from '../../../server/cloudflare/signaling/protocol'
 import { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration } from '../runtime'
-import { createGameSimulation, simulationPlayerIds, type GameSimulationCore, type LocalSimulationPlayerId } from '../simulation'
 import {
+  createGameSimulation,
+  simulationPlayerIds,
+  type GameSimulationCore,
+  type LocalSimulationPlayerId,
+  type SimulationInputCommand,
+  type SimulationSnapshot,
+  type SimulationStepResult,
+} from '../simulation'
+import {
+  type GuestInputState,
   type GuestPeerSession,
+  type GuestPeerSessionSnapshot,
   type HostPeerSession,
   type MultiplayerPeerChannels,
   createGuestPeerSession,
@@ -55,6 +65,11 @@ export interface MultiplayerRoomSnapshot {
 export interface MultiplayerRoomLocalPlayer {
   playerId: LocalSimulationPlayerId
   deviceLabel: string
+}
+
+export interface MultiplayerHostMatchFrame {
+  snapshot: SimulationSnapshot
+  events: SimulationStepResult['events']
 }
 
 export interface MultiplayerRoomEnvironment {
@@ -161,6 +176,7 @@ export class HostRoomClient {
   private socket: WebSocket | null = null
   private readonly guests = new Map<string, HostRoomGuestPeer>()
   private localPlayers: MultiplayerRoomLocalPlayer[] = []
+  private simulationCore: GameSimulationCore | null = null
   private simulationPromise: Promise<GameSimulationCore> | null = null
   private roomId: string | null = null
   private hostPeerId: string | null = null
@@ -227,6 +243,82 @@ export class HostRoomClient {
       message: 'The game is running.',
       players: this.roomPlayers(),
     }))
+  }
+
+  matchSnapshot(): SimulationSnapshot | null {
+    return this.simulationCore?.snapshot() ?? null
+  }
+
+  queueMatchCommand(command: SimulationInputCommand): void {
+    if (this.snapshotState.status !== 'started') {
+      return
+    }
+
+    this.simulationCore?.queueCommand(command)
+  }
+
+  stepMatch(elapsedMs: number): MultiplayerHostMatchFrame | null {
+    if (this.snapshotState.status !== 'started' || !this.simulationCore) {
+      return null
+    }
+
+    const result = this.simulationCore.step(elapsedMs)
+
+    for (const guest of this.guests.values()) {
+      if (guest.session.snapshot().status !== 'closed') {
+        guest.session.publishStepResult(result)
+      }
+    }
+
+    return {
+      snapshot: this.simulationCore.snapshot(),
+      events: result.events,
+    }
+  }
+
+  pauseMatch(): void {
+    if (this.snapshotState.status !== 'started' || !this.simulationCore) {
+      return
+    }
+
+    if (this.guests.size === 0) {
+      this.simulationCore.pause()
+      return
+    }
+
+    for (const guest of this.guests.values()) {
+      guest.session.setPaused(true)
+    }
+  }
+
+  resumeMatch(): void {
+    if (this.snapshotState.status !== 'started' || !this.simulationCore) {
+      return
+    }
+
+    if (this.guests.size === 0) {
+      this.simulationCore.resume()
+      return
+    }
+
+    for (const guest of this.guests.values()) {
+      guest.session.setPaused(false)
+    }
+  }
+
+  endMatch(): void {
+    if (this.snapshotState.status !== 'started' || !this.simulationCore) {
+      return
+    }
+
+    if (this.guests.size === 0) {
+      this.simulationCore.end()
+      return
+    }
+
+    for (const guest of this.guests.values()) {
+      guest.session.endMatch()
+    }
   }
 
   leave(reason: 'left' | 'closed-page' | 'room-closed' = 'closed-page'): void {
@@ -300,6 +392,9 @@ export class HostRoomClient {
     this.simulationPromise = createGameSimulation({
       ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
       matchId: this.matchId,
+    }).then((simulation) => {
+      this.simulationCore = simulation
+      return simulation
     })
     this.setSnapshot(hostSnapshot({
       status: 'waiting',
@@ -455,6 +550,9 @@ export class HostRoomClient {
       this.simulationPromise = createGameSimulation({
         ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
         matchId: this.matchId,
+      }).then((simulation) => {
+        this.simulationCore = simulation
+        return simulation
       })
     }
 
@@ -658,6 +756,20 @@ export class GuestRoomClient {
 
   snapshot(): MultiplayerRoomSnapshot {
     return structuredClone(this.snapshotState)
+  }
+
+  peerSnapshot(): GuestPeerSessionSnapshot | null {
+    return this.guestSession?.snapshot() ?? null
+  }
+
+  sendInput(input: GuestInputState): number | null {
+    const session = this.guestSession
+
+    if (!session || session.snapshot().status !== 'running') {
+      return null
+    }
+
+    return session.sendInput(input)
   }
 
   connect(): void {

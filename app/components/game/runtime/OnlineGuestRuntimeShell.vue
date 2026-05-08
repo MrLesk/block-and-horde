@@ -1,0 +1,306 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+
+import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
+import { buildGameHudState } from '~/game/hud'
+import type { GuestRoomClient } from '~/game/multiplayer/room'
+import type { GameSceneRenderer } from '~/game/rendering'
+import {
+  createGameRuntime,
+  localCoopCameraTarget,
+  type GameRuntimeController,
+  type GameRuntimeSnapshot,
+  type RuntimePlayerInputState,
+  type RuntimeViewport,
+} from '~/game/runtime'
+import type {
+  SimulationEvent,
+  SimulationHealthSnapshot,
+  SimulationMatchState,
+  SimulationSnapshot,
+  SimulationVector,
+  SimulationWaveState,
+  SimulationWeaponSwitchIntent,
+} from '~/game/simulation'
+
+const props = defineProps<{
+  client: GuestRoomClient
+}>()
+
+type GuestPeerSnapshot = NonNullable<ReturnType<GuestRoomClient['peerSnapshot']>>
+type HostSnapshot = NonNullable<GuestPeerSnapshot['render']['currentSnapshot']>
+
+let animationFrameId: number | null = null
+let clientTick = 0
+let disposed = false
+let lastRenderedEventSeq = 0
+let renderer: GameSceneRenderer | null = null
+let runtime: GameRuntimeController | null = null
+
+const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
+const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
+
+const hudState = computed(() => {
+  const peer = props.client.peerSnapshot()
+
+  if (!simulationSnapshot.value || !peer) {
+    return null
+  }
+
+  return buildGameHudState(simulationSnapshot.value, peer.playerId)
+})
+
+onMounted(() => {
+  disposed = false
+  runtime = createGameRuntime(window)
+  runtime.start()
+  void mountArena()
+})
+
+onUnmounted(() => {
+  disposed = true
+
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId)
+  }
+
+  renderer?.destroy()
+  renderer = null
+  runtime?.cleanup()
+  runtime = null
+  simulationSnapshot.value = null
+})
+
+async function mountArena(): Promise<void> {
+  await nextTick()
+
+  if (disposed || renderer) {
+    return
+  }
+
+  if (!rendererHost.value) {
+    throw new Error('Online guest renderer host is missing.')
+  }
+
+  const { createGameSceneRenderer } = await import('~/game/rendering')
+  const rendererInstance = await createGameSceneRenderer(rendererHost.value)
+
+  if (disposed) {
+    rendererInstance.destroy()
+    return
+  }
+
+  renderer = rendererInstance
+  animationFrameId = window.requestAnimationFrame(renderFrame)
+}
+
+function renderFrame(nowMs: number): void {
+  if (disposed || !runtime || !renderer) {
+    return
+  }
+
+  const runtimeState = runtime.snapshot()
+  const peer = props.client.peerSnapshot()
+
+  if (peer?.status === 'running') {
+    props.client.sendInput(guestInput(runtimeState))
+  }
+
+  const hostSnapshot = peer?.render.currentSnapshot
+
+  if (hostSnapshot) {
+    const nextSnapshot = simulationSnapshotFromHostSnapshot(hostSnapshot)
+    const events = unreadSimulationEvents(peer)
+
+    simulationSnapshot.value = nextSnapshot
+    renderer.renderSnapshot(nextSnapshot, {
+      viewport: readRendererViewport(),
+      localPlayerIds: [peer.playerId],
+      cameraTarget: localCoopCameraTarget(nextSnapshot),
+      cameraSubjects: nextSnapshot.players.map(player => player.position),
+      events,
+      nowMs,
+    })
+  }
+
+  animationFrameId = window.requestAnimationFrame(renderFrame)
+}
+
+function guestInput(runtimeState: GameRuntimeSnapshot) {
+  const keyboard = runtimeState.input.players.player1
+  const mouse = runtimeState.input.devices.find(device => device.deviceId === 'mouse')
+  const movement = vectorActive(keyboard.movement) ? keyboard.movement : mouse?.movement ?? keyboard.movement
+  const aim = vectorActive(mouse?.aim) ? mouse.aim : vectorActive(keyboard.aim) ? keyboard.aim : movement
+  const switchWeapon = keyboard.switchWeapon !== 'none'
+    ? keyboard.switchWeapon
+    : mouse?.switchWeapon ?? 'none'
+
+  clientTick += 1
+
+  return {
+    clientTick,
+    move: movement,
+    aim,
+    fire: keyboard.firing || Boolean(mouse?.firing),
+    switchWeapon: readSimulationWeaponSwitch(switchWeapon),
+  }
+}
+
+function readRendererViewport(): RuntimeViewport {
+  if (!rendererHost.value) {
+    throw new Error('Online guest renderer host is missing.')
+  }
+
+  return {
+    width: Math.max(1, rendererHost.value.clientWidth),
+    height: Math.max(1, rendererHost.value.clientHeight),
+  }
+}
+
+function unreadSimulationEvents(peer: GuestPeerSnapshot): SimulationEvent[] {
+  const events = peer.render.events.filter(event => event.eventSeq > lastRenderedEventSeq)
+
+  if (events.length > 0) {
+    lastRenderedEventSeq = events[events.length - 1]?.eventSeq ?? lastRenderedEventSeq
+  }
+
+  return events.map(event => ({
+    tick: event.hostTick,
+    kind: event.kind,
+    ...event.data,
+  }) as SimulationEvent)
+}
+
+function simulationSnapshotFromHostSnapshot(snapshot: HostSnapshot): SimulationSnapshot {
+  const lifecycle = lifecycleFromPhase(snapshot.phase)
+  const tickRate = 60
+  const match = matchStateFromHostSnapshot(snapshot, lifecycle)
+
+  return {
+    matchId: snapshot.matchId,
+    snapshotSeq: snapshot.snapshotSeq,
+    tick: snapshot.hostTick,
+    tickRate,
+    lifecycle,
+    health: emptyHealthSnapshot(),
+    weaponDefinitions: snapshot.weaponDefinitions,
+    inputSeqByPlayer: snapshot.lastAppliedInputSeq,
+    match,
+    players: snapshot.entities.players as SimulationSnapshot['players'],
+    enemies: snapshot.entities.enemies as SimulationSnapshot['enemies'],
+    arenaObjects: snapshot.entities.arenaObjects as SimulationSnapshot['arenaObjects'],
+    projectiles: snapshot.entities.projectiles as SimulationSnapshot['projectiles'],
+    pickups: snapshot.entities.pickups as SimulationSnapshot['pickups'],
+  }
+}
+
+function matchStateFromHostSnapshot(
+  snapshot: HostSnapshot,
+  lifecycle: SimulationSnapshot['lifecycle'],
+): SimulationMatchState {
+  const waveState: SimulationWaveState = {
+    wave: snapshot.wave,
+    phase: lifecycle === 'ended' ? 'failed' : 'spawning',
+    budget: snapshot.entities.enemies.length,
+    spawned: snapshot.entities.enemies.length,
+    defeated: 0,
+    activeEnemyCap: Math.max(1, snapshot.entities.enemies.length),
+    spawnEveryTicks: 0,
+    nextSpawnTick: null,
+    intermissionTicksRemaining: 0,
+    entranceIndex: 0,
+    entrances: [],
+  }
+
+  return {
+    id: snapshot.matchId,
+    lifecycle,
+    wave: snapshot.wave,
+    waveState,
+    score: snapshot.score,
+    enemyDefeatCount: 0,
+    startedAtTick: 0,
+    pausedAtTick: lifecycle === 'paused' ? snapshot.hostTick : null,
+    endedAtTick: lifecycle === 'ended' ? snapshot.hostTick : null,
+    result: null,
+  }
+}
+
+function emptyHealthSnapshot(): SimulationHealthSnapshot {
+  return {
+    metrics: {
+      averageTickDurationMs: 0,
+      worstTickDurationMs: 0,
+      renderFrameRate: null,
+      dynamicBodyCount: 0,
+      activeEnemyCount: 0,
+      projectileCount: 0,
+      gameplayDebrisCount: 0,
+      peerCount: 0,
+      outboundSnapshotRate: 0,
+      lastOutboundSnapshotBytes: 0,
+    },
+    issues: [],
+  }
+}
+
+function lifecycleFromPhase(phase: HostSnapshot['phase']): SimulationSnapshot['lifecycle'] {
+  switch (phase) {
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+    case 'playing':
+      return 'running'
+  }
+}
+
+function vectorActive(vector: SimulationVector | undefined): vector is SimulationVector {
+  return Boolean(vector && (vector.x !== 0 || vector.y !== 0))
+}
+
+function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
+  return switchWeapon
+}
+
+function pauseMatch(): void {
+  void props.client.peerSnapshot()
+}
+
+function resumeMatch(): void {
+  void props.client.peerSnapshot()
+}
+
+function restartMatch(): void {
+  void props.client.peerSnapshot()
+}
+
+function endMatch(): void {
+  void props.client.peerSnapshot()
+}
+</script>
+
+<template>
+  <section class="relative h-screen w-full overflow-hidden bg-[#080a08] p-2 text-[#f4f0df] sm:p-4">
+    <h1 class="sr-only">
+      Block & Horde
+    </h1>
+    <div class="relative h-full overflow-hidden border border-[#f4f0df]/18 bg-[#10130f] shadow-2xl shadow-black/45 outline outline-1 outline-black/60">
+      <div class="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_0,transparent_58%,rgba(0,0,0,0.46)_100%)]" />
+      <div class="pointer-events-none absolute inset-0 z-[2] border border-[#67d8ff]/10" />
+      <div
+        ref="rendererHost"
+        class="absolute inset-0"
+        aria-label="Arena"
+      />
+      <GameHudOverlay
+        v-if="hudState"
+        :state="hudState"
+        @pause="pauseMatch"
+        @resume="resumeMatch"
+        @restart="restartMatch"
+        @end="endMatch"
+      />
+    </div>
+  </section>
+</template>

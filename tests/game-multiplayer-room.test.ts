@@ -561,6 +561,34 @@ describe('multiplayer room orchestration', () => {
       }))
   })
 
+  it('advances the started host simulation once per frame for multiple guests', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const firstGuestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const secondGuestEnvironment = environment(server, network, otherBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    createGuestRoomClient(roomId, firstGuestEnvironment.environment).connect()
+    await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1']))
+
+    createGuestRoomClient(roomId, secondGuestEnvironment.environment).connect()
+    await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1', 'online-2']))
+
+    await host.startMatch()
+
+    expect(host.matchSnapshot()).toEqual(expect.objectContaining({
+      tick: 0,
+    }))
+
+    const frame = host.stepMatch(1000 / 60)
+
+    expect(frame?.snapshot.tick).toBe(1)
+  })
+
   it('keeps host-local and online players in one active roster', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()

@@ -284,6 +284,10 @@ export class HostPeerSession {
     this.publishStep(this.options.simulation.step(elapsedMs))
   }
 
+  publishStepResult(result: ReturnType<GameSimulationCore['step']>): void {
+    this.publishStep(result)
+  }
+
   stepTicks(tickCount: number): void {
     if (!Number.isInteger(tickCount) || tickCount < 0) {
       throw new Error('Simulation tick count must be a non-negative integer.')

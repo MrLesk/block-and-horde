@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 
+import OnlineHostRuntimeShell from '~/components/game/runtime/OnlineHostRuntimeShell.vue'
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
 import {
   type HostRoomClient,
@@ -32,6 +33,10 @@ interface LocalSeatState {
 }
 
 const localSeatState = shallowRef(createInitialLocalSeatState())
+const onlineLocalPlayers = computed(() => activeLocalPlayerIds().map(playerId => ({
+  playerId,
+  inputDeviceId: localSeatState.value[playerId].inputDeviceId,
+})))
 
 onMounted(() => {
   disposed = false
@@ -180,7 +185,13 @@ function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
 </script>
 
 <template>
+  <OnlineHostRuntimeShell
+    v-if="room.status === 'started' && client"
+    :client="client"
+    :local-players="onlineLocalPlayers"
+  />
   <LobbyShell
+    v-else
     :room="room"
     @start="startMatch"
   />

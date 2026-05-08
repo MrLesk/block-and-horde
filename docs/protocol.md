@@ -150,6 +150,11 @@ The lobby has no guest ready state. The host can start with zero local fighters,
 with host-local fighters, with any number of connected online players, or with a
 mix of host-local and online players.
 
+After start, the host browser advances the authoritative simulation once per
+render frame and publishes the resulting snapshots and gameplay events to every
+connected guest. Guests render host snapshots and send input commands for their
+own online player; they do not run authoritative simulation.
+
 ### Match Start
 
 `match.start` is sent by the host:
