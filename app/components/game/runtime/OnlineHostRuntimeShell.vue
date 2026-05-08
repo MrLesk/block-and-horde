@@ -54,7 +54,7 @@ const hudState = computed(() => {
     return null
   }
 
-  return buildGameHudState(simulationSnapshot.value, localPlayerIds()[0] ?? simulationSnapshot.value.players[0]?.id ?? 'player1')
+  return buildGameHudState(simulationSnapshot.value)
 })
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {

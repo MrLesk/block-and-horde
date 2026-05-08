@@ -41,13 +41,11 @@ const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 
 const hudState = computed(() => {
-  const peer = props.client.peerSnapshot()
-
-  if (!simulationSnapshot.value || !peer) {
+  if (!simulationSnapshot.value) {
     return null
   }
 
-  return buildGameHudState(simulationSnapshot.value, peer.playerId)
+  return buildGameHudState(simulationSnapshot.value)
 })
 
 onMounted(() => {

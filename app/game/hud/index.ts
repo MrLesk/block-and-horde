@@ -7,7 +7,6 @@ export {
   type GameHudEnemyPressureState,
   type GameHudFlowKind,
   type GameHudFlowPanel,
-  type GameHudPlayerState,
   type GameHudStat,
   type GameHudState,
   type GameHudStatusTone,

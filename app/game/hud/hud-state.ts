@@ -2,12 +2,8 @@ import type {
   SimulationLifecycle,
   SimulationHealthIssue,
   SimulationHealthIssueKind,
-  SimulationPlayerId,
-  SimulationPlayerState,
   SimulationRunResult,
   SimulationSnapshot,
-  SimulationWeaponDefinitionSnapshots,
-  SimulationWeaponKind,
 } from '../simulation'
 
 export type GameHudAction = 'start' | 'pause' | 'resume' | 'restart' | 'end'
@@ -24,28 +20,6 @@ export interface GameHudActionButton {
 export interface GameHudStat {
   label: string
   value: string
-}
-
-export interface GameHudPlayerState {
-  id: SimulationPlayerId
-  label: string
-  slotNumber: number
-  health: number
-  maxHealth: number
-  healthPercent: number
-  statusLabel: string
-  isDown: boolean
-  isLocal: boolean
-  reviveLabel: string | null
-  reviveProgressPercent: number
-  reviveTone: 'inactive' | 'active' | 'blocked' | null
-  weaponLabel: string
-  ammoLabel: string
-  weaponStatusLabel: string
-  weaponDetailLabel: string
-  weaponReadinessPercent: number
-  weaponReadinessTone: 'ready' | 'recovering' | 'empty'
-  weaponKind: SimulationWeaponKind
 }
 
 export interface GameHudEnemyPressureState {
@@ -80,28 +54,15 @@ export interface GameHudState {
   scoreLabel: string
   survivalTimeLabel: string
   enemyPressure: GameHudEnemyPressureState
-  players: GameHudPlayerState[]
-  localPlayer: GameHudPlayerState | null
   roomHealth: GameHudRoomHealthState
   topActions: GameHudActionButton[]
   flowPanel: GameHudFlowPanel | null
 }
 
-const weaponLabels = {
-  pistol: 'Pistol',
-  shotgun: 'Shotgun',
-  grenade: 'Grenades',
-} satisfies Record<SimulationWeaponKind, string>
-
-export function buildGameHudState(
-  snapshot: SimulationSnapshot,
-  localPlayerId: SimulationPlayerId = 'player1',
-): GameHudState {
+export function buildGameHudState(snapshot: SimulationSnapshot): GameHudState {
   const allPlayersDown = snapshot.players.length > 0
     && snapshot.players.every(player => player.status === 'down')
   const flowPanel = buildFlowPanel(snapshot, allPlayersDown)
-  const players = snapshot.players.map(player => playerHudState(player, localPlayerId, snapshot.weaponDefinitions))
-  const localPlayer = players.find(player => player.id === localPlayerId) ?? null
 
   return {
     statusLabel: statusLabel(snapshot.lifecycle, allPlayersDown),
@@ -110,8 +71,6 @@ export function buildGameHudState(
     scoreLabel: String(snapshot.match.score),
     survivalTimeLabel: formatTicks(survivalTicks(snapshot), snapshot.tickRate),
     enemyPressure: enemyPressure(snapshot),
-    players,
-    localPlayer,
     roomHealth: roomHealth(snapshot.health.issues),
     topActions: snapshot.lifecycle === 'running' && !allPlayersDown
       ? [{ action: 'pause', label: 'Pause', tone: 'secondary' }]
@@ -243,177 +202,6 @@ function buildFlowPanel(snapshot: SimulationSnapshot, allPlayersDown: boolean): 
   return null
 }
 
-function playerHudState(
-  player: SimulationPlayerState,
-  localPlayerId: SimulationPlayerId,
-  weaponDefinitions: SimulationWeaponDefinitionSnapshots,
-): GameHudPlayerState {
-  const weapon = player.weapons[player.currentWeapon]
-  const definition = weaponDefinitions[player.currentWeapon]
-
-  return {
-    id: player.id,
-    label: playerLabel(player.id),
-    slotNumber: playerNumber(player.id),
-    health: player.health,
-    maxHealth: player.maxHealth,
-    healthPercent: healthPercent(player),
-    statusLabel: playerStatusLabel(player),
-    isDown: player.status === 'down',
-    isLocal: player.id === localPlayerId,
-    reviveLabel: reviveLabel(player, localPlayerId),
-    reviveProgressPercent: reviveProgressPercent(player),
-    reviveTone: reviveTone(player),
-    weaponLabel: weaponLabels[player.currentWeapon],
-    ammoLabel: weaponAmmoLabel(player.currentWeapon, weapon.ammo),
-    weaponStatusLabel: weaponStatusLabel(player.currentWeapon, weapon.ammo, weapon.cooldownTicksRemaining),
-    weaponDetailLabel: weaponDetailLabel(player.currentWeapon),
-    weaponReadinessPercent: weaponReadinessPercent(weapon.ammo, weapon.cooldownTicksRemaining, definition.cooldownTicks),
-    weaponReadinessTone: weaponReadinessTone(weapon.ammo, weapon.cooldownTicksRemaining),
-    weaponKind: player.currentWeapon,
-  }
-}
-
-function playerLabel(playerId: SimulationPlayerId): string {
-  const number = playerNumber(playerId)
-
-  return number > 0 ? `Player ${number}` : playerId
-}
-
-function playerNumber(playerId: SimulationPlayerId): number {
-  const match = /(\d+)$/.exec(playerId)
-
-  return match ? Number(match[1]) : 0
-}
-
-function playerStatusLabel(player: SimulationPlayerState): string {
-  if (player.status === 'alive') {
-    return 'Standing'
-  }
-
-  if (player.revive?.blockedByEnemyId) {
-    return 'Pinned down'
-  }
-
-  if (player.revive && player.revive.progressTicks > 0) {
-    return 'Reviving'
-  }
-
-  return 'Down'
-}
-
-function reviveLabel(player: SimulationPlayerState, localPlayerId: SimulationPlayerId): string | null {
-  if (player.status !== 'down' || !player.revive) {
-    return null
-  }
-
-  if (player.revive.blockedByEnemyId) {
-    return 'Clear enemies nearby'
-  }
-
-  if (player.revive.progressTicks > 0) {
-    return player.revive.reviverPlayerId === localPlayerId ? 'Hold position' : 'Teammate is helping'
-  }
-
-  return player.id === localPlayerId ? 'Teammate must stay close' : 'Stay close to revive'
-}
-
-function reviveProgressPercent(player: SimulationPlayerState): number {
-  if (player.status !== 'down' || !player.revive) {
-    return 0
-  }
-
-  return Math.max(
-    0,
-    Math.min(100, Math.round((player.revive.progressTicks / player.revive.requiredTicks) * 100)),
-  )
-}
-
-function reviveTone(player: SimulationPlayerState): GameHudPlayerState['reviveTone'] {
-  if (player.status !== 'down' || !player.revive) {
-    return null
-  }
-
-  if (player.revive.blockedByEnemyId) {
-    return 'blocked'
-  }
-
-  return player.revive.progressTicks > 0 ? 'active' : 'inactive'
-}
-
-function weaponAmmoLabel(weapon: SimulationWeaponKind, ammo: number | null): string {
-  if (ammo === null) {
-    return 'Unlimited'
-  }
-
-  switch (weapon) {
-    case 'shotgun':
-      return `${ammo} ${ammo === 1 ? 'shell' : 'shells'}`
-    case 'grenade':
-      return `${ammo} ${ammo === 1 ? 'throw' : 'throws'}`
-    case 'pistol':
-      return String(ammo)
-  }
-}
-
-function weaponStatusLabel(
-  weapon: SimulationWeaponKind,
-  ammo: number | null,
-  cooldownTicksRemaining: number,
-): string {
-  if (ammo === 0) {
-    return weapon === 'grenade' ? 'Out of throws' : 'Out of shells'
-  }
-
-  if (cooldownTicksRemaining > 0) {
-    return 'Recovering'
-  }
-
-  return 'Ready'
-}
-
-function weaponDetailLabel(weapon: SimulationWeaponKind): string {
-  switch (weapon) {
-    case 'pistol':
-      return 'Steady medium-range shots'
-    case 'shotgun':
-      return 'Wide close-range blast'
-    case 'grenade':
-      return 'Thrown blast after a short fuse'
-  }
-}
-
-function weaponReadinessPercent(
-  ammo: number | null,
-  cooldownTicksRemaining: number,
-  cooldownTicks: number,
-): number {
-  if (ammo === 0) {
-    return 0
-  }
-
-  if (cooldownTicks === 0) {
-    return 100
-  }
-
-  return Math.max(0, Math.min(100, Math.round((1 - cooldownTicksRemaining / cooldownTicks) * 100)))
-}
-
-function weaponReadinessTone(
-  ammo: number | null,
-  cooldownTicksRemaining: number,
-): GameHudPlayerState['weaponReadinessTone'] {
-  if (ammo === 0) {
-    return 'empty'
-  }
-
-  if (cooldownTicksRemaining > 0) {
-    return 'recovering'
-  }
-
-  return 'ready'
-}
-
 function enemyPressure(snapshot: SimulationSnapshot): GameHudEnemyPressureState {
   const activeCount = snapshot.enemies.filter(enemy => enemy.status !== 'defeated').length
   const waveState = snapshot.match.waveState
@@ -483,10 +271,6 @@ function statusTone(lifecycle: SimulationLifecycle, allPlayersDown: boolean): Ga
     case 'ended':
       return 'ended'
   }
-}
-
-function healthPercent(player: SimulationPlayerState): number {
-  return Math.max(0, Math.min(100, Math.round((player.health / player.maxHealth) * 100)))
 }
 
 function survivalTicks(snapshot: SimulationSnapshot): number {

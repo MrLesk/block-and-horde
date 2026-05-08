@@ -59,7 +59,7 @@ const hudState = computed(() => {
     return null
   }
 
-  return buildGameHudState(simulationSnapshot.value, activeLocalPlayerIds()[0] ?? simulationSnapshot.value.players[0]?.id ?? 'player1')
+  return buildGameHudState(simulationSnapshot.value)
 })
 const readyRoomVisible = computed(() => localFlowPhase.value === 'ready-room')
 const arenaVisible = computed(() => localFlowPhase.value === 'arena')
