@@ -39,7 +39,7 @@ describe('public site and lobby shell', () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
     expect(shell).toContain('Players')
-    expect(shell).toContain('Press a key, hold right mouse, or join')
+    expect(shell).toContain('Key, right mouse, or join')
     expect(shell).toContain('room.players')
     expect(shell).toContain('player.title')
     expect(shell).toContain('Start Game')

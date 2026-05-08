@@ -112,7 +112,7 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
           <div
             v-for="player in visiblePlayers"
             :key="player.playerId"
-            class="aspect-square min-h-[7.5rem] border border-[#b9c7a7]/40 bg-[#172015] p-4"
+            class="aspect-square min-h-[7.5rem] overflow-hidden border border-[#b9c7a7]/40 bg-[#172015] p-4"
           >
             <div class="flex h-full min-h-0 flex-col justify-between gap-3">
               <div class="min-w-0">
@@ -131,14 +131,14 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
 
           <div
             v-if="showPlaceholder"
-            class="aspect-square min-h-[7.5rem] border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-4"
+            class="aspect-square min-h-[7.5rem] overflow-hidden border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-4"
           >
-            <div class="flex h-full flex-col justify-between gap-3">
+            <div class="flex h-full min-h-0 flex-col justify-between gap-2">
               <p class="text-sm font-black uppercase tracking-[0.1em] text-[#f4f0df]/45">
                 Open
               </p>
-              <p class="text-xs font-semibold leading-5 text-[#d9d0b8]">
-                Press a key, hold right mouse, or join
+              <p class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
+                Key, right mouse, or join
               </p>
             </div>
           </div>
