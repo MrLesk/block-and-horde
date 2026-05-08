@@ -51,12 +51,13 @@ describe('Cloudflare room signaling coordinator', () => {
       phase: 'lobby',
       hostPeerId,
       hostBrowserSessionId,
-      guestPeerId: null,
+      guests: [],
+      nextGuestNumber: 1,
     })
     expect(host.attachment).toMatchObject({
       accepted: true,
       role: 'host',
-      seat: 'player1',
+      playerId: null,
       browserSessionId: hostBrowserSessionId,
     })
     expect(host.messages.at(-1)).toMatchObject({
@@ -65,7 +66,6 @@ describe('Cloudflare room signaling coordinator', () => {
       body: {
         roomId,
         hostPeerId,
-        seat: 'player1',
         iceServers,
       },
     })
@@ -77,14 +77,13 @@ describe('Cloudflare room signaling coordinator', () => {
       browserSessionId: guestBrowserSessionId,
     }))
 
-    expect(result.metadata).toMatchObject({
-      guestPeerId,
-      guestBrowserSessionId,
-    })
+    expect(result.metadata?.guests).toEqual([
+      { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+    ])
     expect(guest.attachment).toMatchObject({
       accepted: true,
       role: 'guest',
-      seat: 'player2',
+      playerId: 'online-1',
       browserSessionId: guestBrowserSessionId,
     })
     expect(guest.messages.at(-1)).toMatchObject({
@@ -93,7 +92,7 @@ describe('Cloudflare room signaling coordinator', () => {
         roomId,
         hostPeerId,
         guestPeerId,
-        seat: 'player2',
+        playerId: 'online-1',
         roomPhase: 'lobby',
         iceServers,
       },
@@ -103,12 +102,31 @@ describe('Cloudflare room signaling coordinator', () => {
       body: {
         guestPeerId,
         browserSessionId: guestBrowserSessionId,
-        seat: 'player2',
+        playerId: 'online-1',
+      },
+    })
+
+    const otherGuest = pendingSocket('join', otherPeerId)
+    room = makeRoom(result.metadata, [host, guest, otherGuest])
+    result = await room.handleMessage(otherGuest, clientMessage('signaling.join-room', roomId, preSender('guest'), {
+      roomId,
+      browserSessionId: otherBrowserSessionId,
+    }))
+
+    expect(result.metadata?.guests).toEqual([
+      { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+      { peerId: otherPeerId, browserSessionId: otherBrowserSessionId, playerId: 'online-2' },
+    ])
+    expect(otherGuest.messages.at(-1)).toMatchObject({
+      type: 'signaling.join-accepted',
+      body: {
+        guestPeerId: otherPeerId,
+        playerId: 'online-2',
       },
     })
   })
 
-  it('rejects room-not-found, duplicate, room-full, match-started, and host-left joins', async () => {
+  it('rejects room-not-found, duplicate browser, match-started, and host-left joins', async () => {
     const missingGuest = pendingSocket('join', guestPeerId)
     await makeRoom(null, [missingGuest]).handleMessage(missingGuest, joinMessage(guestBrowserSessionId))
     expect(missingGuest.messages.at(-1)).toMatchObject({
@@ -119,20 +137,10 @@ describe('Cloudflare room signaling coordinator', () => {
     const host = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
     const guest = acceptedSocket('guest', guestPeerId, guestBrowserSessionId)
     const duplicate = pendingSocket('join', otherPeerId)
-    await makeRoom(openMetadata(), [host, guest, duplicate]).handleMessage(duplicate, joinMessage(otherBrowserSessionId))
+    await makeRoom(openMetadata(), [host, guest, duplicate]).handleMessage(duplicate, joinMessage(guestBrowserSessionId))
     expect(duplicate.messages.at(-1)).toMatchObject({
       type: 'signaling.join-rejected',
       body: { reason: 'duplicate-join' },
-    })
-
-    const localSeatJoin = pendingSocket('join', otherPeerId)
-    await makeRoom({ ...openMetadata(), guestPeerId: null, guestBrowserSessionId: null, localPlayer2Occupied: true }, [
-      host,
-      localSeatJoin,
-    ]).handleMessage(localSeatJoin, joinMessage(otherBrowserSessionId))
-    expect(localSeatJoin.messages.at(-1)).toMatchObject({
-      type: 'signaling.join-rejected',
-      body: { reason: 'room-full' },
     })
 
     const lateJoin = pendingSocket('join', otherPeerId)
@@ -155,8 +163,7 @@ describe('Cloudflare room signaling coordinator', () => {
     const host = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
     const before = {
       ...openMetadata(),
-      guestPeerId: null,
-      guestBrowserSessionId: null,
+      guests: [],
     }
     const result = await makeRoom(before, [host]).handleMessage(host, JSON.stringify({
       protocolVersion: 2,
@@ -220,13 +227,10 @@ describe('Cloudflare room signaling coordinator', () => {
     const guest = acceptedSocket('guest', guestPeerId, guestBrowserSessionId)
     let result = makeRoom(openMetadata(), [host, guest]).handleSocketClose(guest)
 
-    expect(result.metadata).toMatchObject({
-      guestPeerId: null,
-      guestBrowserSessionId: null,
-    })
+    expect(result.metadata?.guests).toEqual([])
     expect(host.messages.at(-1)).toMatchObject({
       type: 'signaling.peer-left',
-      body: { peerId: guestPeerId, seat: 'player2', reason: 'disconnected' },
+      body: { peerId: guestPeerId, playerId: 'online-1', reason: 'disconnected' },
     })
 
     const host2 = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
@@ -281,7 +285,7 @@ function pendingSocket(intent: ConnectionIntent, peerId: string): FakeSocket {
     accepted: false,
     intent,
     role: null,
-    seat: null,
+    playerId: null,
     browserSessionId: null,
   })
 }
@@ -293,7 +297,7 @@ function acceptedSocket(role: 'host' | 'guest', peerId: string, browserSessionId
     accepted: true,
     intent: role === 'host' ? 'create' : 'join',
     role,
-    seat: role === 'host' ? 'player1' : 'player2',
+    playerId: role === 'host' ? null : 'online-1',
     browserSessionId,
   })
 }
@@ -302,11 +306,12 @@ function openMetadata(): RoomMetadata {
   return {
     roomId,
     phase: 'lobby',
-    localPlayer2Occupied: false,
     hostPeerId,
     hostBrowserSessionId,
-    guestPeerId,
-    guestBrowserSessionId,
+    guests: [
+      { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+    ],
+    nextGuestNumber: 2,
   }
 }
 
@@ -330,7 +335,7 @@ function preSender(role: 'host' | 'guest'): MessageSender {
   return {
     role,
     peerId: null,
-    seat: null,
+    playerId: null,
   }
 }
 
@@ -338,6 +343,6 @@ function senderFor(socket: FakeSocket): MessageSender {
   return {
     role: socket.attachment.role ?? 'guest',
     peerId: socket.attachment.peerId,
-    seat: socket.attachment.seat,
+    playerId: socket.attachment.playerId,
   }
 }

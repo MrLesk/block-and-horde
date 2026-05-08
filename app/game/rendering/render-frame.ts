@@ -49,6 +49,7 @@ const PICKUP_ANCHOR: SimulationVector = { x: 0.5, y: 0.74 }
 const PLAYER_BASE_SCALE = 1.46
 const PLAYER_HEALTH_BAR_HEIGHT = 1.86
 const PLAYER_WEAPON_ICON_OFFSET: SimulationVector = { x: 0.76, y: 0 }
+const PLAYER_AMMO_PIPS_OFFSET: SimulationVector = { x: -0.76, y: 0 }
 const PLAYER_WEAPON_SIDE_OFFSET = 0.31 * PLAYER_BASE_SCALE
 const FIREARM_PROJECTILE_MODEL_CENTER_Y = 0.32
 const FIREARM_PROJECTILE_MODEL_SCALE = 0.46
@@ -443,6 +444,21 @@ export function buildGameRenderFrame(
         heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
         rotation: 0,
         scale: 0.9,
+        alpha: 0.98,
+        zIndex: uiDepth(playerVisualPosition, 35),
+      })
+
+      entities.push({
+        id: `ui:ammo:${player.id}`,
+        kind: 'ui-marker',
+        layer: 'ui',
+        assetAlias: GAME_ASSET_ALIASES.uiInteractMarker,
+        position: addVectors(playerVisualPosition, PLAYER_AMMO_PIPS_OFFSET),
+        anchor: CENTER_ANCHOR,
+        heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
+        rotation: 0,
+        scale: 0.9,
+        progress: playerAmmoRatio(player),
         alpha: 0.98,
         zIndex: uiDepth(playerVisualPosition, 35),
       })
@@ -1355,6 +1371,18 @@ function reviveProgressRatio(player: SimulationPlayerState): number {
 
 function playerHealthRatio(player: SimulationPlayerState): number {
   return clamp(player.health / Math.max(1, player.maxHealth), 0, 1)
+}
+
+function playerAmmoRatio(player: SimulationPlayerState): number {
+  const ammo = player.weapons[player.currentWeapon].ammo
+
+  if (ammo === null) {
+    return 1
+  }
+
+  const fullAmmo = player.currentWeapon === 'grenade' ? 3 : 8
+
+  return clamp(ammo / fullAmmo, 0, 1)
 }
 
 function reviveMarkerTint(player: SimulationPlayerState): number {

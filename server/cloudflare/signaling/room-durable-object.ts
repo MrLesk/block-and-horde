@@ -37,7 +37,7 @@ export class RoomSignalingDurableObject extends DurableObject<RoomSignalingEnv> 
       accepted: false,
       intent,
       role: null,
-      seat: null,
+      playerId: null,
       browserSessionId: null,
     }
 

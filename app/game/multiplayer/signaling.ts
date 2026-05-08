@@ -20,28 +20,27 @@ export type IncomingClientSignalingMessage =
   | SignalingEnvelope<'signaling.room-created', {
     roomId: string
     hostPeerId: string
-    seat: 'player1'
     iceServers: RTCIceServer[]
   }>
   | SignalingEnvelope<'signaling.join-accepted', {
     roomId: string
     hostPeerId: string
     guestPeerId: string
-    seat: 'player2'
+    playerId: string
     roomPhase: Extract<RoomPhase, 'lobby'>
     iceServers: RTCIceServer[]
   }>
   | SignalingEnvelope<'signaling.peer-joined', {
     guestPeerId: string
     browserSessionId: string
-    seat: 'player2'
+    playerId: string
   }>
   | SignalingEnvelope<'signaling.join-rejected', {
     reason: JoinRejectedReason
   }>
   | SignalingEnvelope<'signaling.peer-left', {
     peerId: string
-    seat: 'player2'
+    playerId: string
     reason: 'left' | 'disconnected'
   }>
   | SignalingEnvelope<'signaling.host-left', {
@@ -84,7 +83,6 @@ const clientIncomingTypes = new Set<IncomingClientSignalingType>([
 
 const joinRejectedReasons = new Set<JoinRejectedReason>([
   'room-not-found',
-  'room-full',
   'match-started',
   'duplicate-join',
   'host-left',
@@ -192,24 +190,24 @@ function isClientRoomId(type: IncomingClientSignalingType, value: unknown): bool
 }
 
 function isClientSender(type: IncomingClientSignalingType, value: unknown): value is MessageSender {
-  if (!isRecord(value) || !hasExactKeys(value, ['role', 'peerId', 'seat'])) {
+  if (!isRecord(value) || !hasExactKeys(value, ['role', 'peerId', 'playerId'])) {
     return false
   }
 
   if (type === 'signaling.sdp-offer') {
-    return value.role === 'host' && isUuid(value.peerId) && value.seat === 'player1'
+    return value.role === 'host' && isUuid(value.peerId) && value.playerId === null
   }
   if (type === 'signaling.sdp-answer') {
-    return value.role === 'guest' && isUuid(value.peerId) && value.seat === 'player2'
+    return value.role === 'guest' && isUuid(value.peerId) && isPlayerId(value.playerId)
   }
   if (type === 'signaling.ice-candidate') {
     return (
-      (value.role === 'host' && value.seat === 'player1')
-      || (value.role === 'guest' && value.seat === 'player2')
+      (value.role === 'host' && value.playerId === null)
+      || (value.role === 'guest' && isPlayerId(value.playerId))
     ) && isUuid(value.peerId)
   }
 
-  return value.role === 'signaling' && value.peerId === null && value.seat === null
+  return value.role === 'signaling' && value.peerId === null && value.playerId === null
 }
 
 function isClientBody(type: IncomingClientSignalingType, value: unknown, envelopeRoomId: unknown): boolean {
@@ -219,32 +217,31 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
 
   switch (type) {
     case 'signaling.room-created':
-      return hasExactKeys(value, ['roomId', 'hostPeerId', 'seat', 'iceServers'])
+      return hasExactKeys(value, ['roomId', 'hostPeerId', 'iceServers'])
         && value.roomId === envelopeRoomId
         && isRoomId(value.roomId)
         && isUuid(value.hostPeerId)
-        && value.seat === 'player1'
         && isIceServers(value.iceServers)
     case 'signaling.join-accepted':
-      return hasExactKeys(value, ['roomId', 'hostPeerId', 'guestPeerId', 'seat', 'roomPhase', 'iceServers'])
+      return hasExactKeys(value, ['roomId', 'hostPeerId', 'guestPeerId', 'playerId', 'roomPhase', 'iceServers'])
         && value.roomId === envelopeRoomId
         && isRoomId(value.roomId)
         && isUuid(value.hostPeerId)
         && isUuid(value.guestPeerId)
-        && value.seat === 'player2'
+        && isPlayerId(value.playerId)
         && value.roomPhase === 'lobby'
         && isIceServers(value.iceServers)
     case 'signaling.peer-joined':
-      return hasExactKeys(value, ['guestPeerId', 'browserSessionId', 'seat'])
+      return hasExactKeys(value, ['guestPeerId', 'browserSessionId', 'playerId'])
         && isUuid(value.guestPeerId)
         && isUuid(value.browserSessionId)
-        && value.seat === 'player2'
+        && isPlayerId(value.playerId)
     case 'signaling.join-rejected':
       return hasExactKeys(value, ['reason']) && joinRejectedReasons.has(value.reason as JoinRejectedReason)
     case 'signaling.peer-left':
-      return hasExactKeys(value, ['peerId', 'seat', 'reason'])
+      return hasExactKeys(value, ['peerId', 'playerId', 'reason'])
         && isUuid(value.peerId)
-        && value.seat === 'player2'
+        && isPlayerId(value.playerId)
         && (value.reason === 'left' || value.reason === 'disconnected')
     case 'signaling.host-left':
       return hasExactKeys(value, ['reason']) && (value.reason === 'host-left' || value.reason === 'room-closed')
@@ -281,6 +278,10 @@ function isIceCandidate(value: unknown): value is IceCandidateBody {
     && Number.isInteger(value.sdpMLineIndex)
     && value.sdpMLineIndex >= 0
     && typeof value.usernameFragment === 'string'
+}
+
+function isPlayerId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 }
 
 function isIceServers(value: unknown): value is RTCIceServer[] {

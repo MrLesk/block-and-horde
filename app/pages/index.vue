@@ -26,13 +26,13 @@
       <div class="grid flex-1 items-end gap-12 pb-8 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <div class="max-w-4xl space-y-8">
           <p class="text-sm font-black uppercase tracking-[0.22em] text-[#f65b4a]">
-            Two-player survival rooms
+            Chaotic survival rooms
           </p>
           <h1 class="text-5xl font-black leading-[0.92] sm:text-7xl lg:text-8xl">
             Block & Horde
           </h1>
           <p class="max-w-2xl text-lg leading-8 text-[#d9d0b8] sm:text-xl">
-            Host a room, invite one teammate, and hold the arena through wave after wave of zombies.
+            Host a room, invite everyone, and hold the arena through wave after wave of zombies.
           </p>
 
           <div class="grid max-w-3xl gap-4 sm:grid-cols-2">
@@ -44,7 +44,7 @@
                 Host a room
               </span>
               <span class="mt-3 block text-base font-semibold leading-7">
-                Create player 1, share an invite, or start solo.
+                Open a lobby, share an invite, and start whenever you want.
               </span>
             </NuxtLink>
 
@@ -55,7 +55,7 @@
                 Join an invite
               </span>
               <span class="mt-3 block text-base font-semibold leading-7 text-[#d9d0b8]">
-                Use the room link your host sends and take player 2.
+                Use the room link your host sends and jump into the fight.
               </span>
             </div>
           </div>
@@ -68,18 +68,18 @@
           <dl class="mt-5 grid gap-4 text-sm">
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-[#f4f0df]/15 pt-4">
               <dt class="font-black uppercase tracking-[0.16em] text-[#f65b4a]">
-                Player 1
+                Host
               </dt>
               <dd class="leading-6 text-[#d9d0b8]">
-                The host starts here.
+                Opens the room and starts the game.
               </dd>
             </div>
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-[#f4f0df]/15 pt-4">
               <dt class="font-black uppercase tracking-[0.16em] text-[#f65b4a]">
-                Player 2
+                Online
               </dt>
               <dd class="leading-6 text-[#d9d0b8]">
-                A guest joins from the invite, or the host adds a same-keyboard partner.
+                Every invite joiner becomes an active fighter.
               </dd>
             </div>
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-[#f4f0df]/15 pt-4">

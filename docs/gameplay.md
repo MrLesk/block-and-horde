@@ -23,18 +23,15 @@ and restart flow after the run has started.
 
 ## Player Model
 
-Online invite rooms support a maximum of two active player slots.
+Online invite rooms support unbounded online combat players.
 
-- The host is always player 1 and always occupies one active player slot.
-- One guest may join as player 2 over the room invite link.
-- Same-browser local two-player co-op remains available inside an online host
-  room when player 2 is not occupied by a remote guest.
+- The host browser can open a lobby and start the game with zero local fighters.
+- Each accepted online joiner receives a generated player id and becomes an
+  active combat player.
+- Online rooms do not reject additional joiners because a gameplay seat is full.
 - Spectators are not supported.
-- A browser session may occupy only one room seat. Opening the same room again
-  in the same browser returns that player to their existing seat instead of
-  creating another player.
-- If a second tab or device tries to join with a seat that is already connected,
-  the room keeps the existing connection and rejects the duplicate join.
+- A browser session may occupy only one online player in a room. Opening the
+  same room again in the same browser is treated as a duplicate join.
 
 The host browser owns authoritative gameplay state for every active player. A
 guest controls only their player, sends input to the host, and renders the host's
@@ -43,8 +40,8 @@ playing together, not as backend ownership.
 
 The standalone local `/game` route supports up to sixteen same-screen local
 players from one browser. Local players join automatically from supported input
-devices before the arena starts. Local players do not create extra online seats,
-signaling peers, WebRTC connections, or DataChannel roles.
+devices before the arena starts. Local players do not create online signaling
+peers, WebRTC connections, or DataChannel roles.
 
 ## Controls
 
@@ -99,37 +96,39 @@ gamepad input claims the next open local player square.
 
 ### Create And Invite
 
-Creating a room makes the current browser the host and creates player 1. The
-room begins in the lobby. The host may copy an invite link, wait for one guest,
-enable same-browser player 2, or start solo.
+Creating a room makes the current browser the host and opens the lobby. The host
+may copy an invite link, wait for online players, or start the game immediately.
+The host computer does not need to claim a local fighter.
 
 The room invite is valid while the host remains connected and the match has not
 started. When the host leaves before the match starts, the room closes.
 
 ### Join
 
-A guest can join from the invite link while the room is open, has an empty
-second player slot, and has not started. The guest enters the lobby as player 2.
+A guest can join from the invite link while the room is open and has not
+started. The guest enters the lobby as an active online player.
 
 Join attempts are rejected when:
 
 - the room does not exist
-- the room already has two active players
 - the match has started
-- the joining browser already owns a connected seat
-- the requested seat is already connected from another tab or device
+- the joining browser already owns a connected online player
+- the host has left and the room is closing
 
 Rejected joins do not become spectators.
 
-### Ready And Start
+### Start
 
-The lobby shows each occupied player slot. Guests have a ready state. Same-browser
-player 2 is ready as soon as that local slot is enabled.
+The lobby shows online players as square player tiles. It shows at most the
+first sixteen player tiles in the preview. When more than sixteen online players
+are present, the lobby shows a `+X online players` overflow control that opens
+the full player list. With no online players, the preview shows one open
+placeholder tile. With fewer than sixteen online players, it shows the active
+players plus one open placeholder tile.
 
-The host is the only player who can start the match. The host can start solo at
-any time. With a guest present, the host can start when the guest is ready. With
-same-browser player 2 enabled, the host can start immediately because both local
-players are controlled by the host browser.
+The host is the only actor who can start the match. The player-facing action is
+`Start Game`. The host can start with any number of online active players,
+including zero.
 
 Starting the match locks the room. New active players cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
@@ -149,14 +148,10 @@ gameplay simulation stops and players may resume or restart from the pause menu.
 If the host disconnects, closes the room, or loses the page, the room ends for
 all players. Guests return to a room-ended state.
 
-If a guest disconnects in the lobby, their slot becomes open again. If a guest
-disconnects during a match, their player is removed from active play and the
-match continues with the host if the host is still alive. Running-match rejoin is
+If a guest disconnects in the lobby, their online player leaves the list. If a
+guest disconnects during a match, their player is removed from active play and
+the match continues with the remaining active players. Running-match rejoin is
 not supported.
-
-If same-browser player 2 is disabled or drops out before the match starts, the
-second slot becomes available again. During a match, local player 2 remains part
-of the active run until restart or room end.
 
 ### Match End And Restart
 
@@ -164,9 +159,9 @@ The match ends when every active player is down and no revive can complete. The
 end screen shows score, wave reached, survival time, enemies defeated, and
 restart options.
 
-Restart returns the same room to the lobby with the current host and any
-currently connected guest. The host may start another run, invite a new guest if
-the second slot is open, or close the room.
+Restart returns the same room to the lobby with the current host and currently
+connected online players. The host may start another run, keep inviting players,
+or close the room.
 
 ## Arena Rules
 
@@ -249,9 +244,10 @@ Weapon projectile knockback is intentionally arcade-exaggerated from projectile
 mass and projectile speed. These masses tune game feel rather than model
 real-world ballistics.
 
-The HUD shows each active local player's health, character, selected weapon,
-ammo, and readiness from that player's screen corner. Player 1 appears top-left,
-player 2 top-right, player 3 bottom-left, and player 4 bottom-right.
+Active players show health, selected weapon, and ammo above the character in the
+arena. Combat presentation does not depend on player panels around the screen
+edge, so local and online player counts can scale without consuming the combat
+border.
 Local aim presentation distinguishes the current weapon
 without adding a second generic crosshair: the pistol keeps a tight endpoint cue,
 the shotgun uses spread pips, and grenades show a throw arc, landing core, and

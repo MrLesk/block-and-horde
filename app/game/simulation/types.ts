@@ -9,7 +9,7 @@ export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
   maxActiveEnemies: 24,
   maxProjectiles: 96,
   maxGameplayDebris: 12,
-  maxPeers: 1,
+  maxPeers: 64,
   maxOutboundSnapshotRate: 20,
   maxOutboundSnapshotBytes: 65_536,
 } as const
@@ -34,7 +34,8 @@ export const simulationPlayerIds = [
 ] as const
 
 export type SimulationLifecycle = 'lobby' | 'running' | 'paused' | 'ended'
-export type SimulationPlayerId = typeof simulationPlayerIds[number]
+export type LocalSimulationPlayerId = typeof simulationPlayerIds[number]
+export type SimulationPlayerId = string
 export type SimulationPlayerSeat = SimulationPlayerId
 export type SimulationPlayerStatus = 'alive' | 'down'
 export type SimulationEnemyKind = 'zombie' | 'brute' | 'runner'

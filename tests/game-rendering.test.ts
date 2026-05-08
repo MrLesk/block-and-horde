@@ -942,7 +942,7 @@ describe('game render frame mapping', () => {
     }))
   })
 
-  it('maps selected local weapons to overhead weapon indicators without aim crosshairs', async () => {
+  it('maps selected local weapons to overhead weapon and ammo indicators without aim crosshairs', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const pistolFrame = buildGameRenderFrame(snapshot, {
@@ -950,6 +950,7 @@ describe('game render frame mapping', () => {
       localPlayerIds: ['player1'],
     })
     const pistolWeapon = pistolFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
+    const pistolAmmo = pistolFrame.entities.find(entity => entity.id === 'ui:ammo:player1')
     const pistolHealth = pistolFrame.entities.find(entity => entity.id === 'ui:health:player1')
 
     expect(pistolFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
@@ -960,6 +961,12 @@ describe('game render frame mapping', () => {
     }))
     expect(pistolWeapon?.heightOffset).toBe(pistolHealth?.heightOffset)
     expect(pistolWeapon && sceneObjectSignature(pistolWeapon)).toBe('ui-marker:weapon-indicator')
+    expect(pistolAmmo).toEqual(expect.objectContaining({
+      kind: 'ui-marker',
+      progress: 1,
+      position: { x: -0.76, y: 0 },
+    }))
+    expect(pistolAmmo && sceneObjectSignature(pistolAmmo)).toBe('ui-marker:ammo-pips')
 
     snapshot.players[playerIndex] = {
       ...snapshot.players[playerIndex]!,
@@ -979,11 +986,13 @@ describe('game render frame mapping', () => {
       localPlayerIds: ['player1'],
     })
     const shotgunWeapon = shotgunFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
+    const shotgunAmmo = shotgunFrame.entities.find(entity => entity.id === 'ui:ammo:player1')
 
     expect(shotgunFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
     expect(shotgunWeapon).toEqual(expect.objectContaining({
       assetAlias: GAME_ASSET_ALIASES.pickupShotgun,
     }))
+    expect(shotgunAmmo?.progress).toBe(0.5)
 
     snapshot.players[playerIndex] = {
       ...snapshot.players[playerIndex]!,
@@ -1003,11 +1012,13 @@ describe('game render frame mapping', () => {
       localPlayerIds: ['player1'],
     })
     const grenadeWeapon = grenadeFrame.entities.find(entity => entity.id === 'ui:weapon:player1')
+    const grenadeAmmo = grenadeFrame.entities.find(entity => entity.id === 'ui:ammo:player1')
 
     expect(grenadeFrame.entities.some(entity => entity.id.startsWith('ui:aim'))).toBe(false)
     expect(grenadeWeapon).toEqual(expect.objectContaining({
       assetAlias: GAME_ASSET_ALIASES.projectileGrenade,
     }))
+    expect(grenadeAmmo?.progress).toBeCloseTo(2 / 3)
   })
 
   it('renders both same-device players with overhead weapon indicators and no crosshairs', async () => {

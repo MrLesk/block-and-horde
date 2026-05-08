@@ -3,11 +3,9 @@ export const SIGNALING_ENDPOINT_PATH = '/api/signaling'
 export const ROOM_SIGNALING_BINDING = 'ROOM_SIGNALING'
 
 export type PeerRole = 'host' | 'guest' | 'signaling'
-export type Seat = 'player1' | 'player2'
 export type RoomPhase = 'lobby' | 'locked' | 'closing'
 export type JoinRejectedReason =
   | 'room-not-found'
-  | 'room-full'
   | 'match-started'
   | 'duplicate-join'
   | 'host-left'
@@ -22,7 +20,7 @@ export type SignalingErrorReason =
 export interface MessageSender {
   role: PeerRole
   peerId: string | null
-  seat: Seat | null
+  playerId: string | null
 }
 
 export interface SignalingEnvelope<Type extends string = string, Body = unknown> {
@@ -37,7 +35,6 @@ export interface SignalingEnvelope<Type extends string = string, Body = unknown>
 export type IncomingSignalingType =
   | 'signaling.create-room'
   | 'signaling.join-room'
-  | 'signaling.local-seat-state'
   | 'signaling.room-locked'
   | 'signaling.room-opened'
   | 'signaling.sdp-offer'
@@ -48,7 +45,6 @@ export type IncomingSignalingType =
 type IncomingBody =
   | { browserSessionId: string }
   | { roomId: string, browserSessionId: string }
-  | { seat: 'player2', occupied: boolean }
   | { matchId: string }
   | { previousMatchId: string }
   | { toPeerId: string, description: { type: 'offer', sdp: string } }
@@ -72,7 +68,6 @@ export type ParseResult =
 const incomingTypes = new Set<IncomingSignalingType>([
   'signaling.create-room',
   'signaling.join-room',
-  'signaling.local-seat-state',
   'signaling.room-locked',
   'signaling.room-opened',
   'signaling.sdp-offer',
@@ -95,7 +90,7 @@ const knownTypes = new Set<string>([
 export const signalingSender: MessageSender = {
   role: 'signaling',
   peerId: null,
-  seat: null,
+  playerId: null,
 }
 
 export function createSignalingMessage<Type extends string, Body>(
@@ -186,10 +181,10 @@ export function createRoomId(): string {
 
 function isSender(value: unknown): value is MessageSender {
   return isRecord(value)
-    && hasExactKeys(value, ['role', 'peerId', 'seat'])
+    && hasExactKeys(value, ['role', 'peerId', 'playerId'])
     && (value.role === 'host' || value.role === 'guest' || value.role === 'signaling')
     && (value.peerId === null || isUuid(value.peerId))
-    && (value.seat === null || value.seat === 'player1' || value.seat === 'player2')
+    && (value.playerId === null || isPlayerId(value.playerId))
 }
 
 function isValidBody(type: IncomingSignalingType, value: unknown): boolean {
@@ -204,10 +199,6 @@ function isValidBody(type: IncomingSignalingType, value: unknown): boolean {
       return hasExactKeys(value, ['roomId', 'browserSessionId'])
         && isRoomId(value.roomId)
         && isUuid(value.browserSessionId)
-    case 'signaling.local-seat-state':
-      return hasExactKeys(value, ['seat', 'occupied'])
-        && value.seat === 'player2'
-        && typeof value.occupied === 'boolean'
     case 'signaling.room-locked':
       return hasExactKeys(value, ['matchId']) && isUuid(value.matchId)
     case 'signaling.room-opened':
@@ -246,6 +237,10 @@ function isIceCandidate(value: unknown): value is IceCandidateBody {
     && Number.isInteger(value.sdpMLineIndex)
     && value.sdpMLineIndex >= 0
     && typeof value.usernameFragment === 'string'
+}
+
+function isPlayerId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

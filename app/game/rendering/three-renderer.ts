@@ -896,6 +896,10 @@ function createUiMarkerModel(entity: GameRenderEntity): Group {
     return createWeaponIndicatorModel(entity)
   }
 
+  if (uiMarkerPresentationKind(entity) === 'ammo-pips') {
+    return createAmmoPipsModel()
+  }
+
   if (entity.assetAlias === GAME_ASSET_ALIASES.uiDownedMarker) {
     const group = new Group()
 
@@ -963,6 +967,23 @@ function createWeaponIndicatorModel(entity: GameRenderEntity): Group {
   return group
 }
 
+function createAmmoPipsModel(): Group {
+  const group = new Group()
+
+  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.46, y: 0.28, z: 0.04 }, baseMaterials.healthBarBack)
+  for (let index = 0; index < 3; index += 1) {
+    addBox(
+      group,
+      { x: -0.14 + index * 0.14, y: 0, z: 0.06 },
+      { x: 0.08, y: 0.18, z: 0.05 },
+      baseMaterials.healthBarEmpty,
+      `ammo-pip-${index}`,
+    )
+  }
+
+  return group
+}
+
 function glowSphere(radius: number, material: TintableMaterial): Mesh {
   const mesh = new Mesh(new SphereGeometry(radius, 12, 8), cloneMaterial(material))
 
@@ -1007,13 +1028,17 @@ function effectPresentationKind(entity: GameRenderEntity): 'debris' | 'explosion
   return 'spark'
 }
 
-function uiMarkerPresentationKind(entity: GameRenderEntity): 'downed' | 'health-bar' | 'ring' | 'weapon-indicator' {
+function uiMarkerPresentationKind(entity: GameRenderEntity): 'ammo-pips' | 'downed' | 'health-bar' | 'ring' | 'weapon-indicator' {
   if (entity.id.startsWith('ui:health:')) {
     return 'health-bar'
   }
 
   if (entity.id.startsWith('ui:weapon:')) {
     return 'weapon-indicator'
+  }
+
+  if (entity.id.startsWith('ui:ammo:')) {
+    return 'ammo-pips'
   }
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.uiDownedMarker) {
@@ -1074,6 +1099,11 @@ export function applyEntityPresentationState(group: Group, entity: GameRenderEnt
     return
   }
 
+  if (uiMarkerPresentationKind(entity) === 'ammo-pips') {
+    applyAmmoPipsPresentationState(group, entity)
+    return
+  }
+
   if (entity.presentationVariant === 'zombie' && entity.animationState) {
     applyStandardZombiePresentationState(group, entity)
   }
@@ -1094,6 +1124,27 @@ function applyHealthBarPresentationState(group: Group, entity: GameRenderEntity)
 
   if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
     material.color.setHex(healthBarColor(progress))
+  }
+}
+
+function applyAmmoPipsPresentationState(group: Group, entity: GameRenderEntity): void {
+  const progress = clamp(entity.progress ?? 0, 0, 1)
+  const filledPips = Math.ceil(progress * 3)
+
+  for (let index = 0; index < 3; index += 1) {
+    const pip = group.getObjectByName(`ammo-pip-${index}`)
+
+    if (!(pip instanceof Mesh)) {
+      continue
+    }
+
+    const material = Array.isArray(pip.material) ? pip.material[0] : pip.material
+
+    if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) {
+      material.color.setHex(index < filledPips ? 0xf4c95d : 0x3b2a30)
+      material.opacity = index < filledPips ? entity.alpha : entity.alpha * 0.58
+      material.transparent = material.opacity < 1
+    }
   }
 }
 

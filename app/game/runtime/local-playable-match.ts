@@ -7,8 +7,6 @@ import {
   type SimulationVector,
 } from '../simulation'
 
-const LOCAL_PLAYER_SPAWN_COLUMNS = 4
-const LOCAL_PLAYER_SPAWN_SPACING = 1.15
 const legacyLocalPlayerSpawnPositions = [
   { x: -1.2, y: 0 },
   { x: 1.2, y: 0.2 },
@@ -16,8 +14,8 @@ const legacyLocalPlayerSpawnPositions = [
   { x: 1.2, y: 1.2 },
 ] as const
 const localPlayerRegistrations = Object.fromEntries(
-  simulationPlayerIds.map((playerId, index) => [playerId, localPlayerRegistration(playerId, index)]),
-) as Record<SimulationPlayerId, SimulationPlayerRegistration>
+  simulationPlayerIds.map((playerId, index) => [playerId, createPlayablePlayerRegistration(playerId, index)]),
+) as Partial<Record<SimulationPlayerId, SimulationPlayerRegistration>>
 
 const LOCAL_ARENA_WALL_CENTER = 18
 const LOCAL_ARENA_WALL_THICKNESS = 1
@@ -30,7 +28,9 @@ export function createLocalPlayableSimulationConfig(
 ): GameSimulationConfig {
   return {
     matchId: 'local-playable',
-    players: activePlayerIds.map(playerId => localPlayerRegistrations[playerId]),
+    players: activePlayerIds.map((playerId, index) =>
+      localPlayerRegistrations[playerId] ?? createPlayablePlayerRegistration(playerId, index),
+    ),
     arenaObjects: [
       {
         id: 'wall-north',
@@ -166,6 +166,39 @@ function arenaCoordinate(ratio: number): number {
   return Number((ratio * LOCAL_ARENA_PLAYABLE_HALF_EXTENT).toFixed(2))
 }
 
+export function createPlayablePlayerRegistration(
+  playerId: SimulationPlayerId,
+  index: number,
+): SimulationPlayerRegistration {
+  const legacyPosition = legacyLocalPlayerSpawnPositions[index]
+
+  if (legacyPosition) {
+    return {
+      id: playerId,
+      seat: playerId,
+      position: legacyPosition,
+      aimDirection: { x: legacyPosition.x <= 0 ? 1 : -1, y: 0 },
+      movementSpeed: 5.2,
+    }
+  }
+
+  const angle = index * Math.PI * (3 - Math.sqrt(5))
+  const radius = 0.9 + Math.sqrt(index) * 0.42
+  const x = Math.cos(angle) * radius
+  const y = Math.sin(angle) * radius
+
+  return {
+    id: playerId,
+    seat: playerId,
+    position: {
+      x: Number(x.toFixed(2)),
+      y: Number(y.toFixed(2)),
+    },
+    aimDirection: { x: x <= 0 ? 1 : -1, y: 0 },
+    movementSpeed: 5.2,
+  }
+}
+
 export function localCoopCameraTarget(snapshot: Pick<SimulationSnapshot, 'players'>): SimulationVector {
   if (snapshot.players.length === 0) {
     return { x: 0, y: 0 }
@@ -182,35 +215,5 @@ export function localCoopCameraTarget(snapshot: Pick<SimulationSnapshot, 'player
   return {
     x: total.x / snapshot.players.length,
     y: total.y / snapshot.players.length,
-  }
-}
-
-function localPlayerRegistration(playerId: SimulationPlayerId, index: number): SimulationPlayerRegistration {
-  const legacyPosition = legacyLocalPlayerSpawnPositions[index]
-
-  if (legacyPosition) {
-    return {
-      id: playerId,
-      seat: playerId,
-      position: legacyPosition,
-      aimDirection: { x: legacyPosition.x <= 0 ? 1 : -1, y: 0 },
-      movementSpeed: 5.2,
-    }
-  }
-
-  const column = index % LOCAL_PLAYER_SPAWN_COLUMNS
-  const row = Math.floor(index / LOCAL_PLAYER_SPAWN_COLUMNS)
-  const x = (column - (LOCAL_PLAYER_SPAWN_COLUMNS - 1) / 2) * LOCAL_PLAYER_SPAWN_SPACING
-  const y = (row - (simulationPlayerIds.length / LOCAL_PLAYER_SPAWN_COLUMNS - 1) / 2) * LOCAL_PLAYER_SPAWN_SPACING
-
-  return {
-    id: playerId,
-    seat: playerId,
-    position: {
-      x: Number(x.toFixed(2)),
-      y: Number(y.toFixed(2)),
-    },
-    aimDirection: { x: x <= 0 ? 1 : -1, y: 0 },
-    movementSpeed: 5.2,
   }
 }

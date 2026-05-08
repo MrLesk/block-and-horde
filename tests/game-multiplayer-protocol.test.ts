@@ -18,48 +18,44 @@ const matchId = '44444444-4444-4444-8444-444444444444'
 const hostSender = {
   role: 'host',
   peerId: hostPeerId,
-  seat: 'player1',
+  playerId: null,
 } as const
 
 const guestSender = {
   role: 'guest',
   peerId: guestPeerId,
-  seat: 'player2',
+  playerId: 'online-1',
 } as const
 
 const validMessages = [
-  createMultiplayerMessage('lobby.ready', roomId, guestSender, {
-    seat: 'player2',
-    ready: true,
-  }, '10000000-0000-4000-8000-000000000001'),
   createMultiplayerMessage('lobby.state', roomId, hostSender, {
-    seats: [
-      { seat: 'player1', role: 'host', ready: true, connected: true },
-      { seat: 'player2', role: 'guest', ready: true, connected: true },
+    players: [
+      { playerId: 'online-1', role: 'guest', connected: true },
+      { playerId: 'online-2', role: 'guest', connected: true },
     ],
-  }, '10000000-0000-4000-8000-000000000002'),
+  }, '10000000-0000-4000-8000-000000000001'),
   createMultiplayerMessage('match.start', roomId, hostSender, {
     matchId,
     startTick: 0,
     simulationTickRate: 60,
     snapshotRate: 20,
-    activeSeats: ['player1', 'player2'],
-  }, '10000000-0000-4000-8000-000000000003'),
+    activePlayerIds: ['online-1', 'online-2'],
+  }, '10000000-0000-4000-8000-000000000002'),
   createMultiplayerMessage('guest.input', roomId, guestSender, {
     matchId,
     inputSeq: 1,
     clientTick: 12,
-    seat: 'player2',
+    playerId: 'online-1',
     move: { x: 0, y: -1 },
     aim: { x: 0.85, y: -0.53 },
     fire: true,
     switchWeapon: 'next',
-  }, '10000000-0000-4000-8000-000000000004'),
+  }, '10000000-0000-4000-8000-000000000003'),
   createMultiplayerMessage('host.snapshot', roomId, hostSender, {
     matchId,
     snapshotSeq: 1,
     hostTick: 3,
-    lastAppliedInputSeq: { player2: 1 },
+    lastAppliedInputSeq: { 'online-1': 1 },
     phase: 'playing',
     wave: 1,
     score: 0,
@@ -101,7 +97,7 @@ const validMessages = [
       pickups: [],
       arenaObjects: [],
     },
-  }, '10000000-0000-4000-8000-000000000005'),
+  }, '10000000-0000-4000-8000-000000000004'),
   createMultiplayerMessage('host.event', roomId, hostSender, {
     matchId,
     eventSeq: 1,
@@ -110,30 +106,30 @@ const validMessages = [
     data: {
       playerId: 'player1',
     },
-  }, '10000000-0000-4000-8000-000000000006'),
+  }, '10000000-0000-4000-8000-000000000005'),
   createMultiplayerMessage('match.pause-request', roomId, guestSender, {
     matchId,
     paused: true,
-  }, '10000000-0000-4000-8000-000000000007'),
+  }, '10000000-0000-4000-8000-000000000006'),
   createMultiplayerMessage('match.pause-state', roomId, hostSender, {
     matchId,
     paused: true,
     hostTick: 120,
     reason: 'guest-request',
-  }, '10000000-0000-4000-8000-000000000008'),
+  }, '10000000-0000-4000-8000-000000000007'),
   createMultiplayerMessage('session.leave', roomId, guestSender, {
     matchId: null,
     reason: 'left',
-  }, '10000000-0000-4000-8000-000000000009'),
+  }, '10000000-0000-4000-8000-000000000008'),
   createMultiplayerMessage('session.ping', roomId, hostSender, {
     matchId,
     pingSeq: 1,
     hostTick: 180,
-  }, '10000000-0000-4000-8000-000000000010'),
+  }, '10000000-0000-4000-8000-000000000009'),
   createMultiplayerMessage('session.pong', roomId, guestSender, {
     matchId,
     pingSeq: 1,
-  }, '10000000-0000-4000-8000-000000000011'),
+  }, '10000000-0000-4000-8000-000000000010'),
   createMultiplayerMessage('match.end', roomId, hostSender, {
     matchId,
     hostTick: 3600,
@@ -143,7 +139,7 @@ const validMessages = [
       survivalTimeMs: 60000,
       enemiesDefeated: 85,
     },
-  }, '10000000-0000-4000-8000-000000000012'),
+  }, '10000000-0000-4000-8000-000000000011'),
 ] satisfies readonly MultiplayerMessage[]
 
 describe('multiplayer DataChannel protocol', () => {
@@ -193,14 +189,14 @@ describe('multiplayer DataChannel protocol', () => {
   })
 
   it('rejects messages delivered on the wrong DataChannel label', () => {
-    const ready = validMessages.find(message => message.type === 'lobby.ready')
+    const lobbyState = validMessages.find(message => message.type === 'lobby.state')
     const input = validMessages.find(message => message.type === 'guest.input')
 
-    if (!ready || !input) {
+    if (!lobbyState || !input) {
       throw new Error('Missing channel fixtures.')
     }
 
-    expect(decodeMultiplayerMessage(encodeMultiplayerMessage(ready), MULTIPLAYER_STATE_CHANNEL_LABEL)).toEqual({
+    expect(decodeMultiplayerMessage(encodeMultiplayerMessage(lobbyState), MULTIPLAYER_STATE_CHANNEL_LABEL)).toEqual({
       ok: false,
       reason: 'wrong-channel',
     })
@@ -210,7 +206,7 @@ describe('multiplayer DataChannel protocol', () => {
     })
   })
 
-  it('rejects sender seat mismatches and guest input for any seat other than player2', () => {
+  it('rejects sender player id mismatches and duplicate active player ids', () => {
     const guestInput = validMessages.find(message => message.type === 'guest.input')
     const matchStart = validMessages.find(message => message.type === 'match.start')
 
@@ -222,7 +218,7 @@ describe('multiplayer DataChannel protocol', () => {
       ...guestInput,
       sender: {
         ...guestInput.sender,
-        seat: 'player1',
+        playerId: 'online-2',
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 
@@ -230,7 +226,7 @@ describe('multiplayer DataChannel protocol', () => {
       ...guestInput,
       body: {
         ...guestInput.body,
-        seat: 'player1',
+        playerId: 'online-2',
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 
@@ -238,7 +234,7 @@ describe('multiplayer DataChannel protocol', () => {
       ...matchStart,
       body: {
         ...matchStart.body,
-        activeSeats: ['player1', 'player2', 'player2'],
+        activePlayerIds: ['online-1', 'online-2', 'online-2'],
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
   })
@@ -250,8 +246,8 @@ describe('multiplayer DataChannel protocol', () => {
       hostTick: 180,
       kind: 'player-revived',
       data: {
-        playerId: 'player2',
-        reviverPlayerId: 'player1',
+        playerId: 'online-2',
+        reviverPlayerId: 'online-1',
       },
     }, '10000000-0000-4000-8000-000000000013')
 

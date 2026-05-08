@@ -3,7 +3,7 @@ import {
   isRoomId,
   isUuid,
 } from '../../../server/cloudflare/signaling/protocol'
-import { createLocalPlayableSimulationConfig } from '../runtime'
+import { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration } from '../runtime'
 import { createGameSimulation, type GameSimulationCore } from '../simulation'
 import {
   type GuestPeerSession,
@@ -33,13 +33,12 @@ export type MultiplayerRoomStatus =
   | 'ended'
   | 'error'
 
-export interface MultiplayerRoomSeatSnapshot {
-  seat: 'player1' | 'player2'
+export interface MultiplayerRoomPlayerSnapshot {
+  playerId: string
   title: string
   badge: string
   detail: string
   connected: boolean
-  ready: boolean
 }
 
 export interface MultiplayerRoomSnapshot {
@@ -49,10 +48,8 @@ export interface MultiplayerRoomSnapshot {
   roomCode: string
   inviteUrl: string | null
   message: string
-  seats: [MultiplayerRoomSeatSnapshot, MultiplayerRoomSeatSnapshot]
+  players: MultiplayerRoomPlayerSnapshot[]
   canStart: boolean
-  canSetReady: boolean
-  ready: boolean
 }
 
 export interface MultiplayerRoomEnvironment {
@@ -71,6 +68,14 @@ export interface MultiplayerRoomBrowserWindow {
   crypto: Pick<Crypto, 'randomUUID'>
   WebSocket: new (url: string) => WebSocket
   RTCPeerConnection: new (configuration?: RTCConfiguration) => RTCPeerConnection
+}
+
+interface HostRoomGuestPeer {
+  peerId: string
+  playerId: string
+  connection: RTCPeerConnection
+  session: HostPeerSession
+  iceCandidateListener: EventListener
 }
 
 const browserSessionStorageKey = 'block-and-horde.browser-session-id'
@@ -122,8 +127,7 @@ export function initialHostRoomSnapshot(): MultiplayerRoomSnapshot {
     roomId: null,
     inviteUrl: null,
     message: 'Creating your room...',
-    guestConnected: false,
-    guestReady: false,
+    players: [],
   })
 }
 
@@ -132,8 +136,7 @@ export function initialGuestRoomSnapshot(roomId: string): MultiplayerRoomSnapsho
     status: 'joining',
     roomId,
     message: 'Joining the room...',
-    connected: false,
-    ready: false,
+    players: [],
     matchStarted: false,
   })
 }
@@ -143,20 +146,17 @@ export function unavailableGuestRoomSnapshot(roomId: string): MultiplayerRoomSna
     status: 'error',
     roomId,
     message: 'That room is no longer open.',
-    connected: false,
-    ready: false,
+    players: [],
     matchStarted: false,
   })
 }
 
 export class HostRoomClient {
   private socket: WebSocket | null = null
-  private connection: RTCPeerConnection | null = null
-  private hostSession: HostPeerSession | null = null
+  private readonly guests = new Map<string, HostRoomGuestPeer>()
   private simulationPromise: Promise<GameSimulationCore> | null = null
   private roomId: string | null = null
   private hostPeerId: string | null = null
-  private guestPeerId: string | null = null
   private iceServers: RTCIceServer[] = []
   private readonly matchId: string
   private snapshotState = initialHostRoomSnapshot()
@@ -183,23 +183,25 @@ export class HostRoomClient {
     }
 
     const simulation = await this.ensureSimulation()
+    const activePlayerIds = this.onlinePlayerIds()
     this.sendAccepted('signaling.room-locked', {
       matchId: this.matchId,
     })
 
-    if (this.hostSession && this.guestPeerId) {
-      this.hostSession.startMatch(['player1', 'player2'])
-    } else {
+    if (this.guests.size === 0) {
       simulation.start()
+    } else {
+      for (const guest of this.guests.values()) {
+        guest.session.startMatch(activePlayerIds)
+      }
     }
 
     this.setSnapshot(hostSnapshot({
       status: 'started',
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: 'The match is starting.',
-      guestConnected: Boolean(this.hostSession && this.guestPeerId),
-      guestReady: this.hostSession?.snapshot().guestReady ?? false,
+      message: 'The game is running.',
+      players: this.roomPlayers(),
     }))
   }
 
@@ -245,7 +247,7 @@ export class HostRoomClient {
         this.acceptCreatedRoom(message)
         return
       case 'signaling.peer-joined':
-        await this.connectGuest(message.body.guestPeerId)
+        await this.connectGuest(message.body.guestPeerId, message.body.playerId)
         return
       case 'signaling.sdp-answer':
         await this.acceptAnswer(message)
@@ -272,49 +274,62 @@ export class HostRoomClient {
     this.hostPeerId = message.body.hostPeerId
     this.iceServers = message.body.iceServers
     this.simulationPromise = createGameSimulation({
-      ...createLocalPlayableSimulationConfig(),
+      ...createLocalPlayableSimulationConfig([]),
       matchId: this.matchId,
     })
     this.setSnapshot(hostSnapshot({
       status: 'waiting',
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: 'Room ready. Share the invite or start solo.',
-      guestConnected: false,
-      guestReady: false,
+      message: 'Room ready. Share the invite or start when you want.',
+      players: this.roomPlayers(),
     }))
   }
 
-  private async connectGuest(guestPeerId: string): Promise<void> {
+  private async connectGuest(guestPeerId: string, playerId: string): Promise<void> {
     if (!this.roomId || !this.hostPeerId) {
       this.fail('The room could not be kept open.')
       return
     }
 
-    this.closePeer()
-    this.guestPeerId = guestPeerId
     this.setSnapshot(hostSnapshot({
       status: 'connecting',
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: 'Player 2 is joining.',
-      guestConnected: false,
-      guestReady: false,
+      message: 'A player is joining.',
+      players: this.roomPlayers([{ playerId, connected: false }]),
     }))
 
     const simulation = await this.ensureSimulation()
+    if (!simulation.inspect().state.entities.players[playerId]) {
+      simulation.registerPlayer(createPlayablePlayerRegistration(playerId, this.guests.size))
+    }
+
     const connection = new this.environment.RTCPeerConnection({ iceServers: this.iceServers })
     const channels = createHostDataChannels(connection)
+    const iceCandidateListener: EventListener = (event) => {
+      this.sendHostIceCandidate(guestPeerId, event as RTCPeerConnectionIceEvent)
+    }
 
-    this.connection = connection
-    connection.addEventListener('icecandidate', this.handleHostIceCandidate)
-    this.hostSession = createHostPeerSession({
+    connection.addEventListener('icecandidate', iceCandidateListener)
+    const session = createHostPeerSession({
       roomId: this.roomId,
       hostPeerId: this.hostPeerId,
       guestPeerId,
+      guestPlayerId: playerId,
       channels,
       simulation,
+      lobbyPlayers: () => this.lobbyPlayers(),
+      peerCount: () => this.guests.size,
     })
+    this.guests.set(guestPeerId, {
+      peerId: guestPeerId,
+      playerId,
+      connection,
+      session,
+      iceCandidateListener,
+    })
+    simulation.recordPeerCount(this.guests.size)
     this.watchPeerChannels(channels)
 
     const offer = await connection.createOffer()
@@ -324,50 +339,54 @@ export class HostRoomClient {
       description: requireSessionDescription(offer, 'offer'),
     })
     this.syncHostPeerState()
+    this.broadcastLobbyState()
   }
 
   private async acceptAnswer(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.sdp-answer' }>): Promise<void> {
-    if (!this.connection || !this.hostPeerId || message.body.toPeerId !== this.hostPeerId || message.sender.peerId !== this.guestPeerId) {
-      this.fail('Player 2 could not join.')
+    const guest = message.sender.peerId ? this.guests.get(message.sender.peerId) : null
+    if (!guest || !this.hostPeerId || message.body.toPeerId !== this.hostPeerId) {
+      this.fail('A player could not join.')
       return
     }
 
-    await this.connection.setRemoteDescription(message.body.description)
+    await guest.connection.setRemoteDescription(message.body.description)
   }
 
   private async acceptIceCandidate(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.ice-candidate' }>): Promise<void> {
-    if (!this.connection || !this.hostPeerId || message.body.toPeerId !== this.hostPeerId || message.sender.peerId !== this.guestPeerId) {
-      this.fail('Player 2 could not join.')
+    const guest = message.sender.peerId ? this.guests.get(message.sender.peerId) : null
+    if (!guest || !this.hostPeerId || message.body.toPeerId !== this.hostPeerId) {
+      this.fail('A player could not join.')
       return
     }
 
-    await this.connection.addIceCandidate(message.body.candidate)
+    await guest.connection.addIceCandidate(message.body.candidate)
   }
 
   private acceptGuestLeft(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.peer-left' }>): void {
-    if (message.body.peerId !== this.guestPeerId) {
+    const guest = this.guests.get(message.body.peerId)
+    if (!guest || guest.playerId !== message.body.playerId) {
       this.fail('The room could not be kept open.')
       return
     }
 
-    this.closePeer()
+    this.closeGuest(message.body.peerId, true)
     this.setSnapshot(hostSnapshot({
       status: 'waiting',
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: 'Player 2 left. The invite is open again.',
-      guestConnected: false,
-      guestReady: false,
+      message: 'A player left. The invite is still open.',
+      players: this.roomPlayers(),
     }))
+    this.broadcastLobbyState()
   }
 
-  private readonly handleHostIceCandidate = (event: RTCPeerConnectionIceEvent): void => {
-    if (!this.guestPeerId) {
+  private sendHostIceCandidate(guestPeerId: string, event: RTCPeerConnectionIceEvent): void {
+    if (!this.guests.has(guestPeerId)) {
       return
     }
 
     this.sendAccepted('signaling.ice-candidate', {
-      toPeerId: this.guestPeerId,
+      toPeerId: guestPeerId,
       candidate: event.candidate ? candidateToSignalingBody(event.candidate) : null,
     })
   }
@@ -377,21 +396,29 @@ export class HostRoomClient {
       return
     }
 
-    const peer = this.hostSession?.snapshot()
-    const connected = peer ? peer.status !== 'connecting' && peer.status !== 'closed' : false
-    const ready = peer?.guestReady ?? false
+    const peerSnapshots = Array.from(this.guests.values()).map(guest => guest.session.snapshot())
+    const connectedCount = peerSnapshots.filter(peer => peer.status !== 'connecting' && peer.status !== 'closed').length
+    const connectingCount = peerSnapshots.filter(peer => peer.status === 'connecting').length
+    const playerCount = this.guests.size
+    const status: MultiplayerRoomStatus = connectingCount > 0 ? 'connecting' : playerCount > 0 ? 'connected' : 'waiting'
     this.setSnapshot(hostSnapshot({
-      status: ready ? 'ready' : connected ? 'connected' : 'connecting',
+      status,
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: ready ? 'Player 2 is ready.' : connected ? 'Player 2 joined. Waiting for ready.' : 'Player 2 is joining.',
-      guestConnected: connected,
-      guestReady: ready,
+      message: playerCount === 0
+        ? 'Room ready. Share the invite or start when you want.'
+        : connectingCount > 0
+          ? `${playerCount} online ${playerCount === 1 ? 'player is' : 'players are'} joining.`
+          : `${connectedCount} online ${connectedCount === 1 ? 'player is' : 'players are'} in.`,
+      players: this.roomPlayers(),
     }))
   }
 
   private watchPeerChannels(channels: MultiplayerPeerChannels): void {
-    const sync = (): void => this.syncHostPeerState()
+    const sync = (): void => {
+      this.syncHostPeerState()
+      this.broadcastLobbyState()
+    }
     channels.control.addEventListener('open', sync)
     channels.control.addEventListener('message', sync)
     channels.control.addEventListener('close', sync)
@@ -402,12 +429,57 @@ export class HostRoomClient {
   private async ensureSimulation(): Promise<GameSimulationCore> {
     if (!this.simulationPromise) {
       this.simulationPromise = createGameSimulation({
-        ...createLocalPlayableSimulationConfig(),
+        ...createLocalPlayableSimulationConfig([]),
         matchId: this.matchId,
       })
     }
 
     return this.simulationPromise
+  }
+
+  private onlinePlayerIds(): string[] {
+    return Array.from(this.guests.values(), guest => guest.playerId)
+  }
+
+  private lobbyPlayers(): { playerId: string, role: 'guest', connected: boolean }[] {
+    return Array.from(this.guests.values(), guest => ({
+      playerId: guest.playerId,
+      role: 'guest' as const,
+      connected: guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed',
+    }))
+  }
+
+  private roomPlayers(extraPlayers: { playerId: string, connected: boolean }[] = []): MultiplayerRoomPlayerSnapshot[] {
+    const extras = new Map(extraPlayers.map(player => [player.playerId, player.connected]))
+    const players = Array.from(this.guests.values(), (guest, index) => playerSnapshot({
+      playerId: guest.playerId,
+      index,
+      badge: guest.session.snapshot().status === 'connecting' ? 'Joining' : 'Online',
+      connected: guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed',
+      current: false,
+    }))
+
+    for (const [playerId, connected] of extras) {
+      if (!players.some(player => player.playerId === playerId)) {
+        players.push(playerSnapshot({
+          playerId,
+          index: players.length,
+          badge: connected ? 'Online' : 'Joining',
+          connected,
+          current: false,
+        }))
+      }
+    }
+
+    return players
+  }
+
+  private broadcastLobbyState(): void {
+    for (const guest of this.guests.values()) {
+      if (guest.session.snapshot().status !== 'closed') {
+        guest.session.sendLobbyState()
+      }
+    }
   }
 
   private sendPreassigned<Type extends string, Body>(
@@ -424,7 +496,7 @@ export class HostRoomClient {
       throw new Error('Accepted host room messages require room and peer identifiers.')
     }
 
-    this.socket?.send(createClientSignalingMessage(type, this.roomId, acceptedSender('host', this.hostPeerId), body))
+    this.socket?.send(createClientSignalingMessage(type, this.roomId, acceptedSender('host', this.hostPeerId, null), body))
   }
 
   private inviteUrl(): string | null {
@@ -448,17 +520,36 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message,
-      guestConnected: false,
-      guestReady: false,
+      players: this.roomPlayers(),
     }))
   }
 
+  private closeGuest(peerId: string, removePlayer: boolean): void {
+    const guest = this.guests.get(peerId)
+
+    if (!guest) {
+      return
+    }
+
+    guest.connection.removeEventListener('icecandidate', guest.iceCandidateListener)
+    guest.connection.close()
+    guest.session.leave('left')
+    this.guests.delete(peerId)
+    void this.ensureSimulation().then((simulation) => {
+      simulation.recordPeerCount(this.guests.size)
+      if (removePlayer && simulation.inspect().state.entities.players[guest.playerId]) {
+        simulation.removeEntity('player', guest.playerId)
+      }
+    })
+  }
+
   private closePeer(): void {
-    this.connection?.removeEventListener('icecandidate', this.handleHostIceCandidate)
-    this.connection?.close()
-    this.connection = null
-    this.hostSession = null
-    this.guestPeerId = null
+    for (const guest of Array.from(this.guests.values())) {
+      guest.connection.removeEventListener('icecandidate', guest.iceCandidateListener)
+      guest.connection.close()
+      guest.session.leave('left')
+    }
+    this.guests.clear()
   }
 
   private closeSocket(): void {
@@ -477,6 +568,7 @@ export class GuestRoomClient {
   private guestSession: GuestPeerSession | null = null
   private hostPeerId: string | null = null
   private guestPeerId: string | null = null
+  private playerId: string | null = null
   private pendingChannels: Partial<MultiplayerPeerChannels> = {}
   private snapshotState: MultiplayerRoomSnapshot
 
@@ -497,15 +589,6 @@ export class GuestRoomClient {
     this.socket.addEventListener('message', this.handleMessage)
     this.socket.addEventListener('close', this.handleClose)
     this.socket.addEventListener('error', this.handleError)
-  }
-
-  setReady(ready: boolean): void {
-    if (!this.guestSession || !this.snapshotState.canSetReady) {
-      return
-    }
-
-    this.guestSession.setReady(ready)
-    this.syncGuestPeerState()
   }
 
   leave(reason: 'left' | 'closed-page' | 'room-closed' = 'closed-page'): void {
@@ -576,12 +659,18 @@ export class GuestRoomClient {
   private acceptJoinedRoom(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.join-accepted' }>): void {
     this.hostPeerId = message.body.hostPeerId
     this.guestPeerId = message.body.guestPeerId
+    this.playerId = message.body.playerId
     this.setSnapshot(guestSnapshot({
       status: 'connecting',
       roomId: this.roomId,
-      message: 'Joined the room. Waiting for the host.',
-      connected: false,
-      ready: false,
+      message: 'Joined the room. Waiting for Start Game.',
+      players: [playerSnapshot({
+        playerId: message.body.playerId,
+        index: 0,
+        badge: 'You',
+        connected: false,
+        current: true,
+      })],
       matchStarted: false,
     }))
 
@@ -615,15 +704,14 @@ export class GuestRoomClient {
     await this.connection.addIceCandidate(message.body.candidate)
   }
 
-  private rejectJoin(reason: 'room-not-found' | 'room-full' | 'match-started' | 'duplicate-join' | 'host-left'): void {
+  private rejectJoin(reason: 'room-not-found' | 'match-started' | 'duplicate-join' | 'host-left'): void {
     this.closePeer()
     this.closeSocket()
     this.setSnapshot(guestSnapshot({
       status: 'error',
       roomId: this.roomId,
       message: joinRejectedMessage(reason),
-      connected: false,
-      ready: false,
+      players: [],
       matchStarted: false,
     }))
   }
@@ -635,8 +723,7 @@ export class GuestRoomClient {
       status: 'ended',
       roomId: this.roomId,
       message: message.body.reason === 'room-closed' ? 'The host closed the room.' : 'The host left, so the room closed.',
-      connected: false,
-      ready: false,
+      players: this.snapshotState.players,
       matchStarted: false,
     }))
   }
@@ -658,7 +745,7 @@ export class GuestRoomClient {
   }
 
   private createGuestSession(channels: MultiplayerPeerChannels): void {
-    if (!this.hostPeerId || !this.guestPeerId) {
+    if (!this.hostPeerId || !this.guestPeerId || !this.playerId) {
       this.fail('Could not join the room.')
       return
     }
@@ -667,6 +754,7 @@ export class GuestRoomClient {
       roomId: this.roomId,
       hostPeerId: this.hostPeerId,
       guestPeerId: this.guestPeerId,
+      guestPlayerId: this.playerId,
       channels,
     })
     this.watchPeerChannels(channels)
@@ -693,11 +781,10 @@ export class GuestRoomClient {
 
     const matchStarted = peer.status === 'running' || peer.status === 'paused' || peer.status === 'ended'
     this.setSnapshot(guestSnapshot({
-      status: matchStarted ? 'started' : peer.ready ? 'ready' : 'connected',
+      status: matchStarted ? 'started' : 'connected',
       roomId: this.roomId,
-      message: matchStarted ? 'The match is starting.' : peer.ready ? 'You are ready. Waiting for the host.' : 'You joined as player 2.',
-      connected: true,
-      ready: peer.ready,
+      message: matchStarted ? 'The game is running.' : 'You are in. Waiting for Start Game.',
+      players: roomPlayersForGuest(peer.lobbyPlayers, peer.playerId),
       matchStarted,
     }))
   }
@@ -722,11 +809,11 @@ export class GuestRoomClient {
   }
 
   private sendAccepted<Type extends string, Body>(type: Type, body: Body): void {
-    if (!this.guestPeerId) {
+    if (!this.guestPeerId || !this.playerId) {
       throw new Error('Accepted guest room messages require a guest peer identifier.')
     }
 
-    this.socket?.send(createClientSignalingMessage(type, this.roomId, acceptedSender('guest', this.guestPeerId), body))
+    this.socket?.send(createClientSignalingMessage(type, this.roomId, acceptedSender('guest', this.guestPeerId, this.playerId), body))
   }
 
   private setSnapshot(snapshot: MultiplayerRoomSnapshot): void {
@@ -741,8 +828,7 @@ export class GuestRoomClient {
       status: 'error',
       roomId: this.roomId,
       message,
-      connected: false,
-      ready: false,
+      players: this.snapshotState.players,
       matchStarted: false,
     }))
   }
@@ -753,6 +839,7 @@ export class GuestRoomClient {
     this.connection?.close()
     this.connection = null
     this.guestSession = null
+    this.playerId = null
     this.pendingChannels = {}
   }
 
@@ -771,11 +858,10 @@ function hostSnapshot(options: {
   roomId: string | null
   inviteUrl: string | null
   message: string
-  guestConnected: boolean
-  guestReady: boolean
+  players: MultiplayerRoomPlayerSnapshot[]
 }): MultiplayerRoomSnapshot {
   const roomCode = options.roomId ?? 'Creating'
-  const canStart = options.status === 'waiting' || options.guestReady
+  const canStart = Boolean(options.roomId) && options.status !== 'started' && options.status !== 'ended' && options.status !== 'error'
 
   return {
     actor: 'host',
@@ -784,29 +870,8 @@ function hostSnapshot(options: {
     roomCode,
     inviteUrl: options.inviteUrl,
     message: options.message,
-    seats: [
-      {
-        seat: 'player1',
-        title: 'Player 1',
-        badge: 'You',
-        detail: options.roomId ? 'Hosting this room.' : 'Opening the room.',
-        connected: Boolean(options.roomId),
-        ready: true,
-      },
-      {
-        seat: 'player2',
-        title: 'Player 2',
-        badge: options.guestConnected ? 'Joined' : 'Open',
-        detail: options.guestReady
-          ? 'Ready to play.'
-          : options.guestConnected ? 'Waiting for ready.' : 'Invite a teammate.',
-        connected: options.guestConnected,
-        ready: options.guestReady,
-      },
-    ],
+    players: options.players,
     canStart,
-    canSetReady: false,
-    ready: true,
   }
 }
 
@@ -814,8 +879,7 @@ function guestSnapshot(options: {
   status: MultiplayerRoomStatus
   roomId: string
   message: string
-  connected: boolean
-  ready: boolean
+  players: MultiplayerRoomPlayerSnapshot[]
   matchStarted: boolean
 }): MultiplayerRoomSnapshot {
   return {
@@ -825,27 +889,41 @@ function guestSnapshot(options: {
     roomCode: options.roomId,
     inviteUrl: null,
     message: options.message,
-    seats: [
-      {
-        seat: 'player1',
-        title: 'Player 1',
-        badge: 'Host',
-        detail: options.status === 'ended' ? 'Room closed.' : 'Hosting the room.',
-        connected: options.connected,
-        ready: true,
-      },
-      {
-        seat: 'player2',
-        title: 'Player 2',
-        badge: options.connected ? 'You' : 'Joining',
-        detail: options.ready ? 'Ready to play.' : options.connected ? 'Not ready yet.' : 'Taking this spot.',
-        connected: options.connected,
-        ready: options.ready,
-      },
-    ],
+    players: options.players,
     canStart: false,
-    canSetReady: options.connected && !options.ready && !options.matchStarted,
-    ready: options.ready,
+  }
+}
+
+function roomPlayersForGuest(
+  players: readonly { playerId: string, connected: boolean }[],
+  currentPlayerId: string,
+): MultiplayerRoomPlayerSnapshot[] {
+  const listedPlayers = players.length > 0 ? players : [{ playerId: currentPlayerId, connected: true }]
+
+  return listedPlayers.map((player, index) => playerSnapshot({
+    playerId: player.playerId,
+    index,
+    badge: player.playerId === currentPlayerId ? 'You' : 'Online',
+    connected: player.connected,
+    current: player.playerId === currentPlayerId,
+  }))
+}
+
+function playerSnapshot(options: {
+  playerId: string
+  index: number
+  badge: string
+  connected: boolean
+  current: boolean
+}): MultiplayerRoomPlayerSnapshot {
+  return {
+    playerId: options.playerId,
+    title: `Player ${options.index + 1}`,
+    badge: options.badge,
+    detail: options.current
+      ? 'You are in the fight.'
+      : options.connected ? 'Online and active.' : 'Joining the room.',
+    connected: options.connected,
   }
 }
 
@@ -853,15 +931,15 @@ function preassignedSender(role: 'host' | 'guest'): MessageSender {
   return {
     role,
     peerId: null,
-    seat: null,
+    playerId: null,
   }
 }
 
-function acceptedSender(role: 'host' | 'guest', peerId: string): MessageSender {
+function acceptedSender(role: 'host' | 'guest', peerId: string, playerId: string | null): MessageSender {
   return {
     role,
     peerId,
-    seat: role === 'host' ? 'player1' : 'player2',
+    playerId,
   }
 }
 
@@ -879,12 +957,10 @@ function requireSessionDescription<DescriptionType extends 'offer' | 'answer'>(
   }
 }
 
-function joinRejectedMessage(reason: 'room-not-found' | 'room-full' | 'match-started' | 'duplicate-join' | 'host-left'): string {
+function joinRejectedMessage(reason: 'room-not-found' | 'match-started' | 'duplicate-join' | 'host-left'): string {
   switch (reason) {
     case 'room-not-found':
       return 'That room is no longer open.'
-    case 'room-full':
-      return 'That room is already full.'
     case 'match-started':
       return 'That match has already started.'
     case 'duplicate-join':

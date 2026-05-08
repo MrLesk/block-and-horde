@@ -180,8 +180,8 @@ function roomHealthCopy(kind: SimulationHealthIssueKind): Pick<GameHudRoomHealth
       }
     case 'peer-budget-full':
       return {
-        title: 'Room is full',
-        detail: 'This room supports the host and one teammate.',
+        title: 'Room is packed',
+        detail: 'The host is carrying a lot of online players.',
       }
   }
 }
@@ -275,11 +275,15 @@ function playerHudState(
 }
 
 function playerLabel(playerId: SimulationPlayerId): string {
-  return `Player ${playerNumber(playerId)}`
+  const number = playerNumber(playerId)
+
+  return number > 0 ? `Player ${number}` : playerId
 }
 
 function playerNumber(playerId: SimulationPlayerId): number {
-  return Number(playerId.replace('player', ''))
+  const match = /(\d+)$/.exec(playerId)
+
+  return match ? Number(match[1]) : 0
 }
 
 function playerStatusLabel(player: SimulationPlayerState): string {

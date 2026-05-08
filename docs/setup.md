@@ -158,7 +158,7 @@ The harness reports failures by stage:
 | --- | --- |
 | `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
 | `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. |
-| `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected or ready lobby state. |
+| `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected lobby state. |
 | `gameplay-startup` | The lobby connected, but match start or the game route mount did not complete. |
 
 Limitations:
@@ -175,8 +175,8 @@ Manual LAN smoke:
 2. Open `/lobby/host` on the host machine and copy the invite link.
 3. From a second browser profile or another device on the same LAN, open the
    invite link using the host machine's reachable LAN address.
-4. Confirm the guest reaches player 2, can ready up, the host sees player 2
-   ready, and starting the match moves both browsers to the arena entry state.
+4. Confirm the guest appears in the online player list and starting the match
+   moves both browsers to the running game state.
 5. Open the arena from both browsers and confirm the game route mounts without
    console errors.
 
@@ -185,8 +185,8 @@ Manual online smoke:
 1. Deploy the Worker.
 2. Open `/lobby/host` from one browser profile and share the generated invite
    link with a browser on a different network.
-3. Confirm the guest joins as player 2, ready state propagates to the host, and
-   starting the match moves both browsers to the arena entry state.
+3. Confirm the guest appears in the online player list and starting the match
+   moves both browsers to the running game state.
 4. Confirm developer tools show a valid selected WebRTC candidate pair.
 5. Close the host tab and confirm the guest sees the room-ended state in plain
    player-facing language.

@@ -26,6 +26,7 @@ const hostPeerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const guestPeerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const hostBrowserSessionId = '11111111-1111-4111-8111-111111111111'
 const guestBrowserSessionId = '22222222-2222-4222-8222-222222222222'
+const otherBrowserSessionId = '33333333-3333-4333-8333-333333333333'
 const matchId = '44444444-4444-4444-8444-444444444444'
 const iceServers: RTCIceServer[] = []
 
@@ -134,7 +135,7 @@ class FakeSignalingServer {
       accepted: false,
       intent,
       role: null,
-      seat: null,
+      playerId: null,
       browserSessionId: null,
     })
 
@@ -238,9 +239,11 @@ class FakePeerNetwork {
   register(connection: FakePeerConnection): void {
     this.connections.push(connection)
 
-    if (this.connections.length === 2) {
-      this.connections[0]?.pair(this.connections[1])
-      this.connections[1]?.pair(this.connections[0])
+    if (this.connections.length % 2 === 0) {
+      const guest = this.connections[this.connections.length - 2]
+      const host = this.connections[this.connections.length - 1]
+      guest?.pair(host)
+      host?.pair(guest)
     }
   }
 }
@@ -388,7 +391,7 @@ describe('multiplayer room orchestration', () => {
     expect(second).toBe(hostBrowserSessionId)
   })
 
-  it('connects host and guest through room signaling, readiness, and match start', async () => {
+  it('connects host and guest through room signaling and match start', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
     const hostSnapshots: MultiplayerRoomSnapshot[] = []
@@ -411,24 +414,15 @@ describe('multiplayer room orchestration', () => {
     await waitFor(() => {
       expect(host.snapshot()).toEqual(expect.objectContaining({
         status: 'connected',
-        canStart: false,
-      }))
-      expect(guest.snapshot()).toEqual(expect.objectContaining({
-        status: 'connected',
-        canSetReady: true,
-      }))
-    })
-
-    guest.setReady(true)
-
-    await waitFor(() => {
-      expect(host.snapshot()).toEqual(expect.objectContaining({
-        status: 'ready',
         canStart: true,
       }))
       expect(guest.snapshot()).toEqual(expect.objectContaining({
-        status: 'ready',
-        ready: true,
+        status: 'connected',
+      }))
+      expect(host.snapshot().players).toHaveLength(1)
+      expect(guest.snapshot().players[0]).toEqual(expect.objectContaining({
+        playerId: 'online-1',
+        badge: 'You',
       }))
     })
 
@@ -443,17 +437,51 @@ describe('multiplayer room orchestration', () => {
       }))
     })
 
-    expect(hostSnapshots.map(snapshot => snapshot.message)).toContain('Player 2 is ready.')
-    expect(guestSnapshots.map(snapshot => snapshot.message)).toContain('The match is starting.')
+    expect(hostSnapshots.map(snapshot => snapshot.message)).toContain('1 online player is in.')
+    expect(guestSnapshots.map(snapshot => snapshot.message)).toContain('The game is running.')
     expect(server.metadata).toEqual(expect.objectContaining({
       phase: 'locked',
       hostPeerId,
-      guestPeerId,
+      guests: [
+        { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+      ],
     }))
     expect(network.connections.map(connection => connection.getConfiguration().iceServers)).toEqual([
       iceServers,
       iceServers,
     ])
+  })
+
+  it('keeps every online joiner active and exposes overflow-ready player lists', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const firstGuestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const secondGuestEnvironment = environment(server, network, otherBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    createGuestRoomClient(roomId, firstGuestEnvironment.environment).connect()
+    await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1']))
+
+    createGuestRoomClient(roomId, secondGuestEnvironment.environment).connect()
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1', 'online-2'])
+      expect(host.snapshot().canStart).toBe(true)
+    })
+
+    await host.startMatch()
+
+    expect(server.metadata).toEqual(expect.objectContaining({
+      phase: 'locked',
+      guests: [
+        expect.objectContaining({ playerId: 'online-1' }),
+        expect.objectContaining({ playerId: 'online-2' }),
+      ],
+    }))
   })
 
   it('shows plain player outcomes for missing rooms and host-left endings', async () => {
@@ -495,11 +523,10 @@ describe('multiplayer room orchestration', () => {
       ...createSignalingMessage('signaling.room-created', roomId, {
         role: 'signaling',
         peerId: null,
-        seat: null,
+        playerId: null,
       }, {
         roomId,
         hostPeerId,
-        seat: 'player1',
         iceServers: [],
       }),
       extra: true,
@@ -510,11 +537,10 @@ describe('multiplayer room orchestration', () => {
     const unsafeRoomCreated = parseClientSignalingMessage(JSON.stringify(createSignalingMessage('signaling.room-created', roomId, {
       role: 'signaling',
       peerId: null,
-      seat: null,
+      playerId: null,
     }, {
       roomId,
       hostPeerId,
-      seat: 'player1',
       iceServers: [{
         urls: ['stun:example.invalid:3478'],
         serverKeyId: 'server-side-key-id',

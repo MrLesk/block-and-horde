@@ -1,5 +1,5 @@
 export { createGameRuntime, GameRuntimeController } from './game-runtime'
-export { createLocalPlayableSimulationConfig, localCoopCameraTarget } from './local-playable-match'
+export { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration, localCoopCameraTarget } from './local-playable-match'
 export type {
   GameRuntimeSnapshot,
   MovementIntent,

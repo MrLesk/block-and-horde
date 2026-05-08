@@ -9,8 +9,8 @@ export type MultiplayerChannelLabel =
   | typeof MULTIPLAYER_CONTROL_CHANNEL_LABEL
   | typeof MULTIPLAYER_STATE_CHANNEL_LABEL
 export type MultiplayerRole = 'host' | 'guest'
-export type MultiplayerSeat = 'player1' | 'player2'
-export type MultiplayerActiveSeats = readonly ['player1'] | readonly ['player1', 'player2']
+export type MultiplayerPlayerId = string
+export type MultiplayerActivePlayerIds = readonly MultiplayerPlayerId[]
 export type MultiplayerPhase = 'playing' | 'paused' | 'ended'
 export type MultiplayerWeaponKind = 'pistol' | 'shotgun' | 'grenade'
 export type MultiplayerWeaponSwitchIntent = 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade' | 'none'
@@ -35,7 +35,7 @@ export type MultiplayerParseErrorReason =
 export interface MultiplayerSender {
   role: MultiplayerRole
   peerId: string
-  seat: MultiplayerSeat
+  playerId: MultiplayerPlayerId | null
 }
 
 export interface MultiplayerVector {
@@ -43,10 +43,9 @@ export interface MultiplayerVector {
   y: number
 }
 
-export interface MultiplayerLobbySeatState {
-  seat: MultiplayerSeat
+export interface MultiplayerLobbyPlayerState {
+  playerId: MultiplayerPlayerId
   role: MultiplayerRole
-  ready: boolean
   connected: boolean
 }
 
@@ -76,25 +75,21 @@ export interface MultiplayerWeaponDefinitionSnapshot {
 export type MultiplayerWeaponDefinitionSnapshots = Record<MultiplayerWeaponKind, MultiplayerWeaponDefinitionSnapshot>
 
 export interface MultiplayerMessageBodyByType {
-  'lobby.ready': {
-    seat: 'player2'
-    ready: boolean
-  }
   'lobby.state': {
-    seats: MultiplayerLobbySeatState[]
+    players: MultiplayerLobbyPlayerState[]
   }
   'match.start': {
     matchId: string
     startTick: number
     simulationTickRate: typeof MULTIPLAYER_SIMULATION_TICK_RATE
     snapshotRate: typeof MULTIPLAYER_SNAPSHOT_RATE
-    activeSeats: MultiplayerActiveSeats
+    activePlayerIds: MultiplayerActivePlayerIds
   }
   'guest.input': {
     matchId: string
     inputSeq: number
     clientTick: number
-    seat: 'player2'
+    playerId: MultiplayerPlayerId
     move: MultiplayerVector
     aim: MultiplayerVector
     fire: boolean
@@ -104,7 +99,7 @@ export interface MultiplayerMessageBodyByType {
     matchId: string
     snapshotSeq: number
     hostTick: number
-    lastAppliedInputSeq: Partial<Record<'player2', number>>
+    lastAppliedInputSeq: Partial<Record<MultiplayerPlayerId, number>>
     phase: MultiplayerPhase
     wave: number
     score: number
@@ -169,7 +164,6 @@ export type MultiplayerParseResult =
   | { ok: false, reason: MultiplayerParseErrorReason }
 
 const dataChannelTypes = new Set<MultiplayerMessageType>([
-  'lobby.ready',
   'lobby.state',
   'match.start',
   'guest.input',
@@ -184,7 +178,6 @@ const dataChannelTypes = new Set<MultiplayerMessageType>([
 ])
 
 const controlChannelTypes = new Set<MultiplayerMessageType>([
-  'lobby.ready',
   'lobby.state',
   'match.start',
   'host.event',
@@ -275,7 +268,7 @@ export function decodeMultiplayerMessage(
   if (!isUuid(value.messageId) || !isRoomId(value.roomId) || !isSender(value.sender)) {
     return { ok: false, reason: 'invalid-message' }
   }
-  if (!isValidBody(type, value.body)) {
+  if (!isValidBody(type, value.body, value.sender as MultiplayerSender)) {
     return { ok: false, reason: 'invalid-message' }
   }
 
@@ -306,44 +299,45 @@ export function isRoomId(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 16 && /^[A-Za-z0-9_-]+$/.test(value)
 }
 
+export function isPlayerId(value: unknown): value is MultiplayerPlayerId {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
+}
+
 function isSender(value: unknown): value is MultiplayerSender {
   if (
     !isRecord(value)
-    || !hasExactKeys(value, ['role', 'peerId', 'seat'])
+    || !hasExactKeys(value, ['role', 'peerId', 'playerId'])
     || !isUuid(value.peerId)
   ) {
     return false
   }
 
-  return (value.role === 'host' && value.seat === 'player1')
-    || (value.role === 'guest' && value.seat === 'player2')
+  return (value.role === 'host' && value.playerId === null)
+    || (value.role === 'guest' && isPlayerId(value.playerId))
 }
 
-function isValidBody(type: MultiplayerMessageType, value: unknown): boolean {
+function isValidBody(type: MultiplayerMessageType, value: unknown, sender: MultiplayerSender): boolean {
   if (!isRecord(value)) {
     return false
   }
 
   switch (type) {
-    case 'lobby.ready':
-      return hasExactKeys(value, ['seat', 'ready'])
-        && value.seat === 'player2'
-        && typeof value.ready === 'boolean'
     case 'lobby.state':
-      return hasExactKeys(value, ['seats']) && isLobbySeats(value.seats)
+      return hasExactKeys(value, ['players']) && isLobbyPlayers(value.players)
     case 'match.start':
-      return hasExactKeys(value, ['matchId', 'startTick', 'simulationTickRate', 'snapshotRate', 'activeSeats'])
+      return hasExactKeys(value, ['matchId', 'startTick', 'simulationTickRate', 'snapshotRate', 'activePlayerIds'])
         && isUuid(value.matchId)
         && isNonNegativeInteger(value.startTick)
         && value.simulationTickRate === MULTIPLAYER_SIMULATION_TICK_RATE
         && value.snapshotRate === MULTIPLAYER_SNAPSHOT_RATE
-        && isActiveSeats(value.activeSeats)
+        && isActivePlayerIds(value.activePlayerIds)
     case 'guest.input':
-      return hasExactKeys(value, ['matchId', 'inputSeq', 'clientTick', 'seat', 'move', 'aim', 'fire', 'switchWeapon'])
+      return hasExactKeys(value, ['matchId', 'inputSeq', 'clientTick', 'playerId', 'move', 'aim', 'fire', 'switchWeapon'])
         && isUuid(value.matchId)
         && isPositiveInteger(value.inputSeq)
         && isNonNegativeInteger(value.clientTick)
-        && value.seat === 'player2'
+        && isPlayerId(value.playerId)
+        && value.playerId === sender.playerId
         && isVector(value.move)
         && isVector(value.aim)
         && typeof value.fire === 'boolean'
@@ -409,57 +403,54 @@ function isValidBody(type: MultiplayerMessageType, value: unknown): boolean {
   }
 }
 
-function isLobbySeats(value: unknown): value is MultiplayerLobbySeatState[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) {
+function isLobbyPlayers(value: unknown): value is MultiplayerLobbyPlayerState[] {
+  if (!Array.isArray(value)) {
     return false
   }
 
-  const seenSeats = new Set<MultiplayerSeat>()
+  const seenPlayerIds = new Set<MultiplayerPlayerId>()
 
-  for (const seat of value) {
+  for (const player of value) {
     if (
-      !isRecord(seat)
-      || !hasExactKeys(seat, ['seat', 'role', 'ready', 'connected'])
-      || typeof seat.ready !== 'boolean'
-      || typeof seat.connected !== 'boolean'
+      !isRecord(player)
+      || !hasExactKeys(player, ['playerId', 'role', 'connected'])
+      || !isPlayerId(player.playerId)
+      || (player.role !== 'host' && player.role !== 'guest')
+      || typeof player.connected !== 'boolean'
     ) {
       return false
     }
 
-    if (
-      !((seat.seat === 'player1' && seat.role === 'host') || (seat.seat === 'player2' && seat.role === 'guest'))
-      || seenSeats.has(seat.seat)
-    ) {
+    if (seenPlayerIds.has(player.playerId)) {
       return false
     }
 
-    seenSeats.add(seat.seat)
+    seenPlayerIds.add(player.playerId)
   }
 
-  return seenSeats.has('player1')
+  return true
 }
 
-function isActiveSeats(value: unknown): value is MultiplayerActiveSeats {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) {
+function isActivePlayerIds(value: unknown): value is MultiplayerActivePlayerIds {
+  if (!Array.isArray(value)) {
     return false
   }
 
-  const seats = new Set<MultiplayerSeat>()
+  const playerIds = new Set<MultiplayerPlayerId>()
 
-  for (const seat of value) {
-    if (seat !== 'player1' && seat !== 'player2') {
+  for (const playerId of value) {
+    if (!isPlayerId(playerId) || playerIds.has(playerId)) {
       return false
     }
-    seats.add(seat)
+    playerIds.add(playerId)
   }
 
-  return seats.size === value.length && seats.has('player1')
+  return true
 }
 
-function isLastAppliedInputSeq(value: unknown): value is Partial<Record<'player2', number>> {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['player2'])
-    && (!Object.hasOwn(value, 'player2') || isNonNegativeInteger(value.player2))
+function isLastAppliedInputSeq(value: unknown): value is Partial<Record<MultiplayerPlayerId, number>> {
+  return isRecord(value) && Object.entries(value).every(([playerId, inputSeq]) =>
+    isPlayerId(playerId) && isNonNegativeInteger(inputSeq))
 }
 
 function isSnapshotEntities(value: unknown): value is MultiplayerSnapshotEntities {
@@ -529,10 +520,4 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   const actual = Object.keys(value)
 
   return actual.length === keys.length && keys.every(key => Object.hasOwn(value, key))
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  const allowed = new Set(keys)
-
-  return Object.keys(value).every(key => allowed.has(key))
 }

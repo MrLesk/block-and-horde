@@ -40,6 +40,7 @@ let simulation: GameSimulationCore | null = null
 let enteringArena = false
 
 const localPlayerIds = simulationPlayerIds satisfies readonly SimulationPlayerId[]
+type LocalPlayerId = typeof localPlayerIds[number]
 const inputSeqByPlayer = playerNumberRecord()
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
@@ -289,13 +290,13 @@ function syncReadyRoomPlayers(runtimeState: GameRuntimeSnapshot): void {
 }
 
 function playerIdForInputDevice(
-  seatState: Record<SimulationPlayerId, LocalSeatState>,
+  seatState: Record<LocalPlayerId, LocalSeatState>,
   inputDeviceId: string,
-): SimulationPlayerId | null {
+): LocalPlayerId | null {
   return localPlayerIds.find(playerId => seatState[playerId].inputDeviceId === inputDeviceId) ?? null
 }
 
-function assignedInputDeviceIds(seatState: Record<SimulationPlayerId, LocalSeatState>): Set<string> {
+function assignedInputDeviceIds(seatState: Record<LocalPlayerId, LocalSeatState>): Set<string> {
   const deviceIds = new Set<string>()
 
   for (const playerId of localPlayerIds) {
@@ -309,7 +310,7 @@ function assignedInputDeviceIds(seatState: Record<SimulationPlayerId, LocalSeatS
   return deviceIds
 }
 
-function nextOpenLocalPlayerId(seatState: Record<SimulationPlayerId, LocalSeatState>): SimulationPlayerId | null {
+function nextOpenLocalPlayerId(seatState: Record<LocalPlayerId, LocalSeatState>): LocalPlayerId | null {
   return localPlayerIds.find(playerId => !seatState[playerId].active) ?? null
 }
 
@@ -359,7 +360,7 @@ function queueRuntimeInput(
 }
 
 function localInputForPlayer(
-  playerId: SimulationPlayerId,
+  playerId: LocalPlayerId,
   runtimeState: GameRuntimeSnapshot,
   inputDevicesById: ReadonlyMap<string, RuntimeInputDeviceState>,
 ): RuntimePlayerInputState {
@@ -473,30 +474,30 @@ function activeLocalPlayerIds(): SimulationPlayerId[] {
   return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
 }
 
-function localPlayerLabel(playerId: SimulationPlayerId): string {
+function localPlayerLabel(playerId: LocalPlayerId): string {
   return `Player ${localPlayerNumber(playerId)}`
 }
 
-function visibleLocalPlayerIds(): SimulationPlayerId[] {
+function visibleLocalPlayerIds(): LocalPlayerId[] {
   const activePlayerIds = localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
   const nextOpenPlayerId = localPlayerIds.find(playerId => !localSeatState.value[playerId].active)
 
   return nextOpenPlayerId ? [...activePlayerIds, nextOpenPlayerId] : activePlayerIds
 }
 
-function createInitialLocalSeatState(): Record<SimulationPlayerId, LocalSeatState> {
+function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
   return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
     active: false,
     deviceLabel: 'Open',
     inputDeviceId: null,
-  }])) as Record<SimulationPlayerId, LocalSeatState>
+  }])) as Record<LocalPlayerId, LocalSeatState>
 }
 
-function playerNumberRecord(): Record<SimulationPlayerId, number> {
-  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, 0])) as Record<SimulationPlayerId, number>
+function playerNumberRecord(): Record<LocalPlayerId, number> {
+  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, 0])) as Record<LocalPlayerId, number>
 }
 
-function localPlayerNumber(playerId: SimulationPlayerId): number {
+function localPlayerNumber(playerId: LocalPlayerId): number {
   return Number(playerId.replace('player', ''))
 }
 

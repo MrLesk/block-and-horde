@@ -8,7 +8,7 @@ import {
   type MultiplayerMessage,
   type MultiplayerMessageBodyByType,
   type MultiplayerMessageType,
-  type MultiplayerActiveSeats,
+  type MultiplayerActivePlayerIds,
   createMultiplayerMessage,
   decodeMultiplayerMessage,
   encodeMultiplayerMessage,
@@ -36,13 +36,13 @@ const otherMatchId = '55555555-5555-4555-8555-555555555555'
 const hostSender = {
   role: 'host',
   peerId: hostPeerId,
-  seat: 'player1',
+  playerId: null,
 } as const
 
 const guestSender = {
   role: 'guest',
   peerId: guestPeerId,
-  seat: 'player2',
+  playerId: 'online-1',
 } as const
 
 class FakeDataChannel implements MultiplayerDataChannel {
@@ -149,6 +149,7 @@ async function createPair(
     roomId,
     hostPeerId,
     guestPeerId,
+    guestPlayerId: 'online-1',
     channels: channels.guest,
     nowMs,
   })
@@ -156,6 +157,7 @@ async function createPair(
     roomId,
     hostPeerId,
     guestPeerId,
+    guestPlayerId: 'online-1',
     channels: channels.host,
     simulation,
     nowMs,
@@ -182,6 +184,7 @@ async function createHostOnly(config: GameSimulationConfig = sessionSimulationCo
     roomId,
     hostPeerId,
     guestPeerId,
+    guestPlayerId: 'online-1',
     channels: { control, state },
     simulation,
     nowMs,
@@ -206,8 +209,8 @@ function sessionSimulationConfig(configMatchId = matchId): GameSimulationConfig 
         movementSpeed: 30,
       },
       {
-        id: 'player2',
-        seat: 'player2',
+        id: 'online-1',
+        seat: 'online-1',
         position: { x: 2, y: 0 },
         movementSpeed: 30,
       },
@@ -271,7 +274,7 @@ function sendToGuest<Type extends MultiplayerMessageType>(
 function hostSnapshotBody(
   snapshotSeq: number,
   hostTick: number,
-  lastAppliedInputSeq: Partial<Record<'player2', number>> = {},
+  lastAppliedInputSeq: Partial<Record<string, number>> = {},
 ): MultiplayerMessageBodyByType['host.snapshot'] {
   return {
     matchId,
@@ -328,24 +331,19 @@ function hostEventBody(eventSeq: number): MultiplayerMessageBodyByType['host.eve
 }
 
 describe('multiplayer peer sessions', () => {
-  it('tracks lobby readiness, start, pause, resume, and match end across host and guest sessions', async () => {
+  it('tracks lobby connection, start, pause, resume, and match end across host and guest sessions', async () => {
     const { hostSession, guestSession } = await createPair()
 
     expect(hostSession.snapshot()).toEqual(expect.objectContaining({
       status: 'lobby',
-      guestReady: false,
       matchId: null,
+      playerId: 'online-1',
     }))
     expect(guestSession.snapshot()).toEqual(expect.objectContaining({
       status: 'lobby',
-      ready: false,
       matchId: null,
+      playerId: 'online-1',
     }))
-
-    guestSession.setReady(true)
-
-    expect(hostSession.snapshot().guestReady).toBe(true)
-    expect(guestSession.snapshot().ready).toBe(true)
 
     hostSession.startMatch()
 
@@ -387,7 +385,7 @@ describe('multiplayer peer sessions', () => {
     }))
   })
 
-  it('applies only newer valid player2 guest input through the authoritative simulation queue', async () => {
+  it('applies only newer valid guest input through the authoritative simulation queue', async () => {
     const { hostSession, guestSession, simulation, hostState } = await createPair()
 
     hostSession.startMatch()
@@ -410,7 +408,7 @@ describe('multiplayer peer sessions', () => {
       matchId,
       inputSeq: 1,
       clientTick: 3,
-      seat: 'player2',
+      playerId: 'online-1',
       move: { x: -1, y: 0 },
       aim: { x: -1, y: 0 },
       fire: false,
@@ -422,7 +420,7 @@ describe('multiplayer peer sessions', () => {
 
     hostSession.stepTicks(1)
 
-    expect(simulation.inspect().state.entities.players.player2).toEqual(expect.objectContaining({
+    expect(simulation.inspect().state.entities.players['online-1']).toEqual(expect.objectContaining({
       lastInputSeq: 2,
       movementIntent: { x: 1, y: 0 },
       firing: true,
@@ -452,8 +450,8 @@ describe('multiplayer peer sessions', () => {
           position: { x: 0, y: 0 },
         },
         {
-          id: 'player2',
-          seat: 'player2',
+          id: 'online-1',
+          seat: 'online-1',
           position: { x: 0.75, y: 0 },
           health: 10,
         },
@@ -480,7 +478,7 @@ describe('multiplayer peer sessions', () => {
         body: expect.objectContaining({
           kind: 'player-revived',
           data: {
-            playerId: 'player2',
+            playerId: 'online-1',
             reviverPlayerId: 'player1',
             position: { x: 0.75, y: 0 },
           },
@@ -491,14 +489,14 @@ describe('multiplayer peer sessions', () => {
       expect.objectContaining({
         kind: 'player-revived',
         data: expect.objectContaining({
-          playerId: 'player2',
+          playerId: 'online-1',
           reviverPlayerId: 'player1',
         }),
       }),
     ]))
     expect(lastSnapshot?.body.entities.players).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        id: 'player2',
+        id: 'online-1',
         status: 'alive',
         health: 35,
         revive: null,
@@ -556,7 +554,7 @@ describe('multiplayer peer sessions', () => {
     })
 
     const initialEventCount = guestSession.snapshot().render.events.length
-    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(2, 3, { player2: 1 }), 30)
+    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(2, 3, { 'online-1': 1 }), 30)
     sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(1, 0), 31)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 32)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 33)
@@ -578,7 +576,7 @@ describe('multiplayer peer sessions', () => {
     expect(guestStateSnapshot.lastEventSeq).toBe(2)
   })
 
-  it('rejects wrong role, seat, room, channel, and match identifiers before gameplay side effects', async () => {
+  it('rejects wrong role, player id, room, channel, and match identifiers before gameplay side effects', async () => {
     const wrongRole = await createHostOnly()
 
     sendToHost(wrongRole.control, 'match.start', {
@@ -586,7 +584,7 @@ describe('multiplayer peer sessions', () => {
       startTick: 0,
       simulationTickRate: 60,
       snapshotRate: 20,
-      activeSeats: ['player1', 'player2'],
+      activePlayerIds: ['online-1'],
     }, 40)
 
     expect(wrongRole.hostSession.snapshot()).toEqual(expect.objectContaining({
@@ -595,36 +593,46 @@ describe('multiplayer peer sessions', () => {
     }))
     expect(wrongRole.simulation.inspect().state.match.lifecycle).toBe('lobby')
 
-    const wrongSeat = await createHostOnly()
-    const ready = createMultiplayerMessage('lobby.ready', roomId, guestSender, {
-      seat: 'player2',
-      ready: true,
+    const wrongPlayer = await createHostOnly()
+    const input = createMultiplayerMessage('guest.input', roomId, guestSender, {
+      matchId,
+      inputSeq: 1,
+      clientTick: 1,
+      playerId: 'online-1',
+      move: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      fire: false,
+      switchWeapon: 'none',
     }, messageId(41))
 
-    wrongSeat.control.deliver(JSON.stringify({
-      ...ready,
+    wrongPlayer.state.deliver(JSON.stringify({
+      ...input,
       sender: {
-        ...ready.sender,
-        seat: 'player1',
+        ...input.sender,
+        playerId: 'online-2',
       },
     }))
 
-    expect(wrongSeat.hostSession.snapshot()).toEqual(expect.objectContaining({
+    expect(wrongPlayer.hostSession.snapshot()).toEqual(expect.objectContaining({
       status: 'closed',
-      guestReady: false,
       disconnectReason: 'invalid-message',
     }))
 
     const wrongRoom = await createHostOnly()
 
-    sendToHost(wrongRoom.control, 'lobby.ready', {
-      seat: 'player2',
-      ready: true,
+    sendToHost(wrongRoom.state, 'guest.input', {
+      matchId,
+      inputSeq: 1,
+      clientTick: 1,
+      playerId: 'online-1',
+      move: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      fire: false,
+      switchWeapon: 'none',
     }, 42, { roomId: otherRoomId })
 
     expect(wrongRoom.hostSession.snapshot()).toEqual(expect.objectContaining({
       status: 'closed',
-      guestReady: false,
       disconnectReason: 'invalid-message',
     }))
 
@@ -634,7 +642,7 @@ describe('multiplayer peer sessions', () => {
       matchId,
       inputSeq: 1,
       clientTick: 1,
-      seat: 'player2',
+      playerId: 'online-1',
       move: { x: 1, y: 0 },
       aim: { x: 1, y: 0 },
       fire: true,
@@ -647,7 +655,7 @@ describe('multiplayer peer sessions', () => {
       disconnectReason: 'invalid-message',
     }))
     expect(wrongChannel.simulation.inspect().queuedCommands).toEqual([])
-    expect(wrongChannel.simulation.inspect().state.entities.players.player2).toBeDefined()
+    expect(wrongChannel.simulation.inspect().state.entities.players['online-1']).toBeDefined()
 
     const wrongMatch = await createPair()
 
@@ -672,11 +680,11 @@ describe('multiplayer peer sessions', () => {
     expect(sentMessages(control, 'match.start')).toEqual([])
   })
 
-  it('rejects duplicate outbound active seats before starting or publishing match state', async () => {
+  it('rejects duplicate outbound active player ids before starting or publishing match state', async () => {
     const { hostSession, simulation, control } = await createHostOnly()
 
-    expect(() => hostSession.startMatch(['player1', 'player2', 'player2'] as unknown as MultiplayerActiveSeats))
-      .toThrow('Multiplayer host sessions can start only player1 solo or player1 with player2.')
+    expect(() => hostSession.startMatch(['online-1', 'online-2', 'online-2'] as unknown as MultiplayerActivePlayerIds))
+      .toThrow('Multiplayer host sessions require unique active player ids.')
     expect(simulation.inspect().state.match.lifecycle).toBe('lobby')
     expect(sentMessages(control, 'match.start')).toEqual([])
   })

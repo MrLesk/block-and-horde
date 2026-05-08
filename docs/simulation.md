@@ -56,8 +56,8 @@ browsers.
 | Average simulation tick cost | 6 ms | The HUD can warn that the host browser is under pressure. |
 | Worst recent simulation tick cost | 12 ms | The HUD can show a stronger host-pressure warning. |
 | Render frame rate | 50 frames per second minimum | The HUD can warn that the view is running choppy. |
-| Active players | 2 | Extra active seats are rejected by the room model. |
-| Remote peers | 1 guest peer | Extra active players are rejected before they become gameplay participants. |
+| Active players | Unbounded by the room contract | Every accepted online joiner is a combat player; practical pressure is reported through diagnostics. |
+| Remote peers | 64-peer diagnostic budget | Online rooms do not reject peers because this budget is reached; the host can surface pressure if the room becomes heavy. |
 | Active enemies | 24 | Wave spawning waits until active enemies drop below the cap. |
 | Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
@@ -232,6 +232,6 @@ preview or a local Nuxt dev route:
 3. Destroy crates and fire shotgun and grenades repeatedly; confirm active
    projectiles, gameplay debris, and dynamic bodies stay within the budgets in
    `snapshot().health.metrics`.
-4. For a hosted room with one guest, confirm the host peer session reports one
-   guest peer, 20 outbound snapshots per second during active play, bounded
-   snapshot size, and recent message cadence.
+4. For a hosted room with online guests, confirm the host peer sessions report
+   the connected peer count, 20 outbound snapshots per second during active
+   play, bounded snapshot size, and recent message cadence.

@@ -31,15 +31,10 @@ onUnmounted(() => {
   client?.leave('closed-page')
   client = null
 })
-
-function readyUp(): void {
-  client?.setReady(true)
-}
 </script>
 
 <template>
   <LobbyShell
     :room="room"
-    @ready="readyUp"
   />
 </template>

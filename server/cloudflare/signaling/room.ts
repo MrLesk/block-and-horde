@@ -3,7 +3,6 @@ import {
   type JoinRejectedReason,
   type MessageSender,
   type RoomPhase,
-  type Seat,
   type SignalingErrorReason,
   createSignalingMessage,
   parseIncomingSignalingMessage,
@@ -20,18 +19,23 @@ export interface PeerAttachment {
   accepted: boolean
   intent: ConnectionIntent
   role: PeerRole | null
-  seat: Seat | null
+  playerId: string | null
   browserSessionId: string | null
+}
+
+export interface RoomGuestMetadata {
+  peerId: string
+  browserSessionId: string
+  playerId: string
 }
 
 export interface RoomMetadata {
   roomId: string
   phase: RoomPhase
-  localPlayer2Occupied: boolean
   hostPeerId: string | null
   hostBrowserSessionId: string | null
-  guestPeerId: string | null
-  guestBrowserSessionId: string | null
+  guests: RoomGuestMetadata[]
+  nextGuestNumber: number
 }
 
 export interface SignalingSocket {
@@ -85,8 +89,6 @@ export class RoomSignalingCoordinator {
         return await this.handleCreate(record, message)
       case 'signaling.join-room':
         return await this.handleJoin(record, message)
-      case 'signaling.local-seat-state':
-        return this.handleLocalSeatState(record, message)
       case 'signaling.room-locked':
         return this.handleRoomLocked(record, message)
       case 'signaling.room-opened':
@@ -137,23 +139,21 @@ export class RoomSignalingCoordinator {
     this.metadata = {
       roomId: this.roomId,
       phase: 'lobby',
-      localPlayer2Occupied: false,
       hostPeerId: record.attachment.peerId,
       hostBrowserSessionId: body.browserSessionId,
-      guestPeerId: null,
-      guestBrowserSessionId: null,
+      guests: [],
+      nextGuestNumber: 1,
     }
     this.updateAttachment(record, {
       ...record.attachment,
       accepted: true,
       role: 'host',
-      seat: 'player1',
+      playerId: null,
       browserSessionId: body.browserSessionId,
     })
     this.send(record, createSignalingMessage('signaling.room-created', this.roomId, signalingSender, {
       roomId: this.roomId,
       hostPeerId: record.attachment.peerId,
-      seat: 'player1',
       iceServers: [],
     }))
     return this.done()
@@ -193,68 +193,47 @@ export class RoomSignalingCoordinator {
       this.rejectJoin(record, 'match-started')
       return this.done()
     }
-    if (this.metadata.hostBrowserSessionId === body.browserSessionId || this.metadata.guestBrowserSessionId === body.browserSessionId) {
+    if (
+      this.metadata.hostBrowserSessionId === body.browserSessionId
+      || this.metadata.guests.some(guest => guest.browserSessionId === body.browserSessionId)
+    ) {
       this.rejectJoin(record, 'duplicate-join')
       return this.done()
     }
-    if (this.metadata.localPlayer2Occupied) {
-      this.rejectJoin(record, 'room-full')
-      return this.done()
-    }
-    if (this.guestRecord() || this.metadata.guestPeerId) {
-      this.rejectJoin(record, 'duplicate-join')
-      return this.done()
-    }
+    const guestAssignment = this.nextGuestAssignment()
 
     this.metadata = {
       ...this.metadata,
-      guestPeerId: record.attachment.peerId,
-      guestBrowserSessionId: body.browserSessionId,
+      guests: [
+        ...this.metadata.guests,
+        {
+          peerId: record.attachment.peerId,
+          browserSessionId: body.browserSessionId,
+          playerId: guestAssignment.playerId,
+        },
+      ],
+      nextGuestNumber: guestAssignment.nextGuestNumber,
     }
     this.updateAttachment(record, {
       ...record.attachment,
       accepted: true,
       role: 'guest',
-      seat: 'player2',
+      playerId: guestAssignment.playerId,
       browserSessionId: body.browserSessionId,
     })
     this.send(record, createSignalingMessage('signaling.join-accepted', this.roomId, signalingSender, {
       roomId: this.roomId,
       hostPeerId: host.attachment.peerId,
       guestPeerId: record.attachment.peerId,
-      seat: 'player2',
+      playerId: guestAssignment.playerId,
       roomPhase: 'lobby',
       iceServers: [],
     }))
     this.send(host, createSignalingMessage('signaling.peer-joined', this.roomId, signalingSender, {
       guestPeerId: record.attachment.peerId,
       browserSessionId: body.browserSessionId,
-      seat: 'player2',
+      playerId: guestAssignment.playerId,
     }))
-    return this.done()
-  }
-
-  private handleLocalSeatState(
-    record: RoomSocketRecord,
-    message: IncomingSignalingMessage,
-  ): RoomHandlingResult {
-    if (!this.requireAccepted(record, message, 'host')) {
-      return this.done()
-    }
-    if (!this.metadata || this.metadata.phase !== 'lobby') {
-      this.sendErrorAndClose(record, 'wrong-room-phase')
-      return this.done()
-    }
-
-    const body = message.body as { seat: 'player2', occupied: boolean }
-    if (body.occupied && this.guestRecord()) {
-      this.sendErrorAndClose(record, 'invalid-peer')
-      return this.done()
-    }
-    this.metadata = {
-      ...this.metadata,
-      localPlayer2Occupied: body.occupied,
-    }
     return this.done()
   }
 
@@ -290,7 +269,6 @@ export class RoomSignalingCoordinator {
     this.metadata = {
       ...this.metadata,
       phase: 'lobby',
-      localPlayer2Occupied: false,
     }
     return this.done()
   }
@@ -303,8 +281,8 @@ export class RoomSignalingCoordinator {
       return this.done()
     }
     const body = message.body as { toPeerId: string }
-    const guest = this.guestRecord()
-    if (!guest || body.toPeerId !== guest.attachment.peerId) {
+    const guest = this.recordByPeerId(body.toPeerId)
+    if (!guest || guest.attachment.role !== 'guest') {
       this.sendErrorAndClose(record, 'invalid-peer')
       return this.done()
     }
@@ -388,12 +366,32 @@ export class RoomSignalingCoordinator {
   }
 
   private isPreAssignmentSender(message: IncomingSignalingMessage, role: PeerRole): boolean {
-    return message.sender.role === role && message.sender.peerId === null && message.sender.seat === null
+    return message.sender.role === role && message.sender.peerId === null && message.sender.playerId === null
   }
 
   private rejectJoin(record: RoomSocketRecord, reason: JoinRejectedReason): void {
     this.send(record, createSignalingMessage('signaling.join-rejected', this.roomId, signalingSender, { reason }))
     record.socket.close(policyViolationCode, 'join-rejected')
+  }
+
+  private nextGuestAssignment(): { playerId: string, nextGuestNumber: number } {
+    if (!this.metadata) {
+      throw new Error('Cannot assign an online player before the room exists.')
+    }
+
+    const usedPlayerIds = new Set(this.metadata.guests.map(guest => guest.playerId))
+    let guestNumber = this.metadata.nextGuestNumber
+    let playerId = onlinePlayerId(guestNumber)
+
+    while (usedPlayerIds.has(playerId)) {
+      guestNumber += 1
+      playerId = onlinePlayerId(guestNumber)
+    }
+
+    return {
+      playerId,
+      nextGuestNumber: guestNumber + 1,
+    }
   }
 
   private sendErrorAndClose(record: RoomSocketRecord, reason: SignalingErrorReason): void {
@@ -411,21 +409,21 @@ export class RoomSignalingCoordinator {
     if (this.metadata) {
       this.metadata = {
         ...this.metadata,
-        guestPeerId: null,
-        guestBrowserSessionId: null,
+        guests: this.metadata.guests.filter(guest => guest.peerId !== record.attachment.peerId),
       }
     }
+    const playerId = record.attachment.playerId
     this.updateAttachment(record, {
       ...record.attachment,
       accepted: false,
       role: null,
-      seat: null,
+      playerId: null,
       browserSessionId: null,
     })
-    if (host) {
+    if (host && playerId) {
       this.send(host, createSignalingMessage('signaling.peer-left', this.roomId, signalingSender, {
         peerId: record.attachment.peerId,
-        seat: 'player2',
+        playerId,
         reason,
       }))
     }
@@ -439,14 +437,14 @@ export class RoomSignalingCoordinator {
     reason: 'host-left' | 'room-closed',
     closeHost: boolean,
   ): void {
-    const guest = this.guestRecord()
-    if (guest) {
+    const guests = this.guestRecords()
+    for (const guest of guests) {
       this.send(guest, createSignalingMessage('signaling.host-left', this.roomId, signalingSender, { reason }))
       this.updateAttachment(guest, {
         ...guest.attachment,
         accepted: false,
         role: null,
-        seat: null,
+        playerId: null,
         browserSessionId: null,
       })
       guest.socket.close(normalCloseCode, reason)
@@ -455,7 +453,7 @@ export class RoomSignalingCoordinator {
       ...host.attachment,
       accepted: false,
       role: null,
-      seat: null,
+      playerId: null,
       browserSessionId: null,
     })
     this.metadata = null
@@ -474,17 +472,12 @@ export class RoomSignalingCoordinator {
     if (!host) {
       return metadata.hostPeerId ? { ...metadata, phase: 'closing' } : null
     }
-    const guest = this.sockets.some(record => record.attachment.accepted
+    const guests = metadata.guests.filter(guest => this.sockets.some(record => record.attachment.accepted
       && record.attachment.role === 'guest'
-      && record.attachment.peerId === metadata.guestPeerId)
-    if (metadata.guestPeerId && !guest) {
-      return {
-        ...metadata,
-        guestPeerId: null,
-        guestBrowserSessionId: null,
-      }
-    }
-    return metadata
+      && record.attachment.peerId === guest.peerId
+      && record.attachment.playerId === guest.playerId))
+
+    return guests.length === metadata.guests.length ? metadata : { ...metadata, guests }
   }
 
   private recordFor(socket: SignalingSocket): RoomSocketRecord | undefined {
@@ -499,8 +492,8 @@ export class RoomSignalingCoordinator {
     return this.sockets.find(record => record.attachment.accepted && record.attachment.role === 'host')
   }
 
-  private guestRecord(): RoomSocketRecord | undefined {
-    return this.sockets.find(record => record.attachment.accepted && record.attachment.role === 'guest')
+  private guestRecords(): RoomSocketRecord[] {
+    return this.sockets.filter(record => record.attachment.accepted && record.attachment.role === 'guest')
   }
 
   private relay(target: RoomSocketRecord, message: IncomingSignalingMessage): void {
@@ -525,10 +518,14 @@ export function senderForAttachment(attachment: PeerAttachment): MessageSender {
   return {
     role: attachment.role ?? 'guest',
     peerId: attachment.peerId,
-    seat: attachment.seat,
+    playerId: attachment.playerId,
   }
 }
 
 function sendersMatch(left: MessageSender, right: MessageSender): boolean {
-  return left.role === right.role && left.peerId === right.peerId && left.seat === right.seat
+  return left.role === right.role && left.peerId === right.peerId && left.playerId === right.playerId
+}
+
+function onlinePlayerId(guestNumber: number): string {
+  return `online-${guestNumber}`
 }

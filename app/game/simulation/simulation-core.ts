@@ -9,7 +9,6 @@ import {
   FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
   SIMULATION_FIXED_DELTA_MS,
   SIMULATION_TICK_RATE,
-  simulationPlayerIds,
   type GameSimulationConfig,
   type SimulationArenaObjectRegistration,
   type SimulationArenaObjectState,
@@ -2027,9 +2026,6 @@ export class GameSimulationCore {
   }
 
   private removePlayer(entityId: string): void {
-    if (!simulationPlayerIds.includes(entityId as SimulationPlayerId)) {
-      throw new Error(`Unknown player ${entityId}.`)
-    }
     const playerId = entityId as SimulationPlayerId
 
     if (!this.state.entities.players[playerId]) {

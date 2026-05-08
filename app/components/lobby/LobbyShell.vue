@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
 
@@ -9,28 +9,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   start: []
-  ready: []
 }>()
 
+const showFullList = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
-const primaryDisabled = computed(() => {
-  if (isHost.value) {
-    return !props.room.canStart
-  }
+const visiblePlayers = computed(() => props.room.players.slice(0, 16))
+const overflowCount = computed(() => Math.max(0, props.room.players.length - 16))
+const showPlaceholder = computed(() => props.room.players.length < 16)
+const playerCountLabel = computed(() => {
+  const count = props.room.players.length
 
-  return !props.room.canSetReady
+  return `${count} online ${count === 1 ? 'player' : 'players'}`
 })
-const primaryLabel = computed(() => {
-  if (isHost.value) {
-    return props.room.status === 'started' ? 'Match started' : 'Start match'
-  }
-
-  if (props.room.status === 'started') {
-    return 'Ready'
-  }
-
-  return props.room.ready ? 'Ready' : 'Ready up'
-})
+const primaryDisabled = computed(() => !isHost.value || !props.room.canStart)
+const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Started' : 'Start Game')
 </script>
 
 <template>
@@ -45,7 +37,7 @@ const primaryLabel = computed(() => {
         </span>
       </nav>
 
-      <div class="grid flex-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div class="grid flex-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_36rem]">
         <section class="flex flex-col justify-between border border-[#f4f0df]/20 bg-[#10130f]/90 p-5 shadow-2xl shadow-black/30 sm:p-7 lg:p-8">
           <div class="space-y-6">
             <p class="text-sm font-black uppercase tracking-[0.22em] text-[#f65b4a]">
@@ -53,14 +45,14 @@ const primaryLabel = computed(() => {
             </p>
             <div class="space-y-4">
               <h1 class="max-w-3xl text-4xl font-black leading-[0.95] sm:text-6xl">
-                {{ isHost ? 'Set the room, then start the fight.' : 'Join the room and get ready.' }}
+                {{ isHost ? 'Open the room and let it get weird.' : 'You are in the room.' }}
               </h1>
               <p class="max-w-2xl text-lg leading-8 text-[#d9d0b8]">
                 <template v-if="isHost">
-                  Share the invite with one teammate, add a same-keyboard partner, or enter the arena solo.
+                  Share the invite. Start whenever the room feels dangerous enough.
                 </template>
                 <template v-else>
-                  You are taking player 2. Get ready here, then follow the host into the arena.
+                  Keep this tab open. The fight starts when the host hits Start Game.
                 </template>
               </p>
             </div>
@@ -71,10 +63,11 @@ const primaryLabel = computed(() => {
 
           <div class="mt-10 grid gap-3 sm:grid-cols-2">
             <button
+              v-if="isHost"
               type="button"
               :disabled="primaryDisabled"
               class="border border-[#f65b4a] bg-[#f65b4a] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#10130f] transition hover:bg-[#ff725f] disabled:cursor-not-allowed disabled:border-[#f4f0df]/20 disabled:bg-[#2a2d25] disabled:text-[#f4f0df]/45"
-              @click="isHost ? emit('start') : emit('ready')"
+              @click="emit('start')"
             >
               {{ primaryLabel }}
             </button>
@@ -83,79 +76,99 @@ const primaryLabel = computed(() => {
               :href="room.inviteUrl"
               class="border border-[#f4f0df]/25 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:border-[#b9c7a7] hover:text-[#b9c7a7]"
             >
-              Open invite
+              Open Invite
             </a>
             <NuxtLink
               v-else-if="!isHost"
               to="/lobby/host"
               class="border border-[#f4f0df]/25 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:border-[#b9c7a7] hover:text-[#b9c7a7]"
             >
-              Host instead
+              Host Instead
             </NuxtLink>
             <span
               v-else
               class="border border-[#f4f0df]/15 bg-[#151914] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df]/45"
             >
-              Creating invite
+              Creating Invite
             </span>
-            <NuxtLink
-              v-if="room.status === 'started'"
-              to="/game"
-              class="border border-[#b9c7a7] bg-[#1d2819] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#f4f0df] transition hover:bg-[#263722] sm:col-span-2"
-            >
-              Enter arena
-            </NuxtLink>
           </div>
         </section>
 
         <aside class="grid gap-6">
           <section class="border border-[#f4f0df]/20 bg-[#151914]/95 p-5">
-            <p class="text-sm font-black uppercase tracking-[0.2em] text-[#b9c7a7]">
-              Player slots
-            </p>
-            <div class="mt-5 grid gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm font-black uppercase tracking-[0.2em] text-[#b9c7a7]">
+                Online Players
+              </p>
+              <span class="text-sm font-semibold text-[#d9d0b8]">
+                {{ playerCountLabel }}
+              </span>
+            </div>
+
+            <div class="mt-5 grid grid-cols-4 gap-3 lg:grid-cols-8">
               <div
-                v-for="seat in room.seats"
-                :key="seat.seat"
-                class="border p-4"
-                :class="seat.seat === 'player1' ? 'border-[#f65b4a]/45 bg-[#211c16]' : 'border-[#b9c7a7]/35 bg-[#172015]'"
+                v-for="player in visiblePlayers"
+                :key="player.playerId"
+                class="aspect-square border border-[#b9c7a7]/40 bg-[#172015] p-3"
               >
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <p
-                    class="text-sm font-black uppercase tracking-[0.18em]"
-                    :class="seat.seat === 'player1' ? 'text-[#f65b4a]' : 'text-[#b9c7a7]'"
-                  >
-                    {{ seat.title }}
+                <div class="flex h-full flex-col justify-between">
+                  <p class="text-xs font-black uppercase tracking-[0.14em] text-[#b9c7a7]">
+                    {{ player.title }}
                   </p>
-                  <span
-                    class="border px-2 py-1 text-xs font-black uppercase tracking-[0.14em]"
-                    :class="seat.seat === 'player1' ? 'border-[#f65b4a]/45 text-[#f65b4a]' : 'border-[#b9c7a7]/35 text-[#b9c7a7]'"
-                  >
-                    {{ seat.badge }}
-                  </span>
+                  <div>
+                    <p class="truncate text-sm font-black text-[#f4f0df]">
+                      {{ player.badge }}
+                    </p>
+                    <p class="mt-1 line-clamp-2 text-xs font-semibold leading-5 text-[#d9d0b8]">
+                      {{ player.detail }}
+                    </p>
+                  </div>
                 </div>
-                <p class="mt-3 text-base font-semibold text-[#f4f0df]">
-                  {{ seat.detail }}
-                </p>
+              </div>
+
+              <div
+                v-if="showPlaceholder"
+                class="aspect-square border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-3"
+              >
+                <div class="flex h-full flex-col justify-between">
+                  <p class="text-xs font-black uppercase tracking-[0.14em] text-[#f4f0df]/45">
+                    Open
+                  </p>
+                  <p class="text-sm font-semibold leading-5 text-[#d9d0b8]">
+                    Waiting for the next player
+                  </p>
+                </div>
               </div>
             </div>
+
+            <button
+              v-if="overflowCount > 0"
+              type="button"
+              :title="`+${overflowCount} players from online`"
+              class="mt-4 w-full border border-[#f65b4a]/45 bg-[#211c16] px-4 py-3 text-sm font-black uppercase tracking-[0.14em] text-[#f65b4a] transition hover:border-[#f65b4a] hover:bg-[#2c2118]"
+              @click="showFullList = !showFullList"
+            >
+              +{{ overflowCount }} Online Players
+            </button>
           </section>
 
-          <section class="border border-[#f4f0df]/20 bg-[#151914]/95 p-5">
+          <section
+            v-if="showFullList"
+            class="max-h-[22rem] overflow-auto border border-[#f4f0df]/20 bg-[#151914]/95 p-5"
+          >
             <p class="text-sm font-black uppercase tracking-[0.2em] text-[#b9c7a7]">
-              Before the wave
+              Full List
             </p>
-            <ul class="mt-5 space-y-3 text-sm leading-6 text-[#d9d0b8]">
-              <li class="border-t border-[#f4f0df]/15 pt-3">
-                {{ isHost ? 'Start solo whenever you want.' : 'Keep this tab open while the host starts.' }}
-              </li>
-              <li class="border-t border-[#f4f0df]/15 pt-3">
-                {{ isHost ? 'Player 2 can join from the invite before the match begins.' : 'The room closes if the host leaves.' }}
-              </li>
-              <li class="border-t border-[#f4f0df]/15 pt-3">
-                {{ isHost ? 'Both players fight in the same shared arena.' : 'You join as the second active player, not a spectator.' }}
-              </li>
-            </ul>
+            <div class="mt-4 grid gap-2">
+              <div
+                v-for="player in room.players"
+                :key="`full-${player.playerId}`"
+                class="flex items-center justify-between gap-3 border border-[#f4f0df]/12 bg-[#10130f]/70 px-3 py-2"
+              >
+                <span class="text-sm font-black text-[#f4f0df]">{{ player.title }}</span>
+                <span class="text-xs font-bold uppercase tracking-[0.12em] text-[#b9c7a7]">{{ player.badge }}</span>
+              </div>
+            </div>
           </section>
         </aside>
       </div>

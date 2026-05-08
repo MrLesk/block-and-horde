@@ -36,12 +36,12 @@ describe('public site and lobby shell', () => {
   it('keeps the lobby shell player-centered and ready to hand off to the game route', async () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
-    expect(shell).toContain('Player slots')
-    expect(shell).toContain('room.seats')
-    expect(shell).toContain('seat.title')
-    expect(shell).toContain('to="/game"')
-    expect(shell).toContain('Start match')
-    expect(shell).toContain('Ready up')
+    expect(shell).toContain('Online Players')
+    expect(shell).toContain('room.players')
+    expect(shell).toContain('player.title')
+    expect(shell).toContain('Start Game')
+    expect(shell).toContain('overflowCount')
+    expect(shell).not.toContain('Ready up')
   })
 
   it('does not expose networking or backend terminology on player-facing surfaces', async () => {
