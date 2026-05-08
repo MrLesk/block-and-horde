@@ -139,9 +139,11 @@ Every gameplay object must remain identifiable at combat scale.
   player.
 - Local joining surfaces use square player slots before combat starts. They show
   active local players plus the next open slot, reaching two rows of eight at
-  full capacity without placing joining controls over the arena. Online host
-  lobbies use one player roster for host-local and online players, with overflow
-  opened from the roster instead of a separate online panel.
+  full capacity without placing joining controls over the arena. Lobby layouts
+  make the player roster the primary surface, with room status and actions kept
+  compact. Online host lobbies use one player roster for host-local and online
+  players, with overflow opened from the roster instead of a separate online
+  panel.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

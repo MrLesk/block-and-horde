@@ -44,6 +44,8 @@ describe('public site and lobby shell', () => {
     expect(shell).toContain('player.title')
     expect(shell).toContain('Start Game')
     expect(shell).toContain('overflowCount')
+    expect(shell).toContain('lg:grid-cols-8')
+    expect(shell).toContain('min-h-[7.5rem]')
     expect(shell).not.toContain('Host Computer')
     expect(shell).not.toContain('Ready up')
   })
