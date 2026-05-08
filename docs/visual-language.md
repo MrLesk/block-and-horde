@@ -137,9 +137,11 @@ Every gameplay object must remain identifiable at combat scale.
 - Combat player state is not assigned to screen corners or arena-edge player
   panels. The arena keeps player life, weapon, and ammo readable above each
   player.
-- The local ready room uses square player slots before combat starts. It shows
+- Local joining surfaces use square player slots before combat starts. They show
   active local players plus the next open slot, reaching two rows of eight at
-  full capacity without placing joining controls over the arena.
+  full capacity without placing joining controls over the arena. Online host
+  lobbies keep host-computer local slots visually separate from the online
+  player overflow list.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

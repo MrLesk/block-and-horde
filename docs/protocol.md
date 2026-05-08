@@ -35,9 +35,11 @@ network allows them.
 | `messageId` | Sender | UUID per protocol message | Supports validation, diagnostics, and idempotent reliable-event handling. |
 
 The host signaling peer may have `sender.playerId: null` because the host
-computer can open and start an online room with zero local fighters. Each online
-guest receives a generated `online-N` player id when signaling accepts the join.
-Every accepted online guest is an active combat player for that run.
+computer can open and start an online room with zero local fighters. Host-local
+fighters use `player1` through `player16` ids and do not create signaling peers.
+Each online guest receives a generated `online-N` player id when signaling
+accepts the join. Every accepted online guest is an active combat player for
+that run.
 
 ## Envelope
 
@@ -131,6 +133,11 @@ array, so browsers gather direct ICE candidates without a relay service.
 {
   "players": [
     {
+      "playerId": "player1",
+      "role": "host",
+      "connected": true
+    },
+    {
       "playerId": "online-1",
       "role": "guest",
       "connected": true
@@ -139,8 +146,9 @@ array, so browsers gather direct ICE candidates without a relay service.
 }
 ```
 
-The lobby has no guest ready state. The host can start from an empty online
-lobby or with any number of connected online players.
+The lobby has no guest ready state. The host can start with zero local fighters,
+with host-local fighters, with any number of connected online players, or with a
+mix of host-local and online players.
 
 ### Match Start
 
@@ -152,13 +160,13 @@ lobby or with any number of connected online players.
   "startTick": 0,
   "simulationTickRate": 60,
   "snapshotRate": 20,
-  "activePlayerIds": ["online-1", "online-2"]
+  "activePlayerIds": ["player1", "online-1", "online-2"]
 }
 ```
 
 `activePlayerIds` may be empty when the host computer starts the room without a
 local fighter and no online guest has joined yet. Otherwise it contains every
-active online guest player id.
+active host-local player id and every active online guest player id.
 
 ### Guest Input
 

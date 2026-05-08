@@ -27,6 +27,8 @@ describe('public site and lobby shell', () => {
     const invitePage = await readProjectFile('app/pages/invite/[roomCode].vue')
 
     expect(hostPage).toContain('createHostRoomClient')
+    expect(hostPage).toContain('createGameRuntime')
+    expect(hostPage).toContain('setLocalPlayers')
     expect(hostPage).toContain('initialHostRoomSnapshot')
     expect(invitePage).toContain('createGuestRoomClient')
     expect(invitePage).toContain('route.params.roomCode')
@@ -37,7 +39,10 @@ describe('public site and lobby shell', () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
     expect(shell).toContain('Online Players')
+    expect(shell).toContain('Host Computer')
+    expect(shell).toContain('Press any control')
     expect(shell).toContain('room.players')
+    expect(shell).toContain('room.localPlayers')
     expect(shell).toContain('player.title')
     expect(shell).toContain('Start Game')
     expect(shell).toContain('overflowCount')

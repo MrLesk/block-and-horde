@@ -6,6 +6,7 @@ import {
   createHostRoomClient,
   readBrowserSessionId,
 } from '../app/game/multiplayer/room'
+import { decodeMultiplayerMessage } from '../app/game/multiplayer/protocol'
 import { createSignalingWebSocketUrl, parseClientSignalingMessage } from '../app/game/multiplayer/signaling'
 import {
   type ConnectionIntent,
@@ -189,6 +190,7 @@ class FakeSignalingServer {
 
 class FakeDataChannel {
   readyState: RTCDataChannelState = 'open'
+  readonly sent: string[] = []
   private peer: FakeDataChannel | null = null
   private readonly listeners: ListenerMap = new Map()
 
@@ -199,6 +201,7 @@ class FakeDataChannel {
   }
 
   send(data: string): void {
+    this.sent.push(data)
     this.peer?.deliver(data)
   }
 
@@ -252,6 +255,7 @@ class FakePeerConnection {
   localDescription: RTCSessionDescriptionInit | null = null
   remoteDescription: RTCSessionDescriptionInit | null = null
   readonly candidates: (RTCIceCandidateInit | null)[] = []
+  readonly dataChannels: FakeDataChannel[] = []
   private configuration: RTCConfiguration
   private peer: FakePeerConnection | null = null
   private readonly listeners: ListenerMap = new Map()
@@ -268,6 +272,8 @@ class FakePeerConnection {
   createDataChannel(label: string): RTCDataChannel {
     const local = new FakeDataChannel(label)
     const remote = new FakeDataChannel(label)
+
+    this.dataChannels.push(local)
     local.connect(remote)
     remote.connect(local)
     this.peer?.dispatch('datachannel', { channel: remote } as RTCDataChannelEvent)
@@ -320,6 +326,26 @@ class FakePeerConnection {
       listener(event)
     }
   }
+}
+
+function hostControlMessages(network: FakePeerNetwork) {
+  const channel = network.connections
+    .flatMap(connection => connection.dataChannels)
+    .find(candidate => candidate.label === 'bh-control-v1')
+
+  if (!channel) {
+    throw new Error('Expected host control channel.')
+  }
+
+  return channel.sent.map((raw) => {
+    const decoded = decodeMultiplayerMessage(raw)
+
+    if (!decoded.ok) {
+      throw new Error(`Failed to decode host control message: ${decoded.reason}`)
+    }
+
+    return decoded.message
+  })
 }
 
 function environment(
@@ -482,6 +508,47 @@ describe('multiplayer room orchestration', () => {
         expect.objectContaining({ playerId: 'online-2' }),
       ],
     }))
+  })
+
+  it('keeps host-computer local players joinable while online players remain unbounded', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    host.setLocalPlayers([
+      { playerId: 'player1', deviceLabel: 'Keyboard left side' },
+      { playerId: 'player3', deviceLabel: 'Mouse' },
+    ])
+
+    await waitFor(() => {
+      expect(host.snapshot().localPlayers.map(player => [player.playerId, player.detail])).toEqual([
+        ['player1', 'Keyboard left side'],
+        ['player3', 'Mouse'],
+      ])
+      expect(host.snapshot().players).toEqual([])
+      expect(host.snapshot().canStart).toBe(true)
+    })
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+
+    await waitFor(() => {
+      expect(guest.snapshot().localPlayers.map(player => player.playerId)).toEqual(['player1', 'player3'])
+      expect(guest.snapshot().players.map(player => player.playerId)).toEqual(['online-1'])
+    })
+
+    await host.startMatch()
+
+    await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+    expect(hostControlMessages(network).find(message => message.type === 'match.start')?.body)
+      .toEqual(expect.objectContaining({
+        activePlayerIds: ['player1', 'player3', 'online-1'],
+      }))
   })
 
   it('shows plain player outcomes for missing rooms and host-left endings', async () => {

@@ -4,28 +4,178 @@ import { onMounted, onUnmounted, shallowRef } from 'vue'
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
 import {
   type HostRoomClient,
+  type MultiplayerRoomLocalPlayer,
   createBrowserRoomEnvironment,
   createHostRoomClient,
   initialHostRoomSnapshot,
 } from '~/game/multiplayer/room'
+import {
+  createGameRuntime,
+  type GameRuntimeController,
+  type GameRuntimeSnapshot,
+} from '~/game/runtime'
+import { simulationPlayerIds, type LocalSimulationPlayerId } from '~/game/simulation'
 
 const room = shallowRef(initialHostRoomSnapshot())
+const localPlayerIds = simulationPlayerIds satisfies readonly LocalSimulationPlayerId[]
+type LocalPlayerId = typeof localPlayerIds[number]
+
 let client: HostRoomClient | null = null
+let runtime: GameRuntimeController | null = null
+let animationFrameId: number | null = null
+let disposed = false
+
+interface LocalSeatState {
+  active: boolean
+  deviceLabel: string
+  inputDeviceId: string | null
+}
+
+const localSeatState = shallowRef(createInitialLocalSeatState())
 
 onMounted(() => {
+  disposed = false
+  runtime = createGameRuntime(window)
+  runtime.start()
   client = createHostRoomClient(createBrowserRoomEnvironment(window, snapshot => {
     room.value = snapshot
   }))
   client.connect()
+  animationFrameId = window.requestAnimationFrame(syncLocalLobbyFrame)
 })
 
 onUnmounted(() => {
+  disposed = true
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId)
+    animationFrameId = null
+  }
+  runtime?.cleanup()
+  runtime = null
   client?.leave('closed-page')
   client = null
 })
 
 function startMatch(): void {
   void client?.startMatch()
+}
+
+function syncLocalLobbyFrame(): void {
+  if (disposed || !runtime) {
+    return
+  }
+
+  if (room.value.status === 'started' || room.value.status === 'ended' || room.value.status === 'error') {
+    runtime.stop()
+    animationFrameId = null
+    return
+  }
+
+  const runtimeState = runtime.snapshot()
+  const changed = syncLocalPlayers(runtimeState)
+
+  if (changed) {
+    publishLocalPlayers()
+  }
+
+  if (runtimeState.input.startRequested && activeLocalPlayerIds().length > 0 && room.value.canStart) {
+    startMatch()
+  }
+
+  animationFrameId = window.requestAnimationFrame(syncLocalLobbyFrame)
+}
+
+function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
+  let changed = false
+  const nextSeatState = structuredClone(localSeatState.value)
+  const assignedDeviceIds = assignedInputDeviceIds(nextSeatState)
+
+  for (const inputDevice of runtimeState.input.devices) {
+    if (!inputDevice.active) {
+      continue
+    }
+
+    const currentPlayerId = playerIdForInputDevice(nextSeatState, inputDevice.deviceId)
+
+    if (currentPlayerId) {
+      if (nextSeatState[currentPlayerId].deviceLabel !== inputDevice.deviceLabel) {
+        nextSeatState[currentPlayerId] = {
+          ...nextSeatState[currentPlayerId],
+          deviceLabel: inputDevice.deviceLabel,
+        }
+        changed = true
+      }
+      continue
+    }
+
+    if (assignedDeviceIds.has(inputDevice.deviceId)) {
+      continue
+    }
+
+    const nextPlayerId = nextOpenLocalPlayerId(nextSeatState)
+
+    if (!nextPlayerId) {
+      continue
+    }
+
+    nextSeatState[nextPlayerId] = {
+      active: true,
+      deviceLabel: inputDevice.deviceLabel,
+      inputDeviceId: inputDevice.deviceId,
+    }
+    assignedDeviceIds.add(inputDevice.deviceId)
+    changed = true
+  }
+
+  if (changed) {
+    localSeatState.value = nextSeatState
+  }
+
+  return changed
+}
+
+function publishLocalPlayers(): void {
+  client?.setLocalPlayers(activeLocalPlayerIds().map(playerId => ({
+    playerId,
+    deviceLabel: localSeatState.value[playerId].deviceLabel,
+  } satisfies MultiplayerRoomLocalPlayer)))
+}
+
+function playerIdForInputDevice(
+  seatState: Record<LocalPlayerId, LocalSeatState>,
+  inputDeviceId: string,
+): LocalPlayerId | null {
+  return localPlayerIds.find(playerId => seatState[playerId].inputDeviceId === inputDeviceId) ?? null
+}
+
+function assignedInputDeviceIds(seatState: Record<LocalPlayerId, LocalSeatState>): Set<string> {
+  const deviceIds = new Set<string>()
+
+  for (const playerId of localPlayerIds) {
+    const inputDeviceId = seatState[playerId].inputDeviceId
+
+    if (inputDeviceId) {
+      deviceIds.add(inputDeviceId)
+    }
+  }
+
+  return deviceIds
+}
+
+function nextOpenLocalPlayerId(seatState: Record<LocalPlayerId, LocalSeatState>): LocalPlayerId | null {
+  return localPlayerIds.find(playerId => !seatState[playerId].active) ?? null
+}
+
+function activeLocalPlayerIds(): LocalPlayerId[] {
+  return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
+}
+
+function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
+  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
+    active: false,
+    deviceLabel: 'Open',
+    inputDeviceId: null,
+  }])) as Record<LocalPlayerId, LocalSeatState>
 }
 </script>
 

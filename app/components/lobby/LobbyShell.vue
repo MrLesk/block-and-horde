@@ -13,9 +13,16 @@ const emit = defineEmits<{
 
 const showFullList = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
+const showLocalPlayers = computed(() => isHost.value || props.room.localPlayers.length > 0)
+const showLocalPlaceholder = computed(() => isHost.value && props.room.localPlayers.length < 16 && props.room.status !== 'started')
 const visiblePlayers = computed(() => props.room.players.slice(0, 16))
 const overflowCount = computed(() => Math.max(0, props.room.players.length - 16))
 const showPlaceholder = computed(() => props.room.players.length < 16)
+const localCountLabel = computed(() => {
+  const count = props.room.localPlayers.length
+
+  return `${count} local ${count === 1 ? 'player' : 'players'}`
+})
 const playerCountLabel = computed(() => {
   const count = props.room.players.length
 
@@ -95,6 +102,56 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
         </section>
 
         <aside class="grid gap-6">
+          <section
+            v-if="showLocalPlayers"
+            class="border border-[#f4f0df]/20 bg-[#151914]/95 p-5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm font-black uppercase tracking-[0.2em] text-[#67d8ff]">
+                Host Computer
+              </p>
+              <span class="text-sm font-semibold text-[#d9d0b8]">
+                {{ localCountLabel }}
+              </span>
+            </div>
+
+            <div class="mt-5 grid grid-cols-4 gap-3 lg:grid-cols-8">
+              <div
+                v-for="player in room.localPlayers"
+                :key="`local-${player.playerId}`"
+                class="aspect-square border border-[#67d8ff]/40 bg-[#10202a] p-2.5"
+              >
+                <div class="flex h-full flex-col justify-between gap-2">
+                  <div>
+                    <p class="truncate text-[0.65rem] font-black uppercase tracking-[0.1em] text-[#67d8ff]">
+                      {{ player.title }}
+                    </p>
+                    <p class="mt-1 truncate text-[0.58rem] font-black uppercase tracking-[0.08em] text-[#f4f0df]">
+                      {{ player.badge }}
+                    </p>
+                  </div>
+                  <p class="line-clamp-2 text-[0.65rem] font-semibold leading-4 text-[#d9d0b8]">
+                    {{ player.detail }}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                v-if="showLocalPlaceholder"
+                class="aspect-square border border-dashed border-[#67d8ff]/28 bg-[#10130f]/70 p-2.5"
+              >
+                <div class="flex h-full flex-col justify-between gap-2">
+                  <p class="text-[0.65rem] font-black uppercase tracking-[0.1em] text-[#67d8ff]/70">
+                    Open
+                  </p>
+                  <p class="text-[0.65rem] font-semibold leading-4 text-[#d9d0b8]">
+                    Press any control
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section class="border border-[#f4f0df]/20 bg-[#151914]/95 p-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <p class="text-sm font-black uppercase tracking-[0.2em] text-[#b9c7a7]">
@@ -109,33 +166,33 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
               <div
                 v-for="player in visiblePlayers"
                 :key="player.playerId"
-                class="aspect-square border border-[#b9c7a7]/40 bg-[#172015] p-3"
+                class="aspect-square border border-[#b9c7a7]/40 bg-[#172015] p-2.5"
               >
-                <div class="flex h-full flex-col justify-between">
-                  <p class="text-xs font-black uppercase tracking-[0.14em] text-[#b9c7a7]">
-                    {{ player.title }}
-                  </p>
+                <div class="flex h-full flex-col justify-between gap-2">
                   <div>
-                    <p class="truncate text-sm font-black text-[#f4f0df]">
+                    <p class="truncate text-[0.65rem] font-black uppercase tracking-[0.1em] text-[#b9c7a7]">
+                      {{ player.title }}
+                    </p>
+                    <p class="mt-1 truncate text-[0.58rem] font-black uppercase tracking-[0.08em] text-[#f4f0df]">
                       {{ player.badge }}
                     </p>
-                    <p class="mt-1 line-clamp-2 text-xs font-semibold leading-5 text-[#d9d0b8]">
-                      {{ player.detail }}
-                    </p>
                   </div>
+                  <p class="line-clamp-2 text-[0.65rem] font-semibold leading-4 text-[#d9d0b8]">
+                    {{ player.detail }}
+                  </p>
                 </div>
               </div>
 
               <div
                 v-if="showPlaceholder"
-                class="aspect-square border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-3"
+                class="aspect-square border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-2.5"
               >
-                <div class="flex h-full flex-col justify-between">
-                  <p class="text-xs font-black uppercase tracking-[0.14em] text-[#f4f0df]/45">
+                <div class="flex h-full flex-col justify-between gap-2">
+                  <p class="text-[0.65rem] font-black uppercase tracking-[0.1em] text-[#f4f0df]/45">
                     Open
                   </p>
-                  <p class="text-sm font-semibold leading-5 text-[#d9d0b8]">
-                    Waiting for the next player
+                  <p class="text-[0.65rem] font-semibold leading-4 text-[#d9d0b8]">
+                    Invite open
                   </p>
                 </div>
               </div>

@@ -26,6 +26,8 @@ and restart flow after the run has started.
 Online invite rooms support unbounded online combat players.
 
 - The host browser can open a lobby and start the game with zero local fighters.
+- The host computer can also claim up to sixteen local fighters from supported
+  local input devices before starting the same online room.
 - Each accepted online joiner receives a generated player id and becomes an
   active combat player.
 - Online rooms do not reject additional joiners because a gameplay seat is full.
@@ -38,10 +40,10 @@ guest controls only their player, sends input to the host, and renders the host'
 room state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
 
-The standalone local `/game` route supports up to sixteen same-screen local
-players from one browser. Local players join automatically from supported input
-devices before the arena starts. Local players do not create online signaling
-peers, WebRTC connections, or DataChannel roles.
+The standalone local `/game` route and the host side of an online lobby support
+up to sixteen same-screen local players from one browser. Local players join
+automatically from supported input devices before the arena starts. Local players
+do not create online signaling peers, WebRTC connections, or DataChannel roles.
 
 ## Controls
 
@@ -68,7 +70,8 @@ The mouse-only control set uses:
 
 Local gamepads use the browser Gamepad API:
 
-- Gamepads 1 through 16 can claim local player slots in the local `/game` route.
+- Gamepads 1 through 16 can claim local player slots in the local `/game` route
+  and in the host side of an online lobby.
 - Left stick or directional pad moves.
 - Right stick aims when present.
 - South face button fires.
@@ -97,8 +100,8 @@ gamepad input claims the next open local player square.
 ### Create And Invite
 
 Creating a room makes the current browser the host and opens the lobby. The host
-may copy an invite link, wait for online players, or start the game immediately.
-The host computer does not need to claim a local fighter.
+may claim local fighters, copy an invite link, wait for online players, or start
+the game immediately. The host computer does not need to claim a local fighter.
 
 The room invite is valid while the host remains connected and the match has not
 started. When the host leaves before the match starts, the room closes.
@@ -119,16 +122,20 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The lobby shows online players as square player tiles. It shows at most the
-first sixteen player tiles in the preview. When more than sixteen online players
-are present, the lobby shows a `+X online players` overflow control that opens
-the full player list. With no online players, the preview shows one open
-placeholder tile. With fewer than sixteen online players, it shows the active
-players plus one open placeholder tile.
+The host lobby shows host-computer local fighters separately from online
+players. Local fighters use square tiles and are claimed automatically by local
+keyboard, mouse, or gamepad input. Zero local fighters is valid.
+
+The online player area shows online players as square player tiles. It shows at
+most the first sixteen online player tiles in the preview. When more than
+sixteen online players are present, the lobby shows a `+X online players`
+overflow control that opens the full online player list. With no online players,
+the preview shows one open placeholder tile. With fewer than sixteen online
+players, it shows the active online players plus one open placeholder tile.
 
 The host is the only actor who can start the match. The player-facing action is
-`Start Game`. The host can start with any number of online active players,
-including zero.
+`Start Game`. The host can start with any number of active local and online
+players, including zero local players.
 
 Starting the match locks the room. New active players cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
