@@ -137,9 +137,10 @@ previews the first sixteen active players in a desktop grid of two rows of
 eight. With no active players, the roster shows cards for WASD and left Shift,
 arrow keys and right Shift, mouse and Space, joystick/gamepad input, and
 inviting friends. With fewer than sixteen active players, the roster shows the
-active players plus the remaining local control cards and the invite card. When
-more than sixteen players are active, the lobby shows a `+X online players`
-overflow control that opens the full player list.
+active players plus the remaining local control cards and the invite card.
+Active local player tiles show the control setup that claimed them. When more
+than sixteen players are active, the lobby shows a `+X online players` overflow
+control that opens the full player list.
 
 The host is the only actor who can start the match. The player-facing action is
 `Start Game`. It is unavailable until the roster has at least one active local

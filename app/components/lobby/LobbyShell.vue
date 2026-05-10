@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import type { MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
-import { simulationPlayerIds, type LocalSimulationPlayerId } from '~/game/simulation'
+import type { MultiplayerRoomLocalControlKind, MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
+import { simulationPlayerIds } from '~/game/simulation'
 
 const props = defineProps<{
   room: MultiplayerRoomSnapshot
@@ -32,10 +32,9 @@ interface LobbyControlCard {
   badge: string
   detail: string
   kind: LobbyControlCardKind
-  playerId?: LocalSimulationPlayerId
+  controlKind?: MultiplayerRoomLocalControlKind
 }
 
-const localPlayerIdSet = new Set<string>(simulationPlayerIds)
 const localControlCards: readonly LobbyControlCard[] = [
   {
     id: 'wasd',
@@ -43,7 +42,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     badge: 'Local',
     detail: 'Move with WASD. Fire: left Shift.',
     kind: 'wasd',
-    playerId: 'player1',
+    controlKind: 'wasd',
   },
   {
     id: 'arrows',
@@ -51,7 +50,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     badge: 'Local',
     detail: 'Move with arrows. Fire: right Shift.',
     kind: 'arrows',
-    playerId: 'player2',
+    controlKind: 'arrows',
   },
   {
     id: 'mouse',
@@ -59,7 +58,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     badge: 'Local',
     detail: 'Move with left click. Fire with right click or Space.',
     kind: 'mouse',
-    playerId: 'player3',
+    controlKind: 'mouse',
   },
   {
     id: 'joystick',
@@ -67,6 +66,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     badge: 'Local',
     detail: 'Move with a stick. Press a button to join.',
     kind: 'joystick',
+    controlKind: 'joystick',
   },
 ] as const
 
@@ -78,19 +78,23 @@ const inviteControlCard = {
   kind: 'invite',
 } as const satisfies LobbyControlCard
 
-const activeLocalPlayerIds = computed(() =>
+const activeLocalControlKinds = computed(() =>
   new Set(props.room.players
-    .map(player => player.playerId)
-    .filter(playerId => localPlayerIdSet.has(playerId))),
+    .map(player => player.controlKind)
+    .filter((controlKind): controlKind is MultiplayerRoomLocalControlKind => controlKind !== null)),
 )
-const hasOpenLocalSlot = computed(() => activeLocalPlayerIds.value.size < simulationPlayerIds.length)
+const activeLocalPlayerCount = computed(() =>
+  props.room.players.filter(player => player.controlKind !== null).length,
+)
+const hasOpenLocalSlot = computed(() => activeLocalPlayerCount.value < simulationPlayerIds.length)
 const controlCards = computed(() => {
   if (!isHost.value || props.room.status === 'started' || props.room.players.length >= 16) {
     return []
   }
 
   const cards = localControlCards.filter(card =>
-    hasOpenLocalSlot.value && (!card.playerId || !activeLocalPlayerIds.value.has(card.playerId)),
+    hasOpenLocalSlot.value
+    && (card.controlKind === 'joystick' || !card.controlKind || !activeLocalControlKinds.value.has(card.controlKind)),
   )
 
   return [...cards, inviteControlCard]

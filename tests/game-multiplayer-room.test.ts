@@ -518,7 +518,7 @@ describe('multiplayer room orchestration', () => {
     await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
 
     host.setLocalPlayers([
-      { playerId: 'player1', deviceLabel: 'Keyboard left side' },
+      { playerId: 'player1', deviceLabel: 'WASD + L Shift', controlKind: 'wasd' },
     ])
 
     await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1']))
@@ -528,6 +528,30 @@ describe('multiplayer room orchestration', () => {
       status: 'started',
     })))
     expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1'])
+  })
+
+  it('shows the local control setup for claimed host players', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    host.setLocalPlayers([
+      { playerId: 'player1', deviceLabel: 'WASD + L Shift', controlKind: 'wasd' },
+      { playerId: 'player2', deviceLabel: 'Arrows + R Shift', controlKind: 'arrows' },
+      { playerId: 'player3', deviceLabel: 'Mouse + Space', controlKind: 'mouse' },
+      { playerId: 'player4', deviceLabel: 'Joystick', controlKind: 'joystick' },
+    ])
+
+    await waitFor(() => expect(host.snapshot().players.map(player => [player.detail, player.controlKind])).toEqual([
+      ['WASD + L Shift', 'wasd'],
+      ['Arrows + R Shift', 'arrows'],
+      ['Mouse + Space', 'mouse'],
+      ['Joystick', 'joystick'],
+    ]))
   })
 
   it('keeps every online joiner active and exposes overflow-ready player lists', async () => {
@@ -605,14 +629,14 @@ describe('multiplayer room orchestration', () => {
     await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
 
     host.setLocalPlayers([
-      { playerId: 'player1', deviceLabel: 'Keyboard left side' },
-      { playerId: 'player3', deviceLabel: 'Mouse' },
+      { playerId: 'player1', deviceLabel: 'WASD + L Shift', controlKind: 'wasd' },
+      { playerId: 'player3', deviceLabel: 'Mouse + Space', controlKind: 'mouse' },
     ])
 
     await waitFor(() => {
-      expect(host.snapshot().players.map(player => [player.playerId, player.badge, player.detail])).toEqual([
-        ['player1', 'Local', 'Keyboard left side'],
-        ['player3', 'Local', 'Mouse'],
+      expect(host.snapshot().players.map(player => [player.playerId, player.badge, player.detail, player.controlKind])).toEqual([
+        ['player1', 'Local', 'WASD + L Shift', 'wasd'],
+        ['player3', 'Local', 'Mouse + Space', 'mouse'],
       ])
       expect(host.snapshot().canStart).toBe(true)
     })

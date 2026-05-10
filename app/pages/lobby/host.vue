@@ -5,6 +5,7 @@ import OnlineHostRuntimeShell from '~/components/game/runtime/OnlineHostRuntimeS
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
 import {
   type HostRoomClient,
+  type MultiplayerRoomLocalControlKind,
   type MultiplayerRoomLocalPlayer,
   createBrowserRoomEnvironment,
   createHostRoomClient,
@@ -14,6 +15,7 @@ import {
   createGameRuntime,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
+  type RuntimeInputDeviceState,
 } from '~/game/runtime'
 import { simulationPlayerIds, type LocalSimulationPlayerId } from '~/game/simulation'
 
@@ -28,6 +30,7 @@ let disposed = false
 
 interface LocalSeatState {
   active: boolean
+  controlKind: MultiplayerRoomLocalControlKind | null
   deviceLabel: string
   inputDeviceId: string | null
 }
@@ -101,11 +104,16 @@ function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
     }
 
     const currentPlayerId = playerIdForInputDevice(nextSeatState, inputDevice.deviceId)
+    const controlKind = localControlKind(inputDevice)
 
     if (currentPlayerId) {
-      if (nextSeatState[currentPlayerId].deviceLabel !== inputDevice.deviceLabel) {
+      if (
+        nextSeatState[currentPlayerId].deviceLabel !== inputDevice.deviceLabel
+        || nextSeatState[currentPlayerId].controlKind !== controlKind
+      ) {
         nextSeatState[currentPlayerId] = {
           ...nextSeatState[currentPlayerId],
+          controlKind,
           deviceLabel: inputDevice.deviceLabel,
         }
         changed = true
@@ -125,6 +133,7 @@ function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
 
     nextSeatState[nextPlayerId] = {
       active: true,
+      controlKind,
       deviceLabel: inputDevice.deviceLabel,
       inputDeviceId: inputDevice.deviceId,
     }
@@ -140,10 +149,40 @@ function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
 }
 
 function publishLocalPlayers(): void {
-  client?.setLocalPlayers(activeLocalPlayerIds().map(playerId => ({
-    playerId,
-    deviceLabel: localSeatState.value[playerId].deviceLabel,
-  } satisfies MultiplayerRoomLocalPlayer)))
+  client?.setLocalPlayers(activeLocalPlayers())
+}
+
+function activeLocalPlayers(): MultiplayerRoomLocalPlayer[] {
+  return activeLocalPlayerIds().map((playerId) => {
+    const seat = localSeatState.value[playerId]
+
+    if (!seat.controlKind) {
+      throw new Error('Active local players require a control kind.')
+    }
+
+    return {
+      playerId,
+      controlKind: seat.controlKind,
+      deviceLabel: seat.deviceLabel,
+    }
+  })
+}
+
+function localControlKind(inputDevice: RuntimeInputDeviceState): MultiplayerRoomLocalControlKind {
+  switch (inputDevice.deviceId) {
+    case 'keyboard-left':
+      return 'wasd'
+    case 'keyboard-right':
+      return 'arrows'
+    case 'mouse':
+      return 'mouse'
+  }
+
+  if (inputDevice.deviceKind === 'gamepad') {
+    return 'joystick'
+  }
+
+  throw new Error('Unsupported local input device.')
 }
 
 function playerIdForInputDevice(
@@ -178,6 +217,7 @@ function activeLocalPlayerIds(): LocalPlayerId[] {
 function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
   return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
     active: false,
+    controlKind: null,
     deviceLabel: 'Open',
     inputDeviceId: null,
   }])) as Record<LocalPlayerId, LocalSeatState>

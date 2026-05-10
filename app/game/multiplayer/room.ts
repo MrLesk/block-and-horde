@@ -44,6 +44,7 @@ export type MultiplayerRoomStatus =
   | 'started'
   | 'ended'
   | 'error'
+export type MultiplayerRoomLocalControlKind = 'wasd' | 'arrows' | 'mouse' | 'joystick'
 
 export interface MultiplayerRoomPlayerSnapshot {
   playerId: string
@@ -51,6 +52,7 @@ export interface MultiplayerRoomPlayerSnapshot {
   badge: string
   detail: string
   connected: boolean
+  controlKind: MultiplayerRoomLocalControlKind | null
 }
 
 export interface MultiplayerRoomSnapshot {
@@ -67,6 +69,7 @@ export interface MultiplayerRoomSnapshot {
 export interface MultiplayerRoomLocalPlayer {
   playerId: LocalSimulationPlayerId
   deviceLabel: string
+  controlKind: MultiplayerRoomLocalControlKind
 }
 
 export interface MultiplayerHostMatchFrame {
@@ -629,7 +632,8 @@ export class HostRoomClient {
       badge: 'Local',
       connected: true,
       current: true,
-      detail: player.deviceLabel,
+      detail: playerControlDetail(player.controlKind),
+      controlKind: player.controlKind,
     }))
 
     for (const guest of this.guests.values()) {
@@ -1121,6 +1125,7 @@ function playerSnapshot(options: {
   connected: boolean
   current: boolean
   detail?: string
+  controlKind?: MultiplayerRoomLocalControlKind
 }): MultiplayerRoomPlayerSnapshot {
   return {
     playerId: options.playerId,
@@ -1130,6 +1135,20 @@ function playerSnapshot(options: {
       ? 'You are in the fight.'
       : options.connected ? 'Online and active.' : 'Joining the room.'),
     connected: options.connected,
+    controlKind: options.controlKind ?? null,
+  }
+}
+
+function playerControlDetail(controlKind: MultiplayerRoomLocalControlKind): string {
+  switch (controlKind) {
+    case 'wasd':
+      return 'WASD + L Shift'
+    case 'arrows':
+      return 'Arrows + R Shift'
+    case 'mouse':
+      return 'Mouse + Space'
+    case 'joystick':
+      return 'Joystick'
   }
 }
 
@@ -1149,6 +1168,7 @@ function dedupeLocalPlayers(players: readonly MultiplayerRoomLocalPlayer[]): Mul
     deduped.push({
       playerId: player.playerId,
       deviceLabel: player.deviceLabel,
+      controlKind: player.controlKind,
     })
   }
 
@@ -1158,7 +1178,9 @@ function dedupeLocalPlayers(players: readonly MultiplayerRoomLocalPlayer[]): Mul
 function sameLocalPlayers(left: readonly MultiplayerRoomLocalPlayer[], right: readonly MultiplayerRoomLocalPlayer[]): boolean {
   return left.length === right.length
     && left.every((player, index) =>
-      player.playerId === right[index]?.playerId && player.deviceLabel === right[index]?.deviceLabel)
+      player.playerId === right[index]?.playerId
+      && player.deviceLabel === right[index]?.deviceLabel
+      && player.controlKind === right[index]?.controlKind)
 }
 
 function preassignedSender(role: 'host' | 'guest'): MessageSender {
