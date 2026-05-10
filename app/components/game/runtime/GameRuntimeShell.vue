@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
@@ -488,12 +489,29 @@ function visibleLocalPlayerIds(): LocalPlayerId[] {
   return nextOpenPlayerId ? [...activePlayerIds, nextOpenPlayerId] : activePlayerIds
 }
 
+function removeReadyRoomPlayer(playerId: LocalPlayerId): void {
+  const seat = localSeatState.value[playerId]
+
+  if (!seat.active) {
+    return
+  }
+
+  localSeatState.value = {
+    ...localSeatState.value,
+    [playerId]: createOpenLocalSeatState(),
+  }
+}
+
 function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
-  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
+  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, createOpenLocalSeatState()])) as Record<LocalPlayerId, LocalSeatState>
+}
+
+function createOpenLocalSeatState(): LocalSeatState {
+  return {
     active: false,
     deviceLabel: 'Open',
     inputDeviceId: null,
-  }])) as Record<LocalPlayerId, LocalSeatState>
+  }
 }
 
 function playerNumberRecord(): Record<LocalPlayerId, number> {
@@ -575,12 +593,24 @@ function requireSimulation(): GameSimulation {
         >
           <div class="flex h-full flex-col justify-between gap-2">
             <div>
-              <p
-                class="text-[0.62rem] font-black uppercase tracking-[0.12em]"
-                :class="seat.active ? 'text-[#b9c7a7]' : 'text-[#f4f0df]/55'"
-              >
-                {{ seat.label }}
-              </p>
+              <div class="flex min-w-0 items-start justify-between gap-2">
+                <p
+                  class="min-w-0 truncate text-[0.62rem] font-black uppercase tracking-[0.12em]"
+                  :class="seat.active ? 'text-[#b9c7a7]' : 'text-[#f4f0df]/55'"
+                >
+                  {{ seat.label }}
+                </p>
+                <button
+                  v-if="seat.active"
+                  type="button"
+                  class="grid h-7 w-7 shrink-0 place-items-center border border-[#f65b4a]/45 bg-[#211c16]/80 text-[#f65b4a] transition hover:border-[#f65b4a] hover:bg-[#2c2118] hover:text-[#ff725f]"
+                  :aria-label="`Remove ${seat.label}`"
+                  :title="`Remove ${seat.label}`"
+                  @click="removeReadyRoomPlayer(seat.id)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" :stroke-width="2.7" aria-hidden="true" />
+                </button>
+              </div>
               <span
                 class="mt-2 inline-flex border px-1.5 py-1 text-[0.58rem] font-black uppercase tracking-[0.08em]"
                 :class="seat.active ? 'border-[#b9c7a7]/45 text-[#b9c7a7]' : 'border-[#f4f0df]/15 text-[#f4f0df]/45'"

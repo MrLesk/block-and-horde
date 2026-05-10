@@ -7,10 +7,15 @@ import {
   Gamepad2,
   Globe2,
   Mouse,
+  Trash2,
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
-import type { MultiplayerRoomLocalControlKind, MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
+import type {
+  MultiplayerRoomLocalControlKind,
+  MultiplayerRoomPlayerSnapshot,
+  MultiplayerRoomSnapshot,
+} from '~/game/multiplayer/room'
 import { colorToCssHex, playerPresentationColors } from '~/game/rendering/player-colors'
 import { simulationPlayerIds } from '~/game/simulation'
 
@@ -19,6 +24,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  removeLocalPlayer: [playerId: string]
   start: []
 }>()
 
@@ -127,6 +133,10 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
     borderColor: accent,
   }
 }
+
+function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
+  return isHost.value && player.controlKind !== null
+}
 </script>
 
 <template>
@@ -215,16 +225,28 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
             :style="playerCardStyle(playerIndex)"
           >
             <div class="flex h-full min-h-0 flex-col justify-between gap-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="h-2.5 w-2.5 shrink-0 border border-[#f4f0df]/25 bg-[var(--player-accent)]" />
-                  <p class="truncate text-sm font-black uppercase tracking-[0.1em] text-[#b9c7a7]">
-                    {{ player.title }}
+              <div class="flex min-w-0 items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 shrink-0 border border-[#f4f0df]/25 bg-[var(--player-accent)]" />
+                    <p class="truncate text-sm font-black uppercase tracking-[0.1em] text-[#b9c7a7]">
+                      {{ player.title }}
+                    </p>
+                  </div>
+                  <p class="mt-1 truncate text-xs font-black uppercase tracking-[0.08em] text-[#f4f0df]">
+                    {{ player.badge }}
                   </p>
                 </div>
-                <p class="mt-1 truncate text-xs font-black uppercase tracking-[0.08em] text-[#f4f0df]">
-                  {{ player.badge }}
-                </p>
+                <button
+                  v-if="canRemovePlayer(player)"
+                  type="button"
+                  class="grid h-8 w-8 shrink-0 place-items-center border border-[#f65b4a]/45 bg-[#211c16]/80 text-[#f65b4a] transition hover:border-[#f65b4a] hover:bg-[#2c2118] hover:text-[#ff725f]"
+                  :aria-label="`Remove ${player.title}`"
+                  :title="`Remove ${player.title}`"
+                  @click.stop="emit('removeLocalPlayer', player.playerId)"
+                >
+                  <Trash2 class="h-4 w-4" :stroke-width="2.7" aria-hidden="true" />
+                </button>
               </div>
               <p class="line-clamp-3 text-xs font-semibold leading-5 text-[#d9d0b8]">
                 {{ player.detail }}

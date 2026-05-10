@@ -69,6 +69,20 @@ function startMatch(): void {
   void client?.startMatch()
 }
 
+function removeLocalPlayer(playerId: string): void {
+  const localPlayerId = asLocalPlayerId(playerId)
+
+  if (!localPlayerId || !localSeatState.value[localPlayerId].active) {
+    return
+  }
+
+  localSeatState.value = {
+    ...localSeatState.value,
+    [localPlayerId]: createOpenLocalSeatState(),
+  }
+  publishLocalPlayers()
+}
+
 function syncLocalLobbyFrame(): void {
   if (disposed || !runtime) {
     return
@@ -216,12 +230,20 @@ function activeLocalPlayerIds(): LocalPlayerId[] {
 }
 
 function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
-  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, {
+  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, createOpenLocalSeatState()])) as Record<LocalPlayerId, LocalSeatState>
+}
+
+function createOpenLocalSeatState(): LocalSeatState {
+  return {
     active: false,
     controlKind: null,
     deviceLabel: 'Open',
     inputDeviceId: null,
-  }])) as Record<LocalPlayerId, LocalSeatState>
+  }
+}
+
+function asLocalPlayerId(playerId: string): LocalPlayerId | null {
+  return localPlayerIds.includes(playerId as LocalPlayerId) ? playerId as LocalPlayerId : null
 }
 </script>
 
@@ -235,5 +257,6 @@ function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
     v-else
     :room="room"
     @start="startMatch"
+    @remove-local-player="removeLocalPlayer"
   />
 </template>
