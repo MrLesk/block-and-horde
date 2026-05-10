@@ -131,6 +131,7 @@ struct Authority {
     events: Vec<SimulationEvent>,
     event_seq: u32,
     last_outbound_snapshot_bytes: u32,
+    outbound_snapshot_count: u32,
     snapshot_seq: u32,
     last_step: SimulationStepResult,
     peer_count: u32,
@@ -149,6 +150,7 @@ impl Authority {
             events: Vec::new(),
             event_seq: 0,
             last_outbound_snapshot_bytes: 0,
+            outbound_snapshot_count: 0,
             snapshot_seq: 0,
             last_step: SimulationStepResult::default(),
             peer_count: 0,
@@ -163,6 +165,16 @@ impl Authority {
         }
 
         self.state.match_state.lifecycle = Lifecycle::Running;
+        if self.state.match_state.wave == 0 {
+            self.state.match_state.wave = 1;
+            self.state.match_state.wave_state.wave = 1;
+            self.state.match_state.wave_state.phase = "spawning";
+            self.state.match_state.wave_state.budget = 6;
+            self.state.match_state.wave_state.active_enemy_cap = 8;
+            self.state.match_state.wave_state.spawn_every_ticks = 50;
+            self.state.match_state.wave_state.next_spawn_tick = Some(self.state.clock.tick + 1);
+            self.emit_gameplay_event("wave-started", Some("wave-1".to_string()), None);
+        }
         self.state.match_state.started_at_tick = Some(self.state.clock.tick);
         self.state.match_state.paused_at_tick = None;
         self.emit("match-started");
@@ -200,7 +212,10 @@ impl Authority {
             score: self.state.match_state.score,
             wave_reached: self.state.match_state.wave,
             survival_ticks: self.state.clock.tick.saturating_sub(
-                self.state.match_state.started_at_tick.unwrap_or(self.state.clock.tick),
+                self.state
+                    .match_state
+                    .started_at_tick
+                    .unwrap_or(self.state.clock.tick),
             ),
             enemies_defeated: self.state.match_state.enemy_defeat_count,
         });
@@ -224,8 +239,11 @@ impl Authority {
         self.peer_count = peer_count;
     }
 
-    fn record_outbound_snapshot(&mut self, snapshot_bytes: u32, _count_toward_rate: bool) {
+    fn record_outbound_snapshot(&mut self, snapshot_bytes: u32, count_toward_rate: bool) {
         self.last_outbound_snapshot_bytes = snapshot_bytes;
+        if count_toward_rate {
+            self.outbound_snapshot_count += 1;
+        }
     }
 
     fn register_player(&mut self, registration: PlayerRegistration) -> PlayerState {
@@ -425,7 +443,12 @@ impl Authority {
         });
     }
 
-    fn emit_entity_event(&mut self, kind: &'static str, entity_type: &'static str, entity_id: String) {
+    fn emit_entity_event(
+        &mut self,
+        kind: &'static str,
+        entity_type: &'static str,
+        entity_id: String,
+    ) {
         self.event_seq += 1;
         self.events.push(SimulationEvent {
             seq: self.event_seq,
@@ -434,6 +457,24 @@ impl Authority {
             entity_type: Some(entity_type),
             entity_id: Some(entity_id),
             player_id: None,
+            input_seq: None,
+        });
+    }
+
+    fn emit_gameplay_event(
+        &mut self,
+        kind: &'static str,
+        entity_id: Option<String>,
+        player_id: Option<String>,
+    ) {
+        self.event_seq += 1;
+        self.events.push(SimulationEvent {
+            seq: self.event_seq,
+            tick: self.state.clock.tick,
+            kind,
+            entity_type: None,
+            entity_id,
+            player_id,
             input_seq: None,
         });
     }
@@ -475,7 +516,7 @@ impl Authority {
                 projectile_count: 0,
                 gameplay_debris_count: 0,
                 peer_count: self.peer_count,
-                outbound_snapshot_rate: 0,
+                outbound_snapshot_rate: self.outbound_snapshot_count,
                 last_outbound_snapshot_bytes: self.last_outbound_snapshot_bytes,
             },
             issues: Vec::new(),
@@ -588,7 +629,8 @@ impl PhysicsWorld {
             .translation(vector![arena_object.position.x, arena_object.position.y].into())
             .build();
         let handle = self.bodies.insert(body);
-        let collider = ColliderBuilder::cuboid(arena_object.size.x / 2.0, arena_object.size.y / 2.0).build();
+        let collider =
+            ColliderBuilder::cuboid(arena_object.size.x / 2.0, arena_object.size.y / 2.0).build();
 
         self.colliders
             .insert_with_parent(collider, handle, &mut self.bodies);
@@ -1013,7 +1055,11 @@ fn initial_state(config: &GameCoreConfig) -> SimulationState {
         entities: EntityRegistry {
             players: config.players.iter().map(create_player).collect(),
             enemies: Vec::new(),
-            arena_objects: config.arena_objects.iter().map(create_arena_object).collect(),
+            arena_objects: config
+                .arena_objects
+                .iter()
+                .map(create_arena_object)
+                .collect(),
             projectiles: Vec::new(),
             pickups: Vec::new(),
         },
@@ -1032,7 +1078,9 @@ fn create_player(registration: &PlayerRegistration) -> PlayerState {
         velocity: Vector::default(),
         knockback_velocity: Vector::default(),
         movement_intent: Vector::default(),
-        aim_direction: registration.aim_direction.unwrap_or(Vector { x: 1.0, y: 0.0 }),
+        aim_direction: registration
+            .aim_direction
+            .unwrap_or(Vector { x: 1.0, y: 0.0 }),
         firing: false,
         current_weapon: "pistol",
         weapons: PlayerWeaponInventory {

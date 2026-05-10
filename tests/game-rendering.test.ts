@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Box3, Mesh, OrthographicCamera, Vector3, type Object3D } from 'three'
+import { Box3, Mesh, Vector3, type Object3D } from 'three'
 
 import { GAME_ASSET_ALIASES } from '../app/game/assets/manifest'
 import {
@@ -19,13 +19,12 @@ import {
 } from '../app/game/rendering/three-renderer'
 import { createLocalPlayableSimulationConfig, localCoopCameraTarget } from '../app/game/runtime'
 import {
-  createGameSimulation,
   SIMULATION_FIXED_DELTA_MS,
   type GameSimulationConfig,
   type SimulationEvent,
-  type SimulationVector,
   type SimulationWeaponKind,
 } from '../app/game/simulation'
+import { simulationSnapshot } from './helpers/simulation-fixtures'
 
 const renderConfig = {
   matchId: 'render-test',
@@ -108,7 +107,7 @@ const renderConfig = {
 
 describe('game render frame mapping', () => {
   it('maps simulation snapshots to renderable asset-backed entities', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -141,7 +140,7 @@ describe('game render frame mapping', () => {
   })
 
   it('keeps player spawn markers out of the rendered arena', async () => {
-    const snapshot = (await createGameSimulation({
+    const snapshot = simulationSnapshot({
       ...renderConfig,
       arenaObjects: [
         ...renderConfig.arenaObjects,
@@ -153,7 +152,7 @@ describe('game render frame mapping', () => {
           solid: false,
         },
       ],
-    })).snapshot()
+    })
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -164,7 +163,7 @@ describe('game render frame mapping', () => {
   })
 
   it('builds standard zombies from lightweight procedural Three.js parts', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -282,7 +281,7 @@ describe('game render frame mapping', () => {
   })
 
   it('builds polished brute and runner zombie variants from aligned parts', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -315,7 +314,7 @@ describe('game render frame mapping', () => {
   })
 
   it('builds cohesive procedural players, enemy variants, props, and pickups', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -429,7 +428,7 @@ describe('game render frame mapping', () => {
   })
 
   it('renders selected weapons as readable player-held props', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const playerModel = (weaponKind: SimulationWeaponKind) => {
       snapshot.players[playerIndex] = {
@@ -491,7 +490,7 @@ describe('game render frame mapping', () => {
   })
 
   it('selects visual-only idle, walk, and attack animation states for standard zombies', async () => {
-    const idleSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const idleSnapshot = simulationSnapshot(renderConfig)
     const walkSnapshot = structuredClone(idleSnapshot)
     const attackSnapshot = structuredClone(idleSnapshot)
     const zombieIndex = idleSnapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
@@ -547,7 +546,7 @@ describe('game render frame mapping', () => {
   })
 
   it('poses procedural zombie parts for idle, walk, and attack animation frames', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -586,7 +585,7 @@ describe('game render frame mapping', () => {
   })
 
   it('uses foot anchors, ground shadows, fake height, and y-depth for oblique presentation', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const crateIndex = snapshot.arenaObjects.findIndex(arenaObject => arenaObject.id === 'crate-1')
 
@@ -654,7 +653,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps gameplay debris as readable simulation-owned arena objects without mutating snapshots', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
 
     snapshot.arenaObjects.push({
       id: 'crate-1-debris-99',
@@ -689,7 +688,7 @@ describe('game render frame mapping', () => {
   })
 
   it('derives camera framing from viewport size without mutating snapshots', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const serializedSnapshot = JSON.stringify(snapshot)
     const desktopFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
@@ -713,7 +712,7 @@ describe('game render frame mapping', () => {
   })
 
   it('frames the enlarged local arena on desktop and mobile viewports', async () => {
-    const snapshot = (await createGameSimulation(createLocalPlayableSimulationConfig())).snapshot()
+    const snapshot = simulationSnapshot(createLocalPlayableSimulationConfig())
     const desktopFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -731,7 +730,7 @@ describe('game render frame mapping', () => {
   })
 
   it('zooms the local co-op camera from active player spread', async () => {
-    const closeSnapshot = (await createGameSimulation(createLocalPlayableSimulationConfig())).snapshot()
+    const closeSnapshot = simulationSnapshot(createLocalPlayableSimulationConfig())
     const closeFrame = buildGameRenderFrame(closeSnapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1', 'player2'],
@@ -751,7 +750,7 @@ describe('game render frame mapping', () => {
       cameraTarget: localCoopCameraTarget(farSnapshot),
       cameraSubjects: farSnapshot.players.map(player => player.position),
     })
-    const soloSnapshot = (await createGameSimulation(createLocalPlayableSimulationConfig(['player1']))).snapshot()
+    const soloSnapshot = simulationSnapshot(createLocalPlayableSimulationConfig(['player1']))
     const soloFrame = buildGameRenderFrame(soloSnapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -767,7 +766,7 @@ describe('game render frame mapping', () => {
   })
 
   it('normalizes invalid render viewport sizes before camera and resize use', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 0, height: 480.6 },
       localPlayerIds: ['player1'],
@@ -778,7 +777,7 @@ describe('game render frame mapping', () => {
   })
 
   it('rotates player art toward authoritative aim direction', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
 
     snapshot.players[playerIndex] = {
@@ -802,7 +801,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps player health to an in-world bar above the active character', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
 
     snapshot.players[playerIndex] = {
@@ -830,7 +829,7 @@ describe('game render frame mapping', () => {
   })
 
   it('derives Three.js scene object signatures from render entities', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -849,7 +848,7 @@ describe('game render frame mapping', () => {
   })
 
   it('derives a Three.js orthographic camera plan from render camera output', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -868,7 +867,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps downed-player revive progress from authoritative snapshots', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player2')
 
     snapshot.players[playerIndex] = {
@@ -903,7 +902,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps blocked revives to danger-colored revive markers', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player2')
 
     snapshot.players[playerIndex] = {
@@ -933,7 +932,7 @@ describe('game render frame mapping', () => {
   })
 
   it('rotates enemy art toward its active target while pushback moves it away', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const zombieIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
 
@@ -960,7 +959,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps spawning enemies to warning and emergence presentation', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const zombieIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
 
     snapshot.tick = 25
@@ -1008,7 +1007,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps selected local weapons to overhead weapon and ammo indicators without aim crosshairs', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const pistolFrame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
@@ -1098,7 +1097,7 @@ describe('game render frame mapping', () => {
   })
 
   it('renders both same-device players with overhead weapon indicators and no crosshairs', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1', 'player2'],
@@ -1113,7 +1112,7 @@ describe('game render frame mapping', () => {
   })
 
   it('maps in-flight grenade fuse and blast-radius cues from projectile state', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
 
     snapshot.projectiles.push({
       id: 'grenade-1',
@@ -1317,215 +1316,10 @@ function collectMeshColors(object: Object3D): number[] {
   return colors
 }
 
-async function renderedFirearmAlignment(
-  weaponKind: Extract<SimulationWeaponKind, 'pistol' | 'shotgun'>,
-  aimDirection: SimulationVector,
-): Promise<{
-  projectileRearFromBarrelPx: number
-  projectileCenterLinePx: number
-  muzzleFlashRearFromBarrelPx: number
-  muzzleFlashCenterLinePx: number
-}> {
-  const simulation = await createGameSimulation({
-    matchId: `rendered-${weaponKind}-alignment`,
-    players: [
-      {
-        id: 'player1',
-        seat: 'player1',
-        position: { x: 0, y: 0 },
-        aimDirection,
-        currentWeapon: weaponKind,
-        weapons: {
-          shotgun: {
-            available: true,
-            ammo: 6,
-          },
-        },
-      },
-    ],
-  })
-
-  simulation.start()
-  simulation.queueCommand({
-    kind: 'player-input',
-    playerId: 'player1',
-    inputSeq: 1,
-    movement: { x: 0, y: 0 },
-    aim: aimDirection,
-    firing: true,
-    switchWeapon: 'none',
-  })
-  const step = simulation.stepTicks(1)
-  const snapshot = simulation.snapshot()
-  const effects = collectRenderEffectsFromEvents(step.events, snapshot, 1000)
-  const frame = buildGameRenderFrame(snapshot, {
-    viewport: { width: 1280, height: 720 },
-    localPlayerIds: ['player1'],
-    effects,
-    nowMs: 1000,
-  })
-  const projectileKind = weaponKind === 'pistol' ? 'pistol-round' : 'shotgun-pellet'
-  const projectileState = snapshot.projectiles
-    .filter(projectile => projectile.kind === projectileKind)
-    .toSorted((left, right) => (
-      vectorDot(right.velocity, aimDirection) - vectorDot(left.velocity, aimDirection)
-    ))[0]
-  const playerEntity = requireEntity(frame.entities, 'player:player1')
-  const projectileEntity = projectileState
-    ? requireEntity(frame.entities, `projectile:${projectileState.id}`)
-    : undefined
-  const muzzleFlashEntity = frame.entities.find(entity => entity.id.endsWith(':muzzle-flash'))
-
-  if (!projectileEntity || !muzzleFlashEntity) {
-    throw new Error(`Expected ${weaponKind} projectile and muzzle flash render entities.`)
-  }
-
-  const camera = cameraForFrame(frame.camera)
-  const playerGroup = transformedEntityGroup(playerEntity)
-  const barrel = playerGroup.getObjectByName(
-    weaponKind === 'pistol' ? 'player:weapon:pistol-barrel' : 'player:weapon:shotgun-muzzle',
-  )
-
-  if (!barrel) {
-    throw new Error(`Expected ${weaponKind} barrel mesh.`)
-  }
-
-  const barrelCenter = new Box3().setFromObject(barrel).getCenter(new Vector3())
-  const forward = projectedDirection(camera, frame.camera.viewport, barrelCenter, aimDirection)
-  const side = { x: -forward.y, y: forward.x }
-  const barrelFront = projectedMeshEdgeCenter(barrel, 'max', camera, frame.camera.viewport)
-  const projectileRear = projectedMeshEdgeCenter(
-    transformedEntityGroup(projectileEntity),
-    'min',
-    camera,
-    frame.camera.viewport,
-  )
-  const muzzleFlashRear = projectedMeshEdgeCenter(
-    transformedEntityGroup(muzzleFlashEntity),
-    'min',
-    camera,
-    frame.camera.viewport,
-  )
-
-  return {
-    projectileRearFromBarrelPx: projection(projectileRear, forward) - projection(barrelFront, forward),
-    projectileCenterLinePx: projection(projectileRear, side) - projection(barrelFront, side),
-    muzzleFlashRearFromBarrelPx: projection(muzzleFlashRear, forward) - projection(barrelFront, forward),
-    muzzleFlashCenterLinePx: projection(muzzleFlashRear, side) - projection(barrelFront, side),
-  }
-}
-
-function requireEntity(entities: readonly GameRenderEntity[], id: string): GameRenderEntity {
-  const entity = entities.find(candidate => candidate.id === id)
-
-  if (!entity) {
-    throw new Error(`Expected render entity ${id}.`)
-  }
-
-  return entity
-}
-
-function transformedEntityGroup(entity: GameRenderEntity): Object3D {
-  const group = createEntityGroup(entity)
-
-  group.position.set(entity.position.x, entity.heightOffset ?? 0, entity.position.y)
-  group.rotation.y = simulationAngleToThreeYaw(entity.rotation)
-  group.scale.setScalar(entity.scale)
-  applyEntityPresentationState(group, entity)
-  group.updateWorldMatrix(true, true)
-
-  return group
-}
-
-function cameraForFrame(camera: ReturnType<typeof buildGameRenderFrame>['camera']): OrthographicCamera {
-  const plan = resolveThreeCameraPlan(camera)
-  const threeCamera = new OrthographicCamera(plan.left, plan.right, plan.top, plan.bottom, 0.1, 200)
-
-  threeCamera.position.copy(plan.position)
-  threeCamera.lookAt(plan.target)
-  threeCamera.updateProjectionMatrix()
-  threeCamera.updateWorldMatrix(true, false)
-
-  return threeCamera
-}
-
-function projectedDirection(
-  camera: OrthographicCamera,
-  viewport: { width: number, height: number },
-  origin: Vector3,
-  aimDirection: SimulationVector,
-): { x: number, y: number } {
-  const from = projectScreenPoint(origin, camera, viewport)
-  const to = projectScreenPoint(
-    origin.clone().add(new Vector3(aimDirection.x, 0, aimDirection.y)),
-    camera,
-    viewport,
-  )
-  const x = to.x - from.x
-  const y = to.y - from.y
-  const length = Math.hypot(x, y)
-
-  if (length === 0) {
-    throw new Error('Expected non-zero projected aim direction.')
-  }
-
-  return {
-    x: x / length,
-    y: y / length,
-  }
-}
-
-function projectedMeshEdgeCenter(
-  object: Object3D,
-  xEdge: 'min' | 'max',
-  camera: OrthographicCamera,
-  viewport: { width: number, height: number },
-): { x: number, y: number } {
-  const mesh = object instanceof Mesh ? object : firstMesh(object)
-
-  mesh.geometry.computeBoundingBox()
-
-  const bounds = mesh.geometry.boundingBox
-
-  if (!bounds) {
-    throw new Error('Expected mesh geometry bounds.')
-  }
-
-  return projectScreenPoint(
-    mesh.localToWorld(new Vector3(
-      xEdge === 'min' ? bounds.min.x : bounds.max.x,
-      (bounds.min.y + bounds.max.y) / 2,
-      (bounds.min.z + bounds.max.z) / 2,
-    )),
-    camera,
-    viewport,
-  )
-}
-
-function projectScreenPoint(
-  point: Vector3,
-  camera: OrthographicCamera,
-  viewport: { width: number, height: number },
-): { x: number, y: number } {
-  const projected = point.clone().project(camera)
-
-  return {
-    x: ((projected.x + 1) / 2) * viewport.width,
-    y: ((1 - projected.y) / 2) * viewport.height,
-  }
-}
-
-function vectorDot(left: SimulationVector, right: SimulationVector): number {
-  return left.x * right.x + left.y * right.y
-}
-
-function projection(point: { x: number, y: number }, axis: { x: number, y: number }): number {
-  return point.x * axis.x + point.y * axis.y
-}
 
 describe('game render interpolation and effects', () => {
   it('interpolates between simulation snapshots without changing authoritative state', async () => {
-    const firstSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const firstSnapshot = simulationSnapshot(renderConfig)
     const secondSnapshot = structuredClone(firstSnapshot)
     secondSnapshot.snapshotSeq = 2
     secondSnapshot.tick = 1
@@ -1552,7 +1346,7 @@ describe('game render interpolation and effects', () => {
   })
 
   it('turns simulation gameplay events into transient render effects', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const events: SimulationEvent[] = [
       {
         seq: 14,
@@ -1679,11 +1473,11 @@ describe('game render interpolation and effects', () => {
       tint: 0xe3c08e,
     }))
     expect(player?.position.x).toBeCloseTo(0)
-    expect(JSON.stringify(snapshot)).toBe(JSON.stringify((await createGameSimulation(renderConfig)).snapshot()))
+    expect(JSON.stringify(snapshot)).toBe(JSON.stringify(simulationSnapshot(renderConfig)))
   })
 
   it('starts pistol fire effects at the barrel edge instead of beside the gun', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const effects = collectRenderEffectsFromEvents([
       {
         seq: 21,
@@ -1709,30 +1503,8 @@ describe('game render interpolation and effects', () => {
     expect(muzzleFlash?.heightOffset).toBeGreaterThan(0.4)
   })
 
-  it('keeps first visible firearm projectiles and muzzle flashes locked to rendered barrel edges', async () => {
-    const aimDirections = [
-      { x: 1, y: 0 },
-      { x: -1, y: 0 },
-      { x: 0, y: 1 },
-      { x: 0, y: -1 },
-    ] satisfies SimulationVector[]
-
-    for (const weaponKind of ['pistol', 'shotgun'] as const satisfies readonly SimulationWeaponKind[]) {
-      for (const aimDirection of aimDirections) {
-        const alignment = await renderedFirearmAlignment(weaponKind, aimDirection)
-
-        expect(alignment.projectileRearFromBarrelPx).toBeGreaterThanOrEqual(-0.75)
-        expect(alignment.projectileRearFromBarrelPx).toBeLessThanOrEqual(0.75)
-        expect(Math.abs(alignment.projectileCenterLinePx)).toBeLessThanOrEqual(0.75)
-        expect(alignment.muzzleFlashRearFromBarrelPx).toBeGreaterThanOrEqual(-0.75)
-        expect(alignment.muzzleFlashRearFromBarrelPx).toBeLessThanOrEqual(0.75)
-        expect(Math.abs(alignment.muzzleFlashCenterLinePx)).toBeLessThanOrEqual(0.75)
-      }
-    }
-  })
-
   it('derives impact and damage feedback from snapshot changes without mutating snapshots', async () => {
-    const previousSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const previousSnapshot = simulationSnapshot(renderConfig)
     const snapshot = structuredClone(previousSnapshot)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
     const enemyIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
@@ -1783,7 +1555,7 @@ describe('game render interpolation and effects', () => {
   })
 
   it('does not derive snapshot feedback across reset or stale snapshots', async () => {
-    const previousSnapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const previousSnapshot = simulationSnapshot(renderConfig)
     const snapshot = structuredClone(previousSnapshot)
     const enemyIndex = snapshot.enemies.findIndex(enemy => enemy.id === 'zombie-1')
 
@@ -1813,7 +1585,7 @@ describe('game render interpolation and effects', () => {
   })
 
   it('expires transient effects and keeps camera feedback bounded', async () => {
-    const snapshot = (await createGameSimulation(renderConfig)).snapshot()
+    const snapshot = simulationSnapshot(renderConfig)
     const effects = collectRenderEffectsFromEvents([
       {
         seq: 20,

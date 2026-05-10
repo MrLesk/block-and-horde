@@ -17,7 +17,7 @@ These versions are pinned in `package.json` and `bun.lock`.
 | Tailwind CSS | 4.2.4 | Utility CSS |
 | @tailwindcss/vite | 4.2.4 | Tailwind CSS 4 Nuxt/Vite integration |
 | Three.js | 0.184.0 | Game scene renderer |
-| Rapier 2D | 0.19.3 | Gameplay physics |
+| Rust/WASM game core | `game-core/Cargo.toml` | Authoritative simulation and Rapier 2D gameplay physics |
 | Wrangler | 4.85.0 | Cloudflare Workers build and preview tooling |
 
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through

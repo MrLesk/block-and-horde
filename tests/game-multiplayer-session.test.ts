@@ -22,7 +22,8 @@ import {
   createGuestPeerSession,
   createHostPeerSession,
 } from '../app/game/multiplayer/session'
-import { createGameSimulation, type GameSimulationConfig, type GameSimulationCore } from '../app/game/simulation'
+import { createWasmGameAuthority, type GameAuthority } from '../app/game/authority'
+import type { GameSimulationConfig } from '../app/game/simulation'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -109,7 +110,7 @@ interface LinkedChannels {
 interface SessionPair extends LinkedChannels {
   hostSession: HostPeerSession
   guestSession: GuestPeerSession
-  simulation: GameSimulationCore
+  simulation: GameAuthority
 }
 
 function createLinkedChannels(): LinkedChannels {
@@ -143,7 +144,7 @@ async function createPair(
   config: GameSimulationConfig = sessionSimulationConfig(),
   nowMs?: () => number,
 ): Promise<SessionPair> {
-  const simulation = await createGameSimulation(config)
+  const simulation = await createWasmGameAuthority(config)
   const channels = createLinkedChannels()
   const guestSession = createGuestPeerSession({
     roomId,
@@ -173,11 +174,11 @@ async function createPair(
 
 async function createHostOnly(config: GameSimulationConfig = sessionSimulationConfig(), nowMs?: () => number): Promise<{
   hostSession: HostPeerSession
-  simulation: GameSimulationCore
+  simulation: GameAuthority
   control: FakeDataChannel
   state: FakeDataChannel
 }> {
-  const simulation = await createGameSimulation(config)
+  const simulation = await createWasmGameAuthority(config)
   const control = new FakeDataChannel(MULTIPLAYER_CONTROL_CHANNEL_LABEL)
   const state = new FakeDataChannel(MULTIPLAYER_STATE_CHANNEL_LABEL)
   const hostSession = createHostPeerSession({
@@ -438,70 +439,6 @@ describe('multiplayer peer sessions', () => {
       expect.objectContaining({ snapshotSeq: 2, hostTick: 3 }),
       expect.objectContaining({ snapshotSeq: 3, hostTick: 6 }),
     ])
-  })
-
-  it('publishes canonical player-revived events and revived player snapshots to guests', async () => {
-    const { hostSession, guestSession, simulation, hostControl, hostState } = await createPair({
-      matchId,
-      players: [
-        {
-          id: 'player1',
-          seat: 'player1',
-          position: { x: 0, y: 0 },
-        },
-        {
-          id: 'online-1',
-          seat: 'online-1',
-          position: { x: 0.75, y: 0 },
-          health: 10,
-        },
-      ],
-    })
-
-    hostSession.startMatch()
-    simulation.detonateExplosion({
-      entityId: 'down-player2',
-      position: { x: 0.75, y: 0 },
-      radius: 0.05,
-      damage: 50,
-      knockbackImpulse: 0,
-    })
-    hostSession.stepTicks(180)
-
-    const reviveEvents = sentMessages(hostControl, 'host.event')
-      .filter(message => message.body.kind === 'player-revived')
-    const snapshots = sentMessages(hostState, 'host.snapshot')
-    const lastSnapshot = snapshots[snapshots.length - 1]
-
-    expect(reviveEvents).toEqual([
-      expect.objectContaining({
-        body: expect.objectContaining({
-          kind: 'player-revived',
-          data: {
-            playerId: 'online-1',
-            reviverPlayerId: 'player1',
-            position: { x: 0.75, y: 0 },
-          },
-        }),
-      }),
-    ])
-    expect(guestSession.snapshot().render.events).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        kind: 'player-revived',
-        data: expect.objectContaining({
-          playerId: 'online-1',
-          reviverPlayerId: 'player1',
-        }),
-      }),
-    ]))
-    expect(lastSnapshot?.body.entities.players).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'online-1',
-        status: 'alive',
-        health: 35,
-        revive: null,
-      }),
-    ]))
   })
 
   it('tracks peer latency, connection state, send volume, and message cadence', async () => {

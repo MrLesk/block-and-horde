@@ -11,11 +11,11 @@ import {
   type BrowserAudioContextLike,
   type GameAudioCue,
 } from '../app/game/audio'
-import {
-  createGameSimulation,
-  type GameSimulationConfig,
-  type SimulationEvent,
+import type {
+  GameSimulationConfig,
+  SimulationEvent,
 } from '../app/game/simulation'
+import { simulationSnapshot } from './helpers/simulation-fixtures'
 
 const audioConfig = {
   matchId: 'audio-test',
@@ -203,7 +203,7 @@ describe('game audio cue mapping', () => {
   })
 
   it('maps host gameplay events to distinct presentation cues', async () => {
-    const snapshot = (await createGameSimulation(audioConfig)).snapshot()
+    const snapshot = simulationSnapshot(audioConfig)
     const events: SimulationEvent[] = [
       { seq: 1, tick: 1, kind: 'weapon-fired', playerId: 'player1', entityId: 'pistol' },
       { seq: 2, tick: 1, kind: 'weapon-fired', playerId: 'player1', entityId: 'shotgun' },
@@ -249,7 +249,7 @@ describe('game audio cue mapping', () => {
   })
 
   it('derives impact, hit, and revive cues from local snapshot changes without mutation', async () => {
-    const previousSnapshot = (await createGameSimulation(audioConfig)).snapshot()
+    const previousSnapshot = simulationSnapshot(audioConfig)
     const snapshot = structuredClone(previousSnapshot)
     const previousPlayer2Index = previousSnapshot.players.findIndex(player => player.id === 'player2')
     const player1Index = snapshot.players.findIndex(player => player.id === 'player1')
@@ -301,7 +301,7 @@ describe('game audio cue mapping', () => {
   })
 
   it('does not map unsupported provisional revive event names', async () => {
-    const snapshot = (await createGameSimulation(audioConfig)).snapshot()
+    const snapshot = simulationSnapshot(audioConfig)
     const cues = collectGameAudioCues({
       events: [
         { seq: 1, tick: 1, kind: 'revive-completed' } as unknown as SimulationEvent,
