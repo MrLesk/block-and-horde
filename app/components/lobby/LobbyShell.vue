@@ -69,7 +69,7 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
               v-if="isHost"
               type="button"
               :disabled="primaryDisabled"
-              class="border border-[#f65b4a] bg-[#f65b4a] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#10130f] transition hover:bg-[#ff725f] disabled:cursor-not-allowed disabled:border-[#f4f0df]/20 disabled:bg-[#2a2d25] disabled:text-[#f4f0df]/45"
+              class="cursor-pointer border border-[#f65b4a] bg-[#f65b4a] px-5 py-4 text-center text-sm font-black uppercase tracking-[0.16em] text-[#10130f] transition hover:bg-[#ff725f] disabled:cursor-not-allowed disabled:border-[#f4f0df]/20 disabled:bg-[#2a2d25] disabled:text-[#f4f0df]/45"
               @click="emit('start')"
             >
               {{ primaryLabel }}
