@@ -30,7 +30,6 @@ const emit = defineEmits<{
 
 const showFullList = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
-const visiblePlayers = computed(() => props.room.players.slice(0, 16))
 const overflowCount = computed(() => Math.max(0, props.room.players.length - 16))
 const playerCountLabel = computed(() => {
   const count = props.room.players.length
@@ -53,6 +52,17 @@ interface LobbyControlCard {
   controlKind?: MultiplayerRoomLocalControlKind
 }
 
+interface LobbyControlCardView extends LobbyControlCard {
+  activePlayer?: MultiplayerRoomPlayerSnapshot
+  activePlayerIndex?: number
+}
+
+interface LobbyPlayerCardView {
+  player: MultiplayerRoomPlayerSnapshot
+  playerIndex: number
+}
+
+const pinnedLocalControlKinds = new Set<MultiplayerRoomLocalControlKind>(['wasd', 'arrows', 'mouse'])
 const localControlCards: readonly LobbyControlCard[] = [
   {
     id: 'wasd',
@@ -109,15 +119,55 @@ const activeLocalPlayerCount = computed(() =>
   props.room.players.filter(player => player.controlKind !== null).length,
 )
 const hasOpenLocalSlot = computed(() => activeLocalPlayerCount.value < simulationPlayerIds.length)
-const controlCards = computed(() => {
+const playerCards = computed<LobbyPlayerCardView[]>(() => {
+  const cards = props.room.players.map((player, playerIndex) => ({ player, playerIndex }))
+  const visibleCards = showPinnedLocalControlCards.value
+    ? cards.filter(card => !isPinnedLocalControlKind(card.player.controlKind))
+    : cards
+
+  return visibleCards.slice(0, 16)
+})
+const activePinnedLocalPlayerByControlKind = computed(() => {
+  const players = new Map<MultiplayerRoomLocalControlKind, LobbyPlayerCardView>()
+
+  for (const card of props.room.players.map((player, playerIndex) => ({ player, playerIndex }))) {
+    if (isPinnedLocalControlKind(card.player.controlKind)) {
+      players.set(card.player.controlKind, card)
+    }
+  }
+
+  return players
+})
+const showPinnedLocalControlCards = computed(() =>
+  isHost.value && props.room.status !== 'started' && props.room.players.length < simulationPlayerIds.length,
+)
+const controlCards = computed<LobbyControlCardView[]>(() => {
   if (!isHost.value || props.room.status === 'started' || props.room.players.length >= 16) {
     return []
   }
 
-  const cards = localControlCards.filter(card =>
-    hasOpenLocalSlot.value
-    && (card.controlKind === 'joystick' || !card.controlKind || !activeLocalControlKinds.value.has(card.controlKind)),
-  )
+  const cards = localControlCards.flatMap((card): LobbyControlCardView[] => {
+    const activePlayer = card.controlKind
+      ? activePinnedLocalPlayerByControlKind.value.get(card.controlKind)
+      : undefined
+
+    if (card.controlKind && isPinnedLocalControlKind(card.controlKind)) {
+      return [{
+        ...card,
+        activePlayer: activePlayer?.player,
+        activePlayerIndex: activePlayer?.playerIndex,
+      }]
+    }
+
+    if (
+      hasOpenLocalSlot.value
+      && (card.controlKind === 'joystick' || !card.controlKind || !activeLocalControlKinds.value.has(card.controlKind))
+    ) {
+      return [card]
+    }
+
+    return []
+  })
 
   return [...cards, inviteControlCard]
 })
@@ -136,6 +186,34 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
 function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
   return isHost.value && player.controlKind !== null
+}
+
+function controlCardClass(card: LobbyControlCardView): string {
+  if (card.activePlayer) {
+    return 'border-solid bg-[#10130f]/80'
+  }
+
+  return card.kind === 'invite'
+    ? 'border-dashed border-[#f65b4a]/45 bg-[#211c16]/70'
+    : 'border-dashed border-[#f4f0df]/25 bg-[#10130f]/70'
+}
+
+function controlCardStyle(card: LobbyControlCardView): Record<string, string> {
+  return card.activePlayerIndex === undefined ? {} : playerCardStyle(card.activePlayerIndex)
+}
+
+function controlCardTitle(card: LobbyControlCardView): string {
+  return card.title
+}
+
+function controlCardBadge(card: LobbyControlCardView): string {
+  return card.activePlayer?.title ?? card.badge
+}
+
+function isPinnedLocalControlKind(
+  controlKind: MultiplayerRoomLocalControlKind | null | undefined,
+): controlKind is MultiplayerRoomLocalControlKind {
+  return controlKind !== null && controlKind !== undefined && pinnedLocalControlKinds.has(controlKind)
 }
 </script>
 
@@ -219,7 +297,7 @@ function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
 
         <div class="mt-5 grid grid-cols-[repeat(auto-fill,13rem)] gap-3">
           <div
-            v-for="(player, playerIndex) in visiblePlayers"
+            v-for="{ player, playerIndex } in playerCards"
             :key="player.playerId"
             class="h-56 min-w-0 overflow-hidden border p-4"
             :style="playerCardStyle(playerIndex)"
@@ -257,8 +335,9 @@ function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
           <div
             v-for="card in controlCards"
             :key="card.id"
-            class="h-56 min-w-0 overflow-hidden border border-dashed p-3"
-            :class="card.kind === 'invite' ? 'border-[#f65b4a]/45 bg-[#211c16]/70' : 'border-[#f4f0df]/25 bg-[#10130f]/70'"
+            class="h-56 min-w-0 overflow-hidden border p-3"
+            :class="controlCardClass(card)"
+            :style="controlCardStyle(card)"
           >
             <a
               v-if="card.kind === 'invite' && room.inviteUrl"
@@ -268,10 +347,10 @@ function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
               <span class="flex items-start justify-between gap-2">
                 <span class="min-w-0">
                   <span class="block truncate text-sm font-black uppercase tracking-[0.1em] text-[#f65b4a]">
-                    {{ card.title }}
+                    {{ controlCardTitle(card) }}
                   </span>
                   <span class="mt-1 block truncate text-xs font-black uppercase tracking-[0.08em] text-[#f4f0df]">
-                    {{ card.badge }}
+                    {{ controlCardBadge(card) }}
                   </span>
                 </span>
                 <Globe2 class="h-8 w-8 shrink-0 text-[#f65b4a]" :stroke-width="2.6" aria-hidden="true" />
@@ -289,17 +368,27 @@ function canRemovePlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
                 <span class="min-w-0">
                   <p
                     class="truncate text-sm font-black uppercase tracking-[0.1em]"
-                    :class="card.kind === 'invite' ? 'text-[#f65b4a]' : 'text-[#f4f0df]/55'"
+                    :class="card.activePlayer ? 'text-[#b9c7a7]' : card.kind === 'invite' ? 'text-[#f65b4a]' : 'text-[#f4f0df]/55'"
                   >
-                    {{ card.title }}
+                    {{ controlCardTitle(card) }}
                   </p>
                   <p
                     class="mt-1 truncate text-xs font-black uppercase tracking-[0.08em]"
                     :class="card.kind === 'invite' ? 'text-[#f4f0df]' : 'text-[#b9c7a7]'"
                   >
-                    {{ card.badge }}
+                    {{ controlCardBadge(card) }}
                   </p>
                 </span>
+                <button
+                  v-if="card.activePlayer"
+                  type="button"
+                  class="grid h-8 w-8 shrink-0 place-items-center border border-[#f65b4a]/45 bg-[#211c16]/80 text-[#f65b4a] transition hover:border-[#f65b4a] hover:bg-[#2c2118] hover:text-[#ff725f]"
+                  :aria-label="`Remove ${card.activePlayer.title}`"
+                  :title="`Remove ${card.activePlayer.title}`"
+                  @click.stop="emit('removeLocalPlayer', card.activePlayer.playerId)"
+                >
+                  <Trash2 class="h-4 w-4" :stroke-width="2.7" aria-hidden="true" />
+                </button>
                 <Globe2
                   v-if="card.kind === 'invite'"
                   class="h-8 w-8 shrink-0 text-[#f65b4a]"
