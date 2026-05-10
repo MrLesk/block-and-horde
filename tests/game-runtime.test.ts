@@ -320,13 +320,44 @@ describe('game runtime shell lifecycle', () => {
 
     expect(runtime.snapshot().input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
       firing: false,
       switchWeapon: 'none',
-      active: false,
+      active: true,
     }))
   })
 
-  it('captures and activates player 3 mouse aim with keyboard fire for touchpads', () => {
+  it('captures player 3 mouse aim from cursor direction without moving', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+
+    target.pointer('pointermove', {
+      buttons: 0,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+
+    const snapshot = runtime.snapshot()
+
+    expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: false,
+      active: true,
+      source: 'mouse',
+    }))
+    expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: false,
+      active: true,
+      source: 'mouse',
+    }))
+  })
+
+  it('captures player 3 mouse fire from keyboard for touchpads', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
 
@@ -343,12 +374,6 @@ describe('game runtime shell lifecycle', () => {
 
     expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
-      aim: { x: 1, y: 0 },
-      firing: true,
-      active: true,
-      source: 'mouse',
-    }))
-    expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
       aim: { x: 1, y: 0 },
       firing: true,
       active: true,
@@ -414,17 +439,12 @@ describe('game runtime shell lifecycle', () => {
     expect(canInputDeviceJoinLocalSeat(keyboardFiringMouse!)).toBe(true)
   })
 
-  it('does not activate the mouse device from scroll alone', () => {
+  it('does not activate the mouse device from scroll alone before the cursor moves', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
 
     runtime.start()
 
-    target.pointer('pointermove', {
-      buttons: 0,
-      clientX: target.innerWidth,
-      clientY: target.innerHeight / 2,
-    })
     expect(target.wheel(1)).toBe(true)
 
     const snapshot = runtime.snapshot()

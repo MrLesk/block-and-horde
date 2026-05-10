@@ -265,8 +265,8 @@ export class KeyboardInputLayer {
     const pointerIntent = this.mousePointerActive ? directionalIntent(this.mousePointer) : { x: 0, y: 0 }
     const keyboardFiring = this.pressedMouseFireCodes.size > 0
     const movement = this.mouseLeftDown ? pointerIntent : { x: 0, y: 0 }
-    const aim = this.mouseLeftDown || this.mouseRightDown || keyboardFiring ? pointerIntent : { x: 0, y: 0 }
-    const active = this.mouseLeftDown || this.mouseRightDown || keyboardFiring
+    const aim = this.mousePointerActive ? pointerIntent : { x: 0, y: 0 }
+    const active = vectorIsActive(pointerIntent) || this.mouseRightDown || keyboardFiring
 
     return {
       movement,
