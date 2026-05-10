@@ -52,8 +52,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'wasd',
     title: 'WASD',
     badge: 'Local',
-    moveDetail: 'Move: WASD',
-    shootDetail: 'Shoot: L Shift',
+    moveDetail: 'Move: press WASD',
+    shootDetail: 'Shoot: press L Shift',
     kind: 'wasd',
     controlKind: 'wasd',
   },
@@ -61,8 +61,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'arrows',
     title: 'Arrows',
     badge: 'Local',
-    moveDetail: 'Move: arrows',
-    shootDetail: 'Shoot: R Shift',
+    moveDetail: 'Move: press arrows',
+    shootDetail: 'Shoot: press R Shift',
     kind: 'arrows',
     controlKind: 'arrows',
   },
@@ -70,7 +70,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'mouse',
     title: 'Mouse',
     badge: 'Local',
-    moveDetail: 'Move: left click',
+    moveDetail: 'Move: press left click',
     shootDetail: 'Shoot: right/Space',
     kind: 'mouse',
     controlKind: 'mouse',
@@ -79,8 +79,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'joystick',
     title: 'Joystick',
     badge: 'Local',
-    moveDetail: 'Move: stick',
-    shootDetail: 'Shoot: button',
+    moveDetail: 'Move: use stick',
+    shootDetail: 'Shoot: press button',
     kind: 'joystick',
     controlKind: 'joystick',
   },
@@ -211,7 +211,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
           <div
             v-for="(player, playerIndex) in visiblePlayers"
             :key="player.playerId"
-            class="aspect-square min-h-[7.5rem] overflow-hidden border p-4"
+            class="aspect-[1/1.12] min-h-[8.75rem] overflow-hidden border p-4"
             :style="playerCardStyle(playerIndex)"
           >
             <div class="flex h-full min-h-0 flex-col justify-between gap-3">
@@ -235,7 +235,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
           <div
             v-for="card in controlCards"
             :key="card.id"
-            class="aspect-square min-h-[7.5rem] overflow-hidden border border-dashed p-3"
+            class="aspect-[1/1.12] min-h-[8.75rem] overflow-hidden border border-dashed p-3"
             :class="card.kind === 'invite' ? 'border-[#f65b4a]/45 bg-[#211c16]/70' : 'border-[#f4f0df]/25 bg-[#10130f]/70'"
           >
             <a
@@ -336,7 +336,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <p
                 v-if="card.moveDetail && card.shootDetail"
-                class="grid gap-0.5 text-[0.6rem] font-semibold leading-[0.86rem] text-[#d9d0b8]"
+                class="grid gap-0.5 text-[0.58rem] font-semibold leading-[0.84rem] text-[#d9d0b8]"
               >
                 <span class="truncate">{{ card.moveDetail }}</span>
                 <span class="truncate">{{ card.shootDetail }}</span>
