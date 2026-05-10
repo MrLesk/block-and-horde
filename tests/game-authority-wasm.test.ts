@@ -125,6 +125,29 @@ describe('Rust/WASM game authority bridge', () => {
       authority.dispose()
     }
   })
+
+  it('removes weapon projectiles when they hit solid arena walls', async () => {
+    const authority = await createWasmGameAuthority(bridgeConfig())
+
+    try {
+      authority.start()
+      authority.queueCommand({
+        ...playerInput(1, { x: 0, y: 0 }),
+        aim: { x: 1, y: 0 },
+        firing: true,
+      })
+
+      expect(authority.stepTicks(1).ticksAdvanced).toBe(1)
+      expect(authority.snapshot().projectiles).toHaveLength(1)
+
+      authority.stepTicks(7)
+
+      expect(authority.snapshot().projectiles).toHaveLength(0)
+      expect(authority.snapshot().health.metrics.projectileCount).toBe(0)
+    } finally {
+      authority.dispose()
+    }
+  })
 })
 
 function bridgeConfig(): GameSimulationConfig {

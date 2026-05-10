@@ -418,11 +418,32 @@ impl Authority {
 
     fn advance_projectiles(&mut self) {
         let fixed_delta_seconds = (FIXED_DELTA_MS / 1000.0) as f32;
+        let projectile_blocking_walls: Vec<WallBounds> = self
+            .state
+            .entities
+            .arena_objects
+            .iter()
+            .filter(|arena_object| arena_object_blocks_projectiles(arena_object))
+            .map(|arena_object| WallBounds {
+                position: arena_object.position,
+                size: arena_object.size,
+            })
+            .collect();
 
         for projectile in &mut self.state.entities.projectiles {
+            let previous_position = projectile.position;
+
             projectile.age_ticks += 1;
             projectile.position.x += projectile.velocity.x * fixed_delta_seconds;
             projectile.position.y += projectile.velocity.y * fixed_delta_seconds;
+
+            if projectile_hits_wall(
+                previous_position,
+                projectile.position,
+                &projectile_blocking_walls,
+            ) {
+                projectile.age_ticks = projectile.lifetime_ticks;
+            }
         }
 
         self.state
@@ -1261,6 +1282,12 @@ fn create_arena_object(registration: &ArenaObjectRegistration) -> ArenaObjectSta
     }
 }
 
+#[derive(Clone, Copy)]
+struct WallBounds {
+    position: Vector,
+    size: Vector,
+}
+
 struct WeaponFireResult {
     weapon_kind: String,
     projectiles: Vec<ProjectileState>,
@@ -1491,6 +1518,54 @@ fn create_projectile(
     }
 }
 
+fn arena_object_blocks_projectiles(arena_object: &ArenaObjectState) -> bool {
+    arena_object.solid && arena_object.kind == "wall" && arena_object.status == "intact"
+}
+
+fn projectile_hits_wall(start: Vector, end: Vector, walls: &[WallBounds]) -> bool {
+    walls
+        .iter()
+        .any(|wall| segment_intersects_wall_bounds(start, end, *wall))
+}
+
+fn segment_intersects_wall_bounds(start: Vector, end: Vector, wall: WallBounds) -> bool {
+    let min = Vector {
+        x: wall.position.x - wall.size.x / 2.0,
+        y: wall.position.y - wall.size.y / 2.0,
+    };
+    let max = Vector {
+        x: wall.position.x + wall.size.x / 2.0,
+        y: wall.position.y + wall.size.y / 2.0,
+    };
+    let delta = Vector {
+        x: end.x - start.x,
+        y: end.y - start.y,
+    };
+    let Some((x_min, x_max)) = clipped_segment_axis(start.x, delta.x, min.x, max.x) else {
+        return false;
+    };
+    let Some((y_min, y_max)) = clipped_segment_axis(start.y, delta.y, min.y, max.y) else {
+        return false;
+    };
+
+    x_min.max(y_min) <= x_max.min(y_max)
+}
+
+fn clipped_segment_axis(start: f32, delta: f32, min: f32, max: f32) -> Option<(f32, f32)> {
+    if delta.abs() <= f32::EPSILON {
+        if start < min || start > max {
+            return None;
+        }
+
+        return Some((0.0, 1.0));
+    }
+
+    let entry = (min - start) / delta;
+    let exit = (max - start) / delta;
+
+    Some((entry.min(exit), entry.max(exit)))
+}
+
 fn rotate_vector(vector: Vector, radians: f32) -> Vector {
     let sin = radians.sin();
     let cos = radians.cos();
@@ -1668,5 +1743,47 @@ mod tests {
                 && event.player_id.as_deref() == Some("player1")
                 && event.entity_id.as_deref() == Some("pistol")
         }));
+    }
+
+    #[test]
+    fn firearm_projectiles_stop_at_solid_arena_walls() {
+        let mut authority = Authority::new(GameCoreConfig {
+            match_id: "rust-core-projectile-wall-test".to_string(),
+            players: vec![PlayerRegistration {
+                id: "player1".to_string(),
+                seat: "player1".to_string(),
+                position: Vector { x: 0.0, y: 0.0 },
+                aim_direction: Some(Vector { x: 1.0, y: 0.0 }),
+                current_weapon: None,
+                health: None,
+                max_health: None,
+                movement_speed: None,
+            }],
+            arena_objects: vec![ArenaObjectRegistration {
+                id: "wall-east".to_string(),
+                kind: "wall".to_string(),
+                position: Vector { x: 2.25, y: 0.0 },
+                size: Vector { x: 0.2, y: 3.0 },
+                solid: true,
+            }],
+        });
+
+        authority.start();
+        authority.queue_command(PlayerInputCommand {
+            kind: "player-input".to_string(),
+            player_id: "player1".to_string(),
+            input_seq: 1,
+            movement: Vector { x: 0.0, y: 0.0 },
+            aim: Vector { x: 1.0, y: 0.0 },
+            firing: true,
+            switch_weapon: "none".to_string(),
+        });
+        authority.step_ticks(1);
+
+        assert_eq!(authority.snapshot().projectiles.len(), 1);
+
+        authority.step_ticks(2);
+
+        assert_eq!(authority.snapshot().projectiles.len(), 0);
     }
 }

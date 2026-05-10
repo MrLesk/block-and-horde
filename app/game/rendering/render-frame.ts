@@ -717,10 +717,6 @@ export function computeGameRenderBounds(snapshot: SimulationSnapshot): GameRende
     includeSizedPoint(bounds, pickup.position, { x: 0.8, y: 0.8 })
   }
 
-  for (const projectile of snapshot.projectiles) {
-    includeSizedPoint(bounds, projectile.position, { x: 0.6, y: 0.6 })
-  }
-
   bounds.min.x -= 1.6
   bounds.min.y -= 1.6
   bounds.max.x += 1.6

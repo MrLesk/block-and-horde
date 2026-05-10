@@ -765,6 +765,46 @@ describe('game render frame mapping', () => {
     expect(farFrame.camera.position).toEqual({ x: 0, y: 0 })
   })
 
+  it('keeps projectile positions out of camera bounds and framing', async () => {
+    const snapshot = simulationSnapshot(renderConfig)
+    const snapshotWithoutProjectile = {
+      ...snapshot,
+      projectiles: [],
+    }
+    const frameWithoutProjectile = buildGameRenderFrame(snapshotWithoutProjectile, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      cameraTarget: localCoopCameraTarget(snapshotWithoutProjectile),
+      cameraSubjects: snapshotWithoutProjectile.players.map(player => player.position),
+    })
+    const snapshotWithFarProjectile = structuredClone(snapshotWithoutProjectile)
+
+    snapshotWithFarProjectile.projectiles.push({
+      id: 'far-round',
+      kind: 'pistol-round',
+      ownerPlayerId: 'player1',
+      position: { x: 200, y: 0 },
+      velocity: { x: 1, y: 0 },
+      damage: 20,
+      knockbackImpulse: 22,
+      blastRadius: null,
+      ageTicks: 0,
+      lifetimeTicks: 45,
+    })
+
+    const frameWithFarProjectile = buildGameRenderFrame(snapshotWithFarProjectile, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      cameraTarget: localCoopCameraTarget(snapshotWithFarProjectile),
+      cameraSubjects: snapshotWithFarProjectile.players.map(player => player.position),
+    })
+
+    expect(frameWithFarProjectile.bounds).toEqual(frameWithoutProjectile.bounds)
+    expect(frameWithFarProjectile.camera.position).toEqual(frameWithoutProjectile.camera.position)
+    expect(frameWithFarProjectile.camera.scale).toBeCloseTo(frameWithoutProjectile.camera.scale)
+    expect(frameWithFarProjectile.entities.find(entity => entity.id === 'projectile:far-round')).toBeDefined()
+  })
+
   it('normalizes invalid render viewport sizes before camera and resize use', async () => {
     const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
