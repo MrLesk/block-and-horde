@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import type { MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
+import { simulationPlayerIds, type LocalSimulationPlayerId } from '~/game/simulation'
 
 const props = defineProps<{
   room: MultiplayerRoomSnapshot
@@ -15,7 +16,6 @@ const showFullList = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
 const visiblePlayers = computed(() => props.room.players.slice(0, 16))
 const overflowCount = computed(() => Math.max(0, props.room.players.length - 16))
-const showPlaceholder = computed(() => props.room.status !== 'started' && visiblePlayers.value.length < 16)
 const playerCountLabel = computed(() => {
   const count = props.room.players.length
 
@@ -23,6 +23,79 @@ const playerCountLabel = computed(() => {
 })
 const primaryDisabled = computed(() => !isHost.value || !props.room.canStart)
 const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Started' : 'Start Game')
+
+type LobbyControlCardKind = 'wasd' | 'arrows' | 'mouse' | 'joystick' | 'invite'
+
+interface LobbyControlCard {
+  id: string
+  title: string
+  badge: string
+  detail: string
+  kind: LobbyControlCardKind
+  playerId?: LocalSimulationPlayerId
+}
+
+const localPlayerIdSet = new Set<string>(simulationPlayerIds)
+const localControlCards: readonly LobbyControlCard[] = [
+  {
+    id: 'wasd',
+    title: 'WASD',
+    badge: 'Local',
+    detail: 'Move with WASD. Fire: left Shift.',
+    kind: 'wasd',
+    playerId: 'player1',
+  },
+  {
+    id: 'arrows',
+    title: 'Arrows',
+    badge: 'Local',
+    detail: 'Move with arrows. Fire: right Shift.',
+    kind: 'arrows',
+    playerId: 'player2',
+  },
+  {
+    id: 'mouse',
+    title: 'Mouse',
+    badge: 'Local',
+    detail: 'Move with left click. Fire with right click or Space.',
+    kind: 'mouse',
+    playerId: 'player3',
+  },
+  {
+    id: 'joystick',
+    title: 'Joystick',
+    badge: 'Local',
+    detail: 'Move with a stick. Press a button to join.',
+    kind: 'joystick',
+  },
+] as const
+
+const inviteControlCard = {
+  id: 'invite',
+  title: 'Invite',
+  badge: 'Friends',
+  detail: 'Share the room.',
+  kind: 'invite',
+} as const satisfies LobbyControlCard
+
+const activeLocalPlayerIds = computed(() =>
+  new Set(props.room.players
+    .map(player => player.playerId)
+    .filter(playerId => localPlayerIdSet.has(playerId))),
+)
+const hasOpenLocalSlot = computed(() => activeLocalPlayerIds.value.size < simulationPlayerIds.length)
+const controlCards = computed(() => {
+  if (!isHost.value || props.room.status === 'started' || props.room.players.length >= 16) {
+    return []
+  }
+
+  const cards = localControlCards.filter(card =>
+    hasOpenLocalSlot.value && (!card.playerId || !activeLocalPlayerIds.value.has(card.playerId)),
+  )
+
+  return [...cards, inviteControlCard]
+})
+const showControlCards = computed(() => controlCards.value.length > 0)
 </script>
 
 <template>
@@ -130,15 +203,132 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
           </div>
 
           <div
-            v-if="showPlaceholder"
-            class="aspect-square min-h-[7.5rem] overflow-hidden border border-dashed border-[#f4f0df]/25 bg-[#10130f]/70 p-4"
+            v-for="card in controlCards"
+            :key="card.id"
+            class="aspect-square min-h-[7.5rem] overflow-hidden border border-dashed p-3"
+            :class="card.kind === 'invite' ? 'border-[#f65b4a]/45 bg-[#211c16]/70' : 'border-[#f4f0df]/25 bg-[#10130f]/70'"
           >
-            <div class="flex h-full min-h-0 flex-col justify-between gap-2">
-              <p class="text-sm font-black uppercase tracking-[0.1em] text-[#f4f0df]/45">
-                Open
-              </p>
+            <a
+              v-if="card.kind === 'invite' && room.inviteUrl"
+              :href="room.inviteUrl"
+              class="flex h-full min-h-0 flex-col justify-between gap-2"
+            >
+              <span class="flex items-start justify-between gap-2">
+                <span>
+                  <span class="block truncate text-sm font-black uppercase tracking-[0.1em] text-[#f65b4a]">
+                    {{ card.title }}
+                  </span>
+                  <span class="mt-1 block truncate text-xs font-black uppercase tracking-[0.08em] text-[#f4f0df]">
+                    {{ card.badge }}
+                  </span>
+                </span>
+                <svg class="h-7 w-7 shrink-0 text-[#f65b4a]" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" />
+                  <path d="M4 12h16M12 4c2 2.2 3 4.9 3 8s-1 5.8-3 8M12 4c-2 2.2-3 4.9-3 8s1 5.8 3 8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+                </svg>
+              </span>
+              <span class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
+                {{ card.detail }}
+              </span>
+            </a>
+
+            <div
+              v-else
+              class="flex h-full min-h-0 flex-col justify-between gap-2"
+            >
+              <div class="min-w-0">
+                <p
+                  class="truncate text-sm font-black uppercase tracking-[0.1em]"
+                  :class="card.kind === 'invite' ? 'text-[#f65b4a]' : 'text-[#f4f0df]/55'"
+                >
+                  {{ card.title }}
+                </p>
+                <p class="mt-1 truncate text-xs font-black uppercase tracking-[0.08em] text-[#b9c7a7]">
+                  {{ card.badge }}
+                </p>
+              </div>
+
+              <div
+                v-if="card.kind === 'wasd'"
+                class="flex max-w-28 flex-wrap gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
+                aria-hidden="true"
+              >
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">W</span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">A</span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">S</span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">D</span>
+                <span class="grid h-6 min-w-16 place-items-center border border-[#f4f0df]/25 bg-[#151914] px-1 text-[0.52rem]">L SHIFT</span>
+              </div>
+
+              <div
+                v-else-if="card.kind === 'arrows'"
+                class="flex max-w-28 flex-wrap gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
+                aria-hidden="true"
+              >
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
+                    <path d="M6 2 2 7h8L6 2Z" fill="currentColor" />
+                  </svg>
+                </span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
+                    <path d="M2 6 7 2v8L2 6Z" fill="currentColor" />
+                  </svg>
+                </span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
+                    <path d="M6 10 2 5h8l-4 5Z" fill="currentColor" />
+                  </svg>
+                </span>
+                <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
+                    <path d="M10 6 5 2v8l5-4Z" fill="currentColor" />
+                  </svg>
+                </span>
+                <span class="grid h-6 min-w-16 place-items-center border border-[#f4f0df]/25 bg-[#151914] px-1 text-[0.52rem]">R SHIFT</span>
+              </div>
+
+              <div
+                v-else-if="card.kind === 'mouse'"
+                class="flex items-end gap-2 text-[#f4f0df]"
+                aria-hidden="true"
+              >
+                <svg class="h-12 w-8 shrink-0" viewBox="0 0 32 48" fill="none">
+                  <rect x="6" y="3" width="20" height="42" rx="10" stroke="currentColor" stroke-width="3" />
+                  <path d="M16 3v13" stroke="currentColor" stroke-width="3" />
+                  <path d="M16 22v8" stroke="currentColor" stroke-width="3" stroke-linecap="square" />
+                </svg>
+                <span class="min-w-14 border border-[#f4f0df]/25 bg-[#151914] px-2 py-1 text-center text-[0.56rem] font-black">
+                  SPACE
+                </span>
+              </div>
+
+              <div
+                v-else-if="card.kind === 'joystick'"
+                class="text-[#f4f0df]"
+                aria-hidden="true"
+              >
+                <svg class="h-12 w-20" viewBox="0 0 80 48" fill="none">
+                  <path d="M18 16h44l11 16-5 8H12l-5-8 11-16Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+                  <path d="M24 28h14M31 21v14" stroke="currentColor" stroke-width="3" stroke-linecap="square" />
+                  <circle cx="53" cy="27" r="3" fill="currentColor" />
+                  <circle cx="62" cy="32" r="3" fill="currentColor" />
+                </svg>
+              </div>
+
+              <div
+                v-else-if="card.kind === 'invite'"
+                class="text-[#f65b4a]"
+                aria-hidden="true"
+              >
+                <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" />
+                  <path d="M4 12h16M12 4c2 2.2 3 4.9 3 8s-1 5.8-3 8M12 4c-2 2.2-3 4.9-3 8s1 5.8 3 8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+                </svg>
+              </div>
+
               <p class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
-                Key, right mouse, or join
+                {{ card.detail }}
               </p>
             </div>
           </div>
@@ -153,6 +343,13 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
         >
           +{{ overflowCount }} players from online
         </button>
+
+        <p
+          v-if="showControlCards"
+          class="mt-4 text-xs font-semibold leading-5 text-[#d9d0b8]/80"
+        >
+          Press a listed control to add a local player, or share the room.
+        </p>
 
         <section
           v-if="showFullList"
