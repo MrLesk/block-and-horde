@@ -1,0 +1,185 @@
+use crate::constants::*;
+use crate::geometry::{normalize, Vector};
+use crate::simulation::GameSimulation;
+use crate::state::{EnemyRegistration, EnemyState};
+
+impl GameSimulation {
+    pub(crate) fn prepare_enemy_physics(&mut self) {
+        let alive_players: Vec<(String, Vector)> = self
+            .state
+            .entities
+            .players
+            .iter()
+            .filter(|player| player.status == "alive")
+            .map(|player| (player.id.clone(), player.position))
+            .collect();
+
+        for enemy in &mut self.state.entities.enemies {
+            if enemy.status == "spawning"
+                && enemy
+                    .spawn_activation_tick
+                    .is_some_and(|tick| tick <= self.state.clock.tick)
+            {
+                enemy.status = "active";
+                enemy.attack_cooldown_ticks_remaining = ENEMY_CONTACT_GRACE_TICKS;
+                self.physics.register_enemy(enemy);
+            }
+
+            if enemy.status != "active" {
+                enemy.velocity = Vector::default();
+                continue;
+            }
+
+            if enemy.attack_cooldown_ticks_remaining > 0 {
+                enemy.attack_cooldown_ticks_remaining -= 1;
+            }
+
+            let Some((target_player_id, target_position)) =
+                nearest_alive_player(enemy.position, &alive_players)
+            else {
+                enemy.velocity = Vector::default();
+                enemy.target_player_id = None;
+                self.physics.set_enemy_velocity(&enemy.id, enemy.velocity);
+                continue;
+            };
+
+            enemy.target_player_id = Some(target_player_id);
+            let direction = normalize(Vector {
+                x: target_position.x - enemy.position.x,
+                y: target_position.y - enemy.position.y,
+            });
+            enemy.velocity = Vector {
+                x: direction.x * enemy.movement_speed,
+                y: direction.y * enemy.movement_speed,
+            };
+            self.physics.register_enemy(enemy);
+            self.physics.set_enemy_velocity(&enemy.id, enemy.velocity);
+        }
+    }
+
+    pub(crate) fn sync_enemy_physics_state(&mut self) {
+        for enemy in &mut self.state.entities.enemies {
+            if enemy.status != "active" {
+                continue;
+            }
+
+            if let Some(body_state) = self.physics.enemy_body_state(&enemy.id) {
+                enemy.position = body_state.position;
+                enemy.velocity = body_state.velocity;
+            }
+        }
+    }
+}
+
+pub(crate) fn create_enemy(registration: &EnemyRegistration) -> EnemyState {
+    let defaults = enemy_defaults(&registration.kind);
+    let max_health = registration.max_health.unwrap_or(defaults.max_health);
+
+    EnemyState {
+        id: registration.id.clone(),
+        kind: read_enemy_kind(&registration.kind).to_string(),
+        status: read_enemy_status(registration.status.as_deref()),
+        wave_number: registration.wave_number.unwrap_or(None),
+        spawn_started_tick: registration.spawn_started_tick.unwrap_or(None),
+        spawn_activation_tick: registration.spawn_activation_tick.unwrap_or(None),
+        position: registration.position,
+        velocity: Vector::default(),
+        knockback_velocity: Vector::default(),
+        health: registration.health.unwrap_or(max_health),
+        max_health,
+        movement_speed: registration
+            .movement_speed
+            .unwrap_or(defaults.movement_speed),
+        contact_damage: registration
+            .contact_damage
+            .unwrap_or(defaults.contact_damage),
+        contact_radius: registration
+            .contact_radius
+            .unwrap_or(defaults.contact_radius),
+        attack_cooldown_ticks: registration
+            .attack_cooldown_ticks
+            .unwrap_or(defaults.attack_cooldown_ticks),
+        attack_cooldown_ticks_remaining: registration.attack_cooldown_ticks_remaining.unwrap_or(0),
+        contact_knockback_impulse: registration
+            .contact_knockback_impulse
+            .unwrap_or(defaults.contact_knockback_impulse),
+        score_value: registration.score_value.unwrap_or(defaults.score_value),
+        target_player_id: registration.target_player_id.clone().unwrap_or(None),
+    }
+}
+
+struct EnemyDefaults {
+    max_health: i32,
+    movement_speed: f32,
+    contact_damage: u32,
+    contact_radius: f32,
+    attack_cooldown_ticks: u32,
+    contact_knockback_impulse: f32,
+    score_value: u32,
+}
+
+fn enemy_defaults(kind: &str) -> EnemyDefaults {
+    match kind {
+        "brute" => EnemyDefaults {
+            max_health: BRUTE_HEALTH,
+            movement_speed: BRUTE_MOVEMENT_SPEED,
+            contact_damage: BRUTE_CONTACT_DAMAGE,
+            contact_radius: BRUTE_CONTACT_RADIUS,
+            attack_cooldown_ticks: BRUTE_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: BRUTE_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: BRUTE_SCORE_VALUE,
+        },
+        "runner" => EnemyDefaults {
+            max_health: RUNNER_HEALTH,
+            movement_speed: RUNNER_MOVEMENT_SPEED,
+            contact_damage: RUNNER_CONTACT_DAMAGE,
+            contact_radius: RUNNER_CONTACT_RADIUS,
+            attack_cooldown_ticks: RUNNER_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: RUNNER_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: RUNNER_SCORE_VALUE,
+        },
+        _ => EnemyDefaults {
+            max_health: ZOMBIE_HEALTH,
+            movement_speed: ZOMBIE_MOVEMENT_SPEED,
+            contact_damage: ZOMBIE_CONTACT_DAMAGE,
+            contact_radius: ZOMBIE_CONTACT_RADIUS,
+            attack_cooldown_ticks: ZOMBIE_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: ZOMBIE_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: ZOMBIE_SCORE_VALUE,
+        },
+    }
+}
+
+fn read_enemy_kind(kind: &str) -> &'static str {
+    match kind {
+        "brute" => "brute",
+        "runner" => "runner",
+        _ => "zombie",
+    }
+}
+
+fn read_enemy_status(status: Option<&str>) -> &'static str {
+    match status {
+        Some("spawning") => "spawning",
+        Some("defeated") => "defeated",
+        _ => "active",
+    }
+}
+fn nearest_alive_player(
+    position: Vector,
+    alive_players: &[(String, Vector)],
+) -> Option<(String, Vector)> {
+    alive_players
+        .iter()
+        .min_by(|(_, left), (_, right)| {
+            squared_distance(position, *left).total_cmp(&squared_distance(position, *right))
+        })
+        .map(|(player_id, player_position)| (player_id.clone(), *player_position))
+}
+
+fn squared_distance(left: Vector, right: Vector) -> f32 {
+    let x = right.x - left.x;
+    let y = right.y - left.y;
+
+    x * x + y * y
+}
