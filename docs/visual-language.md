@@ -159,6 +159,9 @@ pickup radius, pickup amounts, or inventory behavior. Shadows, material choices,
 mesh height, emissive flashes, and particles are renderer presentation metadata
 and do not change simulation collision bodies, damage, pickup radius, or
 multiplayer state.
+Ammo pickups use visible round geometry, weapon pickups use weapon silhouettes,
+and grenade pickups, thrown grenades, held grenades, and grenade indicators use
+pin, lever, fuse, or cap details so they do not read as generic dark spheres.
 Procedural actors, enemy variants, props, and pickups use chunky silhouette
 changes, visible top faces, side trim, and raised icon geometry instead of
 small decorative detail that disappears at combat zoom. Enemy variants share the

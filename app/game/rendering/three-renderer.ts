@@ -825,22 +825,72 @@ function createPickupModel(entity: GameRenderEntity): Group {
     addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.1, y: 0.08, z: 0.36 }, baseMaterials.markerRed)
     addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.36, y: 0.08, z: 0.1 }, baseMaterials.markerRed)
   }
-  else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupGrenades) {
-    const left = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
-    const right = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
-
-    left.position.set(0.02, 0.66, -0.16)
-    right.position.set(0.02, 0.66, 0.16)
-    left.castShadow = true
-    right.castShadow = true
-    group.add(left, right)
+  else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupAmmo) {
+    addAmmoPickupDetails(group)
   }
-  else {
-    addBox(group, { x: 0.12, y: 0.66, z: 0 }, { x: 0.6, y: 0.1, z: 0.14 }, baseMaterials.weapon)
-    addBox(group, { x: -0.2, y: 0.68, z: 0 }, { x: 0.16, y: 0.18, z: 0.18 }, baseMaterials.weaponLight)
+  else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupShotgun) {
+    addShotgunPickupDetails(group)
+  }
+  else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupGrenades) {
+    addGrenadePickupDetails(group)
   }
 
   return group
+}
+
+function addAmmoPickupDetails(group: Group): void {
+  addBox(group, { x: 0, y: 0.6, z: -0.3 }, { x: 0.48, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-label-stripe')
+  addBox(group, { x: 0, y: 0.62, z: 0.3 }, { x: 0.48, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-lid-stripe')
+
+  for (let index = 0; index < 3; index += 1) {
+    const round = new Mesh(new CylinderGeometry(0.055, 0.055, 0.48, 8), cloneMaterial(baseMaterials.projectile))
+
+    round.name = `pickup:ammo-round-${index}`
+    round.rotation.z = Math.PI / 2
+    round.position.set(0, 0.71, -0.18 + index * 0.18)
+    round.castShadow = true
+    round.receiveShadow = true
+    group.add(round)
+
+    addBox(
+      group,
+      { x: 0.26, y: 0.71, z: -0.18 + index * 0.18 },
+      { x: 0.06, y: 0.08, z: 0.08 },
+      baseMaterials.weaponLight,
+      `pickup:ammo-round-tip-${index}`,
+    )
+  }
+}
+
+function addShotgunPickupDetails(group: Group): void {
+  addBox(group, { x: 0.08, y: 0.68, z: -0.07 }, { x: 0.62, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-top')
+  addBox(group, { x: 0.08, y: 0.68, z: 0.07 }, { x: 0.62, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-bottom')
+  addBox(group, { x: -0.2, y: 0.66, z: 0 }, { x: 0.22, y: 0.15, z: 0.22 }, baseMaterials.weapon, 'pickup:shotgun-receiver')
+  addBox(group, { x: -0.39, y: 0.66, z: 0 }, { x: 0.22, y: 0.13, z: 0.28 }, baseMaterials.crateTrim, 'pickup:shotgun-stock')
+  addBox(group, { x: 0.03, y: 0.75, z: 0 }, { x: 0.2, y: 0.08, z: 0.2 }, baseMaterials.weapon, 'pickup:shotgun-pump')
+  addBox(group, { x: -0.2, y: 0.56, z: 0 }, { x: 0.1, y: 0.18, z: 0.12 }, baseMaterials.weapon, 'pickup:shotgun-grip')
+}
+
+function addGrenadePickupDetails(group: Group): void {
+  addPickupGrenade(group, 'left', -0.15)
+  addPickupGrenade(group, 'right', 0.15)
+}
+
+function addPickupGrenade(group: Group, name: string, z: number): void {
+  const body = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
+  const cap = new Mesh(new CylinderGeometry(0.065, 0.075, 0.08, 8), cloneMaterial(baseMaterials.weapon))
+
+  body.name = `pickup:grenade-${name}:body`
+  body.position.set(0.02, 0.66, z)
+  body.castShadow = true
+  body.receiveShadow = true
+  cap.name = `pickup:grenade-${name}:cap`
+  cap.position.set(0.02, 0.84, z)
+  cap.castShadow = true
+  cap.receiveShadow = true
+  group.add(body, cap)
+  addBox(group, { x: 0.14, y: 0.7, z }, { x: 0.04, y: 0.22, z: 0.08 }, baseMaterials.weaponLight, `pickup:grenade-${name}:lever`)
+  addBox(group, { x: -0.06, y: 0.85, z }, { x: 0.16, y: 0.025, z: 0.04 }, baseMaterials.weaponLight, `pickup:grenade-${name}:pin`)
 }
 
 function createProjectileModel(entity: GameRenderEntity): Group {
