@@ -84,6 +84,11 @@ const baseMaterials = {
   barrel: standardMaterial(0xa51f2b, 0.55, 0.22),
   barrelBand: standardMaterial(0x262c30, 0.62, 0.32),
   debris: standardMaterial(0x8d633c, 0.86, 0.05),
+  pickupBase: standardMaterial(0x20272a, 0.74, 0.16),
+  pickupBaseTrim: standardMaterial(0x526066, 0.66, 0.14),
+  weaponWood: standardMaterial(0xb56533, 0.76, 0.08),
+  hazardYellow: standardMaterial(0xf4c95d, 0.48, 0.18, 0xc58a22, 0.1),
+  grenadeBand: standardMaterial(0x1d2924, 0.78, 0.12),
   playerHost: standardMaterial(0x16333b, 0.72, 0.08),
   playerGuest: standardMaterial(0x261f33, 0.72, 0.08),
   playerAccentHost: standardMaterial(0x34d8c0, 0.42, 0.18),
@@ -466,30 +471,34 @@ function addPlayerHeldWeapon(group: Group, weaponKind: SimulationWeaponKind): vo
   const z = 0.31
 
   if (weaponKind === 'shotgun') {
-    addBox(group, { x: 0.56, y: 0.51, z }, { x: 0.2, y: 0.2, z: 0.18 }, baseMaterials.weapon, 'player:weapon:shotgun-stock')
-    addBox(group, { x: 0.76, y: 0.54, z }, { x: 0.34, y: 0.16, z: 0.18 }, baseMaterials.weapon, 'player:weapon:shotgun-receiver')
-    addBox(group, { x: 0.98, y: 0.49, z }, { x: 0.28, y: 0.1, z: 0.18 }, baseMaterials.weaponLight, 'player:weapon:shotgun-pump')
-    addBox(group, { x: 1.16, y: 0.57, z }, { x: 0.5, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'player:weapon:shotgun-barrel')
-    addBox(group, { x: 1.45, y: 0.57, z }, { x: 0.1, y: 0.1, z: 0.1 }, baseMaterials.weaponLight, 'player:weapon:shotgun-muzzle')
+    addBox(group, { x: 0.56, y: 0.5, z }, { x: 0.26, y: 0.2, z: 0.2 }, baseMaterials.weaponWood, 'player:weapon:shotgun-stock')
+    addBox(group, { x: 0.76, y: 0.54, z }, { x: 0.34, y: 0.18, z: 0.22 }, baseMaterials.weapon, 'player:weapon:shotgun-receiver')
+    addBox(group, { x: 0.97, y: 0.48, z }, { x: 0.3, y: 0.12, z: 0.22 }, baseMaterials.weaponWood, 'player:weapon:shotgun-pump')
+    addBox(group, { x: 1.16, y: 0.6, z: z - 0.045 }, { x: 0.5, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'player:weapon:shotgun-barrel')
+    addBox(group, { x: 1.16, y: 0.51, z: z + 0.045 }, { x: 0.48, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'player:weapon:shotgun-barrel-lower')
+    addBox(group, { x: 1.45, y: 0.57, z }, { x: 0.1, y: 0.13, z: 0.15 }, baseMaterials.weaponLight, 'player:weapon:shotgun-muzzle')
+    addBox(group, { x: 0.73, y: 0.41, z }, { x: 0.12, y: 0.2, z: 0.12 }, baseMaterials.weapon, 'player:weapon:shotgun-grip')
     return
   }
 
   if (weaponKind === 'grenade') {
-    const grenade = new Mesh(new SphereGeometry(0.23, 14, 10), cloneMaterial(baseMaterials.grenade))
+    const grenade = new Mesh(new SphereGeometry(0.25, 10, 8), cloneMaterial(baseMaterials.grenade))
 
     grenade.name = 'player:weapon:held-grenade'
-    grenade.position.set(0.66, 0.56, z)
+    grenade.position.set(0.66, 0.57, z)
     grenade.castShadow = true
     grenade.receiveShadow = true
     group.add(grenade)
-    addBox(group, { x: 0.57, y: 0.58, z }, { x: 0.04, y: 0.24, z: 0.34 }, baseMaterials.weaponLight, 'player:weapon:grenade-highlight')
-    addBox(group, { x: 0.66, y: 0.81, z }, { x: 0.16, y: 0.05, z: 0.14 }, baseMaterials.weaponLight, 'player:weapon:grenade-pin')
-    addBox(group, { x: 0.81, y: 0.6, z }, { x: 0.06, y: 0.24, z: 0.12 }, baseMaterials.weapon, 'player:weapon:grenade-lever')
+    addBox(group, { x: 0.66, y: 0.57, z }, { x: 0.52, y: 0.08, z: 0.5 }, baseMaterials.grenadeBand, 'player:weapon:grenade-band')
+    addBox(group, { x: 0.55, y: 0.58, z }, { x: 0.045, y: 0.26, z: 0.36 }, baseMaterials.weaponLight, 'player:weapon:grenade-highlight')
+    addBox(group, { x: 0.67, y: 0.83, z }, { x: 0.19, y: 0.05, z: 0.15 }, baseMaterials.weaponLight, 'player:weapon:grenade-pin')
+    addBox(group, { x: 0.84, y: 0.61, z }, { x: 0.06, y: 0.26, z: 0.13 }, baseMaterials.weapon, 'player:weapon:grenade-lever')
     return
   }
 
-  addBox(group, { x: 0.58, y: 0.42, z }, { x: 0.11, y: 0.24, z: 0.12 }, baseMaterials.weapon, 'player:weapon:pistol-grip')
-  addBox(group, { x: 0.74, y: 0.54, z }, { x: 0.52, y: 0.14, z: 0.16 }, baseMaterials.weapon, 'player:weapon:pistol-slide')
+  addBox(group, { x: 0.58, y: 0.41, z }, { x: 0.14, y: 0.28, z: 0.14 }, baseMaterials.weapon, 'player:weapon:pistol-grip')
+  addBox(group, { x: 0.74, y: 0.54, z }, { x: 0.52, y: 0.16, z: 0.16 }, baseMaterials.weapon, 'player:weapon:pistol-slide')
+  addBox(group, { x: 0.75, y: 0.63, z }, { x: 0.4, y: 0.04, z: 0.16 }, baseMaterials.weaponLight, 'player:weapon:pistol-sight-rib')
   addBox(group, { x: 1.06, y: 0.55, z }, { x: 0.2, y: 0.09, z: 0.1 }, baseMaterials.weaponLight, 'player:weapon:pistol-barrel')
   addBox(group, { x: 0.66, y: 0.45, z }, { x: 0.16, y: 0.06, z: 0.12 }, baseMaterials.weaponLight, 'player:weapon:pistol-trigger-guard')
 }
@@ -726,44 +735,47 @@ function createArenaObjectModel(entity: GameRenderEntity): Group {
 function createCrateModel(): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0.3, z: 0 }, { x: 0.76, y: 0.6, z: 0.76 }, baseMaterials.crate)
-  addBox(group, { x: 0, y: 0.64, z: 0 }, { x: 0.88, y: 0.1, z: 0.88 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.07, z: 0 }, { x: 0.86, y: 0.12, z: 0.86 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.36, z: -0.42 }, { x: 0.9, y: 0.14, z: 0.08 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.36, z: 0.42 }, { x: 0.9, y: 0.14, z: 0.08 }, baseMaterials.crateTrim)
-  addBox(group, { x: -0.42, y: 0.36, z: 0 }, { x: 0.08, y: 0.14, z: 0.9 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0.42, y: 0.36, z: 0 }, { x: 0.08, y: 0.14, z: 0.9 }, baseMaterials.crateTrim)
-  const frontBrace = addBox(group, { x: -0.18, y: 0.42, z: 0.47 }, { x: 0.52, y: 0.11, z: 0.06 }, baseMaterials.crateTrim)
-  const backBrace = addBox(group, { x: 0.18, y: 0.42, z: -0.47 }, { x: 0.52, y: 0.11, z: 0.06 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.28, z: 0 }, { x: 0.86, y: 0.56, z: 0.72 }, baseMaterials.crate)
+  addBox(group, { x: 0, y: 0.63, z: 0 }, { x: 0.96, y: 0.16, z: 0.82 }, baseMaterials.weaponWood)
+  addBox(group, { x: 0, y: 0.08, z: 0 }, { x: 0.96, y: 0.14, z: 0.82 }, baseMaterials.weaponWood)
+  addBox(group, { x: 0, y: 0.36, z: -0.39 }, { x: 1.02, y: 0.16, z: 0.1 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.36, z: 0.39 }, { x: 1.02, y: 0.16, z: 0.1 }, baseMaterials.crateTrim)
+  addBox(group, { x: -0.45, y: 0.36, z: 0 }, { x: 0.1, y: 0.16, z: 0.86 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0.45, y: 0.36, z: 0 }, { x: 0.1, y: 0.16, z: 0.86 }, baseMaterials.crateTrim)
+  const frontBrace = addBox(group, { x: -0.18, y: 0.43, z: 0.45 }, { x: 0.62, y: 0.13, z: 0.07 }, baseMaterials.hazardYellow)
+  const backBrace = addBox(group, { x: 0.18, y: 0.43, z: -0.45 }, { x: 0.62, y: 0.13, z: 0.07 }, baseMaterials.hazardYellow)
   frontBrace.rotation.y = -Math.PI / 6
   backBrace.rotation.y = Math.PI / 6
-  addBox(group, { x: -0.22, y: 0.72, z: 0 }, { x: 0.1, y: 0.06, z: 0.62 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0.22, y: 0.72, z: 0 }, { x: 0.1, y: 0.06, z: 0.62 }, baseMaterials.crateTrim)
-  addBox(group, { x: 0, y: 0.74, z: 0 }, { x: 0.54, y: 0.04, z: 0.1 }, baseMaterials.wallDark)
+  addBox(group, { x: -0.24, y: 0.76, z: 0 }, { x: 0.1, y: 0.07, z: 0.58 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0.24, y: 0.76, z: 0 }, { x: 0.1, y: 0.07, z: 0.58 }, baseMaterials.crateTrim)
+  addBox(group, { x: 0, y: 0.79, z: 0 }, { x: 0.34, y: 0.06, z: 0.14 }, baseMaterials.weapon)
+  addBox(group, { x: 0, y: 0.84, z: 0 }, { x: 0.18, y: 0.05, z: 0.08 }, baseMaterials.hazardYellow)
 
   return group
 }
 
 function createBarrelModel(): Group {
   const group = new Group()
-  const body = new Mesh(new CylinderGeometry(0.5, 0.43, 0.72, 8), cloneMaterial(baseMaterials.barrel))
-  const topRing = new Mesh(new CylinderGeometry(0.52, 0.48, 0.12, 8), cloneMaterial(baseMaterials.barrelBand))
-  const baseRing = new Mesh(new CylinderGeometry(0.46, 0.52, 0.12, 8), cloneMaterial(baseMaterials.barrelBand))
-  const topPlate = new Mesh(new CylinderGeometry(0.27, 0.33, 0.08, 8), cloneMaterial(baseMaterials.pickupAmmo))
-  const fuseCap = new Mesh(new CylinderGeometry(0.08, 0.1, 0.08, 8), cloneMaterial(baseMaterials.weapon))
+  const body = new Mesh(new CylinderGeometry(0.48, 0.52, 0.78, 10), cloneMaterial(baseMaterials.barrel))
+  const waist = new Mesh(new CylinderGeometry(0.53, 0.53, 0.14, 10), cloneMaterial(baseMaterials.barrelBand))
+  const topRing = new Mesh(new CylinderGeometry(0.56, 0.5, 0.12, 10), cloneMaterial(baseMaterials.barrelBand))
+  const baseRing = new Mesh(new CylinderGeometry(0.5, 0.56, 0.12, 10), cloneMaterial(baseMaterials.barrelBand))
+  const topPlate = new Mesh(new CylinderGeometry(0.32, 0.38, 0.08, 10), cloneMaterial(baseMaterials.hazardYellow))
+  const fuseCap = new Mesh(new CylinderGeometry(0.09, 0.12, 0.1, 8), cloneMaterial(baseMaterials.weapon))
 
-  body.position.y = 0.43
-  topRing.position.y = 0.78
-  baseRing.position.y = 0.1
-  topPlate.position.y = 0.9
-  fuseCap.position.y = 0.99
-  group.add(body, topRing, baseRing, topPlate, fuseCap)
-  addBox(group, { x: -0.3, y: 0.44, z: 0.36 }, { x: 0.08, y: 0.58, z: 0.06 }, baseMaterials.barrelBand)
-  addBox(group, { x: 0.3, y: 0.44, z: 0.36 }, { x: 0.08, y: 0.58, z: 0.06 }, baseMaterials.barrelBand)
-  addBox(group, { x: 0, y: 0.49, z: 0.5 }, { x: 0.16, y: 0.42, z: 0.05 }, baseMaterials.pickupAmmo)
-  addBox(group, { x: 0, y: 0.51, z: 0.54 }, { x: 0.06, y: 0.5, z: 0.04 }, baseMaterials.weapon)
-  addBox(group, { x: 0, y: 0.97, z: -0.14 }, { x: 0.34, y: 0.04, z: 0.06 }, baseMaterials.barrelBand)
-  addBox(group, { x: 0, y: 0.97, z: 0.14 }, { x: 0.34, y: 0.04, z: 0.06 }, baseMaterials.barrelBand)
+  body.position.y = 0.45
+  waist.position.y = 0.45
+  topRing.position.y = 0.82
+  baseRing.position.y = 0.11
+  topPlate.position.y = 0.95
+  fuseCap.position.y = 1.05
+  group.add(body, waist, topRing, baseRing, topPlate, fuseCap)
+  addBox(group, { x: -0.32, y: 0.46, z: 0.4 }, { x: 0.08, y: 0.62, z: 0.07 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0.32, y: 0.46, z: 0.4 }, { x: 0.08, y: 0.62, z: 0.07 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0, y: 0.5, z: 0.53 }, { x: 0.2, y: 0.48, z: 0.06 }, baseMaterials.hazardYellow)
+  addBox(group, { x: 0, y: 0.5, z: 0.58 }, { x: 0.07, y: 0.54, z: 0.045 }, baseMaterials.weapon)
+  addBox(group, { x: 0, y: 1.02, z: -0.16 }, { x: 0.4, y: 0.05, z: 0.07 }, baseMaterials.barrelBand)
+  addBox(group, { x: 0, y: 1.02, z: 0.16 }, { x: 0.4, y: 0.05, z: 0.07 }, baseMaterials.barrelBand)
   configureShadow(group)
 
   return group
@@ -772,13 +784,17 @@ function createBarrelModel(): Group {
 function createDebrisModel(): Group {
   const group = new Group()
 
-  const plank = addBox(group, { x: -0.04, y: 0.11, z: 0 }, { x: 0.5, y: 0.13, z: 0.18 }, baseMaterials.debris)
-  const chip = addBox(group, { x: 0.22, y: 0.08, z: -0.14 }, { x: 0.22, y: 0.1, z: 0.14 }, baseMaterials.crateTrim)
-  const splinter = addBox(group, { x: -0.2, y: 0.08, z: 0.16 }, { x: 0.26, y: 0.08, z: 0.08 }, baseMaterials.wallDark)
+  const plank = addBox(group, { x: -0.07, y: 0.11, z: 0 }, { x: 0.58, y: 0.13, z: 0.18 }, baseMaterials.debris)
+  const beam = addBox(group, { x: 0.18, y: 0.15, z: 0.08 }, { x: 0.36, y: 0.15, z: 0.16 }, baseMaterials.weaponWood)
+  const chip = addBox(group, { x: 0.2, y: 0.08, z: -0.2 }, { x: 0.28, y: 0.1, z: 0.15 }, baseMaterials.crateTrim)
+  const splinter = addBox(group, { x: -0.24, y: 0.08, z: 0.17 }, { x: 0.3, y: 0.08, z: 0.08 }, baseMaterials.wallDark)
+  const wedge = addBox(group, { x: 0.02, y: 0.2, z: -0.08 }, { x: 0.18, y: 0.2, z: 0.12 }, baseMaterials.hazardYellow)
 
   plank.rotation.y = Math.PI / 6
+  beam.rotation.y = -Math.PI / 5
   chip.rotation.y = -Math.PI / 8
   splinter.rotation.y = Math.PI / 3
+  wedge.rotation.y = Math.PI / 4
 
   return group
 }
@@ -818,12 +834,18 @@ function createPickupModel(entity: GameRenderEntity): Group {
   const group = new Group()
   const material = pickupMaterial(entity)
 
-  addBox(group, { x: 0, y: 0.16, z: 0 }, { x: 0.68, y: 0.24, z: 0.68 }, baseMaterials.healthBarBack)
-  addBox(group, { x: 0, y: 0.38, z: 0 }, { x: 0.56, y: 0.36, z: 0.56 }, material)
+  addBox(group, { x: 0, y: 0.08, z: 0 }, { x: 0.78, y: 0.14, z: 0.78 }, baseMaterials.pickupBase)
+  addBox(group, { x: 0, y: 0.18, z: 0 }, { x: 0.66, y: 0.08, z: 0.66 }, baseMaterials.pickupBaseTrim)
+  addBox(group, { x: -0.33, y: 0.24, z: -0.33 }, { x: 0.14, y: 0.08, z: 0.14 }, material)
+  addBox(group, { x: 0.33, y: 0.24, z: -0.33 }, { x: 0.14, y: 0.08, z: 0.14 }, material)
+  addBox(group, { x: -0.33, y: 0.24, z: 0.33 }, { x: 0.14, y: 0.08, z: 0.14 }, material)
+  addBox(group, { x: 0.33, y: 0.24, z: 0.33 }, { x: 0.14, y: 0.08, z: 0.14 }, material)
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.pickupHealth) {
-    addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.1, y: 0.08, z: 0.36 }, baseMaterials.markerRed)
-    addBox(group, { x: 0.01, y: 0.65, z: 0 }, { x: 0.36, y: 0.08, z: 0.1 }, baseMaterials.markerRed)
+    addBox(group, { x: 0, y: 0.42, z: 0 }, { x: 0.5, y: 0.34, z: 0.42 }, material)
+    addBox(group, { x: 0, y: 0.63, z: 0 }, { x: 0.28, y: 0.08, z: 0.18 }, baseMaterials.pickupBaseTrim, 'pickup:health-handle')
+    addBox(group, { x: 0.01, y: 0.67, z: 0 }, { x: 0.1, y: 0.08, z: 0.36 }, baseMaterials.markerRed)
+    addBox(group, { x: 0.01, y: 0.67, z: 0 }, { x: 0.36, y: 0.08, z: 0.1 }, baseMaterials.markerRed)
   }
   else if (entity.assetAlias === GAME_ASSET_ALIASES.pickupAmmo) {
     addAmmoPickupDetails(group)
@@ -839,23 +861,27 @@ function createPickupModel(entity: GameRenderEntity): Group {
 }
 
 function addAmmoPickupDetails(group: Group): void {
-  addBox(group, { x: 0, y: 0.6, z: -0.3 }, { x: 0.48, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-label-stripe')
-  addBox(group, { x: 0, y: 0.62, z: 0.3 }, { x: 0.48, y: 0.08, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-lid-stripe')
+  addBox(group, { x: 0, y: 0.39, z: 0 }, { x: 0.68, y: 0.32, z: 0.48 }, baseMaterials.weapon, 'pickup:ammo-case')
+  addBox(group, { x: 0, y: 0.58, z: 0 }, { x: 0.74, y: 0.12, z: 0.54 }, baseMaterials.pickupAmmo, 'pickup:ammo-lid')
+  addBox(group, { x: 0, y: 0.63, z: -0.29 }, { x: 0.52, y: 0.09, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-label-stripe')
+  addBox(group, { x: 0, y: 0.64, z: 0.29 }, { x: 0.52, y: 0.09, z: 0.08 }, baseMaterials.weapon, 'pickup:ammo-lid-stripe')
+  addBox(group, { x: -0.32, y: 0.4, z: 0 }, { x: 0.08, y: 0.3, z: 0.42 }, baseMaterials.hazardYellow, 'pickup:ammo-left-latch')
+  addBox(group, { x: 0.32, y: 0.4, z: 0 }, { x: 0.08, y: 0.3, z: 0.42 }, baseMaterials.hazardYellow, 'pickup:ammo-right-latch')
 
   for (let index = 0; index < 3; index += 1) {
-    const round = new Mesh(new CylinderGeometry(0.055, 0.055, 0.48, 8), cloneMaterial(baseMaterials.projectile))
+    const round = new Mesh(new CylinderGeometry(0.065, 0.065, 0.52, 8), cloneMaterial(baseMaterials.projectile))
 
     round.name = `pickup:ammo-round-${index}`
     round.rotation.z = Math.PI / 2
-    round.position.set(0, 0.71, -0.18 + index * 0.18)
+    round.position.set(0.03, 0.77, -0.18 + index * 0.18)
     round.castShadow = true
     round.receiveShadow = true
     group.add(round)
 
     addBox(
       group,
-      { x: 0.26, y: 0.71, z: -0.18 + index * 0.18 },
-      { x: 0.06, y: 0.08, z: 0.08 },
+      { x: 0.32, y: 0.77, z: -0.18 + index * 0.18 },
+      { x: 0.08, y: 0.09, z: 0.09 },
       baseMaterials.weaponLight,
       `pickup:ammo-round-tip-${index}`,
     )
@@ -863,12 +889,13 @@ function addAmmoPickupDetails(group: Group): void {
 }
 
 function addShotgunPickupDetails(group: Group): void {
-  addBox(group, { x: 0.08, y: 0.68, z: -0.07 }, { x: 0.62, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-top')
-  addBox(group, { x: 0.08, y: 0.68, z: 0.07 }, { x: 0.62, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-bottom')
-  addBox(group, { x: -0.2, y: 0.66, z: 0 }, { x: 0.22, y: 0.15, z: 0.22 }, baseMaterials.weapon, 'pickup:shotgun-receiver')
-  addBox(group, { x: -0.39, y: 0.66, z: 0 }, { x: 0.22, y: 0.13, z: 0.28 }, baseMaterials.crateTrim, 'pickup:shotgun-stock')
-  addBox(group, { x: 0.03, y: 0.75, z: 0 }, { x: 0.2, y: 0.08, z: 0.2 }, baseMaterials.weapon, 'pickup:shotgun-pump')
-  addBox(group, { x: -0.2, y: 0.56, z: 0 }, { x: 0.1, y: 0.18, z: 0.12 }, baseMaterials.weapon, 'pickup:shotgun-grip')
+  addBox(group, { x: -0.43, y: 0.52, z: 0 }, { x: 0.26, y: 0.16, z: 0.3 }, baseMaterials.weaponWood, 'pickup:shotgun-stock')
+  addBox(group, { x: -0.18, y: 0.55, z: 0 }, { x: 0.3, y: 0.18, z: 0.24 }, baseMaterials.weapon, 'pickup:shotgun-receiver')
+  addBox(group, { x: 0.14, y: 0.64, z: -0.065 }, { x: 0.78, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-top')
+  addBox(group, { x: 0.14, y: 0.52, z: 0.065 }, { x: 0.76, y: 0.07, z: 0.06 }, baseMaterials.weaponLight, 'pickup:shotgun-barrel-bottom')
+  addBox(group, { x: 0.02, y: 0.45, z: 0 }, { x: 0.3, y: 0.1, z: 0.22 }, baseMaterials.crateTrim, 'pickup:shotgun-pump')
+  addBox(group, { x: -0.15, y: 0.37, z: 0 }, { x: 0.11, y: 0.22, z: 0.13 }, baseMaterials.weapon, 'pickup:shotgun-grip')
+  addBox(group, { x: 0.57, y: 0.57, z: 0 }, { x: 0.12, y: 0.13, z: 0.16 }, baseMaterials.weaponLight, 'pickup:shotgun-muzzle')
 }
 
 function addGrenadePickupDetails(group: Group): void {
@@ -877,11 +904,11 @@ function addGrenadePickupDetails(group: Group): void {
 }
 
 function addPickupGrenade(group: Group, name: string, z: number): void {
-  const body = new Mesh(new SphereGeometry(0.18, 10, 8), cloneMaterial(baseMaterials.grenade))
-  const cap = new Mesh(new CylinderGeometry(0.065, 0.075, 0.08, 8), cloneMaterial(baseMaterials.weapon))
+  const body = new Mesh(new SphereGeometry(0.21, 10, 8), cloneMaterial(baseMaterials.grenade))
+  const cap = new Mesh(new CylinderGeometry(0.07, 0.085, 0.08, 8), cloneMaterial(baseMaterials.weapon))
 
   body.name = `pickup:grenade-${name}:body`
-  body.position.set(0.02, 0.66, z)
+  body.position.set(0.02, 0.62, z)
   body.castShadow = true
   body.receiveShadow = true
   cap.name = `pickup:grenade-${name}:cap`
@@ -889,24 +916,26 @@ function addPickupGrenade(group: Group, name: string, z: number): void {
   cap.castShadow = true
   cap.receiveShadow = true
   group.add(body, cap)
-  addBox(group, { x: 0.14, y: 0.7, z }, { x: 0.04, y: 0.22, z: 0.08 }, baseMaterials.weaponLight, `pickup:grenade-${name}:lever`)
-  addBox(group, { x: -0.06, y: 0.85, z }, { x: 0.16, y: 0.025, z: 0.04 }, baseMaterials.weaponLight, `pickup:grenade-${name}:pin`)
+  addBox(group, { x: 0.02, y: 0.62, z }, { x: 0.42, y: 0.07, z: 0.42 }, baseMaterials.grenadeBand, `pickup:grenade-${name}:band`)
+  addBox(group, { x: 0.16, y: 0.64, z }, { x: 0.045, y: 0.25, z: 0.09 }, baseMaterials.weaponLight, `pickup:grenade-${name}:lever`)
+  addBox(group, { x: -0.07, y: 0.86, z }, { x: 0.18, y: 0.03, z: 0.05 }, baseMaterials.weaponLight, `pickup:grenade-${name}:pin`)
 }
 
 function createProjectileModel(entity: GameRenderEntity): Group {
   const group = new Group()
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.projectileGrenade) {
-    const grenade = new Mesh(new SphereGeometry(0.19, 12, 8), cloneMaterial(baseMaterials.grenade))
+    const grenade = new Mesh(new SphereGeometry(0.21, 10, 8), cloneMaterial(baseMaterials.grenade))
 
     grenade.name = 'projectile:grenade-body'
     grenade.position.y = 0.42
     grenade.castShadow = true
     group.add(grenade)
-    addBox(group, { x: -0.08, y: 0.48, z: 0 }, { x: 0.04, y: 0.18, z: 0.32 }, baseMaterials.weaponLight, 'projectile:grenade-highlight')
-    addBox(group, { x: 0, y: 0.64, z: 0 }, { x: 0.14, y: 0.04, z: 0.12 }, baseMaterials.weaponLight, 'projectile:grenade-pin')
-    addBox(group, { x: 0.13, y: 0.46, z: 0 }, { x: 0.05, y: 0.18, z: 0.1 }, baseMaterials.weapon, 'projectile:grenade-lever')
-    addBox(group, { x: 0.25, y: 0.65, z: 0 }, { x: 0.18, y: 0.04, z: 0.04 }, baseMaterials.spark, 'projectile:grenade-fuse')
+    addBox(group, { x: 0, y: 0.42, z: 0 }, { x: 0.43, y: 0.07, z: 0.43 }, baseMaterials.grenadeBand, 'projectile:grenade-band')
+    addBox(group, { x: -0.09, y: 0.48, z: 0 }, { x: 0.045, y: 0.2, z: 0.34 }, baseMaterials.weaponLight, 'projectile:grenade-highlight')
+    addBox(group, { x: 0, y: 0.66, z: 0 }, { x: 0.16, y: 0.045, z: 0.13 }, baseMaterials.weaponLight, 'projectile:grenade-pin')
+    addBox(group, { x: 0.15, y: 0.46, z: 0 }, { x: 0.055, y: 0.2, z: 0.11 }, baseMaterials.weapon, 'projectile:grenade-lever')
+    addBox(group, { x: 0.29, y: 0.68, z: 0 }, { x: 0.22, y: 0.045, z: 0.045 }, baseMaterials.spark, 'projectile:grenade-fuse')
     return group
   }
 
@@ -1001,29 +1030,34 @@ function createHealthBarModel(): Group {
 function createWeaponIndicatorModel(entity: GameRenderEntity): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.46, y: 0.28, z: 0.04 }, baseMaterials.healthBarBack)
+  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.5, y: 0.3, z: 0.04 }, baseMaterials.healthBarBack)
+  addBox(group, { x: -0.22, y: 0.12, z: 0.055 }, { x: 0.08, y: 0.05, z: 0.05 }, baseMaterials.pickupBaseTrim)
+  addBox(group, { x: 0.22, y: -0.12, z: 0.055 }, { x: 0.08, y: 0.05, z: 0.05 }, baseMaterials.pickupBaseTrim)
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.projectileGrenade) {
-    const grenade = new Mesh(new SphereGeometry(0.12, 10, 8), cloneMaterial(baseMaterials.grenade))
+    const grenade = new Mesh(new SphereGeometry(0.13, 10, 8), cloneMaterial(baseMaterials.grenade))
 
     grenade.name = 'ui:weapon-indicator:grenade-body'
     grenade.position.z = 0.05
     group.add(grenade)
-    addBox(group, { x: -0.04, y: 0.02, z: 0.11 }, { x: 0.03, y: 0.14, z: 0.04 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-highlight')
-    addBox(group, { x: 0.01, y: 0.15, z: 0.11 }, { x: 0.11, y: 0.03, z: 0.04 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-pin')
-    addBox(group, { x: 0.12, y: 0.04, z: 0.11 }, { x: 0.03, y: 0.12, z: 0.04 }, baseMaterials.weapon, 'ui:weapon-indicator:grenade-lever')
+    addBox(group, { x: 0, y: 0, z: 0.105 }, { x: 0.26, y: 0.04, z: 0.04 }, baseMaterials.grenadeBand, 'ui:weapon-indicator:grenade-band')
+    addBox(group, { x: -0.05, y: 0.02, z: 0.13 }, { x: 0.035, y: 0.15, z: 0.045 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-highlight')
+    addBox(group, { x: 0.01, y: 0.16, z: 0.13 }, { x: 0.12, y: 0.03, z: 0.045 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-pin')
+    addBox(group, { x: 0.13, y: 0.04, z: 0.13 }, { x: 0.035, y: 0.13, z: 0.045 }, baseMaterials.weapon, 'ui:weapon-indicator:grenade-lever')
     return group
   }
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.pickupShotgun) {
-    addBox(group, { x: 0.02, y: 0.04, z: 0.06 }, { x: 0.38, y: 0.05, z: 0.05 }, baseMaterials.weaponLight)
-    addBox(group, { x: 0.02, y: -0.04, z: 0.06 }, { x: 0.38, y: 0.05, z: 0.05 }, baseMaterials.weaponLight)
-    addBox(group, { x: -0.17, y: 0, z: 0.065 }, { x: 0.1, y: 0.16, z: 0.05 }, baseMaterials.weapon)
+    addBox(group, { x: 0.05, y: 0.055, z: 0.07 }, { x: 0.4, y: 0.045, z: 0.05 }, baseMaterials.weaponLight)
+    addBox(group, { x: 0.05, y: -0.015, z: 0.07 }, { x: 0.38, y: 0.045, z: 0.05 }, baseMaterials.weaponLight)
+    addBox(group, { x: -0.17, y: 0.02, z: 0.075 }, { x: 0.12, y: 0.16, z: 0.055 }, baseMaterials.weapon)
+    addBox(group, { x: -0.24, y: -0.05, z: 0.075 }, { x: 0.1, y: 0.11, z: 0.055 }, baseMaterials.weaponWood)
     return group
   }
 
-  addBox(group, { x: 0.02, y: 0.02, z: 0.06 }, { x: 0.36, y: 0.07, z: 0.05 }, baseMaterials.projectile)
-  addBox(group, { x: -0.12, y: -0.06, z: 0.065 }, { x: 0.12, y: 0.12, z: 0.05 }, baseMaterials.weapon)
+  addBox(group, { x: 0.05, y: 0.035, z: 0.07 }, { x: 0.36, y: 0.07, z: 0.05 }, baseMaterials.weaponLight)
+  addBox(group, { x: -0.11, y: -0.07, z: 0.075 }, { x: 0.12, y: 0.15, z: 0.055 }, baseMaterials.weapon)
+  addBox(group, { x: 0.23, y: 0.035, z: 0.08 }, { x: 0.08, y: 0.05, z: 0.06 }, baseMaterials.projectile)
 
   return group
 }
@@ -1031,14 +1065,21 @@ function createWeaponIndicatorModel(entity: GameRenderEntity): Group {
 function createAmmoPipsModel(): Group {
   const group = new Group()
 
-  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.46, y: 0.28, z: 0.04 }, baseMaterials.healthBarBack)
+  addBox(group, { x: 0, y: 0, z: 0 }, { x: 0.5, y: 0.3, z: 0.04 }, baseMaterials.healthBarBack)
   for (let index = 0; index < 3; index += 1) {
     addBox(
       group,
       { x: -0.14 + index * 0.14, y: 0, z: 0.06 },
-      { x: 0.08, y: 0.18, z: 0.05 },
+      { x: 0.08, y: 0.2, z: 0.05 },
       baseMaterials.healthBarEmpty,
       `ammo-pip-${index}`,
+    )
+    addBox(
+      group,
+      { x: -0.14 + index * 0.14, y: 0.12, z: 0.07 },
+      { x: 0.08, y: 0.04, z: 0.055 },
+      baseMaterials.weaponLight,
+      `ammo-pip-tip-${index}`,
     )
   }
 
