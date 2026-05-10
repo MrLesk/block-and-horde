@@ -11,6 +11,10 @@ import {
   type GameRenderEntity,
 } from '../app/game/rendering'
 import {
+  PLAYER_PRESENTATION_ACCENTS,
+  playerPresentationColors,
+} from '../app/game/rendering/player-colors'
+import {
   applyEntityPresentationState,
   createEntityGroup,
   resolveThreeCameraPlan,
@@ -427,6 +431,41 @@ describe('game render frame mapping', () => {
     }
   })
 
+  it('assigns distinct player model colors to the first sixteen active player slots', async () => {
+    const players: NonNullable<GameSimulationConfig['players']> = Array.from({ length: 17 }, (_, index) => ({
+      id: `player${index + 1}`,
+      seat: `player${index + 1}`,
+      position: { x: index % 8, y: Math.floor(index / 8) },
+    }))
+    const snapshot = simulationSnapshot({
+      ...renderConfig,
+      players,
+    })
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+    const playerEntities = players.map((player) => {
+      const entity = frame.entities.find(candidate => candidate.id === `player:${player.id}`)
+
+      if (!entity) {
+        throw new Error(`Expected render entity for ${player.id}`)
+      }
+
+      return entity
+    })
+    const playerAccentColors = playerEntities.map(entity =>
+      namedMeshColor(createEntityGroup(entity), 'player:chest-accent'))
+
+    expect(playerEntities.map(entity => entity.playerColorIndex)).toEqual(players.map((_, index) => index))
+    expect(new Set(playerAccentColors.slice(0, PLAYER_PRESENTATION_ACCENTS.length)).size)
+      .toBe(PLAYER_PRESENTATION_ACCENTS.length)
+    expect(playerAccentColors.slice(0, PLAYER_PRESENTATION_ACCENTS.length)).toEqual([...PLAYER_PRESENTATION_ACCENTS])
+    expect(playerAccentColors[PLAYER_PRESENTATION_ACCENTS.length])
+      .toBe(playerPresentationColors(PLAYER_PRESENTATION_ACCENTS.length).accent)
+    expect(playerAccentColors[PLAYER_PRESENTATION_ACCENTS.length]).not.toBe(playerAccentColors[0])
+  })
+
   it('renders selected weapons as readable player-held props', async () => {
     const snapshot = simulationSnapshot(renderConfig)
     const playerIndex = snapshot.players.findIndex(player => player.id === 'player1')
@@ -468,9 +507,9 @@ describe('game render frame mapping', () => {
     const grenadeHighlightBounds = namedBounds(grenade.group, 'player:weapon:grenade-highlight')
     const grenadeBandBounds = namedBounds(grenade.group, 'player:weapon:grenade-band')
 
-    expect(sceneObjectSignature(pistol.player)).toBe('player:player:player1:pistol')
-    expect(sceneObjectSignature(shotgun.player)).toBe('player:player:player1:shotgun')
-    expect(sceneObjectSignature(grenade.player)).toBe('player:player:player1:grenade')
+    expect(sceneObjectSignature(pistol.player)).toBe('player:player:player1:pistol:0')
+    expect(sceneObjectSignature(shotgun.player)).toBe('player:player:player1:shotgun:0')
+    expect(sceneObjectSignature(grenade.player)).toBe('player:player:player1:grenade:0')
     expect(pistolSlideBounds.max.x - pistolSlideBounds.min.x).toBeGreaterThan(0.42)
     expect(pistolGripBounds.max.y - pistolGripBounds.min.y).toBeGreaterThan(0.2)
     expect(shotgunBarrelBounds.max.x - shotgunBarrelBounds.min.x)
@@ -880,7 +919,7 @@ describe('game render frame mapping', () => {
     const crate = frame.entities.find(entity => entity.id === 'arena-object:crate-1')
     const projectile = frame.entities.find(entity => entity.id === 'projectile:round-1')
 
-    expect(player && sceneObjectSignature(player)).toBe('player:player:player1:pistol')
+    expect(player && sceneObjectSignature(player)).toBe('player:player:player1:pistol:0')
     expect(enemy && sceneObjectSignature(enemy)).toBe('enemy:brute')
     expect(runner && sceneObjectSignature(runner)).toBe('enemy:runner')
     expect(crate && sceneObjectSignature(crate)).toBe(`arena-object:${GAME_ASSET_ALIASES.breakableCrate}`)
@@ -1332,6 +1371,23 @@ function firstMesh(object: Object3D): Mesh {
 
 function overlapLength(aMin: number, aMax: number, bMin: number, bMax: number): number {
   return Math.max(0, Math.min(aMax, bMax) - Math.max(aMin, bMin))
+}
+
+function namedMeshColor(object: Object3D, name: string): number {
+  const mesh = object.getObjectByName(name)
+
+  if (!(mesh instanceof Mesh)) {
+    throw new Error(`Expected mesh named ${name}`)
+  }
+
+  const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+  const color = (material as { color?: { getHex(): number } } | undefined)?.color
+
+  if (!color) {
+    throw new Error(`Expected material color for ${name}`)
+  }
+
+  return color.getHex()
 }
 
 function collectMeshColors(object: Object3D): number[] {

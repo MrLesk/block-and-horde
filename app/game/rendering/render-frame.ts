@@ -387,7 +387,7 @@ export function buildGameRenderFrame(
     }
   }
 
-  for (const player of snapshot.players) {
+  for (const [playerColorIndex, player] of snapshot.players.entries()) {
     const entityId = `player:${player.id}`
     const playerPosition = interpolate(`player:${player.id}`, player.position)
     const playerVisualPosition = playerPosition
@@ -412,6 +412,7 @@ export function buildGameRenderFrame(
       anchor: FOOT_ANCHOR,
       rotation: vectorAngle(player.aimDirection),
       scale: playerScale,
+      playerColorIndex,
       weaponKind: player.currentWeapon,
       alpha: player.status === 'down' ? 0.62 : 1,
       tint: damageFeedback > 0 ? 0xfff4d8 : undefined,

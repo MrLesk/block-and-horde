@@ -107,8 +107,9 @@ Every gameplay object must remain identifiable at combat scale.
 
 - Player silhouettes are wider and cleaner than enemy silhouettes, with a
   visible head, torso, weapon side, feet, and ground shadow.
-- Local host players and online players may use different body color and marker
-  color, but generated online player ids do not require unique silhouettes.
+- The first sixteen active player slots use visually distinct player identity
+  colors in the lobby and in combat. Later player slots may reuse those color
+  families with deterministic shade variations.
 - Player and enemy silhouettes are directional mesh groups. Actors rotate around
   the vertical axis from authoritative aim, movement, or target direction.
 - Active players show compact in-world health, current weapon, and ammo markers

@@ -54,6 +54,7 @@ export interface GameRenderEntity {
   animationState?: GameRenderAnimationState
   animationPhase?: number
   presentationVariant?: GameRenderPresentationVariant
+  playerColorIndex?: number
   weaponKind?: SimulationWeaponKind
   alpha: number
   tint?: number

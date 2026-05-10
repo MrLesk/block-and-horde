@@ -31,6 +31,7 @@ import {
   GameRenderFrameBuffer,
   GAME_RENDER_WORLD_UNIT_PX,
 } from './render-frame'
+import { playerPresentationColors } from './player-colors'
 import type {
   GameRenderCamera,
   GameRenderEffect,
@@ -89,13 +90,7 @@ const baseMaterials = {
   weaponWood: standardMaterial(0xb56533, 0.76, 0.08),
   hazardYellow: standardMaterial(0xf4c95d, 0.48, 0.18, 0xc58a22, 0.1),
   grenadeBand: standardMaterial(0x1d2924, 0.78, 0.12),
-  playerHost: standardMaterial(0x16333b, 0.72, 0.08),
-  playerGuest: standardMaterial(0x261f33, 0.72, 0.08),
-  playerAccentHost: standardMaterial(0x34d8c0, 0.42, 0.18),
-  playerAccentGuest: standardMaterial(0xf0b64d, 0.48, 0.18),
   skin: standardMaterial(0xe0b995, 0.72, 0.02),
-  visorHost: standardMaterial(0x80e8ff, 0.32, 0.12, 0x1fb4d8, 0.8),
-  visorGuest: standardMaterial(0xff8faf, 0.32, 0.12, 0xd14672, 0.8),
   weapon: standardMaterial(0x1a2024, 0.58, 0.42),
   weaponLight: standardMaterial(0xdbe7e8, 0.35, 0.2),
   zombie: standardMaterial(0x5f9f4d, 0.88, 0.04),
@@ -407,7 +402,7 @@ export function sceneObjectSignature(entity: GameRenderEntity): string {
   }
 
   if (entity.kind === 'player') {
-    return `${entity.kind}:${entity.id}:${entity.weaponKind ?? 'pistol'}`
+    return `${entity.kind}:${entity.id}:${entity.weaponKind ?? 'pistol'}:${entity.playerColorIndex ?? 0}`
   }
 
   if (entity.kind === 'enemy') {
@@ -444,12 +439,11 @@ export function createEntityGroup(entity: GameRenderEntity): Group {
 }
 
 function createPlayerModel(entity: GameRenderEntity): Group {
-  const playerIndex = Number(entity.id.replace('player:player', '')) || 1
-  const host = playerIndex === 1
+  const colors = playerPresentationColors(entity.playerColorIndex ?? 0)
   const group = new Group()
-  const bodyMaterial = cloneMaterial(host ? baseMaterials.playerHost : baseMaterials.playerGuest)
-  const accentMaterial = cloneMaterial(host ? baseMaterials.playerAccentHost : baseMaterials.playerAccentGuest)
-  const visorMaterial = cloneMaterial(host ? baseMaterials.visorHost : baseMaterials.visorGuest)
+  const bodyMaterial = standardMaterial(colors.body, 0.72, 0.08)
+  const accentMaterial = standardMaterial(colors.accent, 0.42, 0.18)
+  const visorMaterial = standardMaterial(colors.visor, 0.32, 0.12, colors.visorGlow, 0.8)
 
   addBox(group, { x: -0.02, y: 0.48, z: 0 }, { x: 0.66, y: 0.7, z: 0.44 }, bodyMaterial, 'player:body')
   addBox(group, { x: 0.08, y: 0.66, z: 0 }, { x: 0.48, y: 0.16, z: 0.48 }, accentMaterial, 'player:chest-accent')

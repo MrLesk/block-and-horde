@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import type { MultiplayerRoomLocalControlKind, MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
+import { colorToCssHex, playerPresentationColors } from '~/game/rendering/player-colors'
 import { simulationPlayerIds } from '~/game/simulation'
 
 const props = defineProps<{
@@ -100,6 +101,17 @@ const controlCards = computed(() => {
   return [...cards, inviteControlCard]
 })
 const showControlCards = computed(() => controlCards.value.length > 0)
+
+function playerCardStyle(playerIndex: number): Record<string, string> {
+  const colors = playerPresentationColors(playerIndex)
+  const accent = colorToCssHex(colors.accent)
+
+  return {
+    '--player-accent': accent,
+    backgroundColor: colorToCssHex(colors.body),
+    borderColor: accent,
+  }
+}
 </script>
 
 <template>
@@ -187,15 +199,19 @@ const showControlCards = computed(() => controlCards.value.length > 0)
 
         <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
           <div
-            v-for="player in visiblePlayers"
+            v-for="(player, playerIndex) in visiblePlayers"
             :key="player.playerId"
-            class="aspect-square min-h-[7.5rem] overflow-hidden border border-[#b9c7a7]/40 bg-[#172015] p-4"
+            class="aspect-square min-h-[7.5rem] overflow-hidden border p-4"
+            :style="playerCardStyle(playerIndex)"
           >
             <div class="flex h-full min-h-0 flex-col justify-between gap-3">
               <div class="min-w-0">
-                <p class="truncate text-sm font-black uppercase tracking-[0.1em] text-[#b9c7a7]">
-                  {{ player.title }}
-                </p>
+                <div class="flex items-center gap-2">
+                  <span class="h-2.5 w-2.5 shrink-0 border border-[#f4f0df]/25 bg-[var(--player-accent)]" />
+                  <p class="truncate text-sm font-black uppercase tracking-[0.1em] text-[#b9c7a7]">
+                    {{ player.title }}
+                  </p>
+                </div>
                 <p class="mt-1 truncate text-xs font-black uppercase tracking-[0.08em] text-[#f4f0df]">
                   {{ player.badge }}
                 </p>
@@ -364,11 +380,15 @@ const showControlCards = computed(() => controlCards.value.length > 0)
           </p>
           <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div
-              v-for="player in room.players"
+              v-for="(player, playerIndex) in room.players"
               :key="`full-${player.playerId}`"
-              class="flex items-center justify-between gap-3 border border-[#f4f0df]/12 bg-[#151914]/80 px-3 py-2"
+              class="flex items-center justify-between gap-3 border bg-[#151914]/80 px-3 py-2"
+              :style="playerCardStyle(playerIndex)"
             >
-              <span class="text-sm font-black text-[#f4f0df]">{{ player.title }}</span>
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 border border-[#f4f0df]/25 bg-[var(--player-accent)]" />
+                <span class="truncate text-sm font-black text-[#f4f0df]">{{ player.title }}</span>
+              </span>
               <span class="text-xs font-bold uppercase tracking-[0.12em] text-[#b9c7a7]">{{ player.badge }}</span>
             </div>
           </div>
