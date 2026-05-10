@@ -3,7 +3,7 @@ use crate::geometry::{
     normalize, segment_bounds_hit_fraction, segment_circle_hit_fraction, Vector,
 };
 use crate::simulation::GameSimulation;
-use crate::state::{ArenaObjectState, ProjectileState};
+use crate::state::{ArenaObjectState, PickupState, ProjectileState};
 
 impl GameSimulation {
     pub(crate) fn advance_projectiles(&mut self) {
@@ -11,6 +11,7 @@ impl GameSimulation {
         let mut next_projectiles = Vec::new();
         let mut defeated_enemy_ids = Vec::new();
         let mut destroyed_arena_object_ids = Vec::new();
+        let mut spawned_pickups = Vec::new();
 
         for mut projectile in std::mem::take(&mut self.state.entities.projectiles) {
             let previous_position = projectile.position;
@@ -35,6 +36,9 @@ impl GameSimulation {
                     if self.damage_arena_object(index, &projectile) {
                         let arena_object = &self.state.entities.arena_objects[index];
                         destroyed_arena_object_ids.push(arena_object.id.clone());
+                        if arena_object.kind == "crate" {
+                            spawned_pickups.push(crate_pickup(arena_object, self.state.clock.tick));
+                        }
                         self.physics.remove_arena_object(&arena_object.id);
                     }
                     projectile.age_ticks = projectile.lifetime_ticks;
@@ -48,6 +52,7 @@ impl GameSimulation {
         }
 
         self.state.entities.projectiles = next_projectiles;
+        self.state.entities.pickups.extend(spawned_pickups);
 
         for enemy_id in defeated_enemy_ids {
             self.emit_gameplay_event("enemy-defeated", Some(enemy_id), None);
@@ -178,4 +183,29 @@ fn segment_arena_object_hit_fraction(
     arena_object: &ArenaObjectState,
 ) -> Option<f32> {
     segment_bounds_hit_fraction(start, end, arena_object.position, arena_object.size)
+}
+
+fn crate_pickup(arena_object: &ArenaObjectState, tick: u32) -> PickupState {
+    let (kind, amount) = crate_pickup_payload(&arena_object.id, tick);
+
+    PickupState {
+        id: format!("{}-loot", arena_object.id),
+        kind: kind.to_string(),
+        position: arena_object.position,
+        amount,
+        available: true,
+    }
+}
+
+fn crate_pickup_payload(arena_object_id: &str, tick: u32) -> (&'static str, u32) {
+    let seed = arena_object_id.bytes().fold(tick, |seed, byte| {
+        seed.wrapping_mul(31).wrapping_add(byte as u32)
+    });
+
+    match seed % 4 {
+        0 => ("health", 25),
+        1 => ("ammo", 12),
+        2 => ("shotgun", 6),
+        _ => ("grenades", 2),
+    }
 }

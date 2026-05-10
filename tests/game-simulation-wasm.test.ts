@@ -254,6 +254,7 @@ describe('Rust/WASM game simulation bridge', () => {
       const step = simulation.stepTicks(3)
       const snapshot = simulation.snapshot()
       const crate = snapshot.arenaObjects.find(arenaObject => arenaObject.id === 'crate-east')
+      const pickup = snapshot.pickups.find(candidate => candidate.id === 'crate-east-loot')
 
       expect(crate).toEqual(expect.objectContaining({
         status: 'destroyed',
@@ -261,10 +262,89 @@ describe('Rust/WASM game simulation bridge', () => {
         solid: false,
       }))
       expect(snapshot.projectiles).toHaveLength(0)
+      expect(snapshot.pickups).toHaveLength(1)
+      expect(pickup).toEqual(expect.objectContaining({
+        available: true,
+      }))
+      expect(pickup?.position.x).toBeCloseTo(2.6)
+      expect(pickup?.position.y).toBeCloseTo(0.4526)
+      expect(['health', 'ammo', 'shotgun', 'grenades']).toContain(pickup?.kind)
+      expect(pickup?.amount).toBeGreaterThan(0)
       expect(step.events).toContainEqual(expect.objectContaining({
         kind: 'breakable-destroyed',
         entityId: 'crate-east',
       }))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('resolves enemy contact attacks and downed-player events', async () => {
+    const simulation = await createWasmGameSimulation({
+      ...bridgeConfig(),
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+          health: 20,
+          maxHealth: 20,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 0.6, y: 0 },
+          movementSpeed: 0,
+          contactDamage: 10,
+          contactRadius: 3,
+          attackCooldownTicks: 3,
+          attackCooldownTicksRemaining: 0,
+          contactKnockbackImpulse: 2,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.stepTicks(1)
+
+      const damagedSnapshot = simulation.snapshot()
+      const damagedPlayer = damagedSnapshot.players.find(player => player.id === 'player1')
+      const enemy = damagedSnapshot.enemies.find(candidate => candidate.id === 'zombie-1')
+
+      expect(damagedPlayer).toEqual(expect.objectContaining({
+        health: 10,
+        status: 'alive',
+      }))
+      expect(enemy?.attackCooldownTicksRemaining).toBe(3)
+
+      simulation.stepTicks(2)
+
+      expect(
+        simulation.snapshot().players.find(player => player.id === 'player1')?.health,
+      ).toBe(10)
+
+      const step = simulation.stepTicks(1)
+      const downedSnapshot = simulation.snapshot()
+      const downedPlayer = downedSnapshot.players.find(player => player.id === 'player1')
+
+      expect(downedPlayer).toEqual(expect.objectContaining({
+        health: 0,
+        status: 'down',
+      }))
+      expect(step.events).toContainEqual(expect.objectContaining({
+        kind: 'player-downed',
+        playerId: 'player1',
+      }))
+
+      simulation.stepTicks(1)
+
+      expect(
+        simulation.snapshot().enemies.find(candidate => candidate.id === 'zombie-1')?.targetPlayerId,
+      ).toBeNull()
     } finally {
       simulation.dispose()
     }

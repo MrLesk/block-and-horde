@@ -199,6 +199,7 @@ impl GameSimulation {
             self.prepare_physics();
             self.physics.step();
             self.sync_physics_state();
+            self.resolve_enemy_contact_attacks();
             self.clear_wave_if_complete();
         }
     }
@@ -234,6 +235,14 @@ impl GameSimulation {
                 player.movement_intent = normalize(command.movement);
                 player.aim_direction = read_aim_direction(command.aim, player.aim_direction);
                 player.firing = command.firing;
+
+                if player.status != "alive" {
+                    player.movement_intent = Vector::default();
+                    player.firing = false;
+                    applied_inputs.push((player.id.clone(), command.input_seq));
+                    continue;
+                }
+
                 apply_weapon_switch(player, &command.switch_weapon);
                 if player.firing {
                     if let Some(result) =
@@ -267,6 +276,10 @@ impl GameSimulation {
     }
     fn prepare_physics(&mut self) {
         for player in &self.state.entities.players {
+            if player.status != "alive" {
+                continue;
+            }
+
             let velocity = Vector {
                 x: player.movement_intent.x * player.movement_speed,
                 y: player.movement_intent.y * player.movement_speed,

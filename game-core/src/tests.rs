@@ -2,7 +2,8 @@ use crate::constants::*;
 use crate::geometry::{segment_bounds_hit_fraction, Vector};
 use crate::simulation::GameSimulation;
 use crate::state::{
-    ArenaObjectRegistration, GameCoreConfig, PlayerInputCommand, PlayerRegistration,
+    ArenaObjectRegistration, EnemyRegistration, GameCoreConfig, PlayerInputCommand,
+    PlayerRegistration,
 };
 
 #[test]
@@ -322,9 +323,100 @@ fn firearm_projectiles_damage_breakable_arena_objects() {
     assert_eq!(crate_object.health, 0);
     assert!(!crate_object.solid);
     assert_eq!(snapshot.projectiles.len(), 0);
+    assert_eq!(snapshot.pickups.len(), 1);
+
+    let pickup = snapshot.pickups.first().expect("crate loot spawned");
+
+    assert_eq!(pickup.id, "crate-east-loot");
+    assert_eq!(pickup.position.x, crate_object.position.x);
+    assert_eq!(pickup.position.y, crate_object.position.y);
+    assert!(pickup.available);
+    assert!(pickup.amount > 0);
+    assert!(matches!(
+        pickup.kind.as_str(),
+        "health" | "ammo" | "shotgun" | "grenades"
+    ));
     assert!(step.events.iter().any(|event| {
         event.kind == "breakable-destroyed" && event.entity_id.as_deref() == Some("crate-east")
     }));
+}
+
+#[test]
+fn active_enemies_damage_and_down_players_on_contact_cooldown() {
+    let mut simulation = GameSimulation::new(GameCoreConfig {
+        match_id: "rust-core-enemy-contact-test".to_string(),
+        players: vec![PlayerRegistration {
+            id: "player1".to_string(),
+            seat: "player1".to_string(),
+            position: Vector { x: 0.0, y: 0.0 },
+            aim_direction: None,
+            current_weapon: None,
+            health: Some(20),
+            max_health: Some(20),
+            movement_speed: None,
+        }],
+        enemies: vec![EnemyRegistration {
+            id: "zombie-1".to_string(),
+            kind: "zombie".to_string(),
+            status: Some("active".to_string()),
+            position: Vector { x: 0.6, y: 0.0 },
+            spawn_started_tick: None,
+            spawn_activation_tick: None,
+            health: None,
+            max_health: None,
+            movement_speed: Some(0.0),
+            contact_damage: Some(10),
+            contact_radius: Some(3.0),
+            attack_cooldown_ticks: Some(3),
+            attack_cooldown_ticks_remaining: Some(0),
+            contact_knockback_impulse: Some(2.0),
+            score_value: None,
+            wave_number: None,
+            target_player_id: None,
+        }],
+        arena_objects: Vec::new(),
+        projectiles: Vec::new(),
+        pickups: Vec::new(),
+    });
+
+    simulation.start();
+    simulation.step_ticks(1);
+
+    let damaged_snapshot = simulation.snapshot();
+    let damaged_player = damaged_snapshot.players.first().expect("player exists");
+    let enemy = damaged_snapshot.enemies.first().expect("enemy exists");
+
+    assert_eq!(damaged_player.health, 10);
+    assert_eq!(damaged_player.status, "alive");
+    assert_eq!(enemy.attack_cooldown_ticks_remaining, 3);
+
+    simulation.step_ticks(2);
+
+    let cooldown_snapshot = simulation.snapshot();
+    let cooldown_player = cooldown_snapshot.players.first().expect("player exists");
+
+    assert_eq!(cooldown_player.health, 10);
+
+    simulation.step_ticks(1);
+
+    let step = simulation.last_step.clone();
+    let downed_snapshot = simulation.snapshot();
+    let downed_player = downed_snapshot.players.first().expect("player exists");
+    let enemy = downed_snapshot.enemies.first().expect("enemy exists");
+
+    assert_eq!(downed_player.health, 0);
+    assert_eq!(downed_player.status, "down");
+    assert_eq!(enemy.attack_cooldown_ticks_remaining, 3);
+    assert!(step.events.iter().any(|event| {
+        event.kind == "player-downed" && event.player_id.as_deref() == Some("player1")
+    }));
+
+    simulation.step_ticks(1);
+
+    let untargeted_snapshot = simulation.snapshot();
+    let enemy = untargeted_snapshot.enemies.first().expect("enemy exists");
+
+    assert_eq!(enemy.target_player_id, None);
 }
 
 #[test]

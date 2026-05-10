@@ -1,7 +1,7 @@
 use crate::constants::*;
 use crate::geometry::{normalize, Vector};
 use crate::simulation::GameSimulation;
-use crate::state::{EnemyRegistration, EnemyState};
+use crate::state::{EnemyRegistration, EnemyState, PlayerState};
 
 impl GameSimulation {
     pub(crate) fn prepare_enemy_physics(&mut self) {
@@ -67,6 +67,67 @@ impl GameSimulation {
                 enemy.position = body_state.position;
                 enemy.velocity = body_state.velocity;
             }
+        }
+    }
+
+    pub(crate) fn resolve_enemy_contact_attacks(&mut self) {
+        let attacks: Vec<(usize, usize)> = self
+            .state
+            .entities
+            .enemies
+            .iter()
+            .enumerate()
+            .filter(|(_, enemy)| {
+                enemy.status == "active"
+                    && enemy.health > 0
+                    && enemy.attack_cooldown_ticks_remaining == 0
+            })
+            .filter_map(|(enemy_index, enemy)| {
+                nearest_contact_alive_player_index(
+                    enemy.position,
+                    enemy.contact_radius,
+                    &self.state.entities.players,
+                )
+                .map(|player_index| (enemy_index, player_index))
+            })
+            .collect();
+        let mut downed_player_ids = Vec::new();
+
+        for (enemy_index, player_index) in attacks {
+            let enemy = &mut self.state.entities.enemies[enemy_index];
+            let player = &mut self.state.entities.players[player_index];
+
+            if enemy.status != "active"
+                || enemy.health <= 0
+                || enemy.attack_cooldown_ticks_remaining > 0
+                || player.status != "alive"
+                || !within_contact_radius(enemy.position, player.position, enemy.contact_radius)
+            {
+                continue;
+            }
+
+            let knockback_direction = contact_knockback_direction(enemy.position, player.position);
+
+            enemy.attack_cooldown_ticks_remaining = enemy.attack_cooldown_ticks;
+            player.health = (player.health - enemy.contact_damage as i32).max(0);
+            player.knockback_velocity = Vector {
+                x: knockback_direction.x * enemy.contact_knockback_impulse,
+                y: knockback_direction.y * enemy.contact_knockback_impulse,
+            };
+
+            if player.health == 0 {
+                player.status = "down";
+                player.velocity = Vector::default();
+                player.movement_intent = Vector::default();
+                player.firing = false;
+                player.revive = None;
+                downed_player_ids.push(player.id.clone());
+            }
+        }
+
+        for player_id in downed_player_ids {
+            self.physics.remove_player(&player_id);
+            self.emit_gameplay_event("player-downed", None, Some(player_id));
         }
     }
 }
@@ -182,4 +243,46 @@ fn squared_distance(left: Vector, right: Vector) -> f32 {
     let y = right.y - left.y;
 
     x * x + y * y
+}
+
+fn nearest_contact_alive_player_index(
+    position: Vector,
+    contact_radius: f32,
+    players: &[PlayerState],
+) -> Option<usize> {
+    let contact_radius_squared = contact_radius * contact_radius;
+
+    players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| {
+            player.status == "alive"
+                && squared_distance(position, player.position) <= contact_radius_squared
+        })
+        .min_by(|(_, left), (_, right)| {
+            squared_distance(position, left.position)
+                .total_cmp(&squared_distance(position, right.position))
+        })
+        .map(|(index, _)| index)
+}
+
+fn within_contact_radius(
+    enemy_position: Vector,
+    player_position: Vector,
+    contact_radius: f32,
+) -> bool {
+    squared_distance(enemy_position, player_position) <= contact_radius * contact_radius
+}
+
+fn contact_knockback_direction(enemy_position: Vector, player_position: Vector) -> Vector {
+    let direction = normalize(Vector {
+        x: player_position.x - enemy_position.x,
+        y: player_position.y - enemy_position.y,
+    });
+
+    if direction.x == 0.0 && direction.y == 0.0 {
+        Vector { x: 1.0, y: 0.0 }
+    } else {
+        direction
+    }
 }
