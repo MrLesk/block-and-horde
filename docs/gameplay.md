@@ -25,7 +25,8 @@ and restart flow after the run has started.
 
 Online invite rooms support unbounded online combat players.
 
-- The host browser can open a lobby and start the game with zero local fighters.
+- The host browser can open a lobby with zero local fighters, but a match starts
+  only after at least one active local or online player is in the roster.
 - The host computer can also claim up to sixteen local fighters from supported
   local input devices before starting the same online room.
 - Each accepted online joiner receives a generated player id and becomes an
@@ -105,7 +106,8 @@ player only while the right mouse button is held.
 
 Creating a room makes the current browser the host and opens the lobby. The host
 may claim local fighters, copy an invite link, wait for online players, or start
-the game immediately. The host computer does not need to claim a local fighter.
+the game after the roster has at least one active player. The host computer does
+not need to claim a local fighter.
 
 The room invite is valid while the host remains connected and the match has not
 started. When the host leaves before the match starts, the room closes.
@@ -128,7 +130,8 @@ Rejected joins do not become spectators.
 
 The host lobby shows host-computer local fighters and online players in one
 player roster. Local fighters are claimed automatically by local keyboard,
-right-mouse movement, or gamepad input. Zero local fighters is valid.
+right-mouse movement, or gamepad input. Zero local fighters is valid when at
+least one online player is active.
 
 The player roster is the primary lobby surface. It uses square player tiles and
 previews the first sixteen active players in a desktop grid of two rows of
@@ -138,15 +141,16 @@ placeholder tile. When more than sixteen players are active, the lobby shows a
 `+X online players` overflow control that opens the full player list.
 
 The host is the only actor who can start the match. The player-facing action is
-`Start Game`. The host can start with any number of active local and online
-players, including zero local players.
+`Start Game`. It is unavailable until the roster has at least one active local
+or online player. The host can start with any mix of active local and online
+players, including zero local players when online players are present.
 
 Starting the match locks the room. New active players cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
 
 After `Start Game`, the host and connected guests leave the lobby view and enter
 the arena view for the running room. A host with zero local fighters still sees
-the running arena from the host browser.
+the running arena from the host browser when online players are in the match.
 
 ### In Game
 

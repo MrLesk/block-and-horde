@@ -206,7 +206,7 @@ describe('multiplayer DataChannel protocol', () => {
     })
   })
 
-  it('rejects sender player id mismatches and duplicate active player ids', () => {
+  it('rejects sender player id mismatches and invalid active player id lists', () => {
     const guestInput = validMessages.find(message => message.type === 'guest.input')
     const matchStart = validMessages.find(message => message.type === 'match.start')
 
@@ -227,6 +227,14 @@ describe('multiplayer DataChannel protocol', () => {
       body: {
         ...guestInput.body,
         playerId: 'online-2',
+      },
+    }))).toEqual({ ok: false, reason: 'invalid-message' })
+
+    expect(decodeMultiplayerMessage(JSON.stringify({
+      ...matchStart,
+      body: {
+        ...matchStart.body,
+        activePlayerIds: [],
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 

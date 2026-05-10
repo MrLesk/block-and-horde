@@ -432,7 +432,7 @@ function isLobbyPlayers(value: unknown): value is MultiplayerLobbyPlayerState[] 
 }
 
 function isActivePlayerIds(value: unknown): value is MultiplayerActivePlayerIds {
-  if (!Array.isArray(value)) {
+  if (!Array.isArray(value) || value.length === 0) {
     return false
   }
 

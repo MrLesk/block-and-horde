@@ -431,7 +431,7 @@ describe('multiplayer room orchestration', () => {
       status: 'waiting',
       roomId,
       inviteUrl: `http://localhost/invite/${roomId}`,
-      canStart: true,
+      canStart: false,
     })))
 
     const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
@@ -482,23 +482,28 @@ describe('multiplayer room orchestration', () => {
     ])
   })
 
-  it('starts rooms with zero active players', async () => {
+  it('keeps empty rooms in the lobby', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
     const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
     const host = createHostRoomClient(hostEnvironment.environment)
 
     host.connect()
-    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+    await waitFor(() => expect(host.snapshot()).toEqual(expect.objectContaining({
+      status: 'waiting',
+      canStart: false,
+      players: [],
+    })))
 
     await host.startMatch()
 
-    await waitFor(() => expect(host.snapshot()).toEqual(expect.objectContaining({
-      status: 'started',
+    expect(host.snapshot()).toEqual(expect.objectContaining({
+      status: 'waiting',
+      canStart: false,
       players: [],
-    })))
+    }))
     expect(server.metadata).toEqual(expect.objectContaining({
-      phase: 'locked',
+      phase: 'lobby',
       guests: [],
     }))
   })

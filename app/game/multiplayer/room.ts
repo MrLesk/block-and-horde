@@ -226,6 +226,11 @@ export class HostRoomClient {
     const simulation = await this.ensureSimulation()
     await this.syncLocalSimulationPlayers()
     const activePlayerIds = this.activePlayerIds()
+
+    if (activePlayerIds.length === 0) {
+      return
+    }
+
     this.sendAccepted('signaling.room-locked', {
       matchId: this.matchId,
     })
@@ -402,7 +407,7 @@ export class HostRoomClient {
       status: 'waiting',
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
-      message: 'Room ready. Share the invite or start when you want.',
+      message: 'Room ready. Add a local player or share the invite.',
       players: this.roomPlayers(),
     }))
   }
@@ -527,7 +532,9 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: playerCount === 0
-        ? 'Room ready. Share the invite or start when you want.'
+        ? this.localPlayers.length === 0
+          ? 'Room ready. Add a local player or share the invite.'
+          : 'Room ready. Start when you want or share the invite.'
         : connectingCount > 0
           ? `${playerCount} online ${playerCount === 1 ? 'player is' : 'players are'} joining.`
           : `${connectedCount} online ${connectedCount === 1 ? 'player is' : 'players are'} in.`,
@@ -1052,7 +1059,11 @@ function hostSnapshot(options: {
   players: MultiplayerRoomPlayerSnapshot[]
 }): MultiplayerRoomSnapshot {
   const roomCode = options.roomId ?? 'Creating'
-  const canStart = Boolean(options.roomId) && options.status !== 'started' && options.status !== 'ended' && options.status !== 'error'
+  const canStart = Boolean(options.roomId)
+    && options.players.some(player => player.connected)
+    && options.status !== 'started'
+    && options.status !== 'ended'
+    && options.status !== 'error'
 
   return {
     actor: 'host',

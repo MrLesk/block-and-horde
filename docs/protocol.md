@@ -42,7 +42,8 @@ network allows them.
 | `messageId` | Sender | UUID per protocol message | Supports validation, diagnostics, and idempotent reliable-event handling. |
 
 The host signaling peer may have `sender.playerId: null` because the host
-computer can open and start an online room with zero local fighters. Host-local
+computer can open an online room with zero local fighters. Starting a match
+still requires at least one active host-local or online player. Host-local
 fighters use `player1` through `player16` ids and do not create signaling peers.
 Each online guest receives a generated `online-N` player id when signaling
 accepts the join. Every accepted online guest is an active combat player for
@@ -153,9 +154,10 @@ array, so browsers gather direct ICE candidates without a relay service.
 }
 ```
 
-The lobby has no guest ready state. The host can start with zero local fighters,
-with host-local fighters, with any number of connected online players, or with a
-mix of host-local and online players.
+The lobby has no guest ready state. The host can start when the roster has at
+least one active player: a host-local fighter, one or more connected online
+players, or a mix of host-local and online players. Zero local fighters is valid
+when at least one online player is active.
 
 After start, the host browser advances its local game authority from render-loop
 time, publishes the resulting snapshots and gameplay events to every connected
@@ -177,9 +179,8 @@ authoritative simulation.
 }
 ```
 
-`activePlayerIds` may be empty when the host computer starts the room without a
-local fighter and no online guest has joined yet. Otherwise it contains every
-active host-local player id and every active online guest player id.
+`activePlayerIds` contains at least one player id. It contains every active
+host-local player id and every active online guest player id.
 
 ### Guest Input
 

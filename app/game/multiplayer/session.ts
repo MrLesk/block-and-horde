@@ -1209,6 +1209,10 @@ function assertProtocolMatchId(matchId: string): void {
 }
 
 function assertActivePlayerIds(activePlayerIds: readonly MultiplayerPlayerId[]): asserts activePlayerIds is MultiplayerActivePlayerIds {
+  if (activePlayerIds.length === 0) {
+    throw new Error('Multiplayer host sessions require at least one active player id.')
+  }
+
   const seenPlayerIds = new Set<MultiplayerPlayerId>()
 
   for (const playerId of activePlayerIds) {

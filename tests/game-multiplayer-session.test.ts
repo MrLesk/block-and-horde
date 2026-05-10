@@ -620,6 +620,8 @@ describe('multiplayer peer sessions', () => {
   it('rejects duplicate outbound active player ids before starting or publishing match state', async () => {
     const { hostSession, simulation, control } = await createHostOnly()
 
+    expect(() => hostSession.startMatch([] as unknown as MultiplayerActivePlayerIds))
+      .toThrow('Multiplayer host sessions require at least one active player id.')
     expect(() => hostSession.startMatch(['online-1', 'online-2', 'online-2'] as unknown as MultiplayerActivePlayerIds))
       .toThrow('Multiplayer host sessions require unique active player ids.')
     expect(simulation.inspect().state.match.lifecycle).toBe('lobby')

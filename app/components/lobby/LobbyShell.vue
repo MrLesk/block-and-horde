@@ -53,7 +53,7 @@ const primaryLabel = computed(() => props.room.status === 'started' ? 'Game Star
             </h1>
             <p class="max-w-4xl text-base font-semibold leading-7 text-[#d9d0b8] sm:text-lg">
               <template v-if="isHost">
-                Share the invite. Start whenever the room feels dangerous enough.
+                Add a local player or share the invite. Start when someone is in.
               </template>
               <template v-else>
                 Keep this tab open. The fight starts when the host hits Start Game.
