@@ -475,15 +475,16 @@ function addPlayerHeldWeapon(group: Group, weaponKind: SimulationWeaponKind): vo
   }
 
   if (weaponKind === 'grenade') {
-    const grenade = new Mesh(new SphereGeometry(0.18, 12, 8), cloneMaterial(baseMaterials.grenade))
+    const grenade = new Mesh(new SphereGeometry(0.23, 14, 10), cloneMaterial(baseMaterials.grenade))
 
     grenade.name = 'player:weapon:held-grenade'
-    grenade.position.set(0.62, 0.55, z)
+    grenade.position.set(0.66, 0.56, z)
     grenade.castShadow = true
     grenade.receiveShadow = true
     group.add(grenade)
-    addBox(group, { x: 0.62, y: 0.73, z }, { x: 0.13, y: 0.04, z: 0.12 }, baseMaterials.weaponLight, 'player:weapon:grenade-pin')
-    addBox(group, { x: 0.72, y: 0.58, z }, { x: 0.05, y: 0.16, z: 0.1 }, baseMaterials.weapon, 'player:weapon:grenade-lever')
+    addBox(group, { x: 0.57, y: 0.58, z }, { x: 0.04, y: 0.24, z: 0.34 }, baseMaterials.weaponLight, 'player:weapon:grenade-highlight')
+    addBox(group, { x: 0.66, y: 0.81, z }, { x: 0.16, y: 0.05, z: 0.14 }, baseMaterials.weaponLight, 'player:weapon:grenade-pin')
+    addBox(group, { x: 0.81, y: 0.6, z }, { x: 0.06, y: 0.24, z: 0.12 }, baseMaterials.weapon, 'player:weapon:grenade-lever')
     return
   }
 
@@ -846,10 +847,16 @@ function createProjectileModel(entity: GameRenderEntity): Group {
   const group = new Group()
 
   if (entity.assetAlias === GAME_ASSET_ALIASES.projectileGrenade) {
-    const grenade = new Mesh(new SphereGeometry(0.18, 12, 8), cloneMaterial(baseMaterials.grenade))
+    const grenade = new Mesh(new SphereGeometry(0.19, 12, 8), cloneMaterial(baseMaterials.grenade))
+
+    grenade.name = 'projectile:grenade-body'
     grenade.position.y = 0.42
     grenade.castShadow = true
     group.add(grenade)
+    addBox(group, { x: -0.08, y: 0.48, z: 0 }, { x: 0.04, y: 0.18, z: 0.32 }, baseMaterials.weaponLight, 'projectile:grenade-highlight')
+    addBox(group, { x: 0, y: 0.64, z: 0 }, { x: 0.14, y: 0.04, z: 0.12 }, baseMaterials.weaponLight, 'projectile:grenade-pin')
+    addBox(group, { x: 0.13, y: 0.46, z: 0 }, { x: 0.05, y: 0.18, z: 0.1 }, baseMaterials.weapon, 'projectile:grenade-lever')
+    addBox(group, { x: 0.25, y: 0.65, z: 0 }, { x: 0.18, y: 0.04, z: 0.04 }, baseMaterials.spark, 'projectile:grenade-fuse')
     return group
   }
 
@@ -949,8 +956,12 @@ function createWeaponIndicatorModel(entity: GameRenderEntity): Group {
   if (entity.assetAlias === GAME_ASSET_ALIASES.projectileGrenade) {
     const grenade = new Mesh(new SphereGeometry(0.12, 10, 8), cloneMaterial(baseMaterials.grenade))
 
+    grenade.name = 'ui:weapon-indicator:grenade-body'
     grenade.position.z = 0.05
     group.add(grenade)
+    addBox(group, { x: -0.04, y: 0.02, z: 0.11 }, { x: 0.03, y: 0.14, z: 0.04 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-highlight')
+    addBox(group, { x: 0.01, y: 0.15, z: 0.11 }, { x: 0.11, y: 0.03, z: 0.04 }, baseMaterials.weaponLight, 'ui:weapon-indicator:grenade-pin')
+    addBox(group, { x: 0.12, y: 0.04, z: 0.11 }, { x: 0.03, y: 0.12, z: 0.04 }, baseMaterials.weapon, 'ui:weapon-indicator:grenade-lever')
     return group
   }
 

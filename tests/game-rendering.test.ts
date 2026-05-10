@@ -430,6 +430,9 @@ describe('game render frame mapping', () => {
     const shotgunPumpBounds = namedBounds(shotgun.group, 'player:weapon:shotgun-pump')
     const heldGrenadeBounds = namedBounds(grenade.group, 'player:weapon:held-grenade')
     const grenadeHandBounds = namedBounds(grenade.group, 'player:weapon-hand')
+    const grenadePinBounds = namedBounds(grenade.group, 'player:weapon:grenade-pin')
+    const grenadeLeverBounds = namedBounds(grenade.group, 'player:weapon:grenade-lever')
+    const grenadeHighlightBounds = namedBounds(grenade.group, 'player:weapon:grenade-highlight')
 
     expect(sceneObjectSignature(pistol.player)).toBe('player:player:player1:pistol')
     expect(sceneObjectSignature(shotgun.player)).toBe('player:player:player1:shotgun')
@@ -441,7 +444,10 @@ describe('game render frame mapping', () => {
     expect(shotgunBarrelBounds.max.x - shotgunBarrelBounds.min.x).toBeLessThan(0.62)
     expect(shotgunBarrelBounds.max.x).toBeGreaterThan(pistolSlideBounds.max.x + 0.25)
     expect(shotgunPumpBounds.min.x).toBeGreaterThan(pistolGripBounds.max.x)
-    expect(heldGrenadeBounds.max.x - heldGrenadeBounds.min.x).toBeGreaterThan(0.3)
+    expect(heldGrenadeBounds.max.x - heldGrenadeBounds.min.x).toBeGreaterThan(0.4)
+    expect(grenadePinBounds.min.y).toBeGreaterThan(heldGrenadeBounds.max.y - 0.08)
+    expect(grenadeLeverBounds.min.x).toBeGreaterThan(heldGrenadeBounds.getCenter(new Vector3()).x)
+    expect(grenadeHighlightBounds.max.z - grenadeHighlightBounds.min.z).toBeGreaterThan(0.3)
     expect(overlapLength(grenadeHandBounds.min.x, grenadeHandBounds.max.x, heldGrenadeBounds.min.x, heldGrenadeBounds.max.x))
       .toBeGreaterThan(0.02)
     expect(grenade.group.getObjectByName('player:weapon:pistol-slide')).toBeUndefined()
@@ -1042,6 +1048,16 @@ describe('game render frame mapping', () => {
       assetAlias: GAME_ASSET_ALIASES.projectileGrenade,
     }))
     expect(grenadeAmmo?.progress).toBeCloseTo(2 / 3)
+
+    if (!grenadeWeapon) {
+      throw new Error('Expected grenade weapon indicator render entity')
+    }
+
+    const grenadeIndicatorGroup = createEntityGroup(grenadeWeapon)
+
+    expect(grenadeIndicatorGroup.getObjectByName('ui:weapon-indicator:grenade-highlight')).toBeDefined()
+    expect(grenadeIndicatorGroup.getObjectByName('ui:weapon-indicator:grenade-pin')).toBeDefined()
+    expect(grenadeIndicatorGroup.getObjectByName('ui:weapon-indicator:grenade-lever')).toBeDefined()
   })
 
   it('renders both same-device players with overhead weapon indicators and no crosshairs', async () => {
@@ -1117,6 +1133,19 @@ describe('game render frame mapping', () => {
       tint: 0xfff0a4,
     }))
     expect((highHop?.heightOffset ?? 0) - (lowHop?.heightOffset ?? 0)).toBeGreaterThan(0.25)
+
+    if (!lowHop) {
+      throw new Error('Expected low-hop grenade render entity')
+    }
+
+    const grenadeProjectileGroup = createEntityGroup(lowHop)
+    const grenadeBodyBounds = namedBounds(grenadeProjectileGroup, 'projectile:grenade-body')
+    const grenadeFuseBounds = namedBounds(grenadeProjectileGroup, 'projectile:grenade-fuse')
+
+    expect(grenadeProjectileGroup.getObjectByName('projectile:grenade-highlight')).toBeDefined()
+    expect(grenadeProjectileGroup.getObjectByName('projectile:grenade-pin')).toBeDefined()
+    expect(grenadeProjectileGroup.getObjectByName('projectile:grenade-lever')).toBeDefined()
+    expect(grenadeFuseBounds.min.x).toBeGreaterThan(grenadeBodyBounds.max.x - 0.04)
   })
 })
 
