@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
-import { createWasmGameAuthority } from '../app/game/authority'
+import { createWasmGameSimulation } from '../app/game/simulation-core'
 import { collectRenderEffectsFromEvents } from '../app/game/rendering'
 import type { GameSimulationConfig, SimulationInputCommand } from '../app/game/simulation'
 
-describe('Rust/WASM game authority bridge', () => {
-  it('creates a match authority and advances fixed ticks through Rust-owned physics', async () => {
-    const authority = await createWasmGameAuthority(bridgeConfig())
+describe('Rust/WASM game simulation bridge', () => {
+  it('creates a match simulation and advances fixed ticks through Rust-owned physics', async () => {
+    const simulation = await createWasmGameSimulation(bridgeConfig())
 
     try {
-      expect(authority.snapshot()).toEqual(expect.objectContaining({
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
         matchId: 'wasm-bridge',
         tick: 0,
         tickRate: 60,
         lifecycle: 'lobby',
       }))
 
-      authority.start()
-      authority.queueCommand(playerInput(1, { x: 1, y: 0 }))
-      const step = authority.stepTicks(12)
-      const snapshot = authority.snapshot()
+      simulation.start()
+      simulation.queueCommand(playerInput(1, { x: 1, y: 0 }))
+      const step = simulation.stepTicks(12)
+      const snapshot = simulation.snapshot()
       const player = snapshot.players.find(candidate => candidate.id === 'player1')
 
       expect(step).toEqual(expect.objectContaining({
@@ -38,65 +38,65 @@ describe('Rust/WASM game authority bridge', () => {
       expect(player?.position.x).toBeGreaterThan(0.9)
       expect(snapshot.inputSeqByPlayer.player1).toBe(1)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('exposes lifecycle controls, elapsed-time stepping, inspection, events, and reset', async () => {
-    const authority = await createWasmGameAuthority(bridgeConfig())
+    const simulation = await createWasmGameSimulation(bridgeConfig())
 
     try {
-      authority.start()
-      expect(authority.step(1000 / 60)).toEqual(expect.objectContaining({
+      simulation.start()
+      expect(simulation.step(1000 / 60)).toEqual(expect.objectContaining({
         tick: 1,
         ticksAdvanced: 1,
       }))
 
-      authority.pause()
-      expect(authority.snapshot().lifecycle).toBe('paused')
-      expect(authority.stepTicks(5).ticksAdvanced).toBe(0)
+      simulation.pause()
+      expect(simulation.snapshot().lifecycle).toBe('paused')
+      expect(simulation.stepTicks(5).ticksAdvanced).toBe(0)
 
-      authority.resume()
-      expect(authority.stepTicks(1).ticksAdvanced).toBe(1)
+      simulation.resume()
+      expect(simulation.stepTicks(1).ticksAdvanced).toBe(1)
 
-      const inspected = authority.inspect()
+      const inspected = simulation.inspect()
       expect(inspected.events.map(event => event.kind)).toEqual(expect.arrayContaining([
         'match-started',
         'match-paused',
         'match-resumed',
       ]))
-      expect(authority.drainEvents()).not.toHaveLength(0)
-      expect(authority.inspect().events).toHaveLength(0)
+      expect(simulation.drainEvents()).not.toHaveLength(0)
+      expect(simulation.inspect().events).toHaveLength(0)
 
-      authority.end()
-      expect(authority.snapshot().lifecycle).toBe('ended')
+      simulation.end()
+      expect(simulation.snapshot().lifecycle).toBe('ended')
 
-      authority.reset({
+      simulation.reset({
         ...bridgeConfig(),
         matchId: 'wasm-bridge-reset',
       })
-      expect(authority.snapshot()).toEqual(expect.objectContaining({
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
         matchId: 'wasm-bridge-reset',
         tick: 0,
         lifecycle: 'lobby',
       }))
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('spawns weapon projectiles and weapon-fired events from firing input', async () => {
-    const authority = await createWasmGameAuthority(bridgeConfig())
+    const simulation = await createWasmGameSimulation(bridgeConfig())
 
     try {
-      authority.start()
-      authority.queueCommand({
+      simulation.start()
+      simulation.queueCommand({
         ...playerInput(1, { x: 0, y: 0 }),
         aim: { x: 1, y: 0 },
         firing: true,
       })
-      const step = authority.stepTicks(1)
-      const snapshot = authority.snapshot()
+      const step = simulation.stepTicks(1)
+      const snapshot = simulation.snapshot()
       const projectile = snapshot.projectiles[0]
       const player = snapshot.players.find(candidate => candidate.id === 'player1')
       const muzzleFlash = collectRenderEffectsFromEvents(step.events, snapshot, 0)
@@ -122,35 +122,35 @@ describe('Rust/WASM game authority bridge', () => {
       expect(player?.weapons.pistol.cooldownTicksRemaining).toBe(18)
       expect(snapshot.health.metrics.projectileCount).toBe(1)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('removes weapon projectiles when they hit solid arena walls', async () => {
-    const authority = await createWasmGameAuthority(bridgeConfig())
+    const simulation = await createWasmGameSimulation(bridgeConfig())
 
     try {
-      authority.start()
-      authority.queueCommand({
+      simulation.start()
+      simulation.queueCommand({
         ...playerInput(1, { x: 0, y: 0 }),
         aim: { x: 1, y: 0 },
         firing: true,
       })
 
-      expect(authority.stepTicks(1).ticksAdvanced).toBe(1)
-      expect(authority.snapshot().projectiles).toHaveLength(1)
+      expect(simulation.stepTicks(1).ticksAdvanced).toBe(1)
+      expect(simulation.snapshot().projectiles).toHaveLength(1)
 
-      authority.stepTicks(7)
+      simulation.stepTicks(7)
 
-      expect(authority.snapshot().projectiles).toHaveLength(0)
-      expect(authority.snapshot().health.metrics.projectileCount).toBe(0)
+      expect(simulation.snapshot().projectiles).toHaveLength(0)
+      expect(simulation.snapshot().health.metrics.projectileCount).toBe(0)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('keeps diagonal weapon projectiles alive until their traveled segment reaches a wall', async () => {
-    const authority = await createWasmGameAuthority({
+    const simulation = await createWasmGameSimulation({
       ...bridgeConfig(),
       arenaObjects: [
         {
@@ -164,23 +164,23 @@ describe('Rust/WASM game authority bridge', () => {
     })
 
     try {
-      authority.start()
-      authority.queueCommand({
+      simulation.start()
+      simulation.queueCommand({
         ...playerInput(1, { x: 0, y: 0 }),
         aim: { x: 1, y: 1 },
         firing: true,
       })
 
-      authority.stepTicks(2)
+      simulation.stepTicks(2)
 
-      expect(authority.snapshot().projectiles).toHaveLength(1)
+      expect(simulation.snapshot().projectiles).toHaveLength(1)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('spawns wave enemies from configured arena entrances', async () => {
-    const authority = await createWasmGameAuthority({
+    const simulation = await createWasmGameSimulation({
       ...bridgeConfig(),
       arenaObjects: [
         {
@@ -194,10 +194,10 @@ describe('Rust/WASM game authority bridge', () => {
     })
 
     try {
-      authority.start()
-      authority.stepTicks(1)
+      simulation.start()
+      simulation.stepTicks(1)
 
-      const spawningSnapshot = authority.snapshot()
+      const spawningSnapshot = simulation.snapshot()
       const spawningEnemy = spawningSnapshot.enemies[0]
 
       expect(spawningSnapshot.match.waveState.spawned).toBe(1)
@@ -211,9 +211,9 @@ describe('Rust/WASM game authority bridge', () => {
       }))
       expect(spawningSnapshot.health.metrics.activeEnemyCount).toBe(0)
 
-      authority.stepTicks(30)
+      simulation.stepTicks(30)
 
-      const activeSnapshot = authority.snapshot()
+      const activeSnapshot = simulation.snapshot()
       const activeEnemy = activeSnapshot.enemies[0]
 
       expect(activeEnemy).toEqual(expect.objectContaining({
@@ -222,12 +222,12 @@ describe('Rust/WASM game authority bridge', () => {
       }))
       expect(activeSnapshot.health.metrics.activeEnemyCount).toBe(1)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('damages breakable arena objects with weapon projectiles', async () => {
-    const authority = await createWasmGameAuthority({
+    const simulation = await createWasmGameSimulation({
       ...bridgeConfig(),
       arenaObjects: [
         {
@@ -243,16 +243,16 @@ describe('Rust/WASM game authority bridge', () => {
     })
 
     try {
-      authority.start()
-      authority.queueCommand({
+      simulation.start()
+      simulation.queueCommand({
         ...playerInput(1, { x: 0, y: 0 }),
         aim: { x: 1, y: 0 },
         firing: true,
       })
-      authority.stepTicks(1)
+      simulation.stepTicks(1)
 
-      const step = authority.stepTicks(3)
-      const snapshot = authority.snapshot()
+      const step = simulation.stepTicks(3)
+      const snapshot = simulation.snapshot()
       const crate = snapshot.arenaObjects.find(arenaObject => arenaObject.id === 'crate-east')
 
       expect(crate).toEqual(expect.objectContaining({
@@ -266,7 +266,7 @@ describe('Rust/WASM game authority bridge', () => {
         entityId: 'crate-east',
       }))
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 })

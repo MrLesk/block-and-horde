@@ -10,9 +10,9 @@ import type {
   SimulationStepResult,
 } from '../simulation'
 
-export type GameAuthorityInspection = SimulationInspection
+export type GameSimulationInspection = SimulationInspection
 
-export interface GameAuthority {
+export interface GameSimulation {
   start(): void
   pause(): void
   resume(): void
@@ -26,7 +26,7 @@ export interface GameAuthority {
   removeEntity(entityType: SimulationEntityType, entityId: string): void
   step(elapsedMs: number): SimulationStepResult
   stepTicks(tickCount: number): SimulationStepResult
-  inspect(): GameAuthorityInspection
+  inspect(): GameSimulationInspection
   snapshot(): SimulationSnapshot
   drainEvents(): SimulationEvent[]
   dispose(): void

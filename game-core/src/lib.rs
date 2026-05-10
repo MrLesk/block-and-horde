@@ -17,17 +17,17 @@ use simulation::GameSimulation;
 use state::GameCoreConfig;
 
 #[wasm_bindgen]
-pub struct GameCoreAuthority {
+pub struct GameCoreSimulation {
     inner: GameSimulation,
 }
 
 #[wasm_bindgen]
-impl GameCoreAuthority {
+impl GameCoreSimulation {
     #[wasm_bindgen(constructor)]
-    pub fn new(config: JsValue) -> Result<GameCoreAuthority, JsValue> {
+    pub fn new(config: JsValue) -> Result<GameCoreSimulation, JsValue> {
         let config: GameCoreConfig = serde_wasm_bindgen::from_value(config)?;
 
-        Ok(GameCoreAuthority {
+        Ok(GameCoreSimulation {
             inner: GameSimulation::new(config),
         })
     }

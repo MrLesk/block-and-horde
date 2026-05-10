@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createWasmGameAuthority, type GameAuthority } from '../app/game/authority'
+import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
 import { buildGameHudState } from '../app/game/hud'
 import {
   createGameRuntime,
@@ -57,7 +57,7 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
 }
 
 function queueRuntimeSnapshotInput(
-  simulation: GameAuthority,
+  simulation: GameSimulation,
   snapshot: SimulationSnapshot,
   runtimeSnapshot: ReturnType<ReturnType<typeof createGameRuntime>['snapshot']>,
 ): void {
@@ -78,7 +78,7 @@ function queueRuntimeSnapshotInput(
 
 describe('local playable game flow', () => {
   it('creates the /game match in the lobby without preview combat seeds', async () => {
-    const simulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig())
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       simulation.stepTicks(10)
@@ -155,7 +155,7 @@ describe('local playable game flow', () => {
   })
 
   it('centers local co-op camera target between both same-keyboard players', async () => {
-    const simulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig())
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       const snapshot = simulation.snapshot()
@@ -176,18 +176,18 @@ describe('local playable game flow', () => {
   })
 
   it('can build local simulations from the currently active local seats', async () => {
-    const emptySimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig([]))
-    const soloSimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig(['player1']))
-    const coopSimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig(['player1', 'player2']))
+    const emptySimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([]))
+    const soloSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+    const coopSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
     const sixteenPlayerIds = Array.from({ length: 16 }, (_, index) => `player${index + 1}` as SimulationPlayerId)
-    const fourPlayerSimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig([
+    const fourPlayerSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
       'player3',
       'player4',
     ]))
-    const subsetSimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
-    const sixteenPlayerSimulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig(sixteenPlayerIds))
+    const subsetSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
+    const sixteenPlayerSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(sixteenPlayerIds))
 
     try {
       expect(emptySimulation.snapshot().players).toEqual([])
@@ -216,7 +216,7 @@ describe('local playable game flow', () => {
   })
 
   it('accepts sixteen-player local simulation commands', async () => {
-    const simulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig([
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
       'player3',
@@ -268,7 +268,7 @@ describe('local playable game flow', () => {
   it('accepts same-browser player input as host-queued simulation commands', async () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
-    const simulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig())
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       runtime.start()
@@ -304,8 +304,8 @@ describe('local playable game flow', () => {
     }
   })
 
-  it('runs lifecycle controls and restart from one local authority config', async () => {
-    const simulation = await createWasmGameAuthority(createLocalPlayableSimulationConfig())
+  it('runs lifecycle controls and restart from one local simulation config', async () => {
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       simulation.start()

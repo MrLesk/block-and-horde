@@ -1,34 +1,34 @@
 /* @ts-self-types="./block_and_horde_core.d.ts" */
 
-export class GameCoreAuthority {
+export class GameCoreSimulation {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
-        GameCoreAuthorityFinalization.unregister(this);
+        GameCoreSimulationFinalization.unregister(this);
         return ptr;
     }
     free() {
         const ptr = this.__destroy_into_raw();
-        wasm.__wbg_gamecoreauthority_free(ptr, 0);
+        wasm.__wbg_gamecoresimulation_free(ptr, 0);
     }
     /**
      * @returns {any}
      */
     drainEvents() {
-        const ret = wasm.gamecoreauthority_drainEvents(this.__wbg_ptr);
+        const ret = wasm.gamecoresimulation_drainEvents(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
         return takeFromExternrefTable0(ret[0]);
     }
     end() {
-        wasm.gamecoreauthority_end(this.__wbg_ptr);
+        wasm.gamecoresimulation_end(this.__wbg_ptr);
     }
     /**
      * @returns {any}
      */
     inspect() {
-        const ret = wasm.gamecoreauthority_inspect(this.__wbg_ptr);
+        const ret = wasm.gamecoresimulation_inspect(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -38,22 +38,22 @@ export class GameCoreAuthority {
      * @param {any} config
      */
     constructor(config) {
-        const ret = wasm.gamecoreauthority_new(config);
+        const ret = wasm.gamecoresimulation_new(config);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
         this.__wbg_ptr = ret[0];
-        GameCoreAuthorityFinalization.register(this, this.__wbg_ptr, this);
+        GameCoreSimulationFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
     pause() {
-        wasm.gamecoreauthority_pause(this.__wbg_ptr);
+        wasm.gamecoresimulation_pause(this.__wbg_ptr);
     }
     /**
      * @param {any} command
      */
     queueCommand(command) {
-        const ret = wasm.gamecoreauthority_queueCommand(this.__wbg_ptr, command);
+        const ret = wasm.gamecoresimulation_queueCommand(this.__wbg_ptr, command);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -64,26 +64,26 @@ export class GameCoreAuthority {
      * @param {boolean | null} [count_toward_rate]
      */
     recordOutboundSnapshot(snapshot_bytes, _published_at_ms, count_toward_rate) {
-        wasm.gamecoreauthority_recordOutboundSnapshot(this.__wbg_ptr, snapshot_bytes, !isLikeNone(_published_at_ms), isLikeNone(_published_at_ms) ? 0 : _published_at_ms, isLikeNone(count_toward_rate) ? 0xFFFFFF : count_toward_rate ? 1 : 0);
+        wasm.gamecoresimulation_recordOutboundSnapshot(this.__wbg_ptr, snapshot_bytes, !isLikeNone(_published_at_ms), isLikeNone(_published_at_ms) ? 0 : _published_at_ms, isLikeNone(count_toward_rate) ? 0xFFFFFF : count_toward_rate ? 1 : 0);
     }
     /**
      * @param {number} peer_count
      */
     recordPeerCount(peer_count) {
-        wasm.gamecoreauthority_recordPeerCount(this.__wbg_ptr, peer_count);
+        wasm.gamecoresimulation_recordPeerCount(this.__wbg_ptr, peer_count);
     }
     /**
      * @param {number} elapsed_ms
      */
     recordRenderFrame(elapsed_ms) {
-        wasm.gamecoreauthority_recordRenderFrame(this.__wbg_ptr, elapsed_ms);
+        wasm.gamecoresimulation_recordRenderFrame(this.__wbg_ptr, elapsed_ms);
     }
     /**
      * @param {any} registration
      * @returns {any}
      */
     registerPlayer(registration) {
-        const ret = wasm.gamecoreauthority_registerPlayer(this.__wbg_ptr, registration);
+        const ret = wasm.gamecoresimulation_registerPlayer(this.__wbg_ptr, registration);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -98,39 +98,39 @@ export class GameCoreAuthority {
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(entity_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len1 = WASM_VECTOR_LEN;
-        wasm.gamecoreauthority_removeEntity(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        wasm.gamecoresimulation_removeEntity(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
      * @param {any} config
      */
     reset(config) {
-        const ret = wasm.gamecoreauthority_reset(this.__wbg_ptr, config);
+        const ret = wasm.gamecoresimulation_reset(this.__wbg_ptr, config);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
     }
     resume() {
-        wasm.gamecoreauthority_resume(this.__wbg_ptr);
+        wasm.gamecoresimulation_resume(this.__wbg_ptr);
     }
     /**
      * @returns {any}
      */
     snapshot() {
-        const ret = wasm.gamecoreauthority_snapshot(this.__wbg_ptr);
+        const ret = wasm.gamecoresimulation_snapshot(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
         return takeFromExternrefTable0(ret[0]);
     }
     start() {
-        wasm.gamecoreauthority_start(this.__wbg_ptr);
+        wasm.gamecoresimulation_start(this.__wbg_ptr);
     }
     /**
      * @param {number} elapsed_ms
      * @returns {any}
      */
     step(elapsed_ms) {
-        const ret = wasm.gamecoreauthority_step(this.__wbg_ptr, elapsed_ms);
+        const ret = wasm.gamecoresimulation_step(this.__wbg_ptr, elapsed_ms);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -141,14 +141,14 @@ export class GameCoreAuthority {
      * @returns {any}
      */
     stepTicks(tick_count) {
-        const ret = wasm.gamecoreauthority_stepTicks(this.__wbg_ptr, tick_count);
+        const ret = wasm.gamecoresimulation_stepTicks(this.__wbg_ptr, tick_count);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
         return takeFromExternrefTable0(ret[0]);
     }
 }
-if (Symbol.dispose) GameCoreAuthority.prototype[Symbol.dispose] = GameCoreAuthority.prototype.free;
+if (Symbol.dispose) GameCoreSimulation.prototype[Symbol.dispose] = GameCoreSimulation.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -348,9 +348,9 @@ function __wbg_get_imports() {
     };
 }
 
-const GameCoreAuthorityFinalization = (typeof FinalizationRegistry === 'undefined')
+const GameCoreSimulationFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_gamecoreauthority_free(ptr, 1));
+    : new FinalizationRegistry(ptr => wasm.__wbg_gamecoresimulation_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();

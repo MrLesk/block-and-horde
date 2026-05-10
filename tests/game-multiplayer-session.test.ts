@@ -22,7 +22,7 @@ import {
   createGuestPeerSession,
   createHostPeerSession,
 } from '../app/game/multiplayer/session'
-import { createWasmGameAuthority, type GameAuthority } from '../app/game/authority'
+import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
 import type { GameSimulationConfig } from '../app/game/simulation'
 
 type ListenerMap = Map<string, Set<EventListener>>
@@ -110,7 +110,7 @@ interface LinkedChannels {
 interface SessionPair extends LinkedChannels {
   hostSession: HostPeerSession
   guestSession: GuestPeerSession
-  simulation: GameAuthority
+  simulation: GameSimulation
 }
 
 function createLinkedChannels(): LinkedChannels {
@@ -144,7 +144,7 @@ async function createPair(
   config: GameSimulationConfig = sessionSimulationConfig(),
   nowMs?: () => number,
 ): Promise<SessionPair> {
-  const simulation = await createWasmGameAuthority(config)
+  const simulation = await createWasmGameSimulation(config)
   const channels = createLinkedChannels()
   const guestSession = createGuestPeerSession({
     roomId,
@@ -174,11 +174,11 @@ async function createPair(
 
 async function createHostOnly(config: GameSimulationConfig = sessionSimulationConfig(), nowMs?: () => number): Promise<{
   hostSession: HostPeerSession
-  simulation: GameAuthority
+  simulation: GameSimulation
   control: FakeDataChannel
   state: FakeDataChannel
 }> {
-  const simulation = await createWasmGameAuthority(config)
+  const simulation = await createWasmGameSimulation(config)
   const control = new FakeDataChannel(MULTIPLAYER_CONTROL_CHANNEL_LABEL)
   const state = new FakeDataChannel(MULTIPLAYER_STATE_CHANNEL_LABEL)
   const hostSession = createHostPeerSession({

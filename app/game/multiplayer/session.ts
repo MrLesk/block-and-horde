@@ -25,7 +25,7 @@ import {
   isPlayerId,
   isUuid,
 } from './protocol'
-import type { GameAuthority } from '../authority'
+import type { GameSimulation } from '../simulation-core'
 import type {
   SimulationEvent,
   SimulationGameplayEventKind,
@@ -65,7 +65,7 @@ export interface HostPeerSessionOptions {
   guestPeerId: string
   guestPlayerId: MultiplayerPlayerId
   channels: MultiplayerPeerChannels
-  simulation: GameAuthority
+  simulation: GameSimulation
   lobbyPlayers?: () => MultiplayerLobbyPlayerState[]
   peerCount?: () => number
   nowMs?: () => number
@@ -284,7 +284,7 @@ export class HostPeerSession {
     this.publishStep(this.options.simulation.step(elapsedMs))
   }
 
-  publishStepResult(result: ReturnType<GameAuthority['step']>): void {
+  publishStepResult(result: ReturnType<GameSimulation['step']>): void {
     this.publishStep(result)
   }
 
@@ -347,7 +347,7 @@ export class HostPeerSession {
     this.closeLocal(reason)
   }
 
-  private publishStep(result: ReturnType<GameAuthority['step']>): void {
+  private publishStep(result: ReturnType<GameSimulation['step']>): void {
     this.publishEvents(result.events)
 
     if (result.ticksAdvanced === 0) {
@@ -1196,7 +1196,7 @@ function eventData(event: SimulationEvent): Record<string, unknown> {
   return data
 }
 
-function removeGuestPlayer(simulation: GameAuthority, playerId: MultiplayerPlayerId): void {
+function removeGuestPlayer(simulation: GameSimulation, playerId: MultiplayerPlayerId): void {
   if (simulation.inspect().state.entities.players[playerId]) {
     simulation.removeEntity('player', playerId)
   }

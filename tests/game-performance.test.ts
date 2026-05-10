@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { createWasmGameAuthority } from '../app/game/authority'
+import { createWasmGameSimulation } from '../app/game/simulation-core'
 import { FIRST_PLAYABLE_PERFORMANCE_BUDGETS, type GameSimulationConfig } from '../app/game/simulation'
 
-describe('host authority diagnostics', () => {
-  it('reports bounded health metrics from the Rust/WASM authority', async () => {
-    const authority = await createWasmGameAuthority(performanceConfig())
+describe('host simulation diagnostics', () => {
+  it('reports bounded health metrics from the Rust/WASM simulation', async () => {
+    const simulation = await createWasmGameSimulation(performanceConfig())
 
     try {
-      authority.start()
-      authority.recordRenderFrame(100)
-      authority.recordPeerCount(1)
-      authority.recordOutboundSnapshot(2048)
-      authority.stepTicks(1)
+      simulation.start()
+      simulation.recordRenderFrame(100)
+      simulation.recordPeerCount(1)
+      simulation.recordOutboundSnapshot(2048)
+      simulation.stepTicks(1)
 
-      const health = authority.snapshot().health
+      const health = simulation.snapshot().health
 
       expect(health.metrics).toEqual(expect.objectContaining({
         renderFrameRate: 10,
@@ -30,7 +30,7 @@ describe('host authority diagnostics', () => {
       expect(health.metrics.lastOutboundSnapshotBytes)
         .toBeLessThan(FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxOutboundSnapshotBytes)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 })

@@ -1,5 +1,5 @@
 import initGameCoreWasm, {
-  GameCoreAuthority as WasmGameCoreAuthority,
+  GameCoreSimulation as WasmGameCoreSimulation,
 } from '../core/generated/block_and_horde_core.js'
 import type {
   GameSimulationConfig,
@@ -12,16 +12,16 @@ import type {
   SimulationStepResult,
 } from '../simulation'
 import type {
-  GameAuthority,
-  GameAuthorityInspection,
+  GameSimulation,
+  GameSimulationInspection,
 } from './types'
 
 let gameCoreLoadPromise: Promise<unknown> | null = null
 
-export async function createWasmGameAuthority(config: GameSimulationConfig): Promise<GameAuthority> {
+export async function createWasmGameSimulation(config: GameSimulationConfig): Promise<GameSimulation> {
   await loadGameCoreWasm()
 
-  return new WasmGameAuthority(new WasmGameCoreAuthority(config))
+  return new WasmGameSimulation(new WasmGameCoreSimulation(config))
 }
 
 async function loadGameCoreWasm(): Promise<unknown> {
@@ -45,8 +45,8 @@ function isNodeRuntime(): boolean {
   return typeof process !== 'undefined' && Boolean(process.versions?.node)
 }
 
-class WasmGameAuthority implements GameAuthority {
-  constructor(private readonly core: WasmGameCoreAuthority) {}
+class WasmGameSimulation implements GameSimulation {
+  constructor(private readonly core: WasmGameCoreSimulation) {}
 
   start(): void {
     this.core.start()
@@ -100,8 +100,8 @@ class WasmGameAuthority implements GameAuthority {
     return this.core.stepTicks(tickCount) as SimulationStepResult
   }
 
-  inspect(): GameAuthorityInspection {
-    return this.core.inspect() as GameAuthorityInspection
+  inspect(): GameSimulationInspection {
+    return this.core.inspect() as GameSimulationInspection
   }
 
   snapshot(): SimulationSnapshot {

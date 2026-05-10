@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { createWasmGameAuthority } from '../app/game/authority'
+import { createWasmGameSimulation } from '../app/game/simulation-core'
 import type { GameSimulationConfig, SimulationInputCommand } from '../app/game/simulation'
 
 describe('Rust/WASM gameplay physics', () => {
-  it('advances player bodies through the authority bridge', async () => {
-    const authority = await createWasmGameAuthority(physicsConfig())
+  it('advances player bodies through the simulation bridge', async () => {
+    const simulation = await createWasmGameSimulation(physicsConfig())
 
     try {
-      authority.start()
-      authority.queueCommand(playerInput(1, { x: 1, y: 0 }))
-      authority.stepTicks(12)
+      simulation.start()
+      simulation.queueCommand(playerInput(1, { x: 1, y: 0 }))
+      simulation.stepTicks(12)
 
-      const player = authority.snapshot().players.find(candidate => candidate.id === 'player1')
+      const player = simulation.snapshot().players.find(candidate => candidate.id === 'player1')
 
       expect(player).toEqual(expect.objectContaining({
         id: 'player1',
@@ -22,12 +22,12 @@ describe('Rust/WASM gameplay physics', () => {
       expect(player?.position.x).toBeGreaterThan(0.9)
       expect(player?.velocity.x).toBeGreaterThan(0)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
   it('resolves solid wall collision inside the Rust-owned Rapier world', async () => {
-    const authority = await createWasmGameAuthority({
+    const simulation = await createWasmGameSimulation({
       ...physicsConfig(),
       arenaObjects: [
         {
@@ -41,29 +41,29 @@ describe('Rust/WASM gameplay physics', () => {
     })
 
     try {
-      authority.start()
-      authority.queueCommand(playerInput(1, { x: 1, y: 0 }))
-      authority.stepTicks(30)
+      simulation.start()
+      simulation.queueCommand(playerInput(1, { x: 1, y: 0 }))
+      simulation.stepTicks(30)
 
-      const player = authority.snapshot().players.find(candidate => candidate.id === 'player1')
+      const player = simulation.snapshot().players.find(candidate => candidate.id === 'player1')
 
       expect(player?.position.x).toBeLessThan(0.45)
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 
-  it('reports host diagnostics from the WASM authority boundary', async () => {
-    const authority = await createWasmGameAuthority(physicsConfig())
+  it('reports host diagnostics from the WASM simulation boundary', async () => {
+    const simulation = await createWasmGameSimulation(physicsConfig())
 
     try {
-      authority.start()
-      authority.recordRenderFrame(20)
-      authority.recordPeerCount(3)
-      authority.recordOutboundSnapshot(4096)
-      authority.stepTicks(1)
+      simulation.start()
+      simulation.recordRenderFrame(20)
+      simulation.recordPeerCount(3)
+      simulation.recordOutboundSnapshot(4096)
+      simulation.stepTicks(1)
 
-      expect(authority.snapshot().health.metrics).toEqual(expect.objectContaining({
+      expect(simulation.snapshot().health.metrics).toEqual(expect.objectContaining({
         renderFrameRate: 50,
         dynamicBodyCount: 1,
         activeEnemyCount: 0,
@@ -74,7 +74,7 @@ describe('Rust/WASM gameplay physics', () => {
         lastOutboundSnapshotBytes: 4096,
       }))
     } finally {
-      authority.dispose()
+      simulation.dispose()
     }
   })
 })

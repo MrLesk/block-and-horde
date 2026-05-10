@@ -1,7 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 
-export class GameCoreAuthority {
+export class GameCoreSimulation {
     free(): void;
     [Symbol.dispose](): void;
     drainEvents(): any;
@@ -27,24 +27,24 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly __wbg_gamecoreauthority_free: (a: number, b: number) => void;
-    readonly gamecoreauthority_drainEvents: (a: number) => [number, number, number];
-    readonly gamecoreauthority_end: (a: number) => void;
-    readonly gamecoreauthority_inspect: (a: number) => [number, number, number];
-    readonly gamecoreauthority_new: (a: any) => [number, number, number];
-    readonly gamecoreauthority_pause: (a: number) => void;
-    readonly gamecoreauthority_queueCommand: (a: number, b: any) => [number, number];
-    readonly gamecoreauthority_recordOutboundSnapshot: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly gamecoreauthority_recordPeerCount: (a: number, b: number) => void;
-    readonly gamecoreauthority_recordRenderFrame: (a: number, b: number) => void;
-    readonly gamecoreauthority_registerPlayer: (a: number, b: any) => [number, number, number];
-    readonly gamecoreauthority_removeEntity: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly gamecoreauthority_reset: (a: number, b: any) => [number, number];
-    readonly gamecoreauthority_resume: (a: number) => void;
-    readonly gamecoreauthority_snapshot: (a: number) => [number, number, number];
-    readonly gamecoreauthority_start: (a: number) => void;
-    readonly gamecoreauthority_step: (a: number, b: number) => [number, number, number];
-    readonly gamecoreauthority_stepTicks: (a: number, b: number) => [number, number, number];
+    readonly __wbg_gamecoresimulation_free: (a: number, b: number) => void;
+    readonly gamecoresimulation_drainEvents: (a: number) => [number, number, number];
+    readonly gamecoresimulation_end: (a: number) => void;
+    readonly gamecoresimulation_inspect: (a: number) => [number, number, number];
+    readonly gamecoresimulation_new: (a: any) => [number, number, number];
+    readonly gamecoresimulation_pause: (a: number) => void;
+    readonly gamecoresimulation_queueCommand: (a: number, b: any) => [number, number];
+    readonly gamecoresimulation_recordOutboundSnapshot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gamecoresimulation_recordPeerCount: (a: number, b: number) => void;
+    readonly gamecoresimulation_recordRenderFrame: (a: number, b: number) => void;
+    readonly gamecoresimulation_registerPlayer: (a: number, b: any) => [number, number, number];
+    readonly gamecoresimulation_removeEntity: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gamecoresimulation_reset: (a: number, b: any) => [number, number];
+    readonly gamecoresimulation_resume: (a: number) => void;
+    readonly gamecoresimulation_snapshot: (a: number) => [number, number, number];
+    readonly gamecoresimulation_start: (a: number) => void;
+    readonly gamecoresimulation_step: (a: number, b: number) => [number, number, number];
+    readonly gamecoresimulation_stepTicks: (a: number, b: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

@@ -487,7 +487,7 @@ describe('game route runtime mount', () => {
     expect(component).toContain("import('~/game/rendering')")
     expect(component).toContain('ref="rendererHost"')
     expect(component).toContain('renderer?.destroy()')
-    expect(component).toContain('createWasmGameAuthority')
+    expect(component).toContain('createWasmGameSimulation')
     expect(component).toContain('createGameAudioRuntime')
     expect(component).toContain('collectGameAudioCues')
     expect(component).toContain('resumeFromUserGesture')
