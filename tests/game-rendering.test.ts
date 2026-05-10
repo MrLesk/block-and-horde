@@ -140,6 +140,29 @@ describe('game render frame mapping', () => {
     expect(runner?.tint).toBeUndefined()
   })
 
+  it('keeps player spawn markers out of the rendered arena', async () => {
+    const snapshot = (await createGameSimulation({
+      ...renderConfig,
+      arenaObjects: [
+        ...renderConfig.arenaObjects,
+        {
+          id: 'spawn-center',
+          kind: 'spawn',
+          position: { x: 0, y: 0 },
+          size: { x: 3.2, y: 3 },
+          solid: false,
+        },
+      ],
+    })).snapshot()
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+    })
+
+    expect(snapshot.arenaObjects.some(arenaObject => arenaObject.id === 'spawn-center')).toBe(true)
+    expect(frame.entities.find(entity => entity.id === 'arena-object:spawn-center')).toBeUndefined()
+  })
+
   it('builds standard zombies from lightweight procedural Three.js parts', async () => {
     const snapshot = (await createGameSimulation(renderConfig)).snapshot()
     const frame = buildGameRenderFrame(snapshot, {

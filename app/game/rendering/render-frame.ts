@@ -178,7 +178,7 @@ export function buildGameRenderFrame(
   })
 
   for (const arenaObject of snapshot.arenaObjects) {
-    if (arenaObject.status === 'destroyed') {
+    if (arenaObject.status === 'destroyed' || arenaObject.kind === 'spawn') {
       continue
     }
 
