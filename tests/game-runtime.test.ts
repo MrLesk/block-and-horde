@@ -321,6 +321,39 @@ describe('game runtime shell lifecycle', () => {
     }))
   })
 
+  it('captures and activates player 3 mouse aim with keyboard fire for touchpads', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+
+    target.pointer('pointermove', {
+      buttons: 0,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    expect(target.keyDown('Space')).toBe(true)
+
+    const snapshot = runtime.snapshot()
+
+    expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      active: true,
+      source: 'mouse',
+    }))
+    expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
+      aim: { x: 1, y: 0 },
+      firing: true,
+      active: true,
+      source: 'mouse',
+    }))
+
+    expect(target.keyUp('Space')).toBe(true)
+    expect(runtime.snapshot().input.players.player3.firing).toBe(false)
+  })
+
   it('does not activate the mouse device from left click or scroll alone', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)

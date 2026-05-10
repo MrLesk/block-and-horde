@@ -44,6 +44,7 @@ const fireKeys: Record<string, RuntimePlayerSlot> = {
   ShiftRight: 'player2',
 }
 
+const mouseFireKeys = new Set(['Space'])
 const weaponKeys: Record<string, { player: RuntimePlayerSlot, switchWeapon: RuntimeWeaponSwitchIntent }> = {
   KeyE: { player: 'player1', switchWeapon: 'next' },
   KeyQ: { player: 'player1', switchWeapon: 'previous' },
@@ -67,6 +68,7 @@ export class KeyboardInputLayer {
 
   private readonly pressedFireCodes = new Set<string>()
   private readonly pressedMovementCodes = playerSetRecord()
+  private readonly pressedMouseFireCodes = new Set<string>()
 
   private readonly pendingWeaponSwitch = playerWeaponSwitchRecord()
 
@@ -156,6 +158,7 @@ export class KeyboardInputLayer {
     }
 
     this.pressedFireCodes.clear()
+    this.pressedMouseFireCodes.clear()
     this.previousGamepadButtonsByIndex.clear()
     this.mouseLeftDown = false
     this.mouseRightDown = false
@@ -196,9 +199,10 @@ export class KeyboardInputLayer {
     const playerWithMovement = playerSlots.find(player => movementKeys[player][event.code])
     const playerWithAim = playerSlots.find(player => aimKeys[player][event.code])
     const firePlayer = fireKeys[event.code]
+    const mouseFire = mouseFireKeys.has(event.code)
     const weaponKey = weaponKeys[event.code]
 
-    if (!playerWithMovement && !playerWithAim && !firePlayer && !weaponKey && !startKeys.has(event.code)) {
+    if (!playerWithMovement && !playerWithAim && !firePlayer && !mouseFire && !weaponKey && !startKeys.has(event.code)) {
       return
     }
 
@@ -214,6 +218,10 @@ export class KeyboardInputLayer {
 
     if (firePlayer) {
       updatePressedCode(this.pressedFireCodes, event.code, pressed)
+    }
+
+    if (mouseFire) {
+      updatePressedCode(this.pressedMouseFireCodes, event.code, pressed)
     }
 
     if (pressed && !event.repeat && weaponKey) {
@@ -255,14 +263,15 @@ export class KeyboardInputLayer {
 
   private readMouseInput(): RuntimeMouseInput {
     const pointerIntent = this.mousePointerActive ? directionalIntent(this.mousePointer) : { x: 0, y: 0 }
+    const keyboardFiring = this.pressedMouseFireCodes.size > 0
     const movement = this.mouseRightDown ? pointerIntent : { x: 0, y: 0 }
-    const aim = this.mouseLeftDown || this.mouseRightDown ? pointerIntent : { x: 0, y: 0 }
-    const active = this.mouseRightDown
+    const aim = this.mouseLeftDown || this.mouseRightDown || keyboardFiring ? pointerIntent : { x: 0, y: 0 }
+    const active = this.mouseRightDown || keyboardFiring
 
     return {
       movement,
       aim,
-      firing: this.mouseLeftDown,
+      firing: this.mouseLeftDown || keyboardFiring,
       switchWeapon: this.pendingMouseWeaponSwitch,
       active,
     }
