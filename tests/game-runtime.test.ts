@@ -262,24 +262,24 @@ describe('game runtime shell lifecycle', () => {
     )
   })
 
-  it('captures player 3 mouse-only movement, fire, aim, and weapon switching', () => {
+  it('captures player 3 mouse movement, fire, aim, and weapon switching', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
 
     runtime.start()
 
-    expect(target.pointer('pointerdown', {
-      button: 2,
-      buttons: 2,
-      clientX: target.innerWidth,
-      clientY: target.innerHeight / 2,
-    })).toBe(true)
     target.pointer('pointerdown', {
       button: 0,
-      buttons: 3,
+      buttons: 1,
       clientX: target.innerWidth,
       clientY: target.innerHeight / 2,
     })
+    expect(target.pointer('pointerdown', {
+      button: 2,
+      buttons: 3,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })).toBe(true)
     expect(target.wheel(1)).toBe(true)
 
     const snapshot = runtime.snapshot()
@@ -301,13 +301,13 @@ describe('game runtime shell lifecycle', () => {
     }))
 
     target.pointer('pointerup', {
-      button: 0,
-      buttons: 2,
+      button: 2,
+      buttons: 1,
       clientX: target.innerWidth,
       clientY: target.innerHeight / 2,
     })
     target.pointer('pointerup', {
-      button: 2,
+      button: 0,
       buttons: 0,
       clientX: target.innerWidth,
       clientY: target.innerHeight / 2,
@@ -355,15 +355,14 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player3.firing).toBe(false)
   })
 
-  it('does not activate the mouse device from left click or scroll alone', () => {
+  it('does not activate the mouse device from scroll alone', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
 
     runtime.start()
 
-    target.pointer('pointerdown', {
-      button: 0,
-      buttons: 1,
+    target.pointer('pointermove', {
+      buttons: 0,
       clientX: target.innerWidth,
       clientY: target.innerHeight / 2,
     })
@@ -373,14 +372,14 @@ describe('game runtime shell lifecycle', () => {
 
     expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
-      aim: { x: 1, y: 0 },
-      firing: true,
+      aim: { x: 0, y: 0 },
+      firing: false,
       switchWeapon: 'next',
       active: false,
       source: 'none',
     }))
     expect(snapshot.input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
-      firing: true,
+      firing: false,
       switchWeapon: 'next',
       active: false,
       source: 'none',

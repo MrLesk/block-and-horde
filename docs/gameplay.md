@@ -65,9 +65,9 @@ The right-side keyboard control set uses:
 
 The mouse control set uses:
 
-- Move: hold right mouse button
+- Move: hold left mouse button
 - Aim: follow the cursor while moving or firing
-- Fire: left mouse button or `Space`
+- Fire: right mouse button or `Space`
 - Switch weapon: mouse wheel
 
 Local gamepads use the browser Gamepad API:
@@ -97,7 +97,7 @@ active player square plus the next open square, until all sixteen slots are
 active. At full capacity the local ready room uses two rows of eight player
 squares. There is no manual seat selection: a supported keyboard, mouse, or
 gamepad input claims the next open local player square. Mouse claims the mouse
-player while the right mouse button or `Space` is held.
+player while the left mouse button, right mouse button, or `Space` is held.
 
 ## Room Lifecycle
 

@@ -264,14 +264,14 @@ export class KeyboardInputLayer {
   private readMouseInput(): RuntimeMouseInput {
     const pointerIntent = this.mousePointerActive ? directionalIntent(this.mousePointer) : { x: 0, y: 0 }
     const keyboardFiring = this.pressedMouseFireCodes.size > 0
-    const movement = this.mouseRightDown ? pointerIntent : { x: 0, y: 0 }
+    const movement = this.mouseLeftDown ? pointerIntent : { x: 0, y: 0 }
     const aim = this.mouseLeftDown || this.mouseRightDown || keyboardFiring ? pointerIntent : { x: 0, y: 0 }
-    const active = this.mouseRightDown || keyboardFiring
+    const active = this.mouseLeftDown || this.mouseRightDown || keyboardFiring
 
     return {
       movement,
       aim,
-      firing: this.mouseLeftDown || keyboardFiring,
+      firing: this.mouseRightDown || keyboardFiring,
       switchWeapon: this.pendingMouseWeaponSwitch,
       active,
     }
