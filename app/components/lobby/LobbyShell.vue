@@ -40,7 +40,9 @@ interface LobbyControlCard {
   id: string
   title: string
   badge: string
-  detail: string
+  detail?: string
+  moveDetail?: string
+  shootDetail?: string
   kind: LobbyControlCardKind
   controlKind?: MultiplayerRoomLocalControlKind
 }
@@ -50,7 +52,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'wasd',
     title: 'WASD',
     badge: 'Local',
-    detail: 'Move with WASD. Fire: left Shift.',
+    moveDetail: 'Move: WASD',
+    shootDetail: 'Shoot: L Shift',
     kind: 'wasd',
     controlKind: 'wasd',
   },
@@ -58,7 +61,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'arrows',
     title: 'Arrows',
     badge: 'Local',
-    detail: 'Move with arrows. Fire: right Shift.',
+    moveDetail: 'Move: arrows',
+    shootDetail: 'Shoot: R Shift',
     kind: 'arrows',
     controlKind: 'arrows',
   },
@@ -66,7 +70,8 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'mouse',
     title: 'Mouse',
     badge: 'Local',
-    detail: 'Move with left click. Fire with right click or Space.',
+    moveDetail: 'Move: left click',
+    shootDetail: 'Shoot: right/Space',
     kind: 'mouse',
     controlKind: 'mouse',
   },
@@ -74,19 +79,20 @@ const localControlCards: readonly LobbyControlCard[] = [
     id: 'joystick',
     title: 'Joystick',
     badge: 'Local',
-    detail: 'Move with a stick. Press a button to join.',
+    moveDetail: 'Move: stick',
+    shootDetail: 'Shoot: button',
     kind: 'joystick',
     controlKind: 'joystick',
   },
 ] as const
 
-const inviteControlCard = {
+const inviteControlCard: LobbyControlCard = {
   id: 'invite',
   title: 'Invite',
   badge: 'Friends',
   detail: 'Share the room.',
   kind: 'invite',
-} as const satisfies LobbyControlCard
+}
 
 const activeLocalControlKinds = computed(() =>
   new Set(props.room.players
@@ -136,7 +142,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
       </nav>
 
       <section class="border border-[#f4f0df]/20 bg-[#10130f]/90 p-5 shadow-2xl shadow-black/30 sm:p-6">
-        <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,32rem)] lg:items-end">
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,32rem)] lg:items-center">
           <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-3">
               <p class="text-sm font-black uppercase tracking-[0.22em] text-[#f65b4a]">
@@ -149,15 +155,10 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
             <h1 class="max-w-4xl text-3xl font-black leading-none sm:text-5xl">
               {{ isHost ? 'Open the room and let it get weird.' : 'You are in the room.' }}
             </h1>
-            <p class="max-w-4xl text-base font-semibold leading-7 text-[#d9d0b8] sm:text-lg">
-              <template v-if="isHost">
-                Add a local player or share the invite. Start when someone is in.
-              </template>
-              <template v-else>
-                Keep this tab open. The fight starts when the host hits Start Game.
-              </template>
-            </p>
-            <p class="border-l-4 border-[#b9c7a7] bg-[#151914] px-4 py-3 text-base font-semibold leading-7 text-[#f4f0df]">
+            <p
+              v-if="!isHost"
+              class="border-l-4 border-[#b9c7a7] bg-[#151914] px-4 py-3 text-base font-semibold leading-7 text-[#f4f0df]"
+            >
               {{ room.message }}
             </p>
           </div>
@@ -333,7 +334,17 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 <Globe2 class="h-9 w-9" :stroke-width="2.6" />
               </div>
 
-              <p class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
+              <p
+                v-if="card.moveDetail && card.shootDetail"
+                class="grid gap-0.5 text-[0.6rem] font-semibold leading-[0.86rem] text-[#d9d0b8]"
+              >
+                <span class="truncate">{{ card.moveDetail }}</span>
+                <span class="truncate">{{ card.shootDetail }}</span>
+              </p>
+              <p
+                v-else
+                class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]"
+              >
                 {{ card.detail }}
               </p>
             </div>
