@@ -11,5 +11,6 @@ node_modules
 dist
 coverage
 tmp/
+game-core/target
 *.log
 .DS_Store

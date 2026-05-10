@@ -5,6 +5,8 @@ export default withNuxt({
     '.nuxt/**',
     '.output/**',
     '.wrangler/**',
+    'app/game/core/generated/**',
+    'game-core/target/**',
     'node_modules/**',
   ],
 })

@@ -94,7 +94,7 @@ function openRoomCreationSocket(url) {
         sender: {
           role: 'host',
           peerId: null,
-          seat: null,
+          playerId: null,
         },
         body: {
           browserSessionId: crypto.randomUUID(),

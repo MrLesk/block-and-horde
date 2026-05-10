@@ -9,6 +9,9 @@ the canonical source of truth.
 
 - Node.js `>=22.12.0`
 - Bun `>=1.3.11`
+- Rust `>=1.86`
+- Rust `wasm32-unknown-unknown` target
+- `wasm-bindgen-cli` matching the version in `scripts/build-game-core.mjs`
 - Chrome or Chromium for multi-client browser validation
 - Wrangler, installed through the project dev dependency and run with
   `bun x wrangler`
@@ -18,6 +21,8 @@ Install dependencies from the repository root:
 
 ```bash
 bun install
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Commands
@@ -38,6 +43,12 @@ Build the Cloudflare Worker package:
 bun run build:cloudflare
 ```
 
+Build the browser-loadable Rust/WASM game core:
+
+```bash
+bun run build:game-core
+```
+
 Preview the generated production Worker locally with Wrangler:
 
 ```bash
@@ -51,6 +62,8 @@ Run the required validation before handing off code or documentation changes:
 ```bash
 bun run lint
 bun run typecheck
+bun run build:game-core
+bun run test:game-core
 bun run test
 bun run validate:cloudflare
 bun run smoke:worker
