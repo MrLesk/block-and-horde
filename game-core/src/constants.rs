@@ -3,6 +3,7 @@ pub(crate) const FIXED_DELTA_MS: f64 = 1000.0 / TICK_RATE as f64;
 pub(crate) const DEFAULT_PLAYER_HEALTH: i32 = 100;
 pub(crate) const DEFAULT_PLAYER_MOVEMENT_SPEED: f32 = 5.2;
 pub(crate) const PLAYER_RADIUS: f32 = 0.35;
+pub(crate) const PICKUP_COLLECT_RADIUS: f32 = PLAYER_RADIUS + 0.45;
 // Keep muzzle offsets aligned with app/game/rendering/render-frame.ts.
 pub(crate) const PLAYER_WEAPON_MODEL_SCALE: f32 = 1.46;
 pub(crate) const PLAYER_WEAPON_SIDE_OFFSET: f32 = 0.31 * PLAYER_WEAPON_MODEL_SCALE;

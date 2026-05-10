@@ -2,8 +2,8 @@ use crate::constants::*;
 use crate::geometry::{segment_bounds_hit_fraction, Vector};
 use crate::simulation::GameSimulation;
 use crate::state::{
-    ArenaObjectRegistration, EnemyRegistration, GameCoreConfig, PlayerInputCommand,
-    PlayerRegistration,
+    ArenaObjectRegistration, EnemyRegistration, GameCoreConfig, PickupRegistration,
+    PlayerInputCommand, PlayerRegistration,
 };
 
 #[test]
@@ -417,6 +417,62 @@ fn active_enemies_damage_and_down_players_on_contact_cooldown() {
     let enemy = untargeted_snapshot.enemies.first().expect("enemy exists");
 
     assert_eq!(enemy.target_player_id, None);
+}
+
+#[test]
+fn alive_players_collect_pickups_and_receive_rewards() {
+    let mut simulation = GameSimulation::new(GameCoreConfig {
+        match_id: "rust-core-pickup-collection-test".to_string(),
+        players: vec![PlayerRegistration {
+            id: "player1".to_string(),
+            seat: "player1".to_string(),
+            position: Vector { x: 0.0, y: 0.0 },
+            aim_direction: None,
+            current_weapon: None,
+            health: Some(60),
+            max_health: Some(100),
+            movement_speed: None,
+        }],
+        enemies: Vec::new(),
+        arena_objects: Vec::new(),
+        projectiles: Vec::new(),
+        pickups: vec![
+            PickupRegistration {
+                id: "health-1".to_string(),
+                kind: "health".to_string(),
+                position: Vector { x: 0.2, y: 0.0 },
+                amount: 25,
+            },
+            PickupRegistration {
+                id: "shotgun-1".to_string(),
+                kind: "shotgun".to_string(),
+                position: Vector { x: 0.4, y: 0.0 },
+                amount: 6,
+            },
+        ],
+    });
+
+    simulation.start();
+    simulation.step_ticks(1);
+
+    let step = simulation.last_step.clone();
+    let snapshot = simulation.snapshot();
+    let player = snapshot.players.first().expect("player exists");
+
+    assert_eq!(snapshot.pickups.len(), 0);
+    assert_eq!(player.health, 85);
+    assert!(player.weapons.shotgun.available);
+    assert_eq!(player.weapons.shotgun.ammo, Some(6));
+    assert!(step.events.iter().any(|event| {
+        event.kind == "pickup-collected"
+            && event.entity_id.as_deref() == Some("health-1")
+            && event.player_id.as_deref() == Some("player1")
+    }));
+    assert!(step.events.iter().any(|event| {
+        event.kind == "pickup-collected"
+            && event.entity_id.as_deref() == Some("shotgun-1")
+            && event.player_id.as_deref() == Some("player1")
+    }));
 }
 
 #[test]

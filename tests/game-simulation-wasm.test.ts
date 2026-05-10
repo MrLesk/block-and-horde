@@ -349,6 +349,66 @@ describe('Rust/WASM game simulation bridge', () => {
       simulation.dispose()
     }
   })
+
+  it('collects touched pickups through authoritative Rust state', async () => {
+    const simulation = await createWasmGameSimulation({
+      ...bridgeConfig(),
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+          health: 60,
+          maxHealth: 100,
+        },
+      ],
+      pickups: [
+        {
+          id: 'health-1',
+          kind: 'health',
+          position: { x: 0.2, y: 0 },
+          amount: 25,
+        },
+        {
+          id: 'shotgun-1',
+          kind: 'shotgun',
+          position: { x: 0.4, y: 0 },
+          amount: 6,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+
+      const step = simulation.stepTicks(1)
+      const snapshot = simulation.snapshot()
+      const player = snapshot.players.find(candidate => candidate.id === 'player1')
+
+      expect(snapshot.pickups).toHaveLength(0)
+      expect(player).toEqual(expect.objectContaining({
+        health: 85,
+      }))
+      expect(player?.weapons.shotgun).toEqual(expect.objectContaining({
+        available: true,
+        ammo: 6,
+      }))
+      expect(step.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entityId: 'health-1',
+          playerId: 'player1',
+        }),
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entityId: 'shotgun-1',
+          playerId: 'player1',
+        }),
+      ]))
+    } finally {
+      simulation.dispose()
+    }
+  })
 })
 
 function bridgeConfig(): GameSimulationConfig {

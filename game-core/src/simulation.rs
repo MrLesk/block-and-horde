@@ -200,6 +200,7 @@ impl GameSimulation {
             self.physics.step();
             self.sync_physics_state();
             self.resolve_enemy_contact_attacks();
+            self.collect_pickups();
             self.clear_wave_if_complete();
         }
     }

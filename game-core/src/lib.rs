@@ -5,6 +5,7 @@ mod constants;
 mod enemies;
 mod geometry;
 mod physics;
+mod pickups;
 mod projectiles;
 mod simulation;
 mod state;
