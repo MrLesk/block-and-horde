@@ -71,7 +71,7 @@ const localControlCards: readonly LobbyControlCard[] = [
     title: 'Mouse',
     badge: 'Local',
     moveDetail: 'Move: press left click',
-    shootDetail: 'Shoot: right/Space',
+    shootDetail: 'Shoot: press right/Space',
     kind: 'mouse',
     controlKind: 'mouse',
   },
@@ -211,7 +211,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
           <div
             v-for="(player, playerIndex) in visiblePlayers"
             :key="player.playerId"
-            class="aspect-[1/1.12] min-h-[8.75rem] overflow-hidden border p-4"
+            class="aspect-[1/1.18] min-h-[9.25rem] overflow-hidden border p-4"
             :style="playerCardStyle(playerIndex)"
           >
             <div class="flex h-full min-h-0 flex-col justify-between gap-3">
@@ -235,7 +235,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
           <div
             v-for="card in controlCards"
             :key="card.id"
-            class="aspect-[1/1.12] min-h-[8.75rem] overflow-hidden border border-dashed p-3"
+            class="aspect-[1/1.18] min-h-[9.25rem] overflow-hidden border border-dashed p-3"
             :class="card.kind === 'invite' ? 'border-[#f65b4a]/45 bg-[#211c16]/70' : 'border-[#f4f0df]/25 bg-[#10130f]/70'"
           >
             <a
@@ -261,7 +261,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
             <div
               v-else
-              class="flex h-full min-h-0 flex-col justify-between gap-2"
+              class="grid h-full min-h-0 grid-rows-[auto_minmax(3.25rem,1fr)_auto] gap-2"
             >
               <div class="min-w-0">
                 <p
@@ -277,7 +277,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-if="card.kind === 'wasd'"
-                class="grid w-full max-w-32 grid-cols-[2.75rem_repeat(3,1.25rem)] gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
+                class="grid w-full max-w-32 self-center grid-cols-[2.75rem_repeat(3,1.25rem)] gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
                 aria-hidden="true"
               >
                 <span class="col-start-3 grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">W</span>
@@ -289,7 +289,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-else-if="card.kind === 'arrows'"
-                class="grid w-full max-w-32 grid-cols-[2.75rem_repeat(3,1.25rem)] gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
+                class="grid w-full max-w-32 self-center grid-cols-[2.75rem_repeat(3,1.25rem)] gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
                 aria-hidden="true"
               >
                 <span class="col-start-3 grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
@@ -309,7 +309,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-else-if="card.kind === 'mouse'"
-                class="flex items-end gap-2 text-[#f4f0df]"
+                class="flex self-center items-end gap-2 text-[#f4f0df]"
                 aria-hidden="true"
               >
                 <Mouse class="h-12 w-8 shrink-0" :stroke-width="2.8" />
@@ -320,7 +320,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-else-if="card.kind === 'joystick'"
-                class="text-[#f4f0df]"
+                class="self-center text-[#f4f0df]"
                 aria-hidden="true"
               >
                 <Gamepad2 class="h-11 w-[4.5rem]" :stroke-width="1.9" />
@@ -328,7 +328,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-else-if="card.kind === 'invite'"
-                class="text-[#f65b4a]"
+                class="self-center text-[#f65b4a]"
                 aria-hidden="true"
               >
                 <Globe2 class="h-9 w-9" :stroke-width="2.6" />
@@ -336,10 +336,10 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <p
                 v-if="card.moveDetail && card.shootDetail"
-                class="grid gap-0.5 text-[0.58rem] font-semibold leading-[0.84rem] text-[#d9d0b8]"
+                class="grid min-h-8 gap-0.5 pb-0.5 text-[0.56rem] font-semibold leading-[0.86rem] text-[#d9d0b8]"
               >
-                <span class="truncate">{{ card.moveDetail }}</span>
-                <span class="truncate">{{ card.shootDetail }}</span>
+                <span class="whitespace-nowrap">{{ card.moveDetail }}</span>
+                <span class="whitespace-nowrap">{{ card.shootDetail }}</span>
               </p>
               <p
                 v-else
