@@ -1,4 +1,5 @@
 export { createGameRuntime, GameRuntimeController } from './game-runtime'
+export { canInputDeviceJoinLocalSeat } from './input-device-join'
 export { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration, localCoopCameraTarget } from './local-playable-match'
 export type {
   GameRuntimeSnapshot,

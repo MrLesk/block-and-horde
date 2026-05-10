@@ -14,6 +14,7 @@ import {
 import { buildGameHudState } from '~/game/hud'
 import type { GameSceneRenderer } from '~/game/rendering'
 import {
+  canInputDeviceJoinLocalSeat,
   createLocalPlayableSimulationConfig,
   createGameRuntime,
   localCoopCameraTarget,
@@ -250,7 +251,7 @@ function syncReadyRoomPlayers(runtimeState: GameRuntimeSnapshot): void {
   const assignedDeviceIds = assignedInputDeviceIds(nextSeatState)
 
   for (const inputDevice of runtimeState.input.devices) {
-    if (!inputDevice.active) {
+    if (!canInputDeviceJoinLocalSeat(inputDevice)) {
       continue
     }
 
@@ -550,7 +551,7 @@ function requireSimulation(): GameSimulation {
             Enter Arena
           </h2>
           <p class="mt-3 text-sm font-semibold leading-6 text-[#d9d0b8] sm:text-base">
-            Press any movement, fire, weapon, mouse, or gamepad control to join. Enter the arena when everyone is in.
+            Press a keyboard, gamepad, or mouse fire control to join. Enter the arena when everyone is in.
           </p>
         </div>
         <button

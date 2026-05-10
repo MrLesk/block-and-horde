@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
-import { createGameRuntime, type RuntimeEventTarget, type RuntimeGamepadLike } from '../app/game/runtime'
+import {
+  canInputDeviceJoinLocalSeat,
+  createGameRuntime,
+  type RuntimeEventTarget,
+  type RuntimeGamepadLike,
+} from '../app/game/runtime'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -355,6 +360,60 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player3.firing).toBe(false)
   })
 
+  it('requires mouse fire before the mouse device can join a local seat', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+
+    target.pointer('pointerdown', {
+      button: 0,
+      buttons: 1,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+
+    const movingMouse = runtime.snapshot().input.devices.find(device => device.deviceId === 'mouse')
+
+    expect(movingMouse).toEqual(expect.objectContaining({
+      movement: { x: 1, y: 0 },
+      firing: false,
+      active: true,
+    }))
+    expect(canInputDeviceJoinLocalSeat(movingMouse!)).toBe(false)
+
+    target.pointer('pointerdown', {
+      button: 2,
+      buttons: 3,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+
+    const firingMouse = runtime.snapshot().input.devices.find(device => device.deviceId === 'mouse')
+
+    expect(firingMouse).toEqual(expect.objectContaining({
+      firing: true,
+      active: true,
+    }))
+    expect(canInputDeviceJoinLocalSeat(firingMouse!)).toBe(true)
+
+    target.pointer('pointerup', {
+      button: 2,
+      buttons: 0,
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    expect(target.keyDown('Space')).toBe(true)
+
+    const keyboardFiringMouse = runtime.snapshot().input.devices.find(device => device.deviceId === 'mouse')
+
+    expect(keyboardFiringMouse).toEqual(expect.objectContaining({
+      firing: true,
+      active: true,
+    }))
+    expect(canInputDeviceJoinLocalSeat(keyboardFiringMouse!)).toBe(true)
+  })
+
   it('does not activate the mouse device from scroll alone', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
@@ -501,6 +560,7 @@ describe('game route runtime mount', () => {
     expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
     expect(component).toContain('syncReadyRoomPlayers')
     expect(component).toContain('runtimeState.input.devices')
+    expect(component).toContain('canInputDeviceJoinLocalSeat(inputDevice)')
     expect(component).toContain('assignedInputDeviceIds')
     expect(component).toContain('simulationInstance.reset(createActiveLocalSimulationConfig())')
     expect(component).toContain('runtimeState.input.startRequested')

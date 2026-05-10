@@ -12,6 +12,7 @@ import {
   initialHostRoomSnapshot,
 } from '~/game/multiplayer/room'
 import {
+  canInputDeviceJoinLocalSeat,
   createGameRuntime,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
@@ -99,7 +100,7 @@ function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
   const assignedDeviceIds = assignedInputDeviceIds(nextSeatState)
 
   for (const inputDevice of runtimeState.input.devices) {
-    if (!inputDevice.active) {
+    if (!canInputDeviceJoinLocalSeat(inputDevice)) {
       continue
     }
 
