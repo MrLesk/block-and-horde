@@ -1,9 +1,12 @@
 # Block & Horde
 
-Block & Horde is a browser-first cooperative arena game for one host and one
-teammate. It runs as a website: the host browser owns gameplay state, while
-Cloudflare hosts the application and coordinates room setup for direct WebRTC
-connections.
+Block & Horde is a browser-first cooperative arena game. The downloaded browser
+client contains the playable game, so a local room can run after the client
+bundle and assets are available without a live Cloudflare connection.
+
+Online rooms are hosted by a player browser. Guests connect directly to that
+host over WebRTC, while Cloudflare hosts the application and coordinates room
+setup.
 
 ## Cloudflare Services
 

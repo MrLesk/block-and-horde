@@ -3,25 +3,37 @@
 ## Product Shape
 
 Block & Horde is a browser-first cooperative arena game inspired by the old
-two-player Boxhead Flash games. The game should run as a website, support both
-LAN and online play through the same code path, and avoid hosting an
-authoritative game server.
+two-player Boxhead Flash games. The downloaded browser client contains the
+complete playable game. After the client bundle and game assets are available
+locally, a player can start and play a local room without Cloudflare or any
+network service.
+
+Online and LAN play use the same browser-to-browser room model. A player browser
+hosts the authoritative match for connected peers, and guests send inputs to
+that host browser. Block & Horde does not use an authoritative backend gameplay
+server.
 
 ## Application Platform
 
 - Nuxt 4
 - Vue 3
 - TypeScript
+- Rust compiled to WebAssembly for the game core
 - Tailwind CSS 4 latest
 - Bun for package management and local scripts
 - Cloudflare Workers for hosting
 
-Nuxt owns the public website, lobby UI, invite links, game route, and backend
-HTTP/WebSocket endpoints. The game client runs inside a client-only Nuxt view.
+Nuxt owns the public website, lobby UI, invite links, game route, browser shell,
+and HTTP/WebSocket signaling endpoints. The game client runs inside a
+client-only Nuxt view. Nuxt and TypeScript do not own gameplay simulation or
+gameplay-relevant physics.
 
 Local development uses `bun run dev`. That command exposes the app through a
 local Wrangler Worker with the room Durable Object binding while Nuxt runs
 behind it with HMR.
+
+The Rust/WASM game core is part of the client bundle. TypeScript loads it in the
+browser and talks to it through an explicit authority bridge.
 
 ## Rendering
 
@@ -34,15 +46,15 @@ behind it with HMR.
 
 Three.js is the game scene renderer because the game needs real actor yaw,
 simple mesh height, cast shadows, and raised props while the gameplay remains a
-2D Rapier simulation.
+2D simulation.
 
 Rendering reads simulation snapshots and gameplay events as data. Three.js
 objects, camera position, interpolation buffers, transient effects, lighting,
 shadows, and resize state belong to the renderer and do not mutate
 authoritative simulation state. Character and enemy groups rotate around the
 vertical axis from host-owned aim or movement vectors. Mesh scale, height,
-materials, shadows, and particles are presentation only and do not change Rapier
-bodies or gameplay state.
+materials, shadows, and particles are presentation only and do not change
+gameplay physics bodies or gameplay state.
 
 ### Rendering And Audio Helper Libraries
 
@@ -62,24 +74,42 @@ physics, collision, damage, input, wave rules, or multiplayer authority.
 
 ## Physics
 
-- Rapier 2D WASM
-- Fixed-step simulation
-- Gameplay-relevant physics owned by the host browser
+- Rapier 2D in the Rust/WASM game core
+- Fixed-step gameplay physics
+- Gameplay-relevant physics owned by the active game authority
 
-Rapier handles player/zombie bodies, knockback, explosions, breakables, barrels,
-and dynamic debris. Client-side debris and particles can be cosmetic when they
-do not affect gameplay.
+Rapier handles player and enemy bodies, knockback, explosions, breakables,
+barrels, projectiles, and gameplay-relevant debris inside the Rust/WASM game
+core. The browser hosting the match owns that core instance for multiplayer.
+Offline local play owns the same kind of core instance in the local browser.
+
+TypeScript and Three.js may run presentation-only local motion for particles,
+camera polish, visual debris, impact sparks, gore, lighting, and other renderer
+effects. Those effects are driven by snapshots and events as though they came
+from a remote authority. They do not decide collisions, damage, movement,
+pickup collection, wave progression, score, or match results.
 
 ## Game Simulation
 
-- Custom fixed-tick game core
-- Simulation state kept separate from Three.js scene objects
-- Host browser owns authoritative state
+- Rust/WASM fixed-tick game core
+- Simulation state kept separate from Three.js scene objects and Vue state
+- Local and online play consume the same authority bridge
+- Host browser owns authoritative state for multiplayer
 - Guests send inputs and render host snapshots
 
-The host owns zombie AI, waves, pickups, damage, breakables, scoring, and all
-gameplay-relevant physics. Guests may predict their own player movement and
-interpolate remote state for smoothness.
+The game core owns enemy AI, waves, pickups, damage, breakables, scoring, match
+lifecycle, snapshots, gameplay events, and all gameplay-relevant physics. The
+TypeScript browser shell sends input commands to the core and renders the
+snapshots and events it returns.
+
+Local offline play uses the same boundary as online play: the local UI behaves
+like a client connected to a local authority. It sends player input commands and
+renders authoritative snapshots/events instead of reaching into simulation
+state directly.
+
+For online rooms, the host browser owns the game core instance. Guests may
+predict their own player movement and interpolate remote state for smoothness,
+but prediction never becomes gameplay authority.
 
 Host rooms expose bounded health diagnostics for tick cost, render frame rate,
 entity pressure, peer count, snapshot cadence, and peer responsiveness. These
@@ -92,13 +122,13 @@ The `/game` route mounts a client-only browser runtime shell. The runtime shell
 owns start, stop, resize, focus, blur, cleanup, and raw input capture.
 
 UI shell state and input intent stay separate from game simulation state.
-Renderers and simulation systems read explicit runtime data instead of using Vue
-component state as authoritative gameplay state.
+Renderers and game authority adapters read explicit runtime data instead of
+using Vue component state as authoritative gameplay state.
 
-The local first playable `/game` flow creates a host-owned browser match in the
-lobby with the canonical arena and local player slots. It does not seed preview
-enemies, projectiles, or pickups. The host simulation starts the wave sequence
-only when the player starts the run from the HUD.
+The local `/game` flow creates a browser-local authoritative match with the
+canonical arena and local player slots. It does not require Cloudflare signaling
+after the client bundle and assets are available locally. The game authority
+starts the wave sequence only when the player starts the run from the HUD.
 
 ## Multiplayer
 
@@ -113,7 +143,7 @@ without a relay service.
 
 Online guests receive generated combat player ids from signaling. The online
 room contract has no fixed gameplay seat cap; every accepted online joiner is an
-active combat player owned by the host simulation.
+active combat player owned by the host browser's game authority.
 
 ## Signaling
 
@@ -142,5 +172,6 @@ Cloudflare does not run gameplay simulation and does not relay game traffic.
 
 ## Architecture Rule
 
-Gameplay-relevant state is authoritative on the host browser. Cloudflare only
-hosts the website and coordinates WebRTC setup.
+Gameplay-relevant state lives in the Rust/WASM game core running in the browser
+that owns the active authority. Cloudflare only hosts the website and
+coordinates WebRTC setup.

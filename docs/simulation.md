@@ -1,9 +1,13 @@
 # Block & Horde Simulation
 
-The host browser owns the authoritative simulation. The simulation core is a
-fixed-tick TypeScript module under `app/game/simulation/` and keeps gameplay
-state separate from Three.js scene objects, Vue component state, WebRTC messages,
-and Cloudflare Worker room coordination.
+The active game authority owns the authoritative simulation. The authority is a
+Rust game core compiled to WebAssembly and loaded by the browser client. It
+keeps gameplay state separate from Three.js scene objects, Vue component state,
+WebRTC messages, and Cloudflare Worker room coordination.
+
+Offline local play creates the authority in the local browser. Online play
+creates the authority in the host browser, and guests connect to it through the
+host's input, snapshot, and event stream.
 
 ## Boundary
 
@@ -12,11 +16,13 @@ The simulation owns canonical match state:
 - match lifecycle, tick clock, score, wave number, and run result data
 - players, enemies, arena objects, projectiles, and pickups as serializable data
 - player input commands queued as data and applied on simulation ticks
-- snapshots and gameplay events for renderers, physics integration, and network
+- snapshots and gameplay events for renderers, presentation effects, and network
   publication
 
 The simulation does not mount UI, capture browser input, render Three.js objects,
-run WebRTC, coordinate signaling, or execute Cloudflare Worker logic.
+run WebRTC, coordinate signaling, or execute Cloudflare Worker logic. TypeScript
+does not reach into gameplay state directly; it submits commands and consumes
+snapshots/events through the browser authority bridge.
 
 ## Tick Model
 
@@ -27,8 +33,8 @@ matches do not advance gameplay ticks.
 
 ## API Shape
 
-`createGameSimulation(config)` initializes a `GameSimulationCore` for a match.
-The core exposes explicit APIs to:
+The browser shell initializes a match authority through the Rust/WASM bridge. The
+authority exposes explicit APIs to:
 
 - `start()`, `pause()`, `resume()`, `end()`, and `reset()` the match lifecycle
 - `queueCommand()` player input samples
@@ -38,11 +44,17 @@ The core exposes explicit APIs to:
 - `inspect()` current simulation state, queued commands, and emitted events
 - `snapshot()` serializable state for rendering and host-authored publication
 
-The current core applies movement, aim, fire intent, weapon switching, weapon
+The core applies movement, aim, fire intent, weapon switching, weapon
 availability, ammo, cooldowns, projectile spawning, pickup collection, damage,
 knockback, explosions, enemy targeting, contact attacks, wave spawning, wave
-intermissions, host-owned pickup spawning, cooperative revives, failure state, and entity
-registration/removal.
+intermissions, authority-owned pickup spawning, cooperative revives, failure
+state, and entity registration/removal.
+
+Local UI and online host UI both use this bridge. Local play sends input to the
+local authority and renders the returned snapshots/events. Online hosts do the
+same locally and publish the returned snapshots/events to guests. Guests send
+input commands and render host-authored snapshots/events; they do not run
+authoritative gameplay.
 
 ## Performance Budgets And Diagnostics
 
@@ -79,12 +91,12 @@ renderer-owned and are not part of simulation state or host snapshots.
 
 ## Physics And Destruction
 
-The simulation initializes Rapier 2D through an explicit asynchronous game
-physics loader. The loader is called by the simulation creation path, so the WASM
-module is not initialized by server-side module evaluation.
+The Rust/WASM game core initializes Rapier 2D inside the browser-loaded core.
+The TypeScript bridge loads the WASM module asynchronously, so gameplay code is
+not initialized by server-side module evaluation.
 
-Rapier advances at the same 60 Hz fixed tick as the simulation. The host
-simulation registers players, enemies, projectiles, walls, crates, barrels, and
+Rapier advances at the same 60 Hz fixed tick as the simulation. The game
+authority registers players, enemies, projectiles, walls, crates, barrels, and
 gameplay-relevant debris as physics bodies and then copies body positions and
 velocities back into serializable simulation state after each physics step.
 Enemy projectile hitboxes cover the visible combat silhouette, including arms
@@ -95,9 +107,14 @@ damage, knockback impulse, and affected entity ids so the host can publish and
 render the blast radius, impulse, and affected objects consistently. Knockback is
 stored on affected gameplay entities and decays during fixed ticks.
 
+TypeScript and Three.js may run local presentation motion for effects that do
+not affect gameplay. That motion reads authority snapshots/events in the same
+way it would read snapshots/events from a remote host. It does not decide
+collisions, damage, body state, pickups, waves, score, or match results.
+
 Weapon firing is authoritative simulation behavior. Player input commands carry
 movement, aim, fire state, and a weapon switch intent of `none`, `next`,
-`previous`, `pistol`, `shotgun`, or `grenade`. The host simulation validates
+`previous`, `pistol`, `shotgun`, or `grenade`. The game authority validates
 those commands, applies the newest queued input on the next fixed tick, and then
 fires only when the selected weapon is available, has ammo or unlimited ammo, and
 has no cooldown remaining.
@@ -107,15 +124,15 @@ and represented as `null`. Shotgun ammo and grenade uses are finite numbers.
 Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
 pickups refill limited weapons already held.
 
-Weapon projectiles have canonical projectile mass values in the host simulation.
-When a weapon fires, the host derives projectile `knockbackImpulse` from
+Weapon projectiles have canonical projectile mass values in the game authority.
+When a weapon fires, the authority derives projectile `knockbackImpulse` from
 projectile mass, projectile speed, and a 2.2x arcade exaggeration multiplier.
 Pistol rounds therefore produce a light shove, shotgun pellets produce stronger
 per-pellet enemy knockback, and grenade projectiles use the same mass-derived
 impulse as their explosion knockback.
 Grenade projectiles are fuse-driven explosives: collisions with enemies or
 arena objects bounce and damp their velocity, but do not detonate them. The
-host keeps wall-thrown grenades on the playable side of solid walls. The
+authority keeps wall-thrown grenades on the playable side of solid walls. The
 grenade explodes only when its fuse/lifetime expires.
 
 Crates and barrels transition from intact to destroyed in simulation state.
@@ -123,12 +140,12 @@ Destroyed crates spawn one pickup and up to three deterministic
 gameplay-relevant dynamic debris pieces while the debris and dynamic-body budgets
 have room. The debris direction is derived from the projectile or explosion that
 destroyed the crate, remains in the simulation, and participates in physics.
-After the run has been active for 360 ticks, the host evaluates timed breakable
-prop spawns every 480 ticks. The spawn choice and candidate position are
-deterministic from the match id and simulation tick. The host registers a new
-crate or barrel only when the active breakable prop cap has room and the chosen
-open arena position avoids walls, entrances, the spawn marker, players, and
-nearby enemies.
+After the run has been active for 360 ticks, the authority evaluates timed
+breakable prop spawns every 480 ticks. The spawn choice and candidate position
+are deterministic from the match id and simulation tick. The authority registers
+a new crate or barrel only when the active breakable prop cap has room and the
+chosen open arena position avoids walls, entrances, the spawn marker, players,
+and nearby enemies.
 Destroyed barrels emit authoritative explosion and destruction events but do not
 spawn persistent gameplay debris. Barrel explosions defeat any active basic
 zombie caught inside the blast; brutes and runners receive the normal scaled
@@ -151,7 +168,7 @@ or advance waves.
 Wave-created enemies enter snapshots with `spawning` status for 30 ticks before
 they become active. Spawning enemies reserve wave pressure and active-cap budget,
 but they do not select targets, move, apply contact attacks, or receive damage.
-When the spawn activation tick is reached, the host changes the enemy to
+When the spawn activation tick is reached, the authority changes the enemy to
 `active` and starts a 12-tick contact grace by setting its attack cooldown.
 
 Each running tick, active enemies select the nearest alive player. Intact solid
@@ -167,8 +184,8 @@ padding. When the chosen movement would clip an intact solid wall, crate,
 barrel, or gameplay-relevant debris body, the steering adds a tangent slide and
 clearance bias around that object. This is local collision-aware movement, not
 global pathfinding. Rapier resolves the authoritative collision against players,
-walls, crates, barrels, and gameplay-relevant debris, and the simulation copies
-the resulting positions back into serializable state.
+walls, crates, barrels, and gameplay-relevant debris, and the game authority
+copies the resulting positions back into serializable state.
 
 Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
 units per second and deals 10 damage inside a 0.82-unit contact radius every 36
@@ -226,7 +243,7 @@ preview or a local Nuxt dev route:
 
 1. Open `/game`, start the run from the HUD, and keep the browser devtools
    Performance panel recording for at least 60 seconds of active combat.
-2. Confirm the host simulation stays near 60 fixed ticks per second, render
+2. Confirm the game authority stays near 60 fixed ticks per second, render
    frames stay at or above 50 frames per second, and the HUD does not show a
    host-pressure warning during normal wave 1 and wave 2 play.
 3. Destroy crates and fire shotgun and grenades repeatedly; confirm active

@@ -6,13 +6,20 @@ stack boundaries remain authoritative in [docs/stack.md](stack.md).
 
 ## Authority Boundary
 
-The host browser owns all gameplay-relevant state. The host runs the fixed-step
-simulation, applies player inputs, owns physics, enemy AI, waves, pickups,
-damage, scoring, match lifecycle, and emits snapshots and gameplay events.
+The browser that owns the active game authority owns all gameplay-relevant
+state. For online rooms, that authority runs in the host browser. The authority
+is the Rust/WASM game core: it runs the fixed-step simulation, applies player
+inputs, owns gameplay-relevant physics, enemy AI, waves, pickups, damage,
+scoring, match lifecycle, and emits snapshots and gameplay events.
 
 Guests send input for their own player and render host state. A guest never sends
 authoritative position, health, score, pickup, enemy, projectile, wave, or match
 state.
+
+Offline local play uses the same authority contract without WebRTC. The local UI
+sends input commands to the local authority and renders the returned snapshots
+and events. Online host UI uses that same local authority contract, then
+publishes host-authored snapshots and events to connected guests.
 
 Cloudflare Workers and Durable Objects host the website, coordinate WebSocket
 signaling, relay WebRTC setup messages, and track short-lived room membership.
@@ -150,10 +157,11 @@ The lobby has no guest ready state. The host can start with zero local fighters,
 with host-local fighters, with any number of connected online players, or with a
 mix of host-local and online players.
 
-After start, the host browser advances the authoritative simulation once per
-render frame and publishes the resulting snapshots and gameplay events to every
-connected guest. Guests render host snapshots and send input commands for their
-own online player; they do not run authoritative simulation.
+After start, the host browser advances its local game authority from render-loop
+time, publishes the resulting snapshots and gameplay events to every connected
+guest, and renders those same snapshots/events locally. Guests render host
+snapshots and send input commands for their own online player; they do not run
+authoritative simulation.
 
 ### Match Start
 
@@ -196,9 +204,8 @@ self-contained, lost input messages are skipped instead of retransmitted.
 
 ### Host Snapshots
 
-The host simulation runs at 60 ticks per second and sends running snapshots at
-20 snapshots per second. `host.snapshot.lastAppliedInputSeq` is keyed by
-`playerId`:
+The host authority runs at 60 ticks per second and sends running snapshots at 20
+snapshots per second. `host.snapshot.lastAppliedInputSeq` is keyed by `playerId`:
 
 ```json
 {

@@ -35,9 +35,10 @@ Online invite rooms support unbounded online combat players.
 - A browser session may occupy only one online player in a room. Opening the
   same room again in the same browser is treated as a duplicate join.
 
-The host browser owns authoritative gameplay state for every active player. A
-guest controls only their player, sends input to the host, and renders the host's
-room state. Player-facing screens should describe this as hosting, joining, and
+The active game authority owns authoritative gameplay state for every active
+player. In online rooms that authority runs in the host browser. A guest
+controls only their player, sends input to the host, and renders the host's room
+state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
 
 The standalone local `/game` route and the host side of an online lobby support
@@ -83,10 +84,12 @@ Local keyboard players can enter the arena with `Enter` or `Space` after at
 least one local player has joined. Gamepad Start also enters the arena. Pause is
 `Escape`.
 
-Same-browser local co-op uses the same host-owned simulation model as online
-play. The local camera centers between the active local players. It uses a wide
-close-range zoom when active players are close together and zooms out when they
-separate, so the group stays visible instead of following a single player.
+Same-browser local co-op uses the same game authority contract as online play.
+The local UI sends input commands to the local authority and renders the
+returned snapshots and events. The local camera centers between the active local
+players. It uses a wide close-range zoom when active players are close together
+and zooms out when they separate, so the group stays visible instead of
+following a single player.
 
 The local `/game` ready room starts with no active player. With no active player
 it shows one open player square. With one or more active players it shows every
@@ -147,9 +150,9 @@ the running arena from the host browser.
 
 ### In Game
 
-The host simulation starts the wave sequence, applies player inputs, owns enemy
-AI, resolves damage and physics, spawns pickups, and emits match state. Guests
-send input commands and play from the host's state.
+The host game authority starts the wave sequence, applies player inputs, owns
+enemy AI, resolves damage and physics, spawns pickups, and emits match state.
+Guests send input commands and play from the host's state.
 
 The match can be paused by the host. A guest may request a pause, but the host
 browser is the only authority that changes the shared paused state. While paused,
@@ -292,7 +295,7 @@ spacing from nearby active enemies inside a 1.1-unit radius, with the spacing
 contribution capped below pursuit strength so they continue closing on players.
 When an enemy's projected movement would clip a solid wall, crate, barrel, or
 gameplay-relevant debris body, it adds a short local slide along that object
-while Rapier still resolves the authoritative collision.
+while the game authority still resolves the authoritative collision.
 
 ### Waves
 
@@ -377,7 +380,7 @@ persistent gameplay debris.
 
 ## Scoring And Run Results
 
-Score is match-local and owned by the host simulation.
+Score is match-local and owned by the game authority.
 
 - Defeating enemies awards score.
 - Clearing a wave awards a wave bonus.
