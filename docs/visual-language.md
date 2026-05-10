@@ -144,8 +144,9 @@ Every gameplay object must remain identifiable at combat scale.
   make the player roster the primary surface, with room status and actions kept
   compact. Online host lobbies use one player roster for host-local and online
   players. Unclaimed host-lobby slots use compact control cards for keyboard,
-  mouse, joystick/gamepad, and invite actions, with overflow opened from the
-  roster instead of a separate online panel.
+  mouse, joystick/gamepad, and invite actions. These cards use consistent
+  icon-library glyphs for mouse, gamepad, globe/invite, and arrow controls, with
+  overflow opened from the roster instead of a separate online panel.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

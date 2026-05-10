@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Gamepad2,
+  Globe2,
+  Mouse,
+} from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import type { MultiplayerRoomLocalControlKind, MultiplayerRoomSnapshot } from '~/game/multiplayer/room'
@@ -242,10 +251,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                     {{ card.badge }}
                   </span>
                 </span>
-                <svg class="h-7 w-7 shrink-0 text-[#f65b4a]" aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" />
-                  <path d="M4 12h16M12 4c2 2.2 3 4.9 3 8s-1 5.8-3 8M12 4c-2 2.2-3 4.9-3 8s1 5.8 3 8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
-                </svg>
+                <Globe2 class="h-8 w-8 shrink-0 text-[#f65b4a]" :stroke-width="2.6" aria-hidden="true" />
               </span>
               <span class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
                 {{ card.detail }}
@@ -286,24 +292,16 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 aria-hidden="true"
               >
                 <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
-                    <path d="M6 2 2 7h8L6 2Z" fill="currentColor" />
-                  </svg>
+                  <ArrowUp class="h-3.5 w-3.5" :stroke-width="3.2" />
                 </span>
                 <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
-                    <path d="M2 6 7 2v8L2 6Z" fill="currentColor" />
-                  </svg>
+                  <ArrowLeft class="h-3.5 w-3.5" :stroke-width="3.2" />
                 </span>
                 <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
-                    <path d="M6 10 2 5h8l-4 5Z" fill="currentColor" />
-                  </svg>
+                  <ArrowDown class="h-3.5 w-3.5" :stroke-width="3.2" />
                 </span>
                 <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                  <svg class="mx-auto h-3 w-3" viewBox="0 0 12 12" fill="none">
-                    <path d="M10 6 5 2v8l5-4Z" fill="currentColor" />
-                  </svg>
+                  <ArrowRight class="h-3.5 w-3.5" :stroke-width="3.2" />
                 </span>
                 <span class="grid h-6 min-w-16 place-items-center border border-[#f4f0df]/25 bg-[#151914] px-1 text-[0.52rem]">R SHIFT</span>
               </div>
@@ -313,11 +311,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 class="flex items-end gap-2 text-[#f4f0df]"
                 aria-hidden="true"
               >
-                <svg class="h-12 w-8 shrink-0" viewBox="0 0 32 48" fill="none">
-                  <rect x="6" y="3" width="20" height="42" rx="10" stroke="currentColor" stroke-width="3" />
-                  <path d="M16 3v13" stroke="currentColor" stroke-width="3" />
-                  <path d="M16 22v8" stroke="currentColor" stroke-width="3" stroke-linecap="square" />
-                </svg>
+                <Mouse class="h-12 w-8 shrink-0" :stroke-width="2.8" />
                 <span class="min-w-14 border border-[#f4f0df]/25 bg-[#151914] px-2 py-1 text-center text-[0.56rem] font-black">
                   SPACE
                 </span>
@@ -328,12 +322,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 class="text-[#f4f0df]"
                 aria-hidden="true"
               >
-                <svg class="h-12 w-20" viewBox="0 0 80 48" fill="none">
-                  <path d="M18 16h44l11 16-5 8H12l-5-8 11-16Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
-                  <path d="M24 28h14M31 21v14" stroke="currentColor" stroke-width="3" stroke-linecap="square" />
-                  <circle cx="53" cy="27" r="3" fill="currentColor" />
-                  <circle cx="62" cy="32" r="3" fill="currentColor" />
-                </svg>
+                <Gamepad2 class="h-12 w-20" :stroke-width="2.7" />
               </div>
 
               <div
@@ -341,10 +330,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 class="text-[#f65b4a]"
                 aria-hidden="true"
               >
-                <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" />
-                  <path d="M4 12h16M12 4c2 2.2 3 4.9 3 8s-1 5.8-3 8M12 4c-2 2.2-3 4.9-3 8s1 5.8 3 8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
-                </svg>
+                <Globe2 class="h-9 w-9" :stroke-width="2.6" />
               </div>
 
               <p class="line-clamp-2 text-[0.68rem] font-semibold leading-4 text-[#d9d0b8]">
