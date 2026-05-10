@@ -288,24 +288,22 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
 
               <div
                 v-else-if="card.kind === 'arrows'"
-                class="flex w-full items-start justify-between gap-2 text-center text-[0.58rem] font-black text-[#f4f0df]"
+                class="grid w-full max-w-32 grid-cols-[2.75rem_repeat(3,1.25rem)] gap-1 text-center text-[0.58rem] font-black text-[#f4f0df]"
                 aria-hidden="true"
               >
-                <span class="grid grid-cols-2 gap-1">
-                  <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                    <ArrowUp class="h-3.5 w-3.5" :stroke-width="3.2" />
-                  </span>
-                  <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                    <ArrowLeft class="h-3.5 w-3.5" :stroke-width="3.2" />
-                  </span>
-                  <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                    <ArrowDown class="h-3.5 w-3.5" :stroke-width="3.2" />
-                  </span>
-                  <span class="grid h-6 w-6 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
-                    <ArrowRight class="h-3.5 w-3.5" :stroke-width="3.2" />
-                  </span>
+                <span class="col-start-3 grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <ArrowUp class="h-3.5 w-3.5" :stroke-width="3.2" />
                 </span>
-                <span class="grid h-6 min-w-14 place-items-center border border-[#f4f0df]/25 bg-[#151914] px-1 text-[0.5rem]">R SHIFT</span>
+                <span class="col-start-1 grid h-5 w-11 place-items-center border border-[#f4f0df]/25 bg-[#151914] px-1 text-[0.45rem]">R SHIFT</span>
+                <span class="grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <ArrowLeft class="h-3.5 w-3.5" :stroke-width="3.2" />
+                </span>
+                <span class="grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <ArrowDown class="h-3.5 w-3.5" :stroke-width="3.2" />
+                </span>
+                <span class="grid h-5 w-5 place-items-center border border-[#f4f0df]/25 bg-[#151914]">
+                  <ArrowRight class="h-3.5 w-3.5" :stroke-width="3.2" />
+                </span>
               </div>
 
               <div
