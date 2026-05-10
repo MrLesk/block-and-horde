@@ -323,7 +323,7 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
                 class="text-[#f4f0df]"
                 aria-hidden="true"
               >
-                <Gamepad2 class="h-12 w-20" :stroke-width="2.7" />
+                <Gamepad2 class="h-11 w-[4.5rem]" :stroke-width="1.9" />
               </div>
 
               <div
