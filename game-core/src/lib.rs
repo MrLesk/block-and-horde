@@ -41,6 +41,42 @@ const GRENADE_PROJECTILE_LIFETIME_TICKS: u32 = 90;
 const GRENADE_DAMAGE: u32 = 80;
 const GRENADE_KNOCKBACK_IMPULSE: f32 = 120.0;
 const GRENADE_BLAST_RADIUS: f32 = 3.0;
+const WAVE_INITIAL_BUDGET: u32 = 6;
+const WAVE_BUDGET_INCREASE: u32 = 4;
+const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
+const WAVE_ACTIVE_ENEMY_CAP_INCREASE: u32 = 2;
+const WAVE_ACTIVE_ENEMY_CAP_INCREASE_EVERY: u32 = 2;
+const WAVE_MAX_ACTIVE_ENEMY_CAP: u32 = 24;
+const WAVE_INITIAL_SPAWN_EVERY_TICKS: u32 = 50;
+const WAVE_SPAWN_EVERY_REDUCTION: u32 = 4;
+const WAVE_MIN_SPAWN_EVERY_TICKS: u32 = 20;
+const WAVE_INITIAL_INTERMISSION_TICKS: u32 = 240;
+const WAVE_INTERMISSION_REDUCTION: u32 = 15;
+const WAVE_MIN_INTERMISSION_TICKS: u32 = 90;
+const ENEMY_SPAWN_WARNING_TICKS: u32 = 30;
+const ENEMY_CONTACT_GRACE_TICKS: u32 = 12;
+const ZOMBIE_HEALTH: i32 = 60;
+const ZOMBIE_MOVEMENT_SPEED: f32 = 1.45;
+const ZOMBIE_CONTACT_DAMAGE: u32 = 10;
+const ZOMBIE_CONTACT_RADIUS: f32 = 0.82;
+const ZOMBIE_ATTACK_COOLDOWN_TICKS: u32 = 36;
+const ZOMBIE_CONTACT_KNOCKBACK_IMPULSE: f32 = 3.0;
+const ZOMBIE_SCORE_VALUE: u32 = 25;
+const BRUTE_HEALTH: i32 = 140;
+const BRUTE_MOVEMENT_SPEED: f32 = 1.15;
+const BRUTE_CONTACT_DAMAGE: u32 = 22;
+const BRUTE_CONTACT_RADIUS: f32 = 0.9;
+const BRUTE_ATTACK_COOLDOWN_TICKS: u32 = 48;
+const BRUTE_CONTACT_KNOCKBACK_IMPULSE: f32 = 5.0;
+const BRUTE_SCORE_VALUE: u32 = 75;
+const RUNNER_HEALTH: i32 = 45;
+const RUNNER_MOVEMENT_SPEED: f32 = 2.35;
+const RUNNER_CONTACT_DAMAGE: u32 = 8;
+const RUNNER_CONTACT_RADIUS: f32 = 0.74;
+const RUNNER_ATTACK_COOLDOWN_TICKS: u32 = 30;
+const RUNNER_CONTACT_KNOCKBACK_IMPULSE: f32 = 2.4;
+const RUNNER_SCORE_VALUE: u32 = 35;
+const ENEMY_PHYSICS_RADIUS_SCALE: f32 = 0.42;
 
 #[wasm_bindgen]
 pub struct GameCoreAuthority {
@@ -200,14 +236,7 @@ impl Authority {
 
         self.state.match_state.lifecycle = Lifecycle::Running;
         if self.state.match_state.wave == 0 {
-            self.state.match_state.wave = 1;
-            self.state.match_state.wave_state.wave = 1;
-            self.state.match_state.wave_state.phase = "spawning";
-            self.state.match_state.wave_state.budget = 6;
-            self.state.match_state.wave_state.active_enemy_cap = 8;
-            self.state.match_state.wave_state.spawn_every_ticks = 50;
-            self.state.match_state.wave_state.next_spawn_tick = Some(self.state.clock.tick + 1);
-            self.emit_gameplay_event("wave-started", Some("wave-1".to_string()), None);
+            self.start_wave(1);
         }
         self.state.match_state.started_at_tick = Some(self.state.clock.tick);
         self.state.match_state.paused_at_tick = None;
@@ -345,11 +374,13 @@ impl Authority {
             self.state.clock.tick += 1;
             self.state.clock.elapsed_ms = self.state.clock.tick as f64 * FIXED_DELTA_MS;
             self.tick_weapon_cooldowns();
+            self.advance_wave_state();
             self.advance_projectiles();
             self.apply_queued_commands();
             self.prepare_physics();
             self.physics.step();
             self.sync_physics_state();
+            self.clear_wave_if_complete();
         }
     }
 
@@ -416,43 +447,234 @@ impl Authority {
         }
     }
 
+    fn advance_wave_state(&mut self) {
+        if self.state.match_state.wave_state.phase == "intermission" {
+            let remaining = self
+                .state
+                .match_state
+                .wave_state
+                .intermission_ticks_remaining
+                .saturating_sub(1);
+            self.state
+                .match_state
+                .wave_state
+                .intermission_ticks_remaining = remaining;
+
+            if remaining == 0 {
+                self.start_wave(self.state.match_state.wave + 1);
+            }
+
+            return;
+        }
+
+        if self.state.match_state.wave_state.phase != "spawning"
+            || self.state.match_state.wave_state.entrances.is_empty()
+            || self.state.match_state.wave_state.spawned >= self.state.match_state.wave_state.budget
+            || self.state.clock.tick
+                < self
+                    .state
+                    .match_state
+                    .wave_state
+                    .next_spawn_tick
+                    .unwrap_or(u32::MAX)
+            || self.current_wave_pressure_count()
+                >= self.state.match_state.wave_state.active_enemy_cap
+        {
+            return;
+        }
+
+        let enemy = self.create_wave_enemy();
+        self.state.entities.enemies.push(enemy);
+
+        if self.state.match_state.wave_state.spawned >= self.state.match_state.wave_state.budget {
+            self.state.match_state.wave_state.next_spawn_tick = None;
+        } else {
+            self.state.match_state.wave_state.next_spawn_tick =
+                Some(self.state.clock.tick + self.state.match_state.wave_state.spawn_every_ticks);
+        }
+    }
+
+    fn create_wave_enemy(&mut self) -> EnemyState {
+        let spawn_number = self.state.match_state.wave_state.spawned + 1;
+        let entrance_index = self.state.match_state.wave_state.entrance_index as usize
+            % self.state.match_state.wave_state.entrances.len();
+        let position = self.state.match_state.wave_state.entrances[entrance_index];
+        let kind = wave_enemy_kind(self.state.match_state.wave, spawn_number);
+
+        self.state.match_state.wave_state.spawned += 1;
+        self.state.match_state.wave_state.entrance_index =
+            (entrance_index as u32 + 1) % self.state.match_state.wave_state.entrances.len() as u32;
+
+        create_enemy(&EnemyRegistration {
+            id: format!(
+                "wave-{}-{}-{}",
+                self.state.match_state.wave, kind, spawn_number
+            ),
+            kind: kind.to_string(),
+            status: Some("spawning".to_string()),
+            position,
+            spawn_started_tick: Some(Some(self.state.clock.tick)),
+            spawn_activation_tick: Some(Some(self.state.clock.tick + ENEMY_SPAWN_WARNING_TICKS)),
+            health: None,
+            max_health: None,
+            movement_speed: None,
+            contact_damage: None,
+            contact_radius: None,
+            attack_cooldown_ticks: None,
+            attack_cooldown_ticks_remaining: None,
+            contact_knockback_impulse: None,
+            score_value: None,
+            wave_number: Some(Some(self.state.match_state.wave)),
+            target_player_id: Some(None),
+        })
+    }
+
     fn advance_projectiles(&mut self) {
         let fixed_delta_seconds = (FIXED_DELTA_MS / 1000.0) as f32;
-        let projectile_blocking_walls: Vec<WallBounds> = self
-            .state
-            .entities
-            .arena_objects
-            .iter()
-            .filter(|arena_object| arena_object_blocks_projectiles(arena_object))
-            .map(|arena_object| WallBounds {
-                position: arena_object.position,
-                size: arena_object.size,
-            })
-            .collect();
+        let mut next_projectiles = Vec::new();
+        let mut defeated_enemy_ids = Vec::new();
+        let mut destroyed_arena_object_ids = Vec::new();
 
-        for projectile in &mut self.state.entities.projectiles {
+        for mut projectile in std::mem::take(&mut self.state.entities.projectiles) {
             let previous_position = projectile.position;
 
             projectile.age_ticks += 1;
             projectile.position.x += projectile.velocity.x * fixed_delta_seconds;
             projectile.position.y += projectile.velocity.y * fixed_delta_seconds;
 
-            if projectile_hits_wall(
-                previous_position,
-                projectile.position,
-                &projectile_blocking_walls,
-            ) {
-                projectile.age_ticks = projectile.lifetime_ticks;
+            let hit = self.projectile_hit(previous_position, projectile.position);
+
+            match hit {
+                Some(ProjectileHit::Wall) => {
+                    projectile.age_ticks = projectile.lifetime_ticks;
+                }
+                Some(ProjectileHit::Enemy(index)) => {
+                    if self.damage_enemy(index, &projectile) {
+                        defeated_enemy_ids.push(self.state.entities.enemies[index].id.clone());
+                    }
+                    projectile.age_ticks = projectile.lifetime_ticks;
+                }
+                Some(ProjectileHit::ArenaObject(index)) => {
+                    if self.damage_arena_object(index, &projectile) {
+                        let arena_object = &self.state.entities.arena_objects[index];
+                        destroyed_arena_object_ids.push(arena_object.id.clone());
+                        self.physics.remove_arena_object(&arena_object.id);
+                    }
+                    projectile.age_ticks = projectile.lifetime_ticks;
+                }
+                None => {}
+            }
+
+            if projectile.age_ticks < projectile.lifetime_ticks {
+                next_projectiles.push(projectile);
             }
         }
 
-        self.state
-            .entities
-            .projectiles
-            .retain(|projectile| projectile.age_ticks < projectile.lifetime_ticks);
+        self.state.entities.projectiles = next_projectiles;
+
+        for enemy_id in defeated_enemy_ids {
+            self.emit_gameplay_event("enemy-defeated", Some(enemy_id), None);
+        }
+
+        for arena_object_id in destroyed_arena_object_ids {
+            self.emit_gameplay_event("breakable-destroyed", Some(arena_object_id), None);
+        }
+    }
+
+    fn projectile_hit(&self, start: Vector, end: Vector) -> Option<ProjectileHit> {
+        let mut nearest_hit: Option<(f32, ProjectileHit)> = None;
+
+        for arena_object in &self.state.entities.arena_objects {
+            if arena_object_blocks_projectiles(arena_object) {
+                if let Some(fraction) = segment_arena_object_hit_fraction(start, end, arena_object)
+                {
+                    nearest_projectile_hit(&mut nearest_hit, fraction, ProjectileHit::Wall);
+                }
+            }
+        }
+
+        for (index, arena_object) in self.state.entities.arena_objects.iter().enumerate() {
+            if arena_object_takes_projectile_damage(arena_object) {
+                if let Some(fraction) = segment_arena_object_hit_fraction(start, end, arena_object)
+                {
+                    nearest_projectile_hit(
+                        &mut nearest_hit,
+                        fraction,
+                        ProjectileHit::ArenaObject(index),
+                    );
+                }
+            }
+        }
+
+        for (index, enemy) in self.state.entities.enemies.iter().enumerate() {
+            if enemy.status == "active" && enemy.health > 0 {
+                if let Some(fraction) =
+                    segment_circle_hit_fraction(start, end, enemy.position, enemy.contact_radius)
+                {
+                    nearest_projectile_hit(&mut nearest_hit, fraction, ProjectileHit::Enemy(index));
+                }
+            }
+        }
+
+        nearest_hit.map(|(_, hit)| hit)
+    }
+
+    fn damage_enemy(&mut self, index: usize, projectile: &ProjectileState) -> bool {
+        let enemy = &mut self.state.entities.enemies[index];
+        enemy.health = enemy.health.saturating_sub(projectile.damage as i32);
+        enemy.knockback_velocity = normalize(projectile.velocity);
+        enemy.knockback_velocity.x *= projectile.knockback_impulse;
+        enemy.knockback_velocity.y *= projectile.knockback_impulse;
+
+        if enemy.health > 0 {
+            return false;
+        }
+
+        enemy.status = "defeated";
+        enemy.health = 0;
+        enemy.velocity = Vector::default();
+        enemy.target_player_id = None;
+        self.state.match_state.enemy_defeat_count += 1;
+        self.state.match_state.score += enemy.score_value;
+
+        if enemy.wave_number == Some(self.state.match_state.wave) {
+            self.state.match_state.wave_state.defeated += 1;
+        }
+
+        self.physics.remove_enemy(&enemy.id);
+
+        true
+    }
+
+    fn damage_arena_object(&mut self, index: usize, projectile: &ProjectileState) -> bool {
+        let arena_object = &mut self.state.entities.arena_objects[index];
+        arena_object.health = arena_object.health.saturating_sub(projectile.damage as i32);
+        arena_object.knockback_velocity = normalize(projectile.velocity);
+        arena_object.knockback_velocity.x *= projectile.knockback_impulse;
+        arena_object.knockback_velocity.y *= projectile.knockback_impulse;
+
+        if arena_object.health > 0 {
+            return false;
+        }
+
+        arena_object.status = "destroyed";
+        arena_object.health = 0;
+        arena_object.solid = false;
+        arena_object.velocity = Vector::default();
+
+        true
     }
 
     fn prepare_physics(&mut self) {
+        let alive_players: Vec<(String, Vector)> = self
+            .state
+            .entities
+            .players
+            .iter()
+            .filter(|player| player.status == "alive")
+            .map(|player| (player.id.clone(), player.position))
+            .collect();
+
         for player in &self.state.entities.players {
             let velocity = Vector {
                 x: player.movement_intent.x * player.movement_speed,
@@ -460,6 +682,48 @@ impl Authority {
             };
 
             self.physics.set_player_velocity(&player.id, velocity);
+        }
+
+        for enemy in &mut self.state.entities.enemies {
+            if enemy.status == "spawning"
+                && enemy
+                    .spawn_activation_tick
+                    .is_some_and(|tick| tick <= self.state.clock.tick)
+            {
+                enemy.status = "active";
+                enemy.attack_cooldown_ticks_remaining = ENEMY_CONTACT_GRACE_TICKS;
+                self.physics.register_enemy(enemy);
+            }
+
+            if enemy.status != "active" {
+                enemy.velocity = Vector::default();
+                continue;
+            }
+
+            if enemy.attack_cooldown_ticks_remaining > 0 {
+                enemy.attack_cooldown_ticks_remaining -= 1;
+            }
+
+            let Some((target_player_id, target_position)) =
+                nearest_alive_player(enemy.position, &alive_players)
+            else {
+                enemy.velocity = Vector::default();
+                enemy.target_player_id = None;
+                self.physics.set_enemy_velocity(&enemy.id, enemy.velocity);
+                continue;
+            };
+
+            enemy.target_player_id = Some(target_player_id);
+            let direction = normalize(Vector {
+                x: target_position.x - enemy.position.x,
+                y: target_position.y - enemy.position.y,
+            });
+            enemy.velocity = Vector {
+                x: direction.x * enemy.movement_speed,
+                y: direction.y * enemy.movement_speed,
+            };
+            self.physics.register_enemy(enemy);
+            self.physics.set_enemy_velocity(&enemy.id, enemy.velocity);
         }
     }
 
@@ -470,6 +734,70 @@ impl Authority {
                 player.velocity = body_state.velocity;
             }
         }
+
+        for enemy in &mut self.state.entities.enemies {
+            if enemy.status != "active" {
+                continue;
+            }
+
+            if let Some(body_state) = self.physics.enemy_body_state(&enemy.id) {
+                enemy.position = body_state.position;
+                enemy.velocity = body_state.velocity;
+            }
+        }
+    }
+
+    fn clear_wave_if_complete(&mut self) {
+        if self.state.match_state.wave_state.phase != "spawning"
+            || self.state.match_state.wave_state.budget == 0
+            || self.state.match_state.wave_state.spawned < self.state.match_state.wave_state.budget
+            || self.current_wave_pressure_count() > 0
+        {
+            return;
+        }
+
+        let wave = self.state.match_state.wave;
+        self.state.match_state.score += wave * 100;
+        self.state.match_state.wave_state.phase = "intermission";
+        self.state.match_state.wave_state.next_spawn_tick = None;
+        self.state
+            .match_state
+            .wave_state
+            .intermission_ticks_remaining = wave_intermission_ticks(wave);
+        self.emit_gameplay_event("wave-cleared", Some(format!("wave-{wave}")), None);
+    }
+
+    fn current_wave_pressure_count(&self) -> u32 {
+        self.state
+            .entities
+            .enemies
+            .iter()
+            .filter(|enemy| {
+                enemy.wave_number == Some(self.state.match_state.wave) && enemy.status != "defeated"
+            })
+            .count() as u32
+    }
+
+    fn start_wave(&mut self, wave: u32) {
+        self.state.match_state.wave = wave;
+        self.state.match_state.wave_state.wave = wave;
+        self.state.match_state.wave_state.phase = "spawning";
+        self.state.match_state.wave_state.budget = wave_budget(wave);
+        self.state.match_state.wave_state.spawned = 0;
+        self.state.match_state.wave_state.defeated = 0;
+        self.state.match_state.wave_state.active_enemy_cap = wave_active_enemy_cap(wave);
+        self.state.match_state.wave_state.spawn_every_ticks = wave_spawn_every_ticks(wave);
+        self.state.match_state.wave_state.next_spawn_tick =
+            if self.state.match_state.wave_state.entrances.is_empty() {
+                None
+            } else {
+                Some(self.state.clock.tick + 1)
+            };
+        self.state
+            .match_state
+            .wave_state
+            .intermission_ticks_remaining = 0;
+        self.emit_gameplay_event("wave-started", Some(format!("wave-{wave}")), None);
     }
 
     fn snapshot(&mut self) -> SimulationSnapshot {
@@ -486,10 +814,10 @@ impl Authority {
             input_seq_by_player: self.input_seq_by_player(),
             match_state: self.state.match_state.clone(),
             players: self.state.entities.players.clone(),
-            enemies: Vec::new(),
+            enemies: self.state.entities.enemies.clone(),
             arena_objects: self.state.entities.arena_objects.clone(),
             projectiles: self.state.entities.projectiles.clone(),
-            pickups: Vec::new(),
+            pickups: self.state.entities.pickups.clone(),
         }
     }
 
@@ -588,7 +916,13 @@ impl Authority {
                     .iter()
                     .map(|player| (player.id.clone(), player.clone()))
                     .collect(),
-                enemies: HashMap::new(),
+                enemies: self
+                    .state
+                    .entities
+                    .enemies
+                    .iter()
+                    .map(|enemy| (enemy.id.clone(), enemy.clone()))
+                    .collect(),
                 arena_objects: self
                     .state
                     .entities
@@ -603,7 +937,13 @@ impl Authority {
                     .iter()
                     .map(|projectile| (projectile.id.clone(), projectile.clone()))
                     .collect(),
-                pickups: HashMap::new(),
+                pickups: self
+                    .state
+                    .entities
+                    .pickups
+                    .iter()
+                    .map(|pickup| (pickup.id.clone(), pickup.clone()))
+                    .collect(),
             },
         }
     }
@@ -615,11 +955,32 @@ impl Authority {
                 worst_tick_duration_ms: 0,
                 render_frame_rate: self.render_frame_rate(),
                 dynamic_body_count: (self.state.entities.players.len()
+                    + self
+                        .state
+                        .entities
+                        .enemies
+                        .iter()
+                        .filter(|enemy| enemy.status != "defeated")
+                        .count()
                     + self.state.entities.projectiles.len())
                     as u32,
-                active_enemy_count: 0,
+                active_enemy_count: self
+                    .state
+                    .entities
+                    .enemies
+                    .iter()
+                    .filter(|enemy| enemy.status == "active")
+                    .count() as u32,
                 projectile_count: self.state.entities.projectiles.len() as u32,
-                gameplay_debris_count: 0,
+                gameplay_debris_count: self
+                    .state
+                    .entities
+                    .arena_objects
+                    .iter()
+                    .filter(|arena_object| {
+                        arena_object.kind == "debris" && arena_object.status != "destroyed"
+                    })
+                    .count() as u32,
                 peer_count: self.peer_count,
                 outbound_snapshot_rate: self.outbound_snapshot_count,
                 last_outbound_snapshot_bytes: self.last_outbound_snapshot_bytes,
@@ -665,6 +1026,8 @@ struct PhysicsWorld {
     multibody_joints: MultibodyJointSet,
     ccd_solver: CCDSolver,
     player_bodies: HashMap<String, RigidBodyHandle>,
+    enemy_bodies: HashMap<String, RigidBodyHandle>,
+    arena_object_bodies: HashMap<String, RigidBodyHandle>,
 }
 
 impl PhysicsWorld {
@@ -685,6 +1048,8 @@ impl PhysicsWorld {
             multibody_joints: MultibodyJointSet::new(),
             ccd_solver: CCDSolver::new(),
             player_bodies: HashMap::new(),
+            enemy_bodies: HashMap::new(),
+            arena_object_bodies: HashMap::new(),
         };
 
         for player in &state.entities.players {
@@ -694,6 +1059,12 @@ impl PhysicsWorld {
         for arena_object in &state.entities.arena_objects {
             if arena_object.solid {
                 world.register_arena_object(arena_object);
+            }
+        }
+
+        for enemy in &state.entities.enemies {
+            if enemy.status == "active" {
+                world.register_enemy(enemy);
             }
         }
 
@@ -730,6 +1101,10 @@ impl PhysicsWorld {
     }
 
     fn register_arena_object(&mut self, arena_object: &ArenaObjectState) {
+        if self.arena_object_bodies.contains_key(&arena_object.id) {
+            return;
+        }
+
         let body = RigidBodyBuilder::fixed()
             .translation(vector![arena_object.position.x, arena_object.position.y].into())
             .build();
@@ -739,6 +1114,55 @@ impl PhysicsWorld {
 
         self.colliders
             .insert_with_parent(collider, handle, &mut self.bodies);
+        self.arena_object_bodies
+            .insert(arena_object.id.clone(), handle);
+    }
+
+    fn remove_arena_object(&mut self, arena_object_id: &str) {
+        if let Some(handle) = self.arena_object_bodies.remove(arena_object_id) {
+            self.bodies.remove(
+                handle,
+                &mut self.islands,
+                &mut self.colliders,
+                &mut self.impulse_joints,
+                &mut self.multibody_joints,
+                true,
+            );
+        }
+    }
+
+    fn register_enemy(&mut self, enemy: &EnemyState) {
+        if self.enemy_bodies.contains_key(&enemy.id) {
+            return;
+        }
+
+        let body = RigidBodyBuilder::dynamic()
+            .translation(vector![enemy.position.x, enemy.position.y].into())
+            .lock_rotations()
+            .gravity_scale(0.0)
+            .linear_damping(0.0)
+            .ccd_enabled(true)
+            .build();
+        let handle = self.bodies.insert(body);
+        let collider =
+            ColliderBuilder::ball(enemy.contact_radius * ENEMY_PHYSICS_RADIUS_SCALE).build();
+
+        self.colliders
+            .insert_with_parent(collider, handle, &mut self.bodies);
+        self.enemy_bodies.insert(enemy.id.clone(), handle);
+    }
+
+    fn remove_enemy(&mut self, enemy_id: &str) {
+        if let Some(handle) = self.enemy_bodies.remove(enemy_id) {
+            self.bodies.remove(
+                handle,
+                &mut self.islands,
+                &mut self.colliders,
+                &mut self.impulse_joints,
+                &mut self.multibody_joints,
+                true,
+            );
+        }
     }
 
     fn set_player_velocity(&mut self, player_id: &str, velocity: Vector) {
@@ -749,8 +1173,34 @@ impl PhysicsWorld {
         }
     }
 
+    fn set_enemy_velocity(&mut self, enemy_id: &str, velocity: Vector) {
+        if let Some(handle) = self.enemy_bodies.get(enemy_id) {
+            if let Some(body) = self.bodies.get_mut(*handle) {
+                body.set_linvel(vector![velocity.x, velocity.y].into(), true);
+            }
+        }
+    }
+
     fn player_body_state(&self, player_id: &str) -> Option<BodyState> {
         let handle = self.player_bodies.get(player_id)?;
+        let body = self.bodies.get(*handle)?;
+        let position = body.translation();
+        let velocity = body.linvel();
+
+        Some(BodyState {
+            position: Vector {
+                x: position.x,
+                y: position.y,
+            },
+            velocity: Vector {
+                x: velocity.x,
+                y: velocity.y,
+            },
+        })
+    }
+
+    fn enemy_body_state(&self, enemy_id: &str) -> Option<BodyState> {
+        let handle = self.enemy_bodies.get(enemy_id)?;
         let body = self.bodies.get(*handle)?;
         let position = body.translation();
         let velocity = body.linvel();
@@ -805,7 +1255,13 @@ struct GameCoreConfig {
     #[serde(default)]
     players: Vec<PlayerRegistration>,
     #[serde(default)]
+    enemies: Vec<EnemyRegistration>,
+    #[serde(default)]
     arena_objects: Vec<ArenaObjectRegistration>,
+    #[serde(default)]
+    projectiles: Vec<ProjectileRegistration>,
+    #[serde(default)]
+    pickups: Vec<PickupRegistration>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -834,6 +1290,73 @@ struct ArenaObjectRegistration {
     position: Vector,
     size: Vector,
     solid: bool,
+    #[serde(default)]
+    body_mode: Option<String>,
+    #[serde(default)]
+    damage: Option<u32>,
+    #[serde(default)]
+    health: Option<i32>,
+    #[serde(default)]
+    max_health: Option<i32>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EnemyRegistration {
+    id: String,
+    kind: String,
+    #[serde(default)]
+    status: Option<String>,
+    position: Vector,
+    #[serde(default)]
+    spawn_started_tick: Option<Option<u32>>,
+    #[serde(default)]
+    spawn_activation_tick: Option<Option<u32>>,
+    #[serde(default)]
+    health: Option<i32>,
+    #[serde(default)]
+    max_health: Option<i32>,
+    #[serde(default)]
+    movement_speed: Option<f32>,
+    #[serde(default)]
+    contact_damage: Option<u32>,
+    #[serde(default)]
+    contact_radius: Option<f32>,
+    #[serde(default)]
+    attack_cooldown_ticks: Option<u32>,
+    #[serde(default)]
+    attack_cooldown_ticks_remaining: Option<u32>,
+    #[serde(default)]
+    contact_knockback_impulse: Option<f32>,
+    #[serde(default)]
+    score_value: Option<u32>,
+    #[serde(default)]
+    wave_number: Option<Option<u32>>,
+    #[serde(default)]
+    target_player_id: Option<Option<String>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectileRegistration {
+    id: String,
+    kind: String,
+    owner_player_id: String,
+    position: Vector,
+    velocity: Vector,
+    damage: u32,
+    knockback_impulse: f32,
+    blast_radius: Option<f32>,
+    lifetime_ticks: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PickupRegistration {
+    id: String,
+    kind: String,
+    position: Vector,
+    amount: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -869,10 +1392,10 @@ struct SerializableSimulationState {
 #[serde(rename_all = "camelCase")]
 struct SerializableEntityRegistry {
     players: HashMap<String, PlayerState>,
-    enemies: HashMap<String, EmptyEntity>,
+    enemies: HashMap<String, EnemyState>,
     arena_objects: HashMap<String, ArenaObjectState>,
     projectiles: HashMap<String, ProjectileState>,
-    pickups: HashMap<String, EmptyEntity>,
+    pickups: HashMap<String, PickupState>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -947,10 +1470,10 @@ struct WaveState {
 #[serde(rename_all = "camelCase")]
 struct EntityRegistry {
     players: Vec<PlayerState>,
-    enemies: Vec<EmptyEntity>,
+    enemies: Vec<EnemyState>,
     arena_objects: Vec<ArenaObjectState>,
     projectiles: Vec<ProjectileState>,
-    pickups: Vec<EmptyEntity>,
+    pickups: Vec<PickupState>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1015,9 +1538,33 @@ struct ArenaObjectState {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct EnemyState {
+    id: String,
+    kind: String,
+    status: &'static str,
+    wave_number: Option<u32>,
+    spawn_started_tick: Option<u32>,
+    spawn_activation_tick: Option<u32>,
+    position: Vector,
+    velocity: Vector,
+    knockback_velocity: Vector,
+    health: i32,
+    max_health: i32,
+    movement_speed: f32,
+    contact_damage: u32,
+    contact_radius: f32,
+    attack_cooldown_ticks: u32,
+    attack_cooldown_ticks_remaining: u32,
+    contact_knockback_impulse: f32,
+    score_value: u32,
+    target_player_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ProjectileState {
     id: String,
-    kind: &'static str,
+    kind: String,
     owner_player_id: String,
     position: Vector,
     velocity: Vector,
@@ -1026,6 +1573,16 @@ struct ProjectileState {
     blast_radius: Option<f32>,
     age_ticks: u32,
     lifetime_ticks: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickupState {
+    id: String,
+    kind: String,
+    position: Vector,
+    amount: u32,
+    available: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1042,10 +1599,10 @@ struct SimulationSnapshot {
     #[serde(rename = "match")]
     match_state: MatchState,
     players: Vec<PlayerState>,
-    enemies: Vec<EmptyEntity>,
+    enemies: Vec<EnemyState>,
     arena_objects: Vec<ArenaObjectState>,
     projectiles: Vec<ProjectileState>,
-    pickups: Vec<EmptyEntity>,
+    pickups: Vec<PickupState>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -1181,7 +1738,12 @@ fn initial_state(config: &GameCoreConfig) -> SimulationState {
                 next_spawn_tick: None,
                 intermission_ticks_remaining: 0,
                 entrance_index: 0,
-                entrances: Vec::new(),
+                entrances: config
+                    .arena_objects
+                    .iter()
+                    .filter(|arena_object| arena_object.kind == "entrance")
+                    .map(|arena_object| arena_object.position)
+                    .collect(),
             },
             score: 0,
             enemy_defeat_count: 0,
@@ -1192,14 +1754,18 @@ fn initial_state(config: &GameCoreConfig) -> SimulationState {
         },
         entities: EntityRegistry {
             players: config.players.iter().map(create_player).collect(),
-            enemies: Vec::new(),
+            enemies: config.enemies.iter().map(create_enemy).collect(),
             arena_objects: config
                 .arena_objects
                 .iter()
                 .map(create_arena_object)
                 .collect(),
-            projectiles: Vec::new(),
-            pickups: Vec::new(),
+            projectiles: config
+                .projectiles
+                .iter()
+                .map(create_projectile_state)
+                .collect(),
+            pickups: config.pickups.iter().map(create_pickup).collect(),
         },
     }
 }
@@ -1265,6 +1831,8 @@ fn create_player(registration: &PlayerRegistration) -> PlayerState {
 }
 
 fn create_arena_object(registration: &ArenaObjectRegistration) -> ArenaObjectState {
+    let max_health = registration.max_health.unwrap_or(100);
+
     ArenaObjectState {
         id: registration.id.clone(),
         kind: registration.kind.clone(),
@@ -1274,18 +1842,163 @@ fn create_arena_object(registration: &ArenaObjectRegistration) -> ArenaObjectSta
         velocity: Vector::default(),
         knockback_velocity: Vector::default(),
         solid: registration.solid,
-        body_mode: "fixed",
+        body_mode: read_body_mode(registration.body_mode.as_deref()),
         gameplay_relevant: true,
-        damage: 15,
-        health: 100,
-        max_health: 100,
+        damage: registration.damage.unwrap_or(15),
+        health: registration.health.unwrap_or(max_health),
+        max_health,
     }
 }
 
-#[derive(Clone, Copy)]
-struct WallBounds {
-    position: Vector,
-    size: Vector,
+fn create_enemy(registration: &EnemyRegistration) -> EnemyState {
+    let defaults = enemy_defaults(&registration.kind);
+    let max_health = registration.max_health.unwrap_or(defaults.max_health);
+
+    EnemyState {
+        id: registration.id.clone(),
+        kind: read_enemy_kind(&registration.kind).to_string(),
+        status: read_enemy_status(registration.status.as_deref()),
+        wave_number: registration.wave_number.unwrap_or(None),
+        spawn_started_tick: registration.spawn_started_tick.unwrap_or(None),
+        spawn_activation_tick: registration.spawn_activation_tick.unwrap_or(None),
+        position: registration.position,
+        velocity: Vector::default(),
+        knockback_velocity: Vector::default(),
+        health: registration.health.unwrap_or(max_health),
+        max_health,
+        movement_speed: registration
+            .movement_speed
+            .unwrap_or(defaults.movement_speed),
+        contact_damage: registration
+            .contact_damage
+            .unwrap_or(defaults.contact_damage),
+        contact_radius: registration
+            .contact_radius
+            .unwrap_or(defaults.contact_radius),
+        attack_cooldown_ticks: registration
+            .attack_cooldown_ticks
+            .unwrap_or(defaults.attack_cooldown_ticks),
+        attack_cooldown_ticks_remaining: registration.attack_cooldown_ticks_remaining.unwrap_or(0),
+        contact_knockback_impulse: registration
+            .contact_knockback_impulse
+            .unwrap_or(defaults.contact_knockback_impulse),
+        score_value: registration.score_value.unwrap_or(defaults.score_value),
+        target_player_id: registration.target_player_id.clone().unwrap_or(None),
+    }
+}
+
+fn create_projectile_state(registration: &ProjectileRegistration) -> ProjectileState {
+    ProjectileState {
+        id: registration.id.clone(),
+        kind: read_projectile_kind(&registration.kind).to_string(),
+        owner_player_id: registration.owner_player_id.clone(),
+        position: registration.position,
+        velocity: registration.velocity,
+        damage: registration.damage,
+        knockback_impulse: registration.knockback_impulse,
+        blast_radius: registration.blast_radius,
+        age_ticks: 0,
+        lifetime_ticks: registration.lifetime_ticks,
+    }
+}
+
+fn create_pickup(registration: &PickupRegistration) -> PickupState {
+    PickupState {
+        id: registration.id.clone(),
+        kind: read_pickup_kind(&registration.kind).to_string(),
+        position: registration.position,
+        amount: registration.amount,
+        available: true,
+    }
+}
+
+struct EnemyDefaults {
+    max_health: i32,
+    movement_speed: f32,
+    contact_damage: u32,
+    contact_radius: f32,
+    attack_cooldown_ticks: u32,
+    contact_knockback_impulse: f32,
+    score_value: u32,
+}
+
+fn enemy_defaults(kind: &str) -> EnemyDefaults {
+    match kind {
+        "brute" => EnemyDefaults {
+            max_health: BRUTE_HEALTH,
+            movement_speed: BRUTE_MOVEMENT_SPEED,
+            contact_damage: BRUTE_CONTACT_DAMAGE,
+            contact_radius: BRUTE_CONTACT_RADIUS,
+            attack_cooldown_ticks: BRUTE_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: BRUTE_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: BRUTE_SCORE_VALUE,
+        },
+        "runner" => EnemyDefaults {
+            max_health: RUNNER_HEALTH,
+            movement_speed: RUNNER_MOVEMENT_SPEED,
+            contact_damage: RUNNER_CONTACT_DAMAGE,
+            contact_radius: RUNNER_CONTACT_RADIUS,
+            attack_cooldown_ticks: RUNNER_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: RUNNER_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: RUNNER_SCORE_VALUE,
+        },
+        _ => EnemyDefaults {
+            max_health: ZOMBIE_HEALTH,
+            movement_speed: ZOMBIE_MOVEMENT_SPEED,
+            contact_damage: ZOMBIE_CONTACT_DAMAGE,
+            contact_radius: ZOMBIE_CONTACT_RADIUS,
+            attack_cooldown_ticks: ZOMBIE_ATTACK_COOLDOWN_TICKS,
+            contact_knockback_impulse: ZOMBIE_CONTACT_KNOCKBACK_IMPULSE,
+            score_value: ZOMBIE_SCORE_VALUE,
+        },
+    }
+}
+
+fn read_enemy_kind(kind: &str) -> &'static str {
+    match kind {
+        "brute" => "brute",
+        "runner" => "runner",
+        _ => "zombie",
+    }
+}
+
+fn read_enemy_status(status: Option<&str>) -> &'static str {
+    match status {
+        Some("spawning") => "spawning",
+        Some("defeated") => "defeated",
+        _ => "active",
+    }
+}
+
+fn read_body_mode(body_mode: Option<&str>) -> &'static str {
+    match body_mode {
+        Some("dynamic") => "dynamic",
+        _ => "fixed",
+    }
+}
+
+fn read_projectile_kind(kind: &str) -> &'static str {
+    match kind {
+        "shotgun-pellet" => "shotgun-pellet",
+        "grenade" => "grenade",
+        _ => "pistol-round",
+    }
+}
+
+fn read_pickup_kind(kind: &str) -> &'static str {
+    match kind {
+        "ammo" => "ammo",
+        "shotgun" => "shotgun",
+        "grenades" => "grenades",
+        _ => "health",
+    }
+}
+
+#[derive(Clone, Debug)]
+enum ProjectileHit {
+    Wall,
+    Enemy(usize),
+    ArenaObject(usize),
 }
 
 struct WeaponFireResult {
@@ -1503,7 +2216,7 @@ fn create_projectile(
 
     ProjectileState {
         id: format!("{owner_player_id}-{kind}-{tick}-{}", *projectile_seq),
-        kind,
+        kind: kind.to_string(),
         owner_player_id: owner_player_id.to_string(),
         position,
         velocity: Vector {
@@ -1522,33 +2235,104 @@ fn arena_object_blocks_projectiles(arena_object: &ArenaObjectState) -> bool {
     arena_object.solid && arena_object.kind == "wall" && arena_object.status == "intact"
 }
 
-fn projectile_hits_wall(start: Vector, end: Vector, walls: &[WallBounds]) -> bool {
-    walls
-        .iter()
-        .any(|wall| segment_intersects_wall_bounds(start, end, *wall))
+fn arena_object_takes_projectile_damage(arena_object: &ArenaObjectState) -> bool {
+    arena_object.status == "intact"
+        && arena_object.health > 0
+        && matches!(arena_object.kind.as_str(), "crate" | "barrel" | "debris")
 }
 
-fn segment_intersects_wall_bounds(start: Vector, end: Vector, wall: WallBounds) -> bool {
+fn nearest_projectile_hit(
+    nearest_hit: &mut Option<(f32, ProjectileHit)>,
+    fraction: f32,
+    hit: ProjectileHit,
+) {
+    if nearest_hit
+        .as_ref()
+        .is_none_or(|(nearest_fraction, _)| fraction < *nearest_fraction)
+    {
+        *nearest_hit = Some((fraction, hit));
+    }
+}
+
+fn segment_arena_object_hit_fraction(
+    start: Vector,
+    end: Vector,
+    arena_object: &ArenaObjectState,
+) -> Option<f32> {
+    segment_bounds_hit_fraction(start, end, arena_object.position, arena_object.size)
+}
+
+fn segment_bounds_hit_fraction(
+    start: Vector,
+    end: Vector,
+    position: Vector,
+    size: Vector,
+) -> Option<f32> {
     let min = Vector {
-        x: wall.position.x - wall.size.x / 2.0,
-        y: wall.position.y - wall.size.y / 2.0,
+        x: position.x - size.x / 2.0,
+        y: position.y - size.y / 2.0,
     };
     let max = Vector {
-        x: wall.position.x + wall.size.x / 2.0,
-        y: wall.position.y + wall.size.y / 2.0,
+        x: position.x + size.x / 2.0,
+        y: position.y + size.y / 2.0,
     };
     let delta = Vector {
         x: end.x - start.x,
         y: end.y - start.y,
     };
     let Some((x_min, x_max)) = clipped_segment_axis(start.x, delta.x, min.x, max.x) else {
-        return false;
+        return None;
     };
     let Some((y_min, y_max)) = clipped_segment_axis(start.y, delta.y, min.y, max.y) else {
-        return false;
+        return None;
     };
 
-    x_min.max(y_min).max(0.0) <= x_max.min(y_max).min(1.0)
+    let entry = x_min.max(y_min).max(0.0);
+    let exit = x_max.min(y_max).min(1.0);
+
+    if entry <= exit {
+        Some(entry)
+    } else {
+        None
+    }
+}
+
+fn segment_circle_hit_fraction(
+    start: Vector,
+    end: Vector,
+    center: Vector,
+    radius: f32,
+) -> Option<f32> {
+    let delta = Vector {
+        x: end.x - start.x,
+        y: end.y - start.y,
+    };
+    let offset = Vector {
+        x: start.x - center.x,
+        y: start.y - center.y,
+    };
+    let a = delta.x * delta.x + delta.y * delta.y;
+
+    if a <= f32::EPSILON {
+        return (offset.x * offset.x + offset.y * offset.y <= radius * radius).then_some(0.0);
+    }
+
+    let b = 2.0 * (offset.x * delta.x + offset.y * delta.y);
+    let c = offset.x * offset.x + offset.y * offset.y - radius * radius;
+    let discriminant = b * b - 4.0 * a * c;
+
+    if discriminant < 0.0 {
+        return None;
+    }
+
+    let root = discriminant.sqrt();
+    let first = (-b - root) / (2.0 * a);
+    let second = (-b + root) / (2.0 * a);
+
+    [first, second]
+        .into_iter()
+        .filter(|fraction| (0.0..=1.0).contains(fraction))
+        .min_by(|a, b| a.total_cmp(b))
 }
 
 fn clipped_segment_axis(start: f32, delta: f32, min: f32, max: f32) -> Option<(f32, f32)> {
@@ -1564,6 +2348,58 @@ fn clipped_segment_axis(start: f32, delta: f32, min: f32, max: f32) -> Option<(f
     let exit = (max - start) / delta;
 
     Some((entry.min(exit), entry.max(exit)))
+}
+
+fn nearest_alive_player(
+    position: Vector,
+    alive_players: &[(String, Vector)],
+) -> Option<(String, Vector)> {
+    alive_players
+        .iter()
+        .min_by(|(_, left), (_, right)| {
+            squared_distance(position, *left).total_cmp(&squared_distance(position, *right))
+        })
+        .map(|(player_id, player_position)| (player_id.clone(), *player_position))
+}
+
+fn squared_distance(left: Vector, right: Vector) -> f32 {
+    let x = right.x - left.x;
+    let y = right.y - left.y;
+
+    x * x + y * y
+}
+
+fn wave_budget(wave: u32) -> u32 {
+    WAVE_INITIAL_BUDGET + wave.saturating_sub(1) * WAVE_BUDGET_INCREASE
+}
+
+fn wave_active_enemy_cap(wave: u32) -> u32 {
+    let increases = wave.saturating_sub(1) / WAVE_ACTIVE_ENEMY_CAP_INCREASE_EVERY;
+
+    (WAVE_INITIAL_ACTIVE_ENEMY_CAP + increases * WAVE_ACTIVE_ENEMY_CAP_INCREASE)
+        .min(WAVE_MAX_ACTIVE_ENEMY_CAP)
+}
+
+fn wave_spawn_every_ticks(wave: u32) -> u32 {
+    WAVE_INITIAL_SPAWN_EVERY_TICKS
+        .saturating_sub(wave.saturating_sub(1) * WAVE_SPAWN_EVERY_REDUCTION)
+        .max(WAVE_MIN_SPAWN_EVERY_TICKS)
+}
+
+fn wave_intermission_ticks(wave: u32) -> u32 {
+    WAVE_INITIAL_INTERMISSION_TICKS
+        .saturating_sub(wave.saturating_sub(1) * WAVE_INTERMISSION_REDUCTION)
+        .max(WAVE_MIN_INTERMISSION_TICKS)
+}
+
+fn wave_enemy_kind(wave: u32, spawn_number: u32) -> &'static str {
+    if wave >= 3 && spawn_number % 5 == 0 {
+        "brute"
+    } else if wave >= 4 && spawn_number % 4 == 0 {
+        "runner"
+    } else {
+        "zombie"
+    }
 }
 
 fn rotate_vector(vector: Vector, radians: f32) -> Vector {
@@ -1617,7 +2453,10 @@ mod tests {
                 max_health: None,
                 movement_speed: Some(6.0),
             }],
+            enemies: Vec::new(),
             arena_objects: Vec::new(),
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
         });
 
         authority.start();
@@ -1654,13 +2493,20 @@ mod tests {
                 max_health: None,
                 movement_speed: Some(10.0),
             }],
+            enemies: Vec::new(),
             arena_objects: vec![ArenaObjectRegistration {
                 id: "wall-east".to_string(),
                 kind: "wall".to_string(),
                 position: Vector { x: 1.0, y: 0.0 },
                 size: Vector { x: 0.5, y: 4.0 },
                 solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
             }],
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
         });
 
         authority.start();
@@ -1699,7 +2545,10 @@ mod tests {
                 max_health: None,
                 movement_speed: None,
             }],
+            enemies: Vec::new(),
             arena_objects: Vec::new(),
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
         });
 
         authority.start();
@@ -1759,13 +2608,20 @@ mod tests {
                 max_health: None,
                 movement_speed: None,
             }],
+            enemies: Vec::new(),
             arena_objects: vec![ArenaObjectRegistration {
                 id: "wall-east".to_string(),
                 kind: "wall".to_string(),
                 position: Vector { x: 2.25, y: 0.0 },
                 size: Vector { x: 0.2, y: 3.0 },
                 solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
             }],
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
         });
 
         authority.start();
@@ -1788,21 +2644,138 @@ mod tests {
     }
 
     #[test]
-    fn projectile_wall_hits_use_only_the_traveled_segment() {
-        let wall = WallBounds {
-            position: Vector { x: 10.0, y: 10.0 },
-            size: Vector { x: 1.0, y: 1.0 },
-        };
+    fn wave_spawns_enemies_from_arena_entrances() {
+        let mut authority = Authority::new(GameCoreConfig {
+            match_id: "rust-core-wave-spawn-test".to_string(),
+            players: vec![PlayerRegistration {
+                id: "player1".to_string(),
+                seat: "player1".to_string(),
+                position: Vector { x: 0.0, y: 0.0 },
+                aim_direction: None,
+                current_weapon: None,
+                health: None,
+                max_health: None,
+                movement_speed: None,
+            }],
+            enemies: Vec::new(),
+            arena_objects: vec![ArenaObjectRegistration {
+                id: "entrance-east".to_string(),
+                kind: "entrance".to_string(),
+                position: Vector { x: 6.0, y: 0.0 },
+                size: Vector { x: 0.8, y: 2.0 },
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            }],
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
+        });
 
-        assert!(!segment_intersects_wall_bounds(
+        authority.start();
+        authority.step_ticks(1);
+
+        let spawning_snapshot = authority.snapshot();
+        let spawning_enemy = spawning_snapshot.enemies.first().expect("enemy spawned");
+
+        assert_eq!(spawning_snapshot.match_state.wave_state.spawned, 1);
+        assert_eq!(spawning_enemy.kind, "zombie");
+        assert_eq!(spawning_enemy.status, "spawning");
+        assert_eq!(spawning_enemy.position.x, 6.0);
+        assert_eq!(
+            spawning_enemy.spawn_activation_tick,
+            Some(1 + ENEMY_SPAWN_WARNING_TICKS)
+        );
+
+        authority.step_ticks(ENEMY_SPAWN_WARNING_TICKS);
+
+        let active_snapshot = authority.snapshot();
+        let active_enemy = active_snapshot.enemies.first().expect("enemy remains");
+
+        assert_eq!(active_enemy.status, "active");
+        assert_eq!(active_snapshot.health.metrics.active_enemy_count, 1);
+        assert_eq!(active_enemy.target_player_id.as_deref(), Some("player1"));
+    }
+
+    #[test]
+    fn firearm_projectiles_damage_breakable_arena_objects() {
+        let mut authority = Authority::new(GameCoreConfig {
+            match_id: "rust-core-breakable-damage-test".to_string(),
+            players: vec![PlayerRegistration {
+                id: "player1".to_string(),
+                seat: "player1".to_string(),
+                position: Vector { x: 0.0, y: 0.0 },
+                aim_direction: Some(Vector { x: 1.0, y: 0.0 }),
+                current_weapon: None,
+                health: None,
+                max_health: None,
+                movement_speed: None,
+            }],
+            enemies: Vec::new(),
+            arena_objects: vec![ArenaObjectRegistration {
+                id: "crate-east".to_string(),
+                kind: "crate".to_string(),
+                position: Vector {
+                    x: 2.6,
+                    y: PLAYER_WEAPON_SIDE_OFFSET,
+                },
+                size: Vector { x: 1.0, y: 1.0 },
+                solid: true,
+                body_mode: None,
+                damage: None,
+                health: Some(20),
+                max_health: Some(20),
+            }],
+            projectiles: Vec::new(),
+            pickups: Vec::new(),
+        });
+
+        authority.start();
+        authority.queue_command(PlayerInputCommand {
+            kind: "player-input".to_string(),
+            player_id: "player1".to_string(),
+            input_seq: 1,
+            movement: Vector { x: 0.0, y: 0.0 },
+            aim: Vector { x: 1.0, y: 0.0 },
+            firing: true,
+            switch_weapon: "none".to_string(),
+        });
+        authority.step_ticks(1);
+        authority.step_ticks(3);
+
+        let step = authority.last_step.clone();
+        let snapshot = authority.snapshot();
+        let crate_object = snapshot
+            .arena_objects
+            .iter()
+            .find(|arena_object| arena_object.id == "crate-east")
+            .expect("crate remains in snapshot");
+
+        assert_eq!(crate_object.status, "destroyed");
+        assert_eq!(crate_object.health, 0);
+        assert!(!crate_object.solid);
+        assert_eq!(snapshot.projectiles.len(), 0);
+        assert!(step.events.iter().any(|event| {
+            event.kind == "breakable-destroyed" && event.entity_id.as_deref() == Some("crate-east")
+        }));
+    }
+
+    #[test]
+    fn projectile_wall_hits_use_only_the_traveled_segment() {
+        assert!(segment_bounds_hit_fraction(
             Vector { x: 0.0, y: 0.0 },
             Vector { x: 1.0, y: 1.0 },
-            wall,
-        ));
-        assert!(segment_intersects_wall_bounds(
+            Vector { x: 10.0, y: 10.0 },
+            Vector { x: 1.0, y: 1.0 },
+        )
+        .is_none());
+        assert!(segment_bounds_hit_fraction(
             Vector { x: 0.0, y: 0.0 },
             Vector { x: 10.0, y: 10.0 },
-            wall,
-        ));
+            Vector { x: 10.0, y: 10.0 },
+            Vector { x: 1.0, y: 1.0 },
+        )
+        .is_some());
     }
 }
