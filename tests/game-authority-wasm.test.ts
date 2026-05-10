@@ -148,6 +148,36 @@ describe('Rust/WASM game authority bridge', () => {
       authority.dispose()
     }
   })
+
+  it('keeps diagonal weapon projectiles alive until their traveled segment reaches a wall', async () => {
+    const authority = await createWasmGameAuthority({
+      ...bridgeConfig(),
+      arenaObjects: [
+        {
+          id: 'far-diagonal-wall',
+          kind: 'wall',
+          position: { x: 12, y: 12 },
+          size: { x: 1, y: 1 },
+          solid: true,
+        },
+      ],
+    })
+
+    try {
+      authority.start()
+      authority.queueCommand({
+        ...playerInput(1, { x: 0, y: 0 }),
+        aim: { x: 1, y: 1 },
+        firing: true,
+      })
+
+      authority.stepTicks(2)
+
+      expect(authority.snapshot().projectiles).toHaveLength(1)
+    } finally {
+      authority.dispose()
+    }
+  })
 })
 
 function bridgeConfig(): GameSimulationConfig {

@@ -1548,7 +1548,7 @@ fn segment_intersects_wall_bounds(start: Vector, end: Vector, wall: WallBounds) 
         return false;
     };
 
-    x_min.max(y_min) <= x_max.min(y_max)
+    x_min.max(y_min).max(0.0) <= x_max.min(y_max).min(1.0)
 }
 
 fn clipped_segment_axis(start: f32, delta: f32, min: f32, max: f32) -> Option<(f32, f32)> {
@@ -1785,5 +1785,24 @@ mod tests {
         authority.step_ticks(2);
 
         assert_eq!(authority.snapshot().projectiles.len(), 0);
+    }
+
+    #[test]
+    fn projectile_wall_hits_use_only_the_traveled_segment() {
+        let wall = WallBounds {
+            position: Vector { x: 10.0, y: 10.0 },
+            size: Vector { x: 1.0, y: 1.0 },
+        };
+
+        assert!(!segment_intersects_wall_bounds(
+            Vector { x: 0.0, y: 0.0 },
+            Vector { x: 1.0, y: 1.0 },
+            wall,
+        ));
+        assert!(segment_intersects_wall_bounds(
+            Vector { x: 0.0, y: 0.0 },
+            Vector { x: 10.0, y: 10.0 },
+            wall,
+        ));
     }
 }
