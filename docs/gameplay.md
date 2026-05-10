@@ -81,9 +81,8 @@ Local gamepads use the browser Gamepad API:
 - Start enters the arena from the local ready room after at least one local
   player has joined.
 
-Local keyboard players can enter the arena with `Enter` or `Space` after at
-least one local player has joined. Gamepad Start also enters the arena. Pause is
-`Escape`.
+Local keyboard players can enter the arena with `Enter` after at least one
+local player has joined. Gamepad Start also enters the arena. Pause is `Escape`.
 
 Same-browser local co-op uses the same game authority contract as online play.
 The local UI sends input commands to the local authority and renders the

@@ -52,7 +52,7 @@ const weaponKeys: Record<string, { player: RuntimePlayerSlot, switchWeapon: Runt
   Period: { player: 'player2', switchWeapon: 'next' },
 }
 
-const startKeys = new Set(['Enter', 'Space'])
+const startKeys = new Set(['Enter'])
 const gamepadSlotIndex = Object.fromEntries(playerSlots.map((player, index) => [player, index])) as Record<RuntimePlayerSlot, number>
 const GAMEPAD_DEADZONE = 0.28
 const GAMEPAD_FIRE_BUTTON = 0

@@ -349,6 +349,7 @@ describe('game runtime shell lifecycle', () => {
       active: true,
       source: 'mouse',
     }))
+    expect(snapshot.input.startRequested).toBe(false)
 
     expect(target.keyUp('Space')).toBe(true)
     expect(runtime.snapshot().input.players.player3.firing).toBe(false)
