@@ -9,7 +9,15 @@ const FIXED_DELTA_MS: f64 = 1000.0 / TICK_RATE as f64;
 const DEFAULT_PLAYER_HEALTH: i32 = 100;
 const DEFAULT_PLAYER_MOVEMENT_SPEED: f32 = 5.2;
 const PLAYER_RADIUS: f32 = 0.35;
-const PROJECTILE_SPAWN_OFFSET: f32 = 0.72;
+// Keep muzzle offsets aligned with app/game/rendering/render-frame.ts.
+const PLAYER_WEAPON_MODEL_SCALE: f32 = 1.46;
+const PLAYER_WEAPON_SIDE_OFFSET: f32 = 0.31 * PLAYER_WEAPON_MODEL_SCALE;
+const MUZZLE_FLASH_MODEL_HALF_LENGTH: f32 = 0.38;
+const PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 =
+    1.16 * PLAYER_WEAPON_MODEL_SCALE + MUZZLE_FLASH_MODEL_HALF_LENGTH * 0.22;
+const SHOTGUN_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 =
+    1.5 * PLAYER_WEAPON_MODEL_SCALE + MUZZLE_FLASH_MODEL_HALF_LENGTH * 0.48;
+const GRENADE_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.58;
 const PISTOL_COOLDOWN_TICKS: u32 = 18;
 const PISTOL_PROJECTILE_SPEED: f32 = 18.0;
 const PISTOL_PROJECTILE_LIFETIME_TICKS: u32 = 45;
@@ -337,8 +345,8 @@ impl Authority {
             self.state.clock.tick += 1;
             self.state.clock.elapsed_ms = self.state.clock.tick as f64 * FIXED_DELTA_MS;
             self.tick_weapon_cooldowns();
-            self.apply_queued_commands();
             self.advance_projectiles();
+            self.apply_queued_commands();
             self.prepare_physics();
             self.physics.step();
             self.sync_physics_state();
@@ -1378,6 +1386,8 @@ fn create_weapon_projectiles(
     tick: u32,
     projectile_seq: &mut u32,
 ) -> Vec<ProjectileState> {
+    let spawn_position = weapon_projectile_spawn_position(weapon_kind, position, direction);
+
     match weapon_kind {
         "shotgun" => SHOTGUN_SPREAD_ANGLES
             .iter()
@@ -1385,7 +1395,7 @@ fn create_weapon_projectiles(
                 create_projectile(
                     owner_player_id,
                     "shotgun-pellet",
-                    position,
+                    spawn_position,
                     rotate_vector(direction, *angle),
                     SHOTGUN_PROJECTILE_SPEED,
                     SHOTGUN_DAMAGE,
@@ -1400,7 +1410,7 @@ fn create_weapon_projectiles(
         "grenade" => vec![create_projectile(
             owner_player_id,
             "grenade",
-            position,
+            spawn_position,
             direction,
             GRENADE_PROJECTILE_SPEED,
             GRENADE_DAMAGE,
@@ -1413,7 +1423,7 @@ fn create_weapon_projectiles(
         _ => vec![create_projectile(
             owner_player_id,
             "pistol-round",
-            position,
+            spawn_position,
             direction,
             PISTOL_PROJECTILE_SPEED,
             PISTOL_DAMAGE,
@@ -1423,6 +1433,28 @@ fn create_weapon_projectiles(
             tick,
             projectile_seq,
         )],
+    }
+}
+
+fn weapon_projectile_spawn_position(
+    weapon_kind: &str,
+    position: Vector,
+    direction: Vector,
+) -> Vector {
+    let forward_offset = match weapon_kind {
+        "shotgun" => SHOTGUN_PROJECTILE_SPAWN_FORWARD_OFFSET,
+        "grenade" => GRENADE_PROJECTILE_SPAWN_FORWARD_OFFSET,
+        _ => PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET,
+    };
+    let side_offset = if weapon_kind == "grenade" {
+        0.0
+    } else {
+        PLAYER_WEAPON_SIDE_OFFSET
+    };
+
+    Vector {
+        x: position.x + direction.x * forward_offset - direction.y * side_offset,
+        y: position.y + direction.y * forward_offset + direction.x * side_offset,
     }
 }
 
@@ -1446,10 +1478,7 @@ fn create_projectile(
         id: format!("{owner_player_id}-{kind}-{tick}-{}", *projectile_seq),
         kind,
         owner_player_id: owner_player_id.to_string(),
-        position: Vector {
-            x: position.x + direction.x * PROJECTILE_SPAWN_OFFSET,
-            y: position.y + direction.y * PROJECTILE_SPAWN_OFFSET,
-        },
+        position,
         velocity: Vector {
             x: direction.x * speed,
             y: direction.y * speed,
@@ -1619,7 +1648,16 @@ mod tests {
 
         assert_eq!(projectile.kind, "pistol-round");
         assert_eq!(projectile.owner_player_id, "player1");
-        assert!(projectile.position.x > 0.7);
+        assert!(
+            (projectile.position.x - PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET).abs() < 0.0001,
+            "projectile x was {}",
+            projectile.position.x
+        );
+        assert!(
+            (projectile.position.y - PLAYER_WEAPON_SIDE_OFFSET).abs() < 0.0001,
+            "projectile y was {}",
+            projectile.position.y
+        );
         assert!(projectile.velocity.x > 0.0);
         assert_eq!(
             player.weapons.pistol.cooldown_ticks_remaining,

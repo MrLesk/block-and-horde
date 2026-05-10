@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createWasmGameAuthority } from '../app/game/authority'
+import { collectRenderEffectsFromEvents } from '../app/game/rendering'
 import type { GameSimulationConfig, SimulationInputCommand } from '../app/game/simulation'
 
 describe('Rust/WASM game authority bridge', () => {
@@ -98,6 +99,8 @@ describe('Rust/WASM game authority bridge', () => {
       const snapshot = authority.snapshot()
       const projectile = snapshot.projectiles[0]
       const player = snapshot.players.find(candidate => candidate.id === 'player1')
+      const muzzleFlash = collectRenderEffectsFromEvents(step.events, snapshot, 0)
+        .find(effect => effect.kind === 'muzzle-flash')
 
       expect(step.events).toContainEqual(expect.objectContaining({
         kind: 'weapon-fired',
@@ -110,7 +113,11 @@ describe('Rust/WASM game authority bridge', () => {
         damage: 20,
         blastRadius: null,
       }))
-      expect(projectile?.position.x).toBeGreaterThan(0.7)
+      expect(muzzleFlash).toEqual(expect.objectContaining({
+        kind: 'muzzle-flash',
+      }))
+      expect(projectile?.position.x).toBeCloseTo(muzzleFlash!.position.x)
+      expect(projectile?.position.y).toBeCloseTo(muzzleFlash!.position.y)
       expect(projectile?.velocity.x).toBeGreaterThan(0)
       expect(player?.weapons.pistol.cooldownTicksRemaining).toBe(18)
       expect(snapshot.health.metrics.projectileCount).toBe(1)
