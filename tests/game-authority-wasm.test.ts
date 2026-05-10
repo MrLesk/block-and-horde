@@ -83,6 +83,41 @@ describe('Rust/WASM game authority bridge', () => {
       authority.dispose()
     }
   })
+
+  it('spawns weapon projectiles and weapon-fired events from firing input', async () => {
+    const authority = await createWasmGameAuthority(bridgeConfig())
+
+    try {
+      authority.start()
+      authority.queueCommand({
+        ...playerInput(1, { x: 0, y: 0 }),
+        aim: { x: 1, y: 0 },
+        firing: true,
+      })
+      const step = authority.stepTicks(1)
+      const snapshot = authority.snapshot()
+      const projectile = snapshot.projectiles[0]
+      const player = snapshot.players.find(candidate => candidate.id === 'player1')
+
+      expect(step.events).toContainEqual(expect.objectContaining({
+        kind: 'weapon-fired',
+        playerId: 'player1',
+        entityId: 'pistol',
+      }))
+      expect(projectile).toEqual(expect.objectContaining({
+        kind: 'pistol-round',
+        ownerPlayerId: 'player1',
+        damage: 20,
+        blastRadius: null,
+      }))
+      expect(projectile?.position.x).toBeGreaterThan(0.7)
+      expect(projectile?.velocity.x).toBeGreaterThan(0)
+      expect(player?.weapons.pistol.cooldownTicksRemaining).toBe(18)
+      expect(snapshot.health.metrics.projectileCount).toBe(1)
+    } finally {
+      authority.dispose()
+    }
+  })
 })
 
 function bridgeConfig(): GameSimulationConfig {
