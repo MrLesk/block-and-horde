@@ -10,6 +10,11 @@ export class GameCoreAuthority {
     constructor(config: any);
     pause(): void;
     queueCommand(command: any): void;
+    recordOutboundSnapshot(snapshot_bytes: number, _published_at_ms?: number | null, count_toward_rate?: boolean | null): void;
+    recordPeerCount(peer_count: number): void;
+    recordRenderFrame(elapsed_ms: number): void;
+    registerPlayer(registration: any): any;
+    removeEntity(entity_type: string, entity_id: string): void;
     reset(config: any): void;
     resume(): void;
     snapshot(): any;
@@ -29,6 +34,11 @@ export interface InitOutput {
     readonly gamecoreauthority_new: (a: any) => [number, number, number];
     readonly gamecoreauthority_pause: (a: number) => void;
     readonly gamecoreauthority_queueCommand: (a: number, b: any) => [number, number];
+    readonly gamecoreauthority_recordOutboundSnapshot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gamecoreauthority_recordPeerCount: (a: number, b: number) => void;
+    readonly gamecoreauthority_recordRenderFrame: (a: number, b: number) => void;
+    readonly gamecoreauthority_registerPlayer: (a: number, b: any) => [number, number, number];
+    readonly gamecoreauthority_removeEntity: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gamecoreauthority_reset: (a: number, b: any) => [number, number];
     readonly gamecoreauthority_resume: (a: number) => void;
     readonly gamecoreauthority_snapshot: (a: number) => [number, number, number];

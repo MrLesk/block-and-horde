@@ -55,6 +55,40 @@ impl GameCoreAuthority {
         Ok(())
     }
 
+    #[wasm_bindgen(js_name = recordRenderFrame)]
+    pub fn record_render_frame(&mut self, elapsed_ms: f64) {
+        self.inner.record_render_frame(elapsed_ms);
+    }
+
+    #[wasm_bindgen(js_name = recordPeerCount)]
+    pub fn record_peer_count(&mut self, peer_count: u32) {
+        self.inner.record_peer_count(peer_count);
+    }
+
+    #[wasm_bindgen(js_name = recordOutboundSnapshot)]
+    pub fn record_outbound_snapshot(
+        &mut self,
+        snapshot_bytes: u32,
+        _published_at_ms: Option<f64>,
+        count_toward_rate: Option<bool>,
+    ) {
+        self.inner
+            .record_outbound_snapshot(snapshot_bytes, count_toward_rate.unwrap_or(true));
+    }
+
+    #[wasm_bindgen(js_name = registerPlayer)]
+    pub fn register_player(&mut self, registration: JsValue) -> Result<JsValue, JsValue> {
+        let registration = serde_wasm_bindgen::from_value(registration)?;
+        let player = self.inner.register_player(registration);
+
+        to_js_value(&player)
+    }
+
+    #[wasm_bindgen(js_name = removeEntity)]
+    pub fn remove_entity(&mut self, entity_type: String, entity_id: String) {
+        self.inner.remove_entity(&entity_type, &entity_id);
+    }
+
     pub fn step(&mut self, elapsed_ms: f64) -> Result<JsValue, JsValue> {
         self.inner.step(elapsed_ms);
         to_js_value(&self.inner.last_step)
@@ -96,8 +130,11 @@ struct Authority {
     command_queue: Vec<PlayerInputCommand>,
     events: Vec<SimulationEvent>,
     event_seq: u32,
+    last_outbound_snapshot_bytes: u32,
     snapshot_seq: u32,
     last_step: SimulationStepResult,
+    peer_count: u32,
+    render_frame_duration_ms: Vec<f64>,
     physics: PhysicsWorld,
 }
 
@@ -111,8 +148,11 @@ impl Authority {
             command_queue: Vec::new(),
             events: Vec::new(),
             event_seq: 0,
+            last_outbound_snapshot_bytes: 0,
             snapshot_seq: 0,
             last_step: SimulationStepResult::default(),
+            peer_count: 0,
+            render_frame_duration_ms: Vec::new(),
             physics,
         }
     }
@@ -169,6 +209,53 @@ impl Authority {
 
     fn queue_command(&mut self, command: PlayerInputCommand) {
         self.command_queue.push(command);
+    }
+
+    fn record_render_frame(&mut self, elapsed_ms: f64) {
+        if elapsed_ms.is_finite() && elapsed_ms > 0.0 {
+            self.render_frame_duration_ms.push(elapsed_ms);
+            if self.render_frame_duration_ms.len() > 120 {
+                self.render_frame_duration_ms.remove(0);
+            }
+        }
+    }
+
+    fn record_peer_count(&mut self, peer_count: u32) {
+        self.peer_count = peer_count;
+    }
+
+    fn record_outbound_snapshot(&mut self, snapshot_bytes: u32, _count_toward_rate: bool) {
+        self.last_outbound_snapshot_bytes = snapshot_bytes;
+    }
+
+    fn register_player(&mut self, registration: PlayerRegistration) -> PlayerState {
+        let player = create_player(&registration);
+
+        self.physics.register_player(&player);
+        self.state.entities.players.push(player.clone());
+        self.emit_entity_event("entity-registered", "player", player.id.clone());
+
+        player
+    }
+
+    fn remove_entity(&mut self, entity_type: &str, entity_id: &str) {
+        if entity_type != "player" {
+            return;
+        }
+
+        let Some(index) = self
+            .state
+            .entities
+            .players
+            .iter()
+            .position(|player| player.id == entity_id)
+        else {
+            return;
+        };
+
+        let player = self.state.entities.players.remove(index);
+        self.physics.remove_player(&player.id);
+        self.emit_entity_event("entity-removed", "player", player.id);
     }
 
     fn step(&mut self, elapsed_ms: f64) {
@@ -279,7 +366,7 @@ impl Authority {
             tick: self.state.clock.tick,
             tick_rate: TICK_RATE,
             lifecycle: self.state.match_state.lifecycle,
-            health: SimulationHealthSnapshot::default(),
+            health: self.health_snapshot(),
             weapon_definitions: WeaponDefinitions::default(),
             input_seq_by_player: self.input_seq_by_player(),
             match_state: self.state.match_state.clone(),
@@ -293,7 +380,7 @@ impl Authority {
 
     fn inspect(&self) -> SimulationInspection {
         SimulationInspection {
-            state: self.state.clone(),
+            state: self.serializable_state(),
             queued_commands: self.command_queue.clone(),
             events: self.events.clone(),
         }
@@ -336,6 +423,78 @@ impl Authority {
             player_id: Some(player_id),
             input_seq: Some(input_seq),
         });
+    }
+
+    fn emit_entity_event(&mut self, kind: &'static str, entity_type: &'static str, entity_id: String) {
+        self.event_seq += 1;
+        self.events.push(SimulationEvent {
+            seq: self.event_seq,
+            tick: self.state.clock.tick,
+            kind,
+            entity_type: Some(entity_type),
+            entity_id: Some(entity_id),
+            player_id: None,
+            input_seq: None,
+        });
+    }
+
+    fn serializable_state(&self) -> SerializableSimulationState {
+        SerializableSimulationState {
+            clock: self.state.clock.clone(),
+            match_state: self.state.match_state.clone(),
+            entities: SerializableEntityRegistry {
+                players: self
+                    .state
+                    .entities
+                    .players
+                    .iter()
+                    .map(|player| (player.id.clone(), player.clone()))
+                    .collect(),
+                enemies: HashMap::new(),
+                arena_objects: self
+                    .state
+                    .entities
+                    .arena_objects
+                    .iter()
+                    .map(|arena_object| (arena_object.id.clone(), arena_object.clone()))
+                    .collect(),
+                projectiles: HashMap::new(),
+                pickups: HashMap::new(),
+            },
+        }
+    }
+
+    fn health_snapshot(&self) -> SimulationHealthSnapshot {
+        SimulationHealthSnapshot {
+            metrics: SimulationHealthMetrics {
+                average_tick_duration_ms: 0,
+                worst_tick_duration_ms: 0,
+                render_frame_rate: self.render_frame_rate(),
+                dynamic_body_count: self.state.entities.players.len() as u32,
+                active_enemy_count: 0,
+                projectile_count: 0,
+                gameplay_debris_count: 0,
+                peer_count: self.peer_count,
+                outbound_snapshot_rate: 0,
+                last_outbound_snapshot_bytes: self.last_outbound_snapshot_bytes,
+            },
+            issues: Vec::new(),
+        }
+    }
+
+    fn render_frame_rate(&self) -> Option<u32> {
+        if self.render_frame_duration_ms.is_empty() {
+            return None;
+        }
+
+        let total: f64 = self.render_frame_duration_ms.iter().sum();
+        let average = total / self.render_frame_duration_ms.len() as f64;
+
+        if average <= 0.0 {
+            None
+        } else {
+            Some((1000.0 / average).round() as u32)
+        }
     }
 
     fn step_result(&self, ticks_advanced: u32, event_start: usize) -> SimulationStepResult {
@@ -409,6 +568,19 @@ impl PhysicsWorld {
         self.colliders
             .insert_with_parent(collider, handle, &mut self.bodies);
         self.player_bodies.insert(player.id.clone(), handle);
+    }
+
+    fn remove_player(&mut self, player_id: &str) {
+        if let Some(handle) = self.player_bodies.remove(player_id) {
+            self.bodies.remove(
+                handle,
+                &mut self.islands,
+                &mut self.colliders,
+                &mut self.impulse_joints,
+                &mut self.multibody_joints,
+                true,
+            );
+        }
     }
 
     fn register_arena_object(&mut self, arena_object: &ArenaObjectState) {
@@ -530,9 +702,28 @@ struct PlayerInputCommand {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SimulationInspection {
-    state: SimulationState,
+    state: SerializableSimulationState,
     queued_commands: Vec<PlayerInputCommand>,
     events: Vec<SimulationEvent>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SerializableSimulationState {
+    clock: ClockState,
+    #[serde(rename = "match")]
+    match_state: MatchState,
+    entities: SerializableEntityRegistry,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SerializableEntityRegistry {
+    players: HashMap<String, PlayerState>,
+    enemies: HashMap<String, EmptyEntity>,
+    arena_objects: HashMap<String, ArenaObjectState>,
+    projectiles: HashMap<String, EmptyEntity>,
+    pickups: HashMap<String, EmptyEntity>,
 }
 
 #[derive(Clone, Debug, Serialize)]

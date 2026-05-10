@@ -3,6 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import {
+  createWasmGameAuthority,
+  type GameAuthority,
+} from '~/game/authority'
+import {
   collectGameAudioCues,
   createGameAudioRuntime,
   type GameAudioRuntime,
@@ -20,9 +24,7 @@ import {
   type RuntimeViewport,
 } from '~/game/runtime'
 import {
-  createGameSimulation,
   simulationPlayerIds,
-  type GameSimulationCore,
   type SimulationEvent,
   type SimulationPlayerId,
   type SimulationSnapshot,
@@ -36,7 +38,7 @@ let lastFrameMs: number | null = null
 let audioRuntime: GameAudioRuntime | null = null
 let renderer: GameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
-let simulation: GameSimulationCore | null = null
+let simulation: GameAuthority | null = null
 let enteringArena = false
 
 const localPlayerIds = simulationPlayerIds satisfies readonly SimulationPlayerId[]
@@ -141,7 +143,7 @@ async function enterArena(): Promise<void> {
   enteringArena = true
   localFlowPhase.value = 'arena'
   resetInputSequences()
-  const simulationInstance = await createGameSimulation(createActiveLocalSimulationConfig())
+  const simulationInstance = await createWasmGameAuthority(createActiveLocalSimulationConfig())
 
   if (disposed) {
     enteringArena = false
@@ -165,7 +167,7 @@ async function enterArena(): Promise<void> {
 
 async function mountRenderer(
   runtimeInstance: GameRuntimeController,
-  simulationInstance: GameSimulationCore,
+  simulationInstance: GameAuthority,
 ): Promise<void> {
   if (!rendererHost.value) {
     throw new Error('Game renderer host is missing.')
@@ -188,7 +190,7 @@ async function mountRenderer(
 
 function renderFrame(
   runtimeInstance: GameRuntimeController,
-  simulationInstance: GameSimulationCore,
+  simulationInstance: GameAuthority,
   nowMs: number,
 ): void {
   if (disposed || !renderer) {
@@ -326,7 +328,7 @@ function readRendererViewport(): RuntimeViewport {
 }
 
 function queueRuntimeInput(
-  simulationInstance: GameSimulationCore,
+  simulationInstance: GameAuthority,
   runtimeState: GameRuntimeSnapshot,
 ): void {
   const previousSnapshot = simulationSnapshot.value
@@ -456,7 +458,7 @@ function togglePause(): void {
   }
 }
 
-function syncSimulationSnapshot(simulationInstance: GameSimulationCore): void {
+function syncSimulationSnapshot(simulationInstance: GameAuthority): void {
   simulationSnapshot.value = simulationInstance.snapshot()
 }
 
@@ -517,7 +519,7 @@ function playAudioCues(
   }))
 }
 
-function requireSimulation(): GameSimulationCore {
+function requireSimulation(): GameAuthority {
   if (!simulation) {
     throw new Error('Game simulation is not ready.')
   }

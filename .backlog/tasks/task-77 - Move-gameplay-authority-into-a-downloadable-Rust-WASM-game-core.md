@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-05-10 13:23'
-updated_date: '2026-05-10 13:41'
+updated_date: '2026-05-10 13:46'
 labels:
   - architecture
   - runtime
@@ -40,7 +40,7 @@ Canonicalize and implement Block & Horde as a backend-independent browser game. 
 - [ ] #2 Offline local play runs from the client bundle without requiring Cloudflare signaling or Worker gameplay services.
 - [x] #3 The authoritative game core exposes an input-command to snapshot/event contract that local UI and remote peers both use.
 - [ ] #4 Gameplay-relevant physics is owned by the Rust/WASM game core; TypeScript physics is limited to presentation-only local effects.
-- [ ] #5 Existing online host and guest flows use the same authority boundary as offline local play.
+- [x] #5 Existing online host and guest flows use the same authority boundary as offline local play.
 - [ ] #6 Validation covers Rust/WASM core tests, TypeScript bridge checks, existing UI/runtime tests, and Cloudflare signaling checks.
 <!-- AC:END -->
 
@@ -61,6 +61,8 @@ Sequencing: complete TASK-77.1 before code migration. TASK-77.2 provides the bri
 TASK-77.1 is complete. Canonical docs now define the backend-independent downloadable client architecture, Rust/WASM authoritative game core, gameplay-relevant 2D physics ownership, TypeScript shell responsibilities, Cloudflare-only hosting/signaling boundary, and shared input-command to snapshot/event authority contract for local offline and online host play. Remaining work starts with TASK-77.2 to add the Rust/WASM game core package and bridge.
 
 TASK-77.2 is complete. The repo now has a Rust/WASM game core package, generated browser WASM artifacts, a typed TypeScript authority bridge, Rapier 2D physics ownership in Rust for the initial bridge path, and validation coverage for creating a match authority, applying input, advancing ticks, and reading snapshots/events. Remaining runtime migration starts with TASK-77.3.
+
+TASK-77.3 is complete. Local offline play and online host play now construct the Rust/WASM authority through the TypeScript bridge and use the same input/snapshot/event boundary as guest-facing multiplayer publication. Remaining work is TASK-77.4 cleanup: remove obsolete TypeScript authoritative physics/simulation code and dependency surface so TypeScript is limited to UI, rendering, networking, and presentation-only local effects.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

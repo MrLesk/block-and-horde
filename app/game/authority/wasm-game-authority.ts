@@ -4,7 +4,10 @@ import initGameCoreWasm, {
 import type {
   GameSimulationConfig,
   SimulationEvent,
+  SimulationEntityType,
   SimulationInputCommand,
+  SimulationPlayerRegistration,
+  SimulationPlayerState,
   SimulationSnapshot,
   SimulationStepResult,
 } from '../simulation'
@@ -67,6 +70,26 @@ class WasmGameAuthority implements GameAuthority {
 
   queueCommand(command: SimulationInputCommand): void {
     this.core.queueCommand(command)
+  }
+
+  recordRenderFrame(elapsedMs: number): void {
+    this.core.recordRenderFrame(elapsedMs)
+  }
+
+  recordPeerCount(peerCount: number): void {
+    this.core.recordPeerCount(peerCount)
+  }
+
+  recordOutboundSnapshot(snapshotBytes: number, publishedAtMs?: number, countTowardRate?: boolean): void {
+    this.core.recordOutboundSnapshot(snapshotBytes, publishedAtMs, countTowardRate)
+  }
+
+  registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
+    return this.core.registerPlayer(registration) as SimulationPlayerState
+  }
+
+  removeEntity(entityType: SimulationEntityType, entityId: string): void {
+    this.core.removeEntity(entityType, entityId)
   }
 
   step(elapsedMs: number): SimulationStepResult {

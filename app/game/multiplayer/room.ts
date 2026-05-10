@@ -3,11 +3,13 @@ import {
   isRoomId,
   isUuid,
 } from '../../../server/cloudflare/signaling/protocol'
+import {
+  createWasmGameAuthority,
+  type GameAuthority,
+} from '../authority'
 import { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration } from '../runtime'
 import {
-  createGameSimulation,
   simulationPlayerIds,
-  type GameSimulationCore,
   type LocalSimulationPlayerId,
   type SimulationInputCommand,
   type SimulationSnapshot,
@@ -176,8 +178,8 @@ export class HostRoomClient {
   private socket: WebSocket | null = null
   private readonly guests = new Map<string, HostRoomGuestPeer>()
   private localPlayers: MultiplayerRoomLocalPlayer[] = []
-  private simulationCore: GameSimulationCore | null = null
-  private simulationPromise: Promise<GameSimulationCore> | null = null
+  private simulationCore: GameAuthority | null = null
+  private simulationPromise: Promise<GameAuthority> | null = null
   private roomId: string | null = null
   private hostPeerId: string | null = null
   private iceServers: RTCIceServer[] = []
@@ -389,7 +391,7 @@ export class HostRoomClient {
     this.roomId = message.body.roomId
     this.hostPeerId = message.body.hostPeerId
     this.iceServers = message.body.iceServers
-    this.simulationPromise = createGameSimulation({
+    this.simulationPromise = createWasmGameAuthority({
       ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
       matchId: this.matchId,
     }).then((simulation) => {
@@ -545,9 +547,9 @@ export class HostRoomClient {
     channels.state.addEventListener('close', sync)
   }
 
-  private async ensureSimulation(): Promise<GameSimulationCore> {
+  private async ensureSimulation(): Promise<GameAuthority> {
     if (!this.simulationPromise) {
-      this.simulationPromise = createGameSimulation({
+      this.simulationPromise = createWasmGameAuthority({
         ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
         matchId: this.matchId,
       }).then((simulation) => {

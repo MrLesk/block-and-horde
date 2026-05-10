@@ -59,6 +59,48 @@ export class GameCoreAuthority {
         }
     }
     /**
+     * @param {number} snapshot_bytes
+     * @param {number | null} [_published_at_ms]
+     * @param {boolean | null} [count_toward_rate]
+     */
+    recordOutboundSnapshot(snapshot_bytes, _published_at_ms, count_toward_rate) {
+        wasm.gamecoreauthority_recordOutboundSnapshot(this.__wbg_ptr, snapshot_bytes, !isLikeNone(_published_at_ms), isLikeNone(_published_at_ms) ? 0 : _published_at_ms, isLikeNone(count_toward_rate) ? 0xFFFFFF : count_toward_rate ? 1 : 0);
+    }
+    /**
+     * @param {number} peer_count
+     */
+    recordPeerCount(peer_count) {
+        wasm.gamecoreauthority_recordPeerCount(this.__wbg_ptr, peer_count);
+    }
+    /**
+     * @param {number} elapsed_ms
+     */
+    recordRenderFrame(elapsed_ms) {
+        wasm.gamecoreauthority_recordRenderFrame(this.__wbg_ptr, elapsed_ms);
+    }
+    /**
+     * @param {any} registration
+     * @returns {any}
+     */
+    registerPlayer(registration) {
+        const ret = wasm.gamecoreauthority_registerPlayer(this.__wbg_ptr, registration);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {string} entity_type
+     * @param {string} entity_id
+     */
+    removeEntity(entity_type, entity_id) {
+        const ptr0 = passStringToWasm0(entity_type, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(entity_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.gamecoreauthority_removeEntity(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * @param {any} config
      */
     reset(config) {
