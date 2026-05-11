@@ -25,4 +25,5 @@ export type {
 export {
   createGameSceneRenderer,
   GameSceneRenderer,
+  viewportPointerWorldPoint,
 } from './three-renderer'

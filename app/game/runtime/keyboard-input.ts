@@ -162,6 +162,7 @@ export class KeyboardInputLayer {
     this.previousGamepadButtonsByIndex.clear()
     this.mouseLeftDown = false
     this.mouseRightDown = false
+    this.mousePointerActive = false
     this.pendingMouseWeaponSwitch = 'none'
     this.pendingStart = false
   }
@@ -266,11 +267,13 @@ export class KeyboardInputLayer {
     const keyboardFiring = this.pressedMouseFireCodes.size > 0
     const movement = this.mouseLeftDown ? pointerIntent : { x: 0, y: 0 }
     const aim = this.mousePointerActive ? pointerIntent : { x: 0, y: 0 }
-    const active = vectorIsActive(pointerIntent) || this.mouseRightDown || keyboardFiring
+    const active = this.mousePointerActive || this.mouseLeftDown || this.mouseRightDown || keyboardFiring
 
     return {
       movement,
       aim,
+      pointer: this.mousePointerActive ? this.mousePointer : null,
+      pointerMovementActive: this.mouseLeftDown,
       firing: this.mouseRightDown || keyboardFiring,
       switchWeapon: this.pendingMouseWeaponSwitch,
       active,
@@ -299,6 +302,8 @@ export class KeyboardInputLayer {
     return {
       movement: combineIntent(combineIntent(keyboardMovement, mouseInput.movement), gamepadInput.movement),
       aim: combineIntent(combineIntent(keyboardAim, mouseInput.aim), gamepadInput.aim),
+      pointer: mouseInput.pointer,
+      pointerMovementActive: mouseInput.pointerMovementActive,
       firing: keyboardFiring || mouseInput.firing || gamepadInput.firing,
       switchWeapon,
       active: keyboardActive || mouseActive || gamepadActive,
@@ -326,6 +331,8 @@ export class KeyboardInputLayer {
     return inputDeviceFromState(deviceId, 'keyboard', deviceLabel, {
       movement,
       aim,
+      pointer: null,
+      pointerMovementActive: false,
       firing,
       switchWeapon,
       active,
@@ -418,6 +425,8 @@ interface RuntimeGamepadInput {
 interface RuntimeMouseInput {
   movement: MovementIntent
   aim: MovementIntent
+  pointer: MovementIntent | null
+  pointerMovementActive: boolean
   firing: boolean
   switchWeapon: RuntimeWeaponSwitchIntent
   active: boolean
@@ -453,6 +462,8 @@ function emptyMouseInput(): RuntimeMouseInput {
   return {
     movement: { x: 0, y: 0 },
     aim: { x: 0, y: 0 },
+    pointer: null,
+    pointerMovementActive: false,
     firing: false,
     switchWeapon: 'none',
     active: false,
@@ -463,6 +474,8 @@ function playerInputFromMouse(mouseInput: RuntimeMouseInput): RuntimePlayerInput
   return {
     movement: mouseInput.movement,
     aim: mouseInput.aim,
+    pointer: mouseInput.pointer,
+    pointerMovementActive: mouseInput.pointerMovementActive,
     firing: mouseInput.firing,
     switchWeapon: mouseInput.switchWeapon,
     active: mouseInput.active,
@@ -477,6 +490,8 @@ function playerInputFromGamepad(gamepadInput: RuntimeGamepadInput): RuntimePlaye
   return {
     movement: gamepadInput.movement,
     aim: gamepadInput.aim,
+    pointer: null,
+    pointerMovementActive: false,
     firing: gamepadInput.firing,
     switchWeapon: gamepadInput.switchWeapon,
     active: gamepadInput.active,

@@ -9,10 +9,12 @@ import {
 } from '~/game/audio'
 import { buildGameHudState } from '~/game/hud'
 import type { HostRoomClient } from '~/game/multiplayer/room'
-import type { GameSceneRenderer } from '~/game/rendering'
+import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   createGameRuntime,
   localCoopCameraTarget,
+  readPointerAimDirection,
+  readPointerMovementIntent,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
   type RuntimeInputDeviceState,
@@ -24,7 +26,6 @@ import type {
   SimulationInputCommand,
   LocalSimulationPlayerId,
   SimulationSnapshot,
-  SimulationVector,
   SimulationWeaponSwitchIntent,
 } from '~/game/simulation'
 
@@ -189,6 +190,7 @@ function queueLocalInput(runtimeState: GameRuntimeSnapshot): void {
   }
 
   const inputDevicesById = new Map(runtimeState.input.devices.map(device => [device.deviceId, device]))
+  const inputCamera = buildRuntimeInputCamera(previousSnapshot, readRendererViewport())
 
   for (const localPlayer of props.localPlayers) {
     const player = previousSnapshot.players.find(candidate => candidate.id === localPlayer.playerId)
@@ -203,8 +205,8 @@ function queueLocalInput(runtimeState: GameRuntimeSnapshot): void {
       kind: 'player-input',
       playerId: localPlayer.playerId,
       inputSeq: nextInputSeq(localPlayer.playerId),
-      movement: input.movement,
-      aim: readAimDirection(input, player.aimDirection),
+      movement: readPointerMovementIntent(input, player.position, inputCamera),
+      aim: readPointerAimDirection(input, player.aimDirection, player.position, inputCamera),
       firing: input.firing,
       switchWeapon: readSimulationWeaponSwitch(input.switchWeapon),
     } satisfies SimulationInputCommand)
@@ -223,6 +225,18 @@ function localInputForPlayer(
   return inputDevicesById.get(localPlayer.inputDeviceId) ?? emptyRuntimePlayerInput()
 }
 
+function buildRuntimeInputCamera(
+  snapshot: SimulationSnapshot,
+  viewport: RuntimeViewport,
+): GameRenderCamera {
+  return buildGameRenderFrame(snapshot, {
+    viewport,
+    localPlayerIds: localPlayerIds(),
+    cameraTarget: localCoopCameraTarget(snapshot),
+    cameraSubjects: snapshot.players.map(player => player.position),
+  }).camera
+}
+
 function readRendererViewport(): RuntimeViewport {
   if (!rendererHost.value) {
     throw new Error('Online host renderer host is missing.')
@@ -234,21 +248,6 @@ function readRendererViewport(): RuntimeViewport {
   }
 }
 
-function readAimDirection(
-  input: RuntimePlayerInputState,
-  currentAim: SimulationVector,
-): SimulationVector {
-  if (input.aim.x !== 0 || input.aim.y !== 0) {
-    return input.aim
-  }
-
-  if (input.movement.x !== 0 || input.movement.y !== 0) {
-    return input.movement
-  }
-
-  return currentAim
-}
-
 function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
   return switchWeapon
 }
@@ -257,6 +256,8 @@ function emptyRuntimePlayerInput(): RuntimePlayerInputState {
   return {
     movement: { x: 0, y: 0 },
     aim: { x: 0, y: 0 },
+    pointer: null,
+    pointerMovementActive: false,
     firing: false,
     switchWeapon: 'none',
     active: false,

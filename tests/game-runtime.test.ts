@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
+  readPointerAimDirection,
+  readPointerMovementIntent,
   type RuntimeEventTarget,
   type RuntimeGamepadLike,
+  type RuntimePlayerInputState,
 } from '../app/game/runtime'
+import type { GameRenderCamera } from '../app/game/rendering'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -321,6 +325,8 @@ describe('game runtime shell lifecycle', () => {
     expect(runtime.snapshot().input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
       aim: { x: 1, y: 0 },
+      pointer: { x: 1, y: 0 },
+      pointerMovementActive: false,
       firing: false,
       switchWeapon: 'none',
       active: true,
@@ -344,6 +350,8 @@ describe('game runtime shell lifecycle', () => {
     expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
       aim: { x: 1, y: 0 },
+      pointer: { x: 1, y: 0 },
+      pointerMovementActive: false,
       firing: false,
       active: true,
       source: 'mouse',
@@ -375,6 +383,8 @@ describe('game runtime shell lifecycle', () => {
     expect(snapshot.input.players.player3).toEqual(expect.objectContaining({
       movement: { x: 0, y: 0 },
       aim: { x: 1, y: 0 },
+      pointer: { x: 1, y: 0 },
+      pointerMovementActive: false,
       firing: true,
       active: true,
       source: 'mouse',
@@ -463,6 +473,35 @@ describe('game runtime shell lifecycle', () => {
       active: false,
       source: 'none',
     }))
+  })
+
+  it('resolves mouse movement from the player to the current cursor world point', () => {
+    const camera: GameRenderCamera = {
+      position: { x: 0, y: 0 },
+      scale: 1,
+      viewport: { width: 1280, height: 720 },
+    }
+    const input: RuntimePlayerInputState = {
+      movement: { x: 0, y: 0 },
+      aim: { x: 0, y: 0 },
+      pointer: { x: 0, y: 0 },
+      pointerMovementActive: true,
+      firing: false,
+      switchWeapon: 'none',
+      active: true,
+      source: 'mouse',
+      assignedGamepadIndex: null,
+      pressedAimKeys: [],
+      pressedMovementKeys: [],
+    }
+
+    expect(readPointerMovementIntent(input, { x: -2, y: 0 }, camera)).toEqual({ x: 1, y: 0 })
+    expect(readPointerAimDirection(input, { x: -1, y: 0 }, { x: -2, y: 0 }, camera)).toEqual({ x: 1, y: 0 })
+    expect(readPointerMovementIntent({
+      ...input,
+      pointerMovementActive: false,
+      movement: { x: -1, y: 0 },
+    }, { x: -2, y: 0 }, camera)).toEqual({ x: -1, y: 0 })
   })
 
   it('polls assigned gamepads into the same local player input snapshot', () => {
@@ -600,8 +639,8 @@ describe('game route runtime mount', () => {
     expect(component).not.toContain('cursor-none')
     expect(component).not.toContain('@pointermove')
     expect(component).not.toContain('readWorldPoint')
-    expect(component).toContain('input.movement.x !== 0')
-    expect(component).toContain('return input.movement')
+    expect(component).toContain('readPointerMovementIntent')
+    expect(component).toContain('readPointerAimDirection')
     expect(component).toContain('@pause="pauseMatch"')
     expect(component).toContain('@resume="resumeMatch"')
     expect(component).toContain('@restart="restartMatch"')

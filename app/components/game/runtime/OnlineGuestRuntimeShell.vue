@@ -4,10 +4,12 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import { buildGameHudState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
-import type { GameSceneRenderer } from '~/game/rendering'
+import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   createGameRuntime,
   localCoopCameraTarget,
+  readPointerAimDirection,
+  readPointerMovementIntent,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
   type RuntimePlayerInputState,
@@ -99,15 +101,16 @@ function renderFrame(nowMs: number): void {
 
   const runtimeState = runtime.snapshot()
   const peer = props.client.peerSnapshot()
+  const hostSnapshot = peer?.render.currentSnapshot
+  const nextSnapshot = hostSnapshot
+    ? simulationSnapshotFromHostSnapshot(hostSnapshot)
+    : simulationSnapshot.value
 
   if (peer?.status === 'running') {
-    props.client.sendInput(guestInput(runtimeState))
+    props.client.sendInput(guestInput(runtimeState, peer.playerId, nextSnapshot))
   }
 
-  const hostSnapshot = peer?.render.currentSnapshot
-
-  if (hostSnapshot) {
-    const nextSnapshot = simulationSnapshotFromHostSnapshot(hostSnapshot)
+  if (hostSnapshot && nextSnapshot) {
     const events = unreadSimulationEvents(peer)
 
     simulationSnapshot.value = nextSnapshot
@@ -124,11 +127,25 @@ function renderFrame(nowMs: number): void {
   animationFrameId = window.requestAnimationFrame(renderFrame)
 }
 
-function guestInput(runtimeState: GameRuntimeSnapshot) {
+function guestInput(
+  runtimeState: GameRuntimeSnapshot,
+  playerId: SimulationSnapshot['players'][number]['id'],
+  snapshot: SimulationSnapshot | null,
+) {
   const keyboard = runtimeState.input.players.player1
   const mouse = runtimeState.input.devices.find(device => device.deviceId === 'mouse')
-  const movement = vectorActive(keyboard.movement) ? keyboard.movement : mouse?.movement ?? keyboard.movement
-  const aim = vectorActive(mouse?.aim) ? mouse.aim : vectorActive(keyboard.aim) ? keyboard.aim : movement
+  const player = snapshot?.players.find(candidate => candidate.id === playerId)
+  const inputCamera = snapshot && player
+    ? buildRuntimeInputCamera(snapshot, readRendererViewport(), playerId)
+    : null
+  const mouseMovement = mouse && player && inputCamera
+    ? readPointerMovementIntent(mouse, player.position, inputCamera)
+    : mouse?.movement
+  const mouseAim = mouse && player && inputCamera
+    ? readPointerAimDirection(mouse, player.aimDirection, player.position, inputCamera)
+    : mouse?.aim
+  const movement = vectorActive(keyboard.movement) ? keyboard.movement : mouseMovement ?? keyboard.movement
+  const aim = vectorActive(mouseAim) ? mouseAim : vectorActive(keyboard.aim) ? keyboard.aim : movement
   const switchWeapon = keyboard.switchWeapon !== 'none'
     ? keyboard.switchWeapon
     : mouse?.switchWeapon ?? 'none'
@@ -142,6 +159,19 @@ function guestInput(runtimeState: GameRuntimeSnapshot) {
     fire: keyboard.firing || Boolean(mouse?.firing),
     switchWeapon: readSimulationWeaponSwitch(switchWeapon),
   }
+}
+
+function buildRuntimeInputCamera(
+  snapshot: SimulationSnapshot,
+  viewport: RuntimeViewport,
+  playerId: SimulationSnapshot['players'][number]['id'],
+): GameRenderCamera {
+  return buildGameRenderFrame(snapshot, {
+    viewport,
+    localPlayerIds: [playerId],
+    cameraTarget: localCoopCameraTarget(snapshot),
+    cameraSubjects: snapshot.players.map(player => player.position),
+  }).camera
 }
 
 function readRendererViewport(): RuntimeViewport {

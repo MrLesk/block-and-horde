@@ -20,6 +20,8 @@ export type RuntimeInputDeviceKind = 'keyboard' | 'mouse' | 'gamepad'
 export interface RuntimePlayerInputState {
   movement: MovementIntent
   aim: MovementIntent
+  pointer: MovementIntent | null
+  pointerMovementActive: boolean
   firing: boolean
   switchWeapon: RuntimeWeaponSwitchIntent
   active: boolean

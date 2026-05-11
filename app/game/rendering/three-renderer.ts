@@ -24,7 +24,7 @@ import {
 } from 'three'
 
 import { GAME_ASSET_ALIASES } from '../assets/manifest'
-import type { SimulationEvent, SimulationSnapshot, SimulationWeaponKind } from '../simulation'
+import type { SimulationEvent, SimulationSnapshot, SimulationVector, SimulationWeaponKind } from '../simulation'
 import {
   collectRenderEffectsFromEvents,
   collectRenderEffectsFromSnapshots,
@@ -381,6 +381,30 @@ export function resolveThreeCameraPlan(camera: GameRenderCamera): ThreeCameraPla
     bottom: -halfHeight,
     position: target.clone().add(CAMERA_OFFSET),
     target,
+  }
+}
+
+export function viewportPointerWorldPoint(
+  camera: GameRenderCamera,
+  pointer: SimulationVector,
+): SimulationVector {
+  const plan = resolveThreeCameraPlan(camera)
+  const pointerCamera = new OrthographicCamera(plan.left, plan.right, plan.top, plan.bottom, 0.1, 200)
+
+  pointerCamera.up.set(0, 1, 0)
+  pointerCamera.position.copy(plan.position)
+  pointerCamera.lookAt(plan.target)
+  pointerCamera.updateProjectionMatrix()
+  pointerCamera.updateMatrixWorld(true)
+
+  const origin = new Vector3(pointer.x, -pointer.y, -1).unproject(pointerCamera)
+  const direction = new Vector3(0, 0, -1).transformDirection(pointerCamera.matrixWorld)
+  const distance = (FLOOR_Y - origin.y) / direction.y
+  const point = origin.add(direction.multiplyScalar(distance))
+
+  return {
+    x: point.x,
+    y: point.z,
   }
 }
 
