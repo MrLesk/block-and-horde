@@ -1,11 +1,11 @@
 ---
 id: TASK-85.1
 title: Canonicalize the PixiJS 2D renderer stack
-status: To Do
+status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 21:15'
+updated_date: '2026-05-12 21:18'
 labels:
   - architecture
   - rendering
@@ -68,6 +68,8 @@ Supervisor spawned a dedicated worker for this task. Worker owns docs/stack.md, 
 Worker A context brief: L2 documentation architecture update. Reviewed AGENTS.md, AGENT-SPAWN-NOTES.md, TASK-85.1, docs/design/pixi-2d-pivot/README.md, docs/stack.md, docs/visual-language.md, docs/setup.md, docs/simulation.md, docs/gameplay.md, docs/protocol.md, package.json, and renderer-related tests. Closest pattern is the current canonical docs structure: docs/stack.md owns stack boundaries, docs/visual-language.md owns art/HUD/asset workflow, docs/setup.md owns selected toolchain/runtime versions, and docs/simulation.md owns authority boundary. Main risk: package/runtime code still references Three.js, but TASK-85.1 scope is docs-only, so docs must become canonical without package/runtime changes.
 
 First worker spawn was stopped before an approved implementation plan. Any pre-plan implementation edits were not accepted; supervisor stashed implementation file changes under `aborted-preplan-subagent-implementation-edits` and reset this task for plan-first execution. Future worker must return a plan for supervisor approval before editing.
+
+Restarting TASK-85.1 with a plan-first worker. Worker is instructed to inspect and return an implementation plan only; no file edits or Backlog edits are approved until supervisor reviews and records the plan.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

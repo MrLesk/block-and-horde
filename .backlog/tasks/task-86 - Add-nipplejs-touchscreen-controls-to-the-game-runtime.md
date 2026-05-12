@@ -1,11 +1,11 @@
 ---
 id: TASK-86
 title: Add nipplejs touchscreen controls to the game runtime
-status: To Do
+status: In Progress
 assignee:
   - '@Codex'
 created_date: '2026-05-12 19:50'
-updated_date: '2026-05-12 21:15'
+updated_date: '2026-05-12 21:18'
 labels:
   - mobile
   - input
@@ -71,6 +71,8 @@ Supervisor spawned a dedicated worker for this task. Worker owns nipplejs touchs
 Worker B started implementation. Scope remains the existing TASK-86 plan: add nipplejs touch controls through the shared runtime input path, preserve existing controls, add focused tests, and avoid renderer migration work.
 
 First worker spawn was stopped before an approved implementation plan. Any pre-plan implementation edits were not accepted; supervisor stashed implementation file changes under `aborted-preplan-subagent-implementation-edits` and reset this task for plan-first execution. Future worker must return a plan for supervisor approval before editing.
+
+Restarting TASK-86 with a plan-first worker. Worker is instructed to inspect and return an implementation plan only; no file edits, package installs, or Backlog edits are approved until supervisor reviews and records the plan.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
