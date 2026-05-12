@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 20:46'
 labels:
   - rendering
   - gameplay
@@ -16,7 +16,6 @@ dependencies:
   - TASK-85.1
   - TASK-85.2
 references:
-  - docs/design/pixi-2d-pivot/mockups/mockup-ready-room.png
   - docs/design/pixi-2d-pivot/mockups/mockup-arena-hud.png
 documentation:
   - docs/stack.md
@@ -54,7 +53,13 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #4 The PixiJS renderer loads the generated asset manifest, maps render entities to sprites/containers, handles resize/camera/interpolation/layers, and destroys display objects/textures/canvas resources correctly.
 - [ ] #5 Rendering remains snapshot/event driven and does not write gameplay decisions back into the Rust/WASM authority, multiplayer protocol, or Vue state.
 - [ ] #6 The PixiJS renderer presents player names, health, ammo/status, and local-player markers as compact overhead elements anchored to player sprites, while the global HUD remains minimal.
+- [ ] #7 Active-play weapon UI uses a compact focused-player current-weapon treatment instead of a persistent multi-slot weapon strip.
+- [ ] #8 Overhead local-player markers distinguish P1-P16 same-computer fighters from named remote online players in active play.
 <!-- AC:END -->
+
+
+
+
 
 
 

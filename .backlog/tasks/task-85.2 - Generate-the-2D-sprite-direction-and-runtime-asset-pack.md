@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 20:45'
 labels:
   - visual-design
   - assets
@@ -17,11 +17,9 @@ dependencies:
 references:
   - docs/design/pixi-2d-pivot/imagegen/imagegen-ui-direction-board.png
   - docs/design/pixi-2d-pivot/mockups/mockup-home.png
-  - docs/design/pixi-2d-pivot/mockups/mockup-host-lobby.png
-  - docs/design/pixi-2d-pivot/mockups/mockup-invite-lobby.png
-  - docs/design/pixi-2d-pivot/mockups/mockup-ready-room.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-unified-lobby.png
   - docs/design/pixi-2d-pivot/mockups/mockup-arena-hud.png
-  - docs/design/pixi-2d-pivot/mockups/mockup-touch-controls.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-mobile-arena.png
 documentation:
   - docs/visual-language.md
   - docs/stack.md
@@ -52,7 +50,13 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #3 Runtime assets are organized under the existing asset source/runtime directories with a deterministic generation or export path and clear project attribution/licensing notes.
 - [ ] #4 The game asset manifest and renderer-facing asset constants cover every committed runtime asset alias needed by the PixiJS renderer without stale Three.js/GLB model references.
 - [ ] #5 Accepted mockups and generated visual assets include compact overhead player-info treatments for online crowds and 1-16 local players, without large persistent player roster panels during active play.
+- [ ] #6 Accepted UI mockups cover the home surface with quick play plus host/join actions, a unified host/guest lobby that visibly supports 1-16 local players and 100+ online players, and mobile arena controls with next/previous weapon buttons instead of a wide weapon strip.
+- [ ] #7 Accepted lobby UI references distinguish local P1-P16 same-computer seats from remote online players, include local-player removal controls, and exclude ready/not-ready lobby state.
 <!-- AC:END -->
+
+
+
+
 
 
 

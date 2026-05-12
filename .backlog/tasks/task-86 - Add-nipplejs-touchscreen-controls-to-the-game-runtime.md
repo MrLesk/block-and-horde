@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:50'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 20:46'
 labels:
   - mobile
   - input
@@ -13,7 +13,7 @@ labels:
   - tests
 dependencies: []
 references:
-  - docs/design/pixi-2d-pivot/mockups/mockup-touch-controls.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-mobile-arena.png
 documentation:
   - docs/stack.md
   - docs/gameplay.md
@@ -46,7 +46,13 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #4 Touch controls support expected gameplay actions for moving, aiming/firing, and any currently committed weapon/use controls needed to play a run on a touchscreen device.
 - [ ] #5 Player-facing labels or helper text use player-native terms and avoid networking, authority, protocol, or implementation terminology.
 - [ ] #6 Touch-control layout keeps persistent mobile chrome minimal and preserves overhead player labels as the primary place for per-player information.
+- [ ] #7 Mobile weapon selection uses compact next-weapon and previous-weapon controls near the shoot control, with only the current weapon and ammo shown near the crosshair instead of a wide weapon strip.
+- [ ] #8 Mobile overhead labels distinguish focused and nearby P1-P16 same-computer fighters from remote online players while preserving the next/previous weapon controls.
 <!-- AC:END -->
+
+
+
+
 
 
 
@@ -72,4 +78,5 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #7 Mobile/touch viewport browser smoke verifies the playable game route, with screenshot or equivalent evidence plus console/runtime findings recorded.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
 - [ ] #9 Mobile/touch browser smoke records screenshot evidence that touch controls, minimal HUD chrome, and overhead player information coexist without blocking play.
+- [ ] #10 Mobile/touch browser smoke verifies next/previous weapon controls, current-weapon display near the shoot control, and no persistent weapon strip.
 <!-- DOD:END -->

@@ -9,9 +9,7 @@ unreviewed image-generation output.
 The mockups cover the current visible product surfaces:
 
 - public home
-- host lobby
-- invite lobby
-- local ready room for 1-16 offline players
+- unified lobby for hosts and guests
 - active arena HUD for dense online rooms
 - mobile touch controls with dense-room overhead labels
 
@@ -38,38 +36,52 @@ Current UI observations:
 - The dark, blocky, high-contrast direction is usable and should not be thrown
   away.
 - Several screens feel too empty for a game about rooms and horde pressure.
-- Lobby and ready-room screens need stronger game-scene context, not only cards.
+- Hosting and joining should use the same lobby surface; only the host start
+  action differs.
+- The lobby must visibly support up to 16 local players and more than 100 online
+  players in the same room.
+- Local players are separate fighters controlled from the same computer/browser,
+  not separate online accounts. They should read as P1-P16 seats.
+- The lobby has no ready/not-ready state.
+- Occupied local-player seats can be removed from the lobby.
 - The arena must support hundreds of online players and up to 16 local players,
   so persistent in-game UI chrome must stay minimal.
 - Player-specific information belongs above the player sprite: name, health,
   ammo/status, and local-player marker where relevant.
 - Mobile needs dedicated touch-control composition rather than a squeezed
-  desktop layout.
+  desktop layout, and weapon selection cannot rely on a wide weapon strip.
 
 ## Imagegen Output
 
-The accepted imagegen output is:
+The current reviewed imagegen output is:
 
 - `imagegen/imagegen-ui-direction-board.png`
+- `imagegen/imagegen-unified-lobby-no-ready.png`
+- `imagegen/imagegen-local-player-semantics-board.png`
 
 Prompt source:
 
 > Create a polished high-fidelity UI mockup board for Block & Horde's return to
-> a 2D PixiJS sprite-rendered game. The game can show hundreds of online players
-> and up to 16 offline local players, so the UI must be extremely minimal. Put
-> player information above each player sprite: short player name, health bar,
-> ammo/status icon, local player number when relevant. Show public home, host
-> lobby, invite lobby, local ready room for 16 offline players, active arena HUD
-> with dozens of visible players and hordes, and mobile touch controls with dual
-> sticks and overhead labels.
+> a 2D PixiJS sprite-rendered game. Use the distressed beige/red Block & Horde
+> logo direction, dark textured background, coral primary button, quiet framed
+> info cards, and chunky typography. Show home, unified lobby, active desktop
+> arena, and mobile arena. The lobby must use the same layout for hosts and
+> guests, support 1-16 local players, and show 100+ online players through a
+> scalable roster. Active play uses a minimal global HUD with player information
+> above sprites. Mobile uses a movement stick, a shoot crosshair, next/previous
+> weapon buttons, and the current weapon near the shoot control.
 
 Imagegen review:
 
-- Keep: minimal global HUD, overhead player labels, clear local-player markers,
-  room/lobby scale cues, mobile dual-stick composition, readable player and
-  zombie silhouettes, and the restrained 2D tactical palette.
+- Keep: the large distressed beige/red logo direction, home composition with
+  quick play plus host/join actions, unified lobby structure, 16 local-player
+  grid, scalable grouped online roster, minimal active-play global HUD, overhead
+  player labels, mobile next/previous weapon buttons, and readable player/zombie
+  silhouettes.
 - Do not copy literally: generated fine text, exact room codes, exact icon
   details, or any malformed labels.
+- Do not copy generated ready/not-ready labels. The canonical lobby has no ready
+  state.
 - Treat text as layout intent only. Implementation must use project-owned copy
   from the relevant route/component.
 - Treat sprites as concept direction. TASK-85.2 still needs proper imagegen
@@ -80,14 +92,24 @@ Imagegen review:
 Cropped per-screen mockups live in `mockups/`.
 
 - `mockups/mockup-home.png`
-- `mockups/mockup-host-lobby.png`
-- `mockups/mockup-invite-lobby.png`
-- `mockups/mockup-ready-room.png`
+- `mockups/mockup-unified-lobby.png`
 - `mockups/mockup-arena-hud.png`
-- `mockups/mockup-touch-controls.png`
+- `mockups/mockup-mobile-arena.png`
 
 ## Design Rules
 
+- Use the distressed beige/red Block & Horde logo direction from the mockups.
+- Home keeps quick play as the primary action and still exposes host and join
+  paths.
+- Hosts and guests use the same lobby layout. The host can start the game; other
+  players use the same surface without that host-only action.
+- The lobby must fit 1-16 local players and more than 100 online players in the
+  same room through compact local slots and a scalable online roster.
+- Local players are P1-P16 seats controlled from this computer/browser. They are
+  distinct fighters in the room, not remote online accounts.
+- Occupied local-player slots keep remove controls.
+- Do not add ready/not-ready state, ready buttons, or waiting-for-ready copy to
+  the lobby.
 - Prioritize readable 2D top-down gameplay over decorative 3D presentation.
 - Keep active-play global UI minimal. It may show room, wave, timer, focused
   local-player weapon state, and small status indicators.
@@ -99,27 +121,31 @@ Cropped per-screen mockups live in `mockups/`.
 - Keep panels compact and information-dense, but leave enough breathing room for
   repeated play.
 - Use game-scene previews where they explain the player action: hosting,
-  joining, getting ready, surviving, or using touch controls.
-- Use player language: host, invite, join, ready, start, survive, wave, weapon,
-  health, ammo.
+  joining, assembling local players, surviving, or using touch controls.
+- Use player language: host, invite, join, start, survive, wave, weapon, health,
+  ammo.
 - Do not expose renderer, WebRTC, authority, signaling, protocol, or transport
   language to players.
 - Do not use purple gradients, generic sci-fi glow, arbitrary blobs, or random
   decorative symbols.
 - Do not use large persistent rosters, dashboard panels, or player-stat sidebars
   during active play.
+- Do not use a wide mobile weapon strip. Mobile weapon selection uses compact
+  next/previous buttons near the shoot control and shows only the current weapon.
 - Do not accept imagegen output until it has been visually reviewed at the
   target screen size.
 
 ## Task Mapping
 
+- TASK-87 should use `mockup-home.png` and `mockup-unified-lobby.png` as the
+  implementation targets for the public home and shared host/guest lobby.
 - TASK-85.2 should use the imagegen board and cropped mockups as the art
   direction reference for real source sprites and runtime sprite sheets.
-- TASK-85.3 should use `mockup-ready-room.png` and `mockup-arena-hud.png` as
-  the primary visual targets for the PixiJS renderer replacement, especially
-  overhead player info and minimal global HUD chrome.
+- TASK-85.3 should use `mockup-arena-hud.png` as the primary visual target for
+  the PixiJS renderer replacement, especially overhead player info and minimal
+  global HUD chrome.
 - TASK-85.4 should preserve the arena/HUD readability of `mockup-arena-hud.png`
   while adding dense-horde and dense-player scale behavior.
-- TASK-86 should use `mockup-touch-controls.png` as the mobile touch-control
-  target, including the coexistence of nipplejs controls and overhead player
-  information.
+- TASK-86 should use `mockup-mobile-arena.png` as the mobile touch-control
+  target, including nipplejs controls, next/previous weapon buttons, the current
+  weapon near the shoot control, and overhead player information.

@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 20:46'
 labels:
   - rendering
   - performance
@@ -45,7 +45,10 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #3 Culling and level-of-detail behavior is renderer-owned, deterministic from camera/entity data, and does not hide gameplay information the player needs to act on.
 - [ ] #4 High-volume repeated visuals use PixiJS-friendly batching or ParticleContainer/Particle where appropriate, with dynamic properties declared only where needed.
 - [ ] #5 Dense-scene presentation prioritizes overhead player-info readability for hundreds of online players and up to 16 local players without moving per-player state into large global panels.
+- [ ] #6 Dense-scene label prioritization keeps P1-P16 same-computer fighter markers distinct from remote online player names under crowding.
 <!-- AC:END -->
+
+
 
 
 
