@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import OnlineGuestRuntimeShell from '~/components/game/runtime/OnlineGuestRuntimeShell.vue'
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
+import { createDenseLobbySnapshot, isDenseLobbyFixtureQuery } from '~/components/lobby/lobby-fixtures'
 import {
   type GuestRoomClient,
   createBrowserRoomEnvironment,
@@ -14,10 +15,15 @@ import {
 
 const route = useRoute()
 const roomCode = String(route.params.roomCode)
-const room = shallowRef(initialGuestRoomSnapshot(roomCode))
+const useDenseLobbyFixture = isDenseLobbyFixtureQuery(route.query)
+const room = shallowRef(useDenseLobbyFixture ? createDenseLobbySnapshot('guest') : initialGuestRoomSnapshot(roomCode))
 let client: GuestRoomClient | null = null
 
 onMounted(() => {
+  if (useDenseLobbyFixture) {
+    return
+  }
+
   try {
     client = createGuestRoomClient(roomCode, createBrowserRoomEnvironment(window, snapshot => {
       room.value = snapshot
@@ -29,6 +35,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (useDenseLobbyFixture) {
+    return
+  }
+
   client?.leave('closed-page')
   client = null
 })

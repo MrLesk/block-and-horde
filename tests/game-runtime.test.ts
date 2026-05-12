@@ -732,7 +732,7 @@ describe('game runtime shell lifecycle', () => {
 })
 
 describe('game route runtime mount', () => {
-  it('mounts the Three.js scene renderer through the client-only runtime shell', async () => {
+  it('mounts the PixiJS scene renderer through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
     const component = await readFile(
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
@@ -769,6 +769,8 @@ describe('game route runtime mount', () => {
     expect(component).toContain("inputDeviceId === 'touchscreen'")
     expect(component).toContain('buildTouchWeaponState')
     expect(component).toContain('localPlayerIds: activeLocalPlayerIds()')
+    expect(component).toContain('focusedPlayerId: focusedLocalPlayerId()')
+    expect(component).toContain('playerLabels: rendererPlayerLabels()')
     expect(component).toContain('simulationPlayerIds')
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
     expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
@@ -820,8 +822,12 @@ describe('game route runtime mount', () => {
     expect(touchControls).not.toContain('authority')
     expect(touchControls).not.toContain('protocol')
     expect(onlineHostShell).toContain("player.inputDeviceId === 'touchscreen'")
+    expect(onlineHostShell).toContain('focusedPlayerId: focusedLocalPlayerId()')
+    expect(onlineHostShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineHostShell).toContain('v-if="touchPlayerId"')
     expect(onlineGuestShell).toContain("device.deviceId === 'touchscreen'")
+    expect(onlineGuestShell).toContain('focusedPlayerId: peer.playerId')
+    expect(onlineGuestShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineGuestShell).toContain('const touchAim = touch?.aim')
   })
 })

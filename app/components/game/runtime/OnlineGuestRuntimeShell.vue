@@ -91,7 +91,10 @@ async function mountArena(): Promise<void> {
   }
 
   const { createGameSceneRenderer } = await import('~/game/rendering')
-  const rendererInstance = await createGameSceneRenderer(rendererHost.value)
+  const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
+    focusedPlayerId: props.client.peerSnapshot()?.playerId ?? null,
+    playerLabels: rendererPlayerLabels(),
+  })
 
   if (disposed) {
     rendererInstance.destroy()
@@ -125,6 +128,8 @@ function renderFrame(nowMs: number): void {
     renderer.renderSnapshot(nextSnapshot, {
       viewport: readRendererViewport(),
       localPlayerIds: [peer.playerId],
+      focusedPlayerId: peer.playerId,
+      playerLabels: rendererPlayerLabels(),
       cameraTarget: localCoopCameraTarget(nextSnapshot),
       cameraSubjects: nextSnapshot.players.map(player => player.position),
       events,
@@ -197,6 +202,13 @@ function readRendererViewport(): RuntimeViewport {
     width: Math.max(1, rendererHost.value.clientWidth),
     height: Math.max(1, rendererHost.value.clientHeight),
   }
+}
+
+function rendererPlayerLabels(): Readonly<Record<string, string>> {
+  return Object.fromEntries(props.client.snapshot().players.map(player => [
+    player.playerId,
+    player.badge === 'You' ? 'You' : player.title,
+  ]))
 }
 
 function unreadSimulationEvents(peer: GuestPeerSnapshot): SimulationEvent[] {

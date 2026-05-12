@@ -137,6 +137,8 @@ async function mountArena(): Promise<void> {
   const { createGameSceneRenderer } = await import('~/game/rendering')
   const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
     localPlayerIds: localPlayerIds(),
+    focusedPlayerId: focusedLocalPlayerId(),
+    playerLabels: rendererPlayerLabels(),
   })
 
   if (disposed) {
@@ -182,6 +184,8 @@ function renderSnapshot(snapshot: SimulationSnapshot, events: readonly Simulatio
   renderer.renderSnapshot(snapshot, {
     viewport: readRendererViewport(),
     localPlayerIds: localPlayerIds(),
+    focusedPlayerId: focusedLocalPlayerId(),
+    playerLabels: rendererPlayerLabels(),
     cameraTarget: localCoopCameraTarget(snapshot),
     cameraSubjects: snapshot.players.map(player => player.position),
     events: [...events],
@@ -284,6 +288,17 @@ function nextInputSeq(playerId: LocalSimulationPlayerId): number {
 
 function localPlayerIds(): LocalSimulationPlayerId[] {
   return props.localPlayers.map(player => player.playerId)
+}
+
+function focusedLocalPlayerId(): LocalSimulationPlayerId | null {
+  return touchPlayerId.value ?? localPlayerIds()[0] ?? null
+}
+
+function rendererPlayerLabels(): Readonly<Record<string, string>> {
+  return Object.fromEntries(props.client.snapshot().players.map(player => [
+    player.playerId,
+    player.title,
+  ]))
 }
 
 function pauseMatch(): void {

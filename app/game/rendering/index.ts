@@ -24,6 +24,7 @@ export type {
 } from './types'
 export {
   createGameSceneRenderer,
+  gameRenderWorldToViewportPoint,
   GameSceneRenderer,
   viewportPointerWorldPoint,
-} from './three-renderer'
+} from './pixi-renderer'

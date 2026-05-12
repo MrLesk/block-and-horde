@@ -190,6 +190,8 @@ async function mountRenderer(
   const { createGameSceneRenderer } = await import('~/game/rendering')
   const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
     localPlayerIds: activeLocalPlayerIds(),
+    focusedPlayerId: focusedLocalPlayerId(),
+    playerLabels: rendererPlayerLabels(),
   })
 
   if (disposed) {
@@ -229,6 +231,8 @@ function renderFrame(
   renderer.renderSnapshot(nextSnapshot, {
     viewport: readRendererViewport(),
     localPlayerIds: activeLocalPlayerIds(),
+    focusedPlayerId: focusedLocalPlayerId(),
+    playerLabels: rendererPlayerLabels(),
     cameraTarget: localCoopCameraTarget(nextSnapshot),
     cameraSubjects: nextSnapshot.players.map(player => player.position),
     events: stepResult.events,
@@ -488,6 +492,17 @@ function createActiveLocalSimulationConfig() {
 
 function activeLocalPlayerIds(): LocalPlayerId[] {
   return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
+}
+
+function focusedLocalPlayerId(): LocalPlayerId | null {
+  return touchPlayerId.value ?? activeLocalPlayerIds()[0] ?? null
+}
+
+function rendererPlayerLabels(): Readonly<Record<SimulationPlayerId, string>> {
+  return Object.fromEntries(activeLocalPlayerIds().map(playerId => [
+    playerId,
+    localPlayerLabel(playerId),
+  ]))
 }
 
 function localPlayerLabel(playerId: LocalPlayerId): string {

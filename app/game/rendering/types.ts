@@ -98,6 +98,7 @@ export interface GameRenderFrame {
 export interface GameRenderFrameOptions {
   viewport: GameRenderViewport
   localPlayerIds?: readonly SimulationPlayerId[]
+  focusedPlayerId?: SimulationPlayerId | null
   cameraTarget?: SimulationVector
   cameraSubjects?: readonly SimulationVector[]
   previousSnapshot?: SimulationSnapshot | null
@@ -108,11 +109,15 @@ export interface GameRenderFrameOptions {
 
 export interface GameSceneRendererOptions {
   localPlayerIds?: readonly SimulationPlayerId[]
+  focusedPlayerId?: SimulationPlayerId | null
+  playerLabels?: Readonly<Record<SimulationPlayerId, string>>
 }
 
 export interface GameSceneRenderOptions {
   viewport: GameRenderViewport
   localPlayerIds?: readonly SimulationPlayerId[]
+  focusedPlayerId?: SimulationPlayerId | null
+  playerLabels?: Readonly<Record<SimulationPlayerId, string>>
   cameraTarget?: SimulationVector
   cameraSubjects?: readonly SimulationVector[]
   events?: SimulationEvent[]

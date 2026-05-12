@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
 
 import OnlineHostRuntimeShell from '~/components/game/runtime/OnlineHostRuntimeShell.vue'
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
+import { createDenseLobbySnapshot, isDenseLobbyFixtureQuery } from '~/components/lobby/lobby-fixtures'
 import {
   type HostRoomClient,
   type MultiplayerRoomLocalControlKind,
@@ -20,7 +22,9 @@ import {
 } from '~/game/runtime'
 import { simulationPlayerIds, type LocalSimulationPlayerId } from '~/game/simulation'
 
-const room = shallowRef(initialHostRoomSnapshot())
+const route = useRoute()
+const useDenseLobbyFixture = isDenseLobbyFixtureQuery(route.query)
+const room = shallowRef(useDenseLobbyFixture ? createDenseLobbySnapshot('host') : initialHostRoomSnapshot())
 const localPlayerIds = simulationPlayerIds satisfies readonly LocalSimulationPlayerId[]
 type LocalPlayerId = typeof localPlayerIds[number]
 
@@ -43,6 +47,10 @@ const onlineLocalPlayers = computed(() => activeLocalPlayerIds().map(playerId =>
 })))
 
 onMounted(() => {
+  if (useDenseLobbyFixture) {
+    return
+  }
+
   disposed = false
   runtime = createGameRuntime(window)
   runtime.start()
@@ -54,6 +62,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (useDenseLobbyFixture) {
+    return
+  }
+
   disposed = true
   if (animationFrameId !== null) {
     window.cancelAnimationFrame(animationFrameId)

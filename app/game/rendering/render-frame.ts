@@ -12,6 +12,7 @@ import type {
   SimulationVector,
   SimulationWeaponKind,
 } from '../simulation'
+import { simulationPlayerIds } from '../simulation'
 import type {
   GameRenderAnimationState,
   GameRenderBounds,
@@ -101,17 +102,36 @@ const pickupAssets: Record<SimulationPickupKind, GameAssetAlias> = {
 }
 
 const effectAssets: Record<GameRenderEffect['kind'], GameAssetAlias> = {
-  'blast-ring': GAME_ASSET_ALIASES.uiWaveMarker,
+  'blast-ring': GAME_ASSET_ALIASES.effectBlastRing,
   explosion: GAME_ASSET_ALIASES.effectExplosionCore,
   'damage-spark': GAME_ASSET_ALIASES.effectHitSpark,
   'debris-burst': GAME_ASSET_ALIASES.breakableDebris,
-  'downed-pulse': GAME_ASSET_ALIASES.effectHitSpark,
+  'downed-pulse': GAME_ASSET_ALIASES.uiDownedMarker,
   'impact-spark': GAME_ASSET_ALIASES.effectHitSpark,
   'impulse-streak': GAME_ASSET_ALIASES.effectHitSpark,
-  'muzzle-flash': GAME_ASSET_ALIASES.effectHitSpark,
+  'muzzle-flash': GAME_ASSET_ALIASES.effectMuzzleFlash,
   'pickup-pulse': GAME_ASSET_ALIASES.effectHitSpark,
-  'revive-pulse': GAME_ASSET_ALIASES.uiWaveMarker,
+  'revive-pulse': GAME_ASSET_ALIASES.effectRevivePulse,
 }
+
+const playerSlotAssets: readonly GameAssetAlias[] = [
+  GAME_ASSET_ALIASES.playerP01,
+  GAME_ASSET_ALIASES.playerP02,
+  GAME_ASSET_ALIASES.playerP03,
+  GAME_ASSET_ALIASES.playerP04,
+  GAME_ASSET_ALIASES.playerP05,
+  GAME_ASSET_ALIASES.playerP06,
+  GAME_ASSET_ALIASES.playerP07,
+  GAME_ASSET_ALIASES.playerP08,
+  GAME_ASSET_ALIASES.playerP09,
+  GAME_ASSET_ALIASES.playerP10,
+  GAME_ASSET_ALIASES.playerP11,
+  GAME_ASSET_ALIASES.playerP12,
+  GAME_ASSET_ALIASES.playerP13,
+  GAME_ASSET_ALIASES.playerP14,
+  GAME_ASSET_ALIASES.playerP15,
+  GAME_ASSET_ALIASES.playerP16,
+]
 
 export class GameRenderFrameBuffer {
   private currentSnapshot: SimulationSnapshot | null = null
@@ -172,6 +192,10 @@ export function buildGameRenderFrame(
     player.id,
     interpolate(`player:${player.id}`, player.position),
   ]))
+  const focusedPlayerId = options.focusedPlayerId
+    ?? options.localPlayerIds?.[0]
+    ?? snapshot.players[0]?.id
+    ?? null
 
   const bounds = computeGameRenderBounds(snapshot)
 
@@ -179,11 +203,11 @@ export function buildGameRenderFrame(
     id: 'arena-floor',
     kind: 'arena-floor',
     layer: 'ground',
-      assetAlias: GAME_ASSET_ALIASES.arenaFloorTile,
-      position: boundsCenter(bounds),
-      anchor: CENTER_ANCHOR,
-      rotation: 0,
-      scale: 1,
+    assetAlias: GAME_ASSET_ALIASES.arenaFloorTile,
+    position: boundsCenter(bounds),
+    anchor: CENTER_ANCHOR,
+    rotation: 0,
+    scale: 1,
     size: boundsSize(bounds),
     alpha: 1,
     zIndex: 0,
@@ -419,7 +443,7 @@ export function buildGameRenderFrame(
       id: entityId,
       kind: 'player',
       layer: 'world',
-      assetAlias: player.id === 'player1' ? GAME_ASSET_ALIASES.playerHost : GAME_ASSET_ALIASES.playerGuest,
+      assetAlias: playerAssetAlias(player.id),
       position: playerVisualPosition,
       anchor: FOOT_ANCHOR,
       rotation: vectorAngle(player.aimDirection),
@@ -436,7 +460,7 @@ export function buildGameRenderFrame(
         id: `ui:health:${player.id}`,
         kind: 'ui-marker',
         layer: 'ui',
-        assetAlias: GAME_ASSET_ALIASES.uiInteractMarker,
+        assetAlias: GAME_ASSET_ALIASES.uiHealthBar,
         position: playerVisualPosition,
         anchor: CENTER_ANCHOR,
         heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
@@ -447,34 +471,36 @@ export function buildGameRenderFrame(
         zIndex: uiDepth(playerVisualPosition, 34),
       })
 
-      entities.push({
-        id: `ui:weapon:${player.id}`,
-        kind: 'ui-marker',
-        layer: 'ui',
-        assetAlias: playerWeaponIndicatorAsset(player.currentWeapon),
-        position: addVectors(playerVisualPosition, PLAYER_WEAPON_ICON_OFFSET),
-        anchor: CENTER_ANCHOR,
-        heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
-        rotation: 0,
-        scale: 0.9,
-        alpha: 0.98,
-        zIndex: uiDepth(playerVisualPosition, 35),
-      })
+      if (player.id === focusedPlayerId) {
+        entities.push({
+          id: `ui:weapon:${player.id}`,
+          kind: 'ui-marker',
+          layer: 'ui',
+          assetAlias: playerWeaponIndicatorAsset(player.currentWeapon),
+          position: addVectors(playerVisualPosition, PLAYER_WEAPON_ICON_OFFSET),
+          anchor: CENTER_ANCHOR,
+          heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
+          rotation: 0,
+          scale: 0.9,
+          alpha: 0.98,
+          zIndex: uiDepth(playerVisualPosition, 35),
+        })
 
-      entities.push({
-        id: `ui:ammo:${player.id}`,
-        kind: 'ui-marker',
-        layer: 'ui',
-        assetAlias: GAME_ASSET_ALIASES.uiInteractMarker,
-        position: addVectors(playerVisualPosition, PLAYER_AMMO_PIPS_OFFSET),
-        anchor: CENTER_ANCHOR,
-        heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
-        rotation: 0,
-        scale: 0.9,
-        progress: playerAmmoRatio(player),
-        alpha: 0.98,
-        zIndex: uiDepth(playerVisualPosition, 35),
-      })
+        entities.push({
+          id: `ui:ammo:${player.id}`,
+          kind: 'ui-marker',
+          layer: 'ui',
+          assetAlias: GAME_ASSET_ALIASES.uiAmmoPips,
+          position: addVectors(playerVisualPosition, PLAYER_AMMO_PIPS_OFFSET),
+          anchor: CENTER_ANCHOR,
+          heightOffset: PLAYER_HEALTH_BAR_HEIGHT,
+          rotation: 0,
+          scale: 0.9,
+          progress: playerAmmoRatio(player),
+          alpha: 0.98,
+          zIndex: uiDepth(playerVisualPosition, 35),
+        })
+      }
     }
 
     if (player.status === 'down') {
@@ -835,12 +861,18 @@ function clampCameraAxis(value: number, min: number, max: number, halfSize: numb
 function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlias {
   switch (weapon) {
     case 'pistol':
-      return GAME_ASSET_ALIASES.projectilePistolRound
+      return GAME_ASSET_ALIASES.weaponPistol
     case 'shotgun':
-      return GAME_ASSET_ALIASES.pickupShotgun
+      return GAME_ASSET_ALIASES.weaponShotgun
     case 'grenade':
-      return GAME_ASSET_ALIASES.projectileGrenade
+      return GAME_ASSET_ALIASES.weaponGrenade
   }
+}
+
+function playerAssetAlias(playerId: SimulationPlayerId): GameAssetAlias {
+  const localIndex = simulationPlayerIds.indexOf(playerId as typeof simulationPlayerIds[number])
+
+  return playerSlotAssets[localIndex] ?? GAME_ASSET_ALIASES.playerGuest
 }
 
 function collectProjectileImpactEffects(
@@ -1628,7 +1660,14 @@ function cyclePhase(value: number): number {
 }
 
 function enemyAssetAlias(enemy: SimulationEnemyState): GameAssetAlias {
-  return enemy.kind === 'brute' ? GAME_ASSET_ALIASES.enemyBrute : GAME_ASSET_ALIASES.enemyZombie
+  switch (enemy.kind) {
+    case 'brute':
+      return GAME_ASSET_ALIASES.enemyBrute
+    case 'runner':
+      return GAME_ASSET_ALIASES.enemyRunner
+    case 'zombie':
+      return GAME_ASSET_ALIASES.enemyZombie
+  }
 }
 
 function enemyTint(
