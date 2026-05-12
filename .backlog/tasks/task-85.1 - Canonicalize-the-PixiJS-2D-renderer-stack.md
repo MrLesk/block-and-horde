@@ -5,13 +5,12 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:26'
+updated_date: '2026-05-12 19:52'
 labels:
   - architecture
   - rendering
   - docs
   - visual-design
-  - mobile
 milestone: m-1
 dependencies: []
 documentation:
@@ -34,7 +33,7 @@ ordinal: 1100
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Replace the current canonical Three.js renderer decision with a PixiJS v8 2D sprite-rendering stack in the project docs and agent-facing instructions. The current product decision is that gameplay remains Rust/WASM-owned 2D simulation and physics, while the browser renderer presents the arena with 2D sprites, sprite sheets, batching, culling, particles, and screen/world-space polish. Do not preserve Three.js as a runtime fallback or supported gameplay renderer. Record that any new or replaced sprites, mockups, sprite sheets, and runtime visual source art for the pivot must be generated with Codex image generation/imagegen and reviewed in the game view. Record that touchscreen controls use nipplejs rather than custom joystick rendering.
+Replace the current canonical Three.js renderer decision with a PixiJS v8 2D sprite-rendering stack in the project docs and agent-facing instructions. The current product decision is that gameplay remains Rust/WASM-owned 2D simulation and physics, while the browser renderer presents the arena with 2D sprites, sprite sheets, batching, culling, particles, and screen/world-space polish. Do not preserve Three.js as a runtime fallback or supported gameplay renderer. Record that any new or replaced sprites, mockups, sprite sheets, and runtime visual source art for the pivot must be generated with Codex image generation/imagegen and verified by the task that creates or integrates it. Do not scope touchscreen controls into this renderer pivot; touchscreen controls are tracked separately.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -42,8 +41,8 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #1 docs/stack.md identifies PixiJS v8 as the game scene renderer and describes 2D sprite rendering over Rust/WASM-owned 2D simulation state.
 - [ ] #2 docs/visual-language.md describes the current 2D sprite presentation model without referring to Three.js meshes, 3D actor yaw, lighting, or cast shadows as canonical runtime requirements.
 - [ ] #3 docs/setup.md, AGENTS.md, and any other active canonical docs that name the renderer are consistent with the PixiJS v8 2D direction and do not preserve Three.js fallback language.
-- [ ] #4 The docs state that new or replaced sprites, mockups, sprite sheets, and runtime visual source art for this pivot are generated with Codex image generation/imagegen and reviewed in the game camera before commit.
-- [ ] #5 The docs state that touchscreen controls use nipplejs and still feed the same runtime input contract as other local controls.
+- [ ] #4 The docs state that new or replaced sprites, mockups, sprite sheets, and runtime visual source art for this pivot are generated with Codex image generation/imagegen and verified by the task that creates or integrates them.
+- [ ] #5 The renderer pivot docs do not treat touchscreen controls or nipplejs as part of the PixiJS renderer migration scope.
 - [ ] #6 Focused repository searches verify that active canonical docs no longer describe Three.js as the gameplay renderer, ignoring historical Backlog task records.
 - [ ] #7 Validation includes lint, typecheck, unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
@@ -53,9 +52,10 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 <!-- SECTION:PLAN:BEGIN -->
 1. Read current docs/stack.md, docs/visual-language.md, docs/setup.md, docs/simulation.md, AGENTS.md, and package metadata for renderer references.
 2. Rewrite active canonical docs so PixiJS v8 owns the game scene, Rust/WASM owns gameplay authority, Vue/Tailwind owns app/HUD UI, and Three.js is not preserved as a supported gameplay renderer.
-3. Add the imagegen asset-source rule and nipplejs touchscreen-control rule to the appropriate canonical docs without exposing implementation details to player-facing copy.
-4. Run focused searches for active Three.js renderer language outside historical Backlog records and fix remaining canonical mismatches.
-5. Run lint, typecheck, unit tests, and git diff whitespace checks; record validation in task notes/final summary.
+3. Add the imagegen asset-source rule to the appropriate canonical docs without exposing implementation details to player-facing copy.
+4. Keep touchscreen/nipplejs work out of the renderer pivot docs except where a separate cross-reference is genuinely necessary.
+5. Run focused searches for active Three.js renderer language outside historical Backlog records and fix remaining canonical mismatches.
+6. Run lint, typecheck, unit tests, and git diff whitespace checks; record validation in task notes/final summary.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done

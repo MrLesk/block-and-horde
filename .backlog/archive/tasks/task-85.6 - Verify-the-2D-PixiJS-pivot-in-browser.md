@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:25'
-updated_date: '2026-05-12 19:26'
+updated_date: '2026-05-12 19:50'
 labels:
   - verification
   - rendering
@@ -15,7 +15,6 @@ labels:
 milestone: m-1
 dependencies:
   - TASK-85.4
-  - TASK-85.5
 documentation:
   - docs/stack.md
   - docs/visual-language.md

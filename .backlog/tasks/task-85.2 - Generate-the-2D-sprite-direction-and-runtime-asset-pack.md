@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:26'
+updated_date: '2026-05-12 19:52'
 labels:
   - visual-design
   - assets
@@ -43,7 +43,7 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #3 Runtime assets are organized under the existing asset source/runtime directories with a deterministic generation or export path and clear project attribution/licensing notes.
 - [ ] #4 The game asset manifest and renderer-facing asset constants cover every committed runtime asset alias needed by the PixiJS renderer without stale Three.js/GLB model references.
 - [ ] #5 Automated asset tests verify manifest coverage, file existence, dimensions, transparent-background expectations where applicable, and missing-alias failure cases.
-- [ ] #6 A visual contact sheet or equivalent preview is generated from the runtime assets and reviewed for readability at expected combat scale before completion.
+- [ ] #6 This task verifies its own visual output by rendering a generated contact sheet or browser asset-preview page at expected combat scale and recording screenshot or equivalent evidence before completion.
 - [ ] #7 Validation includes focused asset tests, relevant rendering tests, lint, typecheck, full unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
 
@@ -52,9 +52,10 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 <!-- SECTION:PLAN:BEGIN -->
 1. Read the canonical visual-language and stack docs after TASK-85.1.
 2. Use Codex image generation/imagegen to create candidate 2D mockups and sprite/source-art sheets for players, enemy variants, props, pickups, projectiles, effects, shadows, and markers.
-3. Select the readable direction in the game camera, then convert accepted images into deterministic runtime sprite sheets/atlas assets and manifest aliases.
+3. Select the readable direction in the game camera assumptions, then convert accepted images into deterministic runtime sprite sheets/atlas assets and manifest aliases.
 4. Update attribution/licensing notes and visual-language docs for the imagegen-based asset workflow.
-5. Add or update asset/manifest/rendering tests, generate a contact sheet preview, and run focused tests plus full validation.
+5. Add or update asset/manifest/rendering tests.
+6. Verify this task's own visual output through a contact sheet or browser asset-preview page at expected combat scale, capture evidence, then run focused tests plus full validation.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done

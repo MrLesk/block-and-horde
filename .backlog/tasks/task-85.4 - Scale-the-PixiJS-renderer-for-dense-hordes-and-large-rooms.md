@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:26'
+updated_date: '2026-05-12 19:52'
 labels:
   - rendering
   - performance
@@ -42,7 +42,7 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #3 Culling and level-of-detail behavior is renderer-owned, deterministic from camera/entity data, and does not hide gameplay information the player needs to act on.
 - [ ] #4 High-volume repeated visuals use PixiJS-friendly batching or ParticleContainer/Particle where appropriate, with dynamic properties declared only where needed.
 - [ ] #5 Automated stress tests cover large render-frame inputs, culling boundaries, layer ordering, object pool reuse, stale entity cleanup, and stable frame output for large player/zombie counts.
-- [ ] #6 A local browser or headless canvas performance smoke captures approximate frame/render behavior for dense synthetic scenes and records any environment limitation clearly.
+- [ ] #6 This task verifies its own dense-scene output with a local browser or headless canvas performance smoke, captures approximate frame/render behavior, and records screenshot or equivalent evidence plus environment limitations.
 - [ ] #7 Validation includes focused rendering stress tests, lint, typecheck, full unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
 
@@ -53,7 +53,7 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 2. Define renderer-owned budgets/quality tiers for players, zombies, projectiles, props, and effects under dense-room conditions.
 3. Add pooling, batching-friendly grouping, app-level culling, stale cleanup, and ParticleContainer/Particle usage where repeated lightweight visuals need it.
 4. Add large synthetic snapshot/render-frame tests for ordering, culling, pooling, stale cleanup, and stable behavior with hundreds of players and thousands of zombies.
-5. Run a local browser/headless performance smoke where practical, then lint, typecheck, full tests, and whitespace checks.
+5. Verify this task's own dense-scene behavior in a local browser or headless canvas performance smoke, capture evidence and approximate frame/render behavior, then run lint, typecheck, full tests, and whitespace checks.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done
