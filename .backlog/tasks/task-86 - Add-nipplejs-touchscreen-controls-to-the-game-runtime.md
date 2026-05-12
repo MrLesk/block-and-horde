@@ -3,9 +3,9 @@ id: TASK-86
 title: Add nipplejs touchscreen controls to the game runtime
 status: To Do
 assignee:
-  - Codex
+  - '@Codex'
 created_date: '2026-05-12 19:50'
-updated_date: '2026-05-12 20:52'
+updated_date: '2026-05-12 21:15'
 labels:
   - mobile
   - input
@@ -65,6 +65,12 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 
 <!-- SECTION:NOTES:BEGIN -->
 Mockup references are visual guidance only. The mobile input contract is defined by this task's acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md; generated image text must not override written requirements.
+
+Supervisor spawned a dedicated worker for this task. Worker owns nipplejs touchscreen input/runtime integration, package dependency updates, focused input/runtime tests, docs touched by TASK-86, and mobile browser evidence. Worker must not commit.
+
+Worker B started implementation. Scope remains the existing TASK-86 plan: add nipplejs touch controls through the shared runtime input path, preserve existing controls, add focused tests, and avoid renderer migration work.
+
+First worker spawn was stopped before an approved implementation plan. Any pre-plan implementation edits were not accepted; supervisor stashed implementation file changes under `aborted-preplan-subagent-implementation-edits` and reset this task for plan-first execution. Future worker must return a plan for supervisor approval before editing.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 21:15'
 labels:
   - architecture
   - rendering
@@ -50,8 +50,6 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #6 Canonical visual docs state that in-game player information belongs above player sprites and that persistent global HUD chrome stays minimal for hundreds of online players and up to 16 local players.
 <!-- AC:END -->
 
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -61,6 +59,16 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 4. Keep touchscreen/nipplejs work out of the renderer pivot docs except where a separate cross-reference is genuinely necessary.
 5. Run focused searches and the project validation required by DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Supervisor spawned a dedicated worker for this task. Worker owns docs/stack.md, docs/visual-language.md, docs/setup.md, docs/simulation.md, AGENTS.md, and focused tests/search validation for TASK-85.1. Worker must not commit.
+
+Worker A context brief: L2 documentation architecture update. Reviewed AGENTS.md, AGENT-SPAWN-NOTES.md, TASK-85.1, docs/design/pixi-2d-pivot/README.md, docs/stack.md, docs/visual-language.md, docs/setup.md, docs/simulation.md, docs/gameplay.md, docs/protocol.md, package.json, and renderer-related tests. Closest pattern is the current canonical docs structure: docs/stack.md owns stack boundaries, docs/visual-language.md owns art/HUD/asset workflow, docs/setup.md owns selected toolchain/runtime versions, and docs/simulation.md owns authority boundary. Main risk: package/runtime code still references Three.js, but TASK-85.1 scope is docs-only, so docs must become canonical without package/runtime changes.
+
+First worker spawn was stopped before an approved implementation plan. Any pre-plan implementation edits were not accepted; supervisor stashed implementation file changes under `aborted-preplan-subagent-implementation-edits` and reset this task for plan-first execution. Future worker must return a plan for supervisor approval before editing.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
