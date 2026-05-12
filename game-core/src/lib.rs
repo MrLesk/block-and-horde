@@ -7,6 +7,7 @@ mod geometry;
 mod physics;
 mod pickups;
 mod projectiles;
+mod revives;
 mod simulation;
 mod state;
 #[cfg(test)]
@@ -89,6 +90,38 @@ impl GameCoreSimulation {
         let player = self.inner.register_player(registration);
 
         to_js_value(&player)
+    }
+
+    #[wasm_bindgen(js_name = registerEnemy)]
+    pub fn register_enemy(&mut self, registration: JsValue) -> Result<JsValue, JsValue> {
+        let registration = serde_wasm_bindgen::from_value(registration)?;
+        let enemy = self.inner.register_enemy(registration);
+
+        to_js_value(&enemy)
+    }
+
+    #[wasm_bindgen(js_name = registerArenaObject)]
+    pub fn register_arena_object(&mut self, registration: JsValue) -> Result<JsValue, JsValue> {
+        let registration = serde_wasm_bindgen::from_value(registration)?;
+        let arena_object = self.inner.register_arena_object(registration);
+
+        to_js_value(&arena_object)
+    }
+
+    #[wasm_bindgen(js_name = registerProjectile)]
+    pub fn register_projectile(&mut self, registration: JsValue) -> Result<JsValue, JsValue> {
+        let registration = serde_wasm_bindgen::from_value(registration)?;
+        let projectile = self.inner.register_projectile(registration);
+
+        to_js_value(&projectile)
+    }
+
+    #[wasm_bindgen(js_name = registerPickup)]
+    pub fn register_pickup(&mut self, registration: JsValue) -> Result<JsValue, JsValue> {
+        let registration = serde_wasm_bindgen::from_value(registration)?;
+        let pickup = self.inner.register_pickup(registration);
+
+        to_js_value(&pickup)
     }
 
     #[wasm_bindgen(js_name = removeEntity)]

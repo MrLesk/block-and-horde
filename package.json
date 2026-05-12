@@ -23,7 +23,9 @@
     "validate:cloudflare-config": "bun scripts/validate-cloudflare-deployment.mjs",
     "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
-    "validate": "bun run lint && bun run typecheck && bun run test && bun run validate:cloudflare"
+    "format:check": "cargo fmt --manifest-path game-core/Cargo.toml -- --check && git diff --check",
+    "validate:full": "bun run lint && bun run typecheck && bun run build:game-core && bun run test && bun run validate:cloudflare && bun run smoke:worker && bun run format:check",
+    "validate": "bun run validate:full"
   },
   "dependencies": {
     "lucide-vue-next": "^1.0.0",

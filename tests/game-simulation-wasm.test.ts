@@ -409,6 +409,213 @@ describe('Rust/WASM game simulation bridge', () => {
       simulation.dispose()
     }
   })
+
+  it('registers and removes every canonical entity kind through the WASM authority', async () => {
+    const simulation = await createWasmGameSimulation({
+      matchId: 'wasm-registration',
+    })
+
+    try {
+      expect(simulation.registerPlayer({
+        id: 'player1',
+        seat: 'player1',
+        position: { x: 0, y: 0 },
+      })).toEqual(expect.objectContaining({
+        id: 'player1',
+      }))
+      expect(simulation.registerEnemy({
+        id: 'zombie-1',
+        kind: 'zombie',
+        status: 'active',
+        position: { x: 2, y: 0 },
+      })).toEqual(expect.objectContaining({
+        id: 'zombie-1',
+      }))
+      expect(simulation.registerArenaObject({
+        id: 'crate-1',
+        kind: 'crate',
+        position: { x: 3, y: 0 },
+        size: { x: 1, y: 1 },
+        solid: true,
+      })).toEqual(expect.objectContaining({
+        id: 'crate-1',
+      }))
+      expect(simulation.registerProjectile({
+        id: 'projectile-1',
+        kind: 'pistol-round',
+        ownerPlayerId: 'player1',
+        position: { x: 0, y: 0 },
+        velocity: { x: 1, y: 0 },
+        damage: 1,
+        knockbackImpulse: 1,
+        blastRadius: null,
+        lifetimeTicks: 5,
+      })).toEqual(expect.objectContaining({
+        id: 'projectile-1',
+      }))
+      expect(simulation.registerPickup({
+        id: 'pickup-1',
+        kind: 'health',
+        position: { x: 0, y: 1 },
+        amount: 25,
+      })).toEqual(expect.objectContaining({
+        id: 'pickup-1',
+      }))
+
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        players: [expect.objectContaining({ id: 'player1' })],
+        enemies: [expect.objectContaining({ id: 'zombie-1' })],
+        arenaObjects: [expect.objectContaining({ id: 'crate-1' })],
+        projectiles: [expect.objectContaining({ id: 'projectile-1' })],
+        pickups: [expect.objectContaining({ id: 'pickup-1' })],
+      }))
+
+      simulation.removeEntity('projectile', 'projectile-1')
+      simulation.removeEntity('pickup', 'pickup-1')
+      simulation.removeEntity('arena-object', 'crate-1')
+      simulation.removeEntity('enemy', 'zombie-1')
+      simulation.removeEntity('player', 'player1')
+
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        players: [],
+        enemies: [],
+        arenaObjects: [],
+        projectiles: [],
+        pickups: [],
+      }))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('revives downed teammates through authoritative Rust state', async () => {
+    const simulation = await createWasmGameSimulation({
+      matchId: 'wasm-revive',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+          health: 10,
+          maxHealth: 100,
+        },
+        {
+          id: 'player2',
+          seat: 'player2',
+          position: { x: 0.6, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 0.2, y: 0 },
+          movementSpeed: 0,
+          contactDamage: 10,
+          contactRadius: 1,
+          attackCooldownTicks: 60,
+          attackCooldownTicksRemaining: 0,
+          contactKnockbackImpulse: 0,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.stepTicks(1)
+      simulation.removeEntity('enemy', 'zombie-1')
+
+      const step = simulation.stepTicks(180)
+      const player = simulation.snapshot().players.find(candidate => candidate.id === 'player1')
+
+      expect(player).toEqual(expect.objectContaining({
+        status: 'alive',
+        health: 35,
+        revive: null,
+      }))
+      expect(step.events).toContainEqual(expect.objectContaining({
+        kind: 'player-revived',
+        playerId: 'player1',
+        reviverPlayerId: 'player2',
+      }))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('explodes grenade projectiles on fuse expiry and spawns crate debris', async () => {
+    const simulation = await createWasmGameSimulation({
+      matchId: 'wasm-grenade',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: -4, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 0.8, y: 0 },
+          movementSpeed: 0,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 1.2, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          health: 20,
+          maxHealth: 20,
+        },
+      ],
+      projectiles: [
+        {
+          id: 'grenade-1',
+          kind: 'grenade',
+          ownerPlayerId: 'player1',
+          position: { x: 0, y: 0 },
+          velocity: { x: 0, y: 0 },
+          damage: 80,
+          knockbackImpulse: 120,
+          blastRadius: 3,
+          lifetimeTicks: 2,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      const step = simulation.stepTicks(2)
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot.projectiles).toHaveLength(0)
+      expect(snapshot.enemies.find(enemy => enemy.id === 'zombie-1')).toEqual(expect.objectContaining({
+        status: 'defeated',
+      }))
+      expect(snapshot.arenaObjects.find(arenaObject => arenaObject.id === 'crate-1')).toEqual(expect.objectContaining({
+        status: 'destroyed',
+      }))
+      expect(snapshot.pickups).toContainEqual(expect.objectContaining({
+        id: 'crate-1-loot',
+      }))
+      expect(snapshot.arenaObjects.filter(arenaObject => arenaObject.kind === 'debris')).toHaveLength(3)
+      expect(step.events).toContainEqual(expect.objectContaining({
+        kind: 'explosion',
+        entityId: 'grenade-1',
+        radius: 3,
+        damage: 80,
+        knockbackImpulse: 120,
+      }))
+    } finally {
+      simulation.dispose()
+    }
+  })
 })
 
 function bridgeConfig(): GameSimulationConfig {

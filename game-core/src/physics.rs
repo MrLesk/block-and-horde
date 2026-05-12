@@ -65,6 +65,10 @@ impl PhysicsWorld {
     }
 
     pub(crate) fn register_player(&mut self, player: &PlayerState) {
+        if self.player_bodies.contains_key(&player.id) {
+            return;
+        }
+
         let body = RigidBodyBuilder::dynamic()
             .translation(vector![player.position.x, player.position.y].into())
             .lock_rotations()
@@ -98,9 +102,19 @@ impl PhysicsWorld {
             return;
         }
 
-        let body = RigidBodyBuilder::fixed()
-            .translation(vector![arena_object.position.x, arena_object.position.y].into())
-            .build();
+        let body = if arena_object.body_mode == "dynamic" {
+            RigidBodyBuilder::dynamic()
+                .translation(vector![arena_object.position.x, arena_object.position.y].into())
+                .lock_rotations()
+                .gravity_scale(0.0)
+                .linear_damping(1.2)
+                .ccd_enabled(true)
+                .build()
+        } else {
+            RigidBodyBuilder::fixed()
+                .translation(vector![arena_object.position.x, arena_object.position.y].into())
+                .build()
+        };
         let handle = self.bodies.insert(body);
         let collider =
             ColliderBuilder::cuboid(arena_object.size.x / 2.0, arena_object.size.y / 2.0).build();
@@ -174,6 +188,16 @@ impl PhysicsWorld {
         }
     }
 
+    pub(crate) fn set_arena_object_velocity(&mut self, arena_object_id: &str, velocity: Vector) {
+        if let Some(handle) = self.arena_object_bodies.get(arena_object_id) {
+            if let Some(body) = self.bodies.get_mut(*handle) {
+                if body.is_dynamic() {
+                    body.set_linvel(vector![velocity.x, velocity.y].into(), true);
+                }
+            }
+        }
+    }
+
     pub(crate) fn player_body_state(&self, player_id: &str) -> Option<BodyState> {
         let handle = self.player_bodies.get(player_id)?;
         let body = self.bodies.get(*handle)?;
@@ -194,6 +218,24 @@ impl PhysicsWorld {
 
     pub(crate) fn enemy_body_state(&self, enemy_id: &str) -> Option<BodyState> {
         let handle = self.enemy_bodies.get(enemy_id)?;
+        let body = self.bodies.get(*handle)?;
+        let position = body.translation();
+        let velocity = body.linvel();
+
+        Some(BodyState {
+            position: Vector {
+                x: position.x,
+                y: position.y,
+            },
+            velocity: Vector {
+                x: velocity.x,
+                y: velocity.y,
+            },
+        })
+    }
+
+    pub(crate) fn arena_object_body_state(&self, arena_object_id: &str) -> Option<BodyState> {
+        let handle = self.arena_object_bodies.get(arena_object_id)?;
         let body = self.bodies.get(*handle)?;
         let position = body.translation();
         let velocity = body.linvel();

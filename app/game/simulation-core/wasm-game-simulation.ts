@@ -3,11 +3,19 @@ import initGameCoreWasm, {
 } from '../core/generated/block_and_horde_core.js'
 import type {
   GameSimulationConfig,
+  SimulationArenaObjectRegistration,
+  SimulationArenaObjectState,
+  SimulationEnemyRegistration,
+  SimulationEnemyState,
   SimulationEvent,
   SimulationEntityType,
   SimulationInputCommand,
+  SimulationPickupRegistration,
+  SimulationPickupState,
   SimulationPlayerRegistration,
   SimulationPlayerState,
+  SimulationProjectileRegistration,
+  SimulationProjectileState,
   SimulationSnapshot,
   SimulationStepResult,
 } from '../simulation'
@@ -86,6 +94,22 @@ class WasmGameSimulation implements GameSimulation {
 
   registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
     return this.core.registerPlayer(registration) as SimulationPlayerState
+  }
+
+  registerEnemy(registration: SimulationEnemyRegistration): SimulationEnemyState {
+    return this.core.registerEnemy(registration) as SimulationEnemyState
+  }
+
+  registerArenaObject(registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
+    return this.core.registerArenaObject(registration) as SimulationArenaObjectState
+  }
+
+  registerProjectile(registration: SimulationProjectileRegistration): SimulationProjectileState {
+    return this.core.registerProjectile(registration) as SimulationProjectileState
+  }
+
+  registerPickup(registration: SimulationPickupRegistration): SimulationPickupState {
+    return this.core.registerPickup(registration) as SimulationPickupState
   }
 
   removeEntity(entityType: SimulationEntityType, entityId: string): void {

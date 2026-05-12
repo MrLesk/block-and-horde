@@ -82,8 +82,52 @@ export class GameCoreSimulation {
      * @param {any} registration
      * @returns {any}
      */
+    registerArenaObject(registration) {
+        const ret = wasm.gamecoresimulation_registerArenaObject(this.__wbg_ptr, registration);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {any} registration
+     * @returns {any}
+     */
+    registerEnemy(registration) {
+        const ret = wasm.gamecoresimulation_registerEnemy(this.__wbg_ptr, registration);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {any} registration
+     * @returns {any}
+     */
+    registerPickup(registration) {
+        const ret = wasm.gamecoresimulation_registerPickup(this.__wbg_ptr, registration);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {any} registration
+     * @returns {any}
+     */
     registerPlayer(registration) {
         const ret = wasm.gamecoresimulation_registerPlayer(this.__wbg_ptr, registration);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {any} registration
+     * @returns {any}
+     */
+    registerProjectile(registration) {
+        const ret = wasm.gamecoresimulation_registerProjectile(this.__wbg_ptr, registration);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }

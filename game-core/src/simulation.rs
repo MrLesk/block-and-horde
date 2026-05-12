@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::constants::{FIXED_DELTA_MS, TICK_RATE};
+use crate::enemies::create_enemy;
 use crate::geometry::{normalize, read_aim_direction, Vector};
 use crate::physics::PhysicsWorld;
 use crate::state::*;
@@ -138,24 +139,145 @@ impl GameSimulation {
         player
     }
 
-    pub(crate) fn remove_entity(&mut self, entity_type: &str, entity_id: &str) {
-        if entity_type != "player" {
-            return;
+    pub(crate) fn register_enemy(&mut self, registration: EnemyRegistration) -> EnemyState {
+        let enemy = create_enemy(&registration);
+
+        if enemy.status == "active" {
+            self.physics.register_enemy(&enemy);
         }
+        self.state.entities.enemies.push(enemy.clone());
+        self.emit_entity_event("entity-registered", "enemy", enemy.id.clone());
 
-        let Some(index) = self
-            .state
-            .entities
-            .players
-            .iter()
-            .position(|player| player.id == entity_id)
-        else {
-            return;
-        };
+        enemy
+    }
 
-        let player = self.state.entities.players.remove(index);
-        self.physics.remove_player(&player.id);
-        self.emit_entity_event("entity-removed", "player", player.id);
+    pub(crate) fn register_arena_object(
+        &mut self,
+        registration: ArenaObjectRegistration,
+    ) -> ArenaObjectState {
+        let arena_object = create_arena_object(&registration);
+
+        if arena_object.solid {
+            self.physics.register_arena_object(&arena_object);
+            self.physics
+                .set_arena_object_velocity(&arena_object.id, arena_object.velocity);
+        }
+        if arena_object.kind == "entrance" {
+            self.state
+                .match_state
+                .wave_state
+                .entrances
+                .push(arena_object.position);
+        }
+        self.state.entities.arena_objects.push(arena_object.clone());
+        self.emit_entity_event("entity-registered", "arena-object", arena_object.id.clone());
+
+        arena_object
+    }
+
+    pub(crate) fn register_projectile(
+        &mut self,
+        registration: ProjectileRegistration,
+    ) -> ProjectileState {
+        let projectile = create_projectile_state(&registration);
+
+        self.state.entities.projectiles.push(projectile.clone());
+        self.emit_entity_event("entity-registered", "projectile", projectile.id.clone());
+
+        projectile
+    }
+
+    pub(crate) fn register_pickup(&mut self, registration: PickupRegistration) -> PickupState {
+        let pickup = create_pickup(&registration);
+
+        self.state.entities.pickups.push(pickup.clone());
+        self.emit_entity_event("entity-registered", "pickup", pickup.id.clone());
+
+        pickup
+    }
+
+    pub(crate) fn remove_entity(&mut self, entity_type: &str, entity_id: &str) {
+        match entity_type {
+            "player" => {
+                let Some(index) = self
+                    .state
+                    .entities
+                    .players
+                    .iter()
+                    .position(|player| player.id == entity_id)
+                else {
+                    return;
+                };
+
+                let player = self.state.entities.players.remove(index);
+                self.physics.remove_player(&player.id);
+                self.emit_entity_event("entity-removed", "player", player.id);
+            }
+            "enemy" => {
+                let Some(index) = self
+                    .state
+                    .entities
+                    .enemies
+                    .iter()
+                    .position(|enemy| enemy.id == entity_id)
+                else {
+                    return;
+                };
+
+                let enemy = self.state.entities.enemies.remove(index);
+                self.physics.remove_enemy(&enemy.id);
+                self.emit_entity_event("entity-removed", "enemy", enemy.id);
+            }
+            "arena-object" => {
+                let Some(index) = self
+                    .state
+                    .entities
+                    .arena_objects
+                    .iter()
+                    .position(|arena_object| arena_object.id == entity_id)
+                else {
+                    return;
+                };
+
+                let arena_object = self.state.entities.arena_objects.remove(index);
+                self.physics.remove_arena_object(&arena_object.id);
+                self.state
+                    .match_state
+                    .wave_state
+                    .entrances
+                    .retain(|position| *position != arena_object.position);
+                self.emit_entity_event("entity-removed", "arena-object", arena_object.id);
+            }
+            "projectile" => {
+                let Some(index) = self
+                    .state
+                    .entities
+                    .projectiles
+                    .iter()
+                    .position(|projectile| projectile.id == entity_id)
+                else {
+                    return;
+                };
+
+                let projectile = self.state.entities.projectiles.remove(index);
+                self.emit_entity_event("entity-removed", "projectile", projectile.id);
+            }
+            "pickup" => {
+                let Some(index) = self
+                    .state
+                    .entities
+                    .pickups
+                    .iter()
+                    .position(|pickup| pickup.id == entity_id)
+                else {
+                    return;
+                };
+
+                let pickup = self.state.entities.pickups.remove(index);
+                self.emit_entity_event("entity-removed", "pickup", pickup.id);
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn step(&mut self, elapsed_ms: f64) {
@@ -200,8 +322,14 @@ impl GameSimulation {
             self.physics.step();
             self.sync_physics_state();
             self.resolve_enemy_contact_attacks();
+            self.advance_revives();
+            self.fail_match_if_no_revive_can_complete();
             self.collect_pickups();
             self.clear_wave_if_complete();
+
+            if self.state.match_state.lifecycle != Lifecycle::Running {
+                return;
+            }
         }
     }
 
@@ -301,6 +429,20 @@ impl GameSimulation {
         }
 
         self.sync_enemy_physics_state();
+        self.sync_arena_object_physics_state();
+    }
+
+    fn sync_arena_object_physics_state(&mut self) {
+        for arena_object in &mut self.state.entities.arena_objects {
+            if arena_object.body_mode != "dynamic" || arena_object.status != "intact" {
+                continue;
+            }
+
+            if let Some(body_state) = self.physics.arena_object_body_state(&arena_object.id) {
+                arena_object.position = body_state.position;
+                arena_object.velocity = body_state.velocity;
+            }
+        }
     }
 
     pub(crate) fn snapshot(&mut self) -> SimulationSnapshot {
@@ -355,6 +497,13 @@ impl GameSimulation {
             entity_id: None,
             player_id: None,
             input_seq: None,
+            reviver_player_id: None,
+            position: None,
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: None,
+            spawned_entity_ids: None,
         });
     }
 
@@ -368,6 +517,13 @@ impl GameSimulation {
             entity_id: None,
             player_id: Some(player_id),
             input_seq: Some(input_seq),
+            reviver_player_id: None,
+            position: None,
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: None,
+            spawned_entity_ids: None,
         });
     }
 
@@ -386,6 +542,13 @@ impl GameSimulation {
             entity_id: Some(entity_id),
             player_id: None,
             input_seq: None,
+            reviver_player_id: None,
+            position: None,
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: None,
+            spawned_entity_ids: None,
         });
     }
 
@@ -404,6 +567,66 @@ impl GameSimulation {
             entity_id,
             player_id,
             input_seq: None,
+            reviver_player_id: None,
+            position: None,
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: None,
+            spawned_entity_ids: None,
+        });
+    }
+
+    pub(crate) fn emit_explosion_event(
+        &mut self,
+        entity_id: Option<String>,
+        position: Vector,
+        radius: f32,
+        damage: u32,
+        knockback_impulse: f32,
+        affected_entity_ids: Vec<String>,
+        spawned_entity_ids: Vec<String>,
+    ) {
+        self.event_seq += 1;
+        self.events.push(SimulationEvent {
+            seq: self.event_seq,
+            tick: self.state.clock.tick,
+            kind: "explosion",
+            entity_type: None,
+            entity_id,
+            player_id: None,
+            input_seq: None,
+            reviver_player_id: None,
+            position: Some(position),
+            radius: Some(radius),
+            damage: Some(damage),
+            knockback_impulse: Some(knockback_impulse),
+            affected_entity_ids: Some(affected_entity_ids),
+            spawned_entity_ids: Some(spawned_entity_ids),
+        });
+    }
+
+    pub(crate) fn emit_player_revived_event(
+        &mut self,
+        player_id: String,
+        reviver_player_id: Option<String>,
+    ) {
+        self.event_seq += 1;
+        self.events.push(SimulationEvent {
+            seq: self.event_seq,
+            tick: self.state.clock.tick,
+            kind: "player-revived",
+            entity_type: None,
+            entity_id: None,
+            player_id: Some(player_id),
+            input_seq: None,
+            reviver_player_id,
+            position: None,
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: None,
+            spawned_entity_ids: None,
         });
     }
 
@@ -465,8 +688,17 @@ impl GameSimulation {
                         .iter()
                         .filter(|enemy| enemy.status != "defeated")
                         .count()
-                    + self.state.entities.projectiles.len())
-                    as u32,
+                    + self.state.entities.projectiles.len()
+                    + self
+                        .state
+                        .entities
+                        .arena_objects
+                        .iter()
+                        .filter(|arena_object| {
+                            arena_object.body_mode == "dynamic"
+                                && arena_object.status != "destroyed"
+                        })
+                        .count()) as u32,
                 active_enemy_count: self
                     .state
                     .entities

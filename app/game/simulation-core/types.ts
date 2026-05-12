@@ -1,11 +1,19 @@
 import type {
   GameSimulationConfig,
+  SimulationArenaObjectRegistration,
+  SimulationArenaObjectState,
+  SimulationEnemyRegistration,
+  SimulationEnemyState,
   SimulationEvent,
   SimulationEntityType,
   SimulationInputCommand,
+  SimulationPickupRegistration,
+  SimulationPickupState,
   SimulationInspection,
   SimulationPlayerRegistration,
   SimulationPlayerState,
+  SimulationProjectileRegistration,
+  SimulationProjectileState,
   SimulationSnapshot,
   SimulationStepResult,
 } from '../simulation'
@@ -23,6 +31,10 @@ export interface GameSimulation {
   recordPeerCount(peerCount: number): void
   recordOutboundSnapshot(snapshotBytes: number, publishedAtMs?: number, countTowardRate?: boolean): void
   registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState
+  registerEnemy(registration: SimulationEnemyRegistration): SimulationEnemyState
+  registerArenaObject(registration: SimulationArenaObjectRegistration): SimulationArenaObjectState
+  registerProjectile(registration: SimulationProjectileRegistration): SimulationProjectileState
+  registerPickup(registration: SimulationPickupRegistration): SimulationPickupState
   removeEntity(entityType: SimulationEntityType, entityId: string): void
   step(elapsedMs: number): SimulationStepResult
   stepTicks(tickCount: number): SimulationStepResult

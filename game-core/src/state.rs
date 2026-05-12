@@ -235,9 +235,20 @@ pub(crate) struct EntityRegistry {
     pub(crate) pickups: Vec<PickupState>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EmptyEntity {}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PlayerReviveState {
+    pub(crate) reviver_player_id: Option<String>,
+    pub(crate) progress_ticks: u32,
+    pub(crate) required_ticks: u32,
+    pub(crate) radius: f32,
+    pub(crate) combat_block_radius: f32,
+    pub(crate) blocked_by_enemy_id: Option<String>,
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -255,7 +266,7 @@ pub(crate) struct PlayerState {
     pub(crate) weapons: PlayerWeaponInventory,
     pub(crate) health: i32,
     pub(crate) max_health: i32,
-    pub(crate) revive: Option<EmptyEntity>,
+    pub(crate) revive: Option<PlayerReviveState>,
     pub(crate) movement_speed: f32,
     pub(crate) last_input_seq: u32,
     pub(crate) last_input_tick: Option<u32>,
@@ -416,6 +427,20 @@ pub(crate) struct SimulationEvent {
     pub(crate) player_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) input_seq: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reviver_player_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) position: Option<Vector>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) radius: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) damage: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) knockback_impulse: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) affected_entity_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) spawned_entity_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -561,7 +586,7 @@ pub(crate) fn create_arena_object(registration: &ArenaObjectRegistration) -> Are
         max_health,
     }
 }
-fn create_projectile_state(registration: &ProjectileRegistration) -> ProjectileState {
+pub(crate) fn create_projectile_state(registration: &ProjectileRegistration) -> ProjectileState {
     ProjectileState {
         id: registration.id.clone(),
         kind: read_projectile_kind(&registration.kind).to_string(),
@@ -576,7 +601,7 @@ fn create_projectile_state(registration: &ProjectileRegistration) -> ProjectileS
     }
 }
 
-fn create_pickup(registration: &PickupRegistration) -> PickupState {
+pub(crate) fn create_pickup(registration: &PickupRegistration) -> PickupState {
     PickupState {
         id: registration.id.clone(),
         kind: read_pickup_kind(&registration.kind).to_string(),

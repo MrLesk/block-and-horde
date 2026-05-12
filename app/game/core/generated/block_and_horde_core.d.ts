@@ -13,7 +13,11 @@ export class GameCoreSimulation {
     recordOutboundSnapshot(snapshot_bytes: number, _published_at_ms?: number | null, count_toward_rate?: boolean | null): void;
     recordPeerCount(peer_count: number): void;
     recordRenderFrame(elapsed_ms: number): void;
+    registerArenaObject(registration: any): any;
+    registerEnemy(registration: any): any;
+    registerPickup(registration: any): any;
     registerPlayer(registration: any): any;
+    registerProjectile(registration: any): any;
     removeEntity(entity_type: string, entity_id: string): void;
     reset(config: any): void;
     resume(): void;
@@ -37,7 +41,11 @@ export interface InitOutput {
     readonly gamecoresimulation_recordOutboundSnapshot: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gamecoresimulation_recordPeerCount: (a: number, b: number) => void;
     readonly gamecoresimulation_recordRenderFrame: (a: number, b: number) => void;
+    readonly gamecoresimulation_registerArenaObject: (a: number, b: any) => [number, number, number];
+    readonly gamecoresimulation_registerEnemy: (a: number, b: any) => [number, number, number];
+    readonly gamecoresimulation_registerPickup: (a: number, b: any) => [number, number, number];
     readonly gamecoresimulation_registerPlayer: (a: number, b: any) => [number, number, number];
+    readonly gamecoresimulation_registerProjectile: (a: number, b: any) => [number, number, number];
     readonly gamecoresimulation_removeEntity: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gamecoresimulation_reset: (a: number, b: any) => [number, number];
     readonly gamecoresimulation_resume: (a: number) => void;

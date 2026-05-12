@@ -13,6 +13,22 @@ impl GameSimulation {
             .filter(|player| player.status == "alive")
             .map(|player| (player.id.clone(), player.position))
             .collect();
+        let active_enemy_positions: Vec<(String, Vector)> = self
+            .state
+            .entities
+            .enemies
+            .iter()
+            .filter(|enemy| enemy.status == "active")
+            .map(|enemy| (enemy.id.clone(), enemy.position))
+            .collect();
+        let solid_objects: Vec<(Vector, Vector)> = self
+            .state
+            .entities
+            .arena_objects
+            .iter()
+            .filter(|arena_object| arena_object.solid && arena_object.status == "intact")
+            .map(|arena_object| (arena_object.position, arena_object.size))
+            .collect();
 
         for enemy in &mut self.state.entities.enemies {
             if enemy.status == "spawning"
@@ -44,9 +60,15 @@ impl GameSimulation {
             };
 
             enemy.target_player_id = Some(target_player_id);
-            let direction = normalize(Vector {
+            let direct_pursuit = normalize(Vector {
                 x: target_position.x - enemy.position.x,
                 y: target_position.y - enemy.position.y,
+            });
+            let separation = enemy_separation(&enemy.id, enemy.position, &active_enemy_positions);
+            let obstacle_bias = enemy_obstacle_bias(enemy.position, direct_pursuit, &solid_objects);
+            let direction = normalize(Vector {
+                x: direct_pursuit.x + separation.x + obstacle_bias.x,
+                y: direct_pursuit.y + separation.y + obstacle_bias.y,
             });
             enemy.velocity = Vector {
                 x: direction.x * enemy.movement_speed,
@@ -130,6 +152,88 @@ impl GameSimulation {
             self.emit_gameplay_event("player-downed", None, Some(player_id));
         }
     }
+}
+
+fn enemy_separation(enemy_id: &str, position: Vector, enemies: &[(String, Vector)]) -> Vector {
+    let mut separation = Vector::default();
+
+    for (other_enemy_id, other_position) in enemies {
+        if other_enemy_id == enemy_id {
+            continue;
+        }
+
+        let offset = Vector {
+            x: position.x - other_position.x,
+            y: position.y - other_position.y,
+        };
+        let distance_squared = offset.x * offset.x + offset.y * offset.y;
+
+        if distance_squared <= f32::EPSILON
+            || distance_squared > ENEMY_SEPARATION_RADIUS * ENEMY_SEPARATION_RADIUS
+        {
+            continue;
+        }
+
+        let distance = distance_squared.sqrt();
+        let weight = ((ENEMY_SEPARATION_RADIUS - distance) / ENEMY_SEPARATION_RADIUS)
+            .min(ENEMY_SEPARATION_WEIGHT_CAP);
+        separation.x += offset.x / distance * weight;
+        separation.y += offset.y / distance * weight;
+    }
+
+    let normalized = normalize(separation);
+    let magnitude = (separation.x * separation.x + separation.y * separation.y)
+        .sqrt()
+        .min(ENEMY_SEPARATION_WEIGHT_CAP);
+
+    Vector {
+        x: normalized.x * magnitude,
+        y: normalized.y * magnitude,
+    }
+}
+
+fn enemy_obstacle_bias(
+    position: Vector,
+    direction: Vector,
+    objects: &[(Vector, Vector)],
+) -> Vector {
+    if direction.x == 0.0 && direction.y == 0.0 {
+        return Vector::default();
+    }
+
+    let lookahead = Vector {
+        x: position.x + direction.x * ENEMY_OBSTACLE_LOOKAHEAD,
+        y: position.y + direction.y * ENEMY_OBSTACLE_LOOKAHEAD,
+    };
+
+    for (object_position, size) in objects {
+        if !point_inside_padded_bounds(lookahead, *object_position, *size, ENEMY_OBSTACLE_PADDING) {
+            continue;
+        }
+
+        let clearance = normalize(Vector {
+            x: lookahead.x - object_position.x,
+            y: lookahead.y - object_position.y,
+        });
+        let tangent = Vector {
+            x: -direction.y,
+            y: direction.x,
+        };
+
+        return Vector {
+            x: tangent.x * 0.45 + clearance.x * 0.35,
+            y: tangent.y * 0.45 + clearance.y * 0.35,
+        };
+    }
+
+    Vector::default()
+}
+
+fn point_inside_padded_bounds(point: Vector, position: Vector, size: Vector, padding: f32) -> bool {
+    point.x >= position.x - size.x / 2.0 - padding
+        && point.x <= position.x + size.x / 2.0 + padding
+        && point.y >= position.y - size.y / 2.0 - padding
+        && point.y <= position.y + size.y / 2.0 + padding
 }
 
 pub(crate) fn create_enemy(registration: &EnemyRegistration) -> EnemyState {

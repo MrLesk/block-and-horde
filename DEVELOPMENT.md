@@ -70,8 +70,9 @@ bun run smoke:worker
 git diff --check
 ```
 
-`bun run validate` runs lint, typecheck, tests, and the Cloudflare dry-run
-validation:
+`bun run validate` runs the full local validation path: lint, typecheck, the
+Rust/WASM build, Rust and Vitest tests, Cloudflare dry-run validation, Worker
+smoke checks, Rust formatting checks, and `git diff --check`:
 
 ```bash
 bun run validate

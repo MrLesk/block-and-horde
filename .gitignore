@@ -1,4 +1,6 @@
 node_modules
+.codex
+--port
 .nuxt
 .output
 .wrangler
@@ -14,3 +16,4 @@ tmp/
 game-core/target
 *.log
 .DS_Store
+**/.idea
