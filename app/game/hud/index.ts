@@ -11,3 +11,4 @@ export {
   type GameHudState,
   type GameHudStatusTone,
 } from './hud-state'
+export { buildTouchWeaponState, type TouchWeaponState } from './touch-controls-state'

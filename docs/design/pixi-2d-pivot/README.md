@@ -13,6 +13,9 @@ The mockups cover the current visible product surfaces:
 - active arena HUD for dense online rooms
 - mobile touch controls with dense-room overhead labels
 
+Mobile touch-control composition is included only as TASK-86 reference material.
+It is not part of the PixiJS renderer migration scope.
+
 The mockups are visual references only. They are not the source of truth.
 Runtime copy, layout, controls, and behavior must follow the written task
 acceptance criteria, task Definition of Done, this README, the canonical product
@@ -61,6 +64,13 @@ The current reviewed imagegen output is:
 - `imagegen/imagegen-ui-direction-board.png`
 - `imagegen/imagegen-unified-lobby-no-ready.png`
 - `imagegen/imagegen-local-player-semantics-board.png`
+
+Runtime sprite source art and visual review evidence for TASK-85.2 live under:
+
+- `../../../assets/source/game/v1/generated/task-85.2/source-sprite-board.png`
+- `../../../assets/source/game/v1/generated/task-85.2/overhead-player-info-review.png`
+- `../../../assets/source/game/v1/generated/task-85.2/task-85.2-runtime-contact-sheet.png`
+- `../../../assets/source/game/v1/generated/task-85.2/task-85.2-combat-scale-preview.png`
 
 Prompt source:
 

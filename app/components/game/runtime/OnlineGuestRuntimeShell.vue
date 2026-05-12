@@ -2,7 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
-import { buildGameHudState } from '~/game/hud'
+import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
+import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
@@ -40,6 +41,7 @@ let renderer: GameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
+const runtimeController = shallowRef<GameRuntimeController | null>(null)
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 
 const hudState = computed(() => {
@@ -49,10 +51,15 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value)
 })
+const touchWeaponState = computed(() => buildTouchWeaponState(
+  simulationSnapshot.value,
+  props.client.peerSnapshot()?.playerId,
+))
 
 onMounted(() => {
   disposed = false
   runtime = createGameRuntime(window)
+  runtimeController.value = runtime
   runtime.start()
   void mountArena()
 })
@@ -68,6 +75,7 @@ onUnmounted(() => {
   renderer = null
   runtime?.cleanup()
   runtime = null
+  runtimeController.value = null
   simulationSnapshot.value = null
 })
 
@@ -132,8 +140,9 @@ function guestInput(
   playerId: SimulationSnapshot['players'][number]['id'],
   snapshot: SimulationSnapshot | null,
 ) {
-  const keyboard = runtimeState.input.players.player1
+  const primary = runtimeState.input.players.player1
   const mouse = runtimeState.input.devices.find(device => device.deviceId === 'mouse')
+  const touch = runtimeState.input.devices.find(device => device.deviceId === 'touchscreen')
   const player = snapshot?.players.find(candidate => candidate.id === playerId)
   const inputCamera = snapshot && player
     ? buildRuntimeInputCamera(snapshot, readRendererViewport(), playerId)
@@ -144,10 +153,15 @@ function guestInput(
   const mouseAim = mouse && player && inputCamera
     ? readPointerAimDirection(mouse, player.aimDirection, player.position, inputCamera)
     : mouse?.aim
-  const movement = vectorActive(keyboard.movement) ? keyboard.movement : mouseMovement ?? keyboard.movement
-  const aim = vectorActive(mouseAim) ? mouseAim : vectorActive(keyboard.aim) ? keyboard.aim : movement
-  const switchWeapon = keyboard.switchWeapon !== 'none'
-    ? keyboard.switchWeapon
+  const touchAim = touch?.aim
+  const movement = vectorActive(primary.movement) ? primary.movement : mouseMovement ?? primary.movement
+  const aim = vectorActive(touchAim)
+    ? touchAim
+    : vectorActive(mouseAim)
+      ? mouseAim
+      : vectorActive(primary.aim) ? primary.aim : movement
+  const switchWeapon = primary.switchWeapon !== 'none'
+    ? primary.switchWeapon
     : mouse?.switchWeapon ?? 'none'
 
   clientTick += 1
@@ -156,7 +170,7 @@ function guestInput(
     clientTick,
     move: movement,
     aim,
-    fire: keyboard.firing || Boolean(mouse?.firing),
+    fire: primary.firing || Boolean(mouse?.firing),
     switchWeapon: readSimulationWeaponSwitch(switchWeapon),
   }
 }
@@ -328,6 +342,11 @@ function endMatch(): void {
         @resume="resumeMatch"
         @restart="restartMatch"
         @end="endMatch"
+      />
+      <TouchControlsOverlay
+        :runtime="runtimeController"
+        :weapon-name="touchWeaponState?.weaponName"
+        :ammo-label="touchWeaponState?.ammoLabel"
       />
     </div>
   </section>

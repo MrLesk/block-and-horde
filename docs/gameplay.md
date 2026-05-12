@@ -70,6 +70,14 @@ The mouse control set uses:
 - Fire: right mouse button or `Space`
 - Switch weapon: mouse wheel
 
+Touchscreen controls are available in touch-capable game views:
+
+- Move: left touch stick
+- Aim and fire: right touch stick
+- Switch weapon: compact previous-weapon and next-weapon buttons near the
+  right touch stick
+- Current weapon and ammo: shown near the right touch stick during active play
+
 Local gamepads use the browser Gamepad API:
 
 - Gamepads 1 through 16 can claim local player slots in the local `/game` route
@@ -82,7 +90,9 @@ Local gamepads use the browser Gamepad API:
   player has joined.
 
 Local keyboard players can enter the arena with `Enter` after at least one
-local player has joined. Gamepad Start also enters the arena. Pause is `Escape`.
+local player has joined. Gamepad Start also enters the arena. Touchscreen
+players can tap `Enter Arena` after joining from the touch controls. Pause is
+`Escape`.
 
 Same-browser local co-op uses the same game authority contract as online play.
 The local UI sends input commands to the local authority and renders the
@@ -95,9 +105,11 @@ The local `/game` ready room starts with no active player. With no active player
 it shows one open player square. With one or more active players it shows every
 active player square plus the next open square, until all sixteen slots are
 active. At full capacity the local ready room uses two rows of eight player
-squares. There is no manual seat selection: a supported keyboard, mouse, or
-gamepad input claims the next open local player square. Mouse claims the mouse
-player while the left mouse button, right mouse button, or `Space` is held.
+squares. There is no manual seat selection: a supported keyboard, mouse,
+gamepad, or touchscreen input claims the next open local player square. Mouse
+claims the mouse player while the left mouse button, right mouse button, or
+`Space` is held. Touchscreen controls claim a local player from the movement or
+aim/fire touch stick.
 
 ## Room Lifecycle
 

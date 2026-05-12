@@ -14,8 +14,8 @@ export interface MovementIntent {
 
 export type RuntimePlayerSlot = typeof simulationPlayerIds[number]
 export type RuntimeWeaponSwitchIntent = 'none' | 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade'
-export type RuntimeInputSource = 'none' | 'keyboard' | 'mouse' | 'gamepad' | 'mixed'
-export type RuntimeInputDeviceKind = 'keyboard' | 'mouse' | 'gamepad'
+export type RuntimeInputSource = 'none' | 'keyboard' | 'mouse' | 'gamepad' | 'touch' | 'mixed'
+export type RuntimeInputDeviceKind = 'keyboard' | 'mouse' | 'gamepad' | 'touch'
 
 export interface RuntimePlayerInputState {
   movement: MovementIntent

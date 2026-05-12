@@ -304,6 +304,35 @@ describe('local playable game flow', () => {
     }
   })
 
+  it('accepts touchscreen-only input as local player simulation commands', async () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+
+    try {
+      runtime.start()
+      runtime.setTouchMovement({ x: 0, y: -1 })
+      runtime.setTouchAim({ x: 1, y: 0 }, true)
+      runtime.switchTouchWeapon('next')
+
+      simulation.start()
+      queueRuntimeSnapshotInput(simulation, simulation.snapshot(), runtime.snapshot())
+      simulation.stepTicks(1)
+
+      const player = simulation.snapshot().players.find(candidate => candidate.id === 'player1')
+
+      expect(player).toEqual(expect.objectContaining({
+        lastInputSeq: 1,
+        movementIntent: { x: 0, y: -1 },
+        aimDirection: { x: 1, y: 0 },
+        firing: true,
+      }))
+    } finally {
+      runtime.cleanup()
+      simulation.dispose()
+    }
+  })
+
   it('runs lifecycle controls and restart from one local simulation config', async () => {
     const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
 

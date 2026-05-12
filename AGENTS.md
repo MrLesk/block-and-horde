@@ -16,9 +16,9 @@ Authoritative details live in [docs/stack.md](docs/stack.md). At a glance:
 
 - **Application:** Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, hosted on Cloudflare Workers.
 - **Tooling:** Bun for package management and local scripts; `bun run dev` is the local Worker + HMR development command.
-- **Rendering:** PixiJS, 2D top-down.
+- **Rendering:** PixiJS v8, 2D top-down.
 - **Physics:** Rapier 2D WASM, fixed-step, owned by the host browser.
-- **Simulation:** Custom fixed-tick game core; state kept separate from Pixi display objects.
+- **Simulation:** Custom fixed-tick game core; state kept separate from PixiJS display objects.
 - **Multiplayer:** WebRTC DataChannels, host-browser-as-server topology, direct browser ICE candidates.
 - **Signaling:** WebSocket signaling on Cloudflare Workers, Durable Object per room.
 
@@ -69,7 +69,7 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 
 - Gameplay-relevant state is authoritative on the host browser. Never move gameplay logic into Workers or Durable Objects.
 - Cloudflare Workers and Durable Objects only handle the website, WebRTC signaling, and room coordination. No game simulation runs there.
-- Keep simulation state separate from Pixi display objects. Rendering should read from simulation state, not drive it.
+- Keep simulation state separate from PixiJS display objects. Rendering should read from simulation state, not drive it.
 - Use Rapier for gameplay-relevant physics. Purely cosmetic debris and particles may live outside the fixed-tick simulation.
 - LAN and online play use the same WebRTC code path. Do not fork room logic by transport.
 

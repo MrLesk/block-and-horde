@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
+  isTouchControlCapable,
   readPointerAimDirection,
   readPointerMovementIntent,
+  touchIntentFromNippleVector,
   type RuntimeEventTarget,
   type RuntimeGamepadLike,
   type RuntimePlayerInputState,
@@ -56,6 +58,7 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     buttons?: number
     clientX?: number
     clientY?: number
+    pointerType?: string
   }): boolean {
     let defaultPrevented = false
     const event = {
@@ -64,6 +67,7 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
       buttons: options.buttons ?? 0,
       clientX: options.clientX ?? this.innerWidth / 2,
       clientY: options.clientY ?? this.innerHeight / 2,
+      pointerType: options.pointerType,
       preventDefault: () => {
         defaultPrevented = true
       },
@@ -189,6 +193,141 @@ describe('game runtime shell lifecycle', () => {
     target.dispatch('focus')
 
     expect(runtime.snapshot().shell.focused).toBe(true)
+  })
+
+  it('detects touch-capable targets and maps nipple vectors into game intent', () => {
+    expect(isTouchControlCapable({ navigator: { maxTouchPoints: 1 } })).toBe(true)
+    expect(isTouchControlCapable({ matchMedia: () => ({ matches: true }) })).toBe(true)
+    expect(isTouchControlCapable({
+      navigator: { maxTouchPoints: 0 },
+      matchMedia: () => ({ matches: false }),
+    })).toBe(false)
+    expect(touchIntentFromNippleVector({ x: 0.5, y: 0.75 })).toEqual({ x: 0.5, y: -0.75 })
+    expect(touchIntentFromNippleVector({ x: 0.02, y: 0.01 })).toEqual({ x: 0, y: 0 })
+    expect(touchIntentFromNippleVector({ x: 2, y: -2 })).toEqual({ x: 1, y: 1 })
+  })
+
+  it('captures touch movement, aim, firing, and weapon switching without custom pointer mouse input', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+    runtime.setTouchMovement({ x: 0.5, y: -0.75 })
+    runtime.setTouchAim({ x: 1, y: 0 }, true)
+    runtime.switchTouchWeapon('next')
+
+    const snapshot = runtime.snapshot()
+    const touchDevice = snapshot.input.devices.find(device => device.deviceId === 'touchscreen')
+
+    expect(snapshot.input.players.player1).toEqual(expect.objectContaining({
+      movement: { x: 0.5, y: -0.75 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      switchWeapon: 'next',
+      active: true,
+      source: 'touch',
+    }))
+    expect(touchDevice).toEqual(expect.objectContaining({
+      deviceKind: 'touch',
+      deviceLabel: 'Touchscreen',
+      movement: { x: 0.5, y: -0.75 },
+      aim: { x: 1, y: 0 },
+      firing: true,
+      active: true,
+      source: 'touch',
+    }))
+    expect(canInputDeviceJoinLocalSeat(touchDevice!)).toBe(true)
+    expect(runtime.snapshot().input.players.player1.switchWeapon).toBe('none')
+
+    target.pointer('pointermove', {
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+      pointerType: 'touch',
+    })
+
+    expect(runtime.snapshot().input.devices.find(device => device.deviceId === 'mouse')).toEqual(expect.objectContaining({
+      active: false,
+      source: 'none',
+    }))
+  })
+
+  it('clears touch input on release, blur, stop, and cleanup', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+    runtime.setTouchMovement({ x: 1, y: 0 })
+    runtime.setTouchAim({ x: 0, y: -1 }, true)
+    runtime.releaseTouchInput()
+
+    expect(runtime.snapshot().input.players.player1).toEqual(expect.objectContaining({
+      movement: { x: 0, y: 0 },
+      aim: { x: 0, y: 0 },
+      firing: false,
+      active: false,
+      source: 'none',
+    }))
+
+    runtime.setTouchMovement({ x: 1, y: 0 })
+    target.focused = false
+    target.dispatch('blur')
+
+    expect(runtime.snapshot().input.players.player1.active).toBe(false)
+
+    runtime.setTouchAim({ x: 1, y: 0 }, true)
+    runtime.stop()
+
+    expect(runtime.snapshot().input.players.player1.active).toBe(false)
+
+    runtime.start()
+    runtime.setTouchMovement({ x: 1, y: 0 })
+    runtime.cleanup()
+
+    expect(runtime.snapshot().input.players.player1.active).toBe(false)
+  })
+
+  it('keeps touch input coexisting with keyboard, mouse, and gamepad paths', () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+
+    runtime.start()
+    target.keyDown('KeyW')
+    runtime.setTouchMovement({ x: 1, y: 0 })
+
+    expect(runtime.snapshot().input.players.player1).toEqual(expect.objectContaining({
+      movement: { x: 1, y: -1 },
+      source: 'mixed',
+    }))
+
+    runtime.releaseTouchInput()
+    target.keyUp('KeyW')
+    target.pointer('pointermove', {
+      clientX: target.innerWidth,
+      clientY: target.innerHeight / 2,
+    })
+    runtime.setTouchAim({ x: -1, y: 0 }, true)
+
+    expect(runtime.snapshot().input.players.player1).toEqual(expect.objectContaining({
+      aim: { x: -1, y: 0 },
+      firing: true,
+      source: 'touch',
+    }))
+    expect(runtime.snapshot().input.players.player3).toEqual(expect.objectContaining({
+      aim: { x: 1, y: 0 },
+      source: 'mouse',
+    }))
+
+    runtime.releaseTouchInput()
+    target.setGamepad(0, {
+      axes: [0.4, 0, 0, 0],
+      pressedButtons: [],
+    })
+    runtime.setTouchMovement({ x: 0.5, y: 0 })
+
+    expect(runtime.snapshot().input.players.player1).toEqual(expect.objectContaining({
+      movement: { x: 0.9, y: 0 },
+      source: 'mixed',
+    }))
   })
 
   it('captures player 1 keyboard movement, fire, and weapon switching without mouse aim', () => {
@@ -599,6 +738,18 @@ describe('game route runtime mount', () => {
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
       'utf8',
     )
+    const touchControls = await readFile(
+      new URL('../app/components/game/runtime/TouchControlsOverlay.vue', import.meta.url),
+      'utf8',
+    )
+    const onlineHostShell = await readFile(
+      new URL('../app/components/game/runtime/OnlineHostRuntimeShell.vue', import.meta.url),
+      'utf8',
+    )
+    const onlineGuestShell = await readFile(
+      new URL('../app/components/game/runtime/OnlineGuestRuntimeShell.vue', import.meta.url),
+      'utf8',
+    )
 
     expect(page).toContain('<ClientOnly>')
     expect(page).toContain('<GameRuntimeShell />')
@@ -613,6 +764,10 @@ describe('game route runtime mount', () => {
     expect(component).toContain("window.addEventListener('pointerdown', handleAudioGesture")
     expect(component).toContain("window.removeEventListener('pointerdown', handleAudioGesture)")
     expect(component).toContain('GameHudOverlay')
+    expect(component).toContain('TouchControlsOverlay')
+    expect(component).toContain('runtimeController')
+    expect(component).toContain("inputDeviceId === 'touchscreen'")
+    expect(component).toContain('buildTouchWeaponState')
     expect(component).toContain('localPlayerIds: activeLocalPlayerIds()')
     expect(component).toContain('simulationPlayerIds')
     expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
@@ -630,6 +785,7 @@ describe('game route runtime mount', () => {
     expect(component).toContain(':aria-label="`Remove ${seat.label}`"')
     expect(component).toContain('Enter Arena')
     expect(component).toContain('Local players')
+    expect(component).toContain('touch stick')
     expect(component).not.toContain('localLobbyVisible')
     expect(component).not.toContain('localLobbySeats')
     expect(component).not.toContain('Choose a seat')
@@ -649,5 +805,23 @@ describe('game route runtime mount', () => {
     expect(component).toContain("previousSnapshot?.lifecycle !== 'running'")
     expect(component).not.toContain('<canvas')
     expect(component).not.toContain('aria-label="Placeholder arena scene"')
+    expect(touchControls).toContain("import('nipplejs')")
+    expect(touchControls).toContain('isTouchControlCapable(window)')
+    expect(touchControls).toContain('touchIntentFromNippleVector(data?.vector)')
+    expect(touchControls).toContain("props.runtime?.switchTouchWeapon(switchWeapon)")
+    expect(touchControls).toContain('onUnmounted(() =>')
+    expect(touchControls).toContain('destroyNippleControls()')
+    expect(touchControls).toContain('props.runtime?.releaseTouchInput()')
+    expect(touchControls).toContain('previousRuntime?.releaseTouchInput()')
+    expect(touchControls).toContain("aria-label=\"Next weapon\"")
+    expect(touchControls).toContain("aria-label=\"Previous weapon\"")
+    expect(touchControls).toContain('weaponName')
+    expect(touchControls).not.toContain('WebRTC')
+    expect(touchControls).not.toContain('authority')
+    expect(touchControls).not.toContain('protocol')
+    expect(onlineHostShell).toContain("player.inputDeviceId === 'touchscreen'")
+    expect(onlineHostShell).toContain('v-if="touchPlayerId"')
+    expect(onlineGuestShell).toContain("device.deviceId === 'touchscreen'")
+    expect(onlineGuestShell).toContain('const touchAim = touch?.aim')
   })
 })

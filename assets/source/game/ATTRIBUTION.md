@@ -1,15 +1,29 @@
 # Block & Horde Asset Attribution
 
+## TASK-85.2 Generated 2D Runtime Sprite Pack
+
+- Files: `assets/source/game/v1/export-task-85-2-assets.mjs`,
+  source and evidence images under
+  `assets/source/game/v1/generated/task-85.2/`, and generated runtime PNG
+  exports under `public/assets/game/v1/`
+- Creator: Block & Horde project using Codex built-in image generation/imagegen,
+  then deterministic local crop, chroma-key cleanup, resize, and contact-sheet
+  export
+- License: Project-owned generated artwork for this repository
+- Notes: Original 2D top-down arcade sprite direction for the PixiJS renderer
+  pivot. No original Boxhead assets, protected Boxhead branding, third-party
+  art, GLB/GLTF model assets, or copied sprites are used.
+
 ## Oblique First Playable Gameplay Sprite Set
 
 - Files: `assets/source/game/v1/generate-oblique-sprites.mjs`,
-  generated source SVG exports under `assets/source/game/v1/oblique/`, and
-  runtime PNG/SVG exports under `public/assets/game/v1/`
+  generated source SVG exports under `assets/source/game/v1/oblique/`, and SVG
+  exports under `public/assets/game/v1/`
 - Creator: Block & Horde project using deterministic original vector source
 - License: Project-owned generated artwork for this repository
-- Notes: Original oblique 2.5D source artwork exported into transparent 64 by
-  64 PNG runtime sprites where PixiJS consumes raster assets. No original
-  Boxhead assets, protected Boxhead branding, or third-party art are used.
+- Notes: Original geometric source artwork retained for attribution and source
+  history. No original Boxhead assets, protected Boxhead branding, or third-party
+  art are used.
 
 ## Generated First Playable Audio Set
 
@@ -21,14 +35,14 @@
   original Boxhead sounds, protected Boxhead branding, or third-party audio are
   used.
 
-## Procedural Zombie Runtime Actor
+## Procedural Zombie Renderer Geometry
 
 - Files: `app/game/rendering/three-renderer.ts`
 - Creator: Block & Horde project
 - License: Project-owned geometric artwork for this repository
-- Notes: Standard zombie runtime art is authored from simple Three.js geometry
-  in renderer code. No original Boxhead assets, protected Boxhead branding,
-  third-party model files, or AI-generated runtime model files are used.
+- Notes: Existing renderer geometry in code. No original Boxhead assets,
+  protected Boxhead branding, third-party model files, or AI-generated runtime
+  model files are used.
 
 ## First Playable Arena Placeholder Set
 

@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
+import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
 import {
   createWasmGameSimulation,
   type GameSimulation,
@@ -12,7 +13,7 @@ import {
   createGameAudioRuntime,
   type GameAudioRuntime,
 } from '~/game/audio'
-import { buildGameHudState } from '~/game/hud'
+import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   canInputDeviceJoinLocalSeat,
@@ -50,6 +51,7 @@ const inputSeqByPlayer = playerNumberRecord()
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const localFlowPhase = shallowRef<'ready-room' | 'arena'>('ready-room')
+const runtimeController = shallowRef<GameRuntimeController | null>(null)
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
 const localSeatState = shallowRef(createInitialLocalSeatState())
 
@@ -69,6 +71,13 @@ const hudState = computed(() => {
 const readyRoomVisible = computed(() => localFlowPhase.value === 'ready-room')
 const arenaVisible = computed(() => localFlowPhase.value === 'arena')
 const canEnterArena = computed(() => readyRoomVisible.value && activeLocalPlayerIds().length > 0)
+const touchPlayerId = computed(() =>
+  activeLocalPlayerIds().find(playerId => localSeatState.value[playerId].inputDeviceId === 'touchscreen') ?? null,
+)
+const touchWeaponState = computed(() => buildTouchWeaponState(
+  arenaVisible.value ? simulationSnapshot.value : null,
+  touchPlayerId.value,
+))
 const readyRoomSeats = computed(() => visibleLocalPlayerIds().map(playerId => ({
   id: playerId,
   label: localPlayerLabel(playerId),
@@ -117,6 +126,7 @@ onUnmounted(() => {
   audioRuntime = null
   runtime?.cleanup()
   runtime = null
+  runtimeController.value = null
   simulation = null
   simulationSnapshot.value = null
   window.removeEventListener('keydown', handleGlobalKeyDown)
@@ -129,6 +139,7 @@ async function startRuntime(): Promise<void> {
 
   const runtimeInstance = createGameRuntime(window)
   runtime = runtimeInstance
+  runtimeController.value = runtimeInstance
 
   runtimeInstance.start()
   animationFrameId = window.requestAnimationFrame(() => {
@@ -475,7 +486,7 @@ function createActiveLocalSimulationConfig() {
   return createLocalPlayableSimulationConfig(activeLocalPlayerIds())
 }
 
-function activeLocalPlayerIds(): SimulationPlayerId[] {
+function activeLocalPlayerIds(): LocalPlayerId[] {
   return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
 }
 
@@ -570,7 +581,7 @@ function requireSimulation(): GameSimulation {
             Enter Arena
           </h2>
           <p class="mt-3 text-sm font-semibold leading-6 text-[#d9d0b8] sm:text-base">
-            Press a keyboard, gamepad, or mouse fire control to join. Enter the arena when everyone is in.
+            Press a keyboard, gamepad, mouse fire, or touch stick to join. Enter the arena when everyone is in.
           </p>
         </div>
         <button
@@ -630,6 +641,10 @@ function requireSimulation(): GameSimulation {
           </div>
         </div>
       </section>
+      <TouchControlsOverlay
+        :runtime="runtimeController"
+        @gesture="handleAudioGesture"
+      />
     </section>
     <div
       v-else-if="arenaVisible"
@@ -650,6 +665,13 @@ function requireSimulation(): GameSimulation {
           @resume="resumeMatch"
           @restart="restartMatch"
           @end="endMatch"
+        />
+        <TouchControlsOverlay
+          v-if="touchPlayerId"
+          :runtime="runtimeController"
+          :weapon-name="touchWeaponState?.weaponName"
+          :ammo-label="touchWeaponState?.ammoLabel"
+          @gesture="handleAudioGesture"
         />
       </div>
     </div>

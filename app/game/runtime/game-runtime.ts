@@ -1,9 +1,11 @@
 import { KeyboardInputLayer } from './keyboard-input'
 import type {
   GameRuntimeSnapshot,
+  MovementIntent,
   RuntimeEventTarget,
   RuntimeShellState,
   RuntimeViewport,
+  RuntimeWeaponSwitchIntent,
 } from './types'
 
 export class GameRuntimeController {
@@ -110,6 +112,22 @@ export class GameRuntimeController {
       shell: { ...this.shell },
       input: this.input.snapshot(),
     }
+  }
+
+  setTouchMovement(movement: MovementIntent): void {
+    this.input.setTouchMovement(movement)
+  }
+
+  setTouchAim(aim: MovementIntent, firing: boolean): void {
+    this.input.setTouchAim(aim, firing)
+  }
+
+  switchTouchWeapon(switchWeapon: RuntimeWeaponSwitchIntent): void {
+    this.input.switchTouchWeapon(switchWeapon)
+  }
+
+  releaseTouchInput(): void {
+    this.input.releaseTouchInput()
   }
 
   private attachLifecycleListeners(): void {

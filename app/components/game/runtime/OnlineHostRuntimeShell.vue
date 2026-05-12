@@ -2,12 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
+import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
 import {
   collectGameAudioCues,
   createGameAudioRuntime,
   type GameAudioRuntime,
 } from '~/game/audio'
-import { buildGameHudState } from '~/game/hud'
+import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { HostRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
@@ -48,6 +49,7 @@ let runtime: GameRuntimeController | null = null
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const simulationSnapshot = shallowRef<SimulationSnapshot | null>(null)
+const runtimeController = shallowRef<GameRuntimeController | null>(null)
 const inputSeqByPlayer = new Map<LocalSimulationPlayerId, number>()
 
 const hudState = computed(() => {
@@ -57,6 +59,9 @@ const hudState = computed(() => {
 
   return buildGameHudState(simulationSnapshot.value)
 })
+const touchLocalPlayer = computed(() => props.localPlayers.find(player => player.inputDeviceId === 'touchscreen') ?? null)
+const touchPlayerId = computed(() => touchLocalPlayer.value?.playerId ?? null)
+const touchWeaponState = computed(() => buildTouchWeaponState(simulationSnapshot.value, touchPlayerId.value))
 
 const handleGlobalKeyDown = (event: KeyboardEvent) => {
   if (event.code !== 'Escape' || event.repeat) {
@@ -81,6 +86,7 @@ onMounted(() => {
   disposed = false
   audioRuntime = createGameAudioRuntime()
   runtime = createGameRuntime(window)
+  runtimeController.value = runtime
   runtime.start()
   window.addEventListener('keydown', handleGlobalKeyDown)
   window.addEventListener('keydown', handleAudioGesture)
@@ -101,6 +107,7 @@ onUnmounted(() => {
   audioRuntime = null
   runtime?.cleanup()
   runtime = null
+  runtimeController.value = null
   simulationSnapshot.value = null
   window.removeEventListener('keydown', handleGlobalKeyDown)
   window.removeEventListener('keydown', handleAudioGesture)
@@ -352,6 +359,13 @@ function playAudioCues(
         @resume="resumeMatch"
         @restart="restartMatch"
         @end="endMatch"
+      />
+      <TouchControlsOverlay
+        v-if="touchPlayerId"
+        :runtime="runtimeController"
+        :weapon-name="touchWeaponState?.weaponName"
+        :ammo-label="touchWeaponState?.ammoLabel"
+        @gesture="handleAudioGesture"
       />
     </div>
   </section>

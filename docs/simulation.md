@@ -2,7 +2,7 @@
 
 The active game authority owns the authoritative simulation. The authority is a
 Rust game core compiled to WebAssembly and loaded by the browser client. It
-keeps gameplay state separate from Three.js scene objects, Vue component state,
+keeps gameplay state separate from PixiJS display objects, Vue component state,
 WebRTC messages, and Cloudflare Worker room coordination.
 
 Offline local play creates the authority in the local browser. Online play
@@ -19,10 +19,10 @@ The simulation owns canonical match state:
 - snapshots and gameplay events for renderers, presentation effects, and network
   publication
 
-The simulation does not mount UI, capture browser input, render Three.js objects,
-run WebRTC, coordinate signaling, or execute Cloudflare Worker logic. TypeScript
-does not reach into gameplay state directly; it submits commands and consumes
-snapshots/events through the browser authority bridge.
+The simulation does not mount UI, capture browser input, render PixiJS display
+objects, run WebRTC, coordinate signaling, or execute Cloudflare Worker logic.
+TypeScript does not reach into gameplay state directly; it submits commands and
+consumes snapshots/events through the browser authority bridge.
 
 ## Tick Model
 
@@ -107,8 +107,8 @@ damage, knockback impulse, and affected entity ids so the host can publish and
 render the blast radius, impulse, and affected objects consistently. Knockback is
 stored on affected gameplay entities and decays during fixed ticks.
 
-TypeScript and Three.js may run local presentation motion for effects that do
-not affect gameplay. That motion reads authority snapshots/events in the same
+TypeScript and the renderer may run local presentation motion for effects that
+do not affect gameplay. That motion reads authority snapshots/events in the same
 way it would read snapshots/events from a remote host. It does not decide
 collisions, damage, body state, pickups, waves, score, or match results.
 
@@ -162,8 +162,8 @@ Enemy state is authoritative simulation data. Each enemy snapshot includes its
 kind, status, wave number, spawn start tick, spawn activation tick, health,
 movement speed, contact damage, contact radius, attack cooldown, score value,
 knockback velocity, and current target player id. The renderer may use those
-fields for presentation, but Three.js objects do not choose targets, apply damage,
-or advance waves.
+fields for presentation, but display objects do not choose targets, apply
+damage, or advance waves.
 
 Wave-created enemies enter snapshots with `spawning` status for 30 ticks before
 they become active. Spawning enemies reserve wave pressure and active-cap budget,

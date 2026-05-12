@@ -13,6 +13,7 @@ describe('bootstrap project shape', () => {
     expect(packageJson.dependencies.vue).toBe('3.5.33')
     expect(packageJson.devDependencies.tailwindcss).toBe('4.2.4')
     expect(packageJson.dependencies.three).toBe('^0.184.0')
+    expect(packageJson.dependencies.nipplejs).toBe('^1.0.2')
     expect(packageJson.dependencies['pixi.js']).toBeUndefined()
     expect(packageJson.dependencies['@dimforge/rapier2d-compat']).toBeUndefined()
     expect(packageJson.devDependencies['@cloudflare/workers-types']).toBe('4.20260424.1')

@@ -37,37 +37,39 @@ browser and talks to it through an explicit authority bridge.
 
 ## Rendering
 
-- Three.js
-- Orthographic 3D scene rendering over 2D simulation state
-- Low-poly/blocky meshes for players, zombies, weapons, pickups, props, walls,
-  and effects
-- Camera shake, particles, lighting-style effects, and screen-space polish in
-  the renderer
+- PixiJS v8
+- 2D top-down sprite rendering over Rust/WASM-owned 2D simulation state
+- Sprite sheets and atlases for players, enemies, weapons, pickups, props,
+  walls, projectiles, world markers, and effects
+- Renderer-owned batching, object pooling, culling, particles, camera shake,
+  interpolation, resize handling, and screen/world-space polish
 
-Three.js is the game scene renderer because the game needs real actor yaw,
-simple mesh height, cast shadows, and raised props while the gameplay remains a
-2D simulation.
+PixiJS v8 is the game scene renderer. It presents host-authored simulation
+snapshots and gameplay events as 2D sprites, containers, text, markers,
+particles, and transient effects. The Rust/WASM game core owns gameplay
+positions, aim and facing vectors, physics, damage, pickup collection, waves,
+and match state.
 
-Rendering reads simulation snapshots and gameplay events as data. Three.js
-objects, camera position, interpolation buffers, transient effects, lighting,
-shadows, and resize state belong to the renderer and do not mutate
-authoritative simulation state. Character and enemy groups rotate around the
-vertical axis from host-owned aim or movement vectors. Mesh scale, height,
-materials, shadows, and particles are presentation only and do not change
-gameplay physics bodies or gameplay state.
+Rendering reads simulation snapshots and gameplay events as data. PixiJS display
+objects, camera transforms, interpolation buffers, sprite animation state,
+sorting, culling, transient effects, and resize state belong to the renderer and
+do not mutate authoritative simulation state. Sprite orientation, selected
+animation frames, scale, tint, screen-space markers, particles, and visual
+effects are presentation only and do not change gameplay physics bodies or
+gameplay state.
 
 ### Rendering And Audio Helper Libraries
 
-The current game scene runtime dependency is Three.js itself. Extra Three.js
-ecosystem libraries are allowed only when they remove concrete presentation
-complexity.
+The current game scene renderer is PixiJS v8. Extra PixiJS ecosystem libraries
+are allowed only when they remove concrete presentation complexity.
 
-- Built-in Three.js geometry and materials are the default implementation for
-  actors, props, pickups, projectiles, shadows, and transient effects.
+- PixiJS sprites, containers, graphics, text, sprite sheets, asset loading, and
+  particle-friendly display objects are the default implementation for actors,
+  props, pickups, projectiles, world markers, and transient effects.
 - Native WebAudio `AudioBuffer` playback is the current implementation for
   short committed WAV gameplay cues.
-- Imported model, animation, or post-processing libraries are not part of the
-  supported stack unless a concrete game-scene requirement needs them.
+- Imported animation or post-processing libraries are not part of the supported
+  stack unless a concrete game-scene requirement needs them.
 
 Helper libraries must remain presentation-only. They cannot own gameplay state,
 physics, collision, damage, input, wave rules, or multiplayer authority.
@@ -83,16 +85,16 @@ barrels, projectiles, and gameplay-relevant debris inside the Rust/WASM game
 core. The browser hosting the match owns that core instance for multiplayer.
 Offline local play owns the same kind of core instance in the local browser.
 
-TypeScript and Three.js may run presentation-only local motion for particles,
-camera polish, visual debris, impact sparks, gore, lighting, and other renderer
-effects. Those effects are driven by snapshots and events as though they came
-from a remote authority. They do not decide collisions, damage, movement,
-pickup collection, wave progression, score, or match results.
+TypeScript and the PixiJS renderer may run presentation-only local motion for
+particles, camera polish, visual debris, impact sparks, gore, flashes, and other
+renderer effects. Those effects are driven by snapshots and events as though
+they came from a remote authority. They do not decide collisions, damage,
+movement, pickup collection, wave progression, score, or match results.
 
 ## Game Simulation
 
 - Rust/WASM fixed-tick game core
-- Simulation state kept separate from Three.js scene objects and Vue state
+- Simulation state kept separate from PixiJS display objects and Vue state
 - Local and online play consume the same authority bridge
 - Host browser owns authoritative state for multiplayer
 - Guests send inputs and render host snapshots

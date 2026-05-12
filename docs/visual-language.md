@@ -6,17 +6,18 @@ and stack decisions remain authoritative in [stack.md](stack.md).
 
 ## Art Direction
 
-Block & Horde uses a clean blocky orthographic 3D style built from chunky low
-poly silhouettes, hard edges, and a small set of high-contrast team and threat
-colors. Characters, weapons, pickups, and arena objects read as compact
-physical pieces in an arena rather than flat tactical tokens.
+Block & Horde uses a clean blocky 2D top-down sprite style built from chunky
+silhouettes, hard edges, and a small set of high-contrast team and threat
+colors. Characters, weapons, pickups, and arena objects read as compact arcade
+pieces in an arena rather than flat tactical tokens.
 
 The arena is dark neutral concrete with bright interactive objects. Players use
 cool cooperative colors, enemies use sick greens and deep reds, pickups use
-simple icon shapes on small raised blocks, and explosions use warm light with
-sharp debris edges. The playable room uses the arena itself as the primary
-surface, with the HUD floating over the combat space and compact overhead
-player indicators rendered from current simulation health and weapon state.
+simple icon shapes and oversized prop silhouettes, and explosions use warm
+flashes with sharp debris edges. The playable room uses the arena itself as the
+primary surface, with the global HUD kept minimal and compact overhead player
+indicators rendered from current simulation health, weapon, ammo, and local
+player state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
@@ -24,13 +25,12 @@ branding.
 
 ## Camera And Motion Feel
 
-The game camera is orthographic and fixed at a screen-aligned oblique angle
-above the arena. The renderer presents the world as simple 3D mesh groups, but
-gameplay remains a 2D Rapier simulation. The camera does not rotate during gameplay. Local play
-frames the active player set: it uses a wide close-range zoom when active local
-players are near each other and zooms out when they separate, while keeping
-enough margin for incoming enemies, pickups, barrels, walls, entrances, and
-pressure lanes to remain understandable on desktop and mobile viewports.
+The game camera is top-down and fixed to a screen-aligned 2D view. Gameplay
+remains a 2D Rapier simulation. The camera does not rotate during gameplay.
+Local play frames the active player set: it uses a wide close-range zoom when
+active local players are near each other and zooms out when they separate, while
+keeping enough margin for incoming enemies, pickups, barrels, walls, entrances,
+and pressure lanes to remain understandable on desktop and mobile viewports.
 
 Camera shake is short, directional, and gameplay-weighted:
 
@@ -39,7 +39,7 @@ Camera shake is short, directional, and gameplay-weighted:
 - grenade and barrel explosions: short screen shake with fast recovery
 - player downed: brief impact pulse
 
-Particles, flashes, and lighting-style effects are renderer polish. They do not
+Particles, flashes, and other transient effects are renderer polish. They do not
 drive gameplay state.
 
 ## Combat Feedback
@@ -106,27 +106,27 @@ or match lifecycle.
 Every gameplay object must remain identifiable at combat scale.
 
 - Player silhouettes are wider and cleaner than enemy silhouettes, with a
-  visible head, torso, weapon side, feet, and ground shadow.
+  visible head, torso, weapon side, feet, and ground contact mark.
 - The first sixteen active player slots use visually distinct player identity
   colors in the lobby and in combat. Later player slots may reuse those color
   families with deterministic shade variations.
-- Player and enemy silhouettes are directional mesh groups. Actors rotate around
-  the vertical axis from authoritative aim, movement, or target direction.
-- Active players show compact in-world health, current weapon, and ammo markers
-  above the character. This presentation is derived from host health, weapon,
-  and ammo state.
+- Player and enemy sprites use directional frames derived from authoritative
+  aim, movement, or target direction.
+- Active players show compact in-world name, health, current weapon,
+  ammo/status, and local-player markers above the character where relevant.
+  This presentation is derived from host player state.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
 - Pickups must be identifiable by shape as well as color and must read as
-  raised objects sitting on the floor.
+  oversized arcade objects sitting on the floor.
 - Barrels must be visually distinct from crates because barrels explode. Crates,
-  barrels, walls, and debris use visible top and side faces.
+  barrels, walls, and debris use clear top and side cues in their sprite art.
 - Gameplay debris uses chunk rotation, warm neutral tint, and short motion so it
   reads as physical debris without looking like a pickup or enemy.
-- Projectiles and hit effects use mesh height, emissive materials, and shadows
-  so bullets, shells, grenades, sparks, and debris read above the floor without
-  becoming gameplay state.
+- Projectiles and hit effects use contrast, scale, animation, layer ordering,
+  and quick motion so bullets, shells, grenades, sparks, and debris read above
+  the floor without becoming gameplay state.
 - Projectiles and hit effects must not hide enemy contact or player health.
 - Explosion rings and impulse streaks must fade quickly enough that players can
   still read threats inside the blast area.
@@ -138,31 +138,36 @@ Every gameplay object must remain identifiable at combat scale.
 - Combat player state is not assigned to screen corners or arena-edge player
   panels. The arena keeps player life, weapon, and ammo readable above each
   player.
-- Local joining surfaces use square player slots before combat starts. They show
-  active local players plus the next open slot, reaching two rows of eight at
-  full capacity without placing joining controls over the arena. Lobby layouts
-  make the player roster the primary surface, with room status and actions kept
-  compact. Online host lobbies use one player roster for host-local and online
-  players. Unclaimed host-lobby slots use compact control cards for keyboard,
-  mouse, joystick/gamepad, and invite actions. These cards use consistent
-  icon-library glyphs for mouse, gamepad, globe/invite, and arrow controls, with
-  overflow opened from the roster instead of a separate online panel.
+- Active-play global HUD chrome stays minimal so hundreds of online players and
+  up to sixteen same-computer local fighters can fit in combat. It may show
+  room, wave, timer, focused local-player weapon state, and compact status
+  indicators, but per-player state belongs above sprites.
+- Local joining surfaces use square P1-P16 same-computer slots before combat
+  starts. They show active local fighters plus the next open local slot,
+  reaching two rows of eight at full capacity without placing joining controls
+  over the arena. Online host lobbies keep those local slots distinct from a
+  separate, scalable remote online roster. Room status and actions stay compact.
+  Unclaimed local slots use compact control cards for keyboard, mouse,
+  joystick/gamepad, and invite actions. These cards use consistent icon-library
+  glyphs for mouse, gamepad, globe/invite, and arrow controls. The remote online
+  roster summarizes large player counts and opens overflow details from the
+  roster itself.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 
 Runtime characters, enemies, breakables, pickups, projectiles, and effects are
-Three.js mesh groups generated by renderer code. Character and enemy groups have
-feet at the simulation position, body height above the floor, and a visible
-weapon side. Player characters carry chunky, readable equipped-weapon props in
-hand; pistols, shotguns, and held grenades may be oversized and simplified so the
-selected weapon reads at combat zoom. Props and pickups use raised, toy-like
-geometry with shape-first silhouettes rather than flat labels or small
-decorative marks. Pickups and dropped weapon loot are intentionally oversized
-arcade objects so they stay readable at combat zoom; this presentation does not
-change pickup radius, pickup amounts, or inventory behavior. Shadows, material
-choices, mesh height, emissive flashes, and particles are renderer presentation
-metadata and do not change simulation collision bodies, damage, pickup radius,
-or multiplayer state.
+PixiJS sprites or containers backed by generated source art, sprite sheets, and
+runtime atlases. Character and enemy sprite anchors align with the simulation
+position, preserve readable facing, and keep the weapon side visible. Player
+characters carry chunky, readable equipped-weapon silhouettes; pistols,
+shotguns, and held grenades may be oversized and simplified so the selected
+weapon reads at combat zoom. Props and pickups use shape-first silhouettes
+rather than flat labels or small decorative marks. Pickups and dropped weapon
+loot are intentionally oversized arcade objects so they stay readable at combat
+zoom; this presentation does not change pickup radius, pickup amounts, or
+inventory behavior. Sprite frame selection, tint, scale, layer ordering,
+particles, and transient effects are renderer presentation metadata and do not
+change simulation collision bodies, damage, pickup radius, or multiplayer state.
 Ammo pickups read as dark-cased ammo boxes with exposed brass rounds. Weapon
 pickups read from their weapon silhouettes, with shotguns using a long
 double-barrel profile and warm stock or pump accents. Grenade pickups, thrown
@@ -170,9 +175,9 @@ grenades, held grenades, and grenade indicators use oversized round bodies,
 dark bands, pins, levers, fuses, or caps so they do not read as generic dark
 spheres. Breakable crates, explosive barrels, and debris use chunky top faces,
 side trim, and bright hazard accents where useful so each prop remains distinct
-from pickups and enemies. Procedural actors, enemy variants, props, and pickups
-use chunky silhouette changes, visible top faces, side trim, and raised icon
-geometry instead of small decorative detail that disappears at combat zoom.
+from pickups and enemies. Actors, enemy variants, props, and pickups use chunky
+silhouette changes, visible top faces, side trim, and bold icon shapes instead
+of small decorative detail that disappears at combat zoom.
 Enemy variants share the same blocky construction rules as the base zombie:
 heads stay aligned over the torso column, legs and feet stay inside the body
 footprint, and only arms, jaws, and attack-facing details extend beyond the body
@@ -198,33 +203,50 @@ Attribution and license notes live at:
 assets/source/game/ATTRIBUTION.md
 ```
 
+The current generated runtime sprite pack is sourced from:
+
+```text
+assets/source/game/v1/generated/task-85.2/
+```
+
+The deterministic export path is:
+
+```text
+assets/source/game/v1/export-task-85-2-assets.mjs
+```
+
+That export writes transparent 64 by 64 PNG runtime sprites, a runtime contact
+sheet, and a combat-scale preview used for visual review.
+
 ## Asset Production Workflow
 
 Production gameplay assets are original Block & Horde artwork. Source concepts
-can be drawn directly or generated as reference images, but committed runtime
-assets must have clear commercial-use rights, stable orientation, game-scale
-readability, and project-owned attribution records.
+can be drawn directly or generated as reference images, but new or replaced
+sprites, visual mockups, sprite sheets, and runtime visual source art created
+for the PixiJS renderer pivot are generated with Codex image
+generation/imagegen. The task that creates or integrates each generated asset
+must verify it visually at the target screen size before accepting it. Committed
+runtime assets must have clear commercial-use rights, stable orientation,
+game-scale readability, and project-owned attribution records.
 
-Actor candidates start from a clean original multi-view concept sheet: front,
-side, back, and oblique views on a transparent background, with consistent
-proportions, no shadows baked into the silhouette, and no unrelated canvas
-artifacts.
+Actor candidates start from clean original concept and sprite direction sheets:
+readable directional views, animation-state references where needed, transparent
+backgrounds, consistent proportions, no baked floor effects, and no unrelated
+canvas artifacts.
 
-Generated or externally assisted models are not runtime assets by default. A
-model must be oriented, rebuilt or decimated into controlled low-poly topology,
-assigned project-owned materials, scaled to simulation units, and checked in
-the oblique game camera before it can become a committed gameplay asset.
+Generated images are not runtime assets by default. They become committed
+gameplay assets only after review, cleanup, atlas/sprite-sheet preparation,
+manifest registration, game-scale readability checks, and attribution records.
 
-Standard zombie runtime art is a from-scratch procedural Three.js actor built
-from named low-poly mesh parts for torso, head, jaw, arms, legs, feet, and
-hostile face markers. Its source-concept proportions read as an oversized pale
-green cube head, dark torn shirt, brown pants, heavy dark boots, forward arms,
-red eyes, and small damaged patches. The renderer owns the zombie idle, walk,
-and attack poses as presentation state derived from authoritative enemy
-snapshots. Specialized enemy variants such as brutes and runners also use
-authored procedural Three.js geometry.
+Standard zombie runtime art uses original 2D sprite sheets. Its source-concept
+proportions read as an oversized pale green cube-like head, dark torn shirt,
+brown pants, heavy dark boots, forward arms, red eyes, and small damaged
+patches. The renderer owns zombie idle, walk, attack, spawn, and defeat
+animation state as presentation derived from authoritative enemy snapshots.
+Specialized enemy variants such as brutes and runners use the same sprite-sheet
+workflow with distinct silhouettes.
 
-Tools, models, background removers, textures, and source references with
+Generation services, background removers, textures, and source references with
 non-commercial terms, incompatible territory restrictions, unclear output
 rights, or protected third-party game identity are not used for production
 assets unless a separate compatible license is recorded in the attribution
@@ -238,10 +260,11 @@ Enemies without a target use movement or knockback direction as the fallback
 facing cue. Spawning enemies use host-owned spawn timing fields for warning
 progress; the renderer does not invent its own spawn schedule.
 
-Three.js renderer code owns scene object creation, material reuse, mesh pooling,
-camera projection, lights, shadows, transient effects, and cleanup. Renderer
-code may use committed image assets for HUD icons or UI overlays, but gameplay
-actors and props are not flat rotated sprites.
+PixiJS renderer code owns canvas setup, asset loading, layer containers, display
+object reuse, sprite animation, camera transforms, sorting, culling, transient
+effects, and cleanup. Renderer code uses committed image assets for gameplay
+sprites, world markers, HUD icons, and UI overlays, but it does not own
+gameplay-relevant state.
 
 ## License And Attribution
 

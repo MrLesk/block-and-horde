@@ -4,13 +4,89 @@
       "name": "first-playable",
       "assets": [
         {
-          "alias": "player.host",
-          "src": "/assets/game/v1/characters/player-host.png",
+          "alias": [
+            "player.host",
+            "player.p01"
+          ],
+          "src": "/assets/game/v1/characters/player-p01.png",
           "parser": "texture"
         },
         {
-          "alias": "player.guest",
-          "src": "/assets/game/v1/characters/player-guest.png",
+          "alias": [
+            "player.guest",
+            "player.p02"
+          ],
+          "src": "/assets/game/v1/characters/player-p02.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03",
+          "src": "/assets/game/v1/characters/player-p03.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04",
+          "src": "/assets/game/v1/characters/player-p04.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05",
+          "src": "/assets/game/v1/characters/player-p05.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06",
+          "src": "/assets/game/v1/characters/player-p06.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07",
+          "src": "/assets/game/v1/characters/player-p07.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08",
+          "src": "/assets/game/v1/characters/player-p08.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09",
+          "src": "/assets/game/v1/characters/player-p09.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10",
+          "src": "/assets/game/v1/characters/player-p10.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11",
+          "src": "/assets/game/v1/characters/player-p11.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12",
+          "src": "/assets/game/v1/characters/player-p12.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13",
+          "src": "/assets/game/v1/characters/player-p13.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14",
+          "src": "/assets/game/v1/characters/player-p14.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15",
+          "src": "/assets/game/v1/characters/player-p15.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16",
+          "src": "/assets/game/v1/characters/player-p16.png",
           "parser": "texture"
         },
         {
@@ -21,6 +97,26 @@
         {
           "alias": "enemy.brute",
           "src": "/assets/game/v1/characters/enemy-brute.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner",
+          "src": "/assets/game/v1/characters/enemy-runner.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.pistol",
+          "src": "/assets/game/v1/weapons/pistol.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.shotgun",
+          "src": "/assets/game/v1/weapons/shotgun.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.grenade",
+          "src": "/assets/game/v1/weapons/grenade.png",
           "parser": "texture"
         },
         {
@@ -60,23 +156,38 @@
         },
         {
           "alias": "arena.floor-tile",
-          "src": "/assets/game/v1/arena/floor-tile.svg",
-          "parser": "svg"
+          "src": "/assets/game/v1/arena/floor-tile.png",
+          "parser": "texture"
         },
         {
           "alias": "arena.wall-block",
-          "src": "/assets/game/v1/arena/wall-block.svg",
-          "parser": "svg"
+          "src": "/assets/game/v1/arena/wall-block.png",
+          "parser": "texture"
         },
         {
           "alias": "arena.spawn-marker",
-          "src": "/assets/game/v1/arena/spawn-marker.svg",
-          "parser": "svg"
+          "src": "/assets/game/v1/arena/spawn-marker.png",
+          "parser": "texture"
         },
         {
           "alias": "arena.entrance-marker",
-          "src": "/assets/game/v1/arena/entrance-marker.svg",
-          "parser": "svg"
+          "src": "/assets/game/v1/arena/entrance-marker.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "arena.wall-corner",
+          "src": "/assets/game/v1/arena/wall-corner.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "arena.floor-crack",
+          "src": "/assets/game/v1/arena/floor-crack.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "arena.scorch-mark",
+          "src": "/assets/game/v1/arena/scorch-mark.png",
+          "parser": "texture"
         },
         {
           "alias": "breakable.crate",
@@ -109,6 +220,21 @@
           "parser": "texture"
         },
         {
+          "alias": "effect.muzzle-flash",
+          "src": "/assets/game/v1/effects/muzzle-flash.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "effect.blast-ring",
+          "src": "/assets/game/v1/effects/blast-ring.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "effect.revive-pulse",
+          "src": "/assets/game/v1/effects/revive-pulse.png",
+          "parser": "texture"
+        },
+        {
           "alias": "ui.downed-marker",
           "src": "/assets/game/v1/ui/downed-marker.png",
           "parser": "texture"
@@ -121,6 +247,46 @@
         {
           "alias": "ui.wave-marker",
           "src": "/assets/game/v1/ui/wave-marker.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.local-player-marker",
+          "src": "/assets/game/v1/ui/local-player-marker.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.remote-player-marker",
+          "src": "/assets/game/v1/ui/remote-player-marker.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.player-nameplate",
+          "src": "/assets/game/v1/ui/player-nameplate.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.health-bar",
+          "src": "/assets/game/v1/ui/health-bar.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.ammo-pips",
+          "src": "/assets/game/v1/ui/ammo-pips.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.objective-arrow",
+          "src": "/assets/game/v1/ui/objective-arrow.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.danger-marker",
+          "src": "/assets/game/v1/ui/danger-marker.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "ui.status-chevron",
+          "src": "/assets/game/v1/ui/status-chevron.png",
           "parser": "texture"
         }
       ]
