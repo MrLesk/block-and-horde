@@ -58,6 +58,16 @@ animation frames, scale, tint, screen-space markers, particles, and visual
 effects are presentation only and do not change gameplay physics bodies or
 gameplay state.
 
+The renderer uses explicit presentation budgets for dense rooms. Players,
+zombies, projectiles, pickups, breakables, and transient effects are selected
+from the current camera and entity data, then rendered at the richest useful
+quality tier that fits the scene. Near and on-screen actors keep full sprite
+presentation. Distant overflow zombies use lightweight particle presentation,
+offscreen entities outside deterministic margins are culled, and stale display
+objects are returned to renderer-owned pools for reuse. These budgets never
+remove an entity from the authoritative snapshot and never feed gameplay
+decisions back into the simulation, protocol, or Vue state.
+
 ### Rendering And Audio Helper Libraries
 
 The current game scene renderer is PixiJS v8. Extra PixiJS ecosystem libraries

@@ -142,6 +142,9 @@ Cropped per-screen mockups live in `mockups/`.
   relevant.
 - Design overhead labels for dense rooms: nearby/focused players get the richest
   detail, distant or crowded players get reduced but still actionable state.
+- In dense arena scenes, same-computer P1-P16 markers remain visually distinct
+  from remote online names. The renderer keeps focused and local labels first,
+  then uses nearby remote names within the remaining label budget.
 - Keep panels compact and information-dense, but leave enough breathing room for
   repeated play.
 - Use game-scene previews where they explain the player action: hosting,

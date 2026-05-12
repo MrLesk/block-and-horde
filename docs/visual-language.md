@@ -115,6 +115,11 @@ Every gameplay object must remain identifiable at combat scale.
 - Active players show compact in-world name, health, current weapon,
   ammo/status, and local-player markers above the character where relevant.
   This presentation is derived from host player state.
+- Dense rooms keep overhead player information local to the actors. Focused
+  players and same-computer P1-P16 markers keep priority first, nearby remote
+  online names fill the remaining readable label budget, and crowded distant
+  players keep their character presentation without forcing large global player
+  panels into active play.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
   darker, and heavier; runners are smaller, warmer, and visually sharper so
   late-wave speed pressure is readable before contact.
@@ -261,10 +266,10 @@ facing cue. Spawning enemies use host-owned spawn timing fields for warning
 progress; the renderer does not invent its own spawn schedule.
 
 PixiJS renderer code owns canvas setup, asset loading, layer containers, display
-object reuse, sprite animation, camera transforms, sorting, culling, transient
-effects, and cleanup. Renderer code uses committed image assets for gameplay
-sprites, world markers, HUD icons, and UI overlays, but it does not own
-gameplay-relevant state.
+object reuse, sprite animation, camera transforms, sorting, culling, dense-room
+quality tiers, transient effects, and cleanup. Renderer code uses committed
+image assets for gameplay sprites, world markers, HUD icons, and UI overlays,
+but it does not own gameplay-relevant state.
 
 ## License And Attribution
 

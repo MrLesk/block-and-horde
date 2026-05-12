@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-05-12T23:41:04.258Z",
+  "evidenceKind": "synthetic-render-equivalent",
+  "note": "This artifact is synthetic dense-scene evidence for TASK-85.4. It verifies the required mixed same-computer local markers, remote online names, and zombie density in one frame without changing runtime product UI.",
+  "visualEvidence": "/Users/alex/projects/block-and-horde/docs/design/pixi-2d-pivot/evidence/task-85.4/dense-mixed-local-remote-zombies.svg",
+  "denseFrame": {
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "players": {
+      "localSameComputer": 16,
+      "remoteOnline": 140,
+      "total": 156
+    },
+    "zombies": 3200,
+    "projectiles": 48,
+    "pickups": 2,
+    "breakables": 2
+  },
+  "rendererBudgetsVerifiedByTests": {
+    "fullEnemySpritesMax": 900,
+    "particleEnemySpritesMax": 2400,
+    "overheadLabelsMax": 96,
+    "remoteNameLabelsMax": 48
+  },
+  "requiredMixedSceneElements": {
+    "localMarkers": [
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+      "P5",
+      "P6",
+      "P7",
+      "P8",
+      "P9",
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15",
+      "P16"
+    ],
+    "remoteNamesShownInEvidence": [
+      "Remote 1",
+      "Remote 2",
+      "Remote 3",
+      "Remote 4",
+      "Remote 5",
+      "Remote 6",
+      "Remote 7",
+      "Remote 8",
+      "Remote 9",
+      "Remote 10",
+      "Remote 11",
+      "Remote 12"
+    ],
+    "zombieDensity": "420 drawn zombie markers representing a 3,200-zombie source render frame"
+  }
+}

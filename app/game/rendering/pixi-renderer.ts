@@ -3,6 +3,9 @@ import {
   Assets,
   Container,
   Graphics,
+  Particle,
+  ParticleContainer,
+  Rectangle,
   Sprite,
   Text,
   type Texture,
@@ -54,9 +57,49 @@ interface PlayerOverheadEntry {
   signature: string
 }
 
+interface RenderPresentationSelection {
+  entities: GameRenderEntity[]
+  particleEnemies: GameRenderEntity[]
+}
+
+interface ParticleLayer {
+  container: ParticleContainer<Particle>
+  pool: Particle[]
+}
+
 type GameTextureMap = Readonly<Record<GameAssetAlias, Texture>>
 
 const MAX_ACTIVE_RENDER_EFFECTS = 160
+export const GAME_RENDER_PRESENTATION_BUDGETS = {
+  players: {
+    fullSprites: 384,
+    cullMarginPx: 220,
+    labels: 96,
+    remoteNames: 48,
+  },
+  enemies: {
+    fullSprites: 900,
+    particleSprites: 2400,
+    cullMarginPx: 260,
+    fullDetailRadiusWorld: 18,
+  },
+  projectiles: {
+    fullSprites: 256,
+    cullMarginPx: 180,
+  },
+  pickups: {
+    fullSprites: 256,
+    cullMarginPx: 180,
+  },
+  breakables: {
+    fullSprites: 640,
+    cullMarginPx: 220,
+  },
+  effects: {
+    fullSprites: MAX_ACTIVE_RENDER_EFFECTS,
+    cullMarginPx: 200,
+  },
+} as const
 const DEFAULT_BACKGROUND = 0x10130f
 const PLAYER_LABEL_HEIGHT_OFFSET = 2.3
 const PLAYER_LABEL_MIN_WIDTH = 48
@@ -70,6 +113,7 @@ let gameAssetsPromise: Promise<GameTextureMap> | null = null
 export class GameSceneRenderer {
   private readonly activeEffects: GameRenderEffect[] = []
   private readonly entries = new Map<string, SceneEntry>()
+  private readonly entryPools = new Map<string, SceneEntry[]>()
   private readonly frameBuffer = new GameRenderFrameBuffer()
   private readonly root = new Container({ label: 'game-scene-root' })
   private readonly layers: Record<GameRenderLayer, Container> = {
@@ -80,6 +124,8 @@ export class GameSceneRenderer {
   }
   private readonly overheadLayer = new Container({ label: 'game-overhead-ui-layer', sortableChildren: true })
   private readonly overheads = new Map<string, PlayerOverheadEntry>()
+  private readonly overheadPools = new Map<string, PlayerOverheadEntry[]>()
+  private readonly particleLayers = new Map<GameAssetAlias, ParticleLayer>()
   private previousEffectSnapshot: SimulationSnapshot | null = null
   private destroyed = false
 
@@ -162,8 +208,26 @@ export class GameSceneRenderer {
 
     this.destroyed = true
     this.previousEffectSnapshot = null
+    this.releaseParticleEnemies()
+    for (const entry of this.entries.values()) {
+      this.layers[entry.layer].removeChild(entry.container)
+      entry.container.destroy({ children: true, texture: false, textureSource: false })
+    }
+    for (const pool of this.entryPools.values()) {
+      pool.forEach(entry => entry.container.destroy({ children: true, texture: false, textureSource: false }))
+    }
+    for (const entry of this.overheads.values()) {
+      this.overheadLayer.removeChild(entry.container)
+      entry.container.destroy({ children: true, texture: false, textureSource: false })
+    }
+    for (const pool of this.overheadPools.values()) {
+      pool.forEach(entry => entry.container.destroy({ children: true, texture: false, textureSource: false }))
+    }
     this.entries.clear()
+    this.entryPools.clear()
     this.overheads.clear()
+    this.overheadPools.clear()
+    this.particleLayers.clear()
     this.app.destroy(
       { removeView: true },
       { children: true, texture: false, textureSource: false },
@@ -174,17 +238,18 @@ export class GameSceneRenderer {
     this.resize(frame.camera.viewport.width, frame.camera.viewport.height)
     this.syncCamera(frame.camera)
 
+    const selection = selectPresentationEntities(frame)
     const visibleEntityIds = new Set<string>()
 
-    for (const entity of frame.entities) {
+    for (const entity of selection.entities) {
       visibleEntityIds.add(entity.id)
       this.syncEntity(entity)
     }
+    this.syncParticleEnemies(frame, selection.particleEnemies)
 
     for (const [id, entry] of this.entries) {
       if (!visibleEntityIds.has(id)) {
-        this.layers[entry.layer].removeChild(entry.container)
-        entry.container.destroy({ children: true, texture: false, textureSource: false })
+        this.releaseEntity(id, entry)
         this.entries.delete(id)
       }
     }
@@ -229,35 +294,107 @@ export class GameSceneRenderer {
     existing: SceneEntry | undefined,
   ): SceneEntry {
     if (existing) {
-      this.layers[existing.layer].removeChild(existing.container)
-      existing.container.destroy({ children: true, texture: false, textureSource: false })
+      this.releaseEntity(entity.id, existing)
     }
 
-    const container = new Container({ label: entity.id })
-    const progressBack = entityProgressColor(entity) === null ? null : new Graphics()
-    const progressFill = entityProgressColor(entity) === null ? null : new Graphics()
-    const sprite = new Sprite({
-      texture: this.texture(entity.assetAlias),
-      anchor: entity.anchor ?? 0.5,
-    })
-    const entry = {
-      container,
-      progressBack,
-      progressFill,
-      sprite,
-      signature,
-      layer: entity.layer,
-    }
+    const entry = this.acquireEntity(entity, signature)
 
-    if (progressBack && progressFill) {
-      container.addChild(progressBack, progressFill)
-    }
+    return entry
+  }
 
-    container.addChild(sprite)
-    this.layers[entity.layer].addChild(container)
+  private acquireEntity(entity: GameRenderEntity, signature: string): SceneEntry {
+    const pool = this.entryPools.get(signature)
+    const entry = pool?.pop() ?? createSceneEntry(entity, this.texture(entity.assetAlias), signature)
+
+    entry.signature = signature
+    entry.layer = entity.layer
+    entry.container.label = entity.id
+    entry.container.visible = true
+    entry.sprite.texture = this.texture(entity.assetAlias)
+    this.layers[entity.layer].addChild(entry.container)
     this.entries.set(entity.id, entry)
 
     return entry
+  }
+
+  private releaseEntity(id: string, entry: SceneEntry): void {
+    this.layers[entry.layer].removeChild(entry.container)
+    entry.container.label = id
+    entry.container.visible = false
+    entry.container.alpha = 1
+    entry.container.rotation = 0
+    entry.sprite.alpha = 1
+    entry.sprite.tint = 0xffffff
+    entry.progressBack?.clear()
+    entry.progressFill?.clear()
+
+    const pool = this.entryPools.get(entry.signature) ?? []
+    pool.push(entry)
+    this.entryPools.set(entry.signature, pool)
+  }
+
+  private syncParticleEnemies(frame: GameRenderFrame, enemies: readonly GameRenderEntity[]): void {
+    this.releaseParticleEnemies()
+
+    for (const enemy of enemies) {
+      const texture = this.texture(enemy.assetAlias)
+      const layer = this.particleLayer(enemy.assetAlias, texture, frame.bounds)
+      const particle = layer.pool.pop() ?? new Particle(texture)
+      const size = entitySize(enemy)
+
+      particle.texture = texture
+      particle.x = enemy.position.x
+      particle.y = enemy.position.y - (enemy.heightOffset ?? 0)
+      particle.anchorX = enemy.anchor?.x ?? 0.5
+      particle.anchorY = enemy.anchor?.y ?? 0.5
+      particle.rotation = enemy.rotation
+      particle.scaleX = size.x / 64
+      particle.scaleY = size.y / 64
+      particle.alpha = Math.min(enemy.alpha, 0.72)
+      particle.tint = enemy.tint ?? 0xffffff
+      layer.container.particleChildren.push(particle)
+    }
+
+    for (const layer of this.particleLayers.values()) {
+      layer.container.update()
+    }
+  }
+
+  private releaseParticleEnemies(): void {
+    for (const layer of this.particleLayers.values()) {
+      layer.pool.push(...layer.container.particleChildren)
+      layer.container.particleChildren.length = 0
+      layer.container.update()
+    }
+  }
+
+  private particleLayer(alias: GameAssetAlias, texture: Texture, bounds: GameRenderFrame['bounds']): ParticleLayer {
+    const existing = this.particleLayers.get(alias)
+
+    if (existing) {
+      existing.container.boundsArea = renderBoundsRectangle(bounds)
+      return existing
+    }
+
+    const container = new ParticleContainer<Particle>({
+      label: `particle-enemy-layer:${alias}`,
+      texture,
+      dynamicProperties: {
+        position: true,
+        rotation: true,
+        vertex: true,
+        uvs: false,
+        color: true,
+      },
+      boundsArea: renderBoundsRectangle(bounds),
+    })
+    const layer = { container, pool: [] }
+
+    container.zIndex = 1900
+    this.layers.world.addChild(container)
+    this.particleLayers.set(alias, layer)
+
+    return layer
   }
 
   private syncProgress(
@@ -291,15 +428,14 @@ export class GameSceneRenderer {
   private syncPlayerOverheads(frame: GameRenderFrame, options: GameSceneRendererOptions): void {
     const visiblePlayerIds = new Set<string>()
 
-    for (const player of frame.entities.filter(entity => entity.kind === 'player')) {
+    for (const player of selectOverheadPlayers(frame, options)) {
       visiblePlayerIds.add(player.id)
       this.syncPlayerOverhead(player, frame.camera, options)
     }
 
     for (const [id, entry] of this.overheads) {
       if (!visiblePlayerIds.has(id)) {
-        this.overheadLayer.removeChild(entry.container)
-        entry.container.destroy({ children: true, texture: false, textureSource: false })
+        this.releasePlayerOverhead(entry)
         this.overheads.delete(id)
       }
     }
@@ -314,7 +450,7 @@ export class GameSceneRenderer {
     const label = playerOverheadLabel(playerId, options)
     const local = isSameComputerPlayer(playerId, options.localPlayerIds)
     const focused = playerId === options.focusedPlayerId
-    const signature = `${local ? 'local' : 'remote'}:${focused ? 'focused' : 'unfocused'}:${label}`
+    const signature = local ? 'local' : 'remote'
     const existing = this.overheads.get(entity.id)
     const entry = existing?.signature === signature
       ? existing
@@ -331,6 +467,9 @@ export class GameSceneRenderer {
     entry.marker.width = PLAYER_MARKER_SIZE
     entry.marker.height = PLAYER_MARKER_SIZE
     entry.label.x = local ? 4 : PLAYER_MARKER_SIZE / 2
+    if (entry.label.text !== label) {
+      entry.label.text = label
+    }
   }
 
   private replacePlayerOverhead(
@@ -342,37 +481,43 @@ export class GameSceneRenderer {
     const existing = this.overheads.get(id)
 
     if (existing) {
-      this.overheadLayer.removeChild(existing.container)
-      existing.container.destroy({ children: true, texture: false, textureSource: false })
+      this.releasePlayerOverhead(existing)
     }
 
-    const container = new Container({ label: `${id}:overhead` })
-    const plate = new Sprite({
-      texture: this.texture(GAME_ASSET_ALIASES.uiPlayerNameplate),
-      anchor: 0.5,
-    })
-    const marker = new Sprite({
-      texture: this.texture(local ? GAME_ASSET_ALIASES.uiLocalPlayerMarker : GAME_ASSET_ALIASES.uiRemotePlayerMarker),
-      anchor: 0.5,
-    })
-    const text = new Text({
-      text: label,
-      style: {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: 12,
-        fontWeight: '800',
-        fill: local ? 0x10130f : 0xf4f0df,
-        stroke: { color: local ? 0xf4f0df : 0x10130f, width: 2 },
-      },
-    })
-    const entry = { container, marker, plate, label: text, signature }
+    const entry = this.acquirePlayerOverhead(signature, label, local)
 
-    text.anchor.set(0.5)
-    container.addChild(plate, marker, text)
-    this.overheadLayer.addChild(container)
+    entry.container.label = `${id}:overhead`
+    entry.container.visible = true
+    this.overheadLayer.addChild(entry.container)
     this.overheads.set(id, entry)
 
     return entry
+  }
+
+  private acquirePlayerOverhead(signature: string, label: string, local: boolean): PlayerOverheadEntry {
+    const pool = this.overheadPools.get(signature)
+    const entry = pool?.pop() ?? createPlayerOverheadEntry(
+      signature,
+      label,
+      local,
+      this.texture(GAME_ASSET_ALIASES.uiPlayerNameplate),
+      this.texture(local ? GAME_ASSET_ALIASES.uiLocalPlayerMarker : GAME_ASSET_ALIASES.uiRemotePlayerMarker),
+    )
+
+    entry.label.text = label
+    entry.signature = signature
+
+    return entry
+  }
+
+  private releasePlayerOverhead(entry: PlayerOverheadEntry): void {
+    this.overheadLayer.removeChild(entry.container)
+    entry.container.visible = false
+    entry.container.alpha = 1
+
+    const pool = this.overheadPools.get(entry.signature) ?? []
+    pool.push(entry)
+    this.overheadPools.set(entry.signature, pool)
   }
 
   private texture(alias: GameAssetAlias): Texture {
@@ -456,6 +601,322 @@ function loadGameTextures(): Promise<GameTextureMap> {
   })()
 
   return gameAssetsPromise
+}
+
+function createSceneEntry(entity: GameRenderEntity, texture: Texture, signature: string): SceneEntry {
+  const container = new Container({ label: entity.id })
+  const progressBack = entityProgressColor(entity) === null ? null : new Graphics()
+  const progressFill = entityProgressColor(entity) === null ? null : new Graphics()
+  const sprite = new Sprite({
+    texture,
+    anchor: entity.anchor ?? 0.5,
+  })
+
+  if (progressBack && progressFill) {
+    container.addChild(progressBack, progressFill)
+  }
+
+  container.addChild(sprite)
+
+  return {
+    container,
+    progressBack,
+    progressFill,
+    sprite,
+    signature,
+    layer: entity.layer,
+  }
+}
+
+function createPlayerOverheadEntry(
+  signature: string,
+  label: string,
+  local: boolean,
+  plateTexture: Texture,
+  markerTexture: Texture,
+): PlayerOverheadEntry {
+  const container = new Container()
+  const plate = new Sprite({
+    texture: plateTexture,
+    anchor: 0.5,
+  })
+  const marker = new Sprite({
+    texture: markerTexture,
+    anchor: 0.5,
+  })
+  const text = new Text({
+    text: label,
+    style: {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: 12,
+      fontWeight: '800',
+      fill: local ? 0x10130f : 0xf4f0df,
+      stroke: { color: local ? 0xf4f0df : 0x10130f, width: 2 },
+    },
+  })
+
+  text.anchor.set(0.5)
+  container.addChild(plate, marker, text)
+
+  return {
+    container,
+    marker,
+    plate,
+    label: text,
+    signature,
+  }
+}
+
+function selectPresentationEntities(frame: GameRenderFrame): RenderPresentationSelection {
+  const selectedIds = new Set<string>()
+  const visiblePrimaryEntities = frame.entities.filter(entity =>
+    !shadowOwnerId(entity)
+    && isEntityInsideCullMargin(frame.camera, entity, presentationCullMargin(entity)),
+  )
+
+  for (const entity of visiblePrimaryEntities) {
+    if (entity.kind === 'arena-floor') {
+      selectedIds.add(entity.id)
+    }
+  }
+
+  selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity => entity.kind === 'player'),
+    GAME_RENDER_PRESENTATION_BUDGETS.players.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+  const fullEnemyIds = selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity =>
+      entity.kind === 'enemy'
+      && (
+        entityDistanceToCamera(frame.camera, entity) <= GAME_RENDER_PRESENTATION_BUDGETS.enemies.fullDetailRadiusWorld
+        || isEntityInsideViewport(frame.camera, entity)
+      ),
+    ),
+    GAME_RENDER_PRESENTATION_BUDGETS.enemies.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+  selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity => entity.kind === 'projectile'),
+    GAME_RENDER_PRESENTATION_BUDGETS.projectiles.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+  selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity => entity.kind === 'pickup'),
+    GAME_RENDER_PRESENTATION_BUDGETS.pickups.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+  selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity => entity.kind === 'arena-object'),
+    GAME_RENDER_PRESENTATION_BUDGETS.breakables.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+  selectBudgetedEntities(
+    visiblePrimaryEntities.filter(entity => entity.kind === 'effect' || entity.kind === 'ui-marker'),
+    GAME_RENDER_PRESENTATION_BUDGETS.effects.fullSprites,
+    frame.camera,
+    selectedIds,
+  )
+
+  const particleEnemies = visiblePrimaryEntities
+    .filter(entity => entity.kind === 'enemy' && !fullEnemyIds.has(entity.id))
+    .sort((left, right) => entityPresentationPriority(frame.camera, right) - entityPresentationPriority(frame.camera, left)
+      || left.id.localeCompare(right.id))
+    .slice(0, GAME_RENDER_PRESENTATION_BUDGETS.enemies.particleSprites)
+
+  const entities = frame.entities.filter((entity) => {
+    const ownerId = shadowOwnerId(entity)
+
+    if (ownerId) {
+      return selectedIds.has(ownerId) && isEntityInsideCullMargin(frame.camera, entity, presentationCullMargin(entity))
+    }
+
+    const uiOwner = uiMarkerOwnerId(entity)
+
+    if (uiOwner && !selectedIds.has(uiOwner)) {
+      return false
+    }
+
+    return selectedIds.has(entity.id)
+  })
+
+  return { entities, particleEnemies }
+}
+
+function selectBudgetedEntities(
+  entities: readonly GameRenderEntity[],
+  budget: number,
+  camera: GameRenderCamera,
+  selectedIds: Set<string>,
+): Set<string> {
+  const selected = new Set<string>()
+
+  for (const entity of [...entities]
+    .sort((left, right) => entityPresentationPriority(camera, right) - entityPresentationPriority(camera, left)
+      || left.id.localeCompare(right.id))
+    .slice(0, budget)) {
+    selected.add(entity.id)
+    selectedIds.add(entity.id)
+  }
+
+  return selected
+}
+
+function selectOverheadPlayers(frame: GameRenderFrame, options: GameSceneRendererOptions): GameRenderEntity[] {
+  const candidates = frame.entities
+    .filter(entity => entity.kind === 'player')
+    .filter(entity => isEntityInsideCullMargin(frame.camera, entity, GAME_RENDER_PRESENTATION_BUDGETS.players.cullMarginPx))
+    .sort((left, right) => overheadPriority(frame.camera, right, options) - overheadPriority(frame.camera, left, options)
+      || left.id.localeCompare(right.id))
+  const selected: GameRenderEntity[] = []
+  let remoteNames = 0
+
+  for (const entity of candidates) {
+    const playerId = entity.id.replace(/^player:/, '')
+    const local = isSameComputerPlayer(playerId, options.localPlayerIds)
+    const focused = playerId === options.focusedPlayerId
+
+    if (!local && !focused && remoteNames >= GAME_RENDER_PRESENTATION_BUDGETS.players.remoteNames) {
+      continue
+    }
+
+    selected.push(entity)
+
+    if (!local && !focused) {
+      remoteNames += 1
+    }
+
+    if (selected.length >= GAME_RENDER_PRESENTATION_BUDGETS.players.labels) {
+      break
+    }
+  }
+
+  return selected
+}
+
+function overheadPriority(
+  camera: GameRenderCamera,
+  entity: GameRenderEntity,
+  options: GameSceneRendererOptions,
+): number {
+  const playerId = entity.id.replace(/^player:/, '')
+  const local = isSameComputerPlayer(playerId, options.localPlayerIds)
+  const focused = playerId === options.focusedPlayerId
+
+  return (focused ? 1_000_000 : 0)
+    + (local ? 900_000 - localPlayerIndex(playerId) : 0)
+    + (isEntityInsideViewport(camera, entity) ? 20_000 : 0)
+    - entityDistanceToCamera(camera, entity)
+}
+
+function entityPresentationPriority(camera: GameRenderCamera, entity: GameRenderEntity): number {
+  const kindPriority = entity.kind === 'player'
+    ? 60_000
+    : entity.kind === 'projectile'
+      ? 50_000
+      : entity.kind === 'enemy'
+        ? 40_000
+        : entity.kind === 'pickup'
+          ? 30_000
+          : entity.kind === 'ui-marker'
+            ? 20_000
+            : entity.kind === 'arena-object'
+              ? 10_000
+              : 0
+
+  return kindPriority
+    + (isEntityInsideViewport(camera, entity) ? 5_000 : 0)
+    - entityDistanceToCamera(camera, entity)
+}
+
+function presentationCullMargin(entity: GameRenderEntity): number {
+  if (entity.kind === 'player') {
+    return GAME_RENDER_PRESENTATION_BUDGETS.players.cullMarginPx
+  }
+
+  if (entity.kind === 'enemy') {
+    return GAME_RENDER_PRESENTATION_BUDGETS.enemies.cullMarginPx
+  }
+
+  if (entity.kind === 'projectile') {
+    return GAME_RENDER_PRESENTATION_BUDGETS.projectiles.cullMarginPx
+  }
+
+  if (entity.kind === 'pickup') {
+    return GAME_RENDER_PRESENTATION_BUDGETS.pickups.cullMarginPx
+  }
+
+  if (entity.kind === 'arena-object') {
+    return GAME_RENDER_PRESENTATION_BUDGETS.breakables.cullMarginPx
+  }
+
+  return GAME_RENDER_PRESENTATION_BUDGETS.effects.cullMarginPx
+}
+
+function isEntityInsideViewport(camera: GameRenderCamera, entity: GameRenderEntity): boolean {
+  return isEntityInsideCullMargin(camera, entity, 0)
+}
+
+function isEntityInsideCullMargin(camera: GameRenderCamera, entity: GameRenderEntity, marginPx: number): boolean {
+  const screen = gameRenderWorldToViewportPoint(camera, entity.position, entity.heightOffset ?? 0)
+  const size = entitySize(entity)
+  const radiusPx = Math.max(size.x, size.y) * pixelsPerWorldUnitForCamera(camera) * 0.5
+  const margin = marginPx + radiusPx
+
+  return screen.x >= -margin
+    && screen.x <= camera.viewport.width + margin
+    && screen.y >= -margin
+    && screen.y <= camera.viewport.height + margin
+}
+
+function entityDistanceToCamera(camera: GameRenderCamera, entity: GameRenderEntity): number {
+  return Math.hypot(entity.position.x - camera.position.x, entity.position.y - camera.position.y)
+}
+
+function shadowOwnerId(entity: GameRenderEntity): string | null {
+  const match = /^shadow:(.+)$/.exec(entity.id)
+
+  return match?.[1] ?? null
+}
+
+function uiMarkerOwnerId(entity: GameRenderEntity): string | null {
+  if (entity.kind !== 'ui-marker') {
+    return null
+  }
+
+  const playerMatch = /^ui:(?:health|weapon|ammo|downed|revive):(.+)$/.exec(entity.id)
+
+  if (playerMatch) {
+    return `player:${playerMatch[1]}`
+  }
+
+  const projectileMatch = /^ui:grenade-blast:(.+)$/.exec(entity.id)
+
+  if (projectileMatch) {
+    return `projectile:${projectileMatch[1]}`
+  }
+
+  return null
+}
+
+function localPlayerIndex(playerId: string): number {
+  const index = simulationPlayerIds.indexOf(playerId as typeof simulationPlayerIds[number])
+
+  return index === -1 ? simulationPlayerIds.length : index
+}
+
+function renderBoundsRectangle(bounds: GameRenderFrame['bounds']): Rectangle {
+  return new Rectangle(
+    bounds.min.x,
+    bounds.min.y,
+    bounds.max.x - bounds.min.x,
+    bounds.max.y - bounds.min.y,
+  )
 }
 
 function pixelsPerWorldUnitForCamera(camera: GameRenderCamera): number {

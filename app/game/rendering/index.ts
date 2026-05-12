@@ -26,5 +26,6 @@ export {
   createGameSceneRenderer,
   gameRenderWorldToViewportPoint,
   GameSceneRenderer,
+  GAME_RENDER_PRESENTATION_BUDGETS,
   viewportPointerWorldPoint,
 } from './pixi-renderer'
