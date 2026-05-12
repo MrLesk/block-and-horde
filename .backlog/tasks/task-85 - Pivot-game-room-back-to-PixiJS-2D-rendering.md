@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:23'
-updated_date: '2026-05-12 19:52'
+updated_date: '2026-05-12 19:55'
 labels:
   - architecture
   - rendering
@@ -46,21 +46,20 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Canonical docs identify PixiJS v8 as the game scene renderer and remove Three.js as the supported gameplay renderer path.
-- [ ] #2 New or replaced sprites, mockups, sprite sheets, and runtime visual assets for this pivot are generated with Codex image generation/imagegen and verified by the task that creates or integrates them.
-- [ ] #3 The playable game route renders the arena through a PixiJS-backed renderer that consumes Rust/WASM authority snapshots and events without mutating gameplay state, and the renderer replacement task verifies that output in browser before completion.
-- [ ] #4 The renderer has explicit scale targets and validation coverage for hundreds of players and thousands of zombies through batching, pooling, culling, and appropriate level-of-detail behavior, including its own dense-scene browser or headless performance smoke.
-- [ ] #5 Each child task includes focused automated tests, required docs updates, and task-specific verification evidence before being marked Done.
-- [ ] #6 The pivot removes active Three.js gameplay-renderer code instead of keeping dual renderer switches, compatibility fallbacks, or 3D runtime shims.
+- [ ] #2 New or replaced sprites, mockups, sprite sheets, and runtime visual assets for this pivot are generated with Codex image generation/imagegen.
+- [ ] #3 The playable game route renders the arena through a PixiJS-backed renderer that consumes Rust/WASM authority snapshots and events without mutating gameplay state.
+- [ ] #4 The renderer has explicit scale targets for hundreds of players and thousands of zombies through batching, pooling, culling, and appropriate level-of-detail behavior.
+- [ ] #5 The pivot removes active Three.js gameplay-renderer code instead of keeping dual renderer switches, compatibility fallbacks, or 3D runtime shims.
 <!-- AC:END -->
 
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
 1. Complete TASK-85.1 to make the PixiJS v8 2D renderer decision canonical in docs and agent instructions.
-2. Complete TASK-85.2 to generate and package the 2D visual direction and runtime sprite assets using Codex image generation/imagegen, including that task's own browser/contact-sheet verification.
-3. Complete TASK-85.3 to replace the Three.js runtime renderer with a PixiJS-backed createGameSceneRenderer path, remove 3D fallback code, and verify the playable route in browser inside that task.
-4. Complete TASK-85.4 to harden and verify the PixiJS renderer for dense rooms with pooling, batching, culling, level-of-detail behavior, automated stress tests, and that task's own dense-scene browser/headless smoke.
-5. Finalize this parent only after all child implementation tasks have their own validation notes and evidence.
+2. Complete TASK-85.2 to generate and package the 2D visual direction and runtime sprite assets using Codex image generation/imagegen.
+3. Complete TASK-85.3 to replace the Three.js runtime renderer with a PixiJS-backed createGameSceneRenderer path and remove 3D fallback code.
+4. Complete TASK-85.4 to harden the PixiJS renderer for dense rooms with pooling, batching, culling, and level-of-detail behavior.
+5. Finalize this parent only after each child task has satisfied its own task-specific DoD.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done
@@ -70,4 +69,7 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 - [ ] #3 Typecheck passes or limitation documented
 - [ ] #4 Tests pass or limitation documented
 - [ ] #5 Task final summary captures changes and verification
+- [ ] #6 All child tasks TASK-85.1 through TASK-85.4 are Done with their own acceptance criteria and Definition of Done satisfied.
+- [ ] #7 Parent final summary records the verification evidence produced by each child task.
+- [ ] #8 Whitespace/diff check passes or limitation documented.
 <!-- DOD:END -->

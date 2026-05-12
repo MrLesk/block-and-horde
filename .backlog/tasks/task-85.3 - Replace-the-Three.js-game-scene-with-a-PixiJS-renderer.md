@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:52'
+updated_date: '2026-05-12 19:55'
 labels:
   - rendering
   - gameplay
@@ -49,9 +49,6 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #3 The Three.js renderer implementation, 3D material helpers, GLB/model-related runtime paths, and 3D-only tests are removed or replaced directly rather than kept as fallbacks.
 - [ ] #4 The PixiJS renderer loads the generated asset manifest, maps render entities to sprites/containers, handles resize/camera/interpolation/layers, and destroys display objects/textures/canvas resources correctly.
 - [ ] #5 Rendering remains snapshot/event driven and does not write gameplay decisions back into the Rust/WASM authority, multiplayer protocol, or Vue state.
-- [ ] #6 Focused automated tests cover renderer export shape, render-frame mapping, asset alias mapping, mount/destroy behavior, cleanup behavior, and no remaining active Three.js runtime imports.
-- [ ] #7 This task verifies its own runtime output in browser on the playable game route: the PixiJS canvas is nonblank, generated sprites render, starting a run still works, and console/runtime checks show no renderer-breaking errors.
-- [ ] #8 Validation includes targeted rendering/runtime tests, lint, typecheck, full unit tests, local Worker route browser smoke evidence, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -61,8 +58,7 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 2. Replace Three.js dependencies and runtime imports with PixiJS v8 while keeping the external createGameSceneRenderer contract stable for callers where practical.
 3. Implement the PixiJS renderer path: async app init, asset loading, layer containers, camera transform, entity sprite sync, interpolation/effects, resize, and destroy cleanup.
 4. Remove stale Three.js renderer/material/model code and 3D-only tests directly; do not keep dual renderer fallbacks.
-5. Add focused tests for exports, mapping, mount/destroy, cleanup, and no active Three.js imports.
-6. Verify this task's own playable-route output in browser with screenshot/equivalent evidence and console/runtime checks, then run targeted and full validation.
+5. Add focused tests and verify playable-route output in browser as required by task-specific DoD.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done
@@ -72,4 +68,7 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #3 Typecheck passes or limitation documented
 - [ ] #4 Tests pass or limitation documented
 - [ ] #5 Task final summary captures changes and verification
+- [ ] #6 Focused automated tests cover renderer export shape, render-frame mapping, asset alias mapping, mount/destroy behavior, cleanup behavior, and no remaining active Three.js runtime imports.
+- [ ] #7 Playable-route browser smoke confirms the PixiJS canvas is nonblank, generated sprites render, starting a run still works, and console/runtime checks show no renderer-breaking errors.
+- [ ] #8 Whitespace/diff check passes or limitation documented.
 <!-- DOD:END -->

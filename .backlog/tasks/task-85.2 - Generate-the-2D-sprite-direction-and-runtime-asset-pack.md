@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:52'
+updated_date: '2026-05-12 19:55'
 labels:
   - visual-design
   - assets
@@ -42,9 +42,6 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #2 The accepted asset set covers players, at least the current zombie/enemy variants, weapons, pickups, crates, barrels, walls, projectiles, core combat effects, shadows, and required world/HUD markers used by the playable game route.
 - [ ] #3 Runtime assets are organized under the existing asset source/runtime directories with a deterministic generation or export path and clear project attribution/licensing notes.
 - [ ] #4 The game asset manifest and renderer-facing asset constants cover every committed runtime asset alias needed by the PixiJS renderer without stale Three.js/GLB model references.
-- [ ] #5 Automated asset tests verify manifest coverage, file existence, dimensions, transparent-background expectations where applicable, and missing-alias failure cases.
-- [ ] #6 This task verifies its own visual output by rendering a generated contact sheet or browser asset-preview page at expected combat scale and recording screenshot or equivalent evidence before completion.
-- [ ] #7 Validation includes focused asset tests, relevant rendering tests, lint, typecheck, full unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -55,7 +52,7 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 3. Select the readable direction in the game camera assumptions, then convert accepted images into deterministic runtime sprite sheets/atlas assets and manifest aliases.
 4. Update attribution/licensing notes and visual-language docs for the imagegen-based asset workflow.
 5. Add or update asset/manifest/rendering tests.
-6. Verify this task's own visual output through a contact sheet or browser asset-preview page at expected combat scale, capture evidence, then run focused tests plus full validation.
+6. Verify the visual output through a contact sheet or browser asset-preview page, then complete the project and task-specific DoD.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done
@@ -65,4 +62,7 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #3 Typecheck passes or limitation documented
 - [ ] #4 Tests pass or limitation documented
 - [ ] #5 Task final summary captures changes and verification
+- [ ] #6 Automated asset tests cover manifest coverage, file existence, dimensions, transparent-background expectations where applicable, and missing-alias failure cases.
+- [ ] #7 A generated contact sheet or browser asset-preview page is reviewed at expected combat scale with screenshot or equivalent evidence recorded.
+- [ ] #8 Whitespace/diff check passes or limitation documented.
 <!-- DOD:END -->

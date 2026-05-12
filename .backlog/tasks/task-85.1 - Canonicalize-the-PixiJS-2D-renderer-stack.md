@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:52'
+updated_date: '2026-05-12 19:55'
 labels:
   - architecture
   - rendering
@@ -43,8 +43,6 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #3 docs/setup.md, AGENTS.md, and any other active canonical docs that name the renderer are consistent with the PixiJS v8 2D direction and do not preserve Three.js fallback language.
 - [ ] #4 The docs state that new or replaced sprites, mockups, sprite sheets, and runtime visual source art for this pivot are generated with Codex image generation/imagegen and verified by the task that creates or integrates them.
 - [ ] #5 The renderer pivot docs do not treat touchscreen controls or nipplejs as part of the PixiJS renderer migration scope.
-- [ ] #6 Focused repository searches verify that active canonical docs no longer describe Three.js as the gameplay renderer, ignoring historical Backlog task records.
-- [ ] #7 Validation includes lint, typecheck, unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -54,8 +52,7 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 2. Rewrite active canonical docs so PixiJS v8 owns the game scene, Rust/WASM owns gameplay authority, Vue/Tailwind owns app/HUD UI, and Three.js is not preserved as a supported gameplay renderer.
 3. Add the imagegen asset-source rule to the appropriate canonical docs without exposing implementation details to player-facing copy.
 4. Keep touchscreen/nipplejs work out of the renderer pivot docs except where a separate cross-reference is genuinely necessary.
-5. Run focused searches for active Three.js renderer language outside historical Backlog records and fix remaining canonical mismatches.
-6. Run lint, typecheck, unit tests, and git diff whitespace checks; record validation in task notes/final summary.
+5. Run focused searches and the project validation required by DoD.
 <!-- SECTION:PLAN:END -->
 
 ## Definition of Done
@@ -65,4 +62,6 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #3 Typecheck passes or limitation documented
 - [ ] #4 Tests pass or limitation documented
 - [ ] #5 Task final summary captures changes and verification
+- [ ] #6 Focused repository searches confirm active canonical docs no longer describe Three.js as the gameplay renderer, excluding historical Backlog records.
+- [ ] #7 Whitespace/diff check passes or limitation documented.
 <!-- DOD:END -->
