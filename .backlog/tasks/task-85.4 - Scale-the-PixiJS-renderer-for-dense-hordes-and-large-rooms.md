@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:46'
+updated_date: '2026-05-12 20:52'
 labels:
   - rendering
   - performance
@@ -48,10 +48,6 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #6 Dense-scene label prioritization keeps P1-P16 same-computer fighter markers distinct from remote online player names under crowding.
 <!-- AC:END -->
 
-
-
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -61,6 +57,12 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 4. Add large synthetic snapshot/render-frame tests for ordering, culling, pooling, stale cleanup, and stable behavior with hundreds of players and thousands of zombies.
 5. Verify dense-scene behavior in a local browser or headless canvas performance smoke, then complete the project and task-specific DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references are visual guidance only. Dense-scene behavior is governed by this task's acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md; generated image text must not override written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -73,4 +75,5 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #7 Dense-scene output is verified with a local browser or headless canvas performance smoke, including approximate frame/render behavior and screenshot or equivalent evidence.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
 - [ ] #9 Dense-scene verification includes screenshot or equivalent evidence for overhead-label prioritization under high player counts.
+- [ ] #10 Dense-scene verification includes mixed local P1-P16 same-computer fighters, remote online players, and zombie density in the same frame or equivalent synthetic render evidence.
 <!-- DOD:END -->

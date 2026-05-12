@@ -13,9 +13,12 @@ The mockups cover the current visible product surfaces:
 - active arena HUD for dense online rooms
 - mobile touch controls with dense-room overhead labels
 
-The mockups are visual targets, not exact implementation specs. Runtime copy,
-layout, and controls must still follow the canonical product docs and the
-actual Vue/Nuxt routes.
+The mockups are visual references only. They are not the source of truth.
+Runtime copy, layout, controls, and behavior must follow the written task
+acceptance criteria, task Definition of Done, this README, the canonical product
+docs, and the actual Vue/Nuxt route contracts. Generated image text, room codes,
+labels, icons, and fine details must be ignored when they conflict with written
+requirements.
 
 ## Current Screenshots
 
@@ -95,6 +98,17 @@ Cropped per-screen mockups live in `mockups/`.
 - `mockups/mockup-unified-lobby.png`
 - `mockups/mockup-arena-hud.png`
 - `mockups/mockup-mobile-arena.png`
+
+## Mockup Mapping
+
+- `mockups/mockup-home.png`: TASK-87 home implementation reference.
+- `mockups/mockup-unified-lobby.png`: TASK-87 unified host/guest lobby
+  implementation reference.
+- `mockups/mockup-arena-hud.png`: TASK-85.3 renderer implementation reference
+  and TASK-85.4 dense-scene scale reference.
+- `mockups/mockup-mobile-arena.png`: TASK-86 touchscreen control reference.
+- `imagegen/imagegen-ui-direction-board.png`: TASK-85.2 visual-direction review
+  reference, not an implementation source of truth.
 
 ## Design Rules
 

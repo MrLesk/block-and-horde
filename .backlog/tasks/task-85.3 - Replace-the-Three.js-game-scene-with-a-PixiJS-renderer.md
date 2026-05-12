@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:46'
+updated_date: '2026-05-12 20:52'
 labels:
   - rendering
   - gameplay
@@ -57,12 +57,6 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #8 Overhead local-player markers distinguish P1-P16 same-computer fighters from named remote online players in active play.
 <!-- AC:END -->
 
-
-
-
-
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -72,6 +66,12 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 4. Remove stale Three.js renderer/material/model code and 3D-only tests directly; do not keep dual renderer fallbacks.
 5. Add focused tests and verify playable-route output in browser as required by task-specific DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references are visual guidance only. The renderer contract is defined by this task's acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md; generated image text must not override written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -84,4 +84,5 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #7 Playable-route browser smoke confirms the PixiJS canvas is nonblank, generated sprites render, starting a run still works, and console/runtime checks show no renderer-breaking errors.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
 - [ ] #9 Playable-route browser smoke records screenshot evidence that active play uses minimal global HUD chrome and overhead player information.
+- [ ] #10 Playable-route browser smoke includes a mixed local/online fixture showing multiple same-computer P-seat markers and remote online player names as distinct overhead treatments.
 <!-- DOD:END -->

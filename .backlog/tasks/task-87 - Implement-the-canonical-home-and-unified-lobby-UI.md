@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 20:30'
-updated_date: '2026-05-12 20:45'
+updated_date: '2026-05-12 20:52'
 labels:
   - frontend
   - ux
@@ -48,6 +48,12 @@ Implement the current canonical public home and lobby UI direction after mockup 
 - [ ] #6 The lobby does not include ready/not-ready state, ready buttons, mark-as-ready actions, or waiting-for-ready copy.
 - [ ] #7 Responsive browser evidence covers home, host lobby, and guest lobby at desktop and mobile widths, including a populated fixture with 16 local players and at least 100 online players.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references are visual guidance only. The home/lobby contract is defined by this task's acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md; generated image text must not override written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

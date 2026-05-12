@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 20:45'
+updated_date: '2026-05-12 20:52'
 labels:
   - visual-design
   - assets
@@ -54,12 +54,6 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #7 Accepted lobby UI references distinguish local P1-P16 same-computer seats from remote online players, include local-player removal controls, and exclude ready/not-ready lobby state.
 <!-- AC:END -->
 
-
-
-
-
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -70,6 +64,12 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 5. Add or update asset/manifest/rendering tests.
 6. Verify the visual output through a contact sheet or browser asset-preview page, then complete the project and task-specific DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references are visual guidance only. The task acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md are the source of truth; generated image text, room codes, labels, and icons must be ignored when they conflict with the written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

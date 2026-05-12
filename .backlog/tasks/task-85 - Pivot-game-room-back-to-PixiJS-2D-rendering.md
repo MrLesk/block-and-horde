@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:23'
-updated_date: '2026-05-12 20:09'
+updated_date: '2026-05-12 20:53'
 labels:
   - architecture
   - rendering
@@ -57,8 +57,6 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 - [ ] #6 Player-facing in-game UI stays minimal under high player counts, with player identity and gameplay-relevant per-player status shown as compact overhead labels anchored to player sprites instead of persistent roster/dashboard panels.
 <!-- AC:END -->
 
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -68,6 +66,12 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 4. Complete TASK-85.4 to harden the PixiJS renderer for dense rooms with pooling, batching, culling, and level-of-detail behavior.
 5. Finalize this parent only after each child task has satisfied its own task-specific DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references for this initiative are visual guidance only. The source of truth is the written acceptance criteria, Definition of Done, docs/design/pixi-2d-pivot/README.md, and canonical docs; generated image text and details must not override those written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

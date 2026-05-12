@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:50'
-updated_date: '2026-05-12 20:46'
+updated_date: '2026-05-12 20:52'
 labels:
   - mobile
   - input
@@ -50,12 +50,6 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #8 Mobile overhead labels distinguish focused and nearby P1-P16 same-computer fighters from remote online players while preserving the next/previous weapon controls.
 <!-- AC:END -->
 
-
-
-
-
-
-
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
@@ -66,6 +60,12 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 5. Add focused input/runtime tests.
 6. Verify the task in browser using a mobile/touch viewport on the playable game route, then complete the project and task-specific DoD.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Mockup references are visual guidance only. The mobile input contract is defined by this task's acceptance criteria, Definition of Done, and docs/design/pixi-2d-pivot/README.md; generated image text must not override written requirements.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -79,4 +79,5 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #8 Whitespace/diff check passes or limitation documented.
 - [ ] #9 Mobile/touch browser smoke records screenshot evidence that touch controls, minimal HUD chrome, and overhead player information coexist without blocking play.
 - [ ] #10 Mobile/touch browser smoke verifies next/previous weapon controls, current-weapon display near the shoot control, and no persistent weapon strip.
+- [ ] #11 Mobile/touch verification includes same-computer P-seat overhead markers, remote online labels, next/previous weapon controls, and current-weapon display in the same smoke evidence.
 <!-- DOD:END -->
