@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - visual-design
   - assets
@@ -14,9 +14,18 @@ labels:
 milestone: m-1
 dependencies:
   - TASK-85.1
+references:
+  - docs/design/pixi-2d-pivot/imagegen/imagegen-ui-direction-board.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-home.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-host-lobby.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-invite-lobby.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-ready-room.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-arena-hud.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-touch-controls.png
 documentation:
   - docs/visual-language.md
   - docs/stack.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - assets/source/game
   - public/assets/game
@@ -42,7 +51,10 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #2 The accepted asset set covers players, at least the current zombie/enemy variants, weapons, pickups, crates, barrels, walls, projectiles, core combat effects, shadows, and required world/HUD markers used by the playable game route.
 - [ ] #3 Runtime assets are organized under the existing asset source/runtime directories with a deterministic generation or export path and clear project attribution/licensing notes.
 - [ ] #4 The game asset manifest and renderer-facing asset constants cover every committed runtime asset alias needed by the PixiJS renderer without stale Three.js/GLB model references.
+- [ ] #5 Accepted mockups and generated visual assets include compact overhead player-info treatments for online crowds and 1-16 local players, without large persistent player roster panels during active play.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -65,4 +77,5 @@ Create the current 2D visual direction for the PixiJS renderer using Codex image
 - [ ] #6 Automated asset tests cover manifest coverage, file existence, dimensions, transparent-background expectations where applicable, and missing-alias failure cases.
 - [ ] #7 A generated contact sheet or browser asset-preview page is reviewed at expected combat scale with screenshot or equivalent evidence recorded.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
+- [ ] #9 Visual review evidence verifies overhead labels remain readable at combat scale and that active-play mockups keep global UI minimal.
 <!-- DOD:END -->

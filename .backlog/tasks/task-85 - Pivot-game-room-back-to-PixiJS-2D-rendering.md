@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:23'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - architecture
   - rendering
@@ -14,12 +14,16 @@ labels:
   - docs
 milestone: m-1
 dependencies: []
+references:
+  - docs/design/pixi-2d-pivot/current/current-ui-contact-sheet.png
+  - docs/design/pixi-2d-pivot/imagegen/imagegen-ui-direction-board.png
 documentation:
   - docs/stack.md
   - docs/visual-language.md
   - docs/simulation.md
   - docs/gameplay.md
   - docs/setup.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - docs/stack.md
   - docs/visual-language.md
@@ -50,7 +54,10 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 - [ ] #3 The playable game route renders the arena through a PixiJS-backed renderer that consumes Rust/WASM authority snapshots and events without mutating gameplay state.
 - [ ] #4 The renderer has explicit scale targets for hundreds of players and thousands of zombies through batching, pooling, culling, and appropriate level-of-detail behavior.
 - [ ] #5 The pivot removes active Three.js gameplay-renderer code instead of keeping dual renderer switches, compatibility fallbacks, or 3D runtime shims.
+- [ ] #6 Player-facing in-game UI stays minimal under high player counts, with player identity and gameplay-relevant per-player status shown as compact overhead labels anchored to player sprites instead of persistent roster/dashboard panels.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -72,4 +79,5 @@ Parent initiative for replacing the current Three.js game scene with a PixiJS v8
 - [ ] #6 All child tasks TASK-85.1 through TASK-85.4 are Done with their own acceptance criteria and Definition of Done satisfied.
 - [ ] #7 Parent final summary records the verification evidence produced by each child task.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
+- [ ] #9 Parent verification summary confirms child evidence covers minimal HUD behavior and overhead player information for dense online play and up to 16 local players.
 <!-- DOD:END -->

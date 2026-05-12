@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - rendering
   - gameplay
@@ -15,11 +15,15 @@ milestone: m-1
 dependencies:
   - TASK-85.1
   - TASK-85.2
+references:
+  - docs/design/pixi-2d-pivot/mockups/mockup-ready-room.png
+  - docs/design/pixi-2d-pivot/mockups/mockup-arena-hud.png
 documentation:
   - docs/stack.md
   - docs/visual-language.md
   - docs/simulation.md
   - docs/setup.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - package.json
   - bun.lock
@@ -49,7 +53,10 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #3 The Three.js renderer implementation, 3D material helpers, GLB/model-related runtime paths, and 3D-only tests are removed or replaced directly rather than kept as fallbacks.
 - [ ] #4 The PixiJS renderer loads the generated asset manifest, maps render entities to sprites/containers, handles resize/camera/interpolation/layers, and destroys display objects/textures/canvas resources correctly.
 - [ ] #5 Rendering remains snapshot/event driven and does not write gameplay decisions back into the Rust/WASM authority, multiplayer protocol, or Vue state.
+- [ ] #6 The PixiJS renderer presents player names, health, ammo/status, and local-player markers as compact overhead elements anchored to player sprites, while the global HUD remains minimal.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -71,4 +78,5 @@ Implement the canonical PixiJS v8 game scene renderer for the playable game rout
 - [ ] #6 Focused automated tests cover renderer export shape, render-frame mapping, asset alias mapping, mount/destroy behavior, cleanup behavior, and no remaining active Three.js runtime imports.
 - [ ] #7 Playable-route browser smoke confirms the PixiJS canvas is nonblank, generated sprites render, starting a run still works, and console/runtime checks show no renderer-breaking errors.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
+- [ ] #9 Playable-route browser smoke records screenshot evidence that active play uses minimal global HUD chrome and overhead player information.
 <!-- DOD:END -->

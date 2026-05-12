@@ -5,17 +5,20 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:50'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - mobile
   - input
   - gameplay
   - tests
 dependencies: []
+references:
+  - docs/design/pixi-2d-pivot/mockups/mockup-touch-controls.png
 documentation:
   - docs/stack.md
   - docs/gameplay.md
   - docs/visual-language.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - package.json
   - bun.lock
@@ -42,7 +45,10 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #3 nipplejs movement and aiming output maps into the same runtime input state and command sequencing used by existing local controls.
 - [ ] #4 Touch controls support expected gameplay actions for moving, aiming/firing, and any currently committed weapon/use controls needed to play a run on a touchscreen device.
 - [ ] #5 Player-facing labels or helper text use player-native terms and avoid networking, authority, protocol, or implementation terminology.
+- [ ] #6 Touch-control layout keeps persistent mobile chrome minimal and preserves overhead player labels as the primary place for per-player information.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -65,4 +71,5 @@ Add touchscreen controls for phones, tablets, and touch-capable browsers using n
 - [ ] #6 Focused input/runtime tests cover touch-device detection boundaries, input mapping from nipplejs events into runtime input state, cleanup on unmount, and coexistence with keyboard/mouse/gamepad paths.
 - [ ] #7 Mobile/touch viewport browser smoke verifies the playable game route, with screenshot or equivalent evidence plus console/runtime findings recorded.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
+- [ ] #9 Mobile/touch browser smoke records screenshot evidence that touch controls, minimal HUD chrome, and overhead player information coexist without blocking play.
 <!-- DOD:END -->

@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - rendering
   - performance
@@ -14,10 +14,13 @@ labels:
 milestone: m-1
 dependencies:
   - TASK-85.3
+references:
+  - docs/design/pixi-2d-pivot/mockups/mockup-arena-hud.png
 documentation:
   - docs/stack.md
   - docs/visual-language.md
   - docs/simulation.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - app/game/rendering
   - tests/game-rendering.test.ts
@@ -41,7 +44,10 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #2 PixiJS display objects are pooled or reused for high-churn entities, and stale entities are removed without leaking display objects, textures, or event listeners.
 - [ ] #3 Culling and level-of-detail behavior is renderer-owned, deterministic from camera/entity data, and does not hide gameplay information the player needs to act on.
 - [ ] #4 High-volume repeated visuals use PixiJS-friendly batching or ParticleContainer/Particle where appropriate, with dynamic properties declared only where needed.
+- [ ] #5 Dense-scene presentation prioritizes overhead player-info readability for hundreds of online players and up to 16 local players without moving per-player state into large global panels.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -63,4 +69,5 @@ Add the renderer-side scale path for the new PixiJS 2D scene so the presentation
 - [ ] #6 Automated stress tests cover large render-frame inputs, culling boundaries, layer ordering, object pool reuse, stale entity cleanup, and stable frame output for large player/zombie counts.
 - [ ] #7 Dense-scene output is verified with a local browser or headless canvas performance smoke, including approximate frame/render behavior and screenshot or equivalent evidence.
 - [ ] #8 Whitespace/diff check passes or limitation documented.
+- [ ] #9 Dense-scene verification includes screenshot or equivalent evidence for overhead-label prioritization under high player counts.
 <!-- DOD:END -->

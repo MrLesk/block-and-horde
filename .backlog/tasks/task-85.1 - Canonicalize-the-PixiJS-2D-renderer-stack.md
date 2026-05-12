@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - Codex
 created_date: '2026-05-12 19:24'
-updated_date: '2026-05-12 19:55'
+updated_date: '2026-05-12 20:09'
 labels:
   - architecture
   - rendering
@@ -13,11 +13,15 @@ labels:
   - visual-design
 milestone: m-1
 dependencies: []
+references:
+  - docs/design/pixi-2d-pivot/current/current-ui-contact-sheet.png
+  - docs/design/pixi-2d-pivot/imagegen/imagegen-ui-direction-board.png
 documentation:
   - docs/stack.md
   - docs/visual-language.md
   - docs/setup.md
   - docs/simulation.md
+  - docs/design/pixi-2d-pivot/README.md
 modified_files:
   - docs/stack.md
   - docs/visual-language.md
@@ -43,7 +47,10 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #3 docs/setup.md, AGENTS.md, and any other active canonical docs that name the renderer are consistent with the PixiJS v8 2D direction and do not preserve Three.js fallback language.
 - [ ] #4 The docs state that new or replaced sprites, mockups, sprite sheets, and runtime visual source art for this pivot are generated with Codex image generation/imagegen and verified by the task that creates or integrates them.
 - [ ] #5 The renderer pivot docs do not treat touchscreen controls or nipplejs as part of the PixiJS renderer migration scope.
+- [ ] #6 Canonical visual docs state that in-game player information belongs above player sprites and that persistent global HUD chrome stays minimal for hundreds of online players and up to 16 local players.
 <!-- AC:END -->
+
+
 
 ## Implementation Plan
 
@@ -64,4 +71,5 @@ Replace the current canonical Three.js renderer decision with a PixiJS v8 2D spr
 - [ ] #5 Task final summary captures changes and verification
 - [ ] #6 Focused repository searches confirm active canonical docs no longer describe Three.js as the gameplay renderer, excluding historical Backlog records.
 - [ ] #7 Whitespace/diff check passes or limitation documented.
+- [ ] #8 Focused documentation review confirms active docs do not describe large persistent in-game player rosters or dashboard HUDs as the canonical play view.
 <!-- DOD:END -->
