@@ -1,0 +1,67 @@
+---
+id: TASK-85.2
+title: Generate the 2D sprite direction and runtime asset pack
+status: To Do
+assignee:
+  - Codex
+created_date: '2026-05-12 19:24'
+updated_date: '2026-05-12 19:26'
+labels:
+  - visual-design
+  - assets
+  - rendering
+  - tests
+milestone: m-1
+dependencies:
+  - TASK-85.1
+documentation:
+  - docs/visual-language.md
+  - docs/stack.md
+modified_files:
+  - assets/source/game
+  - public/assets/game
+  - app/game/assets/manifest.ts
+  - docs/visual-language.md
+  - assets/source/game/ATTRIBUTION.md
+  - tests/game-assets.test.ts
+  - tests/game-rendering.test.ts
+parent_task_id: TASK-85
+priority: high
+ordinal: 1200
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Create the current 2D visual direction for the PixiJS renderer using Codex image generation/imagegen for all new mockups, sprite source art, sprite sheets, and runtime visual assets. The output should be project-owned 2D art that reads clearly in the Block & Horde game camera: active players, common zombie variants, weapons, pickups, crates, barrels, walls, floor details, projectiles, impact effects, explosions, shadows, and HUD/world markers. Avoid Three.js model assets, GLB/GLTF runtime assets, manually drawn placeholder SVGs as the final source, or copied/protected Boxhead art. Generated images must be reviewed as audience-facing game assets, then converted into deterministic runtime sheets/atlases and manifest entries for the PixiJS renderer.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Codex image generation/imagegen is used to produce the accepted mockup direction and all new or replaced sprite/source-art imagery for this task.
+- [ ] #2 The accepted asset set covers players, at least the current zombie/enemy variants, weapons, pickups, crates, barrels, walls, projectiles, core combat effects, shadows, and required world/HUD markers used by the playable game route.
+- [ ] #3 Runtime assets are organized under the existing asset source/runtime directories with a deterministic generation or export path and clear project attribution/licensing notes.
+- [ ] #4 The game asset manifest and renderer-facing asset constants cover every committed runtime asset alias needed by the PixiJS renderer without stale Three.js/GLB model references.
+- [ ] #5 Automated asset tests verify manifest coverage, file existence, dimensions, transparent-background expectations where applicable, and missing-alias failure cases.
+- [ ] #6 A visual contact sheet or equivalent preview is generated from the runtime assets and reviewed for readability at expected combat scale before completion.
+- [ ] #7 Validation includes focused asset tests, relevant rendering tests, lint, typecheck, full unit tests, and git diff whitespace checks, with any limitation recorded in the task notes.
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Read the canonical visual-language and stack docs after TASK-85.1.
+2. Use Codex image generation/imagegen to create candidate 2D mockups and sprite/source-art sheets for players, enemy variants, props, pickups, projectiles, effects, shadows, and markers.
+3. Select the readable direction in the game camera, then convert accepted images into deterministic runtime sprite sheets/atlas assets and manifest aliases.
+4. Update attribution/licensing notes and visual-language docs for the imagegen-based asset workflow.
+5. Add or update asset/manifest/rendering tests, generate a contact sheet preview, and run focused tests plus full validation.
+<!-- SECTION:PLAN:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Relevant docs updated
+- [ ] #2 Lint passes or limitation documented
+- [ ] #3 Typecheck passes or limitation documented
+- [ ] #4 Tests pass or limitation documented
+- [ ] #5 Task final summary captures changes and verification
+<!-- DOD:END -->
