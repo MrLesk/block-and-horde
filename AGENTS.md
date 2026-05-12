@@ -81,8 +81,8 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 - Inspect the worktree before staging, committing, pushing, or reverting anything, and isolate only the files required for your task.
 - When parallel work is present, adapt to it. Read carefully, avoid overwriting others, and stage or commit only the changes required for your task.
 - Do not overwrite, revert, or "clean up" changes you did not make unless the user explicitly asks you to do so.
-- Default git workflow for this repository is to commit directly on `main` and push to `origin/main`.
-- When a user-requested change is complete, commit and push it unless the user explicitly asks not to.
+- Agent git workflow is to commit directly on `main` and push to `origin/main`.
+- When user-requested work is complete, agents commit and push it unless the user explicitly asks not to.
 - Do not create feature branches or PRs unless the user explicitly asks for them.
 - Prefer updating existing canonical docs over creating duplicate notes.
 - Separate product concepts from storage and transport details when possible.

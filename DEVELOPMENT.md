@@ -99,23 +99,11 @@ Object path, direct WebRTC room flow, and game route mount.
 
 ## Backlog Workflow
 
-This repository uses Backlog.md for task management. Before creating, executing,
-or finalizing tracked work, read the Backlog MCP workflow overview and the
-specific execution or finalization guide that applies.
+This repository uses Backlog.md for task management. Search existing tasks before
+creating new work, keep task status and notes current while working, and close
+tasks only after acceptance criteria and Definition of Done are satisfied.
 
-For tracked tasks:
-
-1. Use Backlog MCP tools instead of editing `.backlog/tasks/*.md` directly.
-2. Search existing tasks before creating new work.
-3. Mark the task `In Progress`, assign yourself, and record the implementation
-   plan in the task before editing files.
-4. Keep acceptance criteria and implementation notes current as work completes.
-5. When the task is complete, check acceptance criteria and Definition of Done,
-   write a final summary, and set the task to `Done`.
-
-Do not commit unless the user asks. When committing task work, include the
-related `.backlog/tasks/task-*.md` file in the same commit and use the task
-message format from `AGENTS.md`.
+For tracked work, include the task ID in related commits or pull requests.
 
 ## Repository Policy
 
@@ -129,6 +117,6 @@ the user explicitly requests them. When a model or contract changes, update
 callers to the canonical shape directly. If data migration is needed, use an
 explicit migration or backfill plan instead of runtime compatibility behavior.
 
-Assume other agents may be editing nearby files. Inspect the worktree before
-staging, committing, or reverting. Do not overwrite, revert, or clean up changes
-you did not make unless the user explicitly asks for that operation.
+Assume other contributors may be editing nearby files. Inspect the worktree
+before staging, committing, or reverting. Do not overwrite, revert, or clean up
+changes you did not make unless explicitly coordinated.
