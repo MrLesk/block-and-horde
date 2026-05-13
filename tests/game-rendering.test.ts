@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
-import { GAME_ASSET_ALIASES, GAME_ASSET_BUNDLES, GAME_ASSET_MANIFEST_PATH } from '../app/game/assets/manifest'
+import {
+  GAME_ASSET_ALIASES,
+  GAME_ASSET_BUNDLES,
+  GAME_ASSET_MANIFEST_PATH,
+  gameDirectionalActorAssetAlias,
+} from '../app/game/assets/manifest'
 import {
   buildGameRenderFrame,
   collectRenderEffectsFromEvents,
@@ -252,16 +257,19 @@ const renderConfig = {
       id: 'zombie-1',
       kind: 'zombie',
       position: { x: 4, y: -1 },
+      targetPlayerId: 'player1',
     },
     {
       id: 'brute-1',
       kind: 'brute',
       position: { x: -4, y: 2 },
+      targetPlayerId: 'player1',
     },
     {
       id: 'runner-1',
       kind: 'runner',
       position: { x: 1, y: -3 },
+      targetPlayerId: 'player2',
     },
   ],
   arenaObjects: [
@@ -412,12 +420,12 @@ describe('game render frame mapping', () => {
     const aliasesById = new Map(frame.entities.map(entity => [entity.id, entity.assetAlias]))
 
     expect(aliasesById.get('arena-floor')).toBe(GAME_ASSET_ALIASES.arenaFloorTile)
-    expect(aliasesById.get('player:player1')).toBe(GAME_ASSET_ALIASES.playerP01)
-    expect(aliasesById.get('player:player2')).toBe(GAME_ASSET_ALIASES.playerP02)
-    expect(aliasesById.get('player:online-1')).toBe(GAME_ASSET_ALIASES.playerGuest)
-    expect(aliasesById.get('enemy:zombie-1')).toBe(GAME_ASSET_ALIASES.enemyZombie)
-    expect(aliasesById.get('enemy:brute-1')).toBe(GAME_ASSET_ALIASES.enemyBrute)
-    expect(aliasesById.get('enemy:runner-1')).toBe(GAME_ASSET_ALIASES.enemyRunner)
+    expect(aliasesById.get('player:player1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'east'))
+    expect(aliasesById.get('player:player2')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP02, 'west'))
+    expect(aliasesById.get('player:online-1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerGuest, 'east'))
+    expect(aliasesById.get('enemy:zombie-1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyZombie, 'west'))
+    expect(aliasesById.get('enemy:brute-1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyBrute, 'northeast'))
+    expect(aliasesById.get('enemy:runner-1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyRunner, 'south'))
     expect(aliasesById.get('projectile:round-1')).toBe(GAME_ASSET_ALIASES.projectilePistolRound)
     expect(aliasesById.get('pickup:health-1')).toBe(GAME_ASSET_ALIASES.pickupHealth)
     expect(aliasesById.get('ui:health:player1')).toBe(GAME_ASSET_ALIASES.uiHealthBar)
@@ -426,6 +434,121 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('ui:weapon:player2')).toBeUndefined()
     expect(aliasesById.get('arena-object:wall-north')).toBe(GAME_ASSET_ALIASES.arenaWallBlock)
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
+  })
+
+  it('selects directional actor frames without rotating players or enemies', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'directional-render-test',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+          aimDirection: { x: 1, y: 1 },
+        },
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 2, y: 0 },
+          aimDirection: { x: -1, y: -1 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'targeting-zombie',
+          kind: 'zombie',
+          position: { x: 3, y: 0 },
+          targetPlayerId: 'player1',
+        },
+        {
+          id: 'moving-runner',
+          kind: 'runner',
+          position: { x: 5, y: 0 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'direction-round',
+          kind: 'pistol-round',
+          ownerPlayerId: 'player1',
+          position: { x: 0.5, y: 0.5 },
+          velocity: { x: 0, y: 1 },
+          damage: 10,
+          knockbackImpulse: 0,
+          blastRadius: null,
+          lifetimeTicks: 30,
+        },
+      ],
+    }, {
+      enemies: [
+        {
+          id: 'targeting-zombie',
+          kind: 'zombie',
+          status: 'active',
+          waveNumber: null,
+          spawnStartedTick: null,
+          spawnActivationTick: null,
+          position: { x: 3, y: 0 },
+          velocity: { x: 0, y: 0 },
+          knockbackVelocity: { x: 0, y: 0 },
+          health: 60,
+          maxHealth: 60,
+          movementSpeed: 1.45,
+          contactDamage: 10,
+          contactRadius: 0.82,
+          attackCooldownTicks: 36,
+          attackCooldownTicksRemaining: 0,
+          contactKnockbackImpulse: 3,
+          scoreValue: 10,
+          targetPlayerId: 'player1',
+        },
+        {
+          id: 'moving-runner',
+          kind: 'runner',
+          status: 'active',
+          waveNumber: null,
+          spawnStartedTick: null,
+          spawnActivationTick: null,
+          position: { x: 5, y: 0 },
+          velocity: { x: 0, y: -2 },
+          knockbackVelocity: { x: 0, y: 0 },
+          health: 45,
+          maxHealth: 45,
+          movementSpeed: 2.35,
+          contactDamage: 8,
+          contactRadius: 0.74,
+          attackCooldownTicks: 30,
+          attackCooldownTicksRemaining: 0,
+          contactKnockbackImpulse: 2.4,
+          scoreValue: 15,
+          targetPlayerId: null,
+        },
+      ],
+    })
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      focusedPlayerId: 'player1',
+    })
+    const byId = new Map(frame.entities.map(entity => [entity.id, entity]))
+
+    expect(byId.get('player:player1')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'southeast'),
+      rotation: 0,
+    })
+    expect(byId.get('player:online-1')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerGuest, 'northwest'),
+      rotation: 0,
+    })
+    expect(byId.get('enemy:targeting-zombie')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyZombie, 'west'),
+      rotation: 0,
+    })
+    expect(byId.get('enemy:moving-runner')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyRunner, 'north'),
+      rotation: 0,
+    })
+    expect(byId.get('projectile:direction-round')?.rotation).toBeCloseTo(Math.PI / 2)
   })
 
   it('keeps focused-player weapon UI compact instead of rendering every player weapon', () => {
@@ -501,7 +624,9 @@ describe('PixiJS renderer lifecycle', () => {
     expect(container.appendChild).toHaveBeenCalledWith(app.canvas)
     expect(app.renderer.resize).toHaveBeenCalledWith(1280, 720)
     expect(app.render).toHaveBeenCalled()
-    expect(frame.entities.some(entity => entity.assetAlias === GAME_ASSET_ALIASES.playerP01)).toBe(true)
+    expect(frame.entities.some(entity =>
+      entity.assetAlias === gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'east'),
+    )).toBe(true)
     expect(worldLayer.children.some(child => child.label === 'player:player1')).toBe(true)
     expect(healthProgress).toBeDefined()
     expect(ammoProgress).toBeDefined()
@@ -594,6 +719,10 @@ describe('PixiJS renderer lifecycle', () => {
     const particleLayers = worldLayer.children.filter(child => child.label.startsWith('particle-enemy-layer:'))
     const particleCount = particleLayers.reduce((count, layer) =>
       count + ('particleChildren' in layer ? layer.particleChildren.length : 0), 0)
+    const particleRotations = particleLayers.flatMap(layer =>
+      'particleChildren' in layer ? layer.particleChildren.map(particle => particle.rotation) : [])
+    const particleDynamicProperties = particleLayers.map(layer =>
+      'dynamicProperties' in layer ? layer.dynamicProperties as { rotation?: unknown } : null)
     const labelTexts = overhead.children
       .flatMap(child => child.children)
       .filter((child): child is typeof child & { text: string } => 'text' in child)
@@ -608,6 +737,9 @@ describe('PixiJS renderer lifecycle', () => {
     ])
     expect(fullEnemyCount).toBeLessThanOrEqual(GAME_RENDER_PRESENTATION_BUDGETS.enemies.fullSprites)
     expect(particleLayers.length).toBeGreaterThan(0)
+    expect(particleLayers.every(layer => layer.label.startsWith('particle-enemy-layer:enemy.zombie.'))).toBe(true)
+    expect(particleDynamicProperties.every(properties => properties?.rotation === false)).toBe(true)
+    expect(particleRotations.every(rotation => rotation === 0)).toBe(true)
     expect(particleCount).toBeGreaterThan(0)
     expect(particleCount).toBeLessThanOrEqual(GAME_RENDER_PRESENTATION_BUDGETS.enemies.particleSprites)
     expect(labelTexts).toEqual(expect.arrayContaining(simulationPlayerIds.map((_playerId, index) => `P${index + 1}`)))

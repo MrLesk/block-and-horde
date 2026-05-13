@@ -5,103 +5,865 @@
       "assets": [
         {
           "alias": [
+            "player.p01",
             "player.host",
-            "player.p01"
+            "player.p01.east",
+            "player.host.east"
           ],
-          "src": "/assets/game/v1/characters/player-p01.png",
+          "src": "/assets/game/v1/characters/player-p01-east.png",
           "parser": "texture"
         },
         {
           "alias": [
-            "player.guest",
-            "player.p02"
+            "player.p01.southeast",
+            "player.host.southeast"
           ],
-          "src": "/assets/game/v1/characters/player-p02.png",
+          "src": "/assets/game/v1/characters/player-p01-southeast.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p03",
-          "src": "/assets/game/v1/characters/player-p03.png",
+          "alias": [
+            "player.p01.south",
+            "player.host.south"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-south.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p04",
-          "src": "/assets/game/v1/characters/player-p04.png",
+          "alias": [
+            "player.p01.southwest",
+            "player.host.southwest"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-southwest.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p05",
-          "src": "/assets/game/v1/characters/player-p05.png",
+          "alias": [
+            "player.p01.west",
+            "player.host.west"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-west.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p06",
-          "src": "/assets/game/v1/characters/player-p06.png",
+          "alias": [
+            "player.p01.northwest",
+            "player.host.northwest"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-northwest.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p07",
-          "src": "/assets/game/v1/characters/player-p07.png",
+          "alias": [
+            "player.p01.north",
+            "player.host.north"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-north.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p08",
-          "src": "/assets/game/v1/characters/player-p08.png",
+          "alias": [
+            "player.p01.northeast",
+            "player.host.northeast"
+          ],
+          "src": "/assets/game/v1/characters/player-p01-northeast.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p09",
-          "src": "/assets/game/v1/characters/player-p09.png",
+          "alias": [
+            "player.p02",
+            "player.guest",
+            "player.p02.east",
+            "player.guest.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-east.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p10",
-          "src": "/assets/game/v1/characters/player-p10.png",
+          "alias": [
+            "player.p02.southeast",
+            "player.guest.southeast"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-southeast.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p11",
-          "src": "/assets/game/v1/characters/player-p11.png",
+          "alias": [
+            "player.p02.south",
+            "player.guest.south"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-south.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p12",
-          "src": "/assets/game/v1/characters/player-p12.png",
+          "alias": [
+            "player.p02.southwest",
+            "player.guest.southwest"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-southwest.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p13",
-          "src": "/assets/game/v1/characters/player-p13.png",
+          "alias": [
+            "player.p02.west",
+            "player.guest.west"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-west.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p14",
-          "src": "/assets/game/v1/characters/player-p14.png",
+          "alias": [
+            "player.p02.northwest",
+            "player.guest.northwest"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-northwest.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p15",
-          "src": "/assets/game/v1/characters/player-p15.png",
+          "alias": [
+            "player.p02.north",
+            "player.guest.north"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-north.png",
           "parser": "texture"
         },
         {
-          "alias": "player.p16",
-          "src": "/assets/game/v1/characters/player-p16.png",
+          "alias": [
+            "player.p02.northeast",
+            "player.guest.northeast"
+          ],
+          "src": "/assets/game/v1/characters/player-p02-northeast.png",
           "parser": "texture"
         },
         {
-          "alias": "enemy.zombie",
-          "src": "/assets/game/v1/characters/enemy-zombie.png",
+          "alias": [
+            "player.p03",
+            "player.p03.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p03-east.png",
           "parser": "texture"
         },
         {
-          "alias": "enemy.brute",
-          "src": "/assets/game/v1/characters/enemy-brute.png",
+          "alias": "player.p03.southeast",
+          "src": "/assets/game/v1/characters/player-p03-southeast.png",
           "parser": "texture"
         },
         {
-          "alias": "enemy.runner",
-          "src": "/assets/game/v1/characters/enemy-runner.png",
+          "alias": "player.p03.south",
+          "src": "/assets/game/v1/characters/player-p03-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03.southwest",
+          "src": "/assets/game/v1/characters/player-p03-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03.west",
+          "src": "/assets/game/v1/characters/player-p03-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03.northwest",
+          "src": "/assets/game/v1/characters/player-p03-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03.north",
+          "src": "/assets/game/v1/characters/player-p03-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p03.northeast",
+          "src": "/assets/game/v1/characters/player-p03-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p04",
+            "player.p04.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p04-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.southeast",
+          "src": "/assets/game/v1/characters/player-p04-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.south",
+          "src": "/assets/game/v1/characters/player-p04-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.southwest",
+          "src": "/assets/game/v1/characters/player-p04-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.west",
+          "src": "/assets/game/v1/characters/player-p04-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.northwest",
+          "src": "/assets/game/v1/characters/player-p04-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.north",
+          "src": "/assets/game/v1/characters/player-p04-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p04.northeast",
+          "src": "/assets/game/v1/characters/player-p04-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p05",
+            "player.p05.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p05-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.southeast",
+          "src": "/assets/game/v1/characters/player-p05-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.south",
+          "src": "/assets/game/v1/characters/player-p05-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.southwest",
+          "src": "/assets/game/v1/characters/player-p05-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.west",
+          "src": "/assets/game/v1/characters/player-p05-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.northwest",
+          "src": "/assets/game/v1/characters/player-p05-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.north",
+          "src": "/assets/game/v1/characters/player-p05-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p05.northeast",
+          "src": "/assets/game/v1/characters/player-p05-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p06",
+            "player.p06.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p06-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.southeast",
+          "src": "/assets/game/v1/characters/player-p06-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.south",
+          "src": "/assets/game/v1/characters/player-p06-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.southwest",
+          "src": "/assets/game/v1/characters/player-p06-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.west",
+          "src": "/assets/game/v1/characters/player-p06-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.northwest",
+          "src": "/assets/game/v1/characters/player-p06-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.north",
+          "src": "/assets/game/v1/characters/player-p06-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p06.northeast",
+          "src": "/assets/game/v1/characters/player-p06-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p07",
+            "player.p07.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p07-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.southeast",
+          "src": "/assets/game/v1/characters/player-p07-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.south",
+          "src": "/assets/game/v1/characters/player-p07-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.southwest",
+          "src": "/assets/game/v1/characters/player-p07-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.west",
+          "src": "/assets/game/v1/characters/player-p07-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.northwest",
+          "src": "/assets/game/v1/characters/player-p07-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.north",
+          "src": "/assets/game/v1/characters/player-p07-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p07.northeast",
+          "src": "/assets/game/v1/characters/player-p07-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p08",
+            "player.p08.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p08-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.southeast",
+          "src": "/assets/game/v1/characters/player-p08-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.south",
+          "src": "/assets/game/v1/characters/player-p08-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.southwest",
+          "src": "/assets/game/v1/characters/player-p08-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.west",
+          "src": "/assets/game/v1/characters/player-p08-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.northwest",
+          "src": "/assets/game/v1/characters/player-p08-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.north",
+          "src": "/assets/game/v1/characters/player-p08-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p08.northeast",
+          "src": "/assets/game/v1/characters/player-p08-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p09",
+            "player.p09.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p09-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.southeast",
+          "src": "/assets/game/v1/characters/player-p09-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.south",
+          "src": "/assets/game/v1/characters/player-p09-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.southwest",
+          "src": "/assets/game/v1/characters/player-p09-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.west",
+          "src": "/assets/game/v1/characters/player-p09-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.northwest",
+          "src": "/assets/game/v1/characters/player-p09-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.north",
+          "src": "/assets/game/v1/characters/player-p09-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p09.northeast",
+          "src": "/assets/game/v1/characters/player-p09-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p10",
+            "player.p10.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p10-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.southeast",
+          "src": "/assets/game/v1/characters/player-p10-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.south",
+          "src": "/assets/game/v1/characters/player-p10-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.southwest",
+          "src": "/assets/game/v1/characters/player-p10-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.west",
+          "src": "/assets/game/v1/characters/player-p10-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.northwest",
+          "src": "/assets/game/v1/characters/player-p10-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.north",
+          "src": "/assets/game/v1/characters/player-p10-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p10.northeast",
+          "src": "/assets/game/v1/characters/player-p10-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p11",
+            "player.p11.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p11-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.southeast",
+          "src": "/assets/game/v1/characters/player-p11-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.south",
+          "src": "/assets/game/v1/characters/player-p11-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.southwest",
+          "src": "/assets/game/v1/characters/player-p11-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.west",
+          "src": "/assets/game/v1/characters/player-p11-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.northwest",
+          "src": "/assets/game/v1/characters/player-p11-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.north",
+          "src": "/assets/game/v1/characters/player-p11-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p11.northeast",
+          "src": "/assets/game/v1/characters/player-p11-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p12",
+            "player.p12.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p12-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.southeast",
+          "src": "/assets/game/v1/characters/player-p12-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.south",
+          "src": "/assets/game/v1/characters/player-p12-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.southwest",
+          "src": "/assets/game/v1/characters/player-p12-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.west",
+          "src": "/assets/game/v1/characters/player-p12-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.northwest",
+          "src": "/assets/game/v1/characters/player-p12-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.north",
+          "src": "/assets/game/v1/characters/player-p12-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p12.northeast",
+          "src": "/assets/game/v1/characters/player-p12-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p13",
+            "player.p13.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p13-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.southeast",
+          "src": "/assets/game/v1/characters/player-p13-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.south",
+          "src": "/assets/game/v1/characters/player-p13-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.southwest",
+          "src": "/assets/game/v1/characters/player-p13-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.west",
+          "src": "/assets/game/v1/characters/player-p13-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.northwest",
+          "src": "/assets/game/v1/characters/player-p13-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.north",
+          "src": "/assets/game/v1/characters/player-p13-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p13.northeast",
+          "src": "/assets/game/v1/characters/player-p13-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p14",
+            "player.p14.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p14-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.southeast",
+          "src": "/assets/game/v1/characters/player-p14-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.south",
+          "src": "/assets/game/v1/characters/player-p14-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.southwest",
+          "src": "/assets/game/v1/characters/player-p14-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.west",
+          "src": "/assets/game/v1/characters/player-p14-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.northwest",
+          "src": "/assets/game/v1/characters/player-p14-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.north",
+          "src": "/assets/game/v1/characters/player-p14-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p14.northeast",
+          "src": "/assets/game/v1/characters/player-p14-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p15",
+            "player.p15.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p15-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.southeast",
+          "src": "/assets/game/v1/characters/player-p15-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.south",
+          "src": "/assets/game/v1/characters/player-p15-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.southwest",
+          "src": "/assets/game/v1/characters/player-p15-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.west",
+          "src": "/assets/game/v1/characters/player-p15-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.northwest",
+          "src": "/assets/game/v1/characters/player-p15-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.north",
+          "src": "/assets/game/v1/characters/player-p15-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p15.northeast",
+          "src": "/assets/game/v1/characters/player-p15-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "player.p16",
+            "player.p16.east"
+          ],
+          "src": "/assets/game/v1/characters/player-p16-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.southeast",
+          "src": "/assets/game/v1/characters/player-p16-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.south",
+          "src": "/assets/game/v1/characters/player-p16-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.southwest",
+          "src": "/assets/game/v1/characters/player-p16-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.west",
+          "src": "/assets/game/v1/characters/player-p16-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.northwest",
+          "src": "/assets/game/v1/characters/player-p16-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.north",
+          "src": "/assets/game/v1/characters/player-p16-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "player.p16.northeast",
+          "src": "/assets/game/v1/characters/player-p16-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "enemy.zombie",
+            "enemy.zombie.east"
+          ],
+          "src": "/assets/game/v1/characters/enemy-zombie-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.southeast",
+          "src": "/assets/game/v1/characters/enemy-zombie-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.south",
+          "src": "/assets/game/v1/characters/enemy-zombie-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.southwest",
+          "src": "/assets/game/v1/characters/enemy-zombie-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.west",
+          "src": "/assets/game/v1/characters/enemy-zombie-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.northwest",
+          "src": "/assets/game/v1/characters/enemy-zombie-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.north",
+          "src": "/assets/game/v1/characters/enemy-zombie-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.zombie.northeast",
+          "src": "/assets/game/v1/characters/enemy-zombie-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "enemy.brute",
+            "enemy.brute.east"
+          ],
+          "src": "/assets/game/v1/characters/enemy-brute-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.southeast",
+          "src": "/assets/game/v1/characters/enemy-brute-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.south",
+          "src": "/assets/game/v1/characters/enemy-brute-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.southwest",
+          "src": "/assets/game/v1/characters/enemy-brute-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.west",
+          "src": "/assets/game/v1/characters/enemy-brute-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.northwest",
+          "src": "/assets/game/v1/characters/enemy-brute-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.north",
+          "src": "/assets/game/v1/characters/enemy-brute-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.brute.northeast",
+          "src": "/assets/game/v1/characters/enemy-brute-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": [
+            "enemy.runner",
+            "enemy.runner.east"
+          ],
+          "src": "/assets/game/v1/characters/enemy-runner-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.southeast",
+          "src": "/assets/game/v1/characters/enemy-runner-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.south",
+          "src": "/assets/game/v1/characters/enemy-runner-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.southwest",
+          "src": "/assets/game/v1/characters/enemy-runner-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.west",
+          "src": "/assets/game/v1/characters/enemy-runner-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.northwest",
+          "src": "/assets/game/v1/characters/enemy-runner-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.north",
+          "src": "/assets/game/v1/characters/enemy-runner-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.runner.northeast",
+          "src": "/assets/game/v1/characters/enemy-runner-northeast.png",
           "parser": "texture"
         },
         {

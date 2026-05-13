@@ -277,7 +277,7 @@ export class GameSceneRenderer {
     const size = entitySize(entity)
 
     entry.container.position.set(entity.position.x, entity.position.y - (entity.heightOffset ?? 0))
-    entry.container.rotation = entity.kind === 'ui-marker' ? 0 : entity.rotation
+    entry.container.rotation = entityOwnsRotation(entity) ? entity.rotation : 0
     entry.container.alpha = entity.alpha
     entry.container.zIndex = entity.zIndex
     entry.sprite.anchor.set(entity.anchor?.x ?? 0.5, entity.anchor?.y ?? 0.5)
@@ -347,7 +347,7 @@ export class GameSceneRenderer {
       particle.y = enemy.position.y - (enemy.heightOffset ?? 0)
       particle.anchorX = enemy.anchor?.x ?? 0.5
       particle.anchorY = enemy.anchor?.y ?? 0.5
-      particle.rotation = enemy.rotation
+      particle.rotation = 0
       particle.scaleX = size.x / 64
       particle.scaleY = size.y / 64
       particle.alpha = Math.min(enemy.alpha, 0.72)
@@ -381,7 +381,7 @@ export class GameSceneRenderer {
       texture,
       dynamicProperties: {
         position: true,
-        rotation: true,
+        rotation: false,
         vertex: true,
         uvs: false,
         color: true,
@@ -925,6 +925,12 @@ function pixelsPerWorldUnitForCamera(camera: GameRenderCamera): number {
 
 function entitySignature(entity: GameRenderEntity): string {
   return `${entity.layer}:${entity.kind}:${entity.assetAlias}`
+}
+
+function entityOwnsRotation(entity: GameRenderEntity): boolean {
+  return entity.kind !== 'player'
+    && entity.kind !== 'enemy'
+    && entity.kind !== 'ui-marker'
 }
 
 function entitySize(entity: GameRenderEntity): SimulationVector {

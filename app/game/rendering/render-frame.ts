@@ -1,4 +1,10 @@
-import { GAME_ASSET_ALIASES, type GameAssetAlias } from '../assets/manifest'
+import {
+  GAME_ASSET_ALIASES,
+  gameDirectionalActorAssetAlias,
+  type GameActorBaseAssetAlias,
+  type GameActorDirection,
+  type GameAssetAlias,
+} from '../assets/manifest'
 import type {
   SimulationArenaObjectKind,
   SimulationArenaObjectState,
@@ -114,7 +120,7 @@ const effectAssets: Record<GameRenderEffect['kind'], GameAssetAlias> = {
   'revive-pulse': GAME_ASSET_ALIASES.effectRevivePulse,
 }
 
-const playerSlotAssets: readonly GameAssetAlias[] = [
+const playerSlotAssets: readonly GameActorBaseAssetAlias[] = [
   GAME_ASSET_ALIASES.playerP01,
   GAME_ASSET_ALIASES.playerP02,
   GAME_ASSET_ALIASES.playerP03,
@@ -393,10 +399,10 @@ export function buildGameRenderFrame(
       id: entityId,
       kind: 'enemy',
       layer: 'world',
-      assetAlias: enemyAssetAlias(enemy),
+      assetAlias: enemyAssetAlias(enemy, enemyPosition, targetPosition),
       position: enemyPosition,
       anchor: FOOT_ANCHOR,
-      rotation: enemyRotation(enemy, enemyPosition, targetPosition),
+      rotation: 0,
       scale: enemyVisualScale,
       animationState: enemyAnimation?.state,
       animationPhase: enemyAnimation?.phase,
@@ -443,10 +449,10 @@ export function buildGameRenderFrame(
       id: entityId,
       kind: 'player',
       layer: 'world',
-      assetAlias: playerAssetAlias(player.id),
+      assetAlias: playerAssetAlias(player.id, player.aimDirection),
       position: playerVisualPosition,
       anchor: FOOT_ANCHOR,
-      rotation: vectorAngle(player.aimDirection),
+      rotation: 0,
       scale: playerScale,
       playerColorIndex,
       weaponKind: player.currentWeapon,
@@ -869,10 +875,11 @@ function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlia
   }
 }
 
-function playerAssetAlias(playerId: SimulationPlayerId): GameAssetAlias {
+function playerAssetAlias(playerId: SimulationPlayerId, facing: SimulationVector): GameAssetAlias {
   const localIndex = simulationPlayerIds.indexOf(playerId as typeof simulationPlayerIds[number])
+  const baseAlias = playerSlotAssets[localIndex] ?? GAME_ASSET_ALIASES.playerGuest
 
-  return playerSlotAssets[localIndex] ?? GAME_ASSET_ALIASES.playerGuest
+  return gameDirectionalActorAssetAlias(baseAlias, actorDirection(facing))
 }
 
 function collectProjectileImpactEffects(
@@ -1593,19 +1600,19 @@ function arenaObjectRotation(arenaObject: SimulationArenaObjectState): number {
     + (arenaObject.position.x + arenaObject.position.y) * 0.12
 }
 
-function enemyRotation(
+function enemyFacingVector(
   enemy: SimulationEnemyState,
   enemyPosition: SimulationVector,
   targetPosition: SimulationVector | undefined,
-): number {
+): SimulationVector {
   if (targetPosition) {
-    return vectorAngle({
+    return {
       x: targetPosition.x - enemyPosition.x,
       y: targetPosition.y - enemyPosition.y,
-    })
+    }
   }
 
-  return vectorAngle(nonZeroVector(enemy.velocity) ?? enemy.knockbackVelocity)
+  return nonZeroVector(enemy.velocity) ?? enemy.knockbackVelocity
 }
 
 function enemyScale(enemy: SimulationEnemyState, nowMs: number): number {
@@ -1659,15 +1666,41 @@ function cyclePhase(value: number): number {
   return value - Math.floor(value)
 }
 
-function enemyAssetAlias(enemy: SimulationEnemyState): GameAssetAlias {
+function enemyAssetAlias(
+  enemy: SimulationEnemyState,
+  enemyPosition: SimulationVector,
+  targetPosition: SimulationVector | undefined,
+): GameAssetAlias {
+  const direction = actorDirection(enemyFacingVector(enemy, enemyPosition, targetPosition))
+
   switch (enemy.kind) {
     case 'brute':
-      return GAME_ASSET_ALIASES.enemyBrute
+      return gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyBrute, direction)
     case 'runner':
-      return GAME_ASSET_ALIASES.enemyRunner
+      return gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyRunner, direction)
     case 'zombie':
-      return GAME_ASSET_ALIASES.enemyZombie
+      return gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyZombie, direction)
   }
+}
+
+function actorDirection(vector: SimulationVector): GameActorDirection {
+  if (vector.x === 0 && vector.y === 0) {
+    return 'east'
+  }
+
+  const directions: readonly GameActorDirection[] = [
+    'east',
+    'southeast',
+    'south',
+    'southwest',
+    'west',
+    'northwest',
+    'north',
+    'northeast',
+  ]
+  const degrees = (Math.atan2(vector.y, vector.x) * 180 / Math.PI + 360) % 360
+
+  return directions[Math.round(degrees / 45) % directions.length]!
 }
 
 function enemyTint(

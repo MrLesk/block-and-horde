@@ -72,6 +72,18 @@ Runtime sprite source art and visual review evidence for TASK-85.2 live under:
 - `../../../assets/source/game/v1/generated/task-85.2/task-85.2-runtime-contact-sheet.png`
 - `../../../assets/source/game/v1/generated/task-85.2/task-85.2-combat-scale-preview.png`
 
+Directional actor source art and visual review evidence for TASK-88 live under:
+
+- `../../../assets/source/game/v1/generated/task-88/source-player-p01-p04.png`
+- `../../../assets/source/game/v1/generated/task-88/source-player-p05-p08.png`
+- `../../../assets/source/game/v1/generated/task-88/source-player-p09-p12.png`
+- `../../../assets/source/game/v1/generated/task-88/source-player-p13-p16.png`
+- `../../../assets/source/game/v1/generated/task-88/source-enemies.png`
+- `../../../assets/source/game/v1/generated/task-88/task-88-directional-actor-contact-sheet.png`
+- `../../../assets/source/game/v1/generated/task-88/task-88-combat-scale-directional-preview.png`
+- `../../../assets/source/game/v1/generated/task-88/prompts.md`
+- `../../../assets/source/game/v1/generated/task-88/review.md`
+
 Prompt source:
 
 > Create a polished high-fidelity UI mockup board for Block & Horde's return to
@@ -135,6 +147,8 @@ Cropped per-screen mockups live in `mockups/`.
 - Do not add ready/not-ready state, ready buttons, or waiting-for-ready copy to
   the lobby.
 - Prioritize readable 2D top-down gameplay over decorative 3D presentation.
+- Player and enemy actors use committed eight-direction sprite frames instead
+  of visual rotation of one flat actor sprite.
 - Keep active-play global UI minimal. It may show room, wave, timer, focused
   local-player weapon state, and small status indicators.
 - Put player-specific information above player sprites instead of in persistent

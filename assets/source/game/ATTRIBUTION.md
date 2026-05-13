@@ -24,6 +24,22 @@
   pivot. No original Boxhead assets, protected Boxhead branding, third-party
   art, GLB/GLTF model assets, or copied sprites are used.
 
+## TASK-88 Generated Directional Actor Sprite Pack
+
+- Files: `assets/source/game/v1/export-task-88-directional-actors.mjs`,
+  source and evidence images under
+  `assets/source/game/v1/generated/task-88/`, and generated directional actor
+  PNG exports under `public/assets/game/v1/characters/`
+- Creator: Block & Horde project using Codex built-in image generation/imagegen,
+  then deterministic local crop, chroma-key cleanup, resize, and contact-sheet
+  export
+- License: Project-owned generated artwork for this repository
+- Notes: Original 2D top-down eight-direction actor art for players P1-P16,
+  explicit host and guest renderer aliases, zombie, brute, and runner. Host and
+  guest aliases intentionally share P1/P2 directional source frames. No original
+  Boxhead assets, protected Boxhead branding, third-party art, GLB/GLTF model
+  assets, or copied sprites are used.
+
 ## Oblique First Playable Gameplay Sprite Set
 
 - Files: `assets/source/game/v1/generate-oblique-sprites.mjs`,

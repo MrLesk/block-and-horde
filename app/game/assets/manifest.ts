@@ -65,5 +65,51 @@ export const GAME_ASSET_ALIASES = {
   uiStatusChevron: 'ui.status-chevron',
 } as const
 
+export const GAME_ACTOR_DIRECTIONS = [
+  'east',
+  'southeast',
+  'south',
+  'southwest',
+  'west',
+  'northwest',
+  'north',
+  'northeast',
+] as const
+
+export const GAME_ACTOR_BASE_ASSET_ALIASES = [
+  GAME_ASSET_ALIASES.playerHost,
+  GAME_ASSET_ALIASES.playerGuest,
+  GAME_ASSET_ALIASES.playerP01,
+  GAME_ASSET_ALIASES.playerP02,
+  GAME_ASSET_ALIASES.playerP03,
+  GAME_ASSET_ALIASES.playerP04,
+  GAME_ASSET_ALIASES.playerP05,
+  GAME_ASSET_ALIASES.playerP06,
+  GAME_ASSET_ALIASES.playerP07,
+  GAME_ASSET_ALIASES.playerP08,
+  GAME_ASSET_ALIASES.playerP09,
+  GAME_ASSET_ALIASES.playerP10,
+  GAME_ASSET_ALIASES.playerP11,
+  GAME_ASSET_ALIASES.playerP12,
+  GAME_ASSET_ALIASES.playerP13,
+  GAME_ASSET_ALIASES.playerP14,
+  GAME_ASSET_ALIASES.playerP15,
+  GAME_ASSET_ALIASES.playerP16,
+  GAME_ASSET_ALIASES.enemyZombie,
+  GAME_ASSET_ALIASES.enemyBrute,
+  GAME_ASSET_ALIASES.enemyRunner,
+] as const
+
 export type GameAssetBundle = typeof GAME_ASSET_BUNDLES[keyof typeof GAME_ASSET_BUNDLES]
-export type GameAssetAlias = typeof GAME_ASSET_ALIASES[keyof typeof GAME_ASSET_ALIASES]
+export type GameActorDirection = typeof GAME_ACTOR_DIRECTIONS[number]
+export type GameBaseAssetAlias = typeof GAME_ASSET_ALIASES[keyof typeof GAME_ASSET_ALIASES]
+export type GameActorBaseAssetAlias = typeof GAME_ACTOR_BASE_ASSET_ALIASES[number]
+export type GameDirectionalActorAssetAlias = `${GameActorBaseAssetAlias}.${GameActorDirection}`
+export type GameAssetAlias = GameBaseAssetAlias | GameDirectionalActorAssetAlias
+
+export function gameDirectionalActorAssetAlias(
+  alias: GameActorBaseAssetAlias,
+  direction: GameActorDirection,
+): GameDirectionalActorAssetAlias {
+  return `${alias}.${direction}`
+}

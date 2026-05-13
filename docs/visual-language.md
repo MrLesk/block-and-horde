@@ -110,8 +110,9 @@ Every gameplay object must remain identifiable at combat scale.
 - The first sixteen active player slots use visually distinct player identity
   colors in the lobby and in combat. Later player slots may reuse those color
   families with deterministic shade variations.
-- Player and enemy sprites use directional frames derived from authoritative
-  aim, movement, or target direction.
+- Player and enemy sprites use eight directional frames derived from
+  authoritative aim, movement, or target direction: east, southeast, south,
+  southwest, west, northwest, north, and northeast.
 - Active players show compact in-world name, health, current weapon,
   ammo/status, and local-player markers above the character where relevant.
   This presentation is derived from host player state.
@@ -223,6 +224,22 @@ assets/source/game/v1/export-task-85-2-assets.mjs
 That export writes transparent 64 by 64 PNG runtime sprites, a runtime contact
 sheet, and a combat-scale preview used for visual review.
 
+Directional actor source art and review evidence live under:
+
+```text
+assets/source/game/v1/generated/task-88/
+```
+
+The deterministic directional actor export path is:
+
+```text
+assets/source/game/v1/export-task-88-directional-actors.mjs
+```
+
+That export writes transparent 64 by 64 PNG actor direction frames, keeps
+`player.host` and `player.guest` as explicit renderer-facing aliases, and
+generates contact-sheet plus combat-scale evidence for visual review.
+
 ## Asset Production Workflow
 
 Production gameplay assets are original Block & Horde artwork. Source concepts
@@ -238,6 +255,12 @@ Actor candidates start from clean original concept and sprite direction sheets:
 readable directional views, animation-state references where needed, transparent
 backgrounds, consistent proportions, no baked floor effects, and no unrelated
 canvas artifacts.
+
+Runtime actors use eight committed directional frames per actor identity. Local
+players P1-P16, host, guest, zombie, brute, and runner keep explicit
+renderer-facing aliases. Host and guest aliases intentionally share the P1 and
+P2 directional source frames while remaining distinct names in the asset
+manifest.
 
 Generated images are not runtime assets by default. They become committed
 gameplay assets only after review, cleanup, atlas/sprite-sheet preparation,
@@ -264,6 +287,11 @@ their target player even when bullet or explosion pushback moves them away.
 Enemies without a target use movement or knockback direction as the fallback
 facing cue. Spawning enemies use host-owned spawn timing fields for warning
 progress; the renderer does not invent its own spawn schedule.
+
+Player and enemy actor sprites do not rotate to express facing. The renderer
+selects the nearest committed directional actor frame. Projectiles, muzzle
+flashes, debris, rings, markers, and other rotation-owned presentation may still
+rotate when their visual model requires it.
 
 PixiJS renderer code owns canvas setup, asset loading, layer containers, display
 object reuse, sprite animation, camera transforms, sorting, culling, dense-room
