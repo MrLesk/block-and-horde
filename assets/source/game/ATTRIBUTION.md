@@ -1,5 +1,15 @@
 # Block & Horde Asset Attribution
 
+## Reviewed Home Logo Asset
+
+- Files: `public/assets/game/v1/ui/block-and-horde-logo.png`
+- Creator: Block & Horde project using Codex built-in image generation/imagegen
+  mockup output, then deterministic local crop and transparency cleanup
+- License: Project-owned generated artwork for this repository
+- Notes: Distressed beige/red Block & Horde logo direction accepted during the
+  PixiJS 2D pivot mockup review. No original Boxhead assets, protected Boxhead
+  branding, third-party art, or copied logos are used.
+
 ## TASK-85.2 Generated 2D Runtime Sprite Pack
 
 - Files: `assets/source/game/v1/export-task-85-2-assets.mjs`,

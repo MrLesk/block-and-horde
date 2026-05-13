@@ -16,8 +16,8 @@ describe('public site and lobby shell', () => {
   it('gives players quick play, host, and invite paths from the public page', async () => {
     const page = await readProjectFile('app/pages/index.vue')
 
-    expect(page).toContain('Block')
-    expect(page).toContain('Horde')
+    expect(page).toContain('/assets/game/v1/ui/block-and-horde-logo.png')
+    expect(page).toContain('alt="Block & Horde"')
     expect(page).toContain('Quick Play')
     expect(page).toContain('to="/game"')
     expect(page).toContain('Host a Room')

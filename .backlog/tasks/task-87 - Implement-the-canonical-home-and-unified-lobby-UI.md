@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@Codex'
 created_date: '2026-05-12 20:30'
-updated_date: '2026-05-12 23:29'
+updated_date: '2026-05-13 06:19'
 labels:
   - frontend
   - ux
@@ -30,6 +30,8 @@ modified_files:
   - app/components/lobby/lobby-fixtures.ts
   - tests/public-lobby.test.ts
   - docs/design/pixi-2d-pivot/evidence/task-87
+  - public/assets/game/v1/ui/block-and-horde-logo.png
+  - assets/source/game/ATTRIBUTION.md
 priority: high
 ordinal: 55000
 ---
@@ -73,6 +75,10 @@ Supervisor approved McClintock's TASK-87 plan with one fixture constraint: dense
 Checkpoint after approved TASK-87 implementation pass: changed `app/pages/index.vue`, `app/pages/lobby/host.vue`, `app/pages/invite/[roomCode].vue`, `app/components/lobby/LobbyShell.vue`, added `app/components/lobby/lobby-fixtures.ts`, and updated `tests/public-lobby.test.ts`. Dense fixture data is guarded by `import.meta.dev` plus exact `fixture=dense-lobby` query and is used only for tests/evidence plumbing, not normal route behavior. Validation at this checkpoint: `bunx vitest run tests/public-lobby.test.ts` passed (10 tests); `bun run lint` passed after removing unused lobby variables; scoped `git diff --check` for TASK-87-owned files passed. Source inspection for desktop/mobile layout found no TASK-87 source-level blocker: home and lobby use responsive single-column mobile grids, desktop split grids, truncation/min-width controls for dense labels, fixed local-seat dimensions, and overflow-contained remote roster. Pending: global `bun run typecheck` and browser screenshot evidence are intentionally not complete because the concurrent TASK-85.3 renderer transition currently leaves Three dependencies/runtime renderer state unstable; do not mark TASK-87 Done until typecheck and persistent screenshots can be completed after TASK-85.3 stabilizes.
 
 Closeout validation completed: `bunx vitest run tests/public-lobby.test.ts` passed (10 tests), `bun run lint` passed, `bun run typecheck` passed, `bun run test` passed (12 Rust game-core tests, 112 Vitest tests), and `git diff --check` passed. Reviewed TASK-87 screenshot evidence for home, host lobby, guest lobby, and dense lobby fixture at desktop/mobile widths. TASK-87 public-surface scan found forbidden networking/backend and ready-state terms only in tests that assert their absence. Dense lobby fixture remains guarded by `import.meta.dev` plus exact `fixture=dense-lobby` query.
+
+Post-closeout correction: the home route was using CSS text to approximate the reviewed logo. Replaced it with a real transparent `public/assets/game/v1/ui/block-and-horde-logo.png` asset extracted from the reviewed home mockup direction, updated the home route to render that asset, tightened mobile home layout constraints, and updated the focused public UI test to assert the selected logo asset. Validation passed: `bunx vitest run tests/public-lobby.test.ts`, `bun run lint`, `bun run typecheck`, `git diff --check`; browser screenshots were reviewed at desktop width and real 390px DevTools-emulated mobile width.
+
+Logo correction attribution added for `public/assets/game/v1/ui/block-and-horde-logo.png` because the committed UI image is derived from the reviewed imagegen mockup output and now ships as a runtime public asset. Full validation also passed: `bun run test` (12 Rust tests and 114 Vitest tests).
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
