@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  GAME_ACTOR_DIRECTIONS,
   GAME_ASSET_ALIASES,
   GAME_ASSET_BUNDLES,
   GAME_ASSET_MANIFEST_PATH,
   gameDirectionalActorAssetAlias,
+  type GameActorBaseAssetAlias,
 } from '../app/game/assets/manifest'
 import {
   buildGameRenderFrame,
@@ -228,6 +230,25 @@ vi.mock('pixi.js', () => pixiMock.module)
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 
+const playerActorAliases: readonly GameActorBaseAssetAlias[] = [
+  GAME_ASSET_ALIASES.playerP01,
+  GAME_ASSET_ALIASES.playerP02,
+  GAME_ASSET_ALIASES.playerP03,
+  GAME_ASSET_ALIASES.playerP04,
+  GAME_ASSET_ALIASES.playerP05,
+  GAME_ASSET_ALIASES.playerP06,
+  GAME_ASSET_ALIASES.playerP07,
+  GAME_ASSET_ALIASES.playerP08,
+  GAME_ASSET_ALIASES.playerP09,
+  GAME_ASSET_ALIASES.playerP10,
+  GAME_ASSET_ALIASES.playerP11,
+  GAME_ASSET_ALIASES.playerP12,
+  GAME_ASSET_ALIASES.playerP13,
+  GAME_ASSET_ALIASES.playerP14,
+  GAME_ASSET_ALIASES.playerP15,
+  GAME_ASSET_ALIASES.playerP16,
+]
+
 const renderConfig = {
   matchId: 'render-test',
   players: [
@@ -436,34 +457,83 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
   })
 
-  it('selects directional actor frames without rotating players or enemies', () => {
+  it('selects all eight player directional frames from aim vectors without rotating actors', () => {
+    const directionVectors = [
+      { direction: 'east', vector: { x: 1, y: 0 } },
+      { direction: 'southeast', vector: { x: 1, y: 1 } },
+      { direction: 'south', vector: { x: 0, y: 1 } },
+      { direction: 'southwest', vector: { x: -1, y: 1 } },
+      { direction: 'west', vector: { x: -1, y: 0 } },
+      { direction: 'northwest', vector: { x: -1, y: -1 } },
+      { direction: 'north', vector: { x: 0, y: -1 } },
+      { direction: 'northeast', vector: { x: 1, y: -1 } },
+    ] as const
     const snapshot = simulationSnapshot({
-      matchId: 'directional-render-test',
+      matchId: 'directional-player-render-test',
+      players: directionVectors.map(({ vector }, index) => ({
+        id: simulationPlayerIds[index]!,
+        seat: simulationPlayerIds[index]!,
+        position: { x: index * 1.4, y: 0 },
+        aimDirection: vector,
+      })),
+    })
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      focusedPlayerId: 'player1',
+    })
+    const byId = new Map(frame.entities.map(entity => [entity.id, entity]))
+
+    for (const [index, { direction }] of directionVectors.entries()) {
+      const playerId = simulationPlayerIds[index]!
+
+      expect(byId.get(`player:${playerId}`)).toMatchObject({
+        assetAlias: gameDirectionalActorAssetAlias(playerActorAliases[index]!, direction),
+        rotation: 0,
+      })
+    }
+    expect(directionVectors.map(({ direction }) => direction)).toEqual(GAME_ACTOR_DIRECTIONS)
+  })
+
+  it('selects enemy directional frames from target, movement, and knockback without rotating actors', () => {
+    const baseSnapshot = simulationSnapshot({
+      matchId: 'directional-enemy-render-test',
       players: [
         {
           id: 'player1',
           seat: 'player1',
-          position: { x: 0, y: 0 },
-          aimDirection: { x: 1, y: 1 },
+          position: { x: -2, y: 0 },
         },
         {
-          id: 'online-1',
-          seat: 'online-1',
-          position: { x: 2, y: 0 },
-          aimDirection: { x: -1, y: -1 },
+          id: 'player2',
+          seat: 'player2',
+          position: { x: 2, y: 2 },
         },
       ],
       enemies: [
         {
-          id: 'targeting-zombie',
+          id: 'target-west-zombie',
           kind: 'zombie',
-          position: { x: 3, y: 0 },
+          position: { x: 0, y: 0 },
           targetPlayerId: 'player1',
         },
         {
-          id: 'moving-runner',
+          id: 'target-south-brute',
+          kind: 'brute',
+          position: { x: 2, y: 0 },
+          targetPlayerId: 'player2',
+        },
+        {
+          id: 'moving-north-runner',
           kind: 'runner',
-          position: { x: 5, y: 0 },
+          position: { x: 4, y: 0 },
+          targetPlayerId: null,
+        },
+        {
+          id: 'knockback-southwest-zombie',
+          kind: 'zombie',
+          position: { x: 6, y: 0 },
+          targetPlayerId: null,
         },
       ],
       projectiles: [
@@ -479,52 +549,32 @@ describe('game render frame mapping', () => {
           lifetimeTicks: 30,
         },
       ],
-    }, {
-      enemies: [
-        {
-          id: 'targeting-zombie',
-          kind: 'zombie',
-          status: 'active',
-          waveNumber: null,
-          spawnStartedTick: null,
-          spawnActivationTick: null,
-          position: { x: 3, y: 0 },
-          velocity: { x: 0, y: 0 },
-          knockbackVelocity: { x: 0, y: 0 },
-          health: 60,
-          maxHealth: 60,
-          movementSpeed: 1.45,
-          contactDamage: 10,
-          contactRadius: 0.82,
-          attackCooldownTicks: 36,
-          attackCooldownTicksRemaining: 0,
-          contactKnockbackImpulse: 3,
-          scoreValue: 10,
-          targetPlayerId: 'player1',
-        },
-        {
-          id: 'moving-runner',
-          kind: 'runner',
-          status: 'active',
-          waveNumber: null,
-          spawnStartedTick: null,
-          spawnActivationTick: null,
-          position: { x: 5, y: 0 },
-          velocity: { x: 0, y: -2 },
-          knockbackVelocity: { x: 0, y: 0 },
-          health: 45,
-          maxHealth: 45,
-          movementSpeed: 2.35,
-          contactDamage: 8,
-          contactRadius: 0.74,
-          attackCooldownTicks: 30,
-          attackCooldownTicksRemaining: 0,
-          contactKnockbackImpulse: 2.4,
-          scoreValue: 15,
-          targetPlayerId: null,
-        },
-      ],
     })
+    const snapshot = {
+      ...baseSnapshot,
+      enemies: baseSnapshot.enemies.map((enemy) => {
+        switch (enemy.id) {
+          case 'target-west-zombie':
+            return {
+              ...enemy,
+              velocity: { x: 1, y: 0 },
+              knockbackVelocity: { x: 1, y: 0 },
+            }
+          case 'moving-north-runner':
+            return {
+              ...enemy,
+              velocity: { x: 0, y: -2 },
+            }
+          case 'knockback-southwest-zombie':
+            return {
+              ...enemy,
+              knockbackVelocity: { x: -1, y: 1 },
+            }
+          default:
+            return enemy
+        }
+      }),
+    }
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
       localPlayerIds: ['player1'],
@@ -532,20 +582,20 @@ describe('game render frame mapping', () => {
     })
     const byId = new Map(frame.entities.map(entity => [entity.id, entity]))
 
-    expect(byId.get('player:player1')).toMatchObject({
-      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'southeast'),
-      rotation: 0,
-    })
-    expect(byId.get('player:online-1')).toMatchObject({
-      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerGuest, 'northwest'),
-      rotation: 0,
-    })
-    expect(byId.get('enemy:targeting-zombie')).toMatchObject({
+    expect(byId.get('enemy:target-west-zombie')).toMatchObject({
       assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyZombie, 'west'),
       rotation: 0,
     })
-    expect(byId.get('enemy:moving-runner')).toMatchObject({
+    expect(byId.get('enemy:target-south-brute')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyBrute, 'south'),
+      rotation: 0,
+    })
+    expect(byId.get('enemy:moving-north-runner')).toMatchObject({
       assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyRunner, 'north'),
+      rotation: 0,
+    })
+    expect(byId.get('enemy:knockback-southwest-zombie')).toMatchObject({
+      assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.enemyZombie, 'southwest'),
       rotation: 0,
     })
     expect(byId.get('projectile:direction-round')?.rotation).toBeCloseTo(Math.PI / 2)

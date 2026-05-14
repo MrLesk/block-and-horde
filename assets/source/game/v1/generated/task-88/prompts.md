@@ -89,3 +89,43 @@ Composition/framing: 8 by 3 evenly spaced sprite board, every sprite isolated an
 Color palette: sick greens, deep red wound accents, dark torn clothing, brown pants, heavy dark boots; high contrast against dark arena after background removal.
 Constraints: no text, no labels, no grid lines, no watermark, no extra characters, no props outside the actor, no floor shadows, no perspective camera, no photorealism.
 ```
+
+## TASK-90 Replacement Prompt Notes
+
+TASK-90 regenerated only these accepted workspace source boards:
+
+- `source-player-p01-p04.png`
+- `source-player-p09-p12.png`
+- `source-enemies.png`
+
+Accepted built-in image generation outputs:
+
+- P1-P4:
+  `/Users/alex/.codex/generated_images/019e26e0-829a-7561-9713-d5bd500adc68/ig_0cfdfdd301f608aa016a05de177358819187e5556438e89e39.png`
+- P9-P12:
+  `/Users/alex/.codex/generated_images/019e26e0-829a-7561-9713-d5bd500adc68/ig_0cfdfdd301f608aa016a05de67348881918763f2c2bb2c8552.png`
+- Enemies:
+  `/Users/alex/.codex/generated_images/019e26e0-829a-7561-9713-d5bd500adc68/ig_0cfdfdd301f608aa016a05dfc4c34c8191bd96da04aebc90d7.png`
+
+Shared TASK-90 replacement constraints:
+
+```text
+Use a perfectly flat solid #ff00ff chroma-key background. Do not use labels,
+text, numbers, watermarks, grid lines, UI marks, shadows, glow, gradients,
+texture, floor plane, or extra props outside the actor.
+
+Use exactly 8 columns in this direction order:
+east, southeast, south, southwest, west, northwest, north, northeast.
+
+Preserve each actor identity across all eight directions. Keep player held
+weapons readable and enemy arms readable. North must read as back/up, south
+must read as front/down, east and west must clearly oppose each other, and
+diagonal views must be distinct.
+```
+
+TASK-90 visual QA accepted the P1-P4 and P9-P12 outputs because the contact
+sheet showed clear east/west opposition, back-facing north frames, front-facing
+south frames, and distinct diagonals. The first regenerated enemy candidate was
+rejected because east and west did not clearly oppose each other; the accepted
+enemy output corrected the enemy north/south language and kept distinct zombie,
+brute, and runner silhouettes.

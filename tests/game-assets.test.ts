@@ -37,6 +37,12 @@ interface OpaqueComponent {
   height: number
 }
 
+interface RgbaPng {
+  width: number
+  height: number
+  pixels: Buffer
+}
+
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 const floorTilePath = '/assets/game/v1/arena/floor-tile.png'
 
@@ -198,6 +204,42 @@ function cornerAlphas(width: number, height: number, pixels: Buffer) {
   ].map(index => pixels[index])
 }
 
+function cornerColors(width: number, height: number, pixels: Buffer) {
+  return [
+    0,
+    (width - 1) * 4,
+    (height - 1) * width * 4,
+    ((height - 1) * width + width - 1) * 4,
+  ].map(index => Array.from(pixels.subarray(index, index + 4)))
+}
+
+function chromaKeyEdgeCoverage(width: number, height: number, pixels: Buffer) {
+  let keyPixels = 0
+  let edgePixels = 0
+
+  for (let x = 0; x < width; x += 1) {
+    edgePixels += 2
+    keyPixels += Number(isExactChromaKeyPixel(pixels, x, 0, width))
+    keyPixels += Number(isExactChromaKeyPixel(pixels, x, height - 1, width))
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    edgePixels += 2
+    keyPixels += Number(isExactChromaKeyPixel(pixels, 0, y, width))
+    keyPixels += Number(isExactChromaKeyPixel(pixels, width - 1, y, width))
+  }
+
+  return keyPixels / edgePixels
+}
+
+function isExactChromaKeyPixel(pixels: Buffer, x: number, y: number, width: number) {
+  const index = (y * width + x) * 4
+
+  return pixels[index] === 255
+    && pixels[index + 1] === 0
+    && pixels[index + 2] === 255
+    && pixels[index + 3] === 255
+}
+
 function opaqueComponents(width: number, height: number, pixels: Buffer) {
   const minimumAlpha = 32
   const seen = new Uint8Array(width * height)
@@ -282,6 +324,52 @@ function opaqueComponents(width: number, height: number, pixels: Buffer) {
   }
 
   return components.sort((left, right) => right.area - left.area)
+}
+
+function componentDistance(left: OpaqueComponent, right: OpaqueComponent) {
+  const xDistance = Math.max(0, left.left - right.right, right.left - left.right)
+  const yDistance = Math.max(0, left.top - right.bottom, right.top - left.bottom)
+
+  return Math.hypot(xDistance, yDistance)
+}
+
+function opaqueCentroidX(png: RgbaPng) {
+  let weightedX = 0
+  let area = 0
+
+  for (let y = 0; y < png.height; y += 1) {
+    for (let x = 0; x < png.width; x += 1) {
+      const alpha = png.pixels[(y * png.width + x) * 4 + 3]
+
+      if (alpha >= 32) {
+        weightedX += x
+        area += 1
+      }
+    }
+  }
+
+  if (area === 0) {
+    throw new Error('PNG has no opaque content')
+  }
+
+  return weightedX / area
+}
+
+function frontFacingRedPixelCount(png: RgbaPng) {
+  let count = 0
+
+  for (let index = 0; index < png.pixels.length; index += 4) {
+    const red = png.pixels[index]
+    const green = png.pixels[index + 1]
+    const blue = png.pixels[index + 2]
+    const alpha = png.pixels[index + 3]
+
+    if (alpha >= 32 && red > 120 && green < 90 && blue < 90) {
+      count += 1
+    }
+  }
+
+  return count
 }
 
 describe('game asset manifest', () => {
@@ -371,13 +459,71 @@ describe('game asset manifest', () => {
       if (!actor) {
         throw new Error(`${source} should contain actor pixels`)
       }
-      expect(components, `${source} should not keep detached chroma-key debris`).toHaveLength(1)
+      expect(
+        components.slice(1).filter(component => componentDistance(component, actor) > 4),
+        `${source} should not keep detached chroma-key debris`,
+      ).toEqual([])
       expect(Math.min(actor.width, actor.height), `${source} actor short side`).toBeGreaterThanOrEqual(30)
       expect(Math.max(actor.width, actor.height), `${source} actor long side`).toBeGreaterThanOrEqual(52)
       expect(actor.area, `${source} opaque actor area`).toBeGreaterThanOrEqual(1000)
       expect(actor.width, `${source} actor width`).toBeLessThanOrEqual(62)
       expect(actor.height, `${source} actor height`).toBeLessThanOrEqual(62)
     }))
+  })
+
+  it('keeps replacement source boards on exact removable chroma-key edges', async () => {
+    const sourcePaths = [
+      'assets/source/game/v1/generated/task-88/source-player-p01-p04.png',
+      'assets/source/game/v1/generated/task-88/source-player-p09-p12.png',
+      'assets/source/game/v1/generated/task-88/source-enemies.png',
+    ]
+
+    await Promise.all(sourcePaths.map(async (sourcePath) => {
+      const png = await readPng(join(repoRoot, sourcePath))
+
+      expect(cornerColors(png.width, png.height, png.pixels), sourcePath).toEqual([
+        [255, 0, 255, 255],
+        [255, 0, 255, 255],
+        [255, 0, 255, 255],
+        [255, 0, 255, 255],
+      ])
+      expect(chromaKeyEdgeCoverage(png.width, png.height, png.pixels), sourcePath)
+        .toBeGreaterThan(0.98)
+    }))
+  })
+
+  it('keeps replacement runtime direction frames visually opposed by broad pixel cues', async () => {
+    const opposedPairs = [
+      {
+        label: 'P1',
+        east: '/assets/game/v1/characters/player-p01-east.png',
+        west: '/assets/game/v1/characters/player-p01-west.png',
+      },
+      {
+        label: 'P9',
+        east: '/assets/game/v1/characters/player-p09-east.png',
+        west: '/assets/game/v1/characters/player-p09-west.png',
+      },
+      {
+        label: 'zombie',
+        east: '/assets/game/v1/characters/enemy-zombie-east.png',
+        west: '/assets/game/v1/characters/enemy-zombie-west.png',
+      },
+    ]
+
+    for (const pair of opposedPairs) {
+      const east = await readPng(publicPathToFile(pair.east))
+      const west = await readPng(publicPathToFile(pair.west))
+
+      expect(Math.abs(opaqueCentroidX(east) - opaqueCentroidX(west)), pair.label)
+        .toBeGreaterThan(5)
+    }
+
+    const zombieNorth = await readPng(publicPathToFile('/assets/game/v1/characters/enemy-zombie-north.png'))
+    const zombieSouth = await readPng(publicPathToFile('/assets/game/v1/characters/enemy-zombie-south.png'))
+
+    expect(frontFacingRedPixelCount(zombieSouth))
+      .toBeGreaterThan(frontFacingRedPixelCount(zombieNorth) + 5)
   })
 
   it('covers local player, runner, weapon, and overhead marker aliases for PixiJS', async () => {

@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest'
 
 import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
 import { buildGameHudState } from '../app/game/hud'
+import { buildGameRenderFrame } from '../app/game/rendering'
+import { GAME_ASSET_ALIASES, gameDirectionalActorAssetAlias } from '../app/game/assets/manifest'
 import {
   createGameRuntime,
   createLocalPlayableSimulationConfig,
   localCoopCameraTarget,
+  readPointerAimDirection,
+  readPointerMovementIntent,
   type RuntimeEventTarget,
+  type RuntimeGamepadLike,
 } from '../app/game/runtime'
 import type {
   SimulationPlayerId,
@@ -19,9 +24,13 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
   innerWidth = 1280
   innerHeight = 720
   focused = true
+  gamepads: Array<RuntimeGamepadLike | null> = []
   readonly listeners: ListenerMap = new Map()
   readonly document = {
     hasFocus: () => this.focused,
+  }
+  readonly navigator = {
+    getGamepads: () => this.gamepads,
   }
 
   addEventListener(type: string, listener: EventListener): void {
@@ -37,6 +46,45 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
 
   keyDown(code: string): void {
     this.dispatchKeyboard('keydown', code)
+  }
+
+  pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', options: {
+    button?: number
+    buttons?: number
+    clientX?: number
+    clientY?: number
+    pointerType?: string
+  }): void {
+    const event = {
+      type,
+      button: options.button ?? -1,
+      buttons: options.buttons ?? 0,
+      clientX: options.clientX ?? this.innerWidth / 2,
+      clientY: options.clientY ?? this.innerHeight / 2,
+      pointerType: options.pointerType,
+      preventDefault: () => {},
+    } as MouseEvent
+
+    this.dispatch(type, event)
+  }
+
+  setGamepad(
+    index: number,
+    options: {
+      axes?: readonly number[]
+      pressedButtons?: readonly number[]
+    },
+  ): void {
+    this.gamepads[index] = {
+      index,
+      id: `Fake Gamepad ${index + 1}`,
+      connected: true,
+      axes: options.axes ?? [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, buttonIndex) => ({
+        pressed: options.pressedButtons?.includes(buttonIndex) ?? false,
+        value: options.pressedButtons?.includes(buttonIndex) ? 1 : 0,
+      })),
+    }
   }
 
   private dispatch(type: string, event: Event): void {
@@ -61,6 +109,13 @@ function queueRuntimeSnapshotInput(
   snapshot: SimulationSnapshot,
   runtimeSnapshot: ReturnType<ReturnType<typeof createGameRuntime>['snapshot']>,
 ): void {
+  const inputCamera = buildGameRenderFrame(snapshot, {
+    viewport: runtimeSnapshot.shell.viewport,
+    localPlayerIds: snapshot.players.map(player => player.id),
+    cameraTarget: localCoopCameraTarget(snapshot),
+    cameraSubjects: snapshot.players.map(player => player.position),
+  }).camera
+
   for (const player of snapshot.players) {
     const input = runtimeSnapshot.input.players[player.id]
 
@@ -68,8 +123,8 @@ function queueRuntimeSnapshotInput(
       kind: 'player-input',
       playerId: player.id,
       inputSeq: 1,
-      movement: input.movement,
-      aim: input.aim.x !== 0 || input.aim.y !== 0 ? input.aim : player.aimDirection,
+      movement: readPointerMovementIntent(input, player.position, inputCamera),
+      aim: readPointerAimDirection(input, player.aimDirection, player.position, inputCamera),
       firing: input.firing,
       switchWeapon: input.switchWeapon,
     })
@@ -297,6 +352,68 @@ describe('local playable game flow', () => {
         movementIntent: { x: -1, y: 0 },
         aimDirection: { x: -1, y: 0 },
         firing: true,
+      }))
+    } finally {
+      runtime.cleanup()
+      simulation.dispose()
+    }
+  })
+
+  it('keeps keyboard, mouse, and gamepad facing through simulation into render assets', async () => {
+    const target = new FakeRuntimeTarget()
+    const runtime = createGameRuntime(target)
+    const localPlayerIds: SimulationPlayerId[] = ['player1', 'player3', 'player4']
+    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(localPlayerIds))
+
+    try {
+      runtime.start()
+      target.keyDown('KeyW')
+      target.pointer('pointermove', {
+        clientX: target.innerWidth,
+        clientY: target.innerHeight / 2,
+        pointerType: 'mouse',
+      })
+      target.setGamepad(3, { axes: [0, 0, -0.8, 0.8] })
+
+      const runtimeSnapshot = runtime.snapshot()
+
+      expect(runtimeSnapshot.input.players.player1.source).toBe('keyboard')
+      expect(runtimeSnapshot.input.players.player3.source).toBe('mouse')
+      expect(runtimeSnapshot.input.players.player4.source).toBe('gamepad')
+
+      simulation.start()
+      queueRuntimeSnapshotInput(simulation, simulation.snapshot(), runtimeSnapshot)
+      simulation.stepTicks(1)
+
+      const snapshot = simulation.snapshot()
+      const players = new Map(snapshot.players.map(player => [player.id, player]))
+
+      expectVectorClose(players.get('player1')?.aimDirection, { x: 0, y: -1 })
+      expect(players.get('player3')?.aimDirection.x).toBeGreaterThan(0.95)
+      expectVectorClose(players.get('player4')?.aimDirection, {
+        x: -Math.SQRT1_2,
+        y: Math.SQRT1_2,
+      })
+
+      const renderFrame = buildGameRenderFrame(snapshot, {
+        viewport: runtimeSnapshot.shell.viewport,
+        localPlayerIds,
+        cameraTarget: localCoopCameraTarget(snapshot),
+        cameraSubjects: snapshot.players.map(player => player.position),
+      })
+      const renderEntities = new Map(renderFrame.entities.map(entity => [entity.id, entity]))
+
+      expect(renderEntities.get('player:player1')).toEqual(expect.objectContaining({
+        assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'north'),
+        rotation: 0,
+      }))
+      expect(renderEntities.get('player:player3')).toEqual(expect.objectContaining({
+        assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP03, 'east'),
+        rotation: 0,
+      }))
+      expect(renderEntities.get('player:player4')).toEqual(expect.objectContaining({
+        assetAlias: gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP04, 'southwest'),
+        rotation: 0,
       }))
     } finally {
       runtime.cleanup()

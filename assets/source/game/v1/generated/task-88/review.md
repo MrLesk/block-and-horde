@@ -9,6 +9,35 @@
 - `source-enemies.png`: accepted for zombie, brute, and runner directional
   source art.
 
+## TASK-90 Replacement Review
+
+TASK-90 replaced only the defective directional source boards:
+
+- `source-player-p01-p04.png`: replaced because the previous P1-P4 directional
+  language did not clearly oppose east and west and made front/back reads
+  inconsistent at runtime scale.
+- `source-player-p09-p12.png`: replaced because the previous P9-P12 directional
+  language had the same east/west and front/back readability problem.
+- `source-enemies.png`: replaced because the previous enemy north/south reads
+  were inverted or ambiguous.
+
+The replacement prompts kept the same eight-column order:
+
+```text
+east, southeast, south, southwest, west, northwest, north, northeast
+```
+
+Each generated source board was required to use a flat `#ff00ff` chroma-key
+background with no labels, text, watermarks, shadows, grid lines, or UI marks.
+The accepted boards preserve distinct actor identities, readable held
+weapons or arms, clear east/west opposition, north as back/up, south as
+front/down, and distinct diagonal poses.
+
+The first regenerated enemy board was rejected because east and west did not
+clearly oppose each other. The accepted second enemy board and the accepted
+P1-P4 and P9-P12 boards were exported with the existing deterministic exporter.
+No exporter algorithm change is required for TASK-90.
+
 ## Review Notes
 
 - The accepted player boards preserve clear identity color families across all
