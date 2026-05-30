@@ -40,6 +40,7 @@ describe('public site and lobby shell', () => {
     expect(hostPage).toContain('setLocalPlayers')
     expect(hostPage).toContain('removeLocalPlayer')
     expect(hostPage).toContain('@remove-local-player="removeLocalPlayer"')
+    expect(hostPage).toContain('nextLocalLobbyPlayerId')
     expect(hostPage).toContain('initialHostRoomSnapshot')
     expect(hostPage).toContain('OnlineHostRuntimeShell')
     expect(hostPage).toContain("room.status === 'started'")
@@ -85,6 +86,8 @@ describe('public site and lobby shell', () => {
     expect(shell).toContain('<ArrowLeft')
     expect(shell).toContain('<ArrowDown')
     expect(shell).toContain('<ArrowRight')
+    expect(shell).toContain('localSeatControlClass')
+    expect(shell).not.toContain('seat.spritePath')
   })
 
   it('renders a scalable online roster with search, filters, groups, and overflow counts', async () => {
@@ -103,6 +106,8 @@ describe('public site and lobby shell', () => {
     expect(shell).toContain('<SlidersHorizontal')
     expect(shell).toContain('<Search')
     expect(shell).toContain('<Globe2')
+    expect(shell).toContain("}-east.png")
+    expect(shell).not.toContain("padStart(2, '0')}.png")
   })
 
   it('keeps host-only start and player-facing room controls', async () => {
@@ -134,6 +139,8 @@ describe('public site and lobby shell', () => {
     expect(guestFixture.canStart).toBe(false)
     expect(localPlayers).toHaveLength(16)
     expect(localPlayers.map(player => player.title)).toEqual(Array.from({ length: 16 }, (_, index) => `P${index + 1}`))
+    expect(localPlayers.slice(0, 5).map(player => player.controlKind)).toEqual(['wasd', 'arrows', 'mouse', 'joystick', 'joystick'])
+    expect(localPlayers.slice(0, 5).map(player => player.detail)).toEqual(['WASD + L Shift', 'Arrows + R Shift', 'Mouse + Space', 'Gamepad 1', 'Gamepad 2'])
     expect(onlinePlayers.length).toBeGreaterThan(100)
     expect(onlinePlayers.some(player => player.connected)).toBe(true)
     expect(onlinePlayers.some(player => !player.connected)).toBe(true)

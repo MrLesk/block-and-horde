@@ -7,12 +7,6 @@ import type {
 import { simulationPlayerIds } from '../../game/simulation'
 
 const denseRoomId = 'room_dense_lobby'
-const localControlKinds: readonly MultiplayerRoomLocalControlKind[] = [
-  'wasd',
-  'arrows',
-  'mouse',
-  'joystick',
-]
 const onlineNames = [
   'Bricktop',
   'Steeljaw',
@@ -64,7 +58,7 @@ export function createDenseLobbySnapshot(actor: MultiplayerRoomActor): Multiplay
 
 function createDenseLocalPlayers(): MultiplayerRoomPlayerSnapshot[] {
   return simulationPlayerIds.map((playerId, index) => {
-    const controlKind = localControlKinds[index % localControlKinds.length] ?? 'joystick'
+    const controlKind = localControlKindForSeat(index)
 
     return {
       playerId,
@@ -75,6 +69,19 @@ function createDenseLocalPlayers(): MultiplayerRoomPlayerSnapshot[] {
       controlKind,
     }
   })
+}
+
+function localControlKindForSeat(index: number): MultiplayerRoomLocalControlKind {
+  switch (index) {
+    case 0:
+      return 'wasd'
+    case 1:
+      return 'arrows'
+    case 2:
+      return 'mouse'
+    default:
+      return 'joystick'
+  }
 }
 
 function createDenseOnlinePlayers(count: number): MultiplayerRoomPlayerSnapshot[] {
@@ -95,12 +102,12 @@ function createDenseOnlinePlayers(count: number): MultiplayerRoomPlayerSnapshot[
 function localControlDetail(controlKind: MultiplayerRoomLocalControlKind, index: number): string {
   switch (controlKind) {
     case 'wasd':
-      return index % 8 === 0 ? 'WASD + L Shift' : 'Keyboard'
+      return 'WASD + L Shift'
     case 'arrows':
-      return index % 8 === 1 ? 'Arrows + R Shift' : 'Keyboard'
+      return 'Arrows + R Shift'
     case 'mouse':
       return 'Mouse + Space'
     case 'joystick':
-      return `Gamepad ${Math.floor(index / localControlKinds.length) + 1}`
+      return `Gamepad ${index - 2}`
   }
 }

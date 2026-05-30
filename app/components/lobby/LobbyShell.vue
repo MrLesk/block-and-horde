@@ -51,7 +51,6 @@ interface LocalSeatView {
   playerIndex: number
   controlKind: MultiplayerRoomLocalControlKind | null
   controlHint: string
-  spritePath: string
 }
 
 interface RemoteRosterGroup {
@@ -118,7 +117,6 @@ const localSeats = computed<LocalSeatView[]>(() => {
       playerIndex: indexedPlayer?.playerIndex ?? index,
       controlKind,
       controlHint: player ? localPlayerControlHint(player, index) : emptyLocalSeatHint(index),
-      spritePath: localPlayerSpritePath(index),
     }
   })
 })
@@ -267,12 +265,12 @@ function visibleControlKind(seat: LocalSeatView): MultiplayerRoomLocalControlKin
   return seat.controlKind ?? (seat.player ? null : controlKindForEmptySeat(seat.index))
 }
 
-function localPlayerSpritePath(index: number): string {
-  return `/assets/game/v1/characters/player-p${String(index + 1).padStart(2, '0')}.png`
+function localSeatControlClass(seat: LocalSeatView): string {
+  return seat.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'
 }
 
 function remotePlayerSpritePath(playerIndex: number): string {
-  return localPlayerSpritePath(playerIndex % simulationPlayerIds.length)
+  return `/assets/game/v1/characters/player-p${String((playerIndex % simulationPlayerIds.length) + 1).padStart(2, '0')}-east.png`
 }
 </script>
 
@@ -400,27 +398,24 @@ function remotePlayerSpritePath(playerIndex: number): string {
               </div>
 
               <div class="mt-2 grid min-h-14 place-items-center">
-                <img
-                  v-if="seat.player"
-                  :src="seat.spritePath"
-                  alt=""
-                  class="h-14 w-14 object-contain"
-                >
                 <Gamepad2
-                  v-else-if="visibleControlKind(seat) === 'joystick'"
-                  class="h-10 w-14 text-[#8d8064]"
+                  v-if="visibleControlKind(seat) === 'joystick'"
+                  class="h-10 w-14"
+                  :class="localSeatControlClass(seat)"
                   :stroke-width="1.8"
                   aria-hidden="true"
                 />
                 <Mouse
                   v-else-if="visibleControlKind(seat) === 'mouse'"
-                  class="h-11 w-9 text-[#8d8064]"
+                  class="h-11 w-9"
+                  :class="localSeatControlClass(seat)"
                   :stroke-width="2.4"
                   aria-hidden="true"
                 />
                 <div
                   v-else-if="visibleControlKind(seat) === 'wasd'"
-                  class="grid grid-cols-[2.25rem_repeat(3,1.1rem)] gap-1 text-center text-[0.52rem] font-black text-[#8d8064]"
+                  class="grid grid-cols-[2.25rem_repeat(3,1.1rem)] gap-1 text-center text-[0.52rem] font-black"
+                  :class="localSeatControlClass(seat)"
                   aria-hidden="true"
                 >
                   <span class="col-start-3 grid h-5 w-5 place-items-center border border-[#8d8064]/45">W</span>
@@ -431,7 +426,8 @@ function remotePlayerSpritePath(playerIndex: number): string {
                 </div>
                 <div
                   v-else-if="visibleControlKind(seat) === 'arrows'"
-                  class="grid grid-cols-[2.25rem_repeat(3,1.1rem)] gap-1 text-center text-[0.52rem] font-black text-[#8d8064]"
+                  class="grid grid-cols-[2.25rem_repeat(3,1.1rem)] gap-1 text-center text-[0.52rem] font-black"
+                  :class="localSeatControlClass(seat)"
                   aria-hidden="true"
                 >
                   <span class="col-start-3 grid h-5 w-5 place-items-center border border-[#8d8064]/45">
@@ -450,7 +446,7 @@ function remotePlayerSpritePath(playerIndex: number): string {
                 </div>
               </div>
 
-              <p class="mt-2 truncate text-center text-[0.68rem] font-black uppercase tracking-[0.12em]" :class="seat.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'">
+              <p class="mt-2 text-center text-[0.62rem] font-black uppercase leading-4 tracking-[0.04em]" :class="seat.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'">
                 {{ seat.controlHint }}
               </p>
             </div>

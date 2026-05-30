@@ -144,15 +144,13 @@ player roster. Local fighters are claimed automatically by local keyboard,
 right-mouse movement, or gamepad input. Zero local fighters is valid when at
 least one online player is active.
 
-The player roster is the primary lobby surface. It uses square player tiles and
-previews the first sixteen active players in a desktop grid of two rows of
-eight. With no active players, the roster shows cards for WASD and left Shift,
-arrow keys and right Shift, mouse and Space, joystick/gamepad input, and
-inviting friends. With fewer than sixteen active players, the roster shows the
-active players plus the remaining local control cards and the invite card.
-Active local player tiles show the control setup that claimed them. When more
-than sixteen players are active, the lobby shows a `+X online players` overflow
-control that opens the full player list.
+The lobby's local squad area shows sixteen stable local fighter slots. The
+first four slots are reserved for WASD and left Shift, arrow keys and right
+Shift, mouse and Space, and the first gamepad. Later gamepads claim the
+remaining gamepad slots before they use any still-open keyboard or mouse slot.
+Occupied local slots keep showing the control setup that claimed them and expose
+a remove control for the host. Online players appear in the online roster and
+scale past the visible list with search and status filters.
 
 The host is the only actor who can start the match. The player-facing action is
 `Start Game`. It is unavailable until the roster has at least one active local

@@ -6,6 +6,12 @@ import OnlineHostRuntimeShell from '~/components/game/runtime/OnlineHostRuntimeS
 import LobbyShell from '~/components/lobby/LobbyShell.vue'
 import { createDenseLobbySnapshot, isDenseLobbyFixtureQuery } from '~/components/lobby/lobby-fixtures'
 import {
+  type LocalLobbySeatState,
+  createInitialLocalLobbySeatState,
+  createOpenLocalLobbySeatState,
+  nextLocalLobbyPlayerId,
+} from '~/components/lobby/local-seat-assignment'
+import {
   type HostRoomClient,
   type MultiplayerRoomLocalControlKind,
   type MultiplayerRoomLocalPlayer,
@@ -33,14 +39,7 @@ let runtime: GameRuntimeController | null = null
 let animationFrameId: number | null = null
 let disposed = false
 
-interface LocalSeatState {
-  active: boolean
-  controlKind: MultiplayerRoomLocalControlKind | null
-  deviceLabel: string
-  inputDeviceId: string | null
-}
-
-const localSeatState = shallowRef(createInitialLocalSeatState())
+const localSeatState = shallowRef(createInitialLocalLobbySeatState())
 const onlineLocalPlayers = computed(() => activeLocalPlayerIds().map(playerId => ({
   playerId,
   inputDeviceId: localSeatState.value[playerId].inputDeviceId,
@@ -90,7 +89,7 @@ function removeLocalPlayer(playerId: string): void {
 
   localSeatState.value = {
     ...localSeatState.value,
-    [localPlayerId]: createOpenLocalSeatState(),
+    [localPlayerId]: createOpenLocalLobbySeatState(),
   }
   publishLocalPlayers()
 }
@@ -152,7 +151,7 @@ function syncLocalPlayers(runtimeState: GameRuntimeSnapshot): boolean {
       continue
     }
 
-    const nextPlayerId = nextOpenLocalPlayerId(nextSeatState)
+    const nextPlayerId = nextLocalLobbyPlayerId(nextSeatState, controlKind)
 
     if (!nextPlayerId) {
       continue
@@ -213,13 +212,13 @@ function localControlKind(inputDevice: RuntimeInputDeviceState): MultiplayerRoom
 }
 
 function playerIdForInputDevice(
-  seatState: Record<LocalPlayerId, LocalSeatState>,
+  seatState: Record<LocalPlayerId, LocalLobbySeatState>,
   inputDeviceId: string,
 ): LocalPlayerId | null {
   return localPlayerIds.find(playerId => seatState[playerId].inputDeviceId === inputDeviceId) ?? null
 }
 
-function assignedInputDeviceIds(seatState: Record<LocalPlayerId, LocalSeatState>): Set<string> {
+function assignedInputDeviceIds(seatState: Record<LocalPlayerId, LocalLobbySeatState>): Set<string> {
   const deviceIds = new Set<string>()
 
   for (const playerId of localPlayerIds) {
@@ -233,25 +232,8 @@ function assignedInputDeviceIds(seatState: Record<LocalPlayerId, LocalSeatState>
   return deviceIds
 }
 
-function nextOpenLocalPlayerId(seatState: Record<LocalPlayerId, LocalSeatState>): LocalPlayerId | null {
-  return localPlayerIds.find(playerId => !seatState[playerId].active) ?? null
-}
-
 function activeLocalPlayerIds(): LocalPlayerId[] {
   return localPlayerIds.filter(playerId => localSeatState.value[playerId].active)
-}
-
-function createInitialLocalSeatState(): Record<LocalPlayerId, LocalSeatState> {
-  return Object.fromEntries(localPlayerIds.map(playerId => [playerId, createOpenLocalSeatState()])) as Record<LocalPlayerId, LocalSeatState>
-}
-
-function createOpenLocalSeatState(): LocalSeatState {
-  return {
-    active: false,
-    controlKind: null,
-    deviceLabel: 'Open',
-    inputDeviceId: null,
-  }
 }
 
 function asLocalPlayerId(playerId: string): LocalPlayerId | null {
