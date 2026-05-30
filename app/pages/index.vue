@@ -125,17 +125,17 @@ function joinInvite(): void {
               />
             </div>
             <img
-              src="/assets/game/v1/characters/player-host.png"
+              src="/assets/game/v1/characters/player-p01-east.png"
               alt=""
               class="absolute bottom-10 left-12 h-16 w-16 [image-rendering:auto]"
             >
             <img
-              src="/assets/game/v1/characters/enemy-zombie.png"
+              src="/assets/game/v1/characters/enemy-zombie-east.png"
               alt=""
               class="absolute top-10 right-16 h-14 w-14 opacity-90"
             >
             <img
-              src="/assets/game/v1/characters/enemy-brute.png"
+              src="/assets/game/v1/characters/enemy-brute-east.png"
               alt=""
               class="absolute right-28 bottom-12 h-16 w-16 opacity-90"
             >
