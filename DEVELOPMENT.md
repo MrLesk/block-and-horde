@@ -11,7 +11,7 @@ the canonical source of truth.
 - Bun `>=1.3.11`
 - Rust `>=1.86`
 - Rust `wasm32-unknown-unknown` target
-- `wasm-bindgen-cli` matching the version in `scripts/build-game-core.mjs`
+- `wasm-bindgen-cli` matching the version used by the Rust/WASM build scripts
 - Chrome or Chromium for multi-client browser validation
 - Wrangler, installed through the project dev dependency and run with
   `bun x wrangler`
@@ -43,16 +43,21 @@ Build the Cloudflare Worker package:
 bun run build:cloudflare
 ```
 
-Build the browser-loadable Rust/WASM game core:
+Build the current browser-loadable Bevy gameplay runtime:
+
+```bash
+bun run build:game-bevy
+```
+
+Build the legacy `game-core` validation runtime:
 
 ```bash
 bun run build:game-core
 ```
 
-Build, check, and test the Bevy and Lightyear runtime slice:
+Check and test the Bevy and Lightyear runtime:
 
 ```bash
-bun run build:game-bevy
 bun run check:game-bevy
 bun run test:game-bevy
 ```
@@ -80,8 +85,11 @@ bun run smoke:worker
 bun run format:check
 ```
 
+The `game-core` build and test commands remain in the validation set while the
+legacy runtime package exists.
+
 `bun run validate` runs the full local validation path: lint, typecheck, the
-Rust/WASM build, Rust and Vitest tests, Cloudflare dry-run validation, Worker
+Rust/WASM builds, Rust and Vitest tests, Cloudflare dry-run validation, Worker
 smoke checks, Rust formatting checks, and `git diff --check`:
 
 ```bash

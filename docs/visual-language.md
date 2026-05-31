@@ -26,7 +26,7 @@ branding.
 ## Camera And Motion Feel
 
 The game camera is top-down and fixed to a screen-aligned 2D view. Gameplay
-remains a 2D Rapier simulation. The camera does not rotate during gameplay.
+remains a 2D Bevy simulation. The camera does not rotate during gameplay.
 Local play frames the active player set: it uses a wide close-range zoom when
 active local players are near each other and zooms out when they separate, while
 keeping enough margin for incoming enemies, pickups, barrels, walls, entrances,

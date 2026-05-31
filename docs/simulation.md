@@ -1,8 +1,8 @@
 # Block & Horde Simulation
 
-The active game authority owns the authoritative simulation. The authority is a
-Rust game core compiled to WebAssembly and loaded by the browser client. It
-keeps gameplay state separate from PixiJS display objects, Vue component state,
+The active game authority owns the authoritative simulation. The authority is
+the Rust/WASM Bevy gameplay runtime loaded by the browser client. It keeps
+gameplay state separate from PixiJS display objects, Vue component state,
 WebRTC messages, and Cloudflare Worker room coordination.
 
 Offline local play creates the authority in the local browser. Online play
@@ -93,16 +93,16 @@ renderer-owned and are not part of simulation state or host snapshots.
 
 ## Physics And Destruction
 
-The Rust/WASM game core initializes Rapier 2D inside the browser-loaded core.
-The TypeScript bridge loads the WASM module asynchronously, so gameplay code is
-not initialized by server-side module evaluation.
+The Rust/WASM Bevy gameplay runtime is loaded asynchronously through the
+TypeScript authority bridge, so gameplay code is not initialized by server-side
+module evaluation.
 
-Rapier advances at the same 60 Hz fixed tick as the simulation. The game
-authority registers players, enemies, projectiles, walls, crates, barrels, and
-gameplay-relevant debris as physics bodies and then copies body positions and
-velocities back into serializable simulation state after each physics step.
-Enemy projectile hitboxes cover the visible combat silhouette, including arms
-and shoulders, so projectiles that visually cross an enemy count as hits.
+Bevy advances gameplay at the same 60 Hz fixed tick as the simulation. The game
+authority owns player, enemy, projectile, wall, crate, barrel, and
+gameplay-relevant debris movement and collision in ECS state, then exposes the
+result as serializable snapshots and gameplay events. Enemy projectile hitboxes
+cover the visible combat silhouette, including arms and shoulders, so
+projectiles that visually cross an enemy count as hits.
 
 Explosions are authoritative simulation events. They carry position, radius,
 damage, knockback impulse, and affected entity ids so the host can publish and
@@ -156,7 +156,7 @@ visual-only debris are renderer-owned effects and are not represented in
 simulation state or authoritative snapshots.
 
 Entrance and spawn markers are serializable arena objects for placement. They do
-not register Rapier bodies, block movement, or take combat damage.
+not block movement or take combat damage.
 
 ## Enemies And Waves
 
@@ -175,9 +175,9 @@ When the spawn activation tick is reached, the authority changes the enemy to
 
 Each running tick, active enemies select the nearest alive player. Intact solid
 arena objects do not make an alive player untargetable. Zombies, brutes, and
-runners write desired velocity into simulation state before the Rapier step.
-That velocity is deterministic horde steering: direct pursuit is combined with
-bounded local separation from active enemies inside a 1.1-unit radius. The
+runners write fixed-tick movement into simulation state through deterministic
+horde steering: direct pursuit is combined with bounded local separation from
+active enemies inside a 1.1-unit radius. The
 separation vector is capped at 0.85 of direction weight, so target pursuit
 remains dominant even in dense groups.
 
@@ -185,17 +185,17 @@ Enemy steering also uses a 0.9-unit local lookahead with 0.4-unit solid-object
 padding. When the chosen movement would clip an intact solid wall, crate,
 barrel, or gameplay-relevant debris body, the steering adds a tangent slide and
 clearance bias around that object. This is local collision-aware movement, not
-global pathfinding. Rapier resolves the authoritative collision against players,
-walls, crates, barrels, and gameplay-relevant debris, and the game authority
-copies the resulting positions back into serializable state.
+global pathfinding. The Bevy gameplay tick resolves authoritative collision
+against players, walls, crates, barrels, and gameplay-relevant debris, then
+publishes the resulting positions in serializable state.
 
 Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
 units per second and deals 10 damage inside a 0.82-unit contact radius every 36
 ticks. A brute moves at 1.15 units per second and deals 22 damage inside a
 0.9-unit contact radius every 48 ticks. A runner moves at 2.35 units per second
 and deals 8 damage inside a 0.74-unit contact radius every 30 ticks. Contact
-attacks apply player knockback. Downed players are removed from physics and are
-not valid enemy targets.
+attacks apply player knockback. Downed players are removed from active movement
+and targeting and are not valid enemy targets.
 
 Revives are authoritative simulation state on downed player snapshots. A downed
 player records the current reviver player id, progress ticks, required ticks,

@@ -8,9 +8,10 @@ stack boundaries remain authoritative in [docs/stack.md](stack.md).
 
 The browser that owns the active game authority owns all gameplay-relevant
 state. For online rooms, that authority runs in the host browser. The authority
-is the Rust/WASM game core: it runs the fixed-step simulation, applies player
-inputs, owns gameplay-relevant physics, enemy AI, waves, pickups, damage,
-scoring, match lifecycle, and emits snapshots and gameplay events.
+is the Rust/WASM Bevy gameplay runtime: it runs the fixed-step simulation,
+applies player inputs, owns gameplay-relevant collision, enemy AI, waves,
+pickups, damage, scoring, match lifecycle, and emits snapshots and gameplay
+events.
 
 Guests send input for their own player and render host state. A guest never sends
 authoritative position, health, score, pickup, enemy, projectile, wave, or match
