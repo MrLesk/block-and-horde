@@ -23,17 +23,18 @@ and restart flow after the run has started.
 
 ## Player Model
 
-Online invite rooms support unbounded online combat players.
+Invite rooms support unbounded invited combat players.
 
-- The host browser can open a lobby with zero local fighters, but a match starts
-  only after at least one active local or online player is in the roster.
-- The host computer can also claim up to sixteen local fighters from supported
-  local input devices before starting the same online room.
-- Each accepted online joiner receives a generated player id and becomes an
+- The host browser can open a lobby with zero host-computer fighters, but a
+  match starts only after at least one active host-computer or invited player is
+  in the roster.
+- The host computer can also claim up to sixteen fighters from supported input
+  devices before starting the same invite room.
+- Each accepted invite joiner receives a generated player id and becomes an
   active combat player.
-- Online rooms do not reject additional joiners because a gameplay seat is full.
+- Invite rooms do not reject additional joiners because a gameplay seat is full.
 - Spectators are not supported.
-- A browser session may occupy only one online player in a room. Opening the
+- A browser session may occupy only one invited player in a room. Opening the
   same room again in the same browser is treated as a duplicate join.
 
 The active game authority owns authoritative gameplay state for every active
@@ -42,10 +43,10 @@ controls only their player, sends input to the host, and renders the host's room
 state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
 
-The standalone local `/game` route and the host side of an online lobby support
-up to sixteen same-screen local players from one browser. Local players join
-automatically from supported input devices before the arena starts. Local players
-do not create online signaling peers, WebRTC connections, or DataChannel roles.
+The standalone local `/game` route and the host side of an invite room support
+up to sixteen same-screen players from one browser. Host-computer players join
+automatically from supported input devices before the arena starts. They do not
+create guest connections.
 
 ## Controls
 
@@ -116,9 +117,9 @@ aim/fire touch stick.
 ### Create And Invite
 
 Creating a room makes the current browser the host and opens the lobby. The host
-may claim local fighters, copy an invite link, wait for online players, or start
-the game after the roster has at least one active player. The host computer does
-not need to claim a local fighter.
+may claim fighters on the host computer, copy an invite link, or start the match
+after the roster has at least one active player. The host computer does not need
+to claim a fighter.
 
 The room invite is valid while the host remains connected and the match has not
 started. When the host leaves before the match starts, the room closes.
@@ -126,7 +127,7 @@ started. When the host leaves before the match starts, the room closes.
 ### Join
 
 A guest can join from the invite link while the room is open and has not
-started. The guest enters the lobby as an active online player.
+started. The guest enters the lobby as an active player.
 
 Join attempts are rejected when:
 
@@ -139,30 +140,31 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The host lobby shows host-computer local fighters and online players in one
-player roster. Local fighters are claimed automatically by local keyboard,
-right-mouse movement, or gamepad input. Zero local fighters is valid when at
-least one online player is active.
+The lobby shows one room roster. The first sixteen cards are stable P1-P16
+host-computer fighter slots. Players who join from the invite appear after those
+slots in the same roster. When the room has more cards than fit on the desktop
+screen, the roster scrolls inside the lobby; the page itself does not scroll.
 
-The lobby's local squad area shows sixteen stable local fighter slots. The
-first four slots are reserved for WASD and left Shift, arrow keys and right
-Shift, mouse and Space, and the first gamepad. Later gamepads claim the
-remaining gamepad slots before they use any still-open keyboard or mouse slot.
-Occupied local slots keep showing the control setup that claimed them and expose
-a remove control for the host. Online players appear in the online roster and
-scale past the visible list with search and status filters.
+Host-computer fighters are claimed automatically by keyboard, right-mouse
+movement, or gamepad input. The first four slots are reserved for WASD and left
+Shift, arrow keys and right Shift, mouse and Space, and the first gamepad. Later
+gamepads claim the remaining gamepad slots before they use any still-open
+keyboard or mouse slot. Occupied host-computer slots keep showing the control
+setup that claimed them and expose a remove control for the host. Zero
+host-computer fighters is valid when at least one invited player is active.
 
 The host is the only actor who can start the match. The player-facing action is
-`Start Game`. It is unavailable until the roster has at least one active local
-or online player. The host can start with any mix of active local and online
-players, including zero local players when online players are present.
+`Start Match`. It is unavailable until the roster has at least one active
+player. The host can start with any mix of active host-computer and invited
+players, including zero host-computer players when invited players are present.
 
 Starting the match locks the room. New active players cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
 
-After `Start Game`, the host and connected guests leave the lobby view and enter
-the arena view for the running room. A host with zero local fighters still sees
-the running arena from the host browser when online players are in the match.
+After `Start Match`, the host and connected guests leave the lobby view and enter
+the arena view for the running room. A host with zero host-computer fighters
+still sees the running arena from the host browser when invited players are in
+the match.
 
 ### In Game
 
@@ -191,8 +193,8 @@ end screen shows score, wave reached, survival time, enemies defeated, and
 restart options.
 
 Restart returns the same room to the lobby with the current host and currently
-connected online players. The host may start another run, keep inviting players,
-or close the room.
+connected invited players. The host may start another run, keep inviting
+players, or close the room.
 
 ## Arena Rules
 

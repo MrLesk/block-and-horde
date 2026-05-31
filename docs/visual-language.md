@@ -144,20 +144,18 @@ Every gameplay object must remain identifiable at combat scale.
 - Combat player state is not assigned to screen corners or arena-edge player
   panels. The arena keeps player life, weapon, and ammo readable above each
   player.
-- Active-play global HUD chrome stays minimal so hundreds of online players and
-  up to sixteen same-computer local fighters can fit in combat. It may show
+- Active-play global HUD chrome stays minimal so hundreds of invited players
+  and up to sixteen same-computer fighters can fit in combat. It may show
   room, wave, timer, focused local-player weapon state, and compact status
   indicators, but per-player state belongs above sprites.
-- Local joining surfaces use square P1-P16 same-computer slots before combat
-  starts. They show active local fighters plus the next open local slot,
-  reaching two rows of eight at full capacity without placing joining controls
-  over the arena. Online host lobbies keep those local slots distinct from a
-  separate, scalable remote online roster. Room status and actions stay compact.
-  Unclaimed local slots use compact control cards for keyboard, mouse,
-  joystick/gamepad, and invite actions. These cards use consistent icon-library
-  glyphs for mouse, gamepad, globe/invite, and arrow controls. The remote online
-  roster summarizes large player counts and opens overflow details from the
-  roster itself.
+- Room lobbies use one square-card roster before combat starts. The first
+  sixteen cards are stable P1-P16 host-computer slots; invited players continue
+  after those slots in the same roster. The desktop page stays fixed to the
+  viewport, and the roster itself scrolls when more fighters are present than
+  fit on screen. Room status and actions stay compact. Unclaimed host-computer
+  slots use compact control cards for keyboard, mouse, and joystick/gamepad
+  controls with consistent icon-library glyphs for mouse, gamepad, and arrow
+  controls.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

@@ -62,10 +62,11 @@ describe('public site and lobby shell', () => {
     expect(fixtures).toContain('createDenseLobbySnapshot')
   })
 
-  it('renders local P1-P16 seats with removal controls and input hints', async () => {
+  it('renders one room roster with P1-P16 seats, removal controls, and input hints', async () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
-    expect(shell).toContain('Local Squad')
+    expect(shell).toContain('Room Fighters')
+    expect(shell).toContain('rosterCards')
     expect(shell).toContain('localSeats')
     expect(shell).toContain('simulationPlayerIds.map')
     expect(shell).toContain("label: `P${index + 1}`")
@@ -74,11 +75,10 @@ describe('public site and lobby shell', () => {
     expect(shell).toContain('Mouse + Space')
     expect(shell).toContain('Gamepad')
     expect(shell).toContain('Press a control')
-    expect(shell).toContain('Open local slot')
+    expect(shell).toContain('Open fighter slot')
     expect(shell).toContain('canRemoveLocalSeat')
     expect(shell).toContain('removeLocalPlayer')
-    expect(shell).toContain(':aria-label="`Remove ${seat.label}`"')
-    expect(shell).toContain('<Keyboard')
+    expect(shell).toContain(':aria-label="`Remove ${card.label}`"')
     expect(shell).toContain('<Mouse')
     expect(shell).toContain('<Gamepad2')
     expect(shell).toContain('<Trash2')
@@ -90,23 +90,24 @@ describe('public site and lobby shell', () => {
     expect(shell).not.toContain('seat.spritePath')
   })
 
-  it('renders a scalable online roster with search, filters, groups, and overflow counts', async () => {
+  it('renders invite players in the same scrollable roster without search or filters', async () => {
     const shell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
-    expect(shell).toContain('Online Players')
-    expect(shell).toContain('These are players from other computers.')
-    expect(shell).toContain('remoteRosterSearch')
-    expect(shell).toContain('Search players')
-    expect(shell).toContain('remoteRosterFilter')
-    expect(shell).toContain('In Room')
+    expect(shell).toContain("kind: 'invite-player'")
+    expect(shell).toContain('remotePlayers.value.map')
+    expect(shell).toContain('invitePlayerStatus')
+    expect(shell).toContain('overflow-auto')
+    expect(shell).toContain('auto-rows-[8.75rem]')
+    expect(shell).toContain('In room')
     expect(shell).toContain('Joining')
-    expect(shell).toContain('visiblePlayers: group.players.slice(0, 36)')
-    expect(shell).toContain('overflowCount')
-    expect(shell).toContain('+{{ group.overflowCount }} more')
-    expect(shell).toContain('<SlidersHorizontal')
-    expect(shell).toContain('<Search')
-    expect(shell).toContain('<Globe2')
     expect(shell).toContain("}-east.png")
+    expect(shell).not.toContain('remoteRosterSearch')
+    expect(shell).not.toContain('Search players')
+    expect(shell).not.toContain('remoteRosterFilter')
+    expect(shell).not.toContain('visiblePlayers: group.players.slice(0, 36)')
+    expect(shell).not.toContain('overflowCount')
+    expect(shell).not.toContain('<SlidersHorizontal')
+    expect(shell).not.toContain('<Search')
     expect(shell).not.toContain("padStart(2, '0')}.png")
   })
 
@@ -115,16 +116,16 @@ describe('public site and lobby shell', () => {
 
     expect(shell).toContain('Room Code')
     expect(shell).toContain('Invite')
-    expect(shell).toContain('Mode')
-    expect(shell).toContain('Survival')
-    expect(shell).toContain('Map')
-    expect(shell).toContain('Warehouse')
-    expect(shell).toContain('Difficulty')
-    expect(shell).toContain('Normal')
-    expect(shell).toContain('Leave Lobby')
+    expect(shell).toContain('Copy Invite Link')
+    expect(shell).not.toContain('Mode')
+    expect(shell).not.toContain('Survival')
+    expect(shell).not.toContain('Warehouse')
+    expect(shell).not.toContain('Difficulty')
+    expect(shell).not.toContain('Normal')
+    expect(shell).toContain('Leave Room')
     expect(shell).toContain('v-if="isHost"')
-    expect(shell).toContain('Start Game')
-    expect(shell).toContain('The host starts the game')
+    expect(shell).toContain('Start Match')
+    expect(shell).toContain('Waiting for the host')
   })
 
   it('provides a dense fixture with 16 local seats and more than 100 online players', () => {
@@ -167,6 +168,13 @@ describe('public site and lobby shell', () => {
       'backend',
       'protocol',
       'authority',
+      'Unified Lobby',
+      'Local Squad',
+      'Online Players',
+      'Couch co-op on this computer',
+      'Up to 16 local fighters can share keyboard, mouse, and gamepads.',
+      'Online players join from their own computers.',
+      'More waves. Better loot. Last team standing.',
     ]
 
     for (const path of publicSurfacePaths) {
@@ -182,7 +190,7 @@ describe('public site and lobby shell', () => {
     const lobbyShell = await readProjectFile('app/components/lobby/LobbyShell.vue')
 
     for (const content of [indexPage, lobbyShell]) {
-      expect(content).toContain('min-h-screen')
+      expect(content.includes('min-h-screen') || content.includes('h-screen')).toBe(true)
       expect(content).toContain('sm:')
       expect(content).toContain('lg:')
       expect(content).toContain('grid')
