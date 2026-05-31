@@ -47,6 +47,27 @@ export async function createBevyGameSimulation(
   return simulation
 }
 
+export interface BevyLightyearGameSimulation extends GameSimulation {
+  readonly bevyLightyearGameplay: WasmBevyGameplay
+}
+
+export async function createBevyLightyearGameSimulation(
+  config: BevyGameSimulationConfig = {},
+): Promise<BevyLightyearGameSimulation> {
+  const gameplay = await createWasmBevyGameplay({ lightyear: true })
+  const simulation = new BevyGameSimulation(gameplay, config, gameplay)
+
+  simulation.registerConfig(config)
+
+  return simulation as BevyLightyearGameSimulation
+}
+
+export function isBevyLightyearGameSimulation(
+  simulation: GameSimulation,
+): simulation is BevyLightyearGameSimulation {
+  return simulation instanceof BevyGameSimulation && Boolean(simulation.bevyLightyearGameplay)
+}
+
 class BevyGameSimulation implements GameSimulation {
   private lifecycle: SimulationSnapshot['lifecycle'] = 'lobby'
   private lastSnapshot: SimulationSnapshot
@@ -65,6 +86,7 @@ class BevyGameSimulation implements GameSimulation {
   constructor(
     private readonly gameplay: WasmBevyGameplay,
     private config: BevyGameSimulationConfig,
+    readonly bevyLightyearGameplay?: WasmBevyGameplay,
   ) {
     this.lastSnapshot = this.toSimulationSnapshot(gameplay.snapshot())
   }

@@ -7,6 +7,13 @@ import {
   createWasmGameSimulation,
   type GameSimulation,
 } from '../simulation-core'
+import {
+  createBevyLightyearGuestSession,
+  createBevyLightyearHostPeerSession,
+  isBevyLightyearGameSimulation,
+  type BevyLightyearGuestSession,
+  type WasmBevyGameplay,
+} from '../bevy-core'
 import { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration } from '../runtime'
 import {
   simulationPlayerIds,
@@ -88,6 +95,7 @@ export interface MultiplayerRoomEnvironment {
   saveCurrentHostRoomId?: (roomId: string) => void
   clearCurrentHostRoomId?: () => void
   createSimulation?: (config: GameSimulationConfig) => Promise<GameSimulation>
+  createBevyLightyearGameplay?: () => Promise<WasmBevyGameplay>
   onChange?: (snapshot: MultiplayerRoomSnapshot) => void
 }
 
@@ -113,6 +121,7 @@ interface HostRoomGuestPeer {
 const browserSessionStorageKey = 'block-and-horde.browser-session-id'
 const currentHostRoomStorageKey = 'block-and-horde.current-host-room-id'
 const onlinePlayerSpawnIndexOffset = simulationPlayerIds.length
+const bevyLightyearServerPort = 40000
 
 export function createBrowserRoomEnvironment(
   browserWindow: MultiplayerRoomBrowserWindow,
@@ -500,6 +509,16 @@ export class HostRoomClient {
     }
 
     connection.addEventListener('icecandidate', iceCandidateListener)
+    const bevyLightyearSession = isBevyLightyearGameSimulation(simulation)
+      ? createBevyLightyearHostPeerSession({
+          gameplay: simulation.bevyLightyearGameplay,
+          channel: channels.state,
+          serverLinkId: bevyLightyearServerLinkId(guestPeerId),
+          peerLinkId: bevyLightyearHostPeerLinkId(guestPeerId),
+          serverPort: bevyLightyearServerPort,
+          peerPort: bevyLightyearPeerPort(playerId),
+        })
+      : undefined
     const session = createHostPeerSession({
       roomId: this.roomId,
       hostPeerId: this.hostPeerId,
@@ -512,6 +531,7 @@ export class HostRoomClient {
       setGuestLobbyControl: (controlKind, deviceLabel) => {
         this.setGuestLobbyControl(guestPeerId, controlKind, deviceLabel)
       },
+      bevyLightyearSession,
     })
     this.guests.set(guestPeerId, {
       peerId: guestPeerId,
@@ -891,6 +911,8 @@ export class GuestRoomClient {
   private socket: WebSocket | null = null
   private connection: RTCPeerConnection | null = null
   private guestSession: GuestPeerSession | null = null
+  private bevyLightyearGameplayPromise: Promise<WasmBevyGameplay> | null = null
+  private bevyLightyearSession: BevyLightyearGuestSession | null = null
   private lobbyControlKind: MultiplayerRoomLocalControlKind | null = null
   private lobbyControlDeviceLabel = ''
   private hostPeerId: string | null = null
@@ -972,6 +994,10 @@ export class GuestRoomClient {
     this.fail('Could not join the room.')
   }
 
+  private createBevyLightyearGameplay(): Promise<WasmBevyGameplay> | null {
+    return this.environment.createBevyLightyearGameplay?.() ?? null
+  }
+
   private async receive(raw: unknown): Promise<void> {
     const parsed = parseClientSignalingMessage(raw)
 
@@ -1018,6 +1044,7 @@ export class GuestRoomClient {
     this.hostPeerId = message.body.hostPeerId
     this.guestPeerId = message.body.guestPeerId
     this.playerId = message.body.playerId
+    this.bevyLightyearGameplayPromise = this.createBevyLightyearGameplay()
     this.setSnapshot(guestSnapshot({
       status: 'connecting',
       roomId: this.roomId,
@@ -1123,16 +1150,30 @@ export class GuestRoomClient {
     }
 
     if (this.pendingChannels.control && this.pendingChannels.state) {
-      this.createGuestSession({
+      void this.createGuestSession({
         control: this.pendingChannels.control,
         state: this.pendingChannels.state,
       })
     }
   }
 
-  private createGuestSession(channels: MultiplayerPeerChannels): void {
+  private async createGuestSession(channels: MultiplayerPeerChannels): Promise<void> {
     if (!this.hostPeerId || !this.guestPeerId || !this.playerId) {
       this.fail('Could not join the room.')
+      return
+    }
+
+    let bevyLightyearSession: BevyLightyearGuestSession | undefined
+
+    try {
+      bevyLightyearSession = await this.createGuestBevyLightyearSession(channels.state)
+    } catch {
+      this.fail('Could not join the room.')
+      return
+    }
+
+    if (!this.hostPeerId || !this.guestPeerId || !this.playerId || this.guestSession) {
+      bevyLightyearSession?.dispose()
       return
     }
 
@@ -1142,7 +1183,9 @@ export class GuestRoomClient {
       guestPeerId: this.guestPeerId,
       guestPlayerId: this.playerId,
       channels,
+      bevyLightyearSession,
     })
+    this.bevyLightyearSession = bevyLightyearSession ?? null
     this.watchPeerChannels(channels)
     if (this.lobbyControlKind) {
       const session = this.guestSession
@@ -1155,6 +1198,24 @@ export class GuestRoomClient {
       })
     }
     this.syncGuestPeerState()
+  }
+
+  private async createGuestBevyLightyearSession(
+    stateChannel: MultiplayerPeerChannels['state'],
+  ): Promise<BevyLightyearGuestSession | undefined> {
+    const gameplay = await this.bevyLightyearGameplayPromise
+
+    if (!gameplay || !this.playerId) {
+      return undefined
+    }
+
+    return createBevyLightyearGuestSession({
+      gameplay,
+      channel: stateChannel,
+      linkId: bevyLightyearGuestLinkId(this.playerId),
+      localPort: bevyLightyearPeerPort(this.playerId),
+      remotePort: bevyLightyearServerPort,
+    })
   }
 
   private readonly handleGuestIceCandidate = (event: RTCPeerConnectionIceEvent): void => {
@@ -1243,6 +1304,11 @@ export class GuestRoomClient {
     this.connection?.removeEventListener('icecandidate', this.handleGuestIceCandidate)
     this.connection?.close()
     this.connection = null
+    this.bevyLightyearSession?.dispose()
+    this.bevyLightyearSession = null
+    const gameplayPromise = this.bevyLightyearGameplayPromise
+    this.bevyLightyearGameplayPromise = null
+    void gameplayPromise?.then(gameplay => gameplay.dispose())
     this.guestSession = null
     this.pendingChannels = {}
   }
@@ -1343,10 +1409,30 @@ function playerSnapshot(options: {
 }
 
 function onlinePlayerRosterIndex(playerId: string): number {
+  return onlinePlayerSpawnIndexOffset + onlinePlayerNumber(playerId) - 1
+}
+
+function onlinePlayerNumber(playerId: string): number {
   const match = /^online-(\d+)$/.exec(playerId)
   const onlineNumber = match ? Number.parseInt(match[1] ?? '', 10) : 1
 
-  return onlinePlayerSpawnIndexOffset + Math.max(1, onlineNumber) - 1
+  return Math.max(1, onlineNumber)
+}
+
+function bevyLightyearPeerPort(playerId: string): number {
+  return 41000 + onlinePlayerNumber(playerId)
+}
+
+function bevyLightyearServerLinkId(guestPeerId: string): string {
+  return `host-server-${guestPeerId}`
+}
+
+function bevyLightyearHostPeerLinkId(guestPeerId: string): string {
+  return `host-peer-${guestPeerId}`
+}
+
+function bevyLightyearGuestLinkId(playerId: string): string {
+  return `guest-${playerId}`
 }
 
 function localControlDetail(controlKind: MultiplayerRoomLocalControlKind, deviceLabel: string): string {

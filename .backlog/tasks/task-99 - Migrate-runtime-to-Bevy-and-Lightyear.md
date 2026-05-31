@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 17:39'
+updated_date: '2026-05-31 17:50'
 labels:
   - architecture
   - runtime
@@ -81,6 +81,8 @@ Completed TASK-99.14: online guests now render host-authored snapshots through a
 Completed TASK-99.15: Bevy adapter now accumulates render-frame elapsed time into fixed ticks, preserving sub-tick carryover and matching the game-core timing contract. This removes dropped high-refresh frame time for host-owned Bevy player, zombie, and projectile motion.
 
 Completed TASK-99.16: added a browser-side Bevy Lightyear gameplay session boundary over DataChannel-compatible raw links. The focused Vitest path now sends typed guest input through Lightyear into the host Bevy world and returns host-authored Bevy snapshots to the guest, leaving the production JSON room session unchanged until the explicit switch.
+
+Completed TASK-99.17: room peer sessions can now opt into the Bevy Lightyear gameplay transport over the existing state DataChannel. A lightyear-enabled Bevy host simulation shares its authoritative gameplay instance with host peer raw links; guests can send typed Lightyear input into that host world and receive host-authored Bevy snapshots while JSON snapshots continue to feed the renderer until the explicit replication/render switch.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

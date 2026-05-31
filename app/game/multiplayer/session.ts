@@ -28,6 +28,10 @@ import {
 } from './protocol'
 import type { GameSimulation } from '../simulation-core'
 import type {
+  BevyLightyearGuestSession,
+  BevyLightyearHostPeerSession,
+} from '../bevy-core'
+import type {
   SimulationEvent,
   SimulationGameplayEventKind,
   SimulationLifecycle,
@@ -45,11 +49,12 @@ export const MULTIPLAYER_STATE_CHANNEL_OPTIONS = {
 
 export type MultiplayerSessionStatus = 'connecting' | 'lobby' | 'running' | 'paused' | 'ended' | 'closed'
 export type MultiplayerDataChannelState = 'connecting' | 'open' | 'closing' | 'closed'
+export type MultiplayerDataChannelMessage = string | Uint8Array
 
 export interface MultiplayerDataChannel {
   readonly label: string
   readonly readyState: MultiplayerDataChannelState
-  send(data: string): void
+  send(data: MultiplayerDataChannelMessage): void
   close(): void
   addEventListener(type: 'message' | 'open' | 'close' | 'error', listener: EventListener): void
   removeEventListener(type: 'message' | 'open' | 'close' | 'error', listener: EventListener): void
@@ -70,6 +75,7 @@ export interface HostPeerSessionOptions {
   lobbyPlayers?: () => MultiplayerLobbyPlayerState[]
   peerCount?: () => number
   setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void
+  bevyLightyearSession?: BevyLightyearHostPeerSession
   nowMs?: () => number
 }
 
@@ -79,6 +85,7 @@ export interface GuestPeerSessionOptions {
   guestPeerId: string
   guestPlayerId: MultiplayerPlayerId
   channels: MultiplayerPeerChannels
+  bevyLightyearSession?: BevyLightyearGuestSession
   nowMs?: () => number
 }
 
@@ -144,6 +151,10 @@ export interface GuestPeerSessionSnapshot {
   health: MultiplayerPeerHealthSnapshot
   lobbyPlayers: MultiplayerLobbyPlayerState[]
   render: GuestRenderState
+  bevyLightyear: {
+    receivedSnapshotCount: number
+    lastSnapshotTick: number | null
+  }
   matchResult: MultiplayerRunResult | null
 }
 
@@ -388,6 +399,8 @@ export class HostPeerSession {
       this.publishSnapshot()
     }
 
+    this.options.bevyLightyearSession?.flushOutbound()
+
     if (lifecycle === 'running') {
       this.publishHealthPing(tick)
     }
@@ -490,6 +503,11 @@ export class HostPeerSession {
     const data = readMessageData(event)
 
     if (typeof data !== 'string') {
+      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL && this.options.bevyLightyearSession) {
+        this.recordInbound(messageByteLength(data))
+        return
+      }
+
       this.closeFromPeer('invalid-message')
       return
     }
@@ -696,6 +714,7 @@ export class HostPeerSession {
     this.status = 'closed'
     this.options.simulation.recordPeerCount(this.options.peerCount?.() ?? 0)
     this.detach()
+    this.options.bevyLightyearSession?.dispose()
     if (reason !== 'invalid-message') {
       removeGuestPlayer(this.options.simulation, this.options.guestPlayerId)
     }
@@ -707,6 +726,7 @@ export class HostPeerSession {
     this.status = 'closed'
     this.options.simulation.recordPeerCount(this.options.peerCount?.() ?? 0)
     this.detach()
+    this.options.bevyLightyearSession?.dispose()
     this.closeChannels()
   }
 
@@ -771,6 +791,8 @@ export class GuestPeerSession {
   private readonly inboundHealthSamples: MessageHealthSample[] = []
   private readonly outboundHealthSamples: MessageHealthSample[] = []
   private readonly inboundSnapshotSamples: MessageHealthSample[] = []
+  private bevyLightyearReceivedSnapshotCount = 0
+  private bevyLightyearLastSnapshotTick: number | null = null
 
   private readonly handleControlMessage: EventListener = (event) => {
     this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
@@ -802,6 +824,8 @@ export class GuestPeerSession {
   }
 
   snapshot(): GuestPeerSessionSnapshot {
+    this.syncBevyLightyearSnapshots()
+
     return {
       role: 'guest',
       playerId: this.options.guestPlayerId,
@@ -829,6 +853,10 @@ export class GuestPeerSession {
         },
         events: clone(this.events),
       },
+      bevyLightyear: {
+        receivedSnapshotCount: this.bevyLightyearReceivedSnapshotCount,
+        lastSnapshotTick: this.bevyLightyearLastSnapshotTick,
+      },
       matchResult: clone(this.matchResult),
     }
   }
@@ -845,16 +873,28 @@ export class GuestPeerSession {
     }
 
     this.pendingInputs.push(pendingInput)
-    this.sendState('guest.input', {
-      matchId: this.matchId,
-      inputSeq: this.inputSeq,
-      clientTick: input.clientTick,
-      playerId: this.options.guestPlayerId,
-      move: input.move,
-      aim: input.aim,
-      fire: input.fire,
-      switchWeapon: input.switchWeapon,
-    })
+    if (this.options.bevyLightyearSession) {
+      this.options.bevyLightyearSession.queueInput({
+        playerId: this.options.guestPlayerId,
+        inputSeq: this.inputSeq,
+        movement: [input.move.x, input.move.y],
+        aim: [input.aim.x, input.aim.y],
+        firing: input.fire,
+      })
+      this.options.bevyLightyearSession.stepTicks(1)
+      this.options.bevyLightyearSession.flushOutbound()
+    } else {
+      this.sendState('guest.input', {
+        matchId: this.matchId,
+        inputSeq: this.inputSeq,
+        clientTick: input.clientTick,
+        playerId: this.options.guestPlayerId,
+        move: input.move,
+        aim: input.aim,
+        fire: input.fire,
+        switchWeapon: input.switchWeapon,
+      })
+    }
 
     return this.inputSeq
   }
@@ -894,6 +934,22 @@ export class GuestPeerSession {
     this.closeLocal(reason)
   }
 
+  private syncBevyLightyearSnapshots(): void {
+    if (!this.options.bevyLightyearSession) {
+      return
+    }
+
+    this.options.bevyLightyearSession.stepTicks(1)
+    const snapshots = this.options.bevyLightyearSession.drainSnapshots()
+
+    if (snapshots.length === 0) {
+      return
+    }
+
+    this.bevyLightyearReceivedSnapshotCount += snapshots.length
+    this.bevyLightyearLastSnapshotTick = snapshots.at(-1)?.tick ?? this.bevyLightyearLastSnapshotTick
+  }
+
   private handleChannelMessage(channelLabel: MultiplayerChannelLabel, event: Event): void {
     if (this.status === 'closed') {
       return
@@ -902,6 +958,11 @@ export class GuestPeerSession {
     const data = readMessageData(event)
 
     if (typeof data !== 'string') {
+      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL && this.options.bevyLightyearSession) {
+        this.recordInbound(messageByteLength(data))
+        return
+      }
+
       this.closeFromPeer('invalid-message')
       return
     }
@@ -1133,6 +1194,7 @@ export class GuestPeerSession {
     this.disconnectReason = reason
     this.status = 'closed'
     this.detach()
+    this.options.bevyLightyearSession?.dispose()
     this.closeChannels()
   }
 
@@ -1140,6 +1202,7 @@ export class GuestPeerSession {
     this.disconnectReason = reason
     this.status = 'closed'
     this.detach()
+    this.options.bevyLightyearSession?.dispose()
     this.closeChannels()
   }
 
@@ -1320,6 +1383,26 @@ function assertActivePlayerIds(activePlayerIds: readonly MultiplayerPlayerId[]):
 
 function readMessageData(event: Event): unknown {
   return (event as MessageEvent).data
+}
+
+function messageByteLength(data: unknown): number {
+  if (typeof data === 'string') {
+    return data.length
+  }
+
+  if (data instanceof ArrayBuffer) {
+    return data.byteLength
+  }
+
+  if (ArrayBuffer.isView(data)) {
+    return data.byteLength
+  }
+
+  if (data instanceof Blob) {
+    return data.size
+  }
+
+  return 0
 }
 
 function combinedConnectionState(

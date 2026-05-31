@@ -155,9 +155,11 @@ guests can send Bevy `PlayerInput` messages to the host, and the host can send
 Bevy `GameplaySnapshot` messages back to guests over the same raw-link packet
 pump. Browser-side Bevy Lightyear host and guest session helpers now bind those
 raw links to DataChannel-compatible transports, queue guest input, flush raw
-packets, and drain host-authored Bevy snapshots. The production room session
-still sends JSON `guest.input` and `host.snapshot` until the gameplay session
-switch is explicit.
+packets, and drain host-authored Bevy snapshots. Room peer sessions can attach
+that transport during the current lobby and match lifecycle, using Lightyear
+for guest input into the host-owned Bevy world and for host-authored Bevy
+snapshot delivery. JSON `host.snapshot` remains the current guest renderer feed
+until the gameplay replication and render switch is explicit.
 
 ### Guest Lobby Control
 

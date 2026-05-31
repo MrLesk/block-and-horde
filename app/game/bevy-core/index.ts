@@ -1,5 +1,8 @@
 export {
   createBevyGameSimulation,
+  createBevyLightyearGameSimulation,
+  isBevyLightyearGameSimulation,
+  type BevyLightyearGameSimulation,
 } from './bevy-game-simulation'
 export {
   createBevyLightyearDataChannelBridge,

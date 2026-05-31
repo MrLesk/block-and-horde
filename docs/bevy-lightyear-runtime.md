@@ -36,6 +36,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   client/server messaging
 - browser-side Bevy Lightyear gameplay sessions that bind raw links to
   DataChannel-compatible transports for guest input and host snapshots
+- room peer sessions can opt into the Bevy Lightyear gameplay transport while
+  preserving the current JSON snapshot renderer feed
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
@@ -109,8 +111,12 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
 
 The production room session still sends JSON `guest.input` and `host.snapshot`
 messages. The typed Lightyear gameplay messages are active in the Bevy raw-link
-slice and become player-visible only when the room session switches to the Bevy
-runtime.
+slice. Room peer sessions can now attach that transport during the existing
+lobby, match start, input, and host-step lifecycle: guest input can travel over
+Lightyear into the host-owned Bevy world, and host-authored Bevy snapshots are
+flushed back over the state DataChannel. JSON `host.snapshot` messages still
+feed the current guest renderer until the explicit replication and render
+switch maps Bevy snapshots directly into guest presentation state.
 
 Online guests render host-authored snapshots through a presentation-only
 interpolation pass. Remote players, enemies, projectiles, and arena objects are

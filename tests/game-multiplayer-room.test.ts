@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { createBevyGameSimulation } from '../app/game/bevy-core'
+import {
+  createBevyGameSimulation,
+  createBevyLightyearGameSimulation,
+  createWasmBevyGameplay,
+} from '../app/game/bevy-core'
 import {
   type MultiplayerRoomSnapshot,
   clearCurrentHostRoomId,
@@ -25,6 +29,7 @@ import {
 } from '../server/cloudflare/signaling/protocol'
 import type { GameSimulationConfig } from '../app/game/simulation'
 import type { GameSimulation } from '../app/game/simulation-core'
+import type { WasmBevyGameplay } from '../app/game/bevy-core'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -200,7 +205,7 @@ class FakeSignalingServer {
 
 class FakeDataChannel {
   readyState: RTCDataChannelState = 'open'
-  readonly sent: string[] = []
+  readonly sent: (string | Uint8Array)[] = []
   private peer: FakeDataChannel | null = null
   private readonly listeners: ListenerMap = new Map()
 
@@ -210,7 +215,7 @@ class FakeDataChannel {
     this.peer = peer
   }
 
-  send(data: string): void {
+  send(data: string | Uint8Array): void {
     this.sent.push(data)
     this.peer?.deliver(data)
   }
@@ -235,7 +240,7 @@ class FakeDataChannel {
     this.listeners.get(type)?.delete(listener)
   }
 
-  private deliver(data: string): void {
+  private deliver(data: string | Uint8Array): void {
     this.dispatch('message', { data } as MessageEvent)
   }
 
@@ -244,6 +249,14 @@ class FakeDataChannel {
       listener(event)
     }
   }
+}
+
+class FakeLightyearWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null
+
+  postMessage(_message: unknown): void {}
+
+  terminate(): void {}
 }
 
 class FakePeerNetwork {
@@ -348,6 +361,10 @@ function hostControlMessages(network: FakePeerNetwork) {
   }
 
   return channel.sent.map((raw) => {
+    if (typeof raw !== 'string') {
+      throw new Error('Expected host control messages to be JSON strings.')
+    }
+
     const decoded = decodeMultiplayerMessage(raw)
 
     if (!decoded.ok) {
@@ -368,6 +385,7 @@ function environment(
     saveCurrentHostRoomId?: (roomId: string) => void
     clearCurrentHostRoomId?: () => void
     createSimulation?: (config: GameSimulationConfig) => Promise<GameSimulation>
+    createBevyLightyearGameplay?: () => Promise<WasmBevyGameplay>
   } = {},
 ) {
   const sockets: FakeWebSocket[] = []
@@ -394,6 +412,7 @@ function environment(
       saveCurrentHostRoomId: options.saveCurrentHostRoomId,
       clearCurrentHostRoomId: options.clearCurrentHostRoomId,
       createSimulation: options.createSimulation,
+      createBevyLightyearGameplay: options.createBevyLightyearGameplay,
       onChange,
     },
     sockets,
@@ -414,6 +433,21 @@ async function waitFor(assertion: () => void): Promise<void> {
   }
 
   throw lastError
+}
+
+function installFakeWorker(): () => void {
+  const previousWorker = globalThis.Worker
+
+  globalThis.Worker = FakeLightyearWorker as unknown as typeof Worker
+
+  return () => {
+    if (previousWorker) {
+      globalThis.Worker = previousWorker
+      return
+    }
+
+    Reflect.deleteProperty(globalThis, 'Worker')
+  }
 }
 
 describe('multiplayer room orchestration', () => {
@@ -906,6 +940,72 @@ describe('multiplayer room orchestration', () => {
       expect(host.snapshot().players).toEqual([])
       expect(host.matchSnapshot()?.players).toEqual([])
     })
+  })
+
+  it('attaches Bevy Lightyear gameplay transport to the room peer lifecycle', async () => {
+    const restoreWorker = installFakeWorker()
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: createBevyLightyearGameSimulation,
+    })
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {}, {
+      createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+
+    try {
+      host.connect()
+      await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+      guest.connect()
+      guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+      await waitFor(() => expect(host.snapshot().canStart).toBe(true))
+      await host.startMatch()
+      await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+
+      const startPlayer = host.matchSnapshot()?.players.find(player => player.id === 'online-1')
+
+      expect(startPlayer).toBeDefined()
+      expect(guest.sendInput({
+        clientTick: 1,
+        move: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      })).toBe(1)
+
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      const frame = host.stepMatch(1000 / 60)
+      const movedPlayer = frame?.snapshot.players.find(player => player.id === 'online-1')
+
+      expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(1)
+      expect(movedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
+      expect(movedPlayer?.firing).toBe(true)
+      expect(guest.peerSnapshot()?.render.reconciliation.pendingInputs).toEqual([
+        expect.objectContaining({ inputSeq: 1 }),
+      ])
+
+      await waitFor(() => {
+        expect(guest.peerSnapshot()?.bevyLightyear).toEqual(expect.objectContaining({
+          receivedSnapshotCount: expect.any(Number),
+          lastSnapshotTick: frame?.snapshot.tick,
+        }))
+      })
+      expect(guest.peerSnapshot()?.bevyLightyear.receivedSnapshotCount).toBeGreaterThan(0)
+      expect(network.connections
+        .flatMap(connection => connection.dataChannels)
+        .filter(channel => channel.label === 'bh-state-v1')
+        .some(channel => channel.sent.some(packet => packet instanceof Uint8Array)))
+        .toBe(true)
+    } finally {
+      guest.leave('left')
+      host.leave('room-closed')
+      restoreWorker()
+    }
   })
 
   it('shows the local control setup for claimed host players', async () => {
