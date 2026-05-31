@@ -53,9 +53,9 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
-- Bevy room health diagnostics for host render frame rate, connected peer
-  count, binary outbound traffic cadence, last binary payload size, and
-  entity pressure counts
+- Bevy room health diagnostics for fixed-tick cost, host render frame rate,
+  connected peer count, binary outbound traffic cadence, last binary payload
+  size, and entity pressure counts
 
 The Bevy runtime is intentionally headless. Browser mounting, Three.js
 presentation, asset loading, audio, lobby handoff, and room restart are still
@@ -141,7 +141,8 @@ host-owned Bevy world, flush host-authored Bevy snapshots back over the state
 DataChannel, and map those Bevy snapshots into the existing renderer-facing
 host snapshot shape. Bevy Lightyear room sessions do not send duplicate JSON
 `host.snapshot` messages on the state channel. Room health diagnostics count
-the binary Lightyear raw-link flushes and byte sizes as outbound room traffic.
+recent Bevy fixed-tick cost, the binary Lightyear raw-link flushes, and byte
+sizes as outbound room traffic.
 
 Online hosts render host-owned Bevy snapshots through a presentation-only
 smoothing pass between fixed ticks. The pass uses the Bevy adapter accumulator

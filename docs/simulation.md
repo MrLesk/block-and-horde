@@ -81,9 +81,9 @@ Simulation snapshots include a `health` object with recent tick duration,
 render frame rate, dynamic body count, active enemy count, projectile count,
 gameplay debris count, peer count, outbound gameplay traffic cadence, last
 outbound gameplay payload size, and current health issues. Browser-created Bevy
-Lightyear rooms report binary raw-link traffic for the outbound gameplay
-traffic fields. These metrics are diagnostics only; they do not make guests or
-Cloudflare authoritative over gameplay.
+Lightyear rooms report Bevy fixed-tick cost and binary raw-link traffic for the
+outbound gameplay traffic fields. These metrics are diagnostics only; they do
+not make guests or Cloudflare authoritative over gameplay.
 
 Defeated enemies and collected pickups are removed from authoritative snapshots
 after their gameplay event is emitted. Projectiles leave the simulation when

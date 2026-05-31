@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBevyGameSimulation } from '../app/game/bevy-core'
 import { buildGameRenderFrame } from '../app/game/rendering'
@@ -132,6 +132,7 @@ describe('Bevy simulation adapter', () => {
         },
       ],
     })
+    let nowSpy: ReturnType<typeof vi.spyOn> | null = null
 
     try {
       const beforeDiagnostics = simulation.snapshot()
@@ -157,9 +158,16 @@ describe('Bevy simulation adapter', () => {
         firing: true,
         switchWeapon: 'none',
       })
+      nowSpy = vi.spyOn(globalThis.performance, 'now')
+      nowSpy
+        .mockReturnValueOnce(100)
+        .mockReturnValueOnce(107)
+        .mockReturnValue(107)
       simulation.stepTicks(1)
 
       expect(simulation.snapshot().health.metrics).toEqual(expect.objectContaining({
+        averageTickDurationMs: 7,
+        worstTickDurationMs: 7,
         renderFrameRate: 50,
         peerCount: 2,
         outboundSnapshotRate: 1,
@@ -169,7 +177,32 @@ describe('Bevy simulation adapter', () => {
         gameplayDebrisCount: 1,
         dynamicBodyCount: 4,
       }))
+
+      simulation.reset({
+        matchId: 'bevy-health-reset',
+        players: [
+          {
+            id: 'online-2',
+            seat: 'online-2',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      })
+
+      expect(simulation.snapshot().health.metrics).toEqual(expect.objectContaining({
+        averageTickDurationMs: 0,
+        worstTickDurationMs: 0,
+        renderFrameRate: null,
+        peerCount: 0,
+        outboundSnapshotRate: 0,
+        lastOutboundSnapshotBytes: 0,
+        activeEnemyCount: 0,
+        projectileCount: 0,
+        gameplayDebrisCount: 0,
+        dynamicBodyCount: 1,
+      }))
     } finally {
+      nowSpy?.mockRestore()
       simulation.dispose()
     }
   })

@@ -38,6 +38,7 @@ const PISTOL_COOLDOWN_TICKS = 18
 const SHOTGUN_COOLDOWN_TICKS = 42
 const GRENADE_COOLDOWN_TICKS = 60
 const BEVY_RENDER_FRAME_SAMPLE_SIZE = 120
+const BEVY_TICK_DURATION_SAMPLE_SIZE = 120
 const BEVY_OUTBOUND_TRAFFIC_WINDOW_MS = 1000
 const SHOTGUN_SPREAD_ANGLES = [
   -Math.PI / 12,
@@ -113,6 +114,7 @@ class BevyGameSimulation implements GameSimulation {
   private accumulatorMs = 0
   private readonly events: SimulationEvent[] = []
   private readonly renderFrameDurationMs: number[] = []
+  private readonly tickDurationMs: number[] = []
   private readonly outboundTrafficSampleMs: number[] = []
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private peerCount = 0
@@ -174,6 +176,7 @@ class BevyGameSimulation implements GameSimulation {
     this.accumulatorMs = 0
     this.inputSeqByPlayer = {}
     this.renderFrameDurationMs.length = 0
+    this.tickDurationMs.length = 0
     this.outboundTrafficSampleMs.length = 0
     this.peerCount = 0
     this.lastOutboundSnapshotBytes = 0
@@ -315,13 +318,16 @@ class BevyGameSimulation implements GameSimulation {
       return this.lastStep
     }
 
+    const startedAtMs = nowMs()
     const snapshot = this.gameplay.stepTicks(tickCount)
     const previousTick = this.lastSnapshot.tick
     const events = this.bevyGameplayEvents(snapshot.events)
     this.lastSnapshot = this.toSimulationSnapshot(snapshot)
+    const ticksAdvanced = this.lastSnapshot.tick - previousTick
+    this.recordTickDuration(nowMs() - startedAtMs, ticksAdvanced)
     this.lastStep = {
       tick: this.lastSnapshot.tick,
-      ticksAdvanced: this.lastSnapshot.tick - previousTick,
+      ticksAdvanced,
       events,
     }
     this.events.push(...events)
@@ -416,8 +422,8 @@ class BevyGameSimulation implements GameSimulation {
     this.pruneOutboundTrafficSamples()
 
     return {
-      averageTickDurationMs: 0,
-      worstTickDurationMs: 0,
+      averageTickDurationMs: this.averageTickDurationMs(),
+      worstTickDurationMs: this.worstTickDurationMs(),
       renderFrameRate: this.renderFrameRate(),
       peerCount: this.peerCount,
       outboundSnapshotRate: this.outboundTrafficSampleMs.length,
@@ -434,6 +440,35 @@ class BevyGameSimulation implements GameSimulation {
       / this.renderFrameDurationMs.length
 
     return Math.round((1000 / averageFrameMs) * 100) / 100
+  }
+
+  private recordTickDuration(elapsedMs: number, ticksAdvanced: number): void {
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || ticksAdvanced <= 0) {
+      return
+    }
+
+    this.tickDurationMs.push(roundMetric(elapsedMs / ticksAdvanced))
+    if (this.tickDurationMs.length > BEVY_TICK_DURATION_SAMPLE_SIZE) {
+      this.tickDurationMs.shift()
+    }
+  }
+
+  private averageTickDurationMs(): number {
+    if (this.tickDurationMs.length === 0) {
+      return 0
+    }
+
+    const total = this.tickDurationMs.reduce((sum, sample) => sum + sample, 0)
+
+    return roundMetric(total / this.tickDurationMs.length)
+  }
+
+  private worstTickDurationMs(): number {
+    if (this.tickDurationMs.length === 0) {
+      return 0
+    }
+
+    return Math.max(...this.tickDurationMs)
   }
 
   private pruneOutboundTrafficSamples(): void {
@@ -934,6 +969,10 @@ function withoutPlayerInputSeq(
   return Object.fromEntries(
     Object.entries(inputSeqByPlayer).filter(([playerId]) => playerId !== removedPlayerId),
   )
+}
+
+function roundMetric(value: number): number {
+  return Math.round(value * 100) / 100
 }
 
 function nowMs(): number {
