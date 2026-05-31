@@ -1,7 +1,9 @@
 export {
+  bevyGameplaySnapshotToSimulationSnapshot,
   createBevyGameSimulation,
   createBevyLightyearGameSimulation,
   isBevyLightyearGameSimulation,
+  type BevyGameplaySnapshotMappingOptions,
   type BevyLightyearGameSimulation,
 } from './bevy-game-simulation'
 export {

@@ -14,7 +14,11 @@ import {
   readBrowserSessionId,
   saveCurrentHostRoomId,
 } from '../app/game/multiplayer/room'
-import { decodeMultiplayerMessage } from '../app/game/multiplayer/protocol'
+import {
+  createMultiplayerMessage,
+  decodeMultiplayerMessage,
+  encodeMultiplayerMessage,
+} from '../app/game/multiplayer/protocol'
 import { createSignalingWebSocketUrl, parseClientSignalingMessage } from '../app/game/multiplayer/signaling'
 import {
   type ConnectionIntent,
@@ -373,6 +377,20 @@ function hostControlMessages(network: FakePeerNetwork) {
 
     return decoded.message
   })
+}
+
+function hostStateChannel(network: FakePeerNetwork): FakeDataChannel {
+  const channel = network.connections
+    .flatMap(connection => connection.dataChannels)
+    .find(candidate => candidate.label === 'bh-state-v1' && candidate.sent.some(packet =>
+      typeof packet === 'string' && packet.includes('"host.snapshot"'),
+    ))
+
+  if (!channel) {
+    throw new Error('Expected host state channel.')
+  }
+
+  return channel
 }
 
 function environment(
@@ -985,16 +1003,33 @@ describe('multiplayer room orchestration', () => {
       expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(1)
       expect(movedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
       expect(movedPlayer?.firing).toBe(true)
-      expect(guest.peerSnapshot()?.render.reconciliation.pendingInputs).toEqual([
-        expect.objectContaining({ inputSeq: 1 }),
-      ])
 
       await waitFor(() => {
-        expect(guest.peerSnapshot()?.bevyLightyear).toEqual(expect.objectContaining({
+        const peer = guest.peerSnapshot()
+        const renderedPlayer = peer?.render.currentSnapshot?.entities.players.find(player => player.id === 'online-1')
+
+        expect(peer?.bevyLightyear).toEqual(expect.objectContaining({
           receivedSnapshotCount: expect.any(Number),
           lastSnapshotTick: frame?.snapshot.tick,
         }))
+        expect(peer?.render.currentSnapshot?.hostTick).toBe(frame?.snapshot.tick)
+        expect(peer?.render.currentSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
+        expect(peer?.render.reconciliation.pendingInputs).toEqual([])
+        expect(renderedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
       })
+      const beforeJsonSnapshot = guest.peerSnapshot()?.render.currentSnapshot
+
+      expect(beforeJsonSnapshot).toBeDefined()
+      hostStateChannel(network).send(encodeMultiplayerMessage(createMultiplayerMessage('host.snapshot', roomId, {
+        role: 'host',
+        peerId: hostPeerId,
+        playerId: null,
+      }, {
+        ...beforeJsonSnapshot!,
+        snapshotSeq: beforeJsonSnapshot!.snapshotSeq + 100,
+        hostTick: beforeJsonSnapshot!.hostTick + 100,
+      })))
+      expect(guest.peerSnapshot()?.render.currentSnapshot?.hostTick).toBe(beforeJsonSnapshot?.hostTick)
       expect(guest.peerSnapshot()?.bevyLightyear.receivedSnapshotCount).toBeGreaterThan(0)
       expect(network.connections
         .flatMap(connection => connection.dataChannels)

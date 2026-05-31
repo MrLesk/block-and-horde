@@ -37,7 +37,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - browser-side Bevy Lightyear gameplay sessions that bind raw links to
   DataChannel-compatible transports for guest input and host snapshots
 - room peer sessions can opt into the Bevy Lightyear gameplay transport while
-  preserving the current JSON snapshot renderer feed
+  feeding guest render state from host-authored Bevy snapshots
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
@@ -85,18 +85,18 @@ DataChannel byte payloads into Lightyear raw links:
   existing DataChannel
 
 The WASM bridge exposes raw-link creation, inbound packet push, outbound packet
-drain, and link status methods for this transport work. Production room
-networking still uses the current multiplayer session until the room integration
-switch is explicit. Cloudflare continues to host the website and coordinate room
-signaling only. It does not run gameplay simulation or relay authoritative match
-state.
+drain, and link status methods for this transport work. The default room path
+still uses the current multiplayer session unless a Bevy Lightyear room runtime
+is explicitly supplied. Cloudflare continues to host the website and coordinate
+room signaling only. It does not run gameplay simulation or relay authoritative
+match state.
 
 The browser bridge can now bind a raw Lightyear link id to a binary
 DataChannel-like transport. Inbound `ArrayBuffer`, typed-array, and `Blob`
 messages become raw link packets, and outbound raw link packets are drained and
 sent as binary DataChannel payloads while the channel is open. This is the
-transport adapter for the Lightyear path; the existing JSON room session remains
-the production protocol until the gameplay session switch is explicit.
+transport adapter for the Lightyear path; the default JSON room session remains
+available outside the Bevy Lightyear room runtime.
 
 The raw-link slice also carries Bevy gameplay messages through Lightyear:
 
@@ -107,16 +107,14 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
   snapshot channel after each Bevy tick
 - browser-side host and guest session helpers bind those Lightyear links to
   DataChannel-compatible transports and expose input, stepping, flushing, and
-  snapshot draining for the future room-session switch
+  snapshot draining for room-session integration
 
-The production room session still sends JSON `guest.input` and `host.snapshot`
-messages. The typed Lightyear gameplay messages are active in the Bevy raw-link
-slice. Room peer sessions can now attach that transport during the existing
-lobby, match start, input, and host-step lifecycle: guest input can travel over
-Lightyear into the host-owned Bevy world, and host-authored Bevy snapshots are
-flushed back over the state DataChannel. JSON `host.snapshot` messages still
-feed the current guest renderer until the explicit replication and render
-switch maps Bevy snapshots directly into guest presentation state.
+The default room session still sends JSON `guest.input` and `host.snapshot`
+messages. In Bevy Lightyear room mode, guest input travels over Lightyear into
+the host-owned Bevy world, host-authored Bevy snapshots are flushed back over
+the state DataChannel, and guests map those Bevy snapshots into the existing
+renderer-facing host snapshot shape. JSON `host.snapshot` messages do not feed
+the guest renderer while a Bevy Lightyear gameplay session is attached.
 
 Online guests render host-authored snapshots through a presentation-only
 interpolation pass. Remote players, enemies, projectiles, and arena objects are

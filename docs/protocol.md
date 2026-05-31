@@ -143,10 +143,10 @@ array, so browsers gather direct ICE candidates without a relay service.
 | Label | Reliability | Message types |
 | --- | --- | --- |
 | `bh-control-v1` | Ordered, reliable | `lobby.state`, `guest.lobby-control`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
-| `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | `guest.input`, `host.snapshot` |
+| `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | JSON `guest.input` and `host.snapshot` in the default room path; binary Lightyear raw-link packets in Bevy Lightyear room mode |
 
-The production room session currently sends JSON messages on both channels. The
-Bevy and Lightyear migration adds a binary raw-link adapter that can pump
+The default room session sends JSON messages on both channels. The Bevy and
+Lightyear migration adds a binary raw-link adapter that can pump
 DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads into Lightyear raw
 links and drain outbound raw link packets back to DataChannels. That adapter is
 the selected transport path for the Lightyear session. The Bevy raw-link slice
@@ -158,8 +158,9 @@ raw links to DataChannel-compatible transports, queue guest input, flush raw
 packets, and drain host-authored Bevy snapshots. Room peer sessions can attach
 that transport during the current lobby and match lifecycle, using Lightyear
 for guest input into the host-owned Bevy world and for host-authored Bevy
-snapshot delivery. JSON `host.snapshot` remains the current guest renderer feed
-until the gameplay replication and render switch is explicit.
+snapshot delivery. In Bevy Lightyear room mode, guests map drained Bevy
+snapshots into the same renderer-facing host snapshot shape and ignore JSON
+`host.snapshot` bodies as a gameplay render source.
 
 ### Guest Lobby Control
 

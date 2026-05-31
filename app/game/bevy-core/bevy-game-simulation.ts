@@ -36,6 +36,14 @@ const PISTOL_COOLDOWN_TICKS = 18
 type BevyGameSimulationConfig = Partial<GameSimulationConfig>
 type BevyLifecycleEventKind = 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
 
+export interface BevyGameplaySnapshotMappingOptions {
+  matchId: string
+  lifecycle: SimulationSnapshot['lifecycle']
+  snapshotSeq: number
+  previousSnapshot?: SimulationSnapshot | undefined
+  playerMetadata?: ReadonlyMap<string, SimulationPlayerRegistration> | undefined
+}
+
 export async function createBevyGameSimulation(
   config: BevyGameSimulationConfig = {},
 ): Promise<GameSimulation> {
@@ -297,118 +305,18 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   private toSimulationSnapshot(snapshot: BevyGameplaySnapshot): SimulationSnapshot {
-    const players = snapshot.players.map(player => {
-      const previous = this.lastSnapshot?.players.find(candidate => candidate.id === player.id)
-      const metadata = this.playerMetadata.get(player.id)
-
-      return bevyPlayerState({
-        id: player.id,
-        status: player.status,
-        position: vectorFromTuple(player.position),
-        knockbackVelocity: vectorFromTuple(player.knockback_velocity),
-        movementIntent: vectorFromTuple(player.movement_intent),
-        aimDirection: vectorFromTuple(player.aim_direction),
-        firing: player.firing,
-        health: player.health,
-        maxHealth: player.max_health,
-        previous,
-        metadata,
-        lastInputSeq: player.last_input_seq,
-        tick: snapshot.tick,
-      })
-    })
-    this.inputSeqByPlayer = Object.fromEntries(
-      players
-        .filter(player => player.lastInputSeq > 0)
-        .map(player => [player.id, player.lastInputSeq]),
-    )
-    const enemies = snapshot.zombies.map(zombie => {
-      const previous = this.lastSnapshot?.enemies.find(candidate => candidate.id === zombie.id)
-
-      return bevyEnemyState({
-        id: zombie.id,
-        kind: zombie.kind,
-        status: zombie.status,
-        waveNumber: zombie.wave_number,
-        spawnStartedTick: zombie.spawn_started_tick,
-        spawnActivationTick: zombie.spawn_activation_tick,
-        position: vectorFromTuple(zombie.position),
-        velocity: vectorFromTuple(zombie.velocity),
-        knockbackVelocity: vectorFromTuple(zombie.knockback_velocity),
-        health: zombie.health,
-        maxHealth: zombie.max_health,
-        movementSpeed: zombie.movement_speed,
-        contactDamage: zombie.contact_damage,
-        contactRadius: zombie.contact_radius,
-        attackCooldownTicks: zombie.attack_cooldown_ticks,
-        attackCooldownTicksRemaining: zombie.attack_cooldown_ticks_remaining,
-        contactKnockbackImpulse: zombie.contact_knockback_impulse,
-        scoreValue: zombie.score_value,
-        targetPlayerId: zombie.target_player_id,
-        previous,
-      })
-    })
-    const projectiles = snapshot.projectiles.map((projectile) => {
-      return {
-        id: projectile.id,
-        kind: projectile.kind as SimulationProjectileState['kind'],
-        ownerPlayerId: projectile.owner_id,
-        position: vectorFromTuple(projectile.position),
-        velocity: vectorFromTuple(projectile.velocity),
-        damage: projectile.damage,
-        knockbackImpulse: projectile.knockback_impulse,
-        blastRadius: projectile.blast_radius,
-        ageTicks: projectile.age_ticks,
-        lifetimeTicks: projectile.lifetime_ticks,
-      } satisfies SimulationProjectileState
-    })
-    const arenaObjects = snapshot.arena_objects.map(bevyArenaObjectState)
-    const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
-      arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
-    ).length
-    const gameplayDebrisCount = arenaObjects.filter(arenaObject =>
-      arenaObject.kind === 'debris' && arenaObject.status !== 'destroyed',
-    ).length
-    const match = bevyMatchState(
-      this.config.matchId ?? BEVY_DEFAULT_MATCH_ID,
-      this.lifecycle,
-      snapshot.tick,
-      snapshot.wave_state,
-      snapshot.score,
-      snapshot.enemy_defeat_count,
-    )
-    const activeEnemyCount = enemies.filter(enemy => enemy.status === 'active').length
-
-    return {
-      matchId: match.id,
-      snapshotSeq: this.snapshotSeq++,
-      tick: snapshot.tick,
-      tickRate: SIMULATION_TICK_RATE,
+    const simulationSnapshot = bevyGameplaySnapshotToSimulationSnapshot(snapshot, {
+      matchId: this.config.matchId ?? BEVY_DEFAULT_MATCH_ID,
       lifecycle: this.lifecycle,
-      health: {
-        metrics: {
-          averageTickDurationMs: 0,
-          worstTickDurationMs: 0,
-          renderFrameRate: null,
-          dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
-          activeEnemyCount,
-          projectileCount: projectiles.length,
-          gameplayDebrisCount,
-          peerCount: 0,
-          outboundSnapshotRate: 0,
-          lastOutboundSnapshotBytes: 0,
-        },
-        issues: [],
-      },
-      weaponDefinitions: bevyWeaponDefinitions(),
-      inputSeqByPlayer: { ...this.inputSeqByPlayer },
-      match,
-      players,
-      enemies,
-      arenaObjects,
-      projectiles,
-      pickups: [],
-    }
+      snapshotSeq: this.snapshotSeq,
+      previousSnapshot: this.lastSnapshot,
+      playerMetadata: this.playerMetadata,
+    })
+
+    this.snapshotSeq += 1
+    this.inputSeqByPlayer = simulationSnapshot.inputSeqByPlayer
+
+    return simulationSnapshot
   }
 
   private requirePlayer(playerId: string): SimulationPlayerState {
@@ -493,6 +401,124 @@ class BevyGameSimulation implements GameSimulation {
       tick: this.lastSnapshot.tick,
       kind,
     })
+  }
+}
+
+export function bevyGameplaySnapshotToSimulationSnapshot(
+  snapshot: BevyGameplaySnapshot,
+  options: BevyGameplaySnapshotMappingOptions,
+): SimulationSnapshot {
+  const players = snapshot.players.map(player => {
+    const previous = options.previousSnapshot?.players.find(candidate => candidate.id === player.id)
+    const metadata = options.playerMetadata?.get(player.id)
+
+    return bevyPlayerState({
+      id: player.id,
+      status: player.status,
+      position: vectorFromTuple(player.position),
+      knockbackVelocity: vectorFromTuple(player.knockback_velocity),
+      movementIntent: vectorFromTuple(player.movement_intent),
+      aimDirection: vectorFromTuple(player.aim_direction),
+      firing: player.firing,
+      health: player.health,
+      maxHealth: player.max_health,
+      previous,
+      metadata,
+      lastInputSeq: player.last_input_seq,
+      tick: snapshot.tick,
+    })
+  })
+  const inputSeqByPlayer = Object.fromEntries(
+    players
+      .filter(player => player.lastInputSeq > 0)
+      .map(player => [player.id, player.lastInputSeq]),
+  )
+  const enemies = snapshot.zombies.map(zombie => {
+    const previous = options.previousSnapshot?.enemies.find(candidate => candidate.id === zombie.id)
+
+    return bevyEnemyState({
+      id: zombie.id,
+      kind: zombie.kind,
+      status: zombie.status,
+      waveNumber: zombie.wave_number,
+      spawnStartedTick: zombie.spawn_started_tick,
+      spawnActivationTick: zombie.spawn_activation_tick,
+      position: vectorFromTuple(zombie.position),
+      velocity: vectorFromTuple(zombie.velocity),
+      knockbackVelocity: vectorFromTuple(zombie.knockback_velocity),
+      health: zombie.health,
+      maxHealth: zombie.max_health,
+      movementSpeed: zombie.movement_speed,
+      contactDamage: zombie.contact_damage,
+      contactRadius: zombie.contact_radius,
+      attackCooldownTicks: zombie.attack_cooldown_ticks,
+      attackCooldownTicksRemaining: zombie.attack_cooldown_ticks_remaining,
+      contactKnockbackImpulse: zombie.contact_knockback_impulse,
+      scoreValue: zombie.score_value,
+      targetPlayerId: zombie.target_player_id,
+      previous,
+    })
+  })
+  const projectiles = snapshot.projectiles.map((projectile) => {
+    return {
+      id: projectile.id,
+      kind: projectile.kind as SimulationProjectileState['kind'],
+      ownerPlayerId: projectile.owner_id,
+      position: vectorFromTuple(projectile.position),
+      velocity: vectorFromTuple(projectile.velocity),
+      damage: projectile.damage,
+      knockbackImpulse: projectile.knockback_impulse,
+      blastRadius: projectile.blast_radius,
+      ageTicks: projectile.age_ticks,
+      lifetimeTicks: projectile.lifetime_ticks,
+    } satisfies SimulationProjectileState
+  })
+  const arenaObjects = snapshot.arena_objects.map(bevyArenaObjectState)
+  const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
+    arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
+  ).length
+  const gameplayDebrisCount = arenaObjects.filter(arenaObject =>
+    arenaObject.kind === 'debris' && arenaObject.status !== 'destroyed',
+  ).length
+  const match = bevyMatchState(
+    options.matchId,
+    options.lifecycle,
+    snapshot.tick,
+    snapshot.wave_state,
+    snapshot.score,
+    snapshot.enemy_defeat_count,
+  )
+  const activeEnemyCount = enemies.filter(enemy => enemy.status === 'active').length
+
+  return {
+    matchId: match.id,
+    snapshotSeq: options.snapshotSeq,
+    tick: snapshot.tick,
+    tickRate: SIMULATION_TICK_RATE,
+    lifecycle: options.lifecycle,
+    health: {
+      metrics: {
+        averageTickDurationMs: 0,
+        worstTickDurationMs: 0,
+        renderFrameRate: null,
+        dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
+        activeEnemyCount,
+        projectileCount: projectiles.length,
+        gameplayDebrisCount,
+        peerCount: 0,
+        outboundSnapshotRate: 0,
+        lastOutboundSnapshotBytes: 0,
+      },
+      issues: [],
+    },
+    weaponDefinitions: bevyWeaponDefinitions(),
+    inputSeqByPlayer,
+    match,
+    players,
+    enemies,
+    arenaObjects,
+    projectiles,
+    pickups: [],
   }
 }
 

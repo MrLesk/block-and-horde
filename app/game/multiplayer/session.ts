@@ -27,9 +27,10 @@ import {
   isUuid,
 } from './protocol'
 import type { GameSimulation } from '../simulation-core'
-import type {
-  BevyLightyearGuestSession,
-  BevyLightyearHostPeerSession,
+import {
+  bevyGameplaySnapshotToSimulationSnapshot,
+  type BevyLightyearGuestSession,
+  type BevyLightyearHostPeerSession,
 } from '../bevy-core'
 import type {
   SimulationEvent,
@@ -793,6 +794,7 @@ export class GuestPeerSession {
   private readonly inboundSnapshotSamples: MessageHealthSample[] = []
   private bevyLightyearReceivedSnapshotCount = 0
   private bevyLightyearLastSnapshotTick: number | null = null
+  private bevyLightyearSimulationSnapshot: SimulationSnapshot | null = null
 
   private readonly handleControlMessage: EventListener = (event) => {
     this.handleChannelMessage(MULTIPLAYER_CONTROL_CHANNEL_LABEL, event)
@@ -946,8 +948,26 @@ export class GuestPeerSession {
       return
     }
 
-    this.bevyLightyearReceivedSnapshotCount += snapshots.length
-    this.bevyLightyearLastSnapshotTick = snapshots.at(-1)?.tick ?? this.bevyLightyearLastSnapshotTick
+    const lifecycle = lifecycleForGuestRenderStatus(this.status)
+
+    for (const snapshot of snapshots) {
+      this.bevyLightyearReceivedSnapshotCount += 1
+      this.bevyLightyearLastSnapshotTick = snapshot.tick
+
+      if (!this.matchId || !lifecycle) {
+        continue
+      }
+
+      const simulationSnapshot = bevyGameplaySnapshotToSimulationSnapshot(snapshot, {
+        matchId: this.matchId,
+        lifecycle,
+        snapshotSeq: this.bevyLightyearReceivedSnapshotCount,
+        previousSnapshot: this.bevyLightyearSimulationSnapshot ?? undefined,
+      })
+
+      this.bevyLightyearSimulationSnapshot = simulationSnapshot
+      this.applyHostSnapshot(simulationSnapshotToHostSnapshot(simulationSnapshot))
+    }
   }
 
   private handleChannelMessage(channelLabel: MultiplayerChannelLabel, event: Event): void {
@@ -959,7 +979,10 @@ export class GuestPeerSession {
 
     if (typeof data !== 'string') {
       if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL && this.options.bevyLightyearSession) {
-        this.recordInbound(messageByteLength(data))
+        const bytes = messageByteLength(data)
+
+        this.recordInbound(bytes)
+        this.recordInboundSnapshot(bytes)
         return
       }
 
@@ -975,7 +998,7 @@ export class GuestPeerSession {
       return
     }
 
-    if (parsed.message.type === 'host.snapshot') {
+    if (parsed.message.type === 'host.snapshot' && !this.options.bevyLightyearSession) {
       this.recordInboundSnapshot(data.length)
     }
 
@@ -995,6 +1018,9 @@ export class GuestPeerSession {
         this.previousSnapshot = null
         this.currentSnapshot = null
         this.lastSnapshotReceivedAtMs = null
+        this.bevyLightyearReceivedSnapshotCount = 0
+        this.bevyLightyearLastSnapshotTick = null
+        this.bevyLightyearSimulationSnapshot = null
         this.pendingInputs = []
         this.events = []
         this.matchResult = null
@@ -1007,6 +1033,9 @@ export class GuestPeerSession {
         this.previousSnapshot = null
         this.currentSnapshot = null
         this.lastSnapshotReceivedAtMs = null
+        this.bevyLightyearReceivedSnapshotCount = 0
+        this.bevyLightyearLastSnapshotTick = null
+        this.bevyLightyearSimulationSnapshot = null
         this.matchResult = null
         return
       case 'host.snapshot':
@@ -1043,6 +1072,14 @@ export class GuestPeerSession {
   }
 
   private handleHostSnapshot(body: MultiplayerMessageBodyByType['host.snapshot']): void {
+    if (this.options.bevyLightyearSession) {
+      return
+    }
+
+    this.applyHostSnapshot(body)
+  }
+
+  private applyHostSnapshot(body: MultiplayerMessageBodyByType['host.snapshot']): void {
     if (body.matchId !== this.matchId) {
       this.closeFromPeer('invalid-message')
       return
@@ -1313,6 +1350,21 @@ function statusForPhase(phase: MultiplayerPhase): MultiplayerSessionStatus {
       return 'paused'
     case 'ended':
       return 'ended'
+  }
+}
+
+function lifecycleForGuestRenderStatus(status: MultiplayerSessionStatus): SimulationLifecycle | null {
+  switch (status) {
+    case 'running':
+      return 'running'
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+    case 'connecting':
+    case 'lobby':
+    case 'closed':
+      return null
   }
 }
 
