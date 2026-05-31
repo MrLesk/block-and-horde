@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 15:31'
+updated_date: '2026-05-31 15:48'
 labels:
   - architecture
   - runtime
@@ -57,6 +57,8 @@ TASK-99.2 result: the Bevy gameplay slice is now browser-loadable through `app/g
 Completed TASK-99.3: Bevy WASM gameplay snapshots can now be adapted into the existing TypeScript SimulationSnapshot/GameSimulation-shaped contract for renderer-facing consumption, while production match play remains on the current runtime until an explicit switch.
 
 Completed TASK-99.4: Bevy WASM snapshots now carry player movement intent, aim direction, firing state, and last applied input sequence, and the Bevy adapter supports reset plus player/enemy removal for room lifecycle churn. Production match play remains on the existing runtime until an explicit switch.
+
+Completed TASK-99.5: the Bevy WASM bridge now exposes stable Lightyear raw-link handles for browser transport integration. Existing WebRTC DataChannels are the selected migration path into Lightyear raw links; native Rust tests prove Lightyear raw connection behavior, and Vitest proves the browser bridge can move packet bytes through the generated wrapper. Production match play and room networking remain on the existing runtime until the explicit integration switch.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

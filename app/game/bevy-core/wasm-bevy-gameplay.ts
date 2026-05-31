@@ -37,6 +37,17 @@ export interface BevyGameplayInput {
   firing: boolean
 }
 
+export interface BevyRawLinkSnapshot {
+  id: string
+  linked: boolean
+  connected: boolean
+  client_of_server: boolean
+  inbound_packet_count: number
+  outbound_packet_count: number
+}
+
+export type BevyRawPacket = Uint8Array | readonly number[]
+
 let bevyGameplayLoadPromise: Promise<unknown> | null = null
 
 export async function createWasmBevyGameplay(): Promise<WasmBevyGameplay> {
@@ -89,6 +100,35 @@ export class WasmBevyGameplay {
     this.core.reset()
   }
 
+  createClientRawLink(linkId: string, localPort: number, remotePort: number): void {
+    this.core.createClientRawLink(linkId, localPort, remotePort)
+  }
+
+  createServerRawLink(linkId: string, localPort: number): void {
+    this.core.createServerRawLink(linkId, localPort)
+  }
+
+  createServerPeerRawLink(serverLinkId: string, peerLinkId: string, peerPort: number): void {
+    this.core.createServerPeerRawLink(serverLinkId, peerLinkId, peerPort)
+  }
+
+  pushInboundRawPacket(linkId: string, packet: BevyRawPacket): void {
+    this.core.pushInboundRawPacket(linkId, rawPacketBytes(packet))
+  }
+
+  queueOutboundRawPacket(linkId: string, packet: BevyRawPacket): void {
+    this.core.queueOutboundRawPacket(linkId, rawPacketBytes(packet))
+  }
+
+  drainOutboundRawPackets(linkId: string): Uint8Array[] {
+    return parseJsonPayload<number[][]>(this.core.drainOutboundRawPackets(linkId))
+      .map(packet => Uint8Array.from(packet))
+  }
+
+  rawLinkSnapshot(linkId: string): BevyRawLinkSnapshot {
+    return parseJsonPayload<BevyRawLinkSnapshot>(this.core.rawLinkSnapshot(linkId))
+  }
+
   queuePlayerInput(input: BevyGameplayInput): void {
     this.core.queuePlayerInput(
       input.playerId,
@@ -102,14 +142,22 @@ export class WasmBevyGameplay {
   }
 
   stepTicks(tickCount: number): BevyGameplaySnapshot {
-    return this.core.stepTicks(tickCount) as BevyGameplaySnapshot
+    return parseJsonPayload<BevyGameplaySnapshot>(this.core.stepTicks(tickCount))
   }
 
   snapshot(): BevyGameplaySnapshot {
-    return this.core.snapshot() as BevyGameplaySnapshot
+    return parseJsonPayload<BevyGameplaySnapshot>(this.core.snapshot())
   }
 
   dispose(): void {
     this.core.free()
   }
+}
+
+function rawPacketBytes(packet: BevyRawPacket): Uint8Array {
+  return packet instanceof Uint8Array ? packet : Uint8Array.from(packet)
+}
+
+function parseJsonPayload<T>(payload: string): T {
+  return JSON.parse(payload) as T
 }

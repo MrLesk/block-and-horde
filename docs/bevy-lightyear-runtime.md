@@ -30,25 +30,29 @@ current production runtime until the Bevy path owns match play. Unsupported
 full-game operations remain explicit adapter errors instead of silent fallback
 behavior.
 
-## Transport Finding
+## Transport Model
 
 Lightyear 0.26.4 supports client/server replication, prediction,
 interpolation, custom inputs, WebTransport, WebSocket, and raw connection
 layers. The current Block & Horde room protocol uses WebRTC DataChannels for
 browser-to-browser gameplay traffic.
 
-The existing WebRTC DataChannel pair is not a built-in Lightyear browser IO
-layer. Full migration needs one explicit transport decision:
+The selected migration path keeps the existing WebRTC room topology and feeds
+DataChannel byte payloads into Lightyear raw links:
 
-- bridge the existing WebRTC DataChannels into Lightyear through a raw
-  connection/custom transport layer, keeping the current room topology; or
-- move gameplay traffic to a Lightyear-supported browser transport while
-  preserving host-browser gameplay authority and keeping Cloudflare out of
-  simulation.
+- host browsers create raw server links and one raw peer link for each remote
+  browser peer
+- guest browsers create raw client links for their connection to the host
+- JavaScript pushes inbound DataChannel bytes into the matching Lightyear link
+- JavaScript drains outbound Lightyear link bytes and sends them over the
+  existing DataChannel
 
-Until that decision is implemented, Cloudflare continues to host the website and
-coordinate room signaling only. It does not run gameplay simulation or relay
-authoritative match state.
+The WASM bridge exposes raw-link creation, inbound packet push, outbound packet
+drain, and link status methods for this transport work. Production room
+networking still uses the current multiplayer session until the room integration
+switch is explicit. Cloudflare continues to host the website and coordinate room
+signaling only. It does not run gameplay simulation or relay authoritative match
+state.
 
 ## Validation
 
@@ -58,6 +62,7 @@ Run the Bevy and Lightyear slice with:
 bun run build:game-bevy
 bun run check:game-bevy
 bun run test:game-bevy
+bunx vitest run tests/game-bevy-lightyear-transport.test.ts
 ```
 
 Repository validation includes the slice through `bun run test` and

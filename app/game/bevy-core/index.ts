@@ -9,4 +9,6 @@ export {
   type BevyGameplayPlayerSource,
   type BevyGameplayProjectileSnapshot,
   type BevyGameplaySnapshot,
+  type BevyRawLinkSnapshot,
+  type BevyRawPacket,
 } from './wasm-bevy-gameplay'

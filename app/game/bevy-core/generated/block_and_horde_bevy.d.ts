@@ -4,15 +4,22 @@
 export class BevyGameplaySimulation {
     free(): void;
     [Symbol.dispose](): void;
+    createClientRawLink(link_id: string, local_port: number, remote_port: number): void;
+    createServerPeerRawLink(server_link_id: string, peer_link_id: string, peer_port: number): void;
+    createServerRawLink(server_link_id: string, local_port: number): void;
+    drainOutboundRawPackets(link_id: string): string;
     constructor();
+    pushInboundRawPacket(link_id: string, packet: Uint8Array): void;
+    queueOutboundRawPacket(link_id: string, packet: Uint8Array): void;
     queuePlayerInput(player_id: string, input_seq: number, movement_x: number, movement_y: number, aim_x: number, aim_y: number, firing: boolean): void;
+    rawLinkSnapshot(link_id: string): string;
     registerPlayer(id: string, source: string, x: number, y: number): void;
     registerZombie(id: string, x: number, y: number): void;
     removePlayer(id: string): boolean;
     removeZombie(id: string): boolean;
     reset(): void;
-    snapshot(): any;
-    stepTicks(tick_count: number): any;
+    snapshot(): string;
+    stepTicks(tick_count: number): string;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -20,21 +27,29 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_bevygameplaysimulation_free: (a: number, b: number) => void;
+    readonly bevygameplaysimulation_createClientRawLink: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly bevygameplaysimulation_createServerPeerRawLink: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly bevygameplaysimulation_createServerRawLink: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly bevygameplaysimulation_drainOutboundRawPackets: (a: number, b: number, c: number) => [number, number, number, number];
     readonly bevygameplaysimulation_new: () => number;
+    readonly bevygameplaysimulation_pushInboundRawPacket: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly bevygameplaysimulation_queueOutboundRawPacket: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly bevygameplaysimulation_queuePlayerInput: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly bevygameplaysimulation_rawLinkSnapshot: (a: number, b: number, c: number) => [number, number, number, number];
     readonly bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly bevygameplaysimulation_registerZombie: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly bevygameplaysimulation_removePlayer: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_removeZombie: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_reset: (a: number) => void;
-    readonly bevygameplaysimulation_snapshot: (a: number) => [number, number, number];
-    readonly bevygameplaysimulation_stepTicks: (a: number, b: number) => [number, number, number];
+    readonly bevygameplaysimulation_snapshot: (a: number) => [number, number, number, number];
+    readonly bevygameplaysimulation_stepTicks: (a: number, b: number) => [number, number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

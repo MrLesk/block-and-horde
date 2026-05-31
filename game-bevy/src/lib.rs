@@ -2,8 +2,13 @@ use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_math::Vec2;
+use core::net::SocketAddr;
 use core::time::Duration;
-use lightyear::prelude::{client, server};
+use lightyear::prelude::client::RawClient;
+use lightyear::prelude::server::{ClientOf, LinkOf, RawServer};
+use lightyear::prelude::{
+    client, server, Connected, Link, Linked, LocalAddr, LocalId, PeerAddr, PeerId, RemoteId,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
@@ -72,6 +77,16 @@ pub struct PendingPlayerInputs {
     latest_by_player: HashMap<String, PlayerInput>,
 }
 
+#[derive(Resource, Debug, Default)]
+pub struct BrowserRawLinks {
+    by_id: HashMap<String, Entity>,
+}
+
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
+pub struct BrowserRawLink {
+    pub id: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerInput {
     pub player_id: String,
@@ -112,6 +127,16 @@ pub struct GameplaySnapshot {
     pub projectiles: Vec<ProjectileSnapshot>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RawLinkSnapshot {
+    pub id: String,
+    pub linked: bool,
+    pub connected: bool,
+    pub client_of_server: bool,
+    pub inbound_packet_count: usize,
+    pub outbound_packet_count: usize,
+}
+
 #[wasm_bindgen]
 pub struct BevyGameplaySimulation {
     app: App,
@@ -123,6 +148,7 @@ impl Plugin for BevyGameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimulationTick>()
             .init_resource::<PendingPlayerInputs>()
+            .init_resource::<BrowserRawLinks>()
             .add_systems(
                 Update,
                 (
@@ -241,7 +267,83 @@ impl BevyGameplaySimulation {
     }
 
     pub fn reset(&mut self) {
-        self.app = build_headless_gameplay_app();
+        reset_gameplay_world(self.app.world_mut());
+    }
+
+    #[wasm_bindgen(js_name = createClientRawLink)]
+    pub fn create_client_raw_link(
+        &mut self,
+        link_id: String,
+        local_port: u16,
+        remote_port: u16,
+    ) -> Result<(), JsValue> {
+        let world = self.app.world_mut();
+        let entity = create_browser_raw_client_link(world, link_id, local_port, remote_port)
+            .map_err(|error| JsValue::from_str(&error))?;
+        mark_browser_raw_link_connected(world, entity);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = createServerRawLink)]
+    pub fn create_server_raw_link(
+        &mut self,
+        server_link_id: String,
+        local_port: u16,
+    ) -> Result<(), JsValue> {
+        create_browser_raw_server_link(self.app.world_mut(), server_link_id, local_port)
+            .map(|_| ())
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = createServerPeerRawLink)]
+    pub fn create_server_peer_raw_link(
+        &mut self,
+        server_link_id: String,
+        peer_link_id: String,
+        peer_port: u16,
+    ) -> Result<(), JsValue> {
+        let world = self.app.world_mut();
+        let entity =
+            create_browser_raw_server_peer_link(world, &server_link_id, peer_link_id, peer_port)
+                .map_err(|error| JsValue::from_str(&error))?;
+        mark_browser_raw_server_peer_connected(world, entity);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = pushInboundRawPacket)]
+    pub fn push_inbound_raw_packet(
+        &mut self,
+        link_id: String,
+        packet: Vec<u8>,
+    ) -> Result<(), JsValue> {
+        push_inbound_raw_packet(self.app.world_mut(), &link_id, packet)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = queueOutboundRawPacket)]
+    pub fn queue_outbound_raw_packet(
+        &mut self,
+        link_id: String,
+        packet: Vec<u8>,
+    ) -> Result<(), JsValue> {
+        queue_outbound_raw_packet(self.app.world_mut(), &link_id, packet)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = drainOutboundRawPackets)]
+    pub fn drain_outbound_raw_packets(&mut self, link_id: String) -> Result<String, JsValue> {
+        let packets = drain_outbound_raw_packets(self.app.world_mut(), &link_id)
+            .map_err(|error| JsValue::from_str(&error))?;
+
+        to_json_string(&packets)
+    }
+
+    #[wasm_bindgen(js_name = rawLinkSnapshot)]
+    pub fn raw_link_snapshot(&mut self, link_id: String) -> Result<String, JsValue> {
+        let snapshot = raw_link_snapshot(self.app.world_mut(), &link_id)
+            .map_err(|error| JsValue::from_str(&error))?;
+
+        to_json_string(&snapshot)
     }
 
     #[wasm_bindgen(js_name = queuePlayerInput)]
@@ -269,7 +371,7 @@ impl BevyGameplaySimulation {
     }
 
     #[wasm_bindgen(js_name = stepTicks)]
-    pub fn step_ticks(&mut self, tick_count: u32) -> Result<JsValue, JsValue> {
+    pub fn step_ticks(&mut self, tick_count: u32) -> Result<String, JsValue> {
         for _ in 0..tick_count {
             self.app.update();
         }
@@ -277,8 +379,8 @@ impl BevyGameplaySimulation {
         self.snapshot()
     }
 
-    pub fn snapshot(&mut self) -> Result<JsValue, JsValue> {
-        to_js_value(&snapshot(self.app.world_mut()))
+    pub fn snapshot(&mut self) -> Result<String, JsValue> {
+        to_json_string(&snapshot(self.app.world_mut()))
     }
 }
 
@@ -337,13 +439,11 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     }
 }
 
-fn to_js_value<T>(value: &T) -> Result<JsValue, JsValue>
+fn to_json_string<T>(value: &T) -> Result<String, JsValue>
 where
     T: Serialize + ?Sized,
 {
-    value
-        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|error| JsValue::from_str(&error.to_string()))
+    serde_json::to_string(value).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 impl PendingPlayerInputs {
@@ -399,6 +499,209 @@ fn remove_zombie(world: &mut World, zombie_id: &str) -> bool {
 
     world.despawn(entity);
     true
+}
+
+fn reset_gameplay_world(world: &mut World) {
+    let entities = world
+        .query_filtered::<Entity, Or<(With<Player>, With<Zombie>, With<Projectile>)>>()
+        .iter(world)
+        .collect::<Vec<_>>();
+
+    for entity in entities {
+        world.despawn(entity);
+    }
+
+    *world.resource_mut::<SimulationTick>() = SimulationTick::default();
+    *world.resource_mut::<PendingPlayerInputs>() = PendingPlayerInputs::default();
+}
+
+fn create_browser_raw_client_link(
+    world: &mut World,
+    link_id: String,
+    local_port: u16,
+    remote_port: u16,
+) -> Result<Entity, String> {
+    ensure_raw_link_id_available(world, &link_id)?;
+    let entity = world
+        .spawn((
+            BrowserRawLink {
+                id: link_id.clone(),
+            },
+            RawClient,
+            Link::default(),
+            LocalAddr(browser_raw_addr(local_port)),
+            PeerAddr(browser_raw_addr(remote_port)),
+            Linked,
+        ))
+        .id();
+
+    world
+        .resource_mut::<BrowserRawLinks>()
+        .by_id
+        .insert(link_id, entity);
+    Ok(entity)
+}
+
+fn create_browser_raw_server_link(
+    world: &mut World,
+    server_link_id: String,
+    local_port: u16,
+) -> Result<Entity, String> {
+    ensure_raw_link_id_available(world, &server_link_id)?;
+    let entity = world
+        .spawn((
+            BrowserRawLink {
+                id: server_link_id.clone(),
+            },
+            RawServer,
+            Link::default(),
+            LocalAddr(browser_raw_addr(local_port)),
+            Linked,
+        ))
+        .id();
+
+    world
+        .resource_mut::<BrowserRawLinks>()
+        .by_id
+        .insert(server_link_id, entity);
+    Ok(entity)
+}
+
+fn create_browser_raw_server_peer_link(
+    world: &mut World,
+    server_link_id: &str,
+    peer_link_id: String,
+    peer_port: u16,
+) -> Result<Entity, String> {
+    ensure_raw_link_id_available(world, &peer_link_id)?;
+    let server = raw_link_entity(world, server_link_id)?;
+    if !world.entity(server).contains::<RawServer>() {
+        return Err("Server peer raw links require a raw server link id.".to_owned());
+    }
+
+    let entity = world
+        .spawn((
+            BrowserRawLink {
+                id: peer_link_id.clone(),
+            },
+            LinkOf { server },
+            Link::default(),
+            PeerAddr(browser_raw_addr(peer_port)),
+            Linked,
+        ))
+        .id();
+
+    world
+        .resource_mut::<BrowserRawLinks>()
+        .by_id
+        .insert(peer_link_id, entity);
+    Ok(entity)
+}
+
+fn mark_browser_raw_link_connected(world: &mut World, entity: Entity) {
+    let local_addr = world
+        .get::<LocalAddr>(entity)
+        .map(|addr| addr.0)
+        .expect("browser raw client links must have a local address");
+
+    world.entity_mut(entity).insert((
+        Connected,
+        LocalId(PeerId::Raw(local_addr)),
+        RemoteId(PeerId::Server),
+    ));
+}
+
+fn mark_browser_raw_server_peer_connected(world: &mut World, entity: Entity) {
+    let peer_addr = world
+        .get::<PeerAddr>(entity)
+        .map(|addr| addr.0)
+        .expect("browser raw server peer links must have a peer address");
+
+    world.entity_mut(entity).insert((
+        Connected,
+        LocalId(PeerId::Server),
+        RemoteId(PeerId::Raw(peer_addr)),
+        ClientOf,
+    ));
+}
+
+fn push_inbound_raw_packet(
+    world: &mut World,
+    link_id: &str,
+    packet: Vec<u8>,
+) -> Result<(), String> {
+    let entity = raw_link_entity(world, link_id)?;
+    let mut link = world
+        .get_mut::<Link>(entity)
+        .ok_or_else(|| format!("Raw link {link_id} is missing its Lightyear Link component."))?;
+
+    link.recv.push_raw(packet.into());
+    Ok(())
+}
+
+fn queue_outbound_raw_packet(
+    world: &mut World,
+    link_id: &str,
+    packet: Vec<u8>,
+) -> Result<(), String> {
+    let entity = raw_link_entity(world, link_id)?;
+    let mut link = world
+        .get_mut::<Link>(entity)
+        .ok_or_else(|| format!("Raw link {link_id} is missing its Lightyear Link component."))?;
+
+    link.send(packet.into());
+    Ok(())
+}
+
+fn drain_outbound_raw_packets(world: &mut World, link_id: &str) -> Result<Vec<Vec<u8>>, String> {
+    let entity = raw_link_entity(world, link_id)?;
+    let mut link = world
+        .get_mut::<Link>(entity)
+        .ok_or_else(|| format!("Raw link {link_id} is missing its Lightyear Link component."))?;
+
+    Ok(link.send.drain().map(|packet| packet.to_vec()).collect())
+}
+
+fn raw_link_snapshot(world: &mut World, link_id: &str) -> Result<RawLinkSnapshot, String> {
+    let entity = raw_link_entity(world, link_id)?;
+    let entity_ref = world.entity(entity);
+    let link = entity_ref
+        .get::<Link>()
+        .ok_or_else(|| format!("Raw link {link_id} is missing its Lightyear Link component."))?;
+
+    Ok(RawLinkSnapshot {
+        id: link_id.to_owned(),
+        linked: entity_ref.contains::<Linked>(),
+        connected: entity_ref.contains::<Connected>(),
+        client_of_server: entity_ref.contains::<ClientOf>(),
+        inbound_packet_count: link.recv.len(),
+        outbound_packet_count: link.send.len(),
+    })
+}
+
+fn ensure_raw_link_id_available(world: &World, link_id: &str) -> Result<(), String> {
+    if world
+        .resource::<BrowserRawLinks>()
+        .by_id
+        .contains_key(link_id)
+    {
+        return Err(format!("Raw link {link_id} already exists."));
+    }
+
+    Ok(())
+}
+
+fn raw_link_entity(world: &World, link_id: &str) -> Result<Entity, String> {
+    world
+        .resource::<BrowserRawLinks>()
+        .by_id
+        .get(link_id)
+        .copied()
+        .ok_or_else(|| format!("Raw link {link_id} does not exist."))
+}
+
+fn browser_raw_addr(port: u16) -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], port))
 }
 
 fn advance_tick(mut tick: ResMut<SimulationTick>) {
@@ -677,5 +980,70 @@ mod tests {
 
         let snapshot = snapshot(app.world_mut());
         assert_eq!(snapshot.players[0].id, "online-1");
+    }
+
+    #[test]
+    fn browser_raw_client_link_connects_and_buffers_packets() {
+        let mut app = build_lightyear_gameplay_app();
+        create_browser_raw_client_link(app.world_mut(), "guest-link".to_owned(), 41001, 40000)
+            .expect("raw client link");
+
+        app.update();
+
+        let connected = raw_link_snapshot(app.world_mut(), "guest-link").expect("raw link status");
+        assert_eq!(
+            connected,
+            RawLinkSnapshot {
+                id: "guest-link".to_owned(),
+                linked: true,
+                connected: true,
+                client_of_server: false,
+                inbound_packet_count: 0,
+                outbound_packet_count: 0,
+            }
+        );
+
+        push_inbound_raw_packet(app.world_mut(), "guest-link", vec![1, 2, 3])
+            .expect("inbound packet");
+        queue_outbound_raw_packet(app.world_mut(), "guest-link", vec![4, 5, 6])
+            .expect("outbound packet");
+
+        let queued = raw_link_snapshot(app.world_mut(), "guest-link").expect("queued status");
+        assert_eq!(queued.inbound_packet_count, 1);
+        assert_eq!(queued.outbound_packet_count, 1);
+        assert_eq!(
+            drain_outbound_raw_packets(app.world_mut(), "guest-link").expect("drained packets"),
+            vec![vec![4, 5, 6]]
+        );
+        assert_eq!(
+            raw_link_snapshot(app.world_mut(), "guest-link")
+                .expect("drained status")
+                .outbound_packet_count,
+            0
+        );
+    }
+
+    #[test]
+    fn browser_raw_server_peer_link_connects_through_lightyear_raw_connection() {
+        let mut app = build_lightyear_gameplay_app();
+        create_browser_raw_server_link(app.world_mut(), "host-server".to_owned(), 40000)
+            .expect("raw server");
+        create_browser_raw_server_peer_link(
+            app.world_mut(),
+            "host-server",
+            "guest-peer-link".to_owned(),
+            41001,
+        )
+        .expect("raw server peer");
+
+        app.update();
+
+        let server = raw_link_snapshot(app.world_mut(), "host-server").expect("server status");
+        let peer = raw_link_snapshot(app.world_mut(), "guest-peer-link").expect("peer status");
+
+        assert!(server.linked);
+        assert!(peer.linked);
+        assert!(peer.connected);
+        assert!(peer.client_of_server);
     }
 }
