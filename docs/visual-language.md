@@ -149,15 +149,20 @@ Every gameplay object must remain identifiable at combat scale.
   room, wave, timer, focused local-player weapon state, and compact status
   indicators, but per-player state belongs above sprites.
 - Room lobbies use one square-card roster before combat starts. In the host
-  view, the first sixteen cards are stable P1-P16 host-computer slots; invited
-  players continue after those slots in the same roster and use an online-style
-  icon. In the guest view, occupied host-computer fighters use a generic fighter
-  icon instead of exposing the host's input setup. The desktop page stays fixed
-  to the viewport, and the roster itself scrolls when more fighters are present
-  than fit on screen. Room status and actions stay compact. Unclaimed
-  host-computer slots use compact control cards for keyboard, mouse, and
-  joystick/gamepad controls with consistent icon-library glyphs for mouse,
-  gamepad, and arrow controls.
+  view, the first sixteen cards are stable host-computer slots. Open slots do not
+  show P badges; occupied slots use the next confirmed fighter number in the
+  active roster. Invited players continue after those slots after choosing an
+  input, use the next confirmed fighter number no matter how many open
+  host-computer slots remain, and show an online-style icon instead of exposing
+  their input setup. In the guest view, occupied
+  host-computer fighters use a generic fighter icon instead of exposing the
+  host's input setup. A guest who has not chosen an input sees compact local
+  input choices; after choosing, that guest sees their own selected input icon.
+  The desktop page stays fixed to the viewport, and the roster itself scrolls
+  when more fighters are present than fit on screen. Room status and actions stay
+  compact. Unclaimed host-computer slots use compact control cards for keyboard,
+  mouse, and joystick/gamepad controls with consistent icon-library glyphs for
+  mouse, gamepad, and arrow controls.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

@@ -103,7 +103,8 @@ class BrowserPage {
         this.consoleEntries.push(readConsoleEntry(message.params))
       }
       if (message.method === 'Runtime.exceptionThrown') {
-        this.consoleEntries.push(`exception: ${message.params.exceptionDetails?.text ?? 'unknown exception'}`)
+        const exception = message.params.exceptionDetails
+        this.consoleEntries.push(`exception: ${exception?.exception?.description ?? exception?.text ?? 'unknown exception'}`)
       }
       if (message.method === 'Log.entryAdded') {
         this.consoleEntries.push(`${message.params.entry.level}: ${message.params.entry.text}`)
@@ -184,18 +185,21 @@ class BrowserPage {
     return this.evaluate('document.body?.innerText ?? ""')
   }
 
-  async linkHref(label) {
+  async roomCode() {
     return this.evaluate(`
       (() => {
         const normalize = value => value.replace(/\\s+/g, ' ').trim()
-        const link = Array.from(document.querySelectorAll('a'))
-          .find(candidate => normalize(candidate.textContent ?? '') === ${JSON.stringify(label)})
-        return link?.href ?? null
+        const button = Array.from(document.querySelectorAll('button'))
+          .find(candidate => (candidate.getAttribute('title') ?? '').toLowerCase().includes('room code'))
+        const text = normalize(button?.textContent ?? '')
+        return text && text !== 'Creating' ? text : null
       })()
     `)
   }
 
   async click(label) {
+    await this.cdp.send('Target.activateTarget', { targetId: this.targetId })
+    await this.cdp.send('Page.bringToFront', {}, this.sessionId)
     const result = await this.evaluate(`
       (() => {
         const normalize = value => value.replace(/\\s+/g, ' ').trim()
@@ -207,8 +211,16 @@ class BrowserPage {
         if ('disabled' in element && element.disabled) {
           return { ok: false, reason: 'disabled' }
         }
-        element.click()
-        return { ok: true }
+        element.scrollIntoView({ block: 'center', inline: 'center' })
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+          return { ok: false, reason: 'not-visible' }
+        }
+        return {
+          ok: true,
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2
+        }
       })()
     `)
 
@@ -218,10 +230,48 @@ class BrowserPage {
         diagnostics: await this.diagnostics(),
       })
     }
+
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: result.x,
+      y: result.y,
+      button: 'none',
+    }, this.sessionId)
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: result.x,
+      y: result.y,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+    }, this.sessionId)
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: result.x,
+      y: result.y,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+    }, this.sessionId)
   }
 
-  async pathIs(expectedPath) {
-    return this.evaluate(`new URL(location.href).pathname === ${JSON.stringify(expectedPath)}`)
+  async pressMouseFire() {
+    await this.cdp.send('Target.activateTarget', { targetId: this.targetId })
+    await this.cdp.send('Page.bringToFront', {}, this.sessionId)
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await this.evaluate(`
+        (() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', {
+            key: ' ',
+            code: 'Space',
+            bubbles: true,
+            cancelable: true
+          }))
+          return true
+        })()
+      `)
+      await sleep(50)
+    }
   }
 
   async diagnostics() {
@@ -294,63 +344,34 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
   console.log(`app: ${appUrl}`)
   console.log(`chrome mDNS handling: ${mdnsChromeFlag}`)
 
-  await host.navigate(new URL('/lobby/host', appUrl).toString())
+  await host.navigate(new URL('/lobby/host?new=1', appUrl).toString())
   await assertPageText(host, 'Host lobby', 'routing', 'Host lobby route did not render.', timeoutMs)
 
-  const inviteUrl = await waitFor(async () => host.linkHref('Open invite'), {
+  await assertPageText(host, 'Copy Invite Link', 'signaling', 'Host room did not expose the invite control.', timeoutMs)
+  const roomCode = await waitFor(async () => host.roomCode(), {
     timeoutMs,
     stage: 'signaling',
-    message: 'Host room did not create an invite link.',
+    message: 'Host room did not create a room code.',
     details: async () => host.diagnostics(),
   })
+  const inviteUrl = new URL(`/invite/${roomCode}`, appUrl).toString()
   console.log(`host room created: ${inviteUrl}`)
 
   await guest.navigate(inviteUrl)
-  await assertPageText(guest, 'Invite lobby', 'routing', 'Guest invite route did not render.', timeoutMs)
+  await assertPageText(guest, 'Guest lobby', 'routing', 'Guest invite route did not render.', timeoutMs)
+  await assertPageText(guest, 'Press a control to join as a fighter.', 'routing', 'Guest lobby did not show input choices.', timeoutMs)
 
-  await assertPageText(guest, 'You joined as player 2.', 'peer-connection', 'Guest did not reach the DataChannel-backed connected state.', timeoutMs)
-  await assertPageText(host, 'Player 2 joined. Waiting for ready.', 'peer-connection', 'Host did not observe the guest DataChannel connection.', timeoutMs)
-  console.log('peer connection established')
+  await guest.pressMouseFire()
+  await assertPageText(guest, 'P1', 'peer-connection', 'Guest input selection did not activate the guest fighter.', timeoutMs)
+  await assertPageText(guest, 'Mouse + Space', 'peer-connection', 'Guest did not show the selected input.', timeoutMs)
+  await assertPageText(host, '1 in room', 'peer-connection', 'Host did not observe the active online fighter.', timeoutMs)
+  await assertPageText(host, 'P1', 'peer-connection', 'Host did not show the online fighter with a sequential roster badge.', timeoutMs)
+  console.log('peer connection and guest input selection propagated')
 
-  await guest.click('Ready up')
-  await assertPageText(guest, 'You are ready. Waiting for the host.', 'peer-connection', 'Guest ready state did not update.', timeoutMs)
-  await assertPageText(host, 'Player 2 is ready.', 'peer-connection', 'Host did not observe guest readiness.', timeoutMs)
-  console.log('guest readiness propagated')
-
-  await host.click('Start match')
-  await assertPageText(host, 'The match is starting.', 'gameplay-startup', 'Host did not reach match-start state.', timeoutMs)
-  await assertPageText(guest, 'The match is starting.', 'gameplay-startup', 'Guest did not receive match-start state.', timeoutMs)
-  await waitFor(async () => host.linkHref('Enter arena'), {
-    timeoutMs,
-    stage: 'gameplay-startup',
-    message: 'Host did not expose the arena entry after match start.',
-    details: async () => host.diagnostics(),
-  })
-  await waitFor(async () => guest.linkHref('Enter arena'), {
-    timeoutMs,
-    stage: 'gameplay-startup',
-    message: 'Guest did not expose the arena entry after match start.',
-    details: async () => guest.diagnostics(),
-  })
-  console.log('match-start state reached')
-
-  await host.click('Enter arena')
-  await guest.click('Enter arena')
-  await waitFor(async () => host.pathIs('/game'), {
-    timeoutMs,
-    stage: 'gameplay-startup',
-    message: 'Host did not navigate to the game route.',
-    details: async () => host.diagnostics(),
-  })
-  await waitFor(async () => guest.pathIs('/game'), {
-    timeoutMs,
-    stage: 'gameplay-startup',
-    message: 'Guest did not navigate to the game route.',
-    details: async () => guest.diagnostics(),
-  })
-  await assertPageText(host, 'Ready to fight', 'gameplay-startup', 'Host game route did not mount the playable HUD.', timeoutMs)
-  await assertPageText(guest, 'Ready to fight', 'gameplay-startup', 'Guest game route did not mount the playable HUD.', timeoutMs)
-  console.log('game route mounted')
+  await host.click('Start Match')
+  await assertPageText(host, 'Wave 1', 'gameplay-startup', 'Host did not mount the running arena HUD.', timeoutMs)
+  await assertPageText(guest, 'Wave 1', 'gameplay-startup', 'Guest did not mount the running arena HUD.', timeoutMs)
+  console.log('running arena mounted')
 }
 
 async function assertPageText(page, text, stage, message, timeoutMs) {

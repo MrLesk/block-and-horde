@@ -30,8 +30,8 @@ Invite rooms support unbounded invited combat players.
   in the roster.
 - The host computer can also claim up to sixteen fighters from supported input
   devices before starting the same invite room.
-- Each accepted invite joiner receives a generated player id and becomes an
-  active combat player.
+- Each accepted invite joiner receives a generated player id, chooses one
+  supported input on their computer, and then becomes an active combat player.
 - Invite rooms do not reject additional joiners because a gameplay seat is full.
 - Spectators are not supported.
 - A browser session may occupy only one invited player in a room. Opening the
@@ -134,7 +134,10 @@ closes.
 ### Join
 
 A guest can join from the invite link while the room is open and has not
-started. The guest enters the lobby as an active player.
+started. The guest enters the lobby, chooses a supported input on their
+computer, and appears in the active roster after that input is selected. A
+connected guest who has not chosen an input is not an active fighter and does not
+make the match startable.
 
 Join attempts are rejected when:
 
@@ -149,10 +152,16 @@ Rejected joins do not become spectators.
 ### Start
 
 The lobby shows one room roster. In the host view, the first sixteen cards are
-stable P1-P16 host-computer fighter slots. Players who join from the invite
-appear after those slots in the same roster. In the guest view, occupied
+stable host-computer fighter slots. Open host-computer slots do not show a P
+badge; occupied slots use the next confirmed fighter number in the active
+roster. Invited players appear after those slots only after they choose an input
+and use the next confirmed fighter number no matter how many open host-computer
+slots remain. The host sees invited players with an online icon, not their input
+setup. In the guest view, occupied
 host-computer fighters appear as plain fighter cards without exposing the host's
-input setup. When the room has more cards than fit on the desktop screen, the
+input setup. Before choosing an input, a guest sees compact input choices for
+their own computer. After choosing an input, that guest sees their own selected
+input icon. When the room has more cards than fit on the desktop screen, the
 roster scrolls inside the lobby; the page itself does not scroll.
 
 Host-computer fighters are claimed automatically by keyboard, right-mouse
@@ -191,10 +200,11 @@ gameplay simulation stops and players may resume or restart from the pause menu.
 If the host disconnects, closes the room, or loses the page, the room ends for
 all players. Guests return to a room-ended state.
 
-If a guest disconnects in the lobby, their online player leaves the list. If a
-guest disconnects during a match, their player is removed from active play and
-the match continues with the remaining active players. Running-match rejoin is
-not supported.
+If a guest disconnects in the lobby before choosing an input, no active fighter
+leaves the roster. If a guest disconnects in the lobby after choosing an input,
+their online player leaves the roster. If a guest disconnects during a match,
+their player is removed from active play and the match continues with the
+remaining active players. Running-match rejoin is not supported.
 
 ### Match End And Restart
 

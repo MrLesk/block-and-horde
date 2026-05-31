@@ -53,7 +53,7 @@ interface LocalSeatView {
 
 interface RosterCard {
   id: string
-  kind: 'local-seat' | 'invite-player'
+  kind: 'local-seat' | 'invite-player' | 'guest-input-option'
   index: number
   label: string
   player: MultiplayerRoomPlayerSnapshot | null
@@ -77,6 +77,7 @@ const remotePlayers = computed(() =>
     .map((player, playerIndex) => ({ player, playerIndex }))
     .filter(({ player }) => !isLocalSeatPlayer(player)),
 )
+const currentGuestPlayer = computed(() => props.room.actor === 'guest' ? props.room.players.find(player => player.badge === 'You') ?? null : null)
 const fighterCount = computed(() => props.room.players.length)
 const startDisabled = computed(() => !props.room.canStart)
 const inviteLabel = computed(() => props.room.inviteUrl ? 'Copy Invite Link' : 'Invite opens soon')
@@ -118,7 +119,7 @@ const localSeats = computed<LocalSeatView[]>(() => {
     return {
       id: playerId,
       index,
-      label: `P${index + 1}`,
+      label: player ? `P${(indexedPlayer?.playerIndex ?? index) + 1}` : '',
       player,
       playerIndex: indexedPlayer?.playerIndex ?? index,
       controlKind,
@@ -127,9 +128,13 @@ const localSeats = computed<LocalSeatView[]>(() => {
   })
 })
 
-const visibleLocalSeats = computed(() =>
-  isHost.value ? localSeats.value : localSeats.value.filter(seat => seat.player),
-)
+const visibleLocalSeats = computed(() => {
+  if (!isHost.value) {
+    return localSeats.value.filter(seat => seat.player)
+  }
+
+  return collapseHostAvailableControlSeats(localSeats.value)
+})
 
 const rosterCards = computed<RosterCard[]>(() => {
   const seatCards = visibleLocalSeats.value.map<RosterCard>(seat => ({
@@ -148,16 +153,76 @@ const rosterCards = computed<RosterCard[]>(() => {
     id: player.playerId,
     kind: 'invite-player',
     index: simulationPlayerIds.length + index,
-    label: player.title,
+    label: `P${playerIndex + 1}`,
     player,
     playerIndex,
-    controlKind: null,
+    controlKind: player.controlKind,
     controlHint: '',
     statusLabel: invitePlayerStatus(player),
   }))
 
-  return [...seatCards, ...invitePlayerCards]
+  return [...seatCards, ...guestInputCards.value, ...invitePlayerCards]
 })
+
+const guestInputCards = computed<RosterCard[]>(() => {
+  if (
+    isHost.value
+    || currentGuestPlayer.value
+    || props.room.status === 'started'
+    || props.room.status === 'ended'
+    || props.room.status === 'error'
+  ) {
+    return []
+  }
+
+  return [
+    guestInputCard('guest-input-wasd', 0, 'wasd', 'WASD + L Shift'),
+    guestInputCard('guest-input-arrows', 1, 'arrows', 'Arrows + R Shift'),
+    guestInputCard('guest-input-mouse', 2, 'mouse', 'Mouse + Space'),
+    guestInputCard('guest-input-gamepad', 3, 'joystick', 'Gamepad'),
+  ]
+})
+
+function guestInputCard(
+  id: string,
+  index: number,
+  controlKind: MultiplayerRoomLocalControlKind,
+  controlHint: string,
+): RosterCard {
+  return {
+    id,
+    kind: 'guest-input-option',
+    index,
+    label: '',
+    player: null,
+    playerIndex: index,
+    controlKind,
+    controlHint,
+    statusLabel: 'Choose',
+  }
+}
+
+function collapseHostAvailableControlSeats(seats: LocalSeatView[]): LocalSeatView[] {
+  const visibleSeats: LocalSeatView[] = []
+  let gamepadOpenSeatShown = false
+
+  for (const seat of seats) {
+    if (seat.player || seat.index < 3) {
+      visibleSeats.push(seat)
+      continue
+    }
+
+    if (!gamepadOpenSeatShown) {
+      visibleSeats.push({
+        ...seat,
+        controlHint: 'Gamepad',
+      })
+      gamepadOpenSeatShown = true
+    }
+  }
+
+  return visibleSeats
+}
 
 function playerCardStyle(playerIndex: number): Record<string, string> {
   const colors = playerPresentationColors(playerIndex)
@@ -296,16 +361,23 @@ function visibleControlKind(card: RosterCard): MultiplayerRoomLocalControlKind |
 }
 
 function localSeatControlClass(card: RosterCard): string {
-  return card.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'
+  return card.player || card.kind === 'guest-input-option' ? 'text-[#f4f0df]' : 'text-[#8d8064]'
 }
 
 function showHostComputerFighterIcon(card: RosterCard): boolean {
   return card.kind === 'local-seat' && Boolean(card.player) && card.controlKind === null
 }
 
+function showCurrentGuestInputIcon(card: RosterCard): boolean {
+  return card.kind === 'invite-player' && card.player?.badge === 'You' && card.controlKind !== null
+}
+
 function rosterCardPrimaryLabel(card: RosterCard): string {
+  if (card.kind === 'guest-input-option') {
+    return card.controlHint
+  }
   if (card.kind === 'invite-player') {
-    return card.label
+    return showCurrentGuestInputIcon(card) && card.player ? card.player.detail : card.player?.title ?? card.label
   }
   if (showHostComputerFighterIcon(card) && card.player) {
     return card.player.title
@@ -332,14 +404,17 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
     <section class="mx-auto flex h-[calc(100vh-2rem)] w-full max-w-[96rem] flex-col gap-3 overflow-hidden border border-[#8d8064]/35 bg-[#0c100d]/85 p-3 shadow-2xl shadow-black/40 sm:p-4">
       <header class="grid shrink-0 gap-3 border border-[#8d8064]/35 bg-[#11150f]/85 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(28rem,42rem)] lg:items-center">
         <div class="flex min-w-0 flex-wrap items-center gap-4">
-          <NuxtLink to="/" class="grid leading-none">
-            <span class="text-3xl font-black uppercase tracking-[0.08em] text-[#ded1b4]">Block</span>
-            <span class="-mt-1 text-3xl font-black uppercase tracking-[0.08em] text-[#ce4237]">Horde</span>
+          <NuxtLink to="/" class="block shrink-0">
+            <img
+              src="/assets/game/v1/ui/block-and-horde-logo.png"
+              alt="Block & Horde"
+              class="h-auto w-28 sm:w-36"
+            >
           </NuxtLink>
           <div class="hidden h-14 border-l border-[#8d8064]/50 sm:block" />
           <div class="min-w-0">
             <p class="text-2xl font-black uppercase tracking-[0.08em] text-[#f4f0df] sm:text-3xl">
-              {{ isHost ? 'Host Room' : 'Room Lobby' }}
+              {{ isHost ? 'Host Lobby' : 'Guest Lobby' }}
             </p>
             <p class="mt-1 text-sm font-semibold leading-6 text-[#d9d0b8]">
               {{ isHost ? 'Share the invite, gather fighters, then start the match.' : 'You are in. The host starts the match.' }}
@@ -370,17 +445,18 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
             <button
               v-if="room.inviteUrl"
               type="button"
-              class="mt-1 flex w-full min-w-0 items-center justify-between gap-3 border border-transparent px-2 py-1 text-left transition duration-200"
-              :class="{
-                'border-[#39d8e8]/70 bg-[#102b2c]/90 text-[#39d8e8] shadow-lg shadow-[#39d8e8]/20': copiedInvite,
-                'border-[#f65b4a]/70 bg-[#2c1714]/90 text-[#f65b4a] shadow-lg shadow-[#f65b4a]/15': inviteCopyFailed,
-              }"
+              class="mt-1 flex w-full min-w-0 items-center justify-between gap-3 border px-2 py-1 text-left transition duration-200"
+              :class="copiedInvite
+                ? 'border-primary/70 bg-primary-surface/90 text-primary shadow-lg shadow-primary/20'
+                : inviteCopyFailed
+                  ? 'border-danger/70 bg-danger-surface/90 text-danger shadow-lg shadow-danger/15'
+                  : 'border-transparent'"
               :title="copiedInvite ? 'Invite link copied' : inviteCopyFailed ? 'Invite link copy failed' : 'Copy invite link'"
               @click="copyInvite"
             >
               <span
                 class="min-w-0 truncate text-sm font-bold"
-                :class="copiedInvite ? 'text-[#39d8e8]' : inviteCopyFailed ? 'text-[#f65b4a]' : 'text-[#f4f0df]'"
+                :class="copiedInvite ? 'text-primary' : inviteCopyFailed ? 'text-danger' : 'text-foreground'"
                 aria-live="polite"
               >
                 {{ visibleInviteLabel }}
@@ -388,18 +464,19 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
               <span class="relative grid h-5 w-5 shrink-0 place-items-center">
                 <span
                   v-if="copiedInvite"
-                  class="absolute h-5 w-5 border border-[#39d8e8] opacity-70 motion-safe:animate-ping"
+                  class="absolute h-5 w-5 border border-primary opacity-70 motion-safe:animate-ping"
                   aria-hidden="true"
                 />
                 <Check
                   v-if="copiedInvite"
-                  class="relative h-4 w-4 text-[#39d8e8]"
+                  class="relative h-4 w-4 text-primary"
                   :stroke-width="3"
                   aria-hidden="true"
                 />
                 <Link2
                   v-else
-                  class="h-4 w-4 text-[#f65b4a]"
+                  class="h-4 w-4"
+                  :class="inviteCopyFailed ? 'text-danger' : 'text-primary'"
                   :stroke-width="2.5"
                   aria-hidden="true"
                 />
@@ -421,7 +498,7 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
               <span class="text-sm text-[#b9c7a7]">({{ fighterCount }} in room)</span>
             </p>
             <p class="mt-1 text-sm font-semibold leading-6 text-[#d9d0b8]">
-              {{ isHost ? 'Press a control or share the invite to add fighters.' : 'Fighters appear here before the match starts.' }}
+              {{ isHost ? 'Press a control or share the invite to add fighters.' : currentGuestPlayer ? 'Fighters appear here before the match starts.' : 'Press a control to join as a fighter.' }}
             </p>
           </div>
         </div>
@@ -436,8 +513,11 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
               :style="card.player ? (card.kind === 'local-seat' ? playerCardStyle(card.playerIndex) : remotePlayerStyle(card.playerIndex)) : undefined"
             >
               <div class="flex items-start justify-between gap-2">
-                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#39d8e8] bg-[#0a1112] text-xs font-black text-[#39d8e8]">
-                  {{ card.kind === 'local-seat' ? card.label : card.index + 1 }}
+                <span
+                  v-if="card.label"
+                  class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#39d8e8] bg-[#0a1112] text-xs font-black text-[#39d8e8]"
+                >
+                  {{ card.label }}
                 </span>
                 <button
                   v-if="canRemoveLocalSeat(card)"
@@ -453,7 +533,7 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
 
               <div class="mt-2 grid min-h-12 flex-1 place-items-center">
                 <Globe2
-                  v-if="card.kind === 'invite-player'"
+                  v-if="card.kind === 'invite-player' && !showCurrentGuestInputIcon(card)"
                   class="h-12 w-12 text-[#b9c7a7]"
                   :stroke-width="1.8"
                   aria-hidden="true"

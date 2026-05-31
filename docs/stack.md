@@ -153,9 +153,10 @@ The same WebRTC flow is used for LAN and online rooms. Signaling returns an
 empty `iceServers` array, so browsers gather direct ICE candidates and connect
 without a relay service.
 
-Online guests receive generated combat player ids from signaling. The online
-room contract has no fixed gameplay seat cap; every accepted online joiner is an
-active combat player owned by the host browser's game authority.
+Online guests receive generated player ids from signaling. The online room
+contract has no fixed gameplay seat cap; an accepted online joiner becomes an
+active combat player owned by the host browser's game authority after choosing a
+supported input in the lobby.
 
 ## Signaling
 

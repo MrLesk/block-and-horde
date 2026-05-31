@@ -7,6 +7,7 @@ import {
   type MultiplayerActivePlayerIds,
   type MultiplayerChannelLabel,
   type MultiplayerEventKind,
+  type MultiplayerLobbyControlKind,
   type MultiplayerLeaveReason,
   type MultiplayerLobbyPlayerState,
   type MultiplayerMessage,
@@ -68,6 +69,7 @@ export interface HostPeerSessionOptions {
   simulation: GameSimulation
   lobbyPlayers?: () => MultiplayerLobbyPlayerState[]
   peerCount?: () => number
+  setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void
   nowMs?: () => number
 }
 
@@ -490,6 +492,9 @@ export class HostPeerSession {
 
   private handleGuestMessage(message: ReceivedMessage): void {
     switch (message.type) {
+      case 'guest.lobby-control':
+        this.handleGuestLobbyControl(message.body)
+        return
       case 'guest.input':
         this.handleGuestInput(message.body)
         return
@@ -509,6 +514,19 @@ export class HostPeerSession {
       default:
         this.closeFromPeer('invalid-message')
     }
+  }
+
+  private handleGuestLobbyControl(body: MultiplayerMessageBodyByType['guest.lobby-control']): void {
+    if (body.playerId !== this.options.guestPlayerId) {
+      this.closeFromPeer('invalid-message')
+      return
+    }
+
+    if (this.options.simulation.inspect().state.match.lifecycle !== 'lobby') {
+      return
+    }
+
+    this.options.setGuestLobbyControl?.(body.controlKind, body.deviceLabel)
   }
 
   private handleGuestInput(body: MultiplayerMessageBodyByType['guest.input']): void {
@@ -538,11 +556,15 @@ export class HostPeerSession {
   }
 
   sendLobbyState(): void {
+    if (this.status !== 'lobby' || this.control.readyState !== 'open') {
+      return
+    }
+
     this.sendControl('lobby.state', {
       players: this.options.lobbyPlayers?.() ?? [{
         playerId: this.options.guestPlayerId,
         role: 'guest',
-        connected: this.status !== 'closed',
+        connected: true,
       }],
     })
   }
@@ -620,6 +642,7 @@ export class HostPeerSession {
       && message.sender.playerId === this.options.guestPlayerId
       && (
         message.type === 'guest.input'
+        || message.type === 'guest.lobby-control'
         || message.type === 'match.pause-request'
         || message.type === 'session.pong'
         || message.type === 'session.leave'
@@ -813,6 +836,18 @@ export class GuestPeerSession {
     })
 
     return this.inputSeq
+  }
+
+  setLobbyControl(controlKind: MultiplayerLobbyControlKind, deviceLabel: string): void {
+    if (this.status !== 'lobby') {
+      return
+    }
+
+    this.sendControl('guest.lobby-control', {
+      playerId: this.options.guestPlayerId,
+      controlKind,
+      deviceLabel,
+    })
   }
 
   requestPause(paused: boolean): void {

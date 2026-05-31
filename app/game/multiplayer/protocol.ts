@@ -12,6 +12,7 @@ export type MultiplayerRole = 'host' | 'guest'
 export type MultiplayerPlayerId = string
 export type MultiplayerActivePlayerIds = readonly MultiplayerPlayerId[]
 export type MultiplayerPhase = 'playing' | 'paused' | 'ended'
+export type MultiplayerLobbyControlKind = 'wasd' | 'arrows' | 'mouse' | 'joystick'
 export type MultiplayerWeaponKind = 'pistol' | 'shotgun' | 'grenade'
 export type MultiplayerWeaponSwitchIntent = 'next' | 'previous' | 'pistol' | 'shotgun' | 'grenade' | 'none'
 export type MultiplayerLeaveReason = 'left' | 'closed-page' | 'room-closed'
@@ -77,6 +78,11 @@ export type MultiplayerWeaponDefinitionSnapshots = Record<MultiplayerWeaponKind,
 export interface MultiplayerMessageBodyByType {
   'lobby.state': {
     players: MultiplayerLobbyPlayerState[]
+  }
+  'guest.lobby-control': {
+    playerId: MultiplayerPlayerId
+    controlKind: MultiplayerLobbyControlKind
+    deviceLabel: string
   }
   'match.start': {
     matchId: string
@@ -165,6 +171,7 @@ export type MultiplayerParseResult =
 
 const dataChannelTypes = new Set<MultiplayerMessageType>([
   'lobby.state',
+  'guest.lobby-control',
   'match.start',
   'guest.input',
   'host.snapshot',
@@ -179,6 +186,7 @@ const dataChannelTypes = new Set<MultiplayerMessageType>([
 
 const controlChannelTypes = new Set<MultiplayerMessageType>([
   'lobby.state',
+  'guest.lobby-control',
   'match.start',
   'host.event',
   'match.pause-request',
@@ -324,6 +332,13 @@ function isValidBody(type: MultiplayerMessageType, value: unknown, sender: Multi
   switch (type) {
     case 'lobby.state':
       return hasExactKeys(value, ['players']) && isLobbyPlayers(value.players)
+    case 'guest.lobby-control':
+      return hasExactKeys(value, ['playerId', 'controlKind', 'deviceLabel'])
+        && isPlayerId(value.playerId)
+        && value.playerId === sender.playerId
+        && isLobbyControlKind(value.controlKind)
+        && typeof value.deviceLabel === 'string'
+        && value.deviceLabel.length > 0
     case 'match.start':
       return hasExactKeys(value, ['matchId', 'startTick', 'simulationTickRate', 'snapshotRate', 'activePlayerIds'])
         && isUuid(value.matchId)
@@ -401,6 +416,10 @@ function isValidBody(type: MultiplayerMessageType, value: unknown, sender: Multi
         && isNonNegativeInteger(value.hostTick)
         && isRunResult(value.result)
   }
+}
+
+function isLobbyControlKind(value: unknown): value is MultiplayerLobbyControlKind {
+  return value === 'wasd' || value === 'arrows' || value === 'mouse' || value === 'joystick'
 }
 
 function isLobbyPlayers(value: unknown): value is MultiplayerLobbyPlayerState[] {

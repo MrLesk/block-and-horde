@@ -34,6 +34,11 @@ const validMessages = [
       { playerId: 'online-2', role: 'guest', connected: true },
     ],
   }, '10000000-0000-4000-8000-000000000001'),
+  createMultiplayerMessage('guest.lobby-control', roomId, guestSender, {
+    playerId: 'online-1',
+    controlKind: 'wasd',
+    deviceLabel: 'WASD + L Shift',
+  }, '10000000-0000-4000-8000-000000000012'),
   createMultiplayerMessage('match.start', roomId, hostSender, {
     matchId,
     startTick: 0,
@@ -190,9 +195,10 @@ describe('multiplayer DataChannel protocol', () => {
 
   it('rejects messages delivered on the wrong DataChannel label', () => {
     const lobbyState = validMessages.find(message => message.type === 'lobby.state')
+    const lobbyControl = validMessages.find(message => message.type === 'guest.lobby-control')
     const input = validMessages.find(message => message.type === 'guest.input')
 
-    if (!lobbyState || !input) {
+    if (!lobbyState || !lobbyControl || !input) {
       throw new Error('Missing channel fixtures.')
     }
 
@@ -204,13 +210,18 @@ describe('multiplayer DataChannel protocol', () => {
       ok: false,
       reason: 'wrong-channel',
     })
+    expect(decodeMultiplayerMessage(encodeMultiplayerMessage(lobbyControl), MULTIPLAYER_STATE_CHANNEL_LABEL)).toEqual({
+      ok: false,
+      reason: 'wrong-channel',
+    })
   })
 
   it('rejects sender player id mismatches and invalid active player id lists', () => {
     const guestInput = validMessages.find(message => message.type === 'guest.input')
+    const lobbyControl = validMessages.find(message => message.type === 'guest.lobby-control')
     const matchStart = validMessages.find(message => message.type === 'match.start')
 
-    if (!guestInput || !matchStart) {
+    if (!guestInput || !lobbyControl || !matchStart) {
       throw new Error('Missing protocol validation fixture.')
     }
 
@@ -227,6 +238,22 @@ describe('multiplayer DataChannel protocol', () => {
       body: {
         ...guestInput.body,
         playerId: 'online-2',
+      },
+    }))).toEqual({ ok: false, reason: 'invalid-message' })
+
+    expect(decodeMultiplayerMessage(JSON.stringify({
+      ...lobbyControl,
+      body: {
+        ...lobbyControl.body,
+        controlKind: 'unknown',
+      },
+    }))).toEqual({ ok: false, reason: 'invalid-message' })
+
+    expect(decodeMultiplayerMessage(JSON.stringify({
+      ...lobbyControl,
+      body: {
+        ...lobbyControl.body,
+        deviceLabel: '',
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 

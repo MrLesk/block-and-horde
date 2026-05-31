@@ -5,6 +5,7 @@ import {
   MULTIPLAYER_STATE_CHANNEL_LABEL,
   type MultiplayerChannelLabel,
   type MultiplayerEnvelope,
+  type MultiplayerLobbyControlKind,
   type MultiplayerMessage,
   type MultiplayerMessageBodyByType,
   type MultiplayerMessageType,
@@ -143,6 +144,7 @@ function createLinkedChannels(): LinkedChannels {
 async function createPair(
   config: GameSimulationConfig = sessionSimulationConfig(),
   nowMs?: () => number,
+  setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void,
 ): Promise<SessionPair> {
   const simulation = await createWasmGameSimulation(config)
   const channels = createLinkedChannels()
@@ -162,6 +164,7 @@ async function createPair(
     channels: channels.host,
     simulation,
     nowMs,
+    setGuestLobbyControl,
   })
 
   return {
@@ -384,6 +387,33 @@ describe('multiplayer peer sessions', () => {
         waveReached: 1,
       }),
     }))
+  })
+
+  it('sends guest lobby control selection on the reliable control channel', async () => {
+    const selectedControls: [MultiplayerLobbyControlKind, string][] = []
+    const { guestSession, guestControl, hostSession } = await createPair(
+      sessionSimulationConfig(),
+      undefined,
+      (controlKind, deviceLabel) => {
+        selectedControls.push([controlKind, deviceLabel])
+      },
+    )
+
+    guestSession.setLobbyControl('mouse', 'Mouse + Space')
+
+    expect(sentMessages(guestControl, 'guest.lobby-control').map(message => message.body)).toEqual([
+      {
+        playerId: 'online-1',
+        controlKind: 'mouse',
+        deviceLabel: 'Mouse + Space',
+      },
+    ])
+    expect(selectedControls).toEqual([['mouse', 'Mouse + Space']])
+
+    hostSession.startMatch()
+    guestSession.setLobbyControl('wasd', 'WASD + L Shift')
+
+    expect(selectedControls).toEqual([['mouse', 'Mouse + Space']])
   })
 
   it('applies only newer valid guest input through the authoritative simulation queue', async () => {

@@ -1,9 +1,23 @@
 @import "tailwindcss";
 
+@theme {
+  --color-background: #10130f;
+  --color-foreground: #f4f0df;
+  --color-muted-foreground: #b9c7a7;
+  --color-surface: #070907;
+  --color-surface-raised: #11150f;
+  --color-border-muted: #8d8064;
+  --color-primary: #f65b4a;
+  --color-primary-hover: #ff725f;
+  --color-primary-surface: #2c1714;
+  --color-danger: #ff4d7d;
+  --color-danger-surface: #2b1018;
+}
+
 :root {
   color-scheme: dark;
-  background: #10130f;
-  color: #f4f0df;
+  background: var(--color-background);
+  color: var(--color-foreground);
   font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
 

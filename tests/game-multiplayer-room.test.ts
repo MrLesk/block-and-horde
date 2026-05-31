@@ -461,6 +461,25 @@ describe('multiplayer room orchestration', () => {
 
     await waitFor(() => {
       expect(host.snapshot()).toEqual(expect.objectContaining({
+        status: 'waiting',
+        canStart: false,
+        players: [],
+        message: '1 player is choosing controls.',
+      }))
+      expect(guest.snapshot()).toEqual(expect.objectContaining({
+        status: 'connected',
+        message: 'Choose an input to join as a fighter.',
+        players: [],
+      }))
+    })
+
+    await host.startMatch()
+    expect(host.snapshot().status).toBe('waiting')
+
+    guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+    await waitFor(() => {
+      expect(host.snapshot()).toEqual(expect.objectContaining({
         status: 'connected',
         canStart: true,
       }))
@@ -468,9 +487,18 @@ describe('multiplayer room orchestration', () => {
         status: 'connected',
       }))
       expect(host.snapshot().players).toHaveLength(1)
+      expect(host.snapshot().players[0]).toEqual(expect.objectContaining({
+        playerId: 'online-1',
+        title: 'Player 1',
+        badge: 'Online',
+        controlKind: null,
+      }))
       expect(guest.snapshot().players[0]).toEqual(expect.objectContaining({
         playerId: 'online-1',
+        title: 'Player 1',
         badge: 'You',
+        detail: 'WASD + L Shift',
+        controlKind: 'wasd',
       }))
     })
 
@@ -680,7 +708,7 @@ describe('multiplayer room orchestration', () => {
     ]))
   })
 
-  it('keeps every online joiner active and exposes overflow-ready player lists', async () => {
+  it('keeps every selected online joiner active and exposes overflow-ready player lists', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
     const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
@@ -691,10 +719,14 @@ describe('multiplayer room orchestration', () => {
     host.connect()
     await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
 
-    createGuestRoomClient(roomId, firstGuestEnvironment.environment).connect()
+    const firstGuest = createGuestRoomClient(roomId, firstGuestEnvironment.environment)
+    firstGuest.connect()
+    firstGuest.setLobbyControl('wasd', 'WASD + L Shift')
     await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1']))
 
-    createGuestRoomClient(roomId, secondGuestEnvironment.environment).connect()
+    const secondGuest = createGuestRoomClient(roomId, secondGuestEnvironment.environment)
+    secondGuest.connect()
+    secondGuest.setLobbyControl('arrows', 'Arrows + R Shift')
 
     await waitFor(() => {
       expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1', 'online-2'])
@@ -727,10 +759,14 @@ describe('multiplayer room orchestration', () => {
     host.connect()
     await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
 
-    createGuestRoomClient(roomId, firstGuestEnvironment.environment).connect()
+    const firstGuest = createGuestRoomClient(roomId, firstGuestEnvironment.environment)
+    firstGuest.connect()
+    firstGuest.setLobbyControl('wasd', 'WASD + L Shift')
     await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1']))
 
-    createGuestRoomClient(roomId, secondGuestEnvironment.environment).connect()
+    const secondGuest = createGuestRoomClient(roomId, secondGuestEnvironment.environment)
+    secondGuest.connect()
+    secondGuest.setLobbyControl('arrows', 'Arrows + R Shift')
     await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1', 'online-2']))
 
     await host.startMatch()
@@ -769,13 +805,14 @@ describe('multiplayer room orchestration', () => {
 
     const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
     guest.connect()
+    guest.setLobbyControl('mouse', 'Mouse + Space')
 
     await waitFor(() => {
       expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1', 'player3', 'online-1'])
-      expect(guest.snapshot().players.map(player => [player.playerId, player.badge])).toEqual([
-        ['player1', 'Host'],
-        ['player3', 'Host'],
-        ['online-1', 'You'],
+      expect(guest.snapshot().players.map(player => [player.playerId, player.badge, player.controlKind])).toEqual([
+        ['player1', 'Host', null],
+        ['player3', 'Host', null],
+        ['online-1', 'You', 'mouse'],
       ])
     })
 

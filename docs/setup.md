@@ -177,8 +177,8 @@ Manual LAN smoke:
 2. Open `/lobby/host` on the host machine and copy the invite link.
 3. From a second browser profile or another device on the same LAN, open the
    invite link using the host machine's reachable LAN address.
-4. Confirm the guest appears in the online player list and starting the match
-   moves both browsers to the running game state.
+4. Choose an input in the guest browser, confirm the guest appears in the room
+   roster, and start the match.
 5. Open the arena from both browsers and confirm the game route mounts without
    console errors.
 
@@ -187,8 +187,8 @@ Manual online smoke:
 1. Deploy the Worker.
 2. Open `/lobby/host` from one browser profile and share the generated invite
    link with a browser on a different network.
-3. Confirm the guest appears in the online player list and starting the match
-   moves both browsers to the running game state.
+3. Choose an input in the guest browser, confirm the guest appears in the room
+   roster, and start the match.
 4. Confirm developer tools show a valid selected WebRTC candidate pair.
 5. Close the host tab and confirm the guest sees the room-ended state in plain
    player-facing language.

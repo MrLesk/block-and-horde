@@ -46,8 +46,8 @@ computer can open an online room with zero local fighters. Starting a match
 still requires at least one active host-local or online player. Host-local
 fighters use `player1` through `player16` ids and do not create signaling peers.
 Each online guest receives a generated `online-N` player id when signaling
-accepts the join. Every accepted online guest is an active combat player for
-that run.
+accepts the join. That id becomes an active combat player only after the guest
+chooses a supported input in the lobby.
 
 ## Envelope
 
@@ -142,8 +142,26 @@ array, so browsers gather direct ICE candidates without a relay service.
 
 | Label | Reliability | Message types |
 | --- | --- | --- |
-| `bh-control-v1` | Ordered, reliable | `lobby.state`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
+| `bh-control-v1` | Ordered, reliable | `lobby.state`, `guest.lobby-control`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
 | `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | `guest.input`, `host.snapshot` |
+
+### Guest Lobby Control
+
+`guest.lobby-control` is sent by a guest after choosing a supported input in the
+lobby:
+
+```json
+{
+  "playerId": "online-1",
+  "controlKind": "wasd",
+  "deviceLabel": "WASD + L Shift"
+}
+```
+
+The `playerId` in the body must match `sender.playerId`. `controlKind` is one of
+`wasd`, `arrows`, `mouse`, or `joystick`. The host accepts this message only
+while the room is still in the lobby. After accepting it, the host registers that
+guest as an active combat player and includes the player in future lobby state.
 
 ### Lobby State
 
@@ -166,10 +184,12 @@ array, so browsers gather direct ICE candidates without a relay service.
 }
 ```
 
-The lobby has no guest ready state. The host can start when the roster has at
-least one active player: a host-local fighter, one or more connected online
-players, or a mix of host-local and online players. Zero local fighters is valid
-when at least one online player is active.
+The lobby has no guest ready state. `lobby.state.players` contains active
+fighters only: host-local fighters and online guests who have chosen an input.
+Connected guests who have not chosen an input are omitted. The host can start
+when the roster has at least one active player: a host-local fighter, one or
+more active online players, or a mix of host-local and online players. Zero
+local fighters is valid when at least one online player is active.
 
 After start, the host browser advances its local game authority from render-loop
 time, publishes the resulting snapshots and gameplay events to every connected

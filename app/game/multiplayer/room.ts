@@ -101,6 +101,8 @@ export interface MultiplayerRoomBrowserWindow {
 interface HostRoomGuestPeer {
   peerId: string
   playerId: string
+  controlKind: MultiplayerRoomLocalControlKind | null
+  deviceLabel: string
   connection: RTCPeerConnection
   session: HostPeerSession
   iceCandidateListener: EventListener
@@ -265,10 +267,11 @@ export class HostRoomClient {
       matchId: this.matchId,
     })
 
-    if (this.guests.size === 0) {
+    const activeGuests = this.activeGuests()
+    if (activeGuests.length === 0) {
       simulation.start()
     } else {
-      for (const guest of this.guests.values()) {
+      for (const guest of activeGuests) {
         guest.session.startMatch(activePlayerIds)
       }
     }
@@ -302,7 +305,8 @@ export class HostRoomClient {
     const result = this.simulationCore.step(elapsedMs)
 
     for (const guest of this.guests.values()) {
-      if (guest.session.snapshot().status !== 'closed') {
+      const status = guest.session.snapshot().status
+      if (status === 'running' || status === 'paused' || status === 'ended') {
         guest.session.publishStepResult(result)
       }
     }
@@ -318,12 +322,13 @@ export class HostRoomClient {
       return
     }
 
-    if (this.guests.size === 0) {
+    const activeGuests = this.activeGuests()
+    if (activeGuests.length === 0) {
       this.simulationCore.pause()
       return
     }
 
-    for (const guest of this.guests.values()) {
+    for (const guest of activeGuests) {
       guest.session.setPaused(true)
     }
   }
@@ -333,12 +338,13 @@ export class HostRoomClient {
       return
     }
 
-    if (this.guests.size === 0) {
+    const activeGuests = this.activeGuests()
+    if (activeGuests.length === 0) {
       this.simulationCore.resume()
       return
     }
 
-    for (const guest of this.guests.values()) {
+    for (const guest of activeGuests) {
       guest.session.setPaused(false)
     }
   }
@@ -348,12 +354,13 @@ export class HostRoomClient {
       return
     }
 
-    if (this.guests.size === 0) {
+    const activeGuests = this.activeGuests()
+    if (activeGuests.length === 0) {
       this.simulationCore.end()
       return
     }
 
-    for (const guest of this.guests.values()) {
+    for (const guest of activeGuests) {
       guest.session.endMatch()
     }
   }
@@ -457,13 +464,10 @@ export class HostRoomClient {
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: 'A player is joining.',
-      players: this.roomPlayers([{ playerId, connected: false }]),
+      players: this.roomPlayers(),
     }))
 
     const simulation = await this.ensureSimulation()
-    if (!simulation.inspect().state.entities.players[playerId]) {
-      simulation.registerPlayer(createPlayablePlayerRegistration(playerId, onlinePlayerSpawnIndexOffset + this.guests.size))
-    }
 
     const connection = new this.environment.RTCPeerConnection({ iceServers: this.iceServers })
     const channels = createHostDataChannels(connection)
@@ -481,10 +485,15 @@ export class HostRoomClient {
       simulation,
       lobbyPlayers: () => this.lobbyPlayers(),
       peerCount: () => this.guests.size,
+      setGuestLobbyControl: (controlKind, deviceLabel) => {
+        this.setGuestLobbyControl(guestPeerId, controlKind, deviceLabel)
+      },
     })
     this.guests.set(guestPeerId, {
       peerId: guestPeerId,
       playerId,
+      controlKind: null,
+      deviceLabel: '',
       connection,
       session,
       iceCandidateListener,
@@ -500,6 +509,28 @@ export class HostRoomClient {
     })
     this.syncHostPeerState()
     this.broadcastLobbyState()
+  }
+
+  private setGuestLobbyControl(
+    guestPeerId: string,
+    controlKind: MultiplayerRoomLocalControlKind,
+    deviceLabel: string,
+  ): void {
+    const guest = this.guests.get(guestPeerId)
+
+    if (!guest || this.snapshotState.status === 'started' || this.snapshotState.status === 'ended' || this.snapshotState.status === 'error') {
+      return
+    }
+
+    guest.controlKind = controlKind
+    guest.deviceLabel = deviceLabel
+    void this.ensureSimulation().then((simulation) => {
+      if (!simulation.inspect().state.entities.players[guest.playerId]) {
+        simulation.registerPlayer(createPlayablePlayerRegistration(guest.playerId, onlinePlayerRosterIndex(guest.playerId)))
+      }
+      this.syncHostPeerState()
+      this.broadcastLobbyState()
+    })
   }
 
   private async acceptAnswer(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.sdp-answer' }>): Promise<void> {
@@ -557,21 +588,24 @@ export class HostRoomClient {
     }
 
     const peerSnapshots = Array.from(this.guests.values()).map(guest => guest.session.snapshot())
-    const connectedCount = peerSnapshots.filter(peer => peer.status !== 'connecting' && peer.status !== 'closed').length
+    const activeGuests = this.activeGuests()
     const connectingCount = peerSnapshots.filter(peer => peer.status === 'connecting').length
-    const playerCount = this.guests.size
+    const selectingCount = Array.from(this.guests.values()).filter(guest => guest.session.snapshot().status !== 'closed' && !guest.controlKind).length
+    const playerCount = activeGuests.length
     const status: MultiplayerRoomStatus = connectingCount > 0 ? 'connecting' : playerCount > 0 ? 'connected' : 'waiting'
     this.setSnapshot(hostSnapshot({
       status,
       roomId: this.roomId,
       inviteUrl: this.inviteUrl(),
       message: playerCount === 0
-        ? this.localPlayers.length === 0
-          ? 'Room ready. Add a local player or share the invite.'
-          : 'Room ready. Start when you want or share the invite.'
+        ? selectingCount > 0
+          ? `${selectingCount} ${selectingCount === 1 ? 'player is' : 'players are'} choosing controls.`
+          : this.localPlayers.length === 0
+            ? 'Room ready. Add a local player or share the invite.'
+            : 'Room ready. Start when you want or share the invite.'
         : connectingCount > 0
           ? `${playerCount} online ${playerCount === 1 ? 'player is' : 'players are'} joining.`
-          : `${connectedCount} online ${connectedCount === 1 ? 'player is' : 'players are'} in.`,
+          : `${playerCount} online ${playerCount === 1 ? 'player is' : 'players are'} in.`,
       players: this.roomPlayers(),
     }))
   }
@@ -633,11 +667,15 @@ export class HostRoomClient {
   }
 
   private onlinePlayerIds(): string[] {
-    return Array.from(this.guests.values(), guest => guest.playerId)
+    return this.activeGuests().map(guest => guest.playerId)
   }
 
   private activePlayerIds(): string[] {
     return [...this.localPlayerIds(), ...this.onlinePlayerIds()]
+  }
+
+  private activeGuests(): HostRoomGuestPeer[] {
+    return Array.from(this.guests.values()).filter(guest => guest.controlKind !== null)
   }
 
   private lobbyPlayers(): { playerId: string, role: 'host' | 'guest', connected: boolean }[] {
@@ -647,7 +685,7 @@ export class HostRoomClient {
         role: 'host' as const,
         connected: true,
       })),
-      ...Array.from(this.guests.values(), guest => ({
+      ...this.activeGuests().map(guest => ({
         playerId: guest.playerId,
         role: 'guest' as const,
         connected: guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed',
@@ -655,8 +693,7 @@ export class HostRoomClient {
     ]
   }
 
-  private roomPlayers(extraPlayers: { playerId: string, connected: boolean }[] = []): MultiplayerRoomPlayerSnapshot[] {
-    const extras = new Map(extraPlayers.map(player => [player.playerId, player.connected]))
+  private roomPlayers(): MultiplayerRoomPlayerSnapshot[] {
     const players = this.localPlayers.map((player, index) => playerSnapshot({
       playerId: player.playerId,
       index,
@@ -667,7 +704,7 @@ export class HostRoomClient {
       controlKind: player.controlKind,
     }))
 
-    for (const guest of this.guests.values()) {
+    for (const guest of this.activeGuests()) {
       const snapshot = guest.session.snapshot()
       players.push(playerSnapshot({
         playerId: guest.playerId,
@@ -676,18 +713,6 @@ export class HostRoomClient {
         connected: snapshot.status !== 'connecting' && snapshot.status !== 'closed',
         current: false,
       }))
-    }
-
-    for (const [playerId, connected] of extras) {
-      if (!players.some(player => player.playerId === playerId)) {
-        players.push(playerSnapshot({
-          playerId,
-          index: players.length,
-          badge: connected ? 'Online' : 'Joining',
-          connected,
-          current: false,
-        }))
-      }
     }
 
     return players
@@ -785,6 +810,8 @@ export class GuestRoomClient {
   private socket: WebSocket | null = null
   private connection: RTCPeerConnection | null = null
   private guestSession: GuestPeerSession | null = null
+  private lobbyControlKind: MultiplayerRoomLocalControlKind | null = null
+  private lobbyControlDeviceLabel = ''
   private hostPeerId: string | null = null
   private guestPeerId: string | null = null
   private playerId: string | null = null
@@ -814,6 +841,17 @@ export class GuestRoomClient {
     }
 
     return session.sendInput(input)
+  }
+
+  setLobbyControl(controlKind: MultiplayerRoomLocalControlKind, deviceLabel: string): void {
+    if (this.lobbyControlKind === controlKind && this.lobbyControlDeviceLabel === deviceLabel) {
+      return
+    }
+
+    this.lobbyControlKind = controlKind
+    this.lobbyControlDeviceLabel = deviceLabel
+    this.guestSession?.setLobbyControl(controlKind, deviceLabel)
+    this.syncGuestPeerState()
   }
 
   connect(): void {
@@ -902,14 +940,8 @@ export class GuestRoomClient {
     this.setSnapshot(guestSnapshot({
       status: 'connecting',
       roomId: this.roomId,
-      message: 'Joined the room. Waiting for Start Game.',
-      players: [playerSnapshot({
-        playerId: message.body.playerId,
-        index: 0,
-        badge: 'You',
-        connected: false,
-        current: true,
-      })],
+      message: 'Choose an input to join as a fighter.',
+      players: [],
       matchStarted: false,
     }))
 
@@ -1031,6 +1063,16 @@ export class GuestRoomClient {
       channels,
     })
     this.watchPeerChannels(channels)
+    if (this.lobbyControlKind) {
+      const session = this.guestSession
+      const controlKind = this.lobbyControlKind
+      const deviceLabel = this.lobbyControlDeviceLabel
+      queueMicrotask(() => {
+        if (this.guestSession === session) {
+          session.setLobbyControl(controlKind, deviceLabel)
+        }
+      })
+    }
     this.syncGuestPeerState()
   }
 
@@ -1056,8 +1098,10 @@ export class GuestRoomClient {
     this.setSnapshot(guestSnapshot({
       status: matchStarted ? 'started' : 'connected',
       roomId: this.roomId,
-      message: matchStarted ? 'The game is running.' : 'You are in. Waiting for Start Game.',
-      players: roomPlayersForGuest(peer.lobbyPlayers, peer.playerId),
+      message: matchStarted
+        ? 'The game is running.'
+        : this.lobbyControlKind ? 'You are in. Waiting for Start Game.' : 'Choose an input to join as a fighter.',
+      players: roomPlayersForGuest(peer.lobbyPlayers, peer.playerId, this.lobbyControlKind, this.lobbyControlDeviceLabel),
       matchStarted,
     }))
   }
@@ -1109,6 +1153,8 @@ export class GuestRoomClient {
   private closePeer(): void {
     this.closeConnection()
     this.playerId = null
+    this.lobbyControlKind = null
+    this.lobbyControlDeviceLabel = ''
   }
 
   private closeConnection(): void {
@@ -1178,18 +1224,18 @@ function guestSnapshot(options: {
 function roomPlayersForGuest(
   players: readonly { playerId: string, role: 'host' | 'guest', connected: boolean }[],
   currentPlayerId: string,
+  currentControlKind: MultiplayerRoomLocalControlKind | null,
+  currentDeviceLabel: string,
 ): MultiplayerRoomPlayerSnapshot[] {
-  const listedPlayers = players.length > 0
-    ? players
-    : [{ playerId: currentPlayerId, role: 'guest' as const, connected: true }]
-
-  return listedPlayers.map((player, index) => playerSnapshot({
+  return players.map((player, index) => playerSnapshot({
     playerId: player.playerId,
     index,
     badge: player.playerId === currentPlayerId ? 'You' : player.role === 'host' ? 'Host' : 'Online',
     connected: player.connected,
     current: player.playerId === currentPlayerId,
     detail: player.role === 'host' ? 'Host computer' : undefined,
+    controlKind: player.playerId === currentPlayerId ? currentControlKind ?? undefined : undefined,
+    controlDetail: player.playerId === currentPlayerId && currentControlKind ? localControlDetail(currentControlKind, currentDeviceLabel) : undefined,
   }))
 }
 
@@ -1201,16 +1247,37 @@ function playerSnapshot(options: {
   current: boolean
   detail?: string
   controlKind?: MultiplayerRoomLocalControlKind
+  controlDetail?: string
 }): MultiplayerRoomPlayerSnapshot {
   return {
     playerId: options.playerId,
     title: `Player ${options.index + 1}`,
     badge: options.badge,
-    detail: options.detail ?? (options.current
+    detail: options.controlDetail ?? options.detail ?? (options.current
       ? 'You are in the fight.'
       : options.connected ? 'Online and active.' : 'Joining the room.'),
     connected: options.connected,
     controlKind: options.controlKind ?? null,
+  }
+}
+
+function onlinePlayerRosterIndex(playerId: string): number {
+  const match = /^online-(\d+)$/.exec(playerId)
+  const onlineNumber = match ? Number.parseInt(match[1] ?? '', 10) : 1
+
+  return onlinePlayerSpawnIndexOffset + Math.max(1, onlineNumber) - 1
+}
+
+function localControlDetail(controlKind: MultiplayerRoomLocalControlKind, deviceLabel: string): string {
+  switch (controlKind) {
+    case 'wasd':
+      return 'WASD + L Shift'
+    case 'arrows':
+      return 'Arrows + R Shift'
+    case 'mouse':
+      return 'Mouse + Space'
+    case 'joystick':
+      return deviceLabel || 'Gamepad'
   }
 }
 
