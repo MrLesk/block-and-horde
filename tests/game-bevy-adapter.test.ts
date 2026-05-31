@@ -358,6 +358,70 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy-owned entrance wave spawning into simulation snapshots', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-wave-spawn',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'entrance-east',
+          kind: 'entrance',
+          position: { x: 6, y: 0 },
+          size: { x: 0.8, y: 2 },
+          solid: false,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.stepTicks(1)
+
+      const spawningSnapshot = simulation.snapshot()
+      const spawningEnemy = spawningSnapshot.enemies[0]
+
+      expect(spawningSnapshot.match.waveState).toEqual(expect.objectContaining({
+        wave: 1,
+        phase: 'spawning',
+        budget: 6,
+        spawned: 1,
+        activeEnemyCap: 8,
+        spawnEveryTicks: 50,
+        entranceIndex: 0,
+        entrances: [{ x: 6, y: 0 }],
+      }))
+      expect(spawningSnapshot.health.metrics.activeEnemyCount).toBe(0)
+      expect(spawningEnemy).toEqual(expect.objectContaining({
+        id: 'wave-1-zombie-1',
+        kind: 'zombie',
+        status: 'spawning',
+        waveNumber: 1,
+        spawnStartedTick: 1,
+        spawnActivationTick: 31,
+        position: { x: 6, y: 0 },
+      }))
+
+      simulation.stepTicks(30)
+
+      const activeSnapshot = simulation.snapshot()
+
+      expect(activeSnapshot.enemies[0]).toEqual(expect.objectContaining({
+        id: 'wave-1-zombie-1',
+        status: 'active',
+      }))
+      expect(activeSnapshot.health.metrics.activeEnemyCount).toBe(1)
+      expect(activeSnapshot.enemies[0]!.position.x).toBeLessThan(6)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('keeps unsupported full-game operations explicit while the migration is partial', async () => {
     const simulation = await createBevyGameSimulation()
 

@@ -22,6 +22,10 @@ pub const PROJECTILE_SPEED: f32 = 16.0;
 pub const PROJECTILE_LIFETIME_TICKS: u16 = 42;
 pub const FIRE_COOLDOWN_TICKS: u16 = 8;
 pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
+pub const WAVE_INITIAL_BUDGET: u32 = 6;
+pub const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
+pub const WAVE_INITIAL_SPAWN_EVERY_TICKS: u64 = 50;
+pub const ENEMY_SPAWN_WARNING_TICKS: u64 = 30;
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SimulationTick(pub u64);
@@ -41,6 +45,11 @@ pub struct Player {
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
 pub struct Zombie {
     pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub wave_number: Option<u32>,
+    pub spawn_started_tick: Option<u64>,
+    pub spawn_activation_tick: Option<u64>,
 }
 
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
@@ -108,6 +117,37 @@ pub struct PendingPlayerInputs {
     latest_by_player: HashMap<String, PlayerInput>,
 }
 
+#[derive(Resource, Clone, Debug, Eq, PartialEq)]
+pub struct WaveState {
+    pub wave: u32,
+    pub phase: String,
+    pub budget: u32,
+    pub spawned: u32,
+    pub defeated: u32,
+    pub active_enemy_cap: u32,
+    pub spawn_every_ticks: u64,
+    pub next_spawn_tick: Option<u64>,
+    pub intermission_ticks_remaining: u32,
+    pub entrance_index: u32,
+}
+
+impl Default for WaveState {
+    fn default() -> Self {
+        Self {
+            wave: 0,
+            phase: "pending".to_owned(),
+            budget: 0,
+            spawned: 0,
+            defeated: 0,
+            active_enemy_cap: 0,
+            spawn_every_ticks: 0,
+            next_spawn_tick: None,
+            intermission_ticks_remaining: 0,
+            entrance_index: 0,
+        }
+    }
+}
+
 #[derive(Resource, Debug, Default)]
 pub struct BrowserRawLinks {
     by_id: HashMap<String, Entity>,
@@ -130,6 +170,17 @@ pub struct PlayerInput {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ActorSnapshot {
     pub id: String,
+    pub position: [f32; 2],
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ZombieSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub wave_number: Option<u32>,
+    pub spawn_started_tick: Option<u64>,
+    pub spawn_activation_tick: Option<u64>,
     pub position: [f32; 2],
 }
 
@@ -168,12 +219,28 @@ pub struct ArenaObjectSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WaveSnapshot {
+    pub wave: u32,
+    pub phase: String,
+    pub budget: u32,
+    pub spawned: u32,
+    pub defeated: u32,
+    pub active_enemy_cap: u32,
+    pub spawn_every_ticks: u64,
+    pub next_spawn_tick: Option<u64>,
+    pub intermission_ticks_remaining: u32,
+    pub entrance_index: u32,
+    pub entrances: Vec<[f32; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
     pub players: Vec<PlayerSnapshot>,
-    pub zombies: Vec<ActorSnapshot>,
+    pub zombies: Vec<ZombieSnapshot>,
     pub arena_objects: Vec<ArenaObjectSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
+    pub wave_state: WaveSnapshot,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -197,11 +264,14 @@ impl Plugin for BevyGameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimulationTick>()
             .init_resource::<PendingPlayerInputs>()
+            .init_resource::<WaveState>()
             .init_resource::<BrowserRawLinks>()
             .add_systems(
                 Update,
                 (
                     advance_tick,
+                    advance_wave_spawns,
+                    activate_spawning_zombies,
                     apply_player_inputs,
                     tick_weapon_cooldowns,
                     fire_weapons,
@@ -256,9 +326,24 @@ pub fn spawn_player(
 }
 
 pub fn spawn_zombie(world: &mut World, id: impl Into<String>, position: [f32; 2]) -> Entity {
+    spawn_zombie_entity(
+        world,
+        Zombie {
+            id: id.into(),
+            kind: "zombie".to_owned(),
+            status: "active".to_owned(),
+            wave_number: None,
+            spawn_started_tick: None,
+            spawn_activation_tick: None,
+        },
+        position,
+    )
+}
+
+fn spawn_zombie_entity(world: &mut World, zombie: Zombie, position: [f32; 2]) -> Entity {
     world
         .spawn((
-            Zombie { id: id.into() },
+            zombie,
             Position(Vec2::from_array(position)),
             Velocity(Vec2::ZERO),
         ))
@@ -527,8 +612,13 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let mut zombies = world
         .query::<(&Zombie, &Position)>()
         .iter(world)
-        .map(|(zombie, position)| ActorSnapshot {
+        .map(|(zombie, position)| ZombieSnapshot {
             id: zombie.id.clone(),
+            kind: zombie.kind.clone(),
+            status: zombie.status.clone(),
+            wave_number: zombie.wave_number,
+            spawn_started_tick: zombie.spawn_started_tick,
+            spawn_activation_tick: zombie.spawn_activation_tick,
             position: position.0.to_array(),
         })
         .collect::<Vec<_>>();
@@ -574,6 +664,53 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         zombies,
         arena_objects,
         projectiles,
+        wave_state: wave_snapshot(world),
+    }
+}
+
+fn wave_snapshot(world: &mut World) -> WaveSnapshot {
+    let (
+        wave,
+        phase,
+        budget,
+        spawned,
+        defeated,
+        active_enemy_cap,
+        spawn_every_ticks,
+        next_spawn_tick,
+        intermission_ticks_remaining,
+        entrance_index,
+    ) = {
+        let wave_state = world.resource::<WaveState>();
+        (
+            wave_state.wave,
+            wave_state.phase.clone(),
+            wave_state.budget,
+            wave_state.spawned,
+            wave_state.defeated,
+            wave_state.active_enemy_cap,
+            wave_state.spawn_every_ticks,
+            wave_state.next_spawn_tick,
+            wave_state.intermission_ticks_remaining,
+            wave_state.entrance_index,
+        )
+    };
+
+    WaveSnapshot {
+        wave,
+        phase,
+        budget,
+        spawned,
+        defeated,
+        active_enemy_cap,
+        spawn_every_ticks,
+        next_spawn_tick,
+        intermission_ticks_remaining,
+        entrance_index,
+        entrances: entrance_positions(world)
+            .into_iter()
+            .map(|position| position.to_array())
+            .collect(),
     }
 }
 
@@ -677,6 +814,7 @@ fn reset_gameplay_world(world: &mut World) {
 
     *world.resource_mut::<SimulationTick>() = SimulationTick::default();
     *world.resource_mut::<PendingPlayerInputs>() = PendingPlayerInputs::default();
+    *world.resource_mut::<WaveState>() = WaveState::default();
 }
 
 fn create_browser_raw_client_link(
@@ -872,6 +1010,67 @@ fn advance_tick(mut tick: ResMut<SimulationTick>) {
     tick.0 += 1;
 }
 
+fn advance_wave_spawns(
+    mut commands: Commands,
+    tick: Res<SimulationTick>,
+    mut wave_state: ResMut<WaveState>,
+    arena_objects: Query<(&ArenaObject, &Position)>,
+    zombies: Query<&Zombie>,
+) {
+    let entrances = entrance_positions_from_query(&arena_objects);
+    if wave_state.phase == "pending" && !entrances.is_empty() {
+        start_wave(&mut wave_state, 1, tick.0);
+    }
+
+    if wave_state.phase != "spawning"
+        || entrances.is_empty()
+        || wave_state.spawned >= wave_state.budget
+        || tick.0 < wave_state.next_spawn_tick.unwrap_or(u64::MAX)
+        || current_wave_pressure_count(&zombies, wave_state.wave) >= wave_state.active_enemy_cap
+    {
+        return;
+    }
+
+    let spawn_number = wave_state.spawned + 1;
+    let entrance_index = wave_state.entrance_index as usize % entrances.len();
+    let position = entrances[entrance_index];
+    let kind = wave_enemy_kind(wave_state.wave, spawn_number);
+    let id = format!("wave-{}-{}-{}", wave_state.wave, kind, spawn_number);
+
+    commands.spawn((
+        Zombie {
+            id,
+            kind: kind.to_owned(),
+            status: "spawning".to_owned(),
+            wave_number: Some(wave_state.wave),
+            spawn_started_tick: Some(tick.0),
+            spawn_activation_tick: Some(tick.0 + ENEMY_SPAWN_WARNING_TICKS),
+        },
+        Position(position),
+        Velocity(Vec2::ZERO),
+    ));
+
+    wave_state.spawned += 1;
+    wave_state.entrance_index = (entrance_index as u32 + 1) % entrances.len() as u32;
+    wave_state.next_spawn_tick = if wave_state.spawned >= wave_state.budget {
+        None
+    } else {
+        Some(tick.0 + wave_state.spawn_every_ticks)
+    };
+}
+
+fn activate_spawning_zombies(tick: Res<SimulationTick>, mut zombies: Query<&mut Zombie>) {
+    for mut zombie in &mut zombies {
+        if zombie.status == "spawning"
+            && zombie
+                .spawn_activation_tick
+                .is_some_and(|activation_tick| tick.0 >= activation_tick)
+        {
+            zombie.status = "active".to_owned();
+        }
+    }
+}
+
 fn apply_player_inputs(
     inputs: Res<PendingPlayerInputs>,
     mut players: Query<(
@@ -989,7 +1188,7 @@ fn move_zombies(
     players: Query<&Position, (With<Player>, Without<Zombie>, Without<ArenaObject>)>,
     arena_objects: Query<(&ArenaObject, &Position, &Size), (Without<Player>, Without<Zombie>)>,
     mut zombies: Query<
-        (&mut Position, &mut Velocity),
+        (&Zombie, &mut Position, &mut Velocity),
         (With<Zombie>, Without<Player>, Without<ArenaObject>),
     >,
 ) {
@@ -999,7 +1198,12 @@ fn move_zombies(
         .collect::<Vec<_>>();
     let solid_rects = collect_solid_rects(&arena_objects);
 
-    for (mut zombie_position, mut velocity) in &mut zombies {
+    for (zombie, mut zombie_position, mut velocity) in &mut zombies {
+        if zombie.status != "active" {
+            velocity.0 = Vec2::ZERO;
+            continue;
+        }
+
         let Some(target) = nearest_position(zombie_position.0, &player_positions) else {
             velocity.0 = Vec2::ZERO;
             continue;
@@ -1156,6 +1360,60 @@ fn read_body_mode(body_mode: Option<&str>) -> &'static str {
     }
 }
 
+fn entrance_positions(world: &mut World) -> Vec<Vec2> {
+    world
+        .query::<(&ArenaObject, &Position)>()
+        .iter(world)
+        .filter_map(|(arena_object, position)| {
+            (arena_object.kind == "entrance").then_some(position.0)
+        })
+        .collect()
+}
+
+fn entrance_positions_from_query(arena_objects: &Query<(&ArenaObject, &Position)>) -> Vec<Vec2> {
+    arena_objects
+        .iter()
+        .filter_map(|(arena_object, position)| {
+            (arena_object.kind == "entrance").then_some(position.0)
+        })
+        .collect()
+}
+
+fn start_wave(wave_state: &mut WaveState, wave: u32, tick: u64) {
+    wave_state.wave = wave;
+    wave_state.phase = "spawning".to_owned();
+    wave_state.budget = wave_budget(wave);
+    wave_state.spawned = 0;
+    wave_state.defeated = 0;
+    wave_state.active_enemy_cap = wave_active_enemy_cap(wave);
+    wave_state.spawn_every_ticks = wave_spawn_every_ticks(wave);
+    wave_state.next_spawn_tick = Some(tick);
+    wave_state.intermission_ticks_remaining = 0;
+}
+
+fn current_wave_pressure_count(zombies: &Query<&Zombie>, wave: u32) -> u32 {
+    zombies
+        .iter()
+        .filter(|zombie| zombie.wave_number == Some(wave) && zombie.status != "defeated")
+        .count() as u32
+}
+
+fn wave_budget(_wave: u32) -> u32 {
+    WAVE_INITIAL_BUDGET
+}
+
+fn wave_active_enemy_cap(_wave: u32) -> u32 {
+    WAVE_INITIAL_ACTIVE_ENEMY_CAP
+}
+
+fn wave_spawn_every_ticks(_wave: u32) -> u64 {
+    WAVE_INITIAL_SPAWN_EVERY_TICKS
+}
+
+fn wave_enemy_kind(_wave: u32, _spawn_number: u32) -> &'static str {
+    "zombie"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1238,6 +1496,64 @@ mod tests {
         let snapshot = snapshot(app.world_mut());
         assert!(snapshot.zombies[0].position[0] < 2.0);
         assert_eq!(snapshot.zombies[0].position[1], 0.0);
+    }
+
+    #[test]
+    fn wave_spawns_zombies_from_arena_entrances() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "entrance-east".to_owned(),
+                kind: "entrance".to_owned(),
+                position: [6.0, 0.0],
+                size: [0.8, 2.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+
+        app.update();
+
+        let spawning_snapshot = snapshot(app.world_mut());
+        let spawning_zombie = spawning_snapshot
+            .zombies
+            .first()
+            .expect("wave zombie spawned");
+
+        assert_eq!(spawning_snapshot.wave_state.wave, 1);
+        assert_eq!(spawning_snapshot.wave_state.phase, "spawning");
+        assert_eq!(spawning_snapshot.wave_state.budget, WAVE_INITIAL_BUDGET);
+        assert_eq!(spawning_snapshot.wave_state.spawned, 1);
+        assert_eq!(spawning_snapshot.wave_state.entrances, vec![[6.0, 0.0]]);
+        assert_eq!(spawning_zombie.id, "wave-1-zombie-1");
+        assert_eq!(spawning_zombie.kind, "zombie");
+        assert_eq!(spawning_zombie.status, "spawning");
+        assert_eq!(spawning_zombie.wave_number, Some(1));
+        assert_eq!(spawning_zombie.spawn_started_tick, Some(1));
+        assert_eq!(
+            spawning_zombie.spawn_activation_tick,
+            Some(1 + ENEMY_SPAWN_WARNING_TICKS)
+        );
+        assert_eq!(spawning_zombie.position, [6.0, 0.0]);
+
+        for _ in 0..ENEMY_SPAWN_WARNING_TICKS {
+            app.update();
+        }
+
+        let active_snapshot = snapshot(app.world_mut());
+
+        assert_eq!(active_snapshot.zombies[0].status, "active");
+        assert!(active_snapshot.zombies[0].position[0] < 6.0);
     }
 
     #[test]

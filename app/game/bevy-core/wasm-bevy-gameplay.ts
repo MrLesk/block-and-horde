@@ -16,6 +16,14 @@ export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
   last_input_seq: number
 }
 
+export interface BevyGameplayZombieSnapshot extends BevyGameplayActorSnapshot {
+  kind: string
+  status: string
+  wave_number: number | null
+  spawn_started_tick: number | null
+  spawn_activation_tick: number | null
+}
+
 export interface BevyGameplayProjectileSnapshot {
   owner_id: string
   position: [number, number]
@@ -50,12 +58,27 @@ export interface BevyGameplayArenaObjectSnapshot {
   max_health: number
 }
 
+export interface BevyGameplayWaveSnapshot {
+  wave: number
+  phase: string
+  budget: number
+  spawned: number
+  defeated: number
+  active_enemy_cap: number
+  spawn_every_ticks: number
+  next_spawn_tick: number | null
+  intermission_ticks_remaining: number
+  entrance_index: number
+  entrances: [number, number][]
+}
+
 export interface BevyGameplaySnapshot {
   tick: number
   players: BevyGameplayPlayerSnapshot[]
-  zombies: BevyGameplayActorSnapshot[]
+  zombies: BevyGameplayZombieSnapshot[]
   arena_objects: BevyGameplayArenaObjectSnapshot[]
   projectiles: BevyGameplayProjectileSnapshot[]
+  wave_state: BevyGameplayWaveSnapshot
 }
 
 export interface BevyGameplayInput {

@@ -23,6 +23,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   through Bevy-owned ECS entities
 - solid arena object collision for player movement, zombie movement, and
   projectile travel in the headless Bevy loop
+- wave 1 spawning from Bevy-owned entrance arena objects, including spawn
+  warning state and activation into moving zombies
 - Lightyear client and server plugin construction at the app boundary
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
@@ -32,9 +34,11 @@ The slice is intentionally headless. Browser mounting, sprite presentation,
 asset loading, audio, lobby handoff, and room restart still belong to the
 current production runtime until the Bevy path owns match play. Arena objects
 are Bevy-owned in this slice and solid arena objects constrain actors and
-projectiles in the Bevy tick. Breakable damage, pickups, waves, and full match
-rules are not complete yet. Unsupported full-game operations remain explicit
-adapter errors instead of silent fallback behavior.
+projectiles in the Bevy tick. Entrance objects now start the first horde wave
+and spawn warning-state zombies that become active after the warning duration.
+Breakable damage, pickups, wave clearing, scoring, later-wave enemy mixes, and
+full match rules are not complete yet. Unsupported full-game operations remain
+explicit adapter errors instead of silent fallback behavior.
 
 The online room host can now receive an injected simulation factory. Tests use
 that boundary to run the existing host and guest room lifecycle against the

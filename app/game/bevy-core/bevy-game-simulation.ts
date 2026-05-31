@@ -4,7 +4,6 @@ import {
   type WasmBevyGameplay,
 } from './wasm-bevy-gameplay'
 import {
-  FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
   SIMULATION_FIXED_DELTA_MS,
   SIMULATION_TICK_RATE,
   type GameSimulationConfig,
@@ -298,6 +297,11 @@ class BevyGameSimulation implements GameSimulation {
 
       return bevyEnemyState({
         id: zombie.id,
+        kind: zombie.kind,
+        status: zombie.status,
+        waveNumber: zombie.wave_number,
+        spawnStartedTick: zombie.spawn_started_tick,
+        spawnActivationTick: zombie.spawn_activation_tick,
         position: vectorFromTuple(zombie.position),
         previous,
         metadata,
@@ -331,8 +335,9 @@ class BevyGameSimulation implements GameSimulation {
       this.config.matchId ?? BEVY_DEFAULT_MATCH_ID,
       this.lifecycle,
       snapshot.tick,
-      enemies.length,
+      snapshot.wave_state,
     )
+    const activeEnemyCount = enemies.filter(enemy => enemy.status === 'active').length
 
     return {
       matchId: match.id,
@@ -346,7 +351,7 @@ class BevyGameSimulation implements GameSimulation {
           worstTickDurationMs: 0,
           renderFrameRate: null,
           dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
-          activeEnemyCount: enemies.length,
+          activeEnemyCount,
           projectileCount: projectiles.length,
           gameplayDebrisCount,
           peerCount: 0,
@@ -501,17 +506,22 @@ function bevyLastInputTick(
 
 function bevyEnemyState(options: {
   id: string
+  kind: string
+  status: string
+  waveNumber: number | null
+  spawnStartedTick: number | null
+  spawnActivationTick: number | null
   position: SimulationEnemyState['position']
   previous?: SimulationEnemyState
   metadata?: SimulationEnemyRegistration
 }): SimulationEnemyState {
   return {
     id: options.id,
-    kind: options.metadata?.kind ?? 'zombie',
-    status: options.metadata?.status ?? 'active',
-    waveNumber: options.metadata?.waveNumber ?? null,
-    spawnStartedTick: options.metadata?.spawnStartedTick ?? null,
-    spawnActivationTick: options.metadata?.spawnActivationTick ?? null,
+    kind: options.metadata?.kind ?? (options.kind as SimulationEnemyState['kind']),
+    status: options.metadata?.status ?? (options.status as SimulationEnemyState['status']),
+    waveNumber: options.metadata?.waveNumber ?? options.waveNumber,
+    spawnStartedTick: options.metadata?.spawnStartedTick ?? options.spawnStartedTick,
+    spawnActivationTick: options.metadata?.spawnActivationTick ?? options.spawnActivationTick,
     position: options.position,
     velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
     knockbackVelocity: { x: 0, y: 0 },
@@ -532,24 +542,24 @@ function bevyMatchState(
   matchId: string,
   lifecycle: SimulationMatchState['lifecycle'],
   tick: number,
-  enemyCount: number,
+  waveState: BevyGameplaySnapshot['wave_state'],
 ): SimulationMatchState {
   return {
     id: matchId,
     lifecycle,
-    wave: enemyCount > 0 ? 1 : 0,
+    wave: waveState.wave,
     waveState: {
-      wave: enemyCount > 0 ? 1 : 0,
-      phase: lifecycle === 'ended' ? 'failed' : enemyCount > 0 ? 'spawning' : 'pending',
-      budget: enemyCount,
-      spawned: enemyCount,
-      defeated: 0,
-      activeEnemyCap: Math.max(enemyCount, FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies),
-      spawnEveryTicks: 0,
-      nextSpawnTick: null,
-      intermissionTicksRemaining: 0,
-      entranceIndex: 0,
-      entrances: [],
+      wave: waveState.wave,
+      phase: lifecycle === 'ended' ? 'failed' : (waveState.phase as SimulationMatchState['waveState']['phase']),
+      budget: waveState.budget,
+      spawned: waveState.spawned,
+      defeated: waveState.defeated,
+      activeEnemyCap: waveState.active_enemy_cap,
+      spawnEveryTicks: waveState.spawn_every_ticks,
+      nextSpawnTick: waveState.next_spawn_tick,
+      intermissionTicksRemaining: waveState.intermission_ticks_remaining,
+      entranceIndex: waveState.entrance_index,
+      entrances: waveState.entrances.map(vectorFromTuple),
     },
     score: 0,
     enemyDefeatCount: 0,

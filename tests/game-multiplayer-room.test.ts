@@ -853,6 +853,20 @@ describe('multiplayer room orchestration', () => {
     expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(1)
     expect(movedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
     expect(frame?.snapshot.projectiles).toHaveLength(1)
+    expect(frame?.snapshot.match.waveState).toEqual(expect.objectContaining({
+      wave: 1,
+      phase: 'spawning',
+      spawned: 1,
+      activeEnemyCap: 8,
+    }))
+    expect(frame?.snapshot.enemies).toEqual([
+      expect.objectContaining({
+        id: 'wave-1-zombie-1',
+        kind: 'zombie',
+        status: 'spawning',
+        waveNumber: 1,
+      }),
+    ])
 
     const guestAuthoritativeSnapshot = guest.peerSnapshot()?.render.currentSnapshot
 
@@ -861,6 +875,7 @@ describe('multiplayer room orchestration', () => {
     }))
     expect(guestAuthoritativeSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
     expect(guestAuthoritativeSnapshot?.entities.projectiles).toHaveLength(1)
+    expect(guestAuthoritativeSnapshot?.entities.enemies).toHaveLength(1)
 
     const firstProjectileX = guestAuthoritativeSnapshot?.entities.projectiles[0]?.position.x
 
