@@ -464,12 +464,14 @@ class BevyGameSimulation implements GameSimulation {
         damage: event.damage ?? undefined,
         knockbackImpulse: event.knockback_impulse ?? undefined,
         affectedEntityIds: event.affected_entity_ids,
+        spawnedEntityIds: event.spawned_entity_ids,
       } satisfies SimulationEvent
     })
   }
 }
 
 const bevyGameplayEventKinds = new Set<SimulationGameplayEventKind>([
+  'breakable-destroyed',
   'enemy-defeated',
   'explosion',
   'pickup-collected',

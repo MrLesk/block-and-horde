@@ -154,6 +154,7 @@ export interface BevyGameplayEvent {
   damage: number | null
   knockback_impulse: number | null
   affected_entity_ids: string[]
+  spawned_entity_ids: string[]
 }
 
 export interface BevyGameplaySnapshot {

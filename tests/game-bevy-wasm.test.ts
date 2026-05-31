@@ -152,6 +152,54 @@ describe('Bevy/WASM gameplay bridge', () => {
     }
   })
 
+  it('destroys breakable crates and exposes drops from TypeScript', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('online-1', 'guest', [0, 0])
+      gameplay.registerArenaObject({
+        id: 'crate-1',
+        kind: 'crate',
+        position: [0.8, 0],
+        size: [1, 1],
+        solid: true,
+        health: 20,
+        maxHealth: 20,
+      })
+      gameplay.queuePlayerInput({
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: [0, 0],
+        aim: [1, 0],
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const snapshot = gameplay.stepTicks(1)
+
+      expect(snapshot.projectiles).toEqual([])
+      expect(snapshot.arena_objects.find(arenaObject => arenaObject.id === 'crate-1')).toEqual(expect.objectContaining({
+        status: 'destroyed',
+        health: 0,
+        solid: false,
+      }))
+      expect(snapshot.pickups).toContainEqual(expect.objectContaining({
+        id: 'crate-1-loot',
+        available: true,
+      }))
+      expect(snapshot.arena_objects.filter(arenaObject => arenaObject.kind === 'debris')).toHaveLength(3)
+      expect(snapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'breakable-destroyed',
+          entity_id: 'crate-1',
+          spawned_entity_ids: [],
+        }),
+      ]))
+    } finally {
+      gameplay.dispose()
+    }
+  })
+
   it('advances Bevy waves through later enemy mixes from TypeScript', async () => {
     const gameplay = await createWasmBevyGameplay()
 

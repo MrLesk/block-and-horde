@@ -38,6 +38,9 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   cooldowns, damage, knockback, and downing
 - Bevy-owned pickup registration, snapshots, collection, health rewards, ammo
   rewards, shotgun shells, grenade uses, and pickup-collected events
+- Bevy-owned breakable damage for crates, barrels, and gameplay debris,
+  deterministic crate pickup/debris drops, barrel explosion events, and
+  grenade explosion damage against breakables
 - Lightyear client and server plugin construction at the app boundary
 - Lightyear gameplay input and snapshot channels registered for raw-link
   client/server messaging
@@ -71,11 +74,13 @@ players, and downed players stop moving, firing, and attracting enemy targets.
 Bevy-owned pickups can grant health, refill already-held limited weapons, and
 grant shotgun shells or grenade uses. Bevy-owned waves now clear into
 intermission, then automatically start later waves with the canonical enemy
-budget, cap, cadence, and brute/runner mix. Breakable damage, pickup drops from
-waves or breakables, grenade explosion effects on breakables and players,
-revives, match failure, and full match rules are not complete yet. Unsupported
-full-game operations remain explicit adapter errors instead of silent fallback
-behavior.
+budget, cap, cadence, and brute/runner mix. Bevy-owned weapon projectiles and
+grenade explosions can destroy crates, barrels, and gameplay debris. Destroyed
+crates spawn one pickup plus capped gameplay debris; destroyed barrels emit an
+explosion event without persistent debris. Pickup drops from wave clearing or
+enemy defeats, grenade explosion effects on players, revives, match failure,
+and full match rules are not complete yet. Unsupported full-game operations
+remain explicit adapter errors instead of silent fallback behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

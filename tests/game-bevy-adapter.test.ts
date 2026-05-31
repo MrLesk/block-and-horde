@@ -818,6 +818,66 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy-owned breakable destruction and crate drops', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-breakables',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 0.8, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          health: 20,
+          maxHealth: 20,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      const step = simulation.stepTicks(1)
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot.projectiles).toEqual([])
+      expect(snapshot.arenaObjects.find(arenaObject => arenaObject.id === 'crate-1')).toEqual(expect.objectContaining({
+        status: 'destroyed',
+        health: 0,
+        solid: false,
+      }))
+      expect(snapshot.pickups).toContainEqual(expect.objectContaining({
+        id: 'crate-1-loot',
+        available: true,
+      }))
+      expect(snapshot.arenaObjects.filter(arenaObject => arenaObject.kind === 'debris')).toHaveLength(3)
+      expect(step.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'breakable-destroyed',
+          entityId: 'crate-1',
+          spawnedEntityIds: [],
+        }),
+      ]))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('maps canonical Bevy enemy defaults for later enemy kinds', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-later-enemies',
