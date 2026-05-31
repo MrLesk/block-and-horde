@@ -111,7 +111,7 @@ export class RoomSignalingCoordinator {
     }
 
     if (record.attachment.role === 'host') {
-      this.endRoom(record, 'host-left', false)
+      this.suspendHost(record)
       return this.done()
     }
 
@@ -129,23 +129,35 @@ export class RoomSignalingCoordinator {
       this.sendErrorAndClose(record, 'invalid-peer')
       return this.done()
     }
-    if (this.metadata || this.hostRecord()) {
+    const body = message.body as { browserSessionId: string }
+    const activeHost = this.hostRecord()
+    if (activeHost) {
       this.sendErrorAndClose(record, 'invalid-room')
       return this.done()
     }
 
-    const body = message.body as { browserSessionId: string }
+    if (this.metadata && this.metadata.hostBrowserSessionId !== body.browserSessionId) {
+      this.sendErrorAndClose(record, 'invalid-room')
+      return this.done()
+    }
 
+    if (this.metadata?.phase === 'locked') {
+      this.sendErrorAndClose(record, 'wrong-room-phase')
+      return this.done()
+    }
+
+    const hostPeerId = this.metadata?.hostPeerId ?? record.attachment.peerId
     this.metadata = {
       roomId: this.roomId,
       phase: 'lobby',
-      hostPeerId: record.attachment.peerId,
+      hostPeerId,
       hostBrowserSessionId: body.browserSessionId,
-      guests: [],
-      nextGuestNumber: 1,
+      guests: this.metadata?.guests ?? [],
+      nextGuestNumber: this.metadata?.nextGuestNumber ?? 1,
     }
     this.updateAttachment(record, {
       ...record.attachment,
+      peerId: hostPeerId,
       accepted: true,
       role: 'host',
       playerId: null,
@@ -153,9 +165,18 @@ export class RoomSignalingCoordinator {
     })
     this.send(record, createSignalingMessage('signaling.room-created', this.roomId, signalingSender, {
       roomId: this.roomId,
-      hostPeerId: record.attachment.peerId,
+      hostPeerId,
       iceServers: [],
     }))
+    for (const guest of this.guestRecordsInMetadataOrder()) {
+      if (guest.attachment.browserSessionId && guest.attachment.playerId) {
+        this.send(record, createSignalingMessage('signaling.peer-joined', this.roomId, signalingSender, {
+          guestPeerId: guest.attachment.peerId,
+          browserSessionId: guest.attachment.browserSessionId,
+          playerId: guest.attachment.playerId,
+        }))
+      }
+    }
     return this.done()
   }
 
@@ -179,7 +200,6 @@ export class RoomSignalingCoordinator {
     }
     if (this.metadata.phase === 'closing') {
       this.rejectJoin(record, 'host-left')
-      this.metadata = null
       return this.done()
     }
 
@@ -333,7 +353,15 @@ export class RoomSignalingCoordinator {
     }
     const body = message.body as { reason: 'left' | 'closed-page' | 'room-closed' }
     if (record.attachment.role === 'host') {
-      this.endRoom(record, body.reason === 'room-closed' ? 'room-closed' : 'host-left', true)
+      if (body.reason === 'closed-page') {
+        this.suspendHost(record)
+        return this.done()
+      }
+      if (body.reason === 'left') {
+        this.promoteFirstGuestOrEndRoom(record)
+        return this.done()
+      }
+      this.endRoom(record, 'room-closed', true)
       return this.done()
     }
     this.removeGuest(record, 'left', true)
@@ -432,6 +460,78 @@ export class RoomSignalingCoordinator {
     }
   }
 
+  private suspendHost(host: RoomSocketRecord): void {
+    if (this.metadata?.phase === 'locked') {
+      this.endRoom(host, 'host-left', false)
+      return
+    }
+    if (this.metadata) {
+      this.metadata = {
+        ...this.metadata,
+        phase: 'closing',
+      }
+    }
+    this.updateAttachment(host, {
+      ...host.attachment,
+      accepted: false,
+      role: null,
+      playerId: null,
+      browserSessionId: null,
+    })
+  }
+
+  private promoteFirstGuestOrEndRoom(host: RoomSocketRecord): void {
+    if (!this.metadata || this.metadata.phase !== 'lobby') {
+      this.endRoom(host, 'host-left', true)
+      return
+    }
+
+    const promoted = this.guestRecordsInMetadataOrder()[0]
+    if (!promoted || !promoted.attachment.browserSessionId || !promoted.attachment.playerId) {
+      this.endRoom(host, 'room-closed', true)
+      return
+    }
+
+    const promotedPeerId = promoted.attachment.peerId
+    const promotedBrowserSessionId = promoted.attachment.browserSessionId
+    const remainingGuests = this.metadata.guests.filter(guest => guest.peerId !== promotedPeerId)
+    this.metadata = {
+      ...this.metadata,
+      phase: 'closing',
+      hostPeerId: promotedPeerId,
+      hostBrowserSessionId: promotedBrowserSessionId,
+      guests: remainingGuests,
+    }
+
+    this.send(promoted, createSignalingMessage('signaling.host-promoted', this.roomId, signalingSender, {
+      roomId: this.roomId,
+    }))
+    this.updateAttachment(promoted, {
+      ...promoted.attachment,
+      accepted: false,
+      role: null,
+      playerId: null,
+      browserSessionId: null,
+    })
+    promoted.socket.close(normalCloseCode, 'host-promoted')
+
+    for (const guest of this.guestRecordsInMetadataOrder()) {
+      this.send(guest, createSignalingMessage('signaling.host-changed', this.roomId, signalingSender, {
+        hostPeerId: promotedPeerId,
+        iceServers: [],
+      }))
+    }
+
+    this.updateAttachment(host, {
+      ...host.attachment,
+      accepted: false,
+      role: null,
+      playerId: null,
+      browserSessionId: null,
+    })
+    host.socket.close(normalCloseCode, 'left')
+  }
+
   private endRoom(
     host: RoomSocketRecord,
     reason: 'host-left' | 'room-closed',
@@ -494,6 +594,18 @@ export class RoomSignalingCoordinator {
 
   private guestRecords(): RoomSocketRecord[] {
     return this.sockets.filter(record => record.attachment.accepted && record.attachment.role === 'guest')
+  }
+
+  private guestRecordsInMetadataOrder(): RoomSocketRecord[] {
+    if (!this.metadata) {
+      return []
+    }
+
+    return this.metadata.guests.flatMap((guest) => {
+      const record = this.recordByPeerId(guest.peerId)
+
+      return record?.attachment.role === 'guest' ? [record] : []
+    })
   }
 
   private relay(target: RoomSocketRecord, message: IncomingSignalingMessage): void {

@@ -35,7 +35,7 @@ function joinInvite(): void {
       <nav class="relative z-10 flex flex-wrap items-center justify-between gap-4 text-xs font-black uppercase tracking-[0.18em] text-[#b9c7a7]">
         <span>Block & Horde</span>
         <NuxtLink
-          to="/lobby/host"
+          to="/lobby/host?new=1"
           class="border border-[#8d8064]/60 bg-[#11150f]/85 px-3 py-2 text-[#f4f0df] transition hover:border-[#f65b4a] hover:text-[#f65b4a]"
         >
           Host
@@ -73,7 +73,7 @@ function joinInvite(): void {
 
             <div class="grid gap-3 sm:grid-cols-2">
               <NuxtLink
-                to="/lobby/host"
+                to="/lobby/host?new=1"
                 class="border border-[#8d8064]/75 bg-[#11150f]/90 px-5 py-4 text-center transition hover:border-[#f4f0df] hover:bg-[#171c14]"
               >
                 <span class="block text-xl font-black uppercase tracking-[0.08em] text-[#f4f0df]">

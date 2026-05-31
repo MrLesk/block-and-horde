@@ -80,13 +80,16 @@ export interface MultiplayerHostMatchFrame {
 export interface MultiplayerRoomEnvironment {
   href: string
   browserSessionId: string
+  currentHostRoomId?: string | null
   crypto: Pick<Crypto, 'randomUUID'>
   WebSocket: new (url: string) => WebSocket
   RTCPeerConnection: new (configuration?: RTCConfiguration) => RTCPeerConnection
+  saveCurrentHostRoomId?: (roomId: string) => void
+  clearCurrentHostRoomId?: () => void
   onChange?: (snapshot: MultiplayerRoomSnapshot) => void
 }
 
-export type BrowserSessionStorage = Pick<Storage, 'getItem' | 'setItem'>
+export type BrowserSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 export interface MultiplayerRoomBrowserWindow {
   location: Pick<Location, 'href'>
   localStorage: BrowserSessionStorage
@@ -104,18 +107,24 @@ interface HostRoomGuestPeer {
 }
 
 const browserSessionStorageKey = 'block-and-horde.browser-session-id'
+const currentHostRoomStorageKey = 'block-and-horde.current-host-room-id'
 const onlinePlayerSpawnIndexOffset = simulationPlayerIds.length
 
 export function createBrowserRoomEnvironment(
   browserWindow: MultiplayerRoomBrowserWindow,
   onChange: (snapshot: MultiplayerRoomSnapshot) => void,
 ): MultiplayerRoomEnvironment {
+  const storage = browserWindow.localStorage
+
   return {
     href: browserWindow.location.href,
-    browserSessionId: readBrowserSessionId(browserWindow.localStorage, browserWindow.crypto),
+    browserSessionId: readBrowserSessionId(storage, browserWindow.crypto),
+    currentHostRoomId: readCurrentHostRoomId(storage),
     crypto: browserWindow.crypto,
     WebSocket: browserWindow.WebSocket,
     RTCPeerConnection: browserWindow.RTCPeerConnection,
+    saveCurrentHostRoomId: roomId => saveCurrentHostRoomId(storage, roomId),
+    clearCurrentHostRoomId: () => clearCurrentHostRoomId(storage),
     onChange,
   }
 }
@@ -130,6 +139,24 @@ export function readBrowserSessionId(storage: BrowserSessionStorage, cryptoSourc
   const created = cryptoSource.randomUUID()
   storage.setItem(browserSessionStorageKey, created)
   return created
+}
+
+export function readCurrentHostRoomId(storage: Pick<Storage, 'getItem'>): string | null {
+  const existing = storage.getItem(currentHostRoomStorageKey)
+
+  return isRoomId(existing) ? existing : null
+}
+
+export function saveCurrentHostRoomId(storage: Pick<Storage, 'setItem'>, roomId: string): void {
+  if (!isRoomId(roomId)) {
+    throw new Error('Current host room storage requires a valid room id.')
+  }
+
+  storage.setItem(currentHostRoomStorageKey, roomId)
+}
+
+export function clearCurrentHostRoomId(storage: Pick<Storage, 'removeItem'>): void {
+  storage.removeItem(currentHostRoomStorageKey)
 }
 
 export function createHostRoomClient(environment: MultiplayerRoomEnvironment): HostRoomClient {
@@ -198,7 +225,7 @@ export class HostRoomClient {
   }
 
   connect(): void {
-    this.socket = new this.environment.WebSocket(createSignalingWebSocketUrl(this.environment.href, 'create', null))
+    this.socket = new this.environment.WebSocket(createSignalingWebSocketUrl(this.environment.href, 'create', this.environment.currentHostRoomId ?? null))
     this.socket.addEventListener('open', this.handleOpen)
     this.socket.addEventListener('message', this.handleMessage)
     this.socket.addEventListener('close', this.handleClose)
@@ -332,6 +359,9 @@ export class HostRoomClient {
   }
 
   leave(reason: 'left' | 'closed-page' | 'room-closed' = 'closed-page'): void {
+    if (reason !== 'closed-page') {
+      this.environment.clearCurrentHostRoomId?.()
+    }
     if (this.socket && this.roomId && this.hostPeerId) {
       this.sendAccepted('signaling.leave-room', { reason })
     }
@@ -399,6 +429,7 @@ export class HostRoomClient {
     this.roomId = message.body.roomId
     this.hostPeerId = message.body.hostPeerId
     this.iceServers = message.body.iceServers
+    this.environment.saveCurrentHostRoomId?.(this.roomId)
     this.simulationPromise = createWasmGameSimulation({
       ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
       matchId: this.matchId,
@@ -847,6 +878,12 @@ export class GuestRoomClient {
       case 'signaling.host-left':
         this.endFromHost(message)
         return
+      case 'signaling.host-promoted':
+        this.acceptHostPromotion(message)
+        return
+      case 'signaling.host-changed':
+        this.acceptHostChanged(message)
+        return
       case 'signaling.error':
         this.fail('Could not join the room.')
         return
@@ -925,6 +962,40 @@ export class GuestRoomClient {
       status: 'ended',
       roomId: this.roomId,
       message: message.body.reason === 'room-closed' ? 'The host closed the room.' : 'The host left, so the room closed.',
+      players: this.snapshotState.players,
+      matchStarted: false,
+    }))
+  }
+
+  private acceptHostPromotion(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.host-promoted' }>): void {
+    this.environment.saveCurrentHostRoomId?.(message.body.roomId)
+    this.closePeer()
+    this.closeSocket()
+    this.setSnapshot(hostSnapshot({
+      status: 'waiting',
+      roomId: message.body.roomId,
+      inviteUrl: new URL(`/invite/${message.body.roomId}`, this.environment.href).toString(),
+      message: 'You are hosting this room.',
+      players: [],
+    }))
+  }
+
+  private acceptHostChanged(message: Extract<IncomingClientSignalingMessage, { type: 'signaling.host-changed' }>): void {
+    if (!this.guestPeerId || !this.playerId) {
+      this.fail('Could not stay in the room.')
+      return
+    }
+
+    this.closeConnection()
+    this.hostPeerId = message.body.hostPeerId
+    const connection = new this.environment.RTCPeerConnection({ iceServers: message.body.iceServers })
+    this.connection = connection
+    connection.addEventListener('datachannel', this.handleDataChannel)
+    connection.addEventListener('icecandidate', this.handleGuestIceCandidate)
+    this.setSnapshot(guestSnapshot({
+      status: 'connecting',
+      roomId: this.roomId,
+      message: 'The room host changed. Reconnecting...',
       players: this.snapshotState.players,
       matchStarted: false,
     }))
@@ -1036,12 +1107,16 @@ export class GuestRoomClient {
   }
 
   private closePeer(): void {
+    this.closeConnection()
+    this.playerId = null
+  }
+
+  private closeConnection(): void {
     this.connection?.removeEventListener('datachannel', this.handleDataChannel)
     this.connection?.removeEventListener('icecandidate', this.handleGuestIceCandidate)
     this.connection?.close()
     this.connection = null
     this.guestSession = null
-    this.playerId = null
     this.pendingChannels = {}
   }
 
@@ -1222,6 +1297,6 @@ function joinRejectedMessage(reason: 'room-not-found' | 'match-started' | 'dupli
     case 'duplicate-join':
       return 'This browser is already in that room.'
     case 'host-left':
-      return 'The host left, so the room closed.'
+      return 'The host is not in the room right now.'
   }
 }

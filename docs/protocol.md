@@ -34,7 +34,7 @@ network allows them.
 
 | Identifier | Owner | Format | Meaning |
 | --- | --- | --- | --- |
-| `roomId` | Signaling Durable Object | URL-safe random string, at least 16 characters | Public invite identifier while the host remains connected. |
+| `roomId` | Signaling Durable Object | URL-safe random string, at least 16 characters | Public invite identifier while the lobby room is open. |
 | `browserSessionId` | Browser client | UUID stored for the browser storage partition | Detects duplicate joins from the same browser session. It is not authentication. |
 | `peerId` | Signaling Durable Object | UUID generated when a signaling socket is accepted | Identifies one active signaling peer in a room. |
 | `playerId` | Signaling Durable Object for online guests, host runtime for local players | `online-N` for online guests; `player1` through `player16` for local players | Identifies a combat player in simulation, input, snapshots, and lobby lists. |
@@ -96,6 +96,8 @@ health, positions, waves, scores, random seeds, or match results.
 | `signaling.join-accepted` | Signaling | Confirm guest membership and return the generated `playerId`. |
 | `signaling.peer-joined` | Signaling | Notify the host that a guest joined and can receive an offer. |
 | `signaling.join-rejected` | Signaling | Reject a join attempt with a canonical reason. |
+| `signaling.host-promoted` | Signaling | Tell the first guest that intentional host leave made their browser the new host. |
+| `signaling.host-changed` | Signaling | Tell remaining guests to reconnect to the promoted host peer. |
 | `signaling.room-locked` | Host | Close the invite because the host is starting the match. |
 | `signaling.room-opened` | Host | Return a completed room to the lobby. |
 | `signaling.sdp-offer` | Host | Relay a host-created WebRTC SDP offer to a guest. |
@@ -117,6 +119,16 @@ Rooms do not reject additional online joiners because a gameplay seat is full.
 Duplicate joins are scoped to the same `browserSessionId`; the existing
 connection remains authoritative. Late joins after `signaling.room-locked` are
 rejected with `match-started`.
+
+Host refresh and host handoff are explicit lobby states:
+
+- A host page refresh, tab close, or other non-intentional host disconnect puts
+  the room in `closing` phase without promoting a guest. Only the same
+  `browserSessionId` that owned the host role can resume that room as host.
+- A host `signaling.leave-room` with reason `left` during the lobby promotes the
+  first connected guest browser to host. The previous host's local fighters
+  leave with that browser. Remaining guests reconnect to the promoted host peer.
+- A host `signaling.leave-room` with reason `room-closed` closes the room.
 
 `signaling.join-accepted` and `signaling.peer-joined` include the generated
 guest `playerId`. `signaling.peer-left` includes the leaving guest `playerId` so
@@ -236,8 +248,15 @@ snapshots, but interpolation does not create gameplay authority.
 
 ## Disconnects
 
-If the host leaves, closes the room, disconnects, or loses the page, signaling
-sends connected guests `signaling.host-left` and the room ends.
+If the lobby host disconnects or loses the page without pressing Leave Room,
+the room waits in `closing` phase for the same host browser session to resume.
+No guest is promoted automatically.
+
+If the lobby host presses Leave Room, signaling promotes the first connected
+guest browser to host and asks remaining guests to reconnect to that promoted
+host. If no guest is connected, the room ends. If the running-match host leaves
+or closes the room, signaling sends connected guests `signaling.host-left` and
+the room ends.
 
 If a guest leaves in the lobby, signaling sends the host `signaling.peer-left`
 and the host removes that online player. If a guest leaves after the room is

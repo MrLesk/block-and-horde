@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   type MultiplayerRoomSnapshot,
+  clearCurrentHostRoomId,
   createGuestRoomClient,
   createHostRoomClient,
+  readCurrentHostRoomId,
   readBrowserSessionId,
+  saveCurrentHostRoomId,
 } from '../app/game/multiplayer/room'
 import { decodeMultiplayerMessage } from '../app/game/multiplayer/protocol'
 import { createSignalingWebSocketUrl, parseClientSignalingMessage } from '../app/game/multiplayer/signaling'
@@ -40,6 +43,10 @@ class FakeStorage {
 
   setItem(key: string, value: string): void {
     this.values.set(key, value)
+  }
+
+  removeItem(key: string): void {
+    this.values.delete(key)
   }
 }
 
@@ -353,6 +360,11 @@ function environment(
   network: FakePeerNetwork,
   browserSessionId: string,
   onChange: (snapshot: MultiplayerRoomSnapshot) => void,
+  options: {
+    currentHostRoomId?: string | null
+    saveCurrentHostRoomId?: (roomId: string) => void
+    clearCurrentHostRoomId?: () => void
+  } = {},
 ) {
   const sockets: FakeWebSocket[] = []
   const WebSocketCtor = class extends FakeWebSocket {
@@ -371,9 +383,12 @@ function environment(
     environment: {
       href: 'http://localhost/lobby/host',
       browserSessionId,
+      currentHostRoomId: options.currentHostRoomId ?? null,
       crypto: { randomUUID: () => matchId },
       WebSocket: WebSocketCtor as unknown as new (url: string) => WebSocket,
       RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
+      saveCurrentHostRoomId: options.saveCurrentHostRoomId,
+      clearCurrentHostRoomId: options.clearCurrentHostRoomId,
       onChange,
     },
     sockets,
@@ -400,21 +415,28 @@ describe('multiplayer room orchestration', () => {
   it('opens room sockets with explicit canonical connection intent', () => {
     expect(createSignalingWebSocketUrl('http://localhost/lobby/host', 'create', null))
       .toBe('ws://localhost/api/signaling?intent=create')
+    expect(createSignalingWebSocketUrl('http://localhost/lobby/host', 'create', roomId))
+      .toBe(`ws://localhost/api/signaling?intent=create&roomId=${roomId}`)
     expect(createSignalingWebSocketUrl('https://play.example/invite/room_1234567890abcdef', 'join', roomId))
       .toBe(`wss://play.example/api/signaling?intent=join&roomId=${roomId}`)
-    expect(() => createSignalingWebSocketUrl('http://localhost/lobby/host', 'create', roomId))
-      .toThrow('Room creation opens without a room id.')
     expect(() => createSignalingWebSocketUrl('http://localhost/lobby/host', 'join', null))
       .toThrow('Room joins require a room id.')
   })
 
-  it('stores one canonical browser session id per browser storage partition', () => {
+  it('stores browser session and current hosted room ids per browser storage partition', () => {
     const storage = new FakeStorage()
     const first = readBrowserSessionId(storage, { randomUUID: () => hostBrowserSessionId })
     const second = readBrowserSessionId(storage, { randomUUID: () => guestBrowserSessionId })
 
     expect(first).toBe(hostBrowserSessionId)
     expect(second).toBe(hostBrowserSessionId)
+    expect(readCurrentHostRoomId(storage)).toBeNull()
+
+    saveCurrentHostRoomId(storage, roomId)
+    expect(readCurrentHostRoomId(storage)).toBe(roomId)
+
+    clearCurrentHostRoomId(storage)
+    expect(readCurrentHostRoomId(storage)).toBeNull()
   })
 
   it('connects host and guest through room signaling and match start', async () => {
@@ -480,6 +502,110 @@ describe('multiplayer room orchestration', () => {
       iceServers,
       iceServers,
     ])
+  })
+
+  it('reopens the current hosted room for the original host browser session', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostSnapshots: MultiplayerRoomSnapshot[] = []
+    let savedHostRoomId: string | null = null
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, snapshot => hostSnapshots.push(snapshot), {
+      saveCurrentHostRoomId: roomId => {
+        savedHostRoomId = roomId
+      },
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot()).toEqual(expect.objectContaining({
+      status: 'waiting',
+      roomId,
+    })))
+    expect(savedHostRoomId).toBe(roomId)
+
+    host.leave('closed-page')
+    await waitFor(() => expect(server.metadata).toMatchObject({
+      phase: 'closing',
+      hostBrowserSessionId,
+    }))
+
+    const resumedSnapshots: MultiplayerRoomSnapshot[] = []
+    const resumedEnvironment = environment(server, network, hostBrowserSessionId, snapshot => resumedSnapshots.push(snapshot), {
+      currentHostRoomId: savedHostRoomId,
+      saveCurrentHostRoomId: roomId => {
+        savedHostRoomId = roomId
+      },
+    })
+    const resumedHost = createHostRoomClient(resumedEnvironment.environment)
+
+    resumedHost.connect()
+    await waitFor(() => expect(resumedHost.snapshot()).toEqual(expect.objectContaining({
+      status: 'waiting',
+      roomId,
+    })))
+    expect(resumedEnvironment.sockets[0]?.url).toBe(`ws://localhost/api/signaling?intent=create&roomId=${roomId}`)
+  })
+
+  it('does not promote an online player when the host refreshes or closes the page', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostSnapshots: MultiplayerRoomSnapshot[] = []
+    const guestSnapshots: MultiplayerRoomSnapshot[] = []
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, snapshot => hostSnapshots.push(snapshot))
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, snapshot => guestSnapshots.push(snapshot))
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    await waitFor(() => expect(guest.snapshot().status).toBe('connected'))
+
+    host.leave('closed-page')
+    await waitFor(() => expect(server.metadata).toEqual(expect.objectContaining({
+      phase: 'closing',
+      hostBrowserSessionId,
+    })))
+    expect(guestSnapshots.every(snapshot => snapshot.actor === 'guest')).toBe(true)
+  })
+
+  it('promotes the first online player when the lobby host intentionally leaves', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostSnapshots: MultiplayerRoomSnapshot[] = []
+    const guestSnapshots: MultiplayerRoomSnapshot[] = []
+    let promotedHostRoomId: string | null = null
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, snapshot => hostSnapshots.push(snapshot))
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, snapshot => guestSnapshots.push(snapshot), {
+      saveCurrentHostRoomId: roomId => {
+        promotedHostRoomId = roomId
+      },
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    await waitFor(() => expect(guest.snapshot().status).toBe('connected'))
+
+    host.leave('left')
+    await waitFor(() => {
+      expect(promotedHostRoomId).toBe(roomId)
+      expect(guest.snapshot()).toEqual(expect.objectContaining({
+        actor: 'host',
+        status: 'waiting',
+        roomId,
+      }))
+    })
+    expect(server.metadata).toMatchObject({
+      phase: 'closing',
+      hostPeerId: guestPeerId,
+      hostBrowserSessionId: guestBrowserSessionId,
+      guests: [],
+    })
   })
 
   it('keeps empty rooms in the lobby', async () => {

@@ -121,8 +121,15 @@ may claim fighters on the host computer, copy an invite link, or start the match
 after the roster has at least one active player. The host computer does not need
 to claim a fighter.
 
-The room invite is valid while the host remains connected and the match has not
-started. When the host leaves before the match starts, the room closes.
+The room invite is valid while the lobby is open and the match has not started.
+Refreshing the host lobby keeps the same room for the original host browser
+session. If the host disconnects without using Leave Room, no guest becomes host
+automatically; guests wait for the original host browser to return.
+
+When the host uses Leave Room before the match starts, the host-computer
+fighters leave the room. If online players are present, the first connected
+online player becomes the new host. If no online players are present, the room
+closes.
 
 ### Join
 
@@ -134,7 +141,8 @@ Join attempts are rejected when:
 - the room does not exist
 - the match has started
 - the joining browser already owns a connected online player
-- the host has left and the room is closing
+- the host is temporarily disconnected and the room is waiting for that host to
+  return
 
 Rejected joins do not become spectators.
 

@@ -84,6 +84,8 @@ const knownTypes = new Set<string>([
   'signaling.join-rejected',
   'signaling.peer-left',
   'signaling.host-left',
+  'signaling.host-promoted',
+  'signaling.host-changed',
   'signaling.error',
 ])
 

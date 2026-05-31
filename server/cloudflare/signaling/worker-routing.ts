@@ -26,9 +26,6 @@ export function handleSignalingRequest(request: Request, env: SignalingEnv, url:
   }
 
   const requestedRoomId = url.searchParams.get('roomId')
-  if (intent === 'create' && requestedRoomId) {
-    return new Response('Room creation must not include a room id', { status: 400 })
-  }
   if (intent === 'join' && !requestedRoomId) {
     return new Response('Room join requires a room id', { status: 400 })
   }

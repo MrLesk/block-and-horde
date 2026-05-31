@@ -156,7 +156,11 @@ describe('Cloudflare room signaling coordinator', () => {
       type: 'signaling.join-rejected',
       body: { reason: 'host-left' },
     })
-    expect(result.metadata).toBeNull()
+    expect(result.metadata).toMatchObject({
+      phase: 'closing',
+      hostPeerId,
+      hostBrowserSessionId,
+    })
   })
 
   it('validates messages without mutating room state', async () => {
@@ -222,7 +226,7 @@ describe('Cloudflare room signaling coordinator', () => {
     })
   })
 
-  it('cleans up guest and host disconnects with canonical outcomes', () => {
+  it('cleans up guest disconnects and suspends accidental host disconnects', () => {
     const host = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
     const guest = acceptedSocket('guest', guestPeerId, guestBrowserSessionId)
     let result = makeRoom(openMetadata(), [host, guest]).handleSocketClose(guest)
@@ -237,12 +241,92 @@ describe('Cloudflare room signaling coordinator', () => {
     const guest2 = acceptedSocket('guest', guestPeerId, guestBrowserSessionId)
     result = makeRoom(openMetadata(), [host2, guest2]).handleSocketClose(host2)
 
-    expect(result.metadata).toBeNull()
-    expect(guest2.messages.at(-1)).toMatchObject({
-      type: 'signaling.host-left',
-      body: { reason: 'host-left' },
+    expect(result.metadata).toMatchObject({
+      phase: 'closing',
+      hostPeerId,
+      hostBrowserSessionId,
+      guests: [
+        { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+      ],
     })
-    expect(guest2.closed).toMatchObject({ code: 1000, reason: 'host-left' })
+    expect(guest2.messages).toHaveLength(0)
+    expect(guest2.closed).toBeNull()
+  })
+
+  it('resumes suspended rooms only for the original host browser session', async () => {
+    const originalHost = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
+    const suspended = makeRoom(openMetadata(), [originalHost]).handleSocketClose(originalHost).metadata
+    expect(suspended).toMatchObject({ phase: 'closing' })
+
+    const wrongHost = pendingSocket('create', otherPeerId)
+    let result = await makeRoom(suspended, [wrongHost]).handleMessage(wrongHost, clientMessage('signaling.create-room', null, preSender('host'), {
+      browserSessionId: otherBrowserSessionId,
+    }))
+
+    expect(result.metadata).toEqual(suspended)
+    expect(wrongHost.messages.at(-1)).toMatchObject({
+      type: 'signaling.error',
+      body: { reason: 'invalid-room' },
+    })
+
+    const resumedHost = pendingSocket('create', otherPeerId)
+    result = await makeRoom(suspended, [resumedHost]).handleMessage(resumedHost, clientMessage('signaling.create-room', null, preSender('host'), {
+      browserSessionId: hostBrowserSessionId,
+    }))
+
+    expect(result.metadata).toMatchObject({
+      phase: 'lobby',
+      hostPeerId,
+      hostBrowserSessionId,
+    })
+    expect(resumedHost.attachment).toMatchObject({
+      accepted: true,
+      role: 'host',
+      peerId: hostPeerId,
+      browserSessionId: hostBrowserSessionId,
+    })
+    expect(resumedHost.messages.at(0)).toMatchObject({
+      type: 'signaling.room-created',
+      body: { roomId, hostPeerId },
+    })
+  })
+
+  it('promotes the first guest only when the lobby host intentionally leaves', async () => {
+    const host = acceptedSocket('host', hostPeerId, hostBrowserSessionId)
+    const guest = acceptedSocket('guest', guestPeerId, guestBrowserSessionId)
+    const otherGuest = acceptedSocket('guest', otherPeerId, otherBrowserSessionId)
+    otherGuest.attachment.playerId = 'online-2'
+    const metadata: RoomMetadata = {
+      ...openMetadata(),
+      guests: [
+        { peerId: guestPeerId, browserSessionId: guestBrowserSessionId, playerId: 'online-1' },
+        { peerId: otherPeerId, browserSessionId: otherBrowserSessionId, playerId: 'online-2' },
+      ],
+      nextGuestNumber: 3,
+    }
+
+    const result = await makeRoom(metadata, [host, guest, otherGuest]).handleMessage(host, clientMessage('signaling.leave-room', roomId, senderFor(host), {
+      reason: 'left',
+    }))
+
+    expect(result.metadata).toMatchObject({
+      phase: 'closing',
+      hostPeerId: guestPeerId,
+      hostBrowserSessionId: guestBrowserSessionId,
+      guests: [
+        { peerId: otherPeerId, browserSessionId: otherBrowserSessionId, playerId: 'online-2' },
+      ],
+    })
+    expect(guest.messages.at(-1)).toMatchObject({
+      type: 'signaling.host-promoted',
+      body: { roomId },
+    })
+    expect(guest.closed).toMatchObject({ code: 1000, reason: 'host-promoted' })
+    expect(otherGuest.messages.at(-1)).toMatchObject({
+      type: 'signaling.host-changed',
+      body: { hostPeerId: guestPeerId, iceServers },
+    })
+    expect(host.closed).toMatchObject({ code: 1000, reason: 'left' })
   })
 
   it('reconstructs active sockets from attachments after hibernation', async () => {

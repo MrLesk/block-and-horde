@@ -15,6 +15,7 @@ import {
   type HostRoomClient,
   type MultiplayerRoomLocalControlKind,
   type MultiplayerRoomLocalPlayer,
+  clearCurrentHostRoomId,
   createBrowserRoomEnvironment,
   createHostRoomClient,
   initialHostRoomSnapshot,
@@ -38,6 +39,7 @@ let client: HostRoomClient | null = null
 let runtime: GameRuntimeController | null = null
 let animationFrameId: number | null = null
 let disposed = false
+let leftRoom = false
 
 const localSeatState = shallowRef(createInitialLocalLobbySeatState())
 const onlineLocalPlayers = computed(() => activeLocalPlayerIds().map(playerId => ({
@@ -48,6 +50,11 @@ const onlineLocalPlayers = computed(() => activeLocalPlayerIds().map(playerId =>
 onMounted(() => {
   if (useDenseLobbyFixture) {
     return
+  }
+
+  if (route.query.new === '1') {
+    clearCurrentHostRoomId(window.localStorage)
+    window.history.replaceState(window.history.state, '', '/lobby/host')
   }
 
   disposed = false
@@ -72,9 +79,19 @@ onUnmounted(() => {
   }
   runtime?.cleanup()
   runtime = null
-  client?.leave('closed-page')
+  if (!leftRoom) {
+    client?.leave('closed-page')
+  }
   client = null
 })
+
+function leaveRoom(): void {
+  leftRoom = true
+  clearCurrentHostRoomId(window.localStorage)
+  client?.leave('left')
+  client = null
+  void navigateTo('/')
+}
 
 function startMatch(): void {
   void client?.startMatch()
@@ -250,6 +267,7 @@ function asLocalPlayerId(playerId: string): LocalPlayerId | null {
   <LobbyShell
     v-else
     :room="room"
+    @leave="leaveRoom"
     @start="startMatch"
     @remove-local-player="removeLocalPlayer"
   />

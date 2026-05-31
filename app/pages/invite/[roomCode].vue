@@ -18,6 +18,7 @@ const roomCode = String(route.params.roomCode)
 const useDenseLobbyFixture = isDenseLobbyFixtureQuery(route.query)
 const room = shallowRef(useDenseLobbyFixture ? createDenseLobbySnapshot('guest') : initialGuestRoomSnapshot(roomCode))
 let client: GuestRoomClient | null = null
+let leftRoom = false
 
 onMounted(() => {
   if (useDenseLobbyFixture) {
@@ -27,6 +28,10 @@ onMounted(() => {
   try {
     client = createGuestRoomClient(roomCode, createBrowserRoomEnvironment(window, snapshot => {
       room.value = snapshot
+      if (snapshot.actor === 'host') {
+        leftRoom = true
+        void navigateTo('/lobby/host')
+      }
     }))
     client.connect()
   } catch {
@@ -39,9 +44,18 @@ onUnmounted(() => {
     return
   }
 
-  client?.leave('closed-page')
+  if (!leftRoom) {
+    client?.leave('closed-page')
+  }
   client = null
 })
+
+function leaveRoom(): void {
+  leftRoom = true
+  client?.leave('left')
+  client = null
+  void navigateTo('/')
+}
 </script>
 
 <template>
@@ -52,5 +66,6 @@ onUnmounted(() => {
   <LobbyShell
     v-else
     :room="room"
+    @leave="leaveRoom"
   />
 </template>

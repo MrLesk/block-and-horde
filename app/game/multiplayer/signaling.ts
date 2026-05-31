@@ -46,6 +46,13 @@ export type IncomingClientSignalingMessage =
   | SignalingEnvelope<'signaling.host-left', {
     reason: 'host-left' | 'room-closed'
   }>
+  | SignalingEnvelope<'signaling.host-promoted', {
+    roomId: string
+  }>
+  | SignalingEnvelope<'signaling.host-changed', {
+    hostPeerId: string
+    iceServers: RTCIceServer[]
+  }>
   | SignalingEnvelope<'signaling.error', {
     reason: SignalingErrorReason
   }>
@@ -75,6 +82,8 @@ const clientIncomingTypes = new Set<IncomingClientSignalingType>([
   'signaling.join-rejected',
   'signaling.peer-left',
   'signaling.host-left',
+  'signaling.host-promoted',
+  'signaling.host-changed',
   'signaling.error',
   'signaling.sdp-offer',
   'signaling.sdp-answer',
@@ -117,7 +126,7 @@ export function createSignalingWebSocketUrl(
 
   if (intent === 'create') {
     if (roomId !== null) {
-      throw new Error('Room creation opens without a room id.')
+      url.searchParams.set('roomId', roomId)
     }
     return url.toString()
   }
@@ -245,6 +254,14 @@ function isClientBody(type: IncomingClientSignalingType, value: unknown, envelop
         && (value.reason === 'left' || value.reason === 'disconnected')
     case 'signaling.host-left':
       return hasExactKeys(value, ['reason']) && (value.reason === 'host-left' || value.reason === 'room-closed')
+    case 'signaling.host-promoted':
+      return hasExactKeys(value, ['roomId'])
+        && value.roomId === envelopeRoomId
+        && isRoomId(value.roomId)
+    case 'signaling.host-changed':
+      return hasExactKeys(value, ['hostPeerId', 'iceServers'])
+        && isUuid(value.hostPeerId)
+        && isIceServers(value.iceServers)
     case 'signaling.error':
       return hasExactKeys(value, ['reason']) && signalingErrorReasons.has(value.reason as SignalingErrorReason)
     case 'signaling.sdp-offer':

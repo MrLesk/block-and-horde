@@ -31,6 +31,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  leave: []
   removeLocalPlayer: [playerId: string]
   start: []
 }>()
@@ -526,13 +527,14 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
       </section>
 
       <footer class="grid shrink-0 gap-3 border border-[#8d8064]/35 bg-[#11150f]/85 p-3 sm:grid-cols-[14rem_minmax(0,1fr)_minmax(16rem,22rem)] sm:items-center">
-        <NuxtLink
-          to="/"
+        <button
+          type="button"
           class="flex items-center justify-center gap-3 border border-[#8d8064]/55 bg-[#070907]/80 px-4 py-4 text-lg font-black uppercase tracking-[0.08em] text-[#f4f0df] transition hover:border-[#f65b4a] hover:text-[#f65b4a]"
+          @click="emit('leave')"
         >
           <LogOut class="h-5 w-5" :stroke-width="2.4" aria-hidden="true" />
           Leave Room
-        </NuxtLink>
+        </button>
 
         <p class="border-l border-[#8d8064]/35 px-4 py-2 text-center">
           <span class="block text-2xl font-black text-[#f4f0df]">{{ fighterCount }}</span>
