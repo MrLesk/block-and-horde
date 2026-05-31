@@ -15,6 +15,8 @@ export {
   type BevyGameplayPlayerSource,
   type BevyGameplayProjectileSnapshot,
   type BevyGameplaySnapshot,
+  type BevyGameplayZombieRegistration,
+  type BevyGameplayZombieSnapshot,
   type BevyRawLinkSnapshot,
   type BevyRawPacket,
 } from './wasm-bevy-gameplay'

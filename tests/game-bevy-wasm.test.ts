@@ -8,7 +8,10 @@ describe('Bevy/WASM gameplay bridge', () => {
 
     try {
       gameplay.registerPlayer('online-1', 'guest', [0, 0])
-      gameplay.registerZombie('zombie-1', [2, 0])
+      gameplay.registerZombie({
+        id: 'zombie-1',
+        position: [2, 0],
+      })
       gameplay.queuePlayerInput({
         playerId: 'online-1',
         inputSeq: 1,
@@ -25,6 +28,14 @@ describe('Bevy/WASM gameplay bridge', () => {
       expect(firstSnapshot.players[0]!.position[0]).toBeGreaterThan(0)
       expect(firstSnapshot.zombies[0]!.position[0]).toBeLessThan(2)
       expect(firstSnapshot.projectiles).toHaveLength(1)
+      expect(firstSnapshot.projectiles[0]).toEqual(expect.objectContaining({
+        id: 'online-1-pistol-round-1-1',
+        kind: 'pistol-round',
+        owner_id: 'online-1',
+        damage: 20,
+        age_ticks: 1,
+        lifetime_ticks: 45,
+      }))
 
       const nextSnapshot = gameplay.stepTicks(1)
       expect(nextSnapshot.tick).toBe(2)

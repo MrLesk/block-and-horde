@@ -22,12 +22,50 @@ export interface BevyGameplayZombieSnapshot extends BevyGameplayActorSnapshot {
   wave_number: number | null
   spawn_started_tick: number | null
   spawn_activation_tick: number | null
+  velocity: [number, number]
+  knockback_velocity: [number, number]
+  health: number
+  max_health: number
+  movement_speed: number
+  contact_damage: number
+  contact_radius: number
+  attack_cooldown_ticks: number
+  attack_cooldown_ticks_remaining: number
+  contact_knockback_impulse: number
+  score_value: number
+  target_player_id: string | null
 }
 
 export interface BevyGameplayProjectileSnapshot {
+  id: string
+  kind: string
   owner_id: string
   position: [number, number]
-  remaining_ticks: number
+  velocity: [number, number]
+  damage: number
+  knockback_impulse: number
+  blast_radius: number | null
+  age_ticks: number
+  lifetime_ticks: number
+}
+
+export interface BevyGameplayZombieRegistration {
+  id: string
+  kind?: string
+  status?: string
+  position: [number, number]
+  waveNumber?: number | null
+  spawnStartedTick?: number | null
+  spawnActivationTick?: number | null
+  health?: number
+  maxHealth?: number
+  movementSpeed?: number
+  contactDamage?: number
+  contactRadius?: number
+  attackCooldownTicks?: number
+  attackCooldownTicksRemaining?: number
+  contactKnockbackImpulse?: number
+  scoreValue?: number
 }
 
 export interface BevyGameplayArenaObjectRegistration {
@@ -74,6 +112,8 @@ export interface BevyGameplayWaveSnapshot {
 
 export interface BevyGameplaySnapshot {
   tick: number
+  score: number
+  enemy_defeat_count: number
   players: BevyGameplayPlayerSnapshot[]
   zombies: BevyGameplayZombieSnapshot[]
   arena_objects: BevyGameplayArenaObjectSnapshot[]
@@ -136,8 +176,26 @@ export class WasmBevyGameplay {
     this.core.registerPlayer(id, source, position[0], position[1])
   }
 
-  registerZombie(id: string, position: [number, number]): void {
-    this.core.registerZombie(id, position[0], position[1])
+  registerZombie(registration: BevyGameplayZombieRegistration): void {
+    this.core.registerZombie(
+      registration.id,
+      registration.kind ?? 'zombie',
+      registration.status ?? 'active',
+      registration.position[0],
+      registration.position[1],
+      nullableNumber(registration.waveNumber),
+      nullableNumber(registration.spawnStartedTick),
+      nullableNumber(registration.spawnActivationTick),
+      registration.health ?? -1,
+      registration.maxHealth ?? -1,
+      registration.movementSpeed ?? -1,
+      registration.contactDamage ?? 0,
+      registration.contactRadius ?? 0,
+      registration.attackCooldownTicks ?? 0,
+      registration.attackCooldownTicksRemaining ?? 0,
+      registration.contactKnockbackImpulse ?? 0,
+      registration.scoreValue ?? 0,
+    )
   }
 
   registerArenaObject(registration: BevyGameplayArenaObjectRegistration): void {
@@ -230,6 +288,10 @@ export class WasmBevyGameplay {
 
 function rawPacketBytes(packet: BevyRawPacket): Uint8Array {
   return packet instanceof Uint8Array ? packet : Uint8Array.from(packet)
+}
+
+function nullableNumber(value: number | null | undefined): number {
+  return value ?? -1
 }
 
 function parseJsonPayload<T>(payload: string): T {

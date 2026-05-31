@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 16:24'
+updated_date: '2026-05-31 16:35'
 labels:
   - architecture
   - runtime
@@ -69,6 +69,8 @@ Completed TASK-99.8: the Bevy simulation adapter now carries arena objects throu
 Completed TASK-99.9: arena objects are now owned by the Bevy gameplay slice instead of the TypeScript adapter. The Bevy crate registers, snapshots, removes, resets, and exposes arena objects through generated WASM bindings; the TypeScript Bevy wrapper and adapter now map Bevy-owned `arena_objects` into the simulation contract. The Bevy tick also has focused solid-object collision for players, zombies, and projectiles. Production match play still defaults to the current `game-core` path and the Lightyear session switch remains explicit future migration work.
 
 Completed TASK-99.10: Bevy gameplay now starts wave 1 from entrance arena objects, spawns warning-state zombies with activation ticks, maps wave state and richer enemy state into TypeScript snapshots and Bevy-backed room tests, and documents the partial runtime boundary. Production match play still defaults to the current `game-core` path, and the full Lightyear session switch remains explicit migration work.
+
+Completed TASK-99.11: Bevy projectiles now carry stable ids and combat fields, pistol shots resolve traveled-segment hits against active zombies, enemy health/knockback/defeat state is Bevy-owned, and score, enemy defeat count, active enemy metrics, and wave defeated count map through the TypeScript Bevy adapter. Production match play still defaults to `game-core`; non-pistol weapons, breakables, pickups, wave clearing, player damage, and the full Lightyear session switch remain migration work.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

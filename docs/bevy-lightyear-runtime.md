@@ -17,7 +17,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - player movement intent, aim direction, firing state, and last applied input
   sequence in browser snapshots
 - zombie pursuit toward active players
-- weapon cooldown, firing, projectile spawning, and projectile travel
+- weapon cooldown, firing, stable projectile identity, projectile travel, and
+  pistol projectile hits against active zombies
 - reset plus player and zombie removal for lobby roster and restart flows
 - arena object registration, snapshot, inspection, removal, and reset
   through Bevy-owned ECS entities
@@ -25,6 +26,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   projectile travel in the headless Bevy loop
 - wave 1 spawning from Bevy-owned entrance arena objects, including spawn
   warning state and activation into moving zombies
+- Bevy-owned zombie health, knockback, defeat state, enemy defeat count, and
+  score updates for pistol projectile defeats
 - Lightyear client and server plugin construction at the app boundary
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
@@ -36,7 +39,10 @@ current production runtime until the Bevy path owns match play. Arena objects
 are Bevy-owned in this slice and solid arena objects constrain actors and
 projectiles in the Bevy tick. Entrance objects now start the first horde wave
 and spawn warning-state zombies that become active after the warning duration.
-Breakable damage, pickups, wave clearing, scoring, later-wave enemy mixes, and
+Pistol projectiles now carry stable ids and combat fields in snapshots, damage
+active zombies along the traveled segment, and update Bevy-owned enemy defeat
+count, score, and wave defeated count when a zombie is defeated. Breakable
+damage, pickups, wave clearing, non-pistol weapons, later-wave enemy mixes, and
 full match rules are not complete yet. Unsupported full-game operations remain
 explicit adapter errors instead of silent fallback behavior.
 

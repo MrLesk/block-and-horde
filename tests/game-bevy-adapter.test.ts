@@ -66,8 +66,14 @@ describe('Bevy simulation adapter', () => {
 
       const firstProjectile = firstSnapshot.projectiles[0]
       expect(firstProjectile).toEqual(expect.objectContaining({
+        id: 'online-1-pistol-round-1-1',
         kind: 'pistol-round',
         ownerPlayerId: 'online-1',
+        velocity: { x: 18, y: 0 },
+        damage: 20,
+        knockbackImpulse: 22,
+        ageTicks: 1,
+        lifetimeTicks: 45,
       }))
 
       const nextSnapshot = simulation.stepTicks(1) && simulation.snapshot()
@@ -417,6 +423,63 @@ describe('Bevy simulation adapter', () => {
       }))
       expect(activeSnapshot.health.metrics.activeEnemyCount).toBe(1)
       expect(activeSnapshot.enemies[0]!.position.x).toBeLessThan(6)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('maps Bevy-owned projectile hits and enemy defeat state', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-projectile-hit',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 1.3, y: 0 },
+          health: 20,
+          maxHealth: 20,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot.projectiles).toEqual([])
+      expect(snapshot.enemies[0]).toEqual(expect.objectContaining({
+        id: 'zombie-1',
+        status: 'defeated',
+        health: 0,
+        maxHealth: 20,
+        knockbackVelocity: { x: 22, y: 0 },
+        scoreValue: 25,
+        targetPlayerId: null,
+      }))
+      expect(snapshot.match).toEqual(expect.objectContaining({
+        score: 25,
+        enemyDefeatCount: 1,
+      }))
+      expect(snapshot.health.metrics.activeEnemyCount).toBe(0)
     } finally {
       simulation.dispose()
     }

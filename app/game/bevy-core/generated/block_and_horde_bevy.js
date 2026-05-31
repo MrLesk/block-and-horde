@@ -190,13 +190,34 @@ export class BevyGameplaySimulation {
     }
     /**
      * @param {string} id
+     * @param {string} kind
+     * @param {string} status
      * @param {number} x
      * @param {number} y
+     * @param {number} wave_number
+     * @param {number} spawn_started_tick
+     * @param {number} spawn_activation_tick
+     * @param {number} health
+     * @param {number} max_health
+     * @param {number} movement_speed
+     * @param {number} contact_damage
+     * @param {number} contact_radius
+     * @param {number} attack_cooldown_ticks
+     * @param {number} attack_cooldown_ticks_remaining
+     * @param {number} contact_knockback_impulse
+     * @param {number} score_value
      */
-    registerZombie(id, x, y) {
+    registerZombie(id, kind, status, x, y, wave_number, spawn_started_tick, spawn_activation_tick, health, max_health, movement_speed, contact_damage, contact_radius, attack_cooldown_ticks, attack_cooldown_ticks_remaining, contact_knockback_impulse, score_value) {
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.bevygameplaysimulation_registerZombie(this.__wbg_ptr, ptr0, len0, x, y);
+        const ptr1 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(status, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_registerZombie(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, x, y, wave_number, spawn_started_tick, spawn_activation_tick, health, max_health, movement_speed, contact_damage, contact_radius, attack_cooldown_ticks, attack_cooldown_ticks_remaining, contact_knockback_impulse, score_value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
     /**
      * @param {string} id

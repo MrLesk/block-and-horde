@@ -17,15 +17,25 @@ use wasm_bindgen::prelude::*;
 pub const FIXED_TICK_RATE: f64 = 60.0;
 pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
 pub const PLAYER_SPEED: f32 = 5.2;
-pub const ZOMBIE_SPEED: f32 = 1.45;
-pub const PROJECTILE_SPEED: f32 = 16.0;
-pub const PROJECTILE_LIFETIME_TICKS: u16 = 42;
-pub const FIRE_COOLDOWN_TICKS: u16 = 8;
 pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
+pub const PISTOL_COOLDOWN_TICKS: u16 = 18;
+pub const PISTOL_PROJECTILE_SPEED: f32 = 18.0;
+pub const PISTOL_PROJECTILE_LIFETIME_TICKS: u16 = 45;
+pub const PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.45;
+pub const PISTOL_DAMAGE: u32 = 20;
+pub const PISTOL_KNOCKBACK_IMPULSE: f32 = 22.0;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
 pub const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
 pub const WAVE_INITIAL_SPAWN_EVERY_TICKS: u64 = 50;
 pub const ENEMY_SPAWN_WARNING_TICKS: u64 = 30;
+pub const ENEMY_CONTACT_GRACE_TICKS: u32 = 12;
+pub const ZOMBIE_HEALTH: i32 = 60;
+pub const ZOMBIE_SPEED: f32 = 1.45;
+pub const ZOMBIE_CONTACT_DAMAGE: u32 = 10;
+pub const ZOMBIE_CONTACT_RADIUS: f32 = 0.82;
+pub const ZOMBIE_ATTACK_COOLDOWN_TICKS: u32 = 36;
+pub const ZOMBIE_CONTACT_KNOCKBACK_IMPULSE: f32 = 3.0;
+pub const ZOMBIE_SCORE_VALUE: u32 = 25;
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SimulationTick(pub u64);
@@ -42,7 +52,7 @@ pub struct Player {
     pub source: PlayerSource,
 }
 
-#[derive(Component, Clone, Debug, Eq, PartialEq)]
+#[derive(Component, Clone, Debug, PartialEq)]
 pub struct Zombie {
     pub id: String,
     pub kind: String,
@@ -50,12 +60,28 @@ pub struct Zombie {
     pub wave_number: Option<u32>,
     pub spawn_started_tick: Option<u64>,
     pub spawn_activation_tick: Option<u64>,
+    pub health: i32,
+    pub max_health: i32,
+    pub movement_speed: f32,
+    pub contact_damage: u32,
+    pub contact_radius: f32,
+    pub attack_cooldown_ticks: u32,
+    pub attack_cooldown_ticks_remaining: u32,
+    pub contact_knockback_impulse: f32,
+    pub score_value: u32,
+    pub target_player_id: Option<String>,
 }
 
-#[derive(Component, Clone, Debug, Eq, PartialEq)]
+#[derive(Component, Clone, Debug, PartialEq)]
 pub struct Projectile {
+    pub id: String,
+    pub kind: String,
     pub owner_id: String,
-    pub remaining_ticks: u16,
+    pub damage: u32,
+    pub knockback_impulse: f32,
+    pub blast_radius: Option<f32>,
+    pub age_ticks: u16,
+    pub lifetime_ticks: u16,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +120,9 @@ pub struct Size(pub Vec2);
 pub struct Velocity(pub Vec2);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct KnockbackVelocity(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct MovementIntent(pub Vec2);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -115,6 +144,15 @@ pub struct WeaponCooldown {
 #[derive(Resource, Debug, Default)]
 pub struct PendingPlayerInputs {
     latest_by_player: HashMap<String, PlayerInput>,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ProjectileSequence(pub u32);
+
+#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MatchProgress {
+    pub score: u32,
+    pub enemy_defeat_count: u32,
 }
 
 #[derive(Resource, Clone, Debug, Eq, PartialEq)]
@@ -182,6 +220,18 @@ pub struct ZombieSnapshot {
     pub spawn_started_tick: Option<u64>,
     pub spawn_activation_tick: Option<u64>,
     pub position: [f32; 2],
+    pub velocity: [f32; 2],
+    pub knockback_velocity: [f32; 2],
+    pub health: i32,
+    pub max_health: i32,
+    pub movement_speed: f32,
+    pub contact_damage: u32,
+    pub contact_radius: f32,
+    pub attack_cooldown_ticks: u32,
+    pub attack_cooldown_ticks_remaining: u32,
+    pub contact_knockback_impulse: f32,
+    pub score_value: u32,
+    pub target_player_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -196,9 +246,16 @@ pub struct PlayerSnapshot {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ProjectileSnapshot {
+    pub id: String,
+    pub kind: String,
     pub owner_id: String,
     pub position: [f32; 2],
-    pub remaining_ticks: u16,
+    pub velocity: [f32; 2],
+    pub damage: u32,
+    pub knockback_impulse: f32,
+    pub blast_radius: Option<f32>,
+    pub age_ticks: u16,
+    pub lifetime_ticks: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -236,6 +293,8 @@ pub struct WaveSnapshot {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
+    pub score: u32,
+    pub enemy_defeat_count: u32,
     pub players: Vec<PlayerSnapshot>,
     pub zombies: Vec<ZombieSnapshot>,
     pub arena_objects: Vec<ArenaObjectSnapshot>,
@@ -264,6 +323,8 @@ impl Plugin for BevyGameplayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimulationTick>()
             .init_resource::<PendingPlayerInputs>()
+            .init_resource::<ProjectileSequence>()
+            .init_resource::<MatchProgress>()
             .init_resource::<WaveState>()
             .init_resource::<BrowserRawLinks>()
             .add_systems(
@@ -328,14 +389,7 @@ pub fn spawn_player(
 pub fn spawn_zombie(world: &mut World, id: impl Into<String>, position: [f32; 2]) -> Entity {
     spawn_zombie_entity(
         world,
-        Zombie {
-            id: id.into(),
-            kind: "zombie".to_owned(),
-            status: "active".to_owned(),
-            wave_number: None,
-            spawn_started_tick: None,
-            spawn_activation_tick: None,
-        },
+        create_zombie(id.into(), "zombie", "active", None, None, None),
         position,
     )
 }
@@ -346,6 +400,7 @@ fn spawn_zombie_entity(world: &mut World, zombie: Zombie, position: [f32; 2]) ->
             zombie,
             Position(Vec2::from_array(position)),
             Velocity(Vec2::ZERO),
+            KnockbackVelocity(Vec2::ZERO),
         ))
         .id()
 }
@@ -409,8 +464,80 @@ impl BevyGameplaySimulation {
     }
 
     #[wasm_bindgen(js_name = registerZombie)]
-    pub fn register_zombie(&mut self, id: String, x: f32, y: f32) {
-        spawn_zombie(self.app.world_mut(), id, [x, y]);
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_zombie(
+        &mut self,
+        id: String,
+        kind: String,
+        status: String,
+        x: f32,
+        y: f32,
+        wave_number: i32,
+        spawn_started_tick: i32,
+        spawn_activation_tick: i32,
+        health: i32,
+        max_health: i32,
+        movement_speed: f32,
+        contact_damage: u32,
+        contact_radius: f32,
+        attack_cooldown_ticks: u32,
+        attack_cooldown_ticks_remaining: u32,
+        contact_knockback_impulse: f32,
+        score_value: u32,
+    ) -> Result<(), JsValue> {
+        if contains_zombie(self.app.world_mut(), &id) {
+            return Err(JsValue::from_str("Zombie already exists."));
+        }
+
+        let max_health = if max_health > 0 {
+            max_health
+        } else {
+            enemy_max_health(&kind)
+        };
+        let mut zombie = create_zombie(
+            id,
+            &kind,
+            &status,
+            non_negative_u32(wave_number),
+            non_negative_u64(spawn_started_tick),
+            non_negative_u64(spawn_activation_tick),
+        );
+        zombie.health = if health >= 0 { health } else { max_health };
+        zombie.max_health = max_health;
+        zombie.movement_speed = if movement_speed > 0.0 {
+            movement_speed
+        } else {
+            enemy_movement_speed(&kind)
+        };
+        zombie.contact_damage = if contact_damage > 0 {
+            contact_damage
+        } else {
+            ZOMBIE_CONTACT_DAMAGE
+        };
+        zombie.contact_radius = if contact_radius > 0.0 {
+            contact_radius
+        } else {
+            ZOMBIE_CONTACT_RADIUS
+        };
+        zombie.attack_cooldown_ticks = if attack_cooldown_ticks > 0 {
+            attack_cooldown_ticks
+        } else {
+            ZOMBIE_ATTACK_COOLDOWN_TICKS
+        };
+        zombie.attack_cooldown_ticks_remaining = attack_cooldown_ticks_remaining;
+        zombie.contact_knockback_impulse = if contact_knockback_impulse > 0.0 {
+            contact_knockback_impulse
+        } else {
+            ZOMBIE_CONTACT_KNOCKBACK_IMPULSE
+        };
+        zombie.score_value = if score_value > 0 {
+            score_value
+        } else {
+            ZOMBIE_SCORE_VALUE
+        };
+
+        spawn_zombie_entity(self.app.world_mut(), zombie, [x, y]);
+        Ok(())
     }
 
     #[wasm_bindgen(js_name = registerArenaObject)]
@@ -585,6 +712,7 @@ impl BevyGameplaySimulation {
 
 pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
+    let match_progress = *world.resource::<MatchProgress>();
 
     let mut players = world
         .query::<(
@@ -610,30 +738,51 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     players.sort_by(|left, right| left.id.cmp(&right.id));
 
     let mut zombies = world
-        .query::<(&Zombie, &Position)>()
+        .query::<(&Zombie, &Position, &Velocity, &KnockbackVelocity)>()
         .iter(world)
-        .map(|(zombie, position)| ZombieSnapshot {
-            id: zombie.id.clone(),
-            kind: zombie.kind.clone(),
-            status: zombie.status.clone(),
-            wave_number: zombie.wave_number,
-            spawn_started_tick: zombie.spawn_started_tick,
-            spawn_activation_tick: zombie.spawn_activation_tick,
-            position: position.0.to_array(),
-        })
+        .map(
+            |(zombie, position, velocity, knockback_velocity)| ZombieSnapshot {
+                id: zombie.id.clone(),
+                kind: zombie.kind.clone(),
+                status: zombie.status.clone(),
+                wave_number: zombie.wave_number,
+                spawn_started_tick: zombie.spawn_started_tick,
+                spawn_activation_tick: zombie.spawn_activation_tick,
+                position: position.0.to_array(),
+                velocity: velocity.0.to_array(),
+                knockback_velocity: knockback_velocity.0.to_array(),
+                health: zombie.health,
+                max_health: zombie.max_health,
+                movement_speed: zombie.movement_speed,
+                contact_damage: zombie.contact_damage,
+                contact_radius: zombie.contact_radius,
+                attack_cooldown_ticks: zombie.attack_cooldown_ticks,
+                attack_cooldown_ticks_remaining: zombie.attack_cooldown_ticks_remaining,
+                contact_knockback_impulse: zombie.contact_knockback_impulse,
+                score_value: zombie.score_value,
+                target_player_id: zombie.target_player_id.clone(),
+            },
+        )
         .collect::<Vec<_>>();
     zombies.sort_by(|left, right| left.id.cmp(&right.id));
 
     let mut projectiles = world
-        .query::<(&Projectile, &Position)>()
+        .query::<(&Projectile, &Position, &Velocity)>()
         .iter(world)
-        .map(|(projectile, position)| ProjectileSnapshot {
+        .map(|(projectile, position, velocity)| ProjectileSnapshot {
+            id: projectile.id.clone(),
+            kind: projectile.kind.clone(),
             owner_id: projectile.owner_id.clone(),
             position: position.0.to_array(),
-            remaining_ticks: projectile.remaining_ticks,
+            velocity: velocity.0.to_array(),
+            damage: projectile.damage,
+            knockback_impulse: projectile.knockback_impulse,
+            blast_radius: projectile.blast_radius,
+            age_ticks: projectile.age_ticks,
+            lifetime_ticks: projectile.lifetime_ticks,
         })
         .collect::<Vec<_>>();
-    projectiles.sort_by(|left, right| left.owner_id.cmp(&right.owner_id));
+    projectiles.sort_by(|left, right| left.id.cmp(&right.id));
 
     let mut arena_objects = world
         .query::<(&ArenaObject, &Position, &Size, &Velocity)>()
@@ -660,6 +809,8 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
 
     GameplaySnapshot {
         tick,
+        score: match_progress.score,
+        enemy_defeat_count: match_progress.enemy_defeat_count,
         players,
         zombies,
         arena_objects,
@@ -745,6 +896,13 @@ fn contains_player(world: &mut World, player_id: &str) -> bool {
         .any(|player| player.id == player_id)
 }
 
+fn contains_zombie(world: &mut World, zombie_id: &str) -> bool {
+    world
+        .query::<&Zombie>()
+        .iter(world)
+        .any(|zombie| zombie.id == zombie_id)
+}
+
 fn contains_arena_object(world: &mut World, arena_object_id: &str) -> bool {
     world
         .query::<&ArenaObject>()
@@ -814,6 +972,8 @@ fn reset_gameplay_world(world: &mut World) {
 
     *world.resource_mut::<SimulationTick>() = SimulationTick::default();
     *world.resource_mut::<PendingPlayerInputs>() = PendingPlayerInputs::default();
+    *world.resource_mut::<ProjectileSequence>() = ProjectileSequence::default();
+    *world.resource_mut::<MatchProgress>() = MatchProgress::default();
     *world.resource_mut::<WaveState>() = WaveState::default();
 }
 
@@ -1038,16 +1198,17 @@ fn advance_wave_spawns(
     let id = format!("wave-{}-{}-{}", wave_state.wave, kind, spawn_number);
 
     commands.spawn((
-        Zombie {
+        create_zombie(
             id,
-            kind: kind.to_owned(),
-            status: "spawning".to_owned(),
-            wave_number: Some(wave_state.wave),
-            spawn_started_tick: Some(tick.0),
-            spawn_activation_tick: Some(tick.0 + ENEMY_SPAWN_WARNING_TICKS),
-        },
+            kind,
+            "spawning",
+            Some(wave_state.wave),
+            Some(tick.0),
+            Some(tick.0 + ENEMY_SPAWN_WARNING_TICKS),
+        ),
         Position(position),
         Velocity(Vec2::ZERO),
+        KnockbackVelocity(Vec2::ZERO),
     ));
 
     wave_state.spawned += 1;
@@ -1067,6 +1228,7 @@ fn activate_spawning_zombies(tick: Res<SimulationTick>, mut zombies: Query<&mut 
                 .is_some_and(|activation_tick| tick.0 >= activation_tick)
         {
             zombie.status = "active".to_owned();
+            zombie.attack_cooldown_ticks_remaining = ENEMY_CONTACT_GRACE_TICKS;
         }
     }
 }
@@ -1110,6 +1272,8 @@ fn tick_weapon_cooldowns(mut weapons: Query<&mut WeaponCooldown>) {
 
 fn fire_weapons(
     mut commands: Commands,
+    tick: Res<SimulationTick>,
+    mut projectile_sequence: ResMut<ProjectileSequence>,
     mut players: Query<(
         &Player,
         &Position,
@@ -1123,14 +1287,24 @@ fn fire_weapons(
             continue;
         }
 
-        cooldown.remaining_ticks = FIRE_COOLDOWN_TICKS;
+        cooldown.remaining_ticks = PISTOL_COOLDOWN_TICKS;
+        projectile_sequence.0 += 1;
         commands.spawn((
             Projectile {
+                id: format!(
+                    "{}-pistol-round-{}-{}",
+                    player.id, tick.0, projectile_sequence.0
+                ),
+                kind: "pistol-round".to_owned(),
                 owner_id: player.id.clone(),
-                remaining_ticks: PROJECTILE_LIFETIME_TICKS,
+                damage: PISTOL_DAMAGE,
+                knockback_impulse: PISTOL_KNOCKBACK_IMPULSE,
+                blast_radius: None,
+                age_ticks: 0,
+                lifetime_ticks: PISTOL_PROJECTILE_LIFETIME_TICKS,
             },
-            Position(position.0 + aim.0 * 0.45),
-            Velocity(aim.0 * PROJECTILE_SPEED),
+            Position(position.0 + aim.0 * PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET),
+            Velocity(aim.0 * PISTOL_PROJECTILE_SPEED),
         ));
     }
 }
@@ -1154,68 +1328,189 @@ fn move_players(
 fn move_projectiles(
     mut commands: Commands,
     arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Projectile>>,
+    mut wave_state: ResMut<WaveState>,
+    mut match_progress: ResMut<MatchProgress>,
     mut projectiles: Query<
         (Entity, &mut Projectile, &mut Position, &Velocity),
-        Without<ArenaObject>,
+        (Without<ArenaObject>, Without<Zombie>),
+    >,
+    mut zombies: Query<
+        (
+            Entity,
+            &mut Zombie,
+            &Position,
+            &mut Velocity,
+            &mut KnockbackVelocity,
+        ),
+        Without<Projectile>,
     >,
 ) {
     let solid_rects = collect_solid_rects(&arena_objects);
 
     for (entity, mut projectile, mut position, velocity) in &mut projectiles {
-        if projectile.remaining_ticks == 0 {
+        if projectile.age_ticks >= projectile.lifetime_ticks {
             commands.entity(entity).despawn();
             continue;
         }
 
-        projectile.remaining_ticks -= 1;
+        projectile.age_ticks += 1;
         let next_position = position.0 + velocity.0 * FIXED_TIMESTEP;
-        if solid_rects
-            .iter()
-            .any(|rect| segment_intersects_rect(position.0, next_position, *rect))
-        {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        position.0 = next_position;
 
-        if projectile.remaining_ticks == 0 {
-            commands.entity(entity).despawn();
+        match projectile_hit(position.0, next_position, &solid_rects, &mut zombies) {
+            Some(ProjectileHit::Wall) => {
+                commands.entity(entity).despawn();
+            }
+            Some(ProjectileHit::Zombie(zombie_entity)) => {
+                if let Ok((_, mut zombie, _, mut zombie_velocity, mut knockback_velocity)) =
+                    zombies.get_mut(zombie_entity)
+                {
+                    damage_zombie(
+                        &mut zombie,
+                        &mut zombie_velocity,
+                        &mut knockback_velocity,
+                        projectile.damage,
+                        projectile.knockback_impulse,
+                        velocity.0,
+                        &mut wave_state,
+                        &mut match_progress,
+                    );
+                }
+                commands.entity(entity).despawn();
+            }
+            None => {
+                position.0 = next_position;
+
+                if projectile.age_ticks >= projectile.lifetime_ticks {
+                    commands.entity(entity).despawn();
+                }
+            }
         }
     }
 }
 
 fn move_zombies(
-    players: Query<&Position, (With<Player>, Without<Zombie>, Without<ArenaObject>)>,
+    players: Query<(&Player, &Position), (Without<Zombie>, Without<ArenaObject>)>,
     arena_objects: Query<(&ArenaObject, &Position, &Size), (Without<Player>, Without<Zombie>)>,
     mut zombies: Query<
-        (&Zombie, &mut Position, &mut Velocity),
+        (&mut Zombie, &mut Position, &mut Velocity),
         (With<Zombie>, Without<Player>, Without<ArenaObject>),
     >,
 ) {
     let player_positions = players
         .iter()
-        .map(|position| position.0)
+        .map(|(player, position)| (player.id.clone(), position.0))
         .collect::<Vec<_>>();
     let solid_rects = collect_solid_rects(&arena_objects);
 
-    for (zombie, mut zombie_position, mut velocity) in &mut zombies {
+    for (mut zombie, mut zombie_position, mut velocity) in &mut zombies {
         if zombie.status != "active" {
+            zombie.target_player_id = None;
             velocity.0 = Vec2::ZERO;
             continue;
         }
 
-        let Some(target) = nearest_position(zombie_position.0, &player_positions) else {
+        zombie.attack_cooldown_ticks_remaining =
+            zombie.attack_cooldown_ticks_remaining.saturating_sub(1);
+
+        let Some((target_player_id, target)) = nearest_player(zombie_position.0, &player_positions)
+        else {
+            zombie.target_player_id = None;
             velocity.0 = Vec2::ZERO;
             continue;
         };
 
-        velocity.0 = normalized_or_zero(target - zombie_position.0) * ZOMBIE_SPEED;
+        zombie.target_player_id = Some(target_player_id);
+        velocity.0 = normalized_or_zero(target - zombie_position.0) * zombie.movement_speed;
         zombie_position.0 = move_with_solid_rects(
             zombie_position.0,
             velocity.0 * FIXED_TIMESTEP,
             ACTOR_COLLISION_RADIUS,
             &solid_rects,
         );
+    }
+}
+
+fn projectile_hit(
+    start: Vec2,
+    end: Vec2,
+    solid_rects: &[SolidRect],
+    zombies: &mut Query<
+        (
+            Entity,
+            &mut Zombie,
+            &Position,
+            &mut Velocity,
+            &mut KnockbackVelocity,
+        ),
+        Without<Projectile>,
+    >,
+) -> Option<ProjectileHit> {
+    let mut nearest_hit = None;
+
+    for rect in solid_rects {
+        if let Some(fraction) = segment_rect_hit_fraction(start, end, *rect) {
+            nearest_projectile_hit(&mut nearest_hit, fraction, ProjectileHit::Wall);
+        }
+    }
+
+    for (entity, zombie, position, _, _) in zombies.iter_mut() {
+        if zombie.status != "active" || zombie.health <= 0 {
+            continue;
+        }
+
+        if let Some(fraction) =
+            segment_circle_hit_fraction(start, end, position.0, zombie.contact_radius)
+        {
+            nearest_projectile_hit(&mut nearest_hit, fraction, ProjectileHit::Zombie(entity));
+        }
+    }
+
+    nearest_hit.map(|(_, hit)| hit)
+}
+
+fn damage_zombie(
+    zombie: &mut Zombie,
+    velocity: &mut Velocity,
+    knockback_velocity: &mut KnockbackVelocity,
+    damage: u32,
+    knockback_impulse: f32,
+    projectile_velocity: Vec2,
+    wave_state: &mut WaveState,
+    match_progress: &mut MatchProgress,
+) {
+    zombie.health = zombie.health.saturating_sub(damage as i32);
+    knockback_velocity.0 = normalized_or_zero(projectile_velocity) * knockback_impulse;
+
+    if zombie.health > 0 {
+        return;
+    }
+
+    zombie.status = "defeated".to_owned();
+    zombie.health = 0;
+    zombie.target_player_id = None;
+    velocity.0 = Vec2::ZERO;
+
+    match_progress.enemy_defeat_count += 1;
+    match_progress.score += zombie.score_value;
+
+    if zombie.wave_number == Some(wave_state.wave) {
+        wave_state.defeated += 1;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ProjectileHit {
+    Wall,
+    Zombie(Entity),
+}
+
+fn nearest_projectile_hit(
+    nearest_hit: &mut Option<(f32, ProjectileHit)>,
+    fraction: f32,
+    hit: ProjectileHit,
+) {
+    if nearest_hit.is_none_or(|(nearest_fraction, _)| fraction < nearest_fraction) {
+        *nearest_hit = Some((fraction, hit));
     }
 }
 
@@ -1304,7 +1599,7 @@ fn circle_bounds_intersects_rect(position: Vec2, radius: f32, rect: SolidRect) -
         && position.y - radius < rect.max.y
 }
 
-fn segment_intersects_rect(start: Vec2, end: Vec2, rect: SolidRect) -> bool {
+fn segment_rect_hit_fraction(start: Vec2, end: Vec2, rect: SolidRect) -> Option<f32> {
     let delta = end - start;
     let mut t_min: f32 = 0.0;
     let mut t_max: f32 = 1.0;
@@ -1315,7 +1610,7 @@ fn segment_intersects_rect(start: Vec2, end: Vec2, rect: SolidRect) -> bool {
     ] {
         if direction.abs() <= f32::EPSILON {
             if origin < min || origin > max {
-                return false;
+                return None;
             }
             continue;
         }
@@ -1330,19 +1625,54 @@ fn segment_intersects_rect(start: Vec2, end: Vec2, rect: SolidRect) -> bool {
         t_min = t_min.max(near);
         t_max = t_max.min(far);
         if t_min > t_max {
-            return false;
+            return None;
         }
     }
 
-    true
+    Some(t_min.max(0.0))
 }
 
-fn nearest_position(origin: Vec2, candidates: &[Vec2]) -> Option<Vec2> {
-    candidates.iter().copied().min_by(|left, right| {
-        origin
-            .distance_squared(*left)
-            .total_cmp(&origin.distance_squared(*right))
-    })
+fn segment_circle_hit_fraction(start: Vec2, end: Vec2, center: Vec2, radius: f32) -> Option<f32> {
+    let delta = end - start;
+    let offset = start - center;
+    let radius_squared = radius * radius;
+    let a = delta.length_squared();
+
+    if a <= f32::EPSILON {
+        return (offset.length_squared() <= radius_squared).then_some(0.0);
+    }
+
+    if offset.length_squared() <= radius_squared {
+        return Some(0.0);
+    }
+
+    let b = 2.0 * offset.dot(delta);
+    let c = offset.length_squared() - radius_squared;
+    let discriminant = b * b - 4.0 * a * c;
+
+    if discriminant < 0.0 {
+        return None;
+    }
+
+    let root = discriminant.sqrt();
+    let near = (-b - root) / (2.0 * a);
+    let far = (-b + root) / (2.0 * a);
+
+    [near, far]
+        .into_iter()
+        .filter(|fraction| (0.0..=1.0).contains(fraction))
+        .min_by(|left, right| left.total_cmp(right))
+}
+
+fn nearest_player(origin: Vec2, candidates: &[(String, Vec2)]) -> Option<(String, Vec2)> {
+    candidates
+        .iter()
+        .min_by(|(_, left), (_, right)| {
+            origin
+                .distance_squared(*left)
+                .total_cmp(&origin.distance_squared(*right))
+        })
+        .map(|(player_id, position)| (player_id.clone(), *position))
 }
 
 fn normalized_or_zero(vector: Vec2) -> Vec2 {
@@ -1358,6 +1688,70 @@ fn read_body_mode(body_mode: Option<&str>) -> &'static str {
         Some("dynamic") => "dynamic",
         _ => "fixed",
     }
+}
+
+fn create_zombie(
+    id: String,
+    kind: &str,
+    status: &str,
+    wave_number: Option<u32>,
+    spawn_started_tick: Option<u64>,
+    spawn_activation_tick: Option<u64>,
+) -> Zombie {
+    let kind = read_enemy_kind(kind).to_owned();
+    let max_health = enemy_max_health(&kind);
+    let movement_speed = enemy_movement_speed(&kind);
+
+    Zombie {
+        id,
+        kind,
+        status: read_enemy_status(status).to_owned(),
+        wave_number,
+        spawn_started_tick,
+        spawn_activation_tick,
+        health: max_health,
+        max_health,
+        movement_speed,
+        contact_damage: ZOMBIE_CONTACT_DAMAGE,
+        contact_radius: ZOMBIE_CONTACT_RADIUS,
+        attack_cooldown_ticks: ZOMBIE_ATTACK_COOLDOWN_TICKS,
+        attack_cooldown_ticks_remaining: 0,
+        contact_knockback_impulse: ZOMBIE_CONTACT_KNOCKBACK_IMPULSE,
+        score_value: ZOMBIE_SCORE_VALUE,
+        target_player_id: None,
+    }
+}
+
+fn read_enemy_kind(kind: &str) -> &'static str {
+    match kind {
+        "brute" => "brute",
+        "runner" => "runner",
+        _ => "zombie",
+    }
+}
+
+fn read_enemy_status(status: &str) -> &'static str {
+    match status {
+        "spawning" => "spawning",
+        "defeated" => "defeated",
+        _ => "active",
+    }
+}
+
+fn enemy_max_health(_kind: &str) -> i32 {
+    ZOMBIE_HEALTH
+}
+
+fn enemy_movement_speed(_kind: &str) -> f32 {
+    ZOMBIE_SPEED
+}
+
+fn non_negative_u32(value: i32) -> Option<u32> {
+    (value >= 0).then_some(value as u32)
+}
+
+fn non_negative_u64(value: i32) -> Option<u64> {
+    (value >= 0).then_some(value as u64)
 }
 
 fn entrance_positions(world: &mut World) -> Vec<Vec2> {
@@ -1696,6 +2090,22 @@ mod tests {
         app.update();
         let first_snapshot = snapshot(app.world_mut());
         assert_eq!(first_snapshot.projectiles.len(), 1);
+        assert_eq!(
+            first_snapshot.projectiles[0].id,
+            "online-1-pistol-round-1-1"
+        );
+        assert_eq!(first_snapshot.projectiles[0].kind, "pistol-round");
+        assert_eq!(first_snapshot.projectiles[0].owner_id, "online-1");
+        assert_eq!(first_snapshot.projectiles[0].damage, PISTOL_DAMAGE);
+        assert_eq!(
+            first_snapshot.projectiles[0].knockback_impulse,
+            PISTOL_KNOCKBACK_IMPULSE
+        );
+        assert_eq!(first_snapshot.projectiles[0].age_ticks, 1);
+        assert_eq!(
+            first_snapshot.projectiles[0].lifetime_ticks,
+            PISTOL_PROJECTILE_LIFETIME_TICKS
+        );
 
         app.update();
         let next_snapshot = snapshot(app.world_mut());
@@ -1703,6 +2113,62 @@ mod tests {
         assert!(
             next_snapshot.projectiles[0].position[0] > first_snapshot.projectiles[0].position[0]
         );
+    }
+
+    #[test]
+    fn pistol_projectiles_damage_and_defeat_active_zombies() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+
+        let mut zombie = create_zombie(
+            "wave-1-zombie-1".to_owned(),
+            "zombie",
+            "active",
+            Some(1),
+            None,
+            None,
+        );
+        zombie.health = PISTOL_DAMAGE as i32;
+        spawn_zombie_entity(app.world_mut(), zombie, [1.3, 0.0]);
+
+        {
+            let mut wave_state = app.world_mut().resource_mut::<WaveState>();
+            start_wave(&mut wave_state, 1, 0);
+            wave_state.spawned = 1;
+        }
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "player1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        );
+
+        app.update();
+
+        let snapshot = snapshot(app.world_mut());
+        let zombie = snapshot
+            .zombies
+            .iter()
+            .find(|candidate| candidate.id == "wave-1-zombie-1")
+            .expect("zombie remains in defeated snapshot");
+
+        assert!(snapshot.projectiles.is_empty());
+        assert_eq!(zombie.status, "defeated");
+        assert_eq!(zombie.health, 0);
+        assert_eq!(zombie.knockback_velocity, [PISTOL_KNOCKBACK_IMPULSE, 0.0]);
+        assert_eq!(snapshot.score, ZOMBIE_SCORE_VALUE);
+        assert_eq!(snapshot.enemy_defeat_count, 1);
+        assert_eq!(snapshot.wave_state.defeated, 1);
     }
 
     #[test]

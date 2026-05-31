@@ -30,10 +30,8 @@ import {
 import type { GameSimulation } from '../simulation-core'
 
 const BEVY_DEFAULT_MATCH_ID = 'bevy-gameplay'
-const PROJECTILE_SPEED = 16
-const PROJECTILE_LIFETIME_TICKS = 42
 const PLAYER_SPEED = 5.2
-const ZOMBIE_SPEED = 1.45
+const PISTOL_COOLDOWN_TICKS = 18
 
 type BevyGameSimulationConfig = Partial<GameSimulationConfig>
 type BevyLifecycleEventKind = 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
@@ -62,7 +60,6 @@ class BevyGameSimulation implements GameSimulation {
   private readonly events: SimulationEvent[] = []
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
-  private readonly enemyMetadata = new Map<string, SimulationEnemyRegistration>()
 
   constructor(
     private readonly gameplay: WasmBevyGameplay,
@@ -117,7 +114,6 @@ class BevyGameSimulation implements GameSimulation {
     this.snapshotSeq = 0
     this.inputSeqByPlayer = {}
     this.playerMetadata.clear()
-    this.enemyMetadata.clear()
     this.gameplay.reset()
     this.registerConfig(config)
   }
@@ -180,7 +176,6 @@ class BevyGameSimulation implements GameSimulation {
         break
       case 'enemy':
         this.gameplay.removeZombie(entityId)
-        this.enemyMetadata.delete(entityId)
         break
       case 'arena-object':
         this.gameplay.removeArenaObject(entityId)
@@ -293,7 +288,6 @@ class BevyGameSimulation implements GameSimulation {
     )
     const enemies = snapshot.zombies.map(zombie => {
       const previous = this.lastSnapshot?.enemies.find(candidate => candidate.id === zombie.id)
-      const metadata = this.enemyMetadata.get(zombie.id)
 
       return bevyEnemyState({
         id: zombie.id,
@@ -303,25 +297,33 @@ class BevyGameSimulation implements GameSimulation {
         spawnStartedTick: zombie.spawn_started_tick,
         spawnActivationTick: zombie.spawn_activation_tick,
         position: vectorFromTuple(zombie.position),
+        velocity: vectorFromTuple(zombie.velocity),
+        knockbackVelocity: vectorFromTuple(zombie.knockback_velocity),
+        health: zombie.health,
+        maxHealth: zombie.max_health,
+        movementSpeed: zombie.movement_speed,
+        contactDamage: zombie.contact_damage,
+        contactRadius: zombie.contact_radius,
+        attackCooldownTicks: zombie.attack_cooldown_ticks,
+        attackCooldownTicksRemaining: zombie.attack_cooldown_ticks_remaining,
+        contactKnockbackImpulse: zombie.contact_knockback_impulse,
+        scoreValue: zombie.score_value,
+        targetPlayerId: zombie.target_player_id,
         previous,
-        metadata,
       })
     })
-    const projectiles = snapshot.projectiles.map((projectile, index) => {
-      const position = vectorFromTuple(projectile.position)
-      const previous = this.lastSnapshot?.projectiles.find(candidate => candidate.id === bevyProjectileId(projectile.owner_id, index))
-
+    const projectiles = snapshot.projectiles.map((projectile) => {
       return {
-        id: bevyProjectileId(projectile.owner_id, index),
-        kind: 'pistol-round',
+        id: projectile.id,
+        kind: projectile.kind as SimulationProjectileState['kind'],
         ownerPlayerId: projectile.owner_id,
-        position,
-        velocity: previous ? velocityBetween(previous.position, position) : { x: PROJECTILE_SPEED, y: 0 },
-        damage: 20,
-        knockbackImpulse: 2.2,
-        blastRadius: null,
-        ageTicks: PROJECTILE_LIFETIME_TICKS - projectile.remaining_ticks,
-        lifetimeTicks: PROJECTILE_LIFETIME_TICKS,
+        position: vectorFromTuple(projectile.position),
+        velocity: vectorFromTuple(projectile.velocity),
+        damage: projectile.damage,
+        knockbackImpulse: projectile.knockback_impulse,
+        blastRadius: projectile.blast_radius,
+        ageTicks: projectile.age_ticks,
+        lifetimeTicks: projectile.lifetime_ticks,
       } satisfies SimulationProjectileState
     })
     const arenaObjects = snapshot.arena_objects.map(bevyArenaObjectState)
@@ -336,6 +338,8 @@ class BevyGameSimulation implements GameSimulation {
       this.lifecycle,
       snapshot.tick,
       snapshot.wave_state,
+      snapshot.score,
+      snapshot.enemy_defeat_count,
     )
     const activeEnemyCount = enemies.filter(enemy => enemy.status === 'active').length
 
@@ -410,11 +414,24 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   private registerEnemyCore(registration: SimulationEnemyRegistration): void {
-    this.enemyMetadata.set(registration.id, registration)
-    this.gameplay.registerZombie(registration.id, [
-      registration.position.x,
-      registration.position.y,
-    ])
+    this.gameplay.registerZombie({
+      id: registration.id,
+      kind: registration.kind,
+      status: registration.status,
+      position: [registration.position.x, registration.position.y],
+      waveNumber: registration.waveNumber,
+      spawnStartedTick: registration.spawnStartedTick,
+      spawnActivationTick: registration.spawnActivationTick,
+      health: registration.health,
+      maxHealth: registration.maxHealth,
+      movementSpeed: registration.movementSpeed,
+      contactDamage: registration.contactDamage,
+      contactRadius: registration.contactRadius,
+      attackCooldownTicks: registration.attackCooldownTicks,
+      attackCooldownTicksRemaining: registration.attackCooldownTicksRemaining,
+      contactKnockbackImpulse: registration.contactKnockbackImpulse,
+      scoreValue: registration.scoreValue,
+    })
   }
 
   private registerArenaObjectCore(registration: SimulationArenaObjectRegistration): void {
@@ -512,29 +529,40 @@ function bevyEnemyState(options: {
   spawnStartedTick: number | null
   spawnActivationTick: number | null
   position: SimulationEnemyState['position']
+  velocity: SimulationEnemyState['velocity']
+  knockbackVelocity: SimulationEnemyState['knockbackVelocity']
+  health: number
+  maxHealth: number
+  movementSpeed: number
+  contactDamage: number
+  contactRadius: number
+  attackCooldownTicks: number
+  attackCooldownTicksRemaining: number
+  contactKnockbackImpulse: number
+  scoreValue: number
+  targetPlayerId: SimulationEnemyState['targetPlayerId']
   previous?: SimulationEnemyState
-  metadata?: SimulationEnemyRegistration
 }): SimulationEnemyState {
   return {
     id: options.id,
-    kind: options.metadata?.kind ?? (options.kind as SimulationEnemyState['kind']),
-    status: options.metadata?.status ?? (options.status as SimulationEnemyState['status']),
-    waveNumber: options.metadata?.waveNumber ?? options.waveNumber,
-    spawnStartedTick: options.metadata?.spawnStartedTick ?? options.spawnStartedTick,
-    spawnActivationTick: options.metadata?.spawnActivationTick ?? options.spawnActivationTick,
+    kind: options.kind as SimulationEnemyState['kind'],
+    status: options.status as SimulationEnemyState['status'],
+    waveNumber: options.waveNumber,
+    spawnStartedTick: options.spawnStartedTick,
+    spawnActivationTick: options.spawnActivationTick,
     position: options.position,
-    velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
-    knockbackVelocity: { x: 0, y: 0 },
-    health: options.metadata?.health ?? options.previous?.health ?? 30,
-    maxHealth: options.metadata?.maxHealth ?? options.previous?.maxHealth ?? 30,
-    movementSpeed: options.metadata?.movementSpeed ?? ZOMBIE_SPEED,
-    contactDamage: options.metadata?.contactDamage ?? 10,
-    contactRadius: options.metadata?.contactRadius ?? 0.82,
-    attackCooldownTicks: options.metadata?.attackCooldownTicks ?? 36,
-    attackCooldownTicksRemaining: options.metadata?.attackCooldownTicksRemaining ?? 0,
-    contactKnockbackImpulse: options.metadata?.contactKnockbackImpulse ?? 4,
-    scoreValue: options.metadata?.scoreValue ?? 10,
-    targetPlayerId: options.metadata?.targetPlayerId ?? null,
+    velocity: options.previous ? velocityBetween(options.previous.position, options.position) : options.velocity,
+    knockbackVelocity: options.knockbackVelocity,
+    health: options.health,
+    maxHealth: options.maxHealth,
+    movementSpeed: options.movementSpeed,
+    contactDamage: options.contactDamage,
+    contactRadius: options.contactRadius,
+    attackCooldownTicks: options.attackCooldownTicks,
+    attackCooldownTicksRemaining: options.attackCooldownTicksRemaining,
+    contactKnockbackImpulse: options.contactKnockbackImpulse,
+    scoreValue: options.scoreValue,
+    targetPlayerId: options.targetPlayerId,
   }
 }
 
@@ -543,6 +571,8 @@ function bevyMatchState(
   lifecycle: SimulationMatchState['lifecycle'],
   tick: number,
   waveState: BevyGameplaySnapshot['wave_state'],
+  score: number,
+  enemyDefeatCount: number,
 ): SimulationMatchState {
   return {
     id: matchId,
@@ -561,8 +591,8 @@ function bevyMatchState(
       entranceIndex: waveState.entrance_index,
       entrances: waveState.entrances.map(vectorFromTuple),
     },
-    score: 0,
-    enemyDefeatCount: 0,
+    score,
+    enemyDefeatCount,
     startedAtTick: lifecycle === 'lobby' ? null : 0,
     pausedAtTick: lifecycle === 'paused' ? tick : null,
     endedAtTick: lifecycle === 'ended' ? tick : null,
@@ -593,7 +623,7 @@ function bevyWeaponInventory(): SimulationPlayerWeaponInventory {
 function bevyWeaponDefinitions(): SimulationWeaponDefinitionSnapshots {
   return {
     pistol: {
-      cooldownTicks: 8,
+      cooldownTicks: PISTOL_COOLDOWN_TICKS,
       aimCueDistance: 4,
       spreadAngles: [0],
       fuseTicks: null,
@@ -614,10 +644,6 @@ function bevyWeaponDefinitions(): SimulationWeaponDefinitionSnapshots {
       blastRadius: 2.4,
     },
   }
-}
-
-function bevyProjectileId(ownerPlayerId: string, index: number): string {
-  return `bevy-projectile:${ownerPlayerId}:${index}`
 }
 
 function vectorFromTuple(tuple: readonly [number, number]) {
