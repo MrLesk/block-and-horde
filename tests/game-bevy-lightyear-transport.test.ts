@@ -297,6 +297,10 @@ describe('Bevy Lightyear raw link bridge', () => {
       hostGameplay.registerPlayer('online-1', 'guest', [0, 0], {
         currentWeapon: 'grenade',
       })
+      hostGameplay.registerPlayer('target', 'host-local', [13, 0], {
+        health: 80,
+        maxHealth: 100,
+      })
 
       hostSession = createBevyLightyearHostPeerSession({
         gameplay: hostGameplay,
@@ -336,24 +340,44 @@ describe('Bevy Lightyear raw link bridge', () => {
       expect(armedSnapshot.events).toEqual([])
 
       const explodedSnapshot = hostSession.stepTicks(89)
-      expect(explodedSnapshot.events).toEqual([
+      expect(explodedSnapshot.players.find(player => player.id === 'target')).toEqual(expect.objectContaining({
+        status: 'down',
+        health: 0,
+        knockback_velocity: [120, 0],
+      }))
+      expect(explodedSnapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-downed',
+          player_id: 'target',
+        }),
         expect.objectContaining({
           kind: 'explosion',
           entity_id: armedSnapshot.projectiles[0]!.id,
+          affected_entity_ids: ['target'],
         }),
-      ])
+      ]))
 
       expect(hostSession.flushOutbound()).toBeGreaterThan(0)
       await waitFor(() => expect(guestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
       guestSession.stepTicks(1)
 
       const receivedSnapshot = guestSession.drainSnapshots().at(-1)
-      expect(receivedSnapshot?.events).toEqual([
+      expect(receivedSnapshot?.players.find(player => player.id === 'target')).toEqual(expect.objectContaining({
+        status: 'down',
+        health: 0,
+        knockback_velocity: [120, 0],
+      }))
+      expect(receivedSnapshot?.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-downed',
+          player_id: 'target',
+        }),
         expect.objectContaining({
           kind: 'explosion',
           entity_id: armedSnapshot.projectiles[0]!.id,
+          affected_entity_ids: ['target'],
         }),
-      ])
+      ]))
     } finally {
       hostSession?.dispose()
       guestSession?.dispose()

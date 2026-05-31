@@ -2290,7 +2290,20 @@ fn add_weapon_ammo(weapon: &mut PlayerWeaponState, amount: u32) {
 fn move_projectiles(
     mut commands: Commands,
     tick: Res<SimulationTick>,
-    players: Query<&Player>,
+    mut players: ParamSet<(
+        Query<&Player, Without<Projectile>>,
+        Query<
+            (
+                Entity,
+                &mut Player,
+                &Position,
+                &mut MovementIntent,
+                &mut FireIntent,
+                &mut KnockbackVelocity,
+            ),
+            (Without<Projectile>, Without<Zombie>, Without<ArenaObject>),
+        >,
+    )>,
     mut arena_objects: Query<
         (
             Entity,
@@ -2300,14 +2313,14 @@ fn move_projectiles(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
     mut wave_state: ResMut<WaveState>,
     mut match_progress: ResMut<MatchProgress>,
     mut gameplay_events: ResMut<GameplayEvents>,
     mut projectiles: Query<
         (Entity, &mut Projectile, &mut Position, &mut Velocity),
-        (Without<ArenaObject>, Without<Zombie>),
+        (Without<ArenaObject>, Without<Zombie>, Without<Player>),
     >,
     mut zombies: Query<
         (
@@ -2317,14 +2330,20 @@ fn move_projectiles(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        Without<Projectile>,
+        (Without<Projectile>, Without<Player>),
     >,
 ) {
     let wall_rects = collect_projectile_wall_rects(&mut arena_objects);
     let existing_debris_count = active_debris_count(&mut arena_objects);
-    let dynamic_body_count = dynamic_body_count(&players, &mut zombies, &mut arena_objects)
+    let player_count = players
+        .p0()
+        .iter()
+        .filter(|player| player.status == "alive")
+        .count() as u32;
+    let dynamic_body_count = dynamic_body_count(player_count, &mut zombies, &mut arena_objects)
         + projectiles.iter().count() as u32;
     let mut pending_debris_count = 0;
+    let mut player_query = players.p1();
 
     for (entity, mut projectile, mut position, mut velocity) in &mut projectiles {
         if projectile.age_ticks >= projectile.lifetime_ticks {
@@ -2336,6 +2355,7 @@ fn move_projectiles(
                     position.0,
                     tick.0,
                     &mut zombies,
+                    &mut player_query,
                     &mut arena_objects,
                     &mut wave_state,
                     &mut match_progress,
@@ -2376,6 +2396,7 @@ fn move_projectiles(
                     position.0,
                     tick.0,
                     &mut zombies,
+                    &mut player_query,
                     &mut arena_objects,
                     &mut wave_state,
                     &mut match_progress,
@@ -2449,6 +2470,7 @@ fn move_projectiles(
                             projectile.knockback_impulse,
                             tick.0,
                             &mut zombies,
+                            &mut player_query,
                             &mut arena_objects,
                             &mut wave_state,
                             &mut match_progress,
@@ -2802,7 +2824,7 @@ fn projectile_hit(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
     zombies: &mut Query<
         (
@@ -2812,7 +2834,7 @@ fn projectile_hit(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        Without<Projectile>,
+        (Without<Projectile>, Without<Player>),
     >,
 ) -> Option<ProjectileHit> {
     let mut nearest_hit = None;
@@ -2989,7 +3011,18 @@ fn explode_grenade(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        Without<Projectile>,
+        (Without<Projectile>, Without<Player>),
+    >,
+    players: &mut Query<
+        (
+            Entity,
+            &mut Player,
+            &Position,
+            &mut MovementIntent,
+            &mut FireIntent,
+            &mut KnockbackVelocity,
+        ),
+        (Without<Projectile>, Without<Zombie>, Without<ArenaObject>),
     >,
     arena_objects: &mut Query<
         (
@@ -3000,7 +3033,7 @@ fn explode_grenade(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
     wave_state: &mut WaveState,
     match_progress: &mut MatchProgress,
@@ -3022,6 +3055,7 @@ fn explode_grenade(
         projectile.knockback_impulse,
         tick,
         zombies,
+        players,
         arena_objects,
         wave_state,
         match_progress,
@@ -3050,7 +3084,18 @@ fn apply_explosion(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        Without<Projectile>,
+        (Without<Projectile>, Without<Player>),
+    >,
+    players: &mut Query<
+        (
+            Entity,
+            &mut Player,
+            &Position,
+            &mut MovementIntent,
+            &mut FireIntent,
+            &mut KnockbackVelocity,
+        ),
+        (Without<Projectile>, Without<Zombie>, Without<ArenaObject>),
     >,
     arena_objects: &mut Query<
         (
@@ -3061,7 +3106,7 @@ fn apply_explosion(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
     wave_state: &mut WaveState,
     match_progress: &mut MatchProgress,
@@ -3101,6 +3146,33 @@ fn apply_explosion(
             tick,
             gameplay_events,
         );
+    }
+
+    for (entity, mut player, player_position, mut movement, mut fire, mut player_knockback) in
+        players.iter_mut()
+    {
+        if player.status != "alive" || !within_radius(position, player_position.0, radius) {
+            continue;
+        }
+
+        affected_entity_ids.push(player.id.clone());
+        let knockback_direction = non_zero_direction(player_position.0 - position);
+        player.health = (player.health - damage as i32).max(0);
+        player_knockback.0 = knockback_direction * knockback_impulse;
+
+        if player.health == 0 {
+            player.status = "down".to_owned();
+            movement.0 = Vec2::ZERO;
+            fire.0 = false;
+            commands.entity(entity).remove::<PlayerRevive>();
+            push_basic_gameplay_event(
+                gameplay_events,
+                tick,
+                "player-downed",
+                None,
+                Some(player.id.clone()),
+            );
+        }
     }
 
     for (
@@ -3400,7 +3472,7 @@ fn collect_projectile_wall_rects(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
 ) -> Vec<SolidRect> {
     arena_objects
@@ -3423,7 +3495,7 @@ fn active_debris_count(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
 ) -> u32 {
     arena_objects
@@ -3435,7 +3507,7 @@ fn active_debris_count(
 }
 
 fn dynamic_body_count(
-    players: &Query<&Player>,
+    player_count: u32,
     zombies: &mut Query<
         (
             Entity,
@@ -3444,7 +3516,7 @@ fn dynamic_body_count(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        Without<Projectile>,
+        (Without<Projectile>, Without<Player>),
     >,
     arena_objects: &mut Query<
         (
@@ -3455,13 +3527,9 @@ fn dynamic_body_count(
             &mut Velocity,
             &mut KnockbackVelocity,
         ),
-        (Without<Projectile>, Without<Zombie>),
+        (Without<Projectile>, Without<Zombie>, Without<Player>),
     >,
 ) -> u32 {
-    let player_count = players
-        .iter()
-        .filter(|player| player.status == "alive")
-        .count();
     let zombie_count = zombies
         .iter_mut()
         .filter(|(_, zombie, _, _, _)| zombie.status != "defeated")
@@ -3473,7 +3541,7 @@ fn dynamic_body_count(
         })
         .count();
 
-    (player_count + zombie_count + arena_object_count) as u32
+    player_count + zombie_count as u32 + arena_object_count as u32
 }
 
 fn arena_object_blocks_projectiles(arena_object: &ArenaObject) -> bool {
@@ -4533,8 +4601,114 @@ mod tests {
     }
 
     #[test]
+    fn grenade_explosions_damage_and_down_alive_players() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [1.0, 0.0],
+            GRENADE_DAMAGE as i32,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_player(
+            app.world_mut(),
+            "player2",
+            PlayerSource::HostLocal,
+            [4.0, 0.0],
+        );
+        spawn_player_with_health(
+            app.world_mut(),
+            "player3",
+            PlayerSource::HostLocal,
+            [0.5, 0.0],
+            0,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        app.world_mut()
+            .query::<(&Player, &mut MovementIntent, &mut FireIntent)>()
+            .iter_mut(app.world_mut())
+            .for_each(|(player, mut movement, mut fire)| {
+                if player.id == "player1" {
+                    movement.0 = Vec2::X;
+                    fire.0 = true;
+                }
+            });
+        app.world_mut().spawn((
+            Projectile {
+                id: "grenade-1".to_owned(),
+                kind: "grenade".to_owned(),
+                owner_id: "player1".to_owned(),
+                damage: GRENADE_DAMAGE,
+                knockback_impulse: GRENADE_KNOCKBACK_IMPULSE,
+                blast_radius: Some(GRENADE_BLAST_RADIUS),
+                age_ticks: 0,
+                lifetime_ticks: 0,
+            },
+            Position(Vec2::ZERO),
+            Velocity(Vec2::ZERO),
+        ));
+
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player1 = snapshot
+            .players
+            .iter()
+            .find(|player| player.id == "player1")
+            .expect("blast target remains in snapshot");
+        let player2 = snapshot
+            .players
+            .iter()
+            .find(|player| player.id == "player2")
+            .expect("outside player remains in snapshot");
+        let player3 = snapshot
+            .players
+            .iter()
+            .find(|player| player.id == "player3")
+            .expect("already downed player remains in snapshot");
+        let explosion = snapshot
+            .events
+            .iter()
+            .find(|event| event.kind == "explosion")
+            .expect("grenade explosion emitted");
+
+        assert_eq!(player1.status, "down");
+        assert_eq!(player1.health, 0);
+        assert_eq!(player1.movement_intent, [0.0, 0.0]);
+        assert!(!player1.firing);
+        assert_eq!(player1.knockback_velocity, [GRENADE_KNOCKBACK_IMPULSE, 0.0]);
+        assert_eq!(
+            player1
+                .revive
+                .as_ref()
+                .expect("new revive state starts after downing")
+                .progress_ticks,
+            0
+        );
+        assert_eq!(player2.status, "alive");
+        assert_eq!(player2.health, DEFAULT_PLAYER_HEALTH);
+        assert_eq!(player2.knockback_velocity, [0.0, 0.0]);
+        assert_eq!(player3.status, "down");
+        assert_eq!(player3.health, 0);
+        assert_eq!(player3.knockback_velocity, [0.0, 0.0]);
+        assert_eq!(explosion.affected_entity_ids, vec!["player1"]);
+        assert!(snapshot.events.iter().any(|event| {
+            event.kind == "player-downed" && event.player_id.as_deref() == Some("player1")
+        }));
+        assert_eq!(snapshot.match_state.lifecycle, "running");
+    }
+
+    #[test]
     fn destroyed_barrels_emit_explosions_without_persistent_debris() {
         let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 1.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+        );
         spawn_zombie(app.world_mut(), "zombie-1", [1.0, 0.0]);
         spawn_arena_object(
             app.world_mut(),
@@ -4591,8 +4765,16 @@ mod tests {
                 .status,
             "defeated"
         );
+        let player = snapshot
+            .players
+            .iter()
+            .find(|player| player.id == "player1")
+            .expect("player remains in snapshot");
+        assert_eq!(player.status, "alive");
+        assert_eq!(player.health, DEFAULT_PLAYER_HEALTH - GRENADE_DAMAGE as i32);
+        assert_eq!(player.knockback_velocity, [0.0, GRENADE_KNOCKBACK_IMPULSE]);
         assert_eq!(explosion.entity_id.as_deref(), Some("barrel-1"));
-        assert_eq!(explosion.affected_entity_ids, vec!["zombie-1"]);
+        assert_eq!(explosion.affected_entity_ids, vec!["zombie-1", "player1"]);
         assert!(snapshot.pickups.is_empty());
         assert!(snapshot
             .arena_objects

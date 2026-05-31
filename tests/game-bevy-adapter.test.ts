@@ -338,6 +338,71 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy grenade explosion damage to player snapshots and events', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-grenade-player-damage',
+      players: [
+        {
+          id: 'thrower',
+          seat: 'thrower',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'grenade',
+        },
+        {
+          id: 'target',
+          seat: 'target',
+          position: { x: 13, y: 0 },
+          health: 80,
+          maxHealth: 100,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'thrower',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const explodedStep = simulation.stepTicks(90)
+      const snapshot = simulation.snapshot()
+      const target = snapshot.players.find(player => player.id === 'target')
+
+      expect(target).toEqual(expect.objectContaining({
+        status: 'down',
+        health: 0,
+        movementIntent: { x: 0, y: 0 },
+        firing: false,
+        knockbackVelocity: { x: 120, y: 0 },
+        revive: expect.objectContaining({
+          progressTicks: 0,
+        }),
+      }))
+      expect(snapshot.players.find(player => player.id === 'thrower')).toEqual(expect.objectContaining({
+        status: 'alive',
+        health: 100,
+      }))
+      expect(explodedStep.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-downed',
+          playerId: 'target',
+        }),
+        expect.objectContaining({
+          kind: 'explosion',
+          affectedEntityIds: ['target'],
+        }),
+      ]))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('registers, maps, collects, and removes Bevy pickups', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-pickups',

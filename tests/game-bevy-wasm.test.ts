@@ -105,6 +105,59 @@ describe('Bevy/WASM gameplay bridge', () => {
     }
   })
 
+  it('applies Bevy grenade explosions to players in WASM snapshots', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('thrower', 'host-local', [0, 0], {
+        currentWeapon: 'grenade',
+      })
+      gameplay.registerPlayer('target', 'guest', [13, 0], {
+        health: 80,
+        maxHealth: 100,
+      })
+      gameplay.queuePlayerInput({
+        playerId: 'thrower',
+        inputSeq: 1,
+        movement: [0, 0],
+        aim: [1, 0],
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const explodedSnapshot = gameplay.stepTicks(90)
+      const target = explodedSnapshot.players.find(player => player.id === 'target')
+      const thrower = explodedSnapshot.players.find(player => player.id === 'thrower')
+
+      expect(target).toEqual(expect.objectContaining({
+        status: 'down',
+        health: 0,
+        movement_intent: [0, 0],
+        firing: false,
+        knockback_velocity: [120, 0],
+      }))
+      expect(target?.revive).toEqual(expect.objectContaining({
+        progress_ticks: 0,
+      }))
+      expect(thrower).toEqual(expect.objectContaining({
+        status: 'alive',
+        health: 100,
+      }))
+      expect(explodedSnapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-downed',
+          player_id: 'target',
+        }),
+        expect.objectContaining({
+          kind: 'explosion',
+          affected_entity_ids: ['target'],
+        }),
+      ]))
+    } finally {
+      gameplay.dispose()
+    }
+  })
+
   it('registers and collects pickups from TypeScript', async () => {
     const gameplay = await createWasmBevyGameplay()
 
