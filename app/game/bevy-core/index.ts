@@ -2,6 +2,12 @@ export {
   createBevyGameSimulation,
 } from './bevy-game-simulation'
 export {
+  createBevyLightyearDataChannelBridge,
+  type BevyLightyearDataChannel,
+  type BevyLightyearDataChannelBridge,
+  type BevyLightyearInboundPacket,
+} from './bevy-lightyear-transport'
+export {
   WasmBevyGameplay,
   createWasmBevyGameplay,
   type BevyGameplayActorSnapshot,

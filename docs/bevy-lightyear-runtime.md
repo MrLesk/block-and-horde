@@ -61,6 +61,13 @@ switch is explicit. Cloudflare continues to host the website and coordinate room
 signaling only. It does not run gameplay simulation or relay authoritative match
 state.
 
+The browser bridge can now bind a raw Lightyear link id to a binary
+DataChannel-like transport. Inbound `ArrayBuffer`, typed-array, and `Blob`
+messages become raw link packets, and outbound raw link packets are drained and
+sent as binary DataChannel payloads while the channel is open. This is the
+transport adapter for the Lightyear path; the existing JSON room session remains
+the production protocol until the gameplay session switch is explicit.
+
 ## Validation
 
 Run the Bevy and Lightyear slice with:

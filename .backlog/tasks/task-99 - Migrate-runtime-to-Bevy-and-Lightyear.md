@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 15:52'
+updated_date: '2026-05-31 15:57'
 labels:
   - architecture
   - runtime
@@ -61,6 +61,8 @@ Completed TASK-99.4: Bevy WASM snapshots now carry player movement intent, aim d
 Completed TASK-99.5: the Bevy WASM bridge now exposes stable Lightyear raw-link handles for browser transport integration. Existing WebRTC DataChannels are the selected migration path into Lightyear raw links; native Rust tests prove Lightyear raw connection behavior, and Vitest proves the browser bridge can move packet bytes through the generated wrapper. Production match play and room networking remain on the existing runtime until the explicit integration switch.
 
 Completed TASK-99.6: host room match orchestration can now use an injected simulation factory, allowing the existing room lifecycle to run against the Bevy-backed simulation adapter in tests. The default room path still uses the current `game-core` WASM simulation; Bevy integration is proven for join, input selection, match start, guest input, host stepping, guest snapshots, restart-to-lobby, and guest removal without switching production runtime yet.
+
+Completed TASK-99.7: added the browser-side binary DataChannel pump for Bevy/Lightyear raw links. The adapter binds DataChannel-like transports to Bevy raw link ids, converts inbound binary browser payloads into raw link packets, drains outbound raw link packets back to DataChannels, and is covered for both client and server-peer link shapes. Production room sessions still use the current JSON protocol until the explicit Lightyear session switch.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

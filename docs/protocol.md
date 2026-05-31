@@ -145,6 +145,13 @@ array, so browsers gather direct ICE candidates without a relay service.
 | `bh-control-v1` | Ordered, reliable | `lobby.state`, `guest.lobby-control`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
 | `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | `guest.input`, `host.snapshot` |
 
+The production room session currently sends JSON messages on both channels. The
+Bevy and Lightyear migration adds a binary raw-link adapter that can pump
+DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads into Lightyear raw
+links and drain outbound raw link packets back to DataChannels. That adapter is
+the selected transport path for the Lightyear session, but it does not replace
+the JSON room session until the gameplay session switch is explicit.
+
 ### Guest Lobby Control
 
 `guest.lobby-control` is sent by a guest after choosing a supported input in the
