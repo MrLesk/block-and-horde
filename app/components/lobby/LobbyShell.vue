@@ -7,11 +7,13 @@ import {
   Check,
   Copy,
   Gamepad2,
+  Globe2,
   Link2,
   LogOut,
   Mouse,
   Swords,
   Trash2,
+  UserRound,
   Users,
 } from 'lucide-vue-next'
 import { computed, onUnmounted, ref } from 'vue'
@@ -124,8 +126,12 @@ const localSeats = computed<LocalSeatView[]>(() => {
   })
 })
 
+const visibleLocalSeats = computed(() =>
+  isHost.value ? localSeats.value : localSeats.value.filter(seat => seat.player),
+)
+
 const rosterCards = computed<RosterCard[]>(() => {
-  const seatCards = localSeats.value.map<RosterCard>(seat => ({
+  const seatCards = visibleLocalSeats.value.map<RosterCard>(seat => ({
     id: seat.id,
     kind: 'local-seat',
     index: seat.index,
@@ -292,6 +298,21 @@ function localSeatControlClass(card: RosterCard): string {
   return card.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'
 }
 
+function showHostComputerFighterIcon(card: RosterCard): boolean {
+  return card.kind === 'local-seat' && Boolean(card.player) && card.controlKind === null
+}
+
+function rosterCardPrimaryLabel(card: RosterCard): string {
+  if (card.kind === 'invite-player') {
+    return card.label
+  }
+  if (showHostComputerFighterIcon(card) && card.player) {
+    return card.player.title
+  }
+
+  return card.controlHint
+}
+
 function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
   if (!player.connected) {
     return 'Joining'
@@ -303,9 +324,6 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
   return 'In room'
 }
 
-function remotePlayerSpritePath(playerIndex: number): string {
-  return `/assets/game/v1/characters/player-p${String((playerIndex % simulationPlayerIds.length) + 1).padStart(2, '0')}-east.png`
-}
 </script>
 
 <template>
@@ -433,12 +451,18 @@ function remotePlayerSpritePath(playerIndex: number): string {
               </div>
 
               <div class="mt-2 grid min-h-12 flex-1 place-items-center">
-                <img
+                <Globe2
                   v-if="card.kind === 'invite-player'"
-                  :src="remotePlayerSpritePath(card.playerIndex)"
-                  alt=""
-                  class="h-12 w-12 object-contain"
-                >
+                  class="h-12 w-12 text-[#b9c7a7]"
+                  :stroke-width="1.8"
+                  aria-hidden="true"
+                />
+                <UserRound
+                  v-else-if="showHostComputerFighterIcon(card)"
+                  class="h-12 w-12 text-[#f4f0df]"
+                  :stroke-width="1.8"
+                  aria-hidden="true"
+                />
                 <Gamepad2
                   v-else-if="visibleControlKind(card) === 'joystick'"
                   class="h-10 w-14"
@@ -488,7 +512,7 @@ function remotePlayerSpritePath(playerIndex: number): string {
               </div>
 
               <p class="mt-1 truncate text-center text-[0.62rem] font-black uppercase leading-4 tracking-[0.04em]" :class="card.player ? 'text-[#f4f0df]' : 'text-[#8d8064]'">
-                {{ card.kind === 'invite-player' ? card.label : card.controlHint }}
+                {{ rosterCardPrimaryLabel(card) }}
               </p>
               <p
                 v-if="card.kind === 'invite-player'"

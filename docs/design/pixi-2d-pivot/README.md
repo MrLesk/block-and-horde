@@ -137,7 +137,9 @@ Cropped per-screen mockups live in `mockups/`.
   players use the same surface without that host-only action.
 - The lobby must fit P1-P16 host-computer slots and more than 100 invited
   players in one room roster. The desktop page stays fixed to the viewport; the
-  roster scrolls internally when it exceeds the visible area.
+  roster scrolls internally when it exceeds the visible area. Guests see
+  occupied host-computer fighters as plain fighter cards, not as host input
+  setup cards.
 - Host-computer players are P1-P16 seats controlled from this computer/browser.
   They are distinct fighters in the room.
 - Occupied P1-P16 slots keep remove controls.

@@ -140,10 +140,12 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The lobby shows one room roster. The first sixteen cards are stable P1-P16
-host-computer fighter slots. Players who join from the invite appear after those
-slots in the same roster. When the room has more cards than fit on the desktop
-screen, the roster scrolls inside the lobby; the page itself does not scroll.
+The lobby shows one room roster. In the host view, the first sixteen cards are
+stable P1-P16 host-computer fighter slots. Players who join from the invite
+appear after those slots in the same roster. In the guest view, occupied
+host-computer fighters appear as plain fighter cards without exposing the host's
+input setup. When the room has more cards than fit on the desktop screen, the
+roster scrolls inside the lobby; the page itself does not scroll.
 
 Host-computer fighters are claimed automatically by keyboard, right-mouse
 movement, or gamepad input. The first four slots are reserved for WASD and left

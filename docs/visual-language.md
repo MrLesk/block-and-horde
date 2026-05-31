@@ -148,14 +148,16 @@ Every gameplay object must remain identifiable at combat scale.
   and up to sixteen same-computer fighters can fit in combat. It may show
   room, wave, timer, focused local-player weapon state, and compact status
   indicators, but per-player state belongs above sprites.
-- Room lobbies use one square-card roster before combat starts. The first
-  sixteen cards are stable P1-P16 host-computer slots; invited players continue
-  after those slots in the same roster. The desktop page stays fixed to the
-  viewport, and the roster itself scrolls when more fighters are present than
-  fit on screen. Room status and actions stay compact. Unclaimed host-computer
-  slots use compact control cards for keyboard, mouse, and joystick/gamepad
-  controls with consistent icon-library glyphs for mouse, gamepad, and arrow
-  controls.
+- Room lobbies use one square-card roster before combat starts. In the host
+  view, the first sixteen cards are stable P1-P16 host-computer slots; invited
+  players continue after those slots in the same roster and use an online-style
+  icon. In the guest view, occupied host-computer fighters use a generic fighter
+  icon instead of exposing the host's input setup. The desktop page stays fixed
+  to the viewport, and the roster itself scrolls when more fighters are present
+  than fit on screen. Room status and actions stay compact. Unclaimed
+  host-computer slots use compact control cards for keyboard, mouse, and
+  joystick/gamepad controls with consistent icon-library glyphs for mouse,
+  gamepad, and arrow controls.
 - HUD weapon copy uses player terms such as ready, recovering, shells, and
   throws. It does not show tick counts, protocol fields, or networking details.
 

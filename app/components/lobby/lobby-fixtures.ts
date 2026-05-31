@@ -49,24 +49,24 @@ export function createDenseLobbySnapshot(actor: MultiplayerRoomActor): Multiplay
       ? 'Room open. Start when you want.'
       : 'You are in. The host starts the game.',
     players: [
-      ...createDenseLocalPlayers(),
+      ...createDenseLocalPlayers(actor),
       ...createDenseOnlinePlayers(128),
     ],
     canStart: actor === 'host',
   }
 }
 
-function createDenseLocalPlayers(): MultiplayerRoomPlayerSnapshot[] {
+function createDenseLocalPlayers(actor: MultiplayerRoomActor): MultiplayerRoomPlayerSnapshot[] {
   return simulationPlayerIds.map((playerId, index) => {
     const controlKind = localControlKindForSeat(index)
 
     return {
       playerId,
-      title: `P${index + 1}`,
-      badge: 'Local',
-      detail: localControlDetail(controlKind, index),
+      title: actor === 'host' ? `P${index + 1}` : `Player ${index + 1}`,
+      badge: actor === 'host' ? 'Local' : 'Host',
+      detail: actor === 'host' ? localControlDetail(controlKind, index) : 'In room.',
       connected: true,
-      controlKind,
+      controlKind: actor === 'host' ? controlKind : null,
     }
   })
 }
