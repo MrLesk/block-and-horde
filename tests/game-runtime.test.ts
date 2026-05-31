@@ -1078,7 +1078,7 @@ describe('online guest presentation prediction', () => {
         clientTick: 1,
         move: { x: 1, y: 0 },
         aim: { x: 1, y: 0 },
-        fire: true,
+        fire: false,
         switchWeapon: 'none',
       },
       {
@@ -1086,7 +1086,7 @@ describe('online guest presentation prediction', () => {
         clientTick: 2,
         move: { x: 0, y: 1 },
         aim: { x: 0, y: 1 },
-        fire: true,
+        fire: false,
         switchWeapon: 'none',
       },
     ], 50)
@@ -1097,7 +1097,7 @@ describe('online guest presentation prediction', () => {
       velocity: { x: 0, y: 30 },
       movementIntent: { x: 0, y: 1 },
       aimDirection: { x: 0, y: 1 },
-      firing: true,
+      firing: false,
     }))
     expect(predicted.players[1]?.position).toEqual({ x: 10, y: 0 })
     expect(predicted.enemies).toBe(snapshot.enemies)
@@ -1123,6 +1123,247 @@ describe('online guest presentation prediction', () => {
     })
 
     expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [], 50)).toBe(snapshot)
+  })
+
+  it('adds presentation-only pistol projectiles for unacknowledged guest fire', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 1, y: 2 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'online-2-pistol-3-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'online-2',
+          position: { x: 8, y: 2 },
+          velocity: { x: 18, y: 0 },
+          damage: 20,
+          knockbackImpulse: 22,
+          blastRadius: null,
+          lifetimeTicks: 45,
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0)
+    const projectile = predicted.projectiles.find(entity => entity.id.startsWith('prediction:online-1:1'))
+
+    expect(predicted.projectiles[0]).toBe(snapshot.projectiles[0])
+    expect(projectile).toEqual(expect.objectContaining({
+      id: 'prediction:online-1:1:pistol:1',
+      kind: 'pistol-round',
+      ownerPlayerId: 'online-1',
+      velocity: { x: 18, y: 0 },
+      damage: 20,
+      knockbackImpulse: 22,
+      blastRadius: null,
+      ageTicks: 1,
+      lifetimeTicks: 45,
+    }))
+    expect(projectile?.position.x).toBeCloseTo(1.75)
+    expect(projectile?.position.y).toBeCloseTo(2)
+  })
+
+  it('predicts shotgun pellet spread from the guest selected weapon', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'shotgun',
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0)
+    const pellets = predicted.projectiles.filter(entity => entity.id.startsWith('prediction:online-1:1:shotgun'))
+
+    expect(pellets).toHaveLength(5)
+    expect(pellets.every(projectile => projectile.kind === 'shotgun-pellet')).toBe(true)
+    expect(pellets.every(projectile => projectile.damage === 16)).toBe(true)
+    expect(pellets.every(projectile => projectile.knockbackImpulse === 42)).toBe(true)
+    expect(pellets.every(projectile => projectile.lifetimeTicks === 18)).toBe(true)
+    expect(new Set(pellets.map(projectile => projectile.velocity.y.toFixed(3))).size).toBeGreaterThan(1)
+  })
+
+  it('predicts grenade presentation metadata without creating authoritative projectiles', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'grenade',
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 0, y: 1 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0)
+
+    expect(predicted.projectiles).toEqual([
+      expect.objectContaining({
+        id: 'prediction:online-1:1:grenade:1',
+        kind: 'grenade',
+        ownerPlayerId: 'online-1',
+        velocity: { x: 0, y: 8 },
+        damage: 80,
+        knockbackImpulse: 120,
+        blastRadius: 3,
+        ageTicks: 1,
+        lifetimeTicks: 90,
+      }),
+    ])
+  })
+
+  it('removes predicted projectiles once the host has acknowledged the input', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+      inputSeqByPlayer: {
+        'online-1': 1,
+      },
+    })
+
+    expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0)).toBe(snapshot)
+  })
+
+  it('does not predict projectiles without an eligible guest fire', () => {
+    const noFireSnapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+    const coolingDownSnapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          weapons: {
+            pistol: {
+              cooldownTicksRemaining: 3,
+            },
+          },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+    const noAmmoSnapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'grenade',
+          weapons: {
+            grenade: {
+              ammo: 0,
+            },
+          },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    expect(applyOnlineGuestPresentationPrediction(noFireSnapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: false,
+        switchWeapon: 'none',
+      },
+    ], 0).projectiles).toBe(noFireSnapshot.projectiles)
+    expect(applyOnlineGuestPresentationPrediction(coolingDownSnapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0).projectiles).toBe(coolingDownSnapshot.projectiles)
+    expect(applyOnlineGuestPresentationPrediction(noAmmoSnapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 0, y: 1 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 0).projectiles).toBe(noAmmoSnapshot.projectiles)
   })
 
   it('resolves the freshest peer snapshot before interpolating and predicting a guest frame', () => {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  applyOnlineGuestPresentationPrediction,
+  simulationSnapshotFromHostSnapshot,
+} from '../app/components/game/runtime/online-guest-prediction'
+import {
   createBevyGameSimulation,
   createBevyLightyearGameSimulation,
   createWasmBevyGameplay,
@@ -1088,6 +1092,108 @@ describe('multiplayer room orchestration', () => {
         .filter(channel => channel.label === 'bh-state-v1')
         .some(channel => channel.sent.some(packet => packet instanceof Uint8Array)))
         .toBe(true)
+      expect(hostStateSnapshotMessages(network)).toEqual([])
+    } finally {
+      guest.leave('left')
+      host.leave('room-closed')
+      restoreWorker()
+    }
+  })
+
+  it('shows guest-fired projectile prediction before Bevy Lightyear host acknowledgement', async () => {
+    const restoreWorker = installFakeWorker()
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: createBevyLightyearGameSimulation,
+    })
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {}, {
+      createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+
+    try {
+      host.connect()
+      await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+      guest.connect()
+      guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+      await waitFor(() => expect(host.snapshot().canStart).toBe(true))
+      await host.startMatch()
+      await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+
+      const initialFrame = host.stepMatch(1000 / 60)
+
+      await waitFor(() => {
+        expect(guest.peerSnapshot()?.render.currentSnapshot?.hostTick).toBe(initialFrame?.snapshot.tick)
+      })
+
+      expect(guest.sendInput({
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      })).toBe(1)
+
+      const immediatePeer = guest.peerSnapshot()
+      const immediateHostSnapshot = immediatePeer?.render.currentSnapshot
+
+      expect(immediateHostSnapshot).toBeDefined()
+
+      const immediatePresentation = applyOnlineGuestPresentationPrediction(
+        simulationSnapshotFromHostSnapshot(immediateHostSnapshot!),
+        immediatePeer!.playerId,
+        immediatePeer!.render.reconciliation.pendingInputs,
+        0,
+      )
+
+      expect(immediatePresentation.projectiles).toEqual([
+        expect.objectContaining({
+          id: 'prediction:online-1:1:pistol:1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'online-1',
+        }),
+      ])
+
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      const acknowledgedFrame = host.stepMatch(1000 / 60)
+
+      await waitFor(() => {
+        const peer = guest.peerSnapshot()
+
+        expect(peer?.render.currentSnapshot?.hostTick).toBe(acknowledgedFrame?.snapshot.tick)
+        expect(peer?.render.currentSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
+        expect(peer?.render.reconciliation.pendingInputs).toEqual([])
+      })
+
+      const acknowledgedPeer = guest.peerSnapshot()
+      const acknowledgedHostSnapshot = acknowledgedPeer?.render.currentSnapshot
+
+      expect(acknowledgedHostSnapshot).toBeDefined()
+
+      const reconciledPresentation = applyOnlineGuestPresentationPrediction(
+        simulationSnapshotFromHostSnapshot(acknowledgedHostSnapshot!),
+        acknowledgedPeer!.playerId,
+        acknowledgedPeer!.render.reconciliation.pendingInputs,
+        0,
+      )
+
+      expect(reconciledPresentation.projectiles.some(projectile =>
+        projectile.id.startsWith('prediction:'),
+      )).toBe(false)
+      expect(reconciledPresentation.projectiles).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pistol-round',
+          ownerPlayerId: 'online-1',
+        }),
+      ]))
+      expect(hostStateChannels(network).some(channel =>
+        channel.sent.some(packet => packet instanceof Uint8Array),
+      )).toBe(true)
       expect(hostStateSnapshotMessages(network)).toEqual([])
     } finally {
       guest.leave('left')

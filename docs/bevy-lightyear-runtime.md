@@ -144,10 +144,15 @@ interpolation pass. Remote players, enemies, projectiles, and arena objects are
 drawn between the previous and current host snapshots, then the current guest's
 fighter receives local presentation prediction from unacknowledged inputs. This
 smooths movement without changing host authority and applies to the Bevy
-snapshots that enter the renderer-facing shape. Each guest render frame sends
-the latest local input, refreshes the Bevy Lightyear peer state, and then
-derives interpolation and prediction from the freshest host snapshot available
-in that frame so rendering does not use a stale pre-input snapshot.
+snapshots that enter the renderer-facing shape. Unacknowledged guest firing
+inputs can also append temporary renderer-facing projectiles with
+`prediction:` ids for the current guest's selected weapon; those projectiles
+never enter the host simulation and disappear when the host snapshot
+acknowledges the input or supplies the authoritative projectile. Each guest
+render frame sends the latest local input, refreshes the Bevy Lightyear peer
+state, and then derives interpolation and prediction from the freshest host
+snapshot available in that frame so rendering does not use a stale pre-input
+snapshot.
 
 ## Validation
 

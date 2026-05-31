@@ -2,14 +2,61 @@ import type { GuestPeerSessionSnapshot, GuestPredictionInput } from '../../../ga
 import type {
   SimulationHealthSnapshot,
   SimulationMatchState,
+  SimulationPlayerWeaponInventory,
+  SimulationPlayerWeaponState,
+  SimulationProjectileKind,
+  SimulationProjectileState,
   SimulationSnapshot,
   SimulationVector,
+  SimulationWeaponKind,
+  SimulationWeaponSwitchIntent,
   SimulationWaveState,
 } from '../../../game/simulation'
 
 const MAX_PRESENTATION_PREDICTION_MS = 75
+const SIMULATION_TICK_RATE = 60
 
 type HostSnapshot = NonNullable<GuestPeerSessionSnapshot['render']['currentSnapshot']>
+
+interface PredictedProjectileWeaponDefinition {
+  kind: SimulationProjectileKind
+  speed: number
+  lifetimeTicks: number
+  spawnForwardOffset: number
+  damage: number
+  knockbackImpulse: number
+  blastRadius: number | null
+}
+
+const PREDICTED_PROJECTILE_WEAPONS: Record<SimulationWeaponKind, PredictedProjectileWeaponDefinition> = {
+  pistol: {
+    kind: 'pistol-round',
+    speed: 18,
+    lifetimeTicks: 45,
+    spawnForwardOffset: 0.45,
+    damage: 20,
+    knockbackImpulse: 22,
+    blastRadius: null,
+  },
+  shotgun: {
+    kind: 'shotgun-pellet',
+    speed: 14,
+    lifetimeTicks: 18,
+    spawnForwardOffset: 0.52,
+    damage: 16,
+    knockbackImpulse: 42,
+    blastRadius: null,
+  },
+  grenade: {
+    kind: 'grenade',
+    speed: 8,
+    lifetimeTicks: 90,
+    spawnForwardOffset: 0.58,
+    damage: 80,
+    knockbackImpulse: 120,
+    blastRadius: 3,
+  },
+}
 
 export interface OnlineGuestPresentationSnapshotState {
   authoritativeSnapshot: SimulationSnapshot | null
@@ -64,16 +111,18 @@ export function applyOnlineGuestPresentationPrediction(
     return snapshot
   }
 
-  const latestInput = pendingInputs[pendingInputs.length - 1]
-
-  if (!latestInput) {
-    return snapshot
-  }
-
   const players = snapshot.players.slice()
   const basePlayer = players[playerIndex]
 
   if (!basePlayer) {
+    return snapshot
+  }
+
+  const lastAppliedInputSeq = snapshot.inputSeqByPlayer[playerId] ?? basePlayer.lastInputSeq
+  const unacknowledgedInputs = pendingInputs.filter(input => input.inputSeq > lastAppliedInputSeq)
+  const latestUnacknowledgedInput = unacknowledgedInputs[unacknowledgedInputs.length - 1]
+
+  if (!latestUnacknowledgedInput) {
     return snapshot
   }
 
@@ -85,8 +134,8 @@ export function applyOnlineGuestPresentationPrediction(
 
   players[playerIndex] = player
 
-  const movement = normalizeVector(latestInput.move)
-  const aim = normalizeVector(latestInput.aim)
+  const movement = normalizeVector(latestUnacknowledgedInput.move)
+  const aim = normalizeVector(latestUnacknowledgedInput.aim)
   const alive = player.status === 'alive'
   const velocity = alive
     ? {
@@ -97,7 +146,7 @@ export function applyOnlineGuestPresentationPrediction(
 
   player.movementIntent = alive ? movement : { x: 0, y: 0 }
   player.velocity = velocity
-  player.firing = alive && latestInput.fire
+  player.firing = alive && latestUnacknowledgedInput.fire
 
   if (vectorActive(aim)) {
     player.aimDirection = aim
@@ -112,9 +161,24 @@ export function applyOnlineGuestPresentationPrediction(
     }
   }
 
+  const predictedProjectiles = alive
+    ? predictGuestProjectiles(snapshot, player, unacknowledgedInputs, predictedSeconds)
+    : []
+
+  if (predictedProjectiles.length === 0) {
+    return {
+      ...snapshot,
+      players,
+    }
+  }
+
   return {
     ...snapshot,
     players,
+    projectiles: [
+      ...snapshot.projectiles,
+      ...predictedProjectiles,
+    ],
   }
 }
 
@@ -292,6 +356,169 @@ function interpolateArenaObject(
   }
 }
 
+function predictGuestProjectiles(
+  snapshot: SimulationSnapshot,
+  player: SimulationSnapshot['players'][number],
+  pendingInputs: readonly GuestPredictionInput[],
+  predictedSeconds: number,
+): SimulationProjectileState[] {
+  const weapons = cloneWeapons(player.weapons)
+  let currentWeapon = player.currentWeapon
+  const projectiles: SimulationProjectileState[] = []
+
+  pendingInputs.forEach((input, pendingIndex) => {
+    currentWeapon = applyPredictedWeaponSwitch(weapons, currentWeapon, input.switchWeapon)
+    decrementPredictedCooldowns(weapons)
+
+    if (!input.fire) {
+      return
+    }
+
+    const weapon = weapons[currentWeapon]
+
+    if (!weapon.available || weapon.cooldownTicksRemaining > 0 || weapon.ammo === 0) {
+      return
+    }
+
+    if (weapon.ammo !== null) {
+      weapon.ammo = Math.max(0, weapon.ammo - 1)
+    }
+    weapon.cooldownTicksRemaining = snapshot.weaponDefinitions[currentWeapon].cooldownTicks
+    projectiles.push(...createPredictedProjectiles(
+      snapshot,
+      player,
+      input,
+      currentWeapon,
+      pendingProjectileAgeTicks(pendingInputs.length, pendingIndex, predictedSeconds),
+    ))
+  })
+
+  return projectiles
+}
+
+function createPredictedProjectiles(
+  snapshot: SimulationSnapshot,
+  player: SimulationSnapshot['players'][number],
+  input: GuestPredictionInput,
+  weaponKind: SimulationWeaponKind,
+  ageTicks: number,
+): SimulationProjectileState[] {
+  const definition = snapshot.weaponDefinitions[weaponKind]
+  const projectileDefinition = PREDICTED_PROJECTILE_WEAPONS[weaponKind]
+  const projectileAgeTicks = clamp(ageTicks, 1, projectileDefinition.lifetimeTicks)
+  const aim = predictedProjectileDirection(input, player)
+  const spawnPosition = addVectors(
+    player.position,
+    scaleVector(aim, projectileDefinition.spawnForwardOffset),
+  )
+
+  return (definition.spreadAngles.length > 0 ? definition.spreadAngles : [0]).map((spreadAngle, index) => {
+    const direction = rotateVector(aim, spreadAngle)
+    const velocity = scaleVector(direction, projectileDefinition.speed)
+
+    return {
+      id: `prediction:${player.id}:${input.inputSeq}:${weaponKind}:${index + 1}`,
+      kind: projectileDefinition.kind,
+      ownerPlayerId: player.id,
+      position: addVectors(spawnPosition, scaleVector(velocity, projectileAgeTicks / SIMULATION_TICK_RATE)),
+      velocity,
+      damage: projectileDefinition.damage,
+      knockbackImpulse: projectileDefinition.knockbackImpulse,
+      blastRadius: projectileDefinition.blastRadius,
+      ageTicks: projectileAgeTicks,
+      lifetimeTicks: projectileDefinition.lifetimeTicks,
+    }
+  })
+}
+
+function pendingProjectileAgeTicks(
+  pendingInputCount: number,
+  pendingIndex: number,
+  predictedSeconds: number,
+): number {
+  return Math.max(1, pendingInputCount - pendingIndex + Math.round(predictedSeconds * SIMULATION_TICK_RATE))
+}
+
+function predictedProjectileDirection(
+  input: GuestPredictionInput,
+  player: SimulationSnapshot['players'][number],
+): SimulationVector {
+  const aim = normalizeVector(input.aim)
+  if (vectorActive(aim)) {
+    return aim
+  }
+
+  const movement = normalizeVector(input.move)
+  if (vectorActive(movement)) {
+    return movement
+  }
+
+  return player.aimDirection
+}
+
+function cloneWeapons(weapons: SimulationPlayerWeaponInventory): SimulationPlayerWeaponInventory {
+  return {
+    pistol: cloneWeapon(weapons.pistol),
+    shotgun: cloneWeapon(weapons.shotgun),
+    grenade: cloneWeapon(weapons.grenade),
+  }
+}
+
+function cloneWeapon(weapon: SimulationPlayerWeaponState): SimulationPlayerWeaponState {
+  return {
+    available: weapon.available,
+    ammo: weapon.ammo,
+    cooldownTicksRemaining: weapon.cooldownTicksRemaining,
+  }
+}
+
+function applyPredictedWeaponSwitch(
+  weapons: SimulationPlayerWeaponInventory,
+  currentWeapon: SimulationWeaponKind,
+  switchWeapon: SimulationWeaponSwitchIntent,
+): SimulationWeaponKind {
+  if (switchWeapon === 'next' || switchWeapon === 'previous') {
+    return adjacentAvailableWeapon(weapons, currentWeapon, switchWeapon === 'next' ? 1 : -1)
+      ?? currentWeapon
+  }
+
+  if (switchWeapon !== 'none' && weapons[switchWeapon]?.available) {
+    return switchWeapon
+  }
+
+  return currentWeapon
+}
+
+function adjacentAvailableWeapon(
+  weapons: SimulationPlayerWeaponInventory,
+  currentWeapon: SimulationWeaponKind,
+  direction: 1 | -1,
+): SimulationWeaponKind | null {
+  const weaponOrder: SimulationWeaponKind[] = ['pistol', 'shotgun', 'grenade']
+  const currentIndex = Math.max(0, weaponOrder.indexOf(currentWeapon))
+
+  for (let offset = 1; offset <= weaponOrder.length; offset += 1) {
+    const index = (currentIndex + direction * offset + weaponOrder.length) % weaponOrder.length
+    const weapon = weaponOrder[index]
+
+    if (weapon && weapons[weapon].available) {
+      return weapon
+    }
+  }
+
+  return null
+}
+
+function decrementPredictedCooldowns(weapons: SimulationPlayerWeaponInventory): void {
+  decrementPredictedCooldown(weapons.pistol)
+  decrementPredictedCooldown(weapons.shotgun)
+  decrementPredictedCooldown(weapons.grenade)
+}
+
+function decrementPredictedCooldown(weapon: SimulationPlayerWeaponState): void {
+  weapon.cooldownTicksRemaining = Math.max(0, weapon.cooldownTicksRemaining - 1)
+}
+
 function normalizeVector(vector: SimulationVector): SimulationVector {
   const length = Math.hypot(vector.x, vector.y)
 
@@ -317,6 +544,30 @@ function interpolateVector(
   return {
     x: previousVector.x + (currentVector.x - previousVector.x) * alpha,
     y: previousVector.y + (currentVector.y - previousVector.y) * alpha,
+  }
+}
+
+function addVectors(left: SimulationVector, right: SimulationVector): SimulationVector {
+  return {
+    x: left.x + right.x,
+    y: left.y + right.y,
+  }
+}
+
+function scaleVector(vector: SimulationVector, scale: number): SimulationVector {
+  return {
+    x: vector.x * scale,
+    y: vector.y * scale,
+  }
+}
+
+function rotateVector(vector: SimulationVector, radians: number): SimulationVector {
+  const sin = Math.sin(radians)
+  const cos = Math.cos(radians)
+
+  return {
+    x: vector.x * cos - vector.y * sin,
+    y: vector.x * sin + vector.y * cos,
   }
 }
 
