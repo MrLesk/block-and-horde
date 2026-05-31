@@ -209,6 +209,7 @@ export function unavailableGuestRoomSnapshot(roomId: string): MultiplayerRoomSna
 export class HostRoomClient {
   private socket: WebSocket | null = null
   private readonly guests = new Map<string, HostRoomGuestPeer>()
+  private activeRosterPlayerIds: string[] = []
   private localPlayers: MultiplayerRoomLocalPlayer[] = []
   private simulationCore: GameSimulation | null = null
   private simulationPromise: Promise<GameSimulation> | null = null
@@ -244,6 +245,7 @@ export class HostRoomClient {
       return
     }
 
+    this.syncLocalRosterPlayers(nextPlayers)
     this.localPlayers = nextPlayers
     void this.syncLocalSimulationPlayers()
     this.syncHostPeerState()
@@ -524,6 +526,9 @@ export class HostRoomClient {
 
     guest.controlKind = controlKind
     guest.deviceLabel = deviceLabel
+    if (!this.activeRosterPlayerIds.includes(guest.playerId)) {
+      this.activeRosterPlayerIds.push(guest.playerId)
+    }
     void this.ensureSimulation().then((simulation) => {
       if (!simulation.inspect().state.entities.players[guest.playerId]) {
         simulation.registerPlayer(createPlayablePlayerRegistration(guest.playerId, onlinePlayerRosterIndex(guest.playerId)))
@@ -666,12 +671,8 @@ export class HostRoomClient {
     return this.localPlayers.map(player => player.playerId)
   }
 
-  private onlinePlayerIds(): string[] {
-    return this.activeGuests().map(guest => guest.playerId)
-  }
-
   private activePlayerIds(): string[] {
-    return [...this.localPlayerIds(), ...this.onlinePlayerIds()]
+    return this.activeRosterPlayerIds.filter(playerId => this.localPlayerForPlayerId(playerId) || this.activeGuestForPlayerId(playerId))
   }
 
   private activeGuests(): HostRoomGuestPeer[] {
@@ -679,43 +680,48 @@ export class HostRoomClient {
   }
 
   private lobbyPlayers(): { playerId: string, role: 'host' | 'guest', connected: boolean }[] {
-    return [
-      ...this.localPlayers.map(player => ({
-        playerId: player.playerId,
-        role: 'host' as const,
-        connected: true,
-      })),
-      ...this.activeGuests().map(guest => ({
-        playerId: guest.playerId,
-        role: 'guest' as const,
-        connected: guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed',
-      })),
-    ]
+    return this.activePlayerIds().map((playerId) => {
+      const guest = this.activeGuestForPlayerId(playerId)
+
+      return {
+        playerId,
+        role: guest ? 'guest' as const : 'host' as const,
+        connected: guest ? guest.session.snapshot().status !== 'connecting' && guest.session.snapshot().status !== 'closed' : true,
+      }
+    })
   }
 
   private roomPlayers(): MultiplayerRoomPlayerSnapshot[] {
-    const players = this.localPlayers.map((player, index) => playerSnapshot({
-      playerId: player.playerId,
-      index,
-      badge: 'Local',
-      connected: true,
-      current: true,
-      detail: playerControlDetail(player.controlKind),
-      controlKind: player.controlKind,
-    }))
+    return this.activePlayerIds().flatMap((playerId, index) => {
+      const localPlayer = this.localPlayerForPlayerId(playerId)
 
-    for (const guest of this.activeGuests()) {
+      if (localPlayer) {
+        return playerSnapshot({
+          playerId: localPlayer.playerId,
+          index,
+          badge: 'Local',
+          connected: true,
+          current: true,
+          detail: playerControlDetail(localPlayer.controlKind),
+          controlKind: localPlayer.controlKind,
+        })
+      }
+
+      const guest = this.activeGuestForPlayerId(playerId)
+
+      if (!guest) {
+        return []
+      }
+
       const snapshot = guest.session.snapshot()
-      players.push(playerSnapshot({
+      return playerSnapshot({
         playerId: guest.playerId,
-        index: players.length,
+        index,
         badge: snapshot.status === 'connecting' ? 'Joining' : 'Online',
         connected: snapshot.status !== 'connecting' && snapshot.status !== 'closed',
         current: false,
-      }))
-    }
-
-    return players
+      })
+    })
   }
 
   private broadcastLobbyState(): void {
@@ -756,6 +762,28 @@ export class HostRoomClient {
     this.environment.onChange?.(this.snapshot())
   }
 
+  private syncLocalRosterPlayers(nextPlayers: readonly MultiplayerRoomLocalPlayer[]): void {
+    const nextLocalPlayerIds = new Set(nextPlayers.map(player => player.playerId))
+
+    this.activeRosterPlayerIds = this.activeRosterPlayerIds.filter(playerId =>
+      !isLocalSimulationPlayerId(playerId) || nextLocalPlayerIds.has(playerId),
+    )
+
+    for (const player of nextPlayers) {
+      if (!this.activeRosterPlayerIds.includes(player.playerId)) {
+        this.activeRosterPlayerIds.push(player.playerId)
+      }
+    }
+  }
+
+  private localPlayerForPlayerId(playerId: string): MultiplayerRoomLocalPlayer | null {
+    return this.localPlayers.find(player => player.playerId === playerId) ?? null
+  }
+
+  private activeGuestForPlayerId(playerId: string): HostRoomGuestPeer | null {
+    return this.activeGuests().find(guest => guest.playerId === playerId) ?? null
+  }
+
   private fail(message: string): void {
     this.closePeer()
     this.closeSocket()
@@ -779,6 +807,9 @@ export class HostRoomClient {
     guest.connection.close()
     guest.session.leave('left')
     this.guests.delete(peerId)
+    if (removePlayer) {
+      this.activeRosterPlayerIds = this.activeRosterPlayerIds.filter(playerId => playerId !== guest.playerId)
+    }
     void this.ensureSimulation().then((simulation) => {
       simulation.recordPeerCount(this.guests.size)
       if (removePlayer && simulation.inspect().state.entities.players[guest.playerId]) {
@@ -794,6 +825,7 @@ export class HostRoomClient {
       guest.session.leave('left')
     }
     this.guests.clear()
+    this.activeRosterPlayerIds = []
   }
 
   private closeSocket(): void {
@@ -1296,6 +1328,10 @@ function playerControlDetail(controlKind: MultiplayerRoomLocalControlKind): stri
 
 function localPlayerIndex(playerId: LocalSimulationPlayerId): number {
   return simulationPlayerIds.findIndex(candidate => candidate === playerId)
+}
+
+function isLocalSimulationPlayerId(playerId: string): playerId is LocalSimulationPlayerId {
+  return simulationPlayerIds.includes(playerId as LocalSimulationPlayerId)
 }
 
 function dedupeLocalPlayers(players: readonly MultiplayerRoomLocalPlayer[]): MultiplayerRoomLocalPlayer[] {

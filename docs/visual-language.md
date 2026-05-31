@@ -148,16 +148,15 @@ Every gameplay object must remain identifiable at combat scale.
   and up to sixteen same-computer fighters can fit in combat. It may show
   room, wave, timer, focused local-player weapon state, and compact status
   indicators, but per-player state belongs above sprites.
-- Room lobbies use one square-card roster before combat starts. In the host
-  view, the first sixteen cards are stable host-computer slots. Open slots do not
-  show P badges; occupied slots use the next confirmed fighter number in the
-  active roster. Invited players continue after those slots after choosing an
-  input, use the next confirmed fighter number no matter how many open
-  host-computer slots remain, and show an online-style icon instead of exposing
-  their input setup. In the guest view, occupied
-  host-computer fighters use a generic fighter icon instead of exposing the
-  host's input setup. A guest who has not chosen an input sees compact local
-  input choices; after choosing, that guest sees their own selected input icon.
+- Room lobbies use one square-card roster before combat starts. Active fighters
+  appear in the order they joined the fight and keep their P-number until they
+  leave. When a fighter leaves, later fighters shift forward by one position.
+  Open input cards do not show P badges. Invited players show an online-style
+  icon to the host instead of exposing their input setup. In the guest view,
+  occupied host-computer fighters use a generic fighter icon instead of exposing
+  the host's input setup. A guest sees compact local input choices before
+  choosing an input, and the remaining choices stay visible after their selected
+  input becomes active.
   The desktop page stays fixed to the viewport, and the roster itself scrolls
   when more fighters are present than fit on screen. Room status and actions stay
   compact. Unclaimed host-computer slots use compact control cards for keyboard,

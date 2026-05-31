@@ -67,15 +67,10 @@ const copiedRoomCode = ref(false)
 const copiedInvite = ref(false)
 const inviteCopyFailed = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
+const indexedPlayers = computed(() => props.room.players.map((player, playerIndex) => ({ player, playerIndex })))
 const localPlayers = computed(() =>
-  props.room.players
-    .map((player, playerIndex) => ({ player, playerIndex }))
+  indexedPlayers.value
     .filter(({ player }) => isLocalSeatPlayer(player)),
-)
-const remotePlayers = computed(() =>
-  props.room.players
-    .map((player, playerIndex) => ({ player, playerIndex }))
-    .filter(({ player }) => !isLocalSeatPlayer(player)),
 )
 const currentGuestPlayer = computed(() => props.room.actor === 'guest' ? props.room.players.find(player => player.badge === 'You') ?? null : null)
 const fighterCount = computed(() => props.room.players.length)
@@ -128,46 +123,68 @@ const localSeats = computed<LocalSeatView[]>(() => {
   })
 })
 
-const visibleLocalSeats = computed(() => {
+const hostInputCards = computed<RosterCard[]>(() => {
   if (!isHost.value) {
-    return localSeats.value.filter(seat => seat.player)
+    return []
   }
 
   return collapseHostAvailableControlSeats(localSeats.value)
+    .filter(seat => !seat.player)
+    .map<RosterCard>(seat => ({
+      id: seat.id,
+      kind: 'local-seat',
+      index: seat.index,
+      label: '',
+      player: null,
+      playerIndex: seat.playerIndex,
+      controlKind: seat.controlKind,
+      controlHint: seat.controlHint,
+      statusLabel: 'Open',
+    }))
 })
 
+const activePlayerCards = computed<RosterCard[]>(() =>
+  indexedPlayers.value.map<RosterCard>(({ player, playerIndex }) => {
+    const seatIndex = localSeatIndex(player)
+
+    if (seatIndex !== -1) {
+      return {
+        id: player.playerId,
+        kind: 'local-seat',
+        index: seatIndex,
+        label: `P${playerIndex + 1}`,
+        player,
+        playerIndex,
+        controlKind: player.controlKind,
+        controlHint: localPlayerControlHint(player, seatIndex),
+        statusLabel: localPlayerControlHint(player, seatIndex),
+      }
+    }
+
+    return {
+      id: player.playerId,
+      kind: 'invite-player',
+      index: playerIndex,
+      label: `P${playerIndex + 1}`,
+      player,
+      playerIndex,
+      controlKind: player.controlKind,
+      controlHint: '',
+      statusLabel: invitePlayerStatus(player),
+    }
+  }),
+)
+
 const rosterCards = computed<RosterCard[]>(() => {
-  const seatCards = visibleLocalSeats.value.map<RosterCard>(seat => ({
-    id: seat.id,
-    kind: 'local-seat',
-    index: seat.index,
-    label: seat.label,
-    player: seat.player,
-    playerIndex: seat.playerIndex,
-    controlKind: seat.controlKind,
-    controlHint: seat.controlHint,
-    statusLabel: seat.player ? seat.controlHint : 'Open',
-  }))
-
-  const invitePlayerCards = remotePlayers.value.map<RosterCard>(({ player, playerIndex }, index) => ({
-    id: player.playerId,
-    kind: 'invite-player',
-    index: simulationPlayerIds.length + index,
-    label: `P${playerIndex + 1}`,
-    player,
-    playerIndex,
-    controlKind: player.controlKind,
-    controlHint: '',
-    statusLabel: invitePlayerStatus(player),
-  }))
-
-  return [...seatCards, ...guestInputCards.value, ...invitePlayerCards]
+  return [
+    ...activePlayerCards.value,
+    ...(isHost.value ? hostInputCards.value : guestInputCards.value),
+  ]
 })
 
 const guestInputCards = computed<RosterCard[]>(() => {
   if (
     isHost.value
-    || currentGuestPlayer.value
     || props.room.status === 'started'
     || props.room.status === 'ended'
     || props.room.status === 'error'
@@ -175,12 +192,13 @@ const guestInputCards = computed<RosterCard[]>(() => {
     return []
   }
 
+  const selectedControlKind = currentGuestPlayer.value?.controlKind
   return [
     guestInputCard('guest-input-wasd', 0, 'wasd', 'WASD + L Shift'),
     guestInputCard('guest-input-arrows', 1, 'arrows', 'Arrows + R Shift'),
     guestInputCard('guest-input-mouse', 2, 'mouse', 'Mouse + Space'),
     guestInputCard('guest-input-gamepad', 3, 'joystick', 'Gamepad'),
-  ]
+  ].filter(card => !selectedControlKind || card.controlKind !== selectedControlKind || card.controlKind === 'joystick')
 })
 
 function guestInputCard(

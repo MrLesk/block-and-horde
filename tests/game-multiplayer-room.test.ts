@@ -532,6 +532,72 @@ describe('multiplayer room orchestration', () => {
     ])
   })
 
+  it('keeps fighter positions stable until a player leaves', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => [player.playerId, player.title])).toEqual([
+        ['online-1', 'Player 1'],
+      ])
+    })
+
+    host.setLocalPlayers([
+      { playerId: 'player1', deviceLabel: 'WASD + L Shift', controlKind: 'wasd' },
+    ])
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => [player.playerId, player.title, player.badge])).toEqual([
+        ['online-1', 'Player 1', 'Online'],
+        ['player1', 'Player 2', 'Local'],
+      ])
+      expect(guest.snapshot().players.map(player => [player.playerId, player.title, player.badge])).toEqual([
+        ['online-1', 'Player 1', 'You'],
+        ['player1', 'Player 2', 'Host'],
+      ])
+    })
+
+    host.setLocalPlayers([])
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => [player.playerId, player.title])).toEqual([
+        ['online-1', 'Player 1'],
+      ])
+      expect(guest.snapshot().players.map(player => [player.playerId, player.title])).toEqual([
+        ['online-1', 'Player 1'],
+      ])
+    })
+
+    host.setLocalPlayers([
+      { playerId: 'player2', deviceLabel: 'Arrows + R Shift', controlKind: 'arrows' },
+    ])
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => [player.playerId, player.title])).toEqual([
+        ['online-1', 'Player 1'],
+        ['player2', 'Player 2'],
+      ])
+    })
+
+    await host.startMatch()
+
+    await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+    expect(hostControlMessages(network).find(message => message.type === 'match.start')?.body)
+      .toEqual(expect.objectContaining({
+        activePlayerIds: ['online-1', 'player2'],
+      }))
+  })
+
   it('reopens the current hosted room for the original host browser session', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()

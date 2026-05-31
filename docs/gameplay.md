@@ -151,18 +151,17 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The lobby shows one room roster. In the host view, the first sixteen cards are
-stable host-computer fighter slots. Open host-computer slots do not show a P
-badge; occupied slots use the next confirmed fighter number in the active
-roster. Invited players appear after those slots only after they choose an input
-and use the next confirmed fighter number no matter how many open host-computer
-slots remain. The host sees invited players with an online icon, not their input
-setup. In the guest view, occupied
-host-computer fighters appear as plain fighter cards without exposing the host's
-input setup. Before choosing an input, a guest sees compact input choices for
-their own computer. After choosing an input, that guest sees their own selected
-input icon. When the room has more cards than fit on the desktop screen, the
-roster scrolls inside the lobby; the page itself does not scroll.
+The lobby shows one room roster. Active fighters appear in the order they joined
+the fight, no matter whether they are on the host computer or joined through an
+invite. A fighter keeps their P-number while they remain in the room. When a
+fighter leaves, later fighters shift forward by one position. Open input cards
+do not show P badges. The host sees invited players with an online icon, not
+their input setup. In the guest view, occupied host-computer fighters appear as
+plain fighter cards without exposing the host's input setup. A guest sees
+compact input choices for their own computer before choosing an input, and the
+remaining choices stay visible after their selected input becomes active. When
+the room has more cards than fit on the desktop screen, the roster scrolls
+inside the lobby; the page itself does not scroll.
 
 Host-computer fighters are claimed automatically by keyboard, right-mouse
 movement, or gamepad input. The first four slots are reserved for WASD and left

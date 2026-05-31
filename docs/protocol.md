@@ -186,10 +186,13 @@ guest as an active combat player and includes the player in future lobby state.
 
 The lobby has no guest ready state. `lobby.state.players` contains active
 fighters only: host-local fighters and online guests who have chosen an input.
-Connected guests who have not chosen an input are omitted. The host can start
-when the roster has at least one active player: a host-local fighter, one or
-more active online players, or a mix of host-local and online players. Zero
-local fighters is valid when at least one online player is active.
+Connected guests who have not chosen an input are omitted. The player array is
+ordered by active fighter admission. Existing fighters keep their array position
+until they leave; after a fighter leaves, later fighters shift forward by one
+position. The host can start when the roster has at least one active player: a
+host-local fighter, one or more active online players, or a mix of host-local
+and online players. Zero local fighters is valid when at least one online player
+is active.
 
 After start, the host browser advances its local game authority from render-loop
 time, publishes the resulting snapshots and gameplay events to every connected

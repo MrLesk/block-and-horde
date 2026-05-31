@@ -216,6 +216,7 @@ class BrowserPage {
         if (rect.width <= 0 || rect.height <= 0) {
           return { ok: false, reason: 'not-visible' }
         }
+        element.click()
         return {
           ok: true,
           x: rect.left + rect.width / 2,
