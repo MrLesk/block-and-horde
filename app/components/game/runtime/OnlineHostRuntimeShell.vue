@@ -317,6 +317,7 @@ function endMatch(): void {
 }
 
 function restartMatch(): void {
+  props.client.restartMatch()
   syncSnapshot()
 }
 

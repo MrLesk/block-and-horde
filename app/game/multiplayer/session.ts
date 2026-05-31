@@ -338,6 +338,21 @@ export class HostPeerSession {
     this.sendMatchEnd(snapshot)
   }
 
+  returnToLobby(): void {
+    if (this.status === 'closed') {
+      return
+    }
+
+    this.status = 'lobby'
+    this.matchId = null
+    this.lastReceivedInputSeq = 0
+    this.lastSnapshotSeq = 0
+    this.lastSnapshotTick = null
+    this.lastEventSeq = 0
+    this.pendingHealthPings.clear()
+    this.sendLobbyState()
+  }
+
   leave(reason: MultiplayerLeaveReason): void {
     if (this.status !== 'closed') {
       this.sendControl('session.leave', {
@@ -904,6 +919,17 @@ export class GuestPeerSession {
     switch (message.type) {
       case 'lobby.state':
         this.lobbyPlayers = clone(message.body.players)
+        this.status = 'lobby'
+        this.matchId = null
+        this.inputSeq = 0
+        this.lastSnapshotSeq = 0
+        this.lastEventSeq = 0
+        this.pauseRequested = false
+        this.previousSnapshot = null
+        this.currentSnapshot = null
+        this.pendingInputs = []
+        this.events = []
+        this.matchResult = null
         return
       case 'match.start':
         this.matchId = message.body.matchId

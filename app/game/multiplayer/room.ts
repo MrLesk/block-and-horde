@@ -364,6 +364,29 @@ export class HostRoomClient {
     }
   }
 
+  restartMatch(): void {
+    if (this.snapshotState.status !== 'started' || !this.simulationCore || !this.roomId) {
+      return
+    }
+
+    this.sendAccepted('signaling.room-opened', {
+      previousMatchId: this.matchId,
+    })
+    this.resetSimulationToLobby()
+    for (const guest of this.guests.values()) {
+      guest.session.returnToLobby()
+    }
+    this.setSnapshot(hostSnapshot({
+      status: 'waiting',
+      roomId: this.roomId,
+      inviteUrl: this.inviteUrl(),
+      message: 'Room ready. Start when you want or share the invite.',
+      players: this.roomPlayers(),
+    }))
+    this.syncHostPeerState()
+    this.broadcastLobbyState()
+  }
+
   leave(reason: 'left' | 'closed-page' | 'room-closed' = 'closed-page'): void {
     if (reason !== 'closed-page') {
       this.environment.clearCurrentHostRoomId?.()
@@ -670,6 +693,21 @@ export class HostRoomClient {
         simulation.removeEntity('player', playerId)
       }
     }
+  }
+
+  private resetSimulationToLobby(): void {
+    if (!this.simulationCore) {
+      return
+    }
+
+    this.simulationCore.reset({
+      ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
+      matchId: this.matchId,
+    })
+    for (const guest of this.activeGuests()) {
+      this.simulationCore.registerPlayer(createPlayablePlayerRegistration(guest.playerId, onlinePlayerRosterIndex(guest.playerId)))
+    }
+    this.simulationCore.recordPeerCount(this.guests.size)
   }
 
   private localPlayerIds(): LocalSimulationPlayerId[] {

@@ -829,5 +829,6 @@ describe('game route runtime mount', () => {
     expect(onlineGuestShell).toContain('focusedPlayerId: peer.playerId')
     expect(onlineGuestShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineGuestShell).toContain('const touchAim = touch?.aim')
+    expect(onlineHostShell).toContain('props.client.restartMatch()')
   })
 })

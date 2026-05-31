@@ -762,6 +762,48 @@ describe('multiplayer room orchestration', () => {
     expect(host.snapshot().players.map(player => player.playerId)).toEqual(['player1'])
   })
 
+  it('returns host and guests to the lobby when the host restarts from a running match', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+    await waitFor(() => expect(host.snapshot().canStart).toBe(true))
+    await host.startMatch()
+    await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+
+    expect(host.matchSnapshot()?.lifecycle).toBe('running')
+    expect(guest.peerSnapshot()?.render.currentSnapshot).not.toBeNull()
+
+    host.restartMatch()
+
+    await waitFor(() => {
+      expect(host.snapshot()).toEqual(expect.objectContaining({
+        status: 'connected',
+        canStart: true,
+      }))
+      expect(guest.snapshot()).toEqual(expect.objectContaining({
+        status: 'connected',
+        message: 'You are in. Waiting for Start Game.',
+      }))
+    })
+    expect(server.metadata).toEqual(expect.objectContaining({
+      phase: 'lobby',
+    }))
+    expect(host.matchSnapshot()?.lifecycle).toBe('lobby')
+    expect(guest.peerSnapshot()?.status).toBe('lobby')
+    expect(guest.peerSnapshot()?.render.currentSnapshot).toBeNull()
+    expect(hostControlMessages(network).some(message => message.type === 'lobby.state')).toBe(true)
+  })
+
   it('shows the local control setup for claimed host players', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
