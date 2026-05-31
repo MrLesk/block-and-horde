@@ -735,6 +735,31 @@ describe('multiplayer room orchestration', () => {
       }))
   })
 
+  it('keeps a guest input selected before the peer reaches lobby state', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+
+    guest.connect()
+    guest.setLobbyControl('mouse', 'Mouse + Space')
+
+    await waitFor(() => {
+      expect(host.snapshot().players.map(player => [player.playerId, player.title, player.badge])).toEqual([
+        ['online-1', 'Player 1', 'Online'],
+      ])
+      expect(guest.snapshot().players.map(player => [player.playerId, player.title, player.badge, player.controlKind])).toEqual([
+        ['online-1', 'Player 1', 'You', 'mouse'],
+      ])
+    })
+  })
+
   it('reopens the current hosted room for the original host browser session', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()

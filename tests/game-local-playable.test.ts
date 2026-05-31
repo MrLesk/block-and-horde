@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createBevyGameSimulation } from '../app/game/bevy-core'
-import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
+import type { GameSimulation } from '../app/game/simulation-core'
 import { buildGameHudState } from '../app/game/hud'
 import { buildGameRenderFrame } from '../app/game/rendering'
 import { GAME_ASSET_ALIASES, gameDirectionalActorAssetAlias } from '../app/game/assets/manifest'
@@ -134,7 +134,7 @@ function queueRuntimeSnapshotInput(
 
 describe('local playable game flow', () => {
   it('creates the /game match in the lobby without preview combat seeds', async () => {
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       simulation.stepTicks(10)
@@ -262,7 +262,7 @@ describe('local playable game flow', () => {
   })
 
   it('centers local co-op camera target between both same-keyboard players', async () => {
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       const snapshot = simulation.snapshot()
@@ -283,18 +283,18 @@ describe('local playable game flow', () => {
   })
 
   it('can build local simulations from the currently active local seats', async () => {
-    const emptySimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([]))
-    const soloSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1']))
-    const coopSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
+    const emptySimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig([]))
+    const soloSimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+    const coopSimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
     const sixteenPlayerIds = Array.from({ length: 16 }, (_, index) => `player${index + 1}` as SimulationPlayerId)
-    const fourPlayerSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([
+    const fourPlayerSimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
       'player3',
       'player4',
     ]))
-    const subsetSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
-    const sixteenPlayerSimulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(sixteenPlayerIds))
+    const subsetSimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player3', 'player4']))
+    const sixteenPlayerSimulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(sixteenPlayerIds))
 
     try {
       expect(emptySimulation.snapshot().players).toEqual([])
@@ -323,7 +323,7 @@ describe('local playable game flow', () => {
   })
 
   it('accepts sixteen-player local simulation commands', async () => {
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig([
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig([
       'player1',
       'player2',
       'player3',
@@ -375,7 +375,7 @@ describe('local playable game flow', () => {
   it('accepts same-browser player input as host-queued simulation commands', async () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       runtime.start()
@@ -415,7 +415,7 @@ describe('local playable game flow', () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
     const localPlayerIds: SimulationPlayerId[] = ['player1', 'player3', 'player4']
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(localPlayerIds))
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(localPlayerIds))
 
     try {
       runtime.start()
@@ -476,7 +476,7 @@ describe('local playable game flow', () => {
   it('accepts touchscreen-only input as local player simulation commands', async () => {
     const target = new FakeRuntimeTarget()
     const runtime = createGameRuntime(target)
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1']))
 
     try {
       runtime.start()
@@ -503,7 +503,7 @@ describe('local playable game flow', () => {
   })
 
   it('runs lifecycle controls and restart from one local simulation config', async () => {
-    const simulation = await createWasmGameSimulation(createLocalPlayableSimulationConfig())
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig())
 
     try {
       simulation.start()

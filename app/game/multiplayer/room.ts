@@ -1242,6 +1242,14 @@ export class GuestRoomClient {
       return
     }
 
+    if (
+      this.lobbyControlKind
+      && peer.status === 'lobby'
+      && !peer.lobbyPlayers.some(player => player.playerId === peer.playerId)
+    ) {
+      this.guestSession?.setLobbyControl(this.lobbyControlKind, this.lobbyControlDeviceLabel)
+    }
+
     const matchStarted = peer.status === 'running' || peer.status === 'paused' || peer.status === 'ended'
     this.setSnapshot(guestSnapshot({
       status: matchStarted ? 'started' : 'connected',

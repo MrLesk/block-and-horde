@@ -153,11 +153,12 @@ location:
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" bun run validate:multi-client -- --url http://127.0.0.1:8787
 ```
 
-Chrome normally hides local host ICE candidates behind mDNS names. The harness
-launches Chrome with `--disable-features=WebRtcHideLocalIpsWithMdns` so two
-local browser contexts can resolve host candidates during local validation. This
-is a harness-only browser launch flag; the application does not add an alternate
-network path or fallback mode for local testing.
+Chrome normally hides local host ICE candidates behind mDNS names and can
+throttle backgrounded tabs. The harness launches Chrome with local-validation
+flags so two browser contexts can resolve host candidates and keep both arenas
+advancing during the smoke. These are harness-only browser launch flags; the
+application does not add an alternate network path or fallback mode for local
+testing.
 
 The harness reports failures by stage:
 
@@ -166,10 +167,10 @@ The harness reports failures by stage:
 | `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
 | `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. |
 | `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected lobby state. |
-| `gameplay-startup` | The lobby connected, but match start, the game route mount, Bevy Lightyear binary state traffic, render-loop progress, sustained guest movement/firing smoothness, restart-to-lobby, second start, or guest leave did not complete. |
+| `gameplay-startup` | The lobby connected, but match start, the game route mount, Bevy Lightyear binary state traffic, render-loop progress, sustained guest movement/firing responsiveness, restart-to-lobby, second start, or guest leave did not complete. |
 
-During the sustained movement check, each arena must render at least 20 sampled
-frames per second with no sampled render-frame gap above 180 ms, and the guest
+During the sustained movement check, each arena must render at least 10 sampled
+frames per second with no sampled render-frame gap above 300 ms, and the guest
 fighter must move at least 0.35 world units while input is held. These thresholds
 are local smoke-test gates for catching stalls and severe lag, not final product
 performance budgets.

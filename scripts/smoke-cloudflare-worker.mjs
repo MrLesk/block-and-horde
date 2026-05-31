@@ -38,7 +38,7 @@ wrangler.stderr.on('data', chunk => wranglerOutput.push(chunk.toString()))
 try {
   await waitForWorker(baseUrl)
   await expectPage('/', 'Block & Horde')
-  await expectPage('/lobby/host', 'Host lobby')
+  await expectPage('/lobby/host', 'Host Lobby')
   await expectStatus('/api/signaling?intent=create', 426)
   await expectRoomCreationPath(baseUrl)
   console.log('Local Cloudflare Worker smoke passed.')

@@ -166,7 +166,7 @@ class BevyGameSimulation implements GameSimulation {
 
     this.lifecycle = 'ended'
     this.emit('match-ended')
-    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+    this.lastSnapshot = snapshotWithManualEndResult(this.toSimulationSnapshot(this.gameplay.snapshot()))
   }
 
   reset(config: GameSimulationConfig): void {
@@ -942,6 +942,28 @@ function bevySnapshotLifecycle(
   fallbackLifecycle: SimulationMatchState['lifecycle'],
 ): SimulationMatchState['lifecycle'] {
   return snapshot.match_state.lifecycle === 'ended' ? 'ended' : fallbackLifecycle
+}
+
+function snapshotWithManualEndResult(snapshot: SimulationSnapshot): SimulationSnapshot {
+  if (snapshot.match.result) {
+    return snapshot
+  }
+
+  const startedAtTick = snapshot.match.startedAtTick ?? 0
+
+  return {
+    ...snapshot,
+    match: {
+      ...snapshot.match,
+      endedAtTick: snapshot.match.endedAtTick ?? snapshot.tick,
+      result: {
+        score: snapshot.match.score,
+        waveReached: Math.max(1, snapshot.match.wave),
+        survivalTicks: Math.max(0, snapshot.tick - startedAtTick),
+        enemiesDefeated: snapshot.match.enemyDefeatCount,
+      },
+    },
+  }
 }
 
 function bevyWeaponInventory(

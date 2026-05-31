@@ -49,12 +49,6 @@ Build the current browser-loadable Bevy gameplay runtime:
 bun run build:game-bevy
 ```
 
-Build the legacy `game-core` validation runtime:
-
-```bash
-bun run build:game-core
-```
-
 Check and test the Bevy and Lightyear runtime:
 
 ```bash
@@ -75,22 +69,19 @@ Run the required validation before handing off code or documentation changes:
 ```bash
 bun run lint
 bun run typecheck
-bun run build:game-core
 bun run build:game-bevy
-bun run test:game-core
 bun run test:game-bevy
 bun run test
 bun run validate:cloudflare
 bun run smoke:worker
+bun run validate:multi-client
 bun run format:check
 ```
 
-The `game-core` build and test commands remain in the validation set while the
-legacy runtime package exists.
-
 `bun run validate` runs the full local validation path: lint, typecheck, the
-Rust/WASM builds, Rust and Vitest tests, Cloudflare dry-run validation, Worker
-smoke checks, Rust formatting checks, and `git diff --check`:
+Bevy Rust/WASM build, Rust and Vitest tests, Cloudflare dry-run validation,
+Worker smoke checks, the multi-client browser room smoke, Rust formatting
+checks, and `git diff --check`:
 
 ```bash
 bun run validate

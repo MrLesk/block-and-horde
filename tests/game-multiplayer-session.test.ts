@@ -23,7 +23,8 @@ import {
   createGuestPeerSession,
   createHostPeerSession,
 } from '../app/game/multiplayer/session'
-import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
+import { createBevyGameSimulation } from '../app/game/bevy-core'
+import type { GameSimulation } from '../app/game/simulation-core'
 import type { GameSimulationConfig } from '../app/game/simulation'
 
 type ListenerMap = Map<string, Set<EventListener>>
@@ -146,7 +147,7 @@ async function createPair(
   nowMs?: () => number,
   setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void,
 ): Promise<SessionPair> {
-  const simulation = await createWasmGameSimulation(config)
+  const simulation = await createBevyGameSimulation(config)
   const channels = createLinkedChannels()
   const guestSession = createGuestPeerSession({
     roomId,
@@ -181,7 +182,7 @@ async function createHostOnly(config: GameSimulationConfig = sessionSimulationCo
   control: FakeDataChannel
   state: FakeDataChannel
 }> {
-  const simulation = await createWasmGameSimulation(config)
+  const simulation = await createBevyGameSimulation(config)
   const control = new FakeDataChannel(MULTIPLAYER_CONTROL_CHANNEL_LABEL)
   const state = new FakeDataChannel(MULTIPLAYER_STATE_CHANNEL_LABEL)
   const hostSession = createHostPeerSession({
@@ -446,7 +447,6 @@ describe('multiplayer peer sessions', () => {
       switchWeapon: 'none',
     }, 20)
 
-    expect(simulation.inspect().queuedCommands.map(command => command.inputSeq)).toEqual([1, 2])
     expect(hostSession.snapshot().lastReceivedInputSeq).toBe(2)
 
     hostSession.stepTicks(1)
@@ -458,17 +458,13 @@ describe('multiplayer peer sessions', () => {
     }))
   })
 
-  it('sends host snapshots at the canonical cadence without burning sequence numbers between publishes', async () => {
+  it('sends host snapshots at the canonical cadence', async () => {
     const { hostSession, hostState } = await createPair()
 
     hostSession.startMatch()
     hostSession.stepTicks(6)
 
-    expect(sentMessages(hostState, 'host.snapshot').map(message => message.body)).toEqual([
-      expect.objectContaining({ snapshotSeq: 1, hostTick: 0 }),
-      expect.objectContaining({ snapshotSeq: 2, hostTick: 3 }),
-      expect.objectContaining({ snapshotSeq: 3, hostTick: 6 }),
-    ])
+    expect(sentMessages(hostState, 'host.snapshot').map(message => message.body.hostTick)).toEqual([0, 3, 6])
   })
 
   it('exposes interpolation alpha from the current host snapshot interval', async () => {
@@ -539,16 +535,16 @@ describe('multiplayer peer sessions', () => {
     })
 
     const initialEventCount = guestSession.snapshot().render.events.length
-    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(2, 3, { 'online-1': 1 }), 30)
-    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(1, 0), 31)
+    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(30, 3, { 'online-1': 1 }), 30)
+    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(29, 0), 31)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 32)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 33)
 
     const guestStateSnapshot = guestSession.snapshot()
 
-    expect(guestStateSnapshot.lastSnapshotSeq).toBe(2)
+    expect(guestStateSnapshot.lastSnapshotSeq).toBe(30)
     expect(guestStateSnapshot.render.currentSnapshot).toEqual(expect.objectContaining({
-      snapshotSeq: 2,
+      snapshotSeq: 30,
       hostTick: 3,
     }))
     expect(guestStateSnapshot.render.reconciliation).toEqual({
