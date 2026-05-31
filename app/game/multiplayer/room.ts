@@ -3,10 +3,7 @@ import {
   isRoomId,
   isUuid,
 } from '../../../server/cloudflare/signaling/protocol'
-import {
-  createWasmGameSimulation,
-  type GameSimulation,
-} from '../simulation-core'
+import type { GameSimulation } from '../simulation-core'
 import {
   createBevyLightyearGameSimulation,
   createBevyLightyearGuestSession,
@@ -98,7 +95,7 @@ export interface MultiplayerRoomEnvironment {
   RTCPeerConnection: new (configuration?: RTCConfiguration) => RTCPeerConnection
   saveCurrentHostRoomId?: (roomId: string) => void
   clearCurrentHostRoomId?: () => void
-  createSimulation?: (config: GameSimulationConfig) => Promise<GameSimulation>
+  createSimulation: (config: GameSimulationConfig) => Promise<GameSimulation>
   createBevyLightyearGameplay?: () => Promise<WasmBevyGameplay>
   onChange?: (snapshot: MultiplayerRoomSnapshot) => void
 }
@@ -696,7 +693,7 @@ export class HostRoomClient {
   }
 
   private createSimulation(config: GameSimulationConfig): Promise<GameSimulation> {
-    return this.environment.createSimulation?.(config) ?? createWasmGameSimulation(config)
+    return this.environment.createSimulation(config)
   }
 
   private async syncLocalSimulationPlayers(): Promise<void> {

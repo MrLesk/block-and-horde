@@ -457,7 +457,7 @@ function environment(
       RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
       saveCurrentHostRoomId: options.saveCurrentHostRoomId,
       clearCurrentHostRoomId: options.clearCurrentHostRoomId,
-      createSimulation: options.createSimulation,
+      createSimulation: options.createSimulation ?? createBevyGameSimulation,
       createBevyLightyearGameplay: options.createBevyLightyearGameplay,
       onChange,
     },
@@ -549,8 +549,8 @@ describe('multiplayer room orchestration', () => {
         RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
       }, () => {})
 
-      const simulation = await roomEnvironment.createSimulation?.({ matchId })
-      const gameplay = await roomEnvironment.createBevyLightyearGameplay?.()
+      const simulation = await roomEnvironment.createSimulation({ matchId })
+      const gameplay = await roomEnvironment.createBevyLightyearGameplay()
 
       expect(simulation).toBeDefined()
       expect(gameplay).toBeDefined()
