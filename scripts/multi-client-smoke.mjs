@@ -408,7 +408,7 @@ class BrowserPage {
           receivesByLabel: summarize(smoke.dataChannelReceives),
           stateBinarySendCount: stateSends.filter(sample => sample.payloadKind !== 'string').length,
           stateBinaryReceiveCount: stateReceives.filter(sample => sample.payloadKind !== 'string').length,
-          stateJsonHostSnapshotSendCount: stateSends.filter(sample => sample.messageType === 'host.snapshot').length,
+          stateJsonGameplaySendCount: stateSends.filter(sample => sample.messageType === 'host.snapshot').length,
           recentRenderFrames: smoke.renderFrames.slice(-180),
           recentSends: smoke.dataChannelSends.slice(-12),
           recentReceives: smoke.dataChannelReceives.slice(-12)
@@ -777,8 +777,8 @@ async function assertBevyLightyearStateTraffic(host, timeoutMs, baseline = null)
   await waitFor(async () => {
     const summary = await host.smokeSummary()
 
-    if (summary.stateJsonHostSnapshotSendCount > 0) {
-      throw new Error('Host sent JSON host.snapshot messages on the state channel.')
+    if (summary.stateJsonGameplaySendCount > 0) {
+      throw new Error('Host sent JSON gameplay state on the state channel.')
     }
 
     return summary.stateBinarySendCount > (baseline?.stateBinarySendCount ?? 0) ? summary : null
@@ -930,7 +930,7 @@ function sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGues
   const guestRender = renderSmoothnessStats(beforeGuest, afterGuest)
   const guestMovement = focusedPlayerMovementStats(beforeGuest, afterGuest)
   const binaryStatePacketDelta = afterHost.stateBinarySendCount - beforeHost.stateBinarySendCount
-  const jsonHostSnapshotCount = afterHost.stateJsonHostSnapshotSendCount
+  const jsonGameplayStateCount = afterHost.stateJsonGameplaySendCount
   const issues = []
 
   if (hostRender.frameRate < minSmoothRenderFrameRate) {
@@ -951,8 +951,8 @@ function sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGues
   if (binaryStatePacketDelta < minBinaryStatePacketsDuringExercise) {
     issues.push(`binary state packets ${binaryStatePacketDelta}`)
   }
-  if (jsonHostSnapshotCount > 0) {
-    issues.push(`JSON host.snapshot sends ${jsonHostSnapshotCount}`)
+  if (jsonGameplayStateCount > 0) {
+    issues.push(`JSON gameplay state sends ${jsonGameplayStateCount}`)
   }
 
   return {
@@ -968,7 +968,7 @@ function sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGues
     guestRender,
     guestMovement,
     binaryStatePacketDelta,
-    jsonHostSnapshotCount,
+    jsonGameplayStateCount,
   }
 }
 

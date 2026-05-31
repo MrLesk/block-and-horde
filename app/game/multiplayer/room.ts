@@ -515,16 +515,19 @@ export class HostRoomClient {
     }
 
     connection.addEventListener('icecandidate', iceCandidateListener)
-    const bevyLightyearSession = isBevyLightyearGameSimulation(simulation)
-      ? createBevyLightyearHostPeerSession({
-          gameplay: simulation.bevyLightyearGameplay,
-          channel: channels.state,
-          serverLinkId: bevyLightyearServerLinkId(guestPeerId),
-          peerLinkId: bevyLightyearHostPeerLinkId(guestPeerId),
-          serverPort: bevyLightyearServerPort,
-          peerPort: bevyLightyearPeerPort(playerId),
-        })
-      : undefined
+    if (!isBevyLightyearGameSimulation(simulation)) {
+      this.fail('The room could not be kept open.')
+      return
+    }
+
+    const bevyLightyearSession = createBevyLightyearHostPeerSession({
+      gameplay: simulation.bevyLightyearGameplay,
+      channel: channels.state,
+      serverLinkId: bevyLightyearServerLinkId(guestPeerId),
+      peerLinkId: bevyLightyearHostPeerLinkId(guestPeerId),
+      serverPort: bevyLightyearServerPort,
+      peerPort: bevyLightyearPeerPort(playerId),
+    })
     const session = createHostPeerSession({
       roomId: this.roomId,
       hostPeerId: this.hostPeerId,
@@ -1169,7 +1172,7 @@ export class GuestRoomClient {
       return
     }
 
-    let bevyLightyearSession: BevyLightyearGuestSession | undefined
+    let bevyLightyearSession: BevyLightyearGuestSession
 
     try {
       bevyLightyearSession = await this.createGuestBevyLightyearSession(channels.state)
@@ -1179,7 +1182,7 @@ export class GuestRoomClient {
     }
 
     if (!this.hostPeerId || !this.guestPeerId || !this.playerId || this.guestSession) {
-      bevyLightyearSession?.dispose()
+      bevyLightyearSession.dispose()
       return
     }
 
@@ -1208,11 +1211,11 @@ export class GuestRoomClient {
 
   private async createGuestBevyLightyearSession(
     stateChannel: MultiplayerPeerChannels['state'],
-  ): Promise<BevyLightyearGuestSession | undefined> {
+  ): Promise<BevyLightyearGuestSession> {
     const gameplay = await this.bevyLightyearGameplayPromise
 
     if (!gameplay || !this.playerId) {
-      return undefined
+      throw new Error('Guest rooms require Bevy Lightyear gameplay.')
     }
 
     return createBevyLightyearGuestSession({

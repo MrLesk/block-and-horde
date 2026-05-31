@@ -74,7 +74,7 @@ browsers.
 | Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
 | Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris or dynamic-body budget is full. |
-| Host room traffic cadence | 20 running JSON snapshots per second for non-Bevy room sessions; binary Lightyear flush cadence for browser-created rooms | Peer sessions track outbound gameplay publication pressure. Immediate lifecycle snapshots update last-payload size but do not count against the rolling cadence budget. |
+| Host room traffic cadence | Binary Lightyear raw-link flush cadence | Peer sessions track outbound gameplay publication pressure from host-authored gameplay packets. |
 | Encoded gameplay payload size | 65,536 bytes | Peer sessions report outbound gameplay payload pressure in diagnostics. |
 
 Simulation snapshots include a `health` object with recent tick duration,

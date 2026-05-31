@@ -7,6 +7,7 @@ import {
   type MultiplayerActivePlayerIds,
   type MultiplayerChannelLabel,
   type MultiplayerEventKind,
+  type MultiplayerHostSnapshotBody,
   type MultiplayerLobbyControlKind,
   type MultiplayerLeaveReason,
   type MultiplayerLobbyPlayerState,
@@ -76,7 +77,7 @@ export interface HostPeerSessionOptions {
   lobbyPlayers?: () => MultiplayerLobbyPlayerState[]
   peerCount?: () => number
   setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void
-  bevyLightyearSession?: BevyLightyearHostPeerSession
+  bevyLightyearSession: BevyLightyearHostPeerSession
   nowMs?: () => number
 }
 
@@ -86,7 +87,7 @@ export interface GuestPeerSessionOptions {
   guestPeerId: string
   guestPlayerId: MultiplayerPlayerId
   channels: MultiplayerPeerChannels
-  bevyLightyearSession?: BevyLightyearGuestSession
+  bevyLightyearSession: BevyLightyearGuestSession
   nowMs?: () => number
 }
 
@@ -132,8 +133,8 @@ export interface GuestReconciliationState {
 }
 
 export interface GuestRenderState {
-  previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null
-  currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null
+  previousSnapshot: MultiplayerHostSnapshotBody | null
+  currentSnapshot: MultiplayerHostSnapshotBody | null
   interpolationAlpha: number
   reconciliation: GuestReconciliationState
   events: MultiplayerMessageBodyByType['host.event'][]
@@ -400,8 +401,8 @@ export class HostPeerSession {
       this.publishSnapshot()
     }
 
-    const bevyFlush = this.options.bevyLightyearSession?.flushOutboundWithMetrics()
-    if (bevyFlush && bevyFlush.packetCount > 0) {
+    const bevyFlush = this.options.bevyLightyearSession.flushOutboundWithMetrics()
+    if (bevyFlush.packetCount > 0) {
       this.lastSnapshotBytes = bevyFlush.byteCount
       this.recordOutbound(bevyFlush.byteCount)
       this.recordSnapshotSend(bevyFlush.byteCount)
@@ -440,17 +441,8 @@ export class HostPeerSession {
 
     this.lastSnapshotSeq = snapshot.snapshotSeq
     this.lastSnapshotTick = snapshot.tick
-    if (this.options.bevyLightyearSession) {
-      this.lastSnapshotBytes = 0
-      return
-    }
-
-    const bytes = this.sendState('host.snapshot', simulationSnapshotToHostSnapshot(snapshot))
-    this.lastSnapshotBytes = bytes
-    if (countTowardCadence) {
-      this.recordSnapshotSend(bytes)
-    }
-    this.options.simulation.recordOutboundSnapshot(bytes, this.nowMs(), countTowardCadence)
+    this.lastSnapshotBytes = 0
+    void countTowardCadence
   }
 
   private sendMatchEnd(snapshot: SimulationSnapshot): void {
@@ -515,7 +507,7 @@ export class HostPeerSession {
     const data = readMessageData(event)
 
     if (typeof data !== 'string') {
-      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL && this.options.bevyLightyearSession) {
+      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL) {
         this.recordInbound(messageByteLength(data))
         return
       }
@@ -539,9 +531,6 @@ export class HostPeerSession {
     switch (message.type) {
       case 'guest.lobby-control':
         this.handleGuestLobbyControl(message.body)
-        return
-      case 'guest.input':
-        this.handleGuestInput(message.body)
         return
       case 'match.pause-request':
         if (message.body.matchId !== this.matchId) {
@@ -572,32 +561,6 @@ export class HostPeerSession {
     }
 
     this.options.setGuestLobbyControl?.(body.controlKind, body.deviceLabel)
-  }
-
-  private handleGuestInput(body: MultiplayerMessageBodyByType['guest.input']): void {
-    if (body.matchId !== this.matchId || body.playerId !== this.options.guestPlayerId) {
-      this.closeFromPeer('invalid-message')
-      return
-    }
-
-    if (body.inputSeq <= this.lastReceivedInputSeq) {
-      return
-    }
-
-    if (this.options.simulation.inspect().state.match.lifecycle !== 'running') {
-      return
-    }
-
-    this.lastReceivedInputSeq = body.inputSeq
-    this.options.simulation.queueCommand({
-      kind: 'player-input',
-      playerId: this.options.guestPlayerId,
-      inputSeq: body.inputSeq,
-      movement: body.move,
-      aim: body.aim,
-      firing: body.fire,
-      switchWeapon: body.switchWeapon,
-    })
   }
 
   sendLobbyState(): void {
@@ -662,17 +625,6 @@ export class HostPeerSession {
     return encoded.length
   }
 
-  private sendState<Type extends MultiplayerMessageType>(
-    type: Type,
-    body: MultiplayerMessageBodyByType[Type],
-  ): number {
-    const encoded = this.encode(type, body)
-
-    this.recordOutbound(encoded.length)
-    this.state.send(encoded)
-    return encoded.length
-  }
-
   private encode<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
@@ -686,8 +638,7 @@ export class HostPeerSession {
       && message.sender.peerId === this.options.guestPeerId
       && message.sender.playerId === this.options.guestPlayerId
       && (
-        message.type === 'guest.input'
-        || message.type === 'guest.lobby-control'
+        message.type === 'guest.lobby-control'
         || message.type === 'match.pause-request'
         || message.type === 'session.pong'
         || message.type === 'session.leave'
@@ -726,7 +677,7 @@ export class HostPeerSession {
     this.status = 'closed'
     this.options.simulation.recordPeerCount(this.options.peerCount?.() ?? 0)
     this.detach()
-    this.options.bevyLightyearSession?.dispose()
+    this.options.bevyLightyearSession.dispose()
     if (reason !== 'invalid-message') {
       removeGuestPlayer(this.options.simulation, this.options.guestPlayerId)
     }
@@ -738,7 +689,7 @@ export class HostPeerSession {
     this.status = 'closed'
     this.options.simulation.recordPeerCount(this.options.peerCount?.() ?? 0)
     this.detach()
-    this.options.bevyLightyearSession?.dispose()
+    this.options.bevyLightyearSession.dispose()
     this.closeChannels()
   }
 
@@ -791,8 +742,8 @@ export class GuestPeerSession {
   private lastEventSeq = 0
   private pauseRequested = false
   private disconnectReason: GuestPeerSessionSnapshot['disconnectReason'] = null
-  private previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
-  private currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
+  private previousSnapshot: MultiplayerHostSnapshotBody | null = null
+  private currentSnapshot: MultiplayerHostSnapshotBody | null = null
   private lastSnapshotReceivedAtMs: number | null = null
   private lobbyPlayers: MultiplayerLobbyPlayerState[] = []
   private pendingInputs: GuestPredictionInput[] = []
@@ -886,29 +837,16 @@ export class GuestPeerSession {
     }
 
     this.pendingInputs.push(pendingInput)
-    if (this.options.bevyLightyearSession) {
-      this.options.bevyLightyearSession.queueInput({
-        playerId: this.options.guestPlayerId,
-        inputSeq: this.inputSeq,
-        movement: [input.move.x, input.move.y],
-        aim: [input.aim.x, input.aim.y],
-        firing: input.fire,
-        switchWeapon: input.switchWeapon,
-      })
-      this.options.bevyLightyearSession.stepTicks(1)
-      this.options.bevyLightyearSession.flushOutbound()
-    } else {
-      this.sendState('guest.input', {
-        matchId: this.matchId,
-        inputSeq: this.inputSeq,
-        clientTick: input.clientTick,
-        playerId: this.options.guestPlayerId,
-        move: input.move,
-        aim: input.aim,
-        fire: input.fire,
-        switchWeapon: input.switchWeapon,
-      })
-    }
+    this.options.bevyLightyearSession.queueInput({
+      playerId: this.options.guestPlayerId,
+      inputSeq: this.inputSeq,
+      movement: [input.move.x, input.move.y],
+      aim: [input.aim.x, input.aim.y],
+      firing: input.fire,
+      switchWeapon: input.switchWeapon,
+    })
+    this.options.bevyLightyearSession.stepTicks(1)
+    this.options.bevyLightyearSession.flushOutbound()
 
     return this.inputSeq
   }
@@ -949,12 +887,16 @@ export class GuestPeerSession {
   }
 
   private syncBevyLightyearSnapshots(): void {
-    if (!this.options.bevyLightyearSession) {
+    if (!this.matchId || (this.status !== 'running' && this.status !== 'paused')) {
       return
     }
 
-    this.options.bevyLightyearSession.stepTicks(1)
-    const snapshots = this.options.bevyLightyearSession.drainSnapshots()
+    let snapshots: ReturnType<BevyLightyearGuestSession['drainSnapshots']> = []
+
+    for (let attempt = 0; attempt < 3 && snapshots.length === 0; attempt += 1) {
+      this.options.bevyLightyearSession.stepTicks(1)
+      snapshots = this.options.bevyLightyearSession.drainSnapshots()
+    }
 
     if (snapshots.length === 0) {
       return
@@ -990,11 +932,12 @@ export class GuestPeerSession {
     const data = readMessageData(event)
 
     if (typeof data !== 'string') {
-      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL && this.options.bevyLightyearSession) {
+      if (channelLabel === MULTIPLAYER_STATE_CHANNEL_LABEL) {
         const bytes = messageByteLength(data)
 
         this.recordInbound(bytes)
         this.recordInboundSnapshot(bytes)
+        this.syncBevyLightyearSnapshots()
         return
       }
 
@@ -1008,10 +951,6 @@ export class GuestPeerSession {
     if (!parsed.ok || !this.isExpectedHostMessage(parsed.message)) {
       this.closeFromPeer('invalid-message')
       return
-    }
-
-    if (parsed.message.type === 'host.snapshot' && !this.options.bevyLightyearSession) {
-      this.recordInboundSnapshot(data.length)
     }
 
     this.handleHostMessage(parsed.message)
@@ -1050,9 +989,6 @@ export class GuestPeerSession {
         this.bevyLightyearSimulationSnapshot = null
         this.matchResult = null
         return
-      case 'host.snapshot':
-        this.handleHostSnapshot(message.body)
-        return
       case 'host.event':
         this.handleHostEvent(message.body)
         return
@@ -1089,15 +1025,7 @@ export class GuestPeerSession {
     }
   }
 
-  private handleHostSnapshot(body: MultiplayerMessageBodyByType['host.snapshot']): void {
-    if (this.options.bevyLightyearSession) {
-      return
-    }
-
-    this.applyHostSnapshot(body)
-  }
-
-  private applyHostSnapshot(body: MultiplayerMessageBodyByType['host.snapshot']): void {
+  private applyHostSnapshot(body: MultiplayerHostSnapshotBody): void {
     if (body.matchId !== this.matchId) {
       this.closeFromPeer('invalid-message')
       return
@@ -1192,17 +1120,6 @@ export class GuestPeerSession {
     return encoded.length
   }
 
-  private sendState<Type extends MultiplayerMessageType>(
-    type: Type,
-    body: MultiplayerMessageBodyByType[Type],
-  ): number {
-    const encoded = this.encode(type, body)
-
-    this.recordOutbound(encoded.length)
-    this.state.send(encoded)
-    return encoded.length
-  }
-
   private encode<Type extends MultiplayerMessageType>(
     type: Type,
     body: MultiplayerMessageBodyByType[Type],
@@ -1218,7 +1135,6 @@ export class GuestPeerSession {
       && (
         message.type === 'lobby.state'
         || message.type === 'match.start'
-        || message.type === 'host.snapshot'
         || message.type === 'host.event'
         || message.type === 'match.pause-state'
         || message.type === 'session.leave'
@@ -1249,7 +1165,7 @@ export class GuestPeerSession {
     this.disconnectReason = reason
     this.status = 'closed'
     this.detach()
-    this.options.bevyLightyearSession?.dispose()
+    this.options.bevyLightyearSession.dispose()
     this.closeChannels()
   }
 
@@ -1257,7 +1173,7 @@ export class GuestPeerSession {
     this.disconnectReason = reason
     this.status = 'closed'
     this.detach()
-    this.options.bevyLightyearSession?.dispose()
+    this.options.bevyLightyearSession.dispose()
     this.closeChannels()
   }
 
@@ -1299,7 +1215,7 @@ export class GuestPeerSession {
   }
 }
 
-function simulationSnapshotToHostSnapshot(snapshot: SimulationSnapshot): MultiplayerMessageBodyByType['host.snapshot'] {
+function simulationSnapshotToHostSnapshot(snapshot: SimulationSnapshot): MultiplayerHostSnapshotBody {
   const lastAppliedInputSeq = { ...snapshot.inputSeqByPlayer }
 
   return {
@@ -1387,8 +1303,8 @@ function lifecycleForGuestRenderStatus(status: MultiplayerSessionStatus): Simula
 }
 
 function hostSnapshotInterpolationAlpha(
-  previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null,
-  currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null,
+  previousSnapshot: MultiplayerHostSnapshotBody | null,
+  currentSnapshot: MultiplayerHostSnapshotBody | null,
   lastSnapshotReceivedAtMs: number | null,
   nowMs: number,
 ): number {

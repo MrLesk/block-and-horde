@@ -75,6 +75,19 @@ export interface MultiplayerWeaponDefinitionSnapshot {
 
 export type MultiplayerWeaponDefinitionSnapshots = Record<MultiplayerWeaponKind, MultiplayerWeaponDefinitionSnapshot>
 
+export interface MultiplayerHostSnapshotBody {
+  matchId: string
+  snapshotSeq: number
+  hostTick: number
+  lastAppliedInputSeq: Partial<Record<MultiplayerPlayerId, number>>
+  phase: MultiplayerPhase
+  wave: number
+  score: number
+  survivalTimeMs: number
+  weaponDefinitions: MultiplayerWeaponDefinitionSnapshots
+  entities: MultiplayerSnapshotEntities
+}
+
 export interface MultiplayerMessageBodyByType {
   'lobby.state': {
     players: MultiplayerLobbyPlayerState[]
@@ -90,28 +103,6 @@ export interface MultiplayerMessageBodyByType {
     simulationTickRate: typeof MULTIPLAYER_SIMULATION_TICK_RATE
     snapshotRate: typeof MULTIPLAYER_SNAPSHOT_RATE
     activePlayerIds: MultiplayerActivePlayerIds
-  }
-  'guest.input': {
-    matchId: string
-    inputSeq: number
-    clientTick: number
-    playerId: MultiplayerPlayerId
-    move: MultiplayerVector
-    aim: MultiplayerVector
-    fire: boolean
-    switchWeapon: MultiplayerWeaponSwitchIntent
-  }
-  'host.snapshot': {
-    matchId: string
-    snapshotSeq: number
-    hostTick: number
-    lastAppliedInputSeq: Partial<Record<MultiplayerPlayerId, number>>
-    phase: MultiplayerPhase
-    wave: number
-    score: number
-    survivalTimeMs: number
-    weaponDefinitions: MultiplayerWeaponDefinitionSnapshots
-    entities: MultiplayerSnapshotEntities
   }
   'host.event': {
     matchId: string
@@ -173,8 +164,6 @@ const dataChannelTypes = new Set<MultiplayerMessageType>([
   'lobby.state',
   'guest.lobby-control',
   'match.start',
-  'guest.input',
-  'host.snapshot',
   'host.event',
   'match.pause-request',
   'match.pause-state',
@@ -197,19 +186,7 @@ const controlChannelTypes = new Set<MultiplayerMessageType>([
   'match.end',
 ])
 
-const stateChannelTypes = new Set<MultiplayerMessageType>([
-  'guest.input',
-  'host.snapshot',
-])
-
-const weaponSwitchIntents = new Set<MultiplayerWeaponSwitchIntent>([
-  'next',
-  'previous',
-  'pistol',
-  'shotgun',
-  'grenade',
-  'none',
-])
+const stateChannelTypes = new Set<MultiplayerMessageType>()
 
 const eventKinds = new Set<MultiplayerEventKind>([
   'weapon-fired',
@@ -346,40 +323,6 @@ function isValidBody(type: MultiplayerMessageType, value: unknown, sender: Multi
         && value.simulationTickRate === MULTIPLAYER_SIMULATION_TICK_RATE
         && value.snapshotRate === MULTIPLAYER_SNAPSHOT_RATE
         && isActivePlayerIds(value.activePlayerIds)
-    case 'guest.input':
-      return hasExactKeys(value, ['matchId', 'inputSeq', 'clientTick', 'playerId', 'move', 'aim', 'fire', 'switchWeapon'])
-        && isUuid(value.matchId)
-        && isPositiveInteger(value.inputSeq)
-        && isNonNegativeInteger(value.clientTick)
-        && isPlayerId(value.playerId)
-        && value.playerId === sender.playerId
-        && isVector(value.move)
-        && isVector(value.aim)
-        && typeof value.fire === 'boolean'
-        && weaponSwitchIntents.has(value.switchWeapon as MultiplayerWeaponSwitchIntent)
-    case 'host.snapshot':
-      return hasExactKeys(value, [
-        'matchId',
-        'snapshotSeq',
-        'hostTick',
-        'lastAppliedInputSeq',
-        'phase',
-        'wave',
-        'score',
-        'survivalTimeMs',
-        'weaponDefinitions',
-        'entities',
-      ])
-        && isUuid(value.matchId)
-        && isPositiveInteger(value.snapshotSeq)
-        && isNonNegativeInteger(value.hostTick)
-        && isLastAppliedInputSeq(value.lastAppliedInputSeq)
-        && (value.phase === 'playing' || value.phase === 'paused' || value.phase === 'ended')
-        && isNonNegativeInteger(value.wave)
-        && isNonNegativeInteger(value.score)
-        && isNonNegativeFinite(value.survivalTimeMs)
-        && isWeaponDefinitionSnapshots(value.weaponDefinitions)
-        && isSnapshotEntities(value.entities)
     case 'host.event':
       return hasExactKeys(value, ['matchId', 'eventSeq', 'hostTick', 'kind', 'data'])
         && isUuid(value.matchId)
@@ -467,42 +410,6 @@ function isActivePlayerIds(value: unknown): value is MultiplayerActivePlayerIds 
   return true
 }
 
-function isLastAppliedInputSeq(value: unknown): value is Partial<Record<MultiplayerPlayerId, number>> {
-  return isRecord(value) && Object.entries(value).every(([playerId, inputSeq]) =>
-    isPlayerId(playerId) && isNonNegativeInteger(inputSeq))
-}
-
-function isSnapshotEntities(value: unknown): value is MultiplayerSnapshotEntities {
-  return isRecord(value)
-    && hasExactKeys(value, ['players', 'enemies', 'projectiles', 'pickups', 'arenaObjects'])
-    && Array.isArray(value.players)
-    && Array.isArray(value.enemies)
-    && Array.isArray(value.projectiles)
-    && Array.isArray(value.pickups)
-    && Array.isArray(value.arenaObjects)
-}
-
-function isWeaponDefinitionSnapshots(value: unknown): value is MultiplayerWeaponDefinitionSnapshots {
-  if (!isRecord(value) || !hasExactKeys(value, ['pistol', 'shotgun', 'grenade'])) {
-    return false
-  }
-
-  return isWeaponDefinitionSnapshot(value.pistol)
-    && isWeaponDefinitionSnapshot(value.shotgun)
-    && isWeaponDefinitionSnapshot(value.grenade)
-}
-
-function isWeaponDefinitionSnapshot(value: unknown): value is MultiplayerWeaponDefinitionSnapshot {
-  return isRecord(value)
-    && hasExactKeys(value, ['cooldownTicks', 'aimCueDistance', 'spreadAngles', 'fuseTicks', 'blastRadius'])
-    && isNonNegativeInteger(value.cooldownTicks)
-    && isNonNegativeFinite(value.aimCueDistance)
-    && Array.isArray(value.spreadAngles)
-    && value.spreadAngles.every(angle => Number.isFinite(angle))
-    && (value.fuseTicks === null || isNonNegativeInteger(value.fuseTicks))
-    && (value.blastRadius === null || isNonNegativeFinite(value.blastRadius))
-}
-
 function isRunResult(value: unknown): value is MultiplayerRunResult {
   return isRecord(value)
     && hasExactKeys(value, ['score', 'waveReached', 'survivalTimeMs', 'enemiesDefeated'])
@@ -510,13 +417,6 @@ function isRunResult(value: unknown): value is MultiplayerRunResult {
     && isNonNegativeInteger(value.waveReached)
     && isNonNegativeFinite(value.survivalTimeMs)
     && isNonNegativeInteger(value.enemiesDefeated)
-}
-
-function isVector(value: unknown): value is MultiplayerVector {
-  return isRecord(value)
-    && hasExactKeys(value, ['x', 'y'])
-    && Number.isFinite(value.x)
-    && Number.isFinite(value.y)
 }
 
 function isPositiveInteger(value: unknown): value is number {

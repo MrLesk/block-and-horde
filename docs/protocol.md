@@ -146,7 +146,7 @@ array, so browsers gather direct ICE candidates without a relay service.
 | Label | Reliability | Message types |
 | --- | --- | --- |
 | `bh-control-v1` | Ordered, reliable | `lobby.state`, `guest.lobby-control`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
-| `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | Binary Lightyear raw-link packets for browser-created rooms; JSON `guest.input` and `host.snapshot` only for explicitly injected non-Bevy room sessions |
+| `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | Binary Lightyear raw-link packets |
 
 Browser-created rooms use the Bevy Lightyear path on the state channel.
 DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads are pumped into
@@ -156,10 +156,10 @@ host sends Bevy `GameplaySnapshot` messages back to guests over the same
 raw-link packet pump. Browser-side Bevy Lightyear host and guest session
 helpers bind those raw links to DataChannel-compatible transports, queue guest
 input, flush raw packets, and drain host-authored Bevy snapshots. Guests map
-drained Bevy snapshots into the same renderer-facing host snapshot shape and
-ignore JSON `host.snapshot` bodies as a gameplay render source while a Bevy
-Lightyear gameplay session is attached. Host room diagnostics record those
-binary raw-link flushes and byte sizes as outbound gameplay traffic.
+drained Bevy snapshots into the renderer-facing snapshot shape used by the
+PixiJS presentation layer. JSON messages on `bh-state-v1` are invalid gameplay
+traffic. Host room diagnostics record binary raw-link flushes and byte sizes as
+outbound gameplay traffic.
 
 ### Guest Lobby Control
 
@@ -238,33 +238,21 @@ host-local player id and every active online guest player id.
 
 ### Guest Input
 
-`guest.input` is sent by a guest over `bh-state-v1`:
-
-```json
-{
-  "matchId": "uuid",
-  "inputSeq": 1,
-  "clientTick": 12,
-  "playerId": "online-1",
-  "move": { "x": 0, "y": -1 },
-  "aim": { "x": 0.85, "y": -0.53 },
-  "fire": true,
-  "switchWeapon": "next"
-}
-```
-
-The `playerId` in the body must match `sender.playerId`. The host applies only
-newer input sequences for that player. Because input messages are unreliable and
-self-contained, lost input messages are skipped instead of retransmitted.
+Guest input is a Lightyear `PlayerInput` message carried inside binary
+`bh-state-v1` raw-link packets. Each input sample contains the guest `playerId`,
+an increasing input sequence, movement vector, aim vector, fire state, and
+weapon switch intent. The host applies only newer input sequences for that
+player. Because gameplay input traffic is unreliable and self-contained, lost
+input messages are skipped instead of retransmitted.
 
 ### Host Snapshots
 
 The host authority runs at 60 ticks per second. Browser-created rooms send
 host-authored Bevy `GameplaySnapshot` messages as binary Lightyear raw-link
 packets on the state channel; guests map them into the renderer-facing host
-snapshot shape. Explicitly injected non-Bevy room sessions can still send JSON
-`host.snapshot` messages using that same renderer-facing shape.
-`lastAppliedInputSeq` is keyed by `playerId`:
+snapshot shape. That renderer-facing shape is local TypeScript state, not a
+JSON DataChannel message. It contains fields like these, with
+`lastAppliedInputSeq` keyed by `playerId`:
 
 ```json
 {

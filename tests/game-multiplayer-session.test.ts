@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
   MULTIPLAYER_CONTROL_CHANNEL_LABEL,
+  MULTIPLAYER_PROTOCOL_VERSION,
   MULTIPLAYER_STATE_CHANNEL_LABEL,
   type MultiplayerChannelLabel,
   type MultiplayerEnvelope,
@@ -23,7 +24,12 @@ import {
   createGuestPeerSession,
   createHostPeerSession,
 } from '../app/game/multiplayer/session'
-import { createBevyGameSimulation } from '../app/game/bevy-core'
+import {
+  createBevyLightyearGameSimulation,
+  createBevyLightyearGuestSession,
+  createBevyLightyearHostPeerSession,
+  createWasmBevyGameplay,
+} from '../app/game/bevy-core'
 import type { GameSimulation } from '../app/game/simulation-core'
 import type { GameSimulationConfig } from '../app/game/simulation'
 
@@ -35,6 +41,11 @@ const hostPeerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const guestPeerId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const matchId = '44444444-4444-4444-8444-444444444444'
 const otherMatchId = '55555555-5555-4555-8555-555555555555'
+const serverLinkId = 'host-server-link'
+const peerLinkId = 'host-peer-link-online-1'
+const guestLinkId = 'guest-link-online-1'
+const serverPort = 40000
+const guestPort = 40001
 
 const hostSender = {
   role: 'host',
@@ -50,7 +61,7 @@ const guestSender = {
 
 class FakeDataChannel implements MultiplayerDataChannel {
   readyState: MultiplayerDataChannelState = 'open'
-  readonly sent: string[] = []
+  readonly sent: (string | Uint8Array)[] = []
   private peer: FakeDataChannel | null = null
   private readonly listeners: ListenerMap = new Map()
 
@@ -60,7 +71,7 @@ class FakeDataChannel implements MultiplayerDataChannel {
     this.peer = peer
   }
 
-  send(data: string): void {
+  send(data: string | Uint8Array): void {
     if (this.readyState !== 'open') {
       throw new Error(`Cannot send on ${this.label} while ${this.readyState}.`)
     }
@@ -89,7 +100,7 @@ class FakeDataChannel implements MultiplayerDataChannel {
     this.listeners.get(type)?.delete(listener)
   }
 
-  deliver(data: string): void {
+  deliver(data: string | Uint8Array): void {
     this.dispatch('message', { data } as MessageEvent)
   }
 
@@ -97,6 +108,29 @@ class FakeDataChannel implements MultiplayerDataChannel {
     for (const listener of this.listeners.get(type) ?? []) {
       listener(event)
     }
+  }
+}
+
+class FakeLightyearWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null
+
+  postMessage(_message: unknown): void {}
+
+  terminate(): void {}
+}
+
+function installFakeWorker(): () => void {
+  const previousWorker = globalThis.Worker
+
+  globalThis.Worker = FakeLightyearWorker as unknown as typeof Worker
+
+  return () => {
+    if (previousWorker) {
+      globalThis.Worker = previousWorker
+      return
+    }
+
+    Reflect.deleteProperty(globalThis, 'Worker')
   }
 }
 
@@ -147,14 +181,31 @@ async function createPair(
   nowMs?: () => number,
   setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void,
 ): Promise<SessionPair> {
-  const simulation = await createBevyGameSimulation(config)
+  const simulation = await createBevyLightyearGameSimulation(config)
+  const guestGameplay = await createWasmBevyGameplay({ lightyear: true })
   const channels = createLinkedChannels()
+  const hostLightyearSession = createBevyLightyearHostPeerSession({
+    gameplay: simulation.bevyLightyearGameplay,
+    channel: channels.host.state,
+    serverLinkId,
+    peerLinkId,
+    serverPort,
+    peerPort: guestPort,
+  })
+  const guestLightyearSession = createBevyLightyearGuestSession({
+    gameplay: guestGameplay,
+    channel: channels.guest.state,
+    linkId: guestLinkId,
+    localPort: guestPort,
+    remotePort: serverPort,
+  })
   const guestSession = createGuestPeerSession({
     roomId,
     hostPeerId,
     guestPeerId,
     guestPlayerId: 'online-1',
     channels: channels.guest,
+    bevyLightyearSession: guestLightyearSession,
     nowMs,
   })
   const hostSession = createHostPeerSession({
@@ -166,6 +217,7 @@ async function createPair(
     simulation,
     nowMs,
     setGuestLobbyControl,
+    bevyLightyearSession: hostLightyearSession,
   })
 
   return {
@@ -182,9 +234,17 @@ async function createHostOnly(config: GameSimulationConfig = sessionSimulationCo
   control: FakeDataChannel
   state: FakeDataChannel
 }> {
-  const simulation = await createBevyGameSimulation(config)
+  const simulation = await createBevyLightyearGameSimulation(config)
   const control = new FakeDataChannel(MULTIPLAYER_CONTROL_CHANNEL_LABEL)
   const state = new FakeDataChannel(MULTIPLAYER_STATE_CHANNEL_LABEL)
+  const bevyLightyearSession = createBevyLightyearHostPeerSession({
+    gameplay: simulation.bevyLightyearGameplay,
+    channel: state,
+    serverLinkId,
+    peerLinkId,
+    serverPort,
+    peerPort: guestPort,
+  })
   const hostSession = createHostPeerSession({
     roomId,
     hostPeerId,
@@ -193,6 +253,7 @@ async function createHostOnly(config: GameSimulationConfig = sessionSimulationCo
     channels: { control, state },
     simulation,
     nowMs,
+    bevyLightyearSession,
   })
 
   return {
@@ -229,6 +290,10 @@ function messageId(seq: number): string {
 
 function decodeSent(channel: FakeDataChannel): MultiplayerMessage[] {
   return channel.sent.map((raw) => {
+    if (typeof raw !== 'string') {
+      throw new Error('Expected sent message to be a JSON string.')
+    }
+
     const decoded = decodeMultiplayerMessage(raw)
 
     if (!decoded.ok) {
@@ -261,6 +326,24 @@ function sendToHost<Type extends MultiplayerMessageType>(
   channel.deliver(encodeMultiplayerMessage(message as MultiplayerMessage))
 }
 
+function sendUnknownToHost(
+  channel: FakeDataChannel,
+  type: string,
+  body: unknown,
+  seq: number,
+  overrides: Partial<Record<'roomId', string>> = {},
+): void {
+  channel.deliver(JSON.stringify({
+    protocolVersion: MULTIPLAYER_PROTOCOL_VERSION,
+    type,
+    messageId: messageId(seq),
+    roomId,
+    sender: guestSender,
+    body,
+    ...overrides,
+  }))
+}
+
 function sendToGuest<Type extends MultiplayerMessageType>(
   channel: FakeDataChannel,
   type: Type,
@@ -276,53 +359,6 @@ function sendToGuest<Type extends MultiplayerMessageType>(
   channel.deliver(encodeMultiplayerMessage(message as MultiplayerMessage))
 }
 
-function hostSnapshotBody(
-  snapshotSeq: number,
-  hostTick: number,
-  lastAppliedInputSeq: Partial<Record<string, number>> = {},
-): MultiplayerMessageBodyByType['host.snapshot'] {
-  return {
-    matchId,
-    snapshotSeq,
-    hostTick,
-    lastAppliedInputSeq,
-    phase: 'playing',
-    wave: 1,
-    score: 0,
-    survivalTimeMs: Math.round(hostTick * 1000 / 60),
-    weaponDefinitions: {
-      pistol: {
-        cooldownTicks: 18,
-        aimCueDistance: 2.2,
-        spreadAngles: [0],
-        fuseTicks: null,
-        blastRadius: null,
-      },
-      shotgun: {
-        cooldownTicks: 42,
-        aimCueDistance: 1.45,
-        spreadAngles: [-Math.PI / 12, -Math.PI / 24, 0, Math.PI / 24, Math.PI / 12],
-        fuseTicks: null,
-        blastRadius: null,
-      },
-      grenade: {
-        cooldownTicks: 60,
-        aimCueDistance: 3.2,
-        spreadAngles: [0],
-        fuseTicks: 90,
-        blastRadius: 3,
-      },
-    },
-    entities: {
-      players: [],
-      enemies: [],
-      projectiles: [],
-      pickups: [],
-      arenaObjects: [],
-    },
-  }
-}
-
 function hostEventBody(eventSeq: number): MultiplayerMessageBodyByType['host.event'] {
   return {
     matchId,
@@ -336,6 +372,17 @@ function hostEventBody(eventSeq: number): MultiplayerMessageBodyByType['host.eve
 }
 
 describe('multiplayer peer sessions', () => {
+  let restoreWorker: (() => void) | null = null
+
+  beforeEach(() => {
+    restoreWorker = installFakeWorker()
+  })
+
+  afterEach(() => {
+    restoreWorker?.()
+    restoreWorker = null
+  })
+
   it('tracks lobby connection, start, pause, resume, and match end across host and guest sessions', async () => {
     const { hostSession, guestSession } = await createPair()
 
@@ -351,6 +398,7 @@ describe('multiplayer peer sessions', () => {
     }))
 
     hostSession.startMatch()
+    hostSession.stepTicks(3)
 
     expect(hostSession.snapshot()).toEqual(expect.objectContaining({
       status: 'running',
@@ -362,7 +410,7 @@ describe('multiplayer peer sessions', () => {
     }))
     expect(guestSession.snapshot().render.currentSnapshot).toEqual(expect.objectContaining({
       matchId,
-      hostTick: 0,
+      hostTick: expect.any(Number),
     }))
 
     guestSession.requestPause(true)
@@ -417,7 +465,7 @@ describe('multiplayer peer sessions', () => {
     expect(selectedControls).toEqual([['mouse', 'Mouse + Space']])
   })
 
-  it('applies only newer valid guest input through the authoritative simulation queue', async () => {
+  it('applies guest input through the Lightyear raw-link gameplay path', async () => {
     const { hostSession, guestSession, simulation, hostState } = await createPair()
 
     hostSession.startMatch()
@@ -436,18 +484,6 @@ describe('multiplayer peer sessions', () => {
       fire: true,
       switchWeapon: 'pistol',
     })
-    sendToHost(hostState, 'guest.input', {
-      matchId,
-      inputSeq: 1,
-      clientTick: 3,
-      playerId: 'online-1',
-      move: { x: -1, y: 0 },
-      aim: { x: -1, y: 0 },
-      fire: false,
-      switchWeapon: 'none',
-    }, 20)
-
-    expect(hostSession.snapshot().lastReceivedInputSeq).toBe(2)
 
     hostSession.stepTicks(1)
 
@@ -456,15 +492,18 @@ describe('multiplayer peer sessions', () => {
       movementIntent: { x: 1, y: 0 },
       firing: true,
     }))
+    expect(hostState.sent.filter(raw => typeof raw === 'string')).toEqual([])
   })
 
-  it('sends host snapshots at the canonical cadence', async () => {
+  it('sends gameplay state as binary Lightyear packets', async () => {
     const { hostSession, hostState } = await createPair()
 
     hostSession.startMatch()
     hostSession.stepTicks(6)
 
-    expect(sentMessages(hostState, 'host.snapshot').map(message => message.body.hostTick)).toEqual([0, 3, 6])
+    expect(hostState.sent.filter(raw => typeof raw === 'string')).toEqual([])
+    expect(hostState.sent.filter(raw => typeof raw !== 'string').length).toBeGreaterThan(0)
+    expect(hostSession.snapshot().health.outboundSnapshotsPerSecond).toBeGreaterThan(0)
   })
 
   it('exposes interpolation alpha from the current host snapshot interval', async () => {
@@ -472,16 +511,17 @@ describe('multiplayer peer sessions', () => {
     const { hostSession, guestSession } = await createPair(sessionSimulationConfig(), () => now)
 
     hostSession.startMatch()
-    expect(guestSession.snapshot().render.interpolationAlpha).toBe(1)
+    hostSession.stepTicks(3)
+    expect(guestSession.snapshot().render.interpolationAlpha).toBe(0)
 
     now = 1_050
     hostSession.stepTicks(3)
     expect(guestSession.snapshot().render.interpolationAlpha).toBe(0)
 
-    now = 1_075
-    expect(guestSession.snapshot().render.interpolationAlpha).toBe(0.5)
+    now = 1_050 + (1000 / 60 / 2)
+    expect(guestSession.snapshot().render.interpolationAlpha).toBeCloseTo(0.5)
 
-    now = 1_100
+    now = 1_050 + (1000 / 60)
     expect(guestSession.snapshot().render.interpolationAlpha).toBe(1)
   })
 
@@ -499,7 +539,7 @@ describe('multiplayer peer sessions', () => {
 
     expect(hostHealth.connectionState).toBe('open')
     expect(hostHealth.peerLatencyMs).toBe(0)
-    expect(hostHealth.outboundSnapshotsPerSecond).toBe(20)
+    expect(hostHealth.outboundSnapshotsPerSecond).toBeGreaterThan(0)
     expect(hostHealth.lastSnapshotBytes).toBeGreaterThan(0)
     expect(hostHealth.outboundBytesPerSecond).toBeGreaterThan(hostHealth.lastSnapshotBytes)
     expect(hostHealth.inboundMessagesPerSecond).toBe(1)
@@ -508,14 +548,14 @@ describe('multiplayer peer sessions', () => {
     expect(guestHealth.outboundMessagesPerSecond).toBe(1)
     expect(guestHealth.lastSnapshotBytes).toBeGreaterThan(0)
     expect(simulationHealth.peerCount).toBe(1)
-    expect(simulationHealth.outboundSnapshotRate).toBe(20)
+    expect(simulationHealth.outboundSnapshotRate).toBeGreaterThan(0)
     expect(simulationHealth.lastOutboundSnapshotBytes).toBe(hostHealth.lastSnapshotBytes)
     expect(simulation.snapshot().health.issues).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'snapshot-budget-full' }),
     ]))
   })
 
-  it('drops older host snapshots, deduplicates host events, and exposes reconciliation state', async () => {
+  it('drains Lightyear snapshots, deduplicates host events, and exposes reconciliation state', async () => {
     const { hostSession, guestSession, guestControl, guestState } = await createPair()
 
     hostSession.startMatch()
@@ -534,27 +574,23 @@ describe('multiplayer peer sessions', () => {
       switchWeapon: 'none',
     })
 
+    hostSession.stepTicks(1)
     const initialEventCount = guestSession.snapshot().render.events.length
-    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(30, 3, { 'online-1': 1 }), 30)
-    sendToGuest(guestState, 'host.snapshot', hostSnapshotBody(29, 0), 31)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 32)
     sendToGuest(guestControl, 'host.event', hostEventBody(2), 33)
 
     const guestStateSnapshot = guestSession.snapshot()
 
-    expect(guestStateSnapshot.lastSnapshotSeq).toBe(30)
+    expect(guestStateSnapshot.lastSnapshotSeq).toBeGreaterThan(0)
     expect(guestStateSnapshot.render.currentSnapshot).toEqual(expect.objectContaining({
-      snapshotSeq: 30,
-      hostTick: 3,
+      matchId,
+      hostTick: expect.any(Number),
     }))
-    expect(guestStateSnapshot.render.reconciliation).toEqual({
-      lastAppliedInputSeq: 1,
-      pendingInputs: [
-        expect.objectContaining({ inputSeq: 2 }),
-      ],
-    })
+    expect(guestStateSnapshot.render.reconciliation.lastAppliedInputSeq).toBe(2)
+    expect(guestStateSnapshot.render.reconciliation.pendingInputs).toEqual([])
     expect(guestStateSnapshot.render.events).toHaveLength(initialEventCount + 1)
     expect(guestStateSnapshot.lastEventSeq).toBe(2)
+    expect(guestState.sent.filter(raw => typeof raw === 'string')).toEqual([])
   })
 
   it('rejects wrong role, player id, room, channel, and match identifiers before gameplay side effects', async () => {
@@ -574,8 +610,8 @@ describe('multiplayer peer sessions', () => {
     }))
     expect(wrongRole.simulation.inspect().state.match.lifecycle).toBe('lobby')
 
-    const wrongPlayer = await createHostOnly()
-    const input = createMultiplayerMessage('guest.input', roomId, guestSender, {
+    const jsonStatePacket = await createHostOnly()
+    sendUnknownToHost(jsonStatePacket.state, 'guest.input', {
       matchId,
       inputSeq: 1,
       clientTick: 1,
@@ -584,24 +620,16 @@ describe('multiplayer peer sessions', () => {
       aim: { x: 1, y: 0 },
       fire: false,
       switchWeapon: 'none',
-    }, messageId(41))
+    }, 41)
 
-    wrongPlayer.state.deliver(JSON.stringify({
-      ...input,
-      sender: {
-        ...input.sender,
-        playerId: 'online-2',
-      },
-    }))
-
-    expect(wrongPlayer.hostSession.snapshot()).toEqual(expect.objectContaining({
+    expect(jsonStatePacket.hostSession.snapshot()).toEqual(expect.objectContaining({
       status: 'closed',
       disconnectReason: 'invalid-message',
     }))
 
     const wrongRoom = await createHostOnly()
 
-    sendToHost(wrongRoom.state, 'guest.input', {
+    sendUnknownToHost(wrongRoom.state, 'guest.input', {
       matchId,
       inputSeq: 1,
       clientTick: 1,
@@ -619,7 +647,7 @@ describe('multiplayer peer sessions', () => {
 
     const wrongChannel = await createHostOnly()
 
-    sendToHost(wrongChannel.control, 'guest.input', {
+    sendUnknownToHost(wrongChannel.control, 'guest.input', {
       matchId,
       inputSeq: 1,
       clientTick: 1,
@@ -635,7 +663,6 @@ describe('multiplayer peer sessions', () => {
       lastReceivedInputSeq: 0,
       disconnectReason: 'invalid-message',
     }))
-    expect(wrongChannel.simulation.inspect().queuedCommands).toEqual([])
     expect(wrongChannel.simulation.inspect().state.entities.players['online-1']).toBeDefined()
 
     const wrongMatch = await createPair()

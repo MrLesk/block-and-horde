@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
   applyOnlineGuestPresentationPrediction,
@@ -6,7 +6,6 @@ import {
 } from '../app/components/game/runtime/online-guest-prediction'
 import { applyOnlineHostPresentationSmoothing } from '../app/components/game/runtime/online-host-presentation'
 import {
-  createBevyGameSimulation,
   createBevyLightyearGameSimulation,
   createWasmBevyGameplay,
   isBevyLightyearGameSimulation,
@@ -457,8 +456,8 @@ function environment(
       RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
       saveCurrentHostRoomId: options.saveCurrentHostRoomId,
       clearCurrentHostRoomId: options.clearCurrentHostRoomId,
-      createSimulation: options.createSimulation ?? createBevyGameSimulation,
-      createBevyLightyearGameplay: options.createBevyLightyearGameplay,
+      createSimulation: options.createSimulation ?? createBevyLightyearGameSimulation,
+      createBevyLightyearGameplay: options.createBevyLightyearGameplay ?? (() => createWasmBevyGameplay({ lightyear: true })),
       onChange,
     },
     sockets,
@@ -497,6 +496,17 @@ function installFakeWorker(): () => void {
 }
 
 describe('multiplayer room orchestration', () => {
+  let restoreWorker: (() => void) | null = null
+
+  beforeEach(() => {
+    restoreWorker = installFakeWorker()
+  })
+
+  afterEach(() => {
+    restoreWorker?.()
+    restoreWorker = null
+  })
+
   it('opens room sockets with explicit canonical connection intent', () => {
     expect(createSignalingWebSocketUrl('http://localhost/lobby/host', 'create', null))
       .toBe('ws://localhost/api/signaling?intent=create')
@@ -929,6 +939,7 @@ describe('multiplayer room orchestration', () => {
     await waitFor(() => expect(host.snapshot().canStart).toBe(true))
     await host.startMatch()
     await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+    host.stepMatch(SIMULATION_FIXED_DELTA_MS)
 
     expect(host.matchSnapshot()?.lifecycle).toBe('running')
     expect(guest.peerSnapshot()?.render.currentSnapshot).not.toBeNull()
@@ -954,12 +965,10 @@ describe('multiplayer room orchestration', () => {
     expect(hostControlMessages(network).some(message => message.type === 'lobby.state')).toBe(true)
   })
 
-  it('can run the room match loop against the Bevy simulation adapter', async () => {
+  it('can run the room match loop against the Bevy Lightyear simulation adapter', async () => {
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
-    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
-      createSimulation: createBevyGameSimulation,
-    })
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {})
     const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
     const host = createHostRoomClient(hostEnvironment.environment)
 
@@ -1018,7 +1027,7 @@ describe('multiplayer room orchestration', () => {
     expect(guestAuthoritativeSnapshot).toEqual(expect.objectContaining({
       hostTick: 3,
     }))
-    expect(hostStateSnapshotMessages(network).some(message => message.body.hostTick === 3)).toBe(true)
+    expect(hostStateSnapshotMessages(network)).toEqual([])
     expect(guestAuthoritativeSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
     expect(guestAuthoritativeSnapshot?.entities.projectiles).toHaveLength(1)
     expect(guestAuthoritativeSnapshot?.entities.enemies).toHaveLength(1)

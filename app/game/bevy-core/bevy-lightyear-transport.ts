@@ -49,9 +49,28 @@ class DataChannelRawLinkBridge implements BevyLightyearDataChannelBridge {
       return false
     }
 
-    const packet = await rawPacketFromDataChannelMessage(data)
+    const packet = rawPacketFromDataChannelMessage(data)
 
-    if (!packet) {
+    if (packet) {
+      this.gameplay.pushInboundRawPacket(this.linkId, packet)
+      return true
+    }
+
+    if (data instanceof Blob) {
+      return this.receiveInboundBlob(data)
+    }
+
+    return false
+  }
+
+  private async receiveInboundBlob(data: Blob): Promise<boolean> {
+    if (this.disposed) {
+      return false
+    }
+
+    const packet = new Uint8Array(await data.arrayBuffer())
+
+    if (this.disposed) {
       return false
     }
 
@@ -95,17 +114,13 @@ class DataChannelRawLinkBridge implements BevyLightyearDataChannelBridge {
   }
 }
 
-async function rawPacketFromDataChannelMessage(data: unknown): Promise<Uint8Array | null> {
+function rawPacketFromDataChannelMessage(data: unknown): Uint8Array | null {
   if (data instanceof ArrayBuffer) {
     return new Uint8Array(data)
   }
 
   if (ArrayBuffer.isView(data)) {
     return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-  }
-
-  if (data instanceof Blob) {
-    return new Uint8Array(await data.arrayBuffer())
   }
 
   return null

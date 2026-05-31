@@ -46,63 +46,6 @@ const validMessages = [
     snapshotRate: 20,
     activePlayerIds: ['online-1', 'online-2'],
   }, '10000000-0000-4000-8000-000000000002'),
-  createMultiplayerMessage('guest.input', roomId, guestSender, {
-    matchId,
-    inputSeq: 1,
-    clientTick: 12,
-    playerId: 'online-1',
-    move: { x: 0, y: -1 },
-    aim: { x: 0.85, y: -0.53 },
-    fire: true,
-    switchWeapon: 'next',
-  }, '10000000-0000-4000-8000-000000000003'),
-  createMultiplayerMessage('host.snapshot', roomId, hostSender, {
-    matchId,
-    snapshotSeq: 1,
-    hostTick: 3,
-    lastAppliedInputSeq: { 'online-1': 1 },
-    phase: 'playing',
-    wave: 1,
-    score: 0,
-    survivalTimeMs: 50,
-    weaponDefinitions: {
-      pistol: {
-        cooldownTicks: 18,
-        aimCueDistance: 2.2,
-        spreadAngles: [0],
-        fuseTicks: null,
-        blastRadius: null,
-      },
-      shotgun: {
-        cooldownTicks: 42,
-        aimCueDistance: 1.45,
-        spreadAngles: [-Math.PI / 12, -Math.PI / 24, 0, Math.PI / 24, Math.PI / 12],
-        fuseTicks: null,
-        blastRadius: null,
-      },
-      grenade: {
-        cooldownTicks: 60,
-        aimCueDistance: 3.2,
-        spreadAngles: [0],
-        fuseTicks: 90,
-        blastRadius: 3,
-      },
-    },
-    entities: {
-      players: [],
-      enemies: [
-        {
-          id: 'runner-1',
-          kind: 'runner',
-          status: 'active',
-          movementSpeed: 2.35,
-        },
-      ],
-      projectiles: [],
-      pickups: [],
-      arenaObjects: [],
-    },
-  }, '10000000-0000-4000-8000-000000000004'),
   createMultiplayerMessage('host.event', roomId, hostSender, {
     matchId,
     eventSeq: 1,
@@ -163,32 +106,32 @@ describe('multiplayer DataChannel protocol', () => {
   })
 
   it('rejects unknown envelope fields, unknown body fields, unknown types, and unsupported versions', () => {
-    const guestInput = validMessages.find(message => message.type === 'guest.input')
+    const lobbyControl = validMessages.find(message => message.type === 'guest.lobby-control')
 
-    if (!guestInput) {
-      throw new Error('Missing guest input fixture.')
+    if (!lobbyControl) {
+      throw new Error('Missing lobby control fixture.')
     }
 
     expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
+      ...lobbyControl,
       receivedAt: 1,
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 
     expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
+      ...lobbyControl,
       body: {
-        ...guestInput.body,
+        ...lobbyControl.body,
         position: { x: 1, y: 2 },
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })
 
     expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
+      ...lobbyControl,
       type: 'guest.position',
     }))).toEqual({ ok: false, reason: 'unknown-message-type' })
 
     expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
+      ...lobbyControl,
       protocolVersion: 2,
     }))).toEqual({ ok: false, reason: 'unsupported-version' })
   })
@@ -196,17 +139,12 @@ describe('multiplayer DataChannel protocol', () => {
   it('rejects messages delivered on the wrong DataChannel label', () => {
     const lobbyState = validMessages.find(message => message.type === 'lobby.state')
     const lobbyControl = validMessages.find(message => message.type === 'guest.lobby-control')
-    const input = validMessages.find(message => message.type === 'guest.input')
 
-    if (!lobbyState || !lobbyControl || !input) {
+    if (!lobbyState || !lobbyControl) {
       throw new Error('Missing channel fixtures.')
     }
 
     expect(decodeMultiplayerMessage(encodeMultiplayerMessage(lobbyState), MULTIPLAYER_STATE_CHANNEL_LABEL)).toEqual({
-      ok: false,
-      reason: 'wrong-channel',
-    })
-    expect(decodeMultiplayerMessage(encodeMultiplayerMessage(input), MULTIPLAYER_CONTROL_CHANNEL_LABEL)).toEqual({
       ok: false,
       reason: 'wrong-channel',
     })
@@ -217,26 +155,17 @@ describe('multiplayer DataChannel protocol', () => {
   })
 
   it('rejects sender player id mismatches and invalid active player id lists', () => {
-    const guestInput = validMessages.find(message => message.type === 'guest.input')
     const lobbyControl = validMessages.find(message => message.type === 'guest.lobby-control')
     const matchStart = validMessages.find(message => message.type === 'match.start')
 
-    if (!guestInput || !lobbyControl || !matchStart) {
+    if (!lobbyControl || !matchStart) {
       throw new Error('Missing protocol validation fixture.')
     }
 
     expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
-      sender: {
-        ...guestInput.sender,
-        playerId: 'online-2',
-      },
-    }))).toEqual({ ok: false, reason: 'invalid-message' })
-
-    expect(decodeMultiplayerMessage(JSON.stringify({
-      ...guestInput,
+      ...lobbyControl,
       body: {
-        ...guestInput.body,
+        ...lobbyControl.body,
         playerId: 'online-2',
       },
     }))).toEqual({ ok: false, reason: 'invalid-message' })

@@ -54,8 +54,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   client/server messaging
 - browser-side Bevy Lightyear gameplay sessions that bind raw links to
   DataChannel-compatible transports for guest input and host snapshots
-- room peer sessions can opt into the Bevy Lightyear gameplay transport while
-  feeding guest render state from host-authored Bevy snapshots
+- room peer sessions use the Bevy Lightyear gameplay transport and feed guest
+  render state from host-authored Bevy snapshots
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
@@ -102,13 +102,13 @@ fifth enemy defeat drops one ammo or health pickup at the defeated enemy
 position, and each wave-clear intermission can drop one pickup at the spawn
 marker, cycling through shotgun shells, ammo, grenades, and health.
 Unsupported full-game operations remain explicit adapter errors instead of
-silent fallback behavior.
+silent substitute behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear
 gameplay client, and room peer sessions attach the raw-link transport over the
-existing state DataChannel. Lower-level tests can still inject explicit
-simulation factories to isolate non-default room-session behavior.
+existing state DataChannel. Lower-level tests construct session helpers
+directly when they need to isolate transport or validation behavior.
 
 ## Transport Model
 
@@ -153,10 +153,9 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
 Browser-created rooms send guest gameplay input over Lightyear into the
 host-owned Bevy world, flush host-authored Bevy snapshots back over the state
 DataChannel, and map those Bevy snapshots into the existing renderer-facing
-host snapshot shape. Bevy Lightyear room sessions do not send duplicate JSON
-`host.snapshot` messages on the state channel. Room health diagnostics count
-recent Bevy fixed-tick cost, the binary Lightyear raw-link flushes, and byte
-sizes as outbound room traffic.
+host snapshot shape. Room sessions do not send JSON gameplay snapshots on the
+state channel. Room health diagnostics count recent Bevy fixed-tick cost, the
+binary Lightyear raw-link flushes, and byte sizes as outbound room traffic.
 
 Online hosts render host-owned Bevy snapshots through a presentation-only
 smoothing pass between fixed ticks. The pass uses the Bevy adapter accumulator
@@ -198,9 +197,9 @@ The opt-in multi-client browser smoke starts a real host and guest room,
 selects guest input, starts the arena, verifies binary `bh-state-v1` traffic,
 and then holds guest movement plus firing long enough to sample render-frame
 cadence and guest fighter movement. That smoke path fails if Bevy Lightyear
-state traffic stops, JSON `host.snapshot` gameplay state appears on the Bevy
-state channel, either arena stalls below the local smoothness threshold, or the
-guest-controlled fighter stays effectively stationary while input is held. The
-same smoke then pauses and restarts back to the lobby, starts a second match in
-the same room with binary Bevy Lightyear traffic, and verifies the guest can
-leave from the restarted lobby while the host room stays open.
+state traffic stops, JSON gameplay state appears on the state channel, either
+arena stalls below the local smoothness threshold, or the guest-controlled
+fighter stays effectively stationary while input is held. The same smoke then
+pauses and restarts back to the lobby, starts a second match in the same room
+with binary Bevy Lightyear traffic, and verifies the guest can leave from the
+restarted lobby while the host room stays open.
