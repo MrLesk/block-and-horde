@@ -257,8 +257,12 @@ self-contained, lost input messages are skipped instead of retransmitted.
 
 ### Host Snapshots
 
-The host authority runs at 60 ticks per second and sends running snapshots at 20
-snapshots per second. `host.snapshot.lastAppliedInputSeq` is keyed by `playerId`:
+The host authority runs at 60 ticks per second. Browser-created rooms send
+host-authored Bevy `GameplaySnapshot` messages as binary Lightyear raw-link
+packets on the state channel; guests map them into the renderer-facing host
+snapshot shape. Explicitly injected non-Bevy room sessions can still send JSON
+`host.snapshot` messages using that same renderer-facing shape.
+`lastAppliedInputSeq` is keyed by `playerId`:
 
 ```json
 {

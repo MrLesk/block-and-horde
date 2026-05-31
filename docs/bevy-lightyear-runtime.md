@@ -107,8 +107,8 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
 Browser-created rooms send guest gameplay input over Lightyear into the
 host-owned Bevy world, flush host-authored Bevy snapshots back over the state
 DataChannel, and map those Bevy snapshots into the existing renderer-facing
-host snapshot shape. JSON `host.snapshot` messages do not feed the guest
-renderer while a Bevy Lightyear gameplay session is attached.
+host snapshot shape. Bevy Lightyear room sessions do not send duplicate JSON
+`host.snapshot` messages on the state channel.
 
 Online guests render host-authored snapshots through a presentation-only
 interpolation pass. Remote players, enemies, projectiles, and arena objects are

@@ -434,6 +434,11 @@ export class HostPeerSession {
 
     this.lastSnapshotSeq = snapshot.snapshotSeq
     this.lastSnapshotTick = snapshot.tick
+    if (this.options.bevyLightyearSession) {
+      this.lastSnapshotBytes = 0
+      return
+    }
+
     const bytes = this.sendState('host.snapshot', simulationSnapshotToHostSnapshot(snapshot))
     this.lastSnapshotBytes = bytes
     if (countTowardCadence) {
