@@ -32,6 +32,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - active zombie contact attacks against alive players, including contact
   cooldowns, damage, knockback, and downing
 - Lightyear client and server plugin construction at the app boundary
+- Lightyear gameplay input and snapshot channels registered for raw-link
+  client/server messaging
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
@@ -89,6 +91,21 @@ messages become raw link packets, and outbound raw link packets are drained and
 sent as binary DataChannel payloads while the channel is open. This is the
 transport adapter for the Lightyear path; the existing JSON room session remains
 the production protocol until the gameplay session switch is explicit.
+
+The raw-link slice also carries Bevy gameplay messages through Lightyear:
+
+- guests send `PlayerInput` over a client-to-server gameplay input channel
+- the host drains those inputs into the Bevy pending-input queue before player
+  input is applied
+- the host publishes `GameplaySnapshot` over a server-to-client gameplay
+  snapshot channel after each Bevy tick
+- guests collect received snapshots by raw link id for the future Bevy room
+  session and renderer handoff
+
+The production room session still sends JSON `guest.input` and `host.snapshot`
+messages. The typed Lightyear gameplay messages are active in the Bevy raw-link
+slice and become player-visible only when the room session switches to the Bevy
+runtime.
 
 ## Validation
 

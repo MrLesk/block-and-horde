@@ -37,7 +37,7 @@ class FakeBinaryDataChannel implements BevyLightyearDataChannel {
 
 describe('Bevy Lightyear raw link bridge', () => {
   it('exposes a browser-drivable raw client link with packet buffers', async () => {
-    const gameplay = await createWasmBevyGameplay()
+    const gameplay = await createWasmBevyGameplay({ lightyear: true })
 
     try {
       gameplay.createClientRawLink('guest-link', 41001, 40000)
@@ -77,7 +77,7 @@ describe('Bevy Lightyear raw link bridge', () => {
   })
 
   it('exposes raw server peer links for host-owned WebRTC peers', async () => {
-    const gameplay = await createWasmBevyGameplay()
+    const gameplay = await createWasmBevyGameplay({ lightyear: true })
 
     try {
       gameplay.createServerRawLink('host-server', 40000)
@@ -99,7 +99,7 @@ describe('Bevy Lightyear raw link bridge', () => {
   })
 
   it('pumps binary DataChannel messages through a raw client link', async () => {
-    const gameplay = await createWasmBevyGameplay()
+    const gameplay = await createWasmBevyGameplay({ lightyear: true })
     const channel = new FakeBinaryDataChannel()
 
     try {
@@ -142,7 +142,7 @@ describe('Bevy Lightyear raw link bridge', () => {
   })
 
   it('pumps binary DataChannel messages through a raw server peer link', async () => {
-    const gameplay = await createWasmBevyGameplay()
+    const gameplay = await createWasmBevyGameplay({ lightyear: true })
     const channel = new FakeBinaryDataChannel()
 
     try {

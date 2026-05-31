@@ -151,10 +151,20 @@ export type BevyRawPacket = Uint8Array | readonly number[]
 
 let bevyGameplayLoadPromise: Promise<unknown> | null = null
 
-export async function createWasmBevyGameplay(): Promise<WasmBevyGameplay> {
+export interface WasmBevyGameplayOptions {
+  lightyear?: boolean
+}
+
+export async function createWasmBevyGameplay(
+  options: WasmBevyGameplayOptions = {},
+): Promise<WasmBevyGameplay> {
   await loadBevyGameplayWasm()
 
-  return new WasmBevyGameplay(new WasmBevyGameplaySimulation())
+  const core = options.lightyear
+    ? WasmBevyGameplaySimulation.newLightyear()
+    : new WasmBevyGameplaySimulation()
+
+  return new WasmBevyGameplay(core)
 }
 
 async function loadBevyGameplayWasm(): Promise<unknown> {
@@ -273,6 +283,23 @@ export class WasmBevyGameplay {
 
   queueOutboundRawPacket(linkId: string, packet: BevyRawPacket): void {
     this.core.queueOutboundRawPacket(linkId, rawPacketBytes(packet))
+  }
+
+  queueNetworkPlayerInput(linkId: string, input: BevyGameplayInput): void {
+    this.core.queueNetworkPlayerInput(
+      linkId,
+      input.playerId,
+      input.inputSeq,
+      input.movement[0],
+      input.movement[1],
+      input.aim[0],
+      input.aim[1],
+      input.firing,
+    )
+  }
+
+  drainNetworkSnapshots(linkId: string): BevyGameplaySnapshot[] {
+    return parseJsonPayload<BevyGameplaySnapshot[]>(this.core.drainNetworkSnapshots(linkId))
   }
 
   drainOutboundRawPackets(linkId: string): Uint8Array[] {

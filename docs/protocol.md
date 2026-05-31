@@ -149,8 +149,12 @@ The production room session currently sends JSON messages on both channels. The
 Bevy and Lightyear migration adds a binary raw-link adapter that can pump
 DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads into Lightyear raw
 links and drain outbound raw link packets back to DataChannels. That adapter is
-the selected transport path for the Lightyear session, but it does not replace
-the JSON room session until the gameplay session switch is explicit.
+the selected transport path for the Lightyear session. The Bevy raw-link slice
+registers typed Lightyear gameplay messages for guest input and host snapshots:
+guests can send Bevy `PlayerInput` messages to the host, and the host can send
+Bevy `GameplaySnapshot` messages back to guests over the same raw-link packet
+pump. The production room session still sends JSON `guest.input` and
+`host.snapshot` until the gameplay session switch is explicit.
 
 ### Guest Lobby Control
 

@@ -8,9 +8,11 @@ use core::time::Duration;
 use lightyear::prelude::client::RawClient;
 use lightyear::prelude::server::{ClientOf, LinkOf, RawServer};
 use lightyear::prelude::{
-    client, server, Connected, Link, Linked, LocalAddr, LocalId, PeerAddr, PeerId, RemoteId,
+    client, server, AppChannelExt, AppMessageExt, ChannelMode, ChannelRegistry, ChannelSettings,
+    Connected, Link, Linked, LocalAddr, LocalId, MessageReceiver, MessageSender, NetworkDirection,
+    PeerAddr, PeerId, RemoteId, Transport,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
@@ -195,12 +197,21 @@ pub struct BrowserRawLinks {
     by_id: HashMap<String, Entity>,
 }
 
+#[derive(Resource, Debug, Default)]
+pub struct ReceivedGameplaySnapshots {
+    by_link_id: HashMap<String, Vec<GameplaySnapshot>>,
+}
+
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
 pub struct BrowserRawLink {
     pub id: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+pub struct GameplayInputChannel;
+
+pub struct GameplaySnapshotChannel;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerInput {
     pub player_id: String,
     pub input_seq: u32,
@@ -209,13 +220,13 @@ pub struct PlayerInput {
     pub firing: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ActorSnapshot {
     pub id: String,
     pub position: [f32; 2],
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ZombieSnapshot {
     pub id: String,
     pub kind: String,
@@ -238,7 +249,7 @@ pub struct ZombieSnapshot {
     pub target_player_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PlayerSnapshot {
     pub id: String,
     pub status: String,
@@ -252,7 +263,7 @@ pub struct PlayerSnapshot {
     pub last_input_seq: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectileSnapshot {
     pub id: String,
     pub kind: String,
@@ -266,7 +277,7 @@ pub struct ProjectileSnapshot {
     pub lifetime_ticks: u16,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArenaObjectSnapshot {
     pub id: String,
     pub kind: String,
@@ -283,7 +294,7 @@ pub struct ArenaObjectSnapshot {
     pub max_health: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WaveSnapshot {
     pub wave: u32,
     pub phase: String,
@@ -298,7 +309,7 @@ pub struct WaveSnapshot {
     pub entrances: Vec<[f32; 2]>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
     pub score: u32,
@@ -335,12 +346,14 @@ impl Plugin for BevyGameplayPlugin {
             .init_resource::<MatchProgress>()
             .init_resource::<WaveState>()
             .init_resource::<BrowserRawLinks>()
+            .init_resource::<ReceivedGameplaySnapshots>()
             .add_systems(
                 Update,
                 (
                     advance_tick,
                     advance_wave_spawns,
                     activate_spawning_zombies,
+                    receive_network_player_inputs,
                     apply_player_inputs,
                     tick_weapon_cooldowns,
                     fire_weapons,
@@ -348,6 +361,8 @@ impl Plugin for BevyGameplayPlugin {
                     move_projectiles,
                     move_zombies,
                     resolve_enemy_contact_attacks,
+                    broadcast_network_gameplay_snapshots,
+                    collect_network_gameplay_snapshots,
                 )
                     .chain(),
             );
@@ -364,13 +379,35 @@ pub fn build_lightyear_gameplay_app() -> App {
     let mut app = App::new();
     add_lightyear_plugins(&mut app);
     app.add_plugins(BevyGameplayPlugin);
+    app.finish();
+    app.cleanup();
     app
 }
 
 pub fn add_lightyear_plugins(app: &mut App) {
     let tick_duration = Duration::from_secs_f64(1.0 / FIXED_TICK_RATE);
+    add_lightyear_gameplay_protocol(app);
     app.add_plugins(client::ClientPlugins { tick_duration });
     app.add_plugins(server::ServerPlugins { tick_duration });
+}
+
+pub fn add_lightyear_gameplay_protocol(app: &mut App) {
+    app.add_channel::<GameplayInputChannel>(ChannelSettings {
+        mode: ChannelMode::SequencedUnreliable,
+        send_frequency: Duration::default(),
+        priority: 2.0,
+    })
+    .add_direction(NetworkDirection::ClientToServer);
+    app.add_channel::<GameplaySnapshotChannel>(ChannelSettings {
+        mode: ChannelMode::SequencedUnreliable,
+        send_frequency: Duration::default(),
+        priority: 1.0,
+    })
+    .add_direction(NetworkDirection::ServerToClient);
+    app.register_message::<PlayerInput>()
+        .add_direction(NetworkDirection::ClientToServer);
+    app.register_message::<GameplaySnapshot>()
+        .add_direction(NetworkDirection::ServerToClient);
 }
 
 pub fn spawn_player(
@@ -471,6 +508,13 @@ impl BevyGameplaySimulation {
     pub fn new() -> BevyGameplaySimulation {
         BevyGameplaySimulation {
             app: build_headless_gameplay_app(),
+        }
+    }
+
+    #[wasm_bindgen(js_name = newLightyear)]
+    pub fn new_lightyear() -> BevyGameplaySimulation {
+        BevyGameplaySimulation {
+            app: build_lightyear_gameplay_app(),
         }
     }
 
@@ -689,6 +733,40 @@ impl BevyGameplaySimulation {
     ) -> Result<(), JsValue> {
         queue_outbound_raw_packet(self.app.world_mut(), &link_id, packet)
             .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = queueNetworkPlayerInput)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn queue_network_player_input(
+        &mut self,
+        link_id: String,
+        player_id: String,
+        input_seq: u32,
+        movement_x: f32,
+        movement_y: f32,
+        aim_x: f32,
+        aim_y: f32,
+        firing: bool,
+    ) -> Result<(), JsValue> {
+        queue_network_player_input(
+            self.app.world_mut(),
+            &link_id,
+            PlayerInput {
+                player_id,
+                input_seq,
+                movement: [movement_x, movement_y],
+                aim: [aim_x, aim_y],
+                firing,
+            },
+        )
+        .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = drainNetworkSnapshots)]
+    pub fn drain_network_snapshots(&mut self, link_id: String) -> Result<String, JsValue> {
+        let snapshots = drain_network_gameplay_snapshots(self.app.world_mut(), &link_id);
+
+        to_json_string(&snapshots)
     }
 
     #[wasm_bindgen(js_name = drainOutboundRawPackets)]
@@ -1015,6 +1093,7 @@ fn reset_gameplay_world(world: &mut World) {
     *world.resource_mut::<ProjectileSequence>() = ProjectileSequence::default();
     *world.resource_mut::<MatchProgress>() = MatchProgress::default();
     *world.resource_mut::<WaveState>() = WaveState::default();
+    *world.resource_mut::<ReceivedGameplaySnapshots>() = ReceivedGameplaySnapshots::default();
 }
 
 fn create_browser_raw_client_link(
@@ -1036,7 +1115,12 @@ fn create_browser_raw_client_link(
             Linked,
         ))
         .id();
+    world.flush();
 
+    if let Err(error) = configure_raw_client_link_protocol(world, entity) {
+        world.despawn(entity);
+        return Err(error);
+    }
     world
         .resource_mut::<BrowserRawLinks>()
         .by_id
@@ -1061,6 +1145,7 @@ fn create_browser_raw_server_link(
             Linked,
         ))
         .id();
+    world.flush();
 
     world
         .resource_mut::<BrowserRawLinks>()
@@ -1092,12 +1177,84 @@ fn create_browser_raw_server_peer_link(
             Linked,
         ))
         .id();
+    world.flush();
 
+    if let Err(error) = configure_raw_server_peer_link_protocol(world, entity) {
+        world.despawn(entity);
+        return Err(error);
+    }
     world
         .resource_mut::<BrowserRawLinks>()
         .by_id
         .insert(peer_link_id, entity);
     Ok(entity)
+}
+
+fn configure_raw_client_link_protocol(world: &mut World, entity: Entity) -> Result<(), String> {
+    let channel_registry = world
+        .remove_resource::<ChannelRegistry>()
+        .ok_or_else(|| "Lightyear gameplay channels are not registered.".to_owned())?;
+    let result = (|| {
+        let mut transport = world.get_mut::<Transport>(entity).ok_or_else(|| {
+            "Raw client links require a Lightyear Transport component.".to_owned()
+        })?;
+        transport.add_sender_from_registry::<GameplayInputChannel>(&channel_registry);
+        transport.add_receiver_from_registry::<GameplaySnapshotChannel>(&channel_registry);
+        Ok(())
+    })();
+    world.insert_resource(channel_registry);
+    if result.is_ok() {
+        refresh_raw_client_link_messages(world, entity);
+    }
+    result
+}
+
+fn configure_raw_server_peer_link_protocol(
+    world: &mut World,
+    entity: Entity,
+) -> Result<(), String> {
+    let channel_registry = world
+        .remove_resource::<ChannelRegistry>()
+        .ok_or_else(|| "Lightyear gameplay channels are not registered.".to_owned())?;
+    let result = (|| {
+        let mut transport = world.get_mut::<Transport>(entity).ok_or_else(|| {
+            "Raw server peer links require a Lightyear Transport component.".to_owned()
+        })?;
+        transport.add_receiver_from_registry::<GameplayInputChannel>(&channel_registry);
+        transport.add_sender_from_registry::<GameplaySnapshotChannel>(&channel_registry);
+        Ok(())
+    })();
+    world.insert_resource(channel_registry);
+    if result.is_ok() {
+        refresh_raw_server_peer_link_messages(world, entity);
+    }
+    result
+}
+
+fn refresh_raw_client_link_messages(world: &mut World, entity: Entity) {
+    world.entity_mut(entity).remove::<(
+        MessageSender<PlayerInput>,
+        MessageReceiver<GameplaySnapshot>,
+    )>();
+    world.flush();
+    world.entity_mut(entity).insert((
+        MessageSender::<PlayerInput>::default(),
+        MessageReceiver::<GameplaySnapshot>::default(),
+    ));
+    world.flush();
+}
+
+fn refresh_raw_server_peer_link_messages(world: &mut World, entity: Entity) {
+    world.entity_mut(entity).remove::<(
+        MessageReceiver<PlayerInput>,
+        MessageSender<GameplaySnapshot>,
+    )>();
+    world.flush();
+    world.entity_mut(entity).insert((
+        MessageReceiver::<PlayerInput>::default(),
+        MessageSender::<GameplaySnapshot>::default(),
+    ));
+    world.flush();
 }
 
 fn mark_browser_raw_link_connected(world: &mut World, entity: Entity) {
@@ -1155,6 +1312,30 @@ fn queue_outbound_raw_packet(
     Ok(())
 }
 
+fn queue_network_player_input(
+    world: &mut World,
+    link_id: &str,
+    input: PlayerInput,
+) -> Result<(), String> {
+    let entity = raw_link_entity(world, link_id)?;
+    let mut sender = world
+        .get_mut::<MessageSender<PlayerInput>>(entity)
+        .ok_or_else(|| {
+            format!("Raw link {link_id} cannot send Lightyear gameplay input messages.")
+        })?;
+
+    sender.send::<GameplayInputChannel>(input);
+    Ok(())
+}
+
+fn drain_network_gameplay_snapshots(world: &mut World, link_id: &str) -> Vec<GameplaySnapshot> {
+    world
+        .resource_mut::<ReceivedGameplaySnapshots>()
+        .by_link_id
+        .remove(link_id)
+        .unwrap_or_default()
+}
+
 fn drain_outbound_raw_packets(world: &mut World, link_id: &str) -> Result<Vec<Vec<u8>>, String> {
     let entity = raw_link_entity(world, link_id)?;
     let mut link = world
@@ -1204,6 +1385,43 @@ fn raw_link_entity(world: &World, link_id: &str) -> Result<Entity, String> {
 
 fn browser_raw_addr(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
+}
+
+fn receive_network_player_inputs(
+    mut pending_inputs: ResMut<PendingPlayerInputs>,
+    mut receivers: Query<&mut MessageReceiver<PlayerInput>, With<ClientOf>>,
+) {
+    for mut receiver in &mut receivers {
+        for input in receiver.receive() {
+            pending_inputs.queue(input);
+        }
+    }
+}
+
+fn broadcast_network_gameplay_snapshots(world: &mut World) {
+    let gameplay_snapshot = snapshot(world);
+    let mut senders = world
+        .query_filtered::<&mut MessageSender<GameplaySnapshot>, (With<ClientOf>, With<Connected>)>(
+        );
+
+    for mut sender in senders.iter_mut(world) {
+        sender.send::<GameplaySnapshotChannel>(gameplay_snapshot.clone());
+    }
+}
+
+fn collect_network_gameplay_snapshots(
+    mut received_snapshots: ResMut<ReceivedGameplaySnapshots>,
+    mut receivers: Query<(&BrowserRawLink, &mut MessageReceiver<GameplaySnapshot>)>,
+) {
+    for (link, mut receiver) in &mut receivers {
+        for gameplay_snapshot in receiver.receive() {
+            received_snapshots
+                .by_link_id
+                .entry(link.id.clone())
+                .or_default()
+                .push(gameplay_snapshot);
+        }
+    }
 }
 
 fn advance_tick(mut tick: ResMut<SimulationTick>) {
@@ -2461,5 +2679,95 @@ mod tests {
         assert!(peer.linked);
         assert!(peer.connected);
         assert!(peer.client_of_server);
+    }
+
+    #[test]
+    fn lightyear_raw_links_send_gameplay_input_and_snapshots() {
+        let mut host = build_lightyear_gameplay_app();
+        let mut guest = build_lightyear_gameplay_app();
+        spawn_player(
+            host.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+        );
+        create_browser_raw_server_link(host.world_mut(), "host-server".to_owned(), 40000)
+            .expect("raw server");
+        create_browser_raw_server_peer_link(
+            host.world_mut(),
+            "host-server",
+            "guest-peer-link".to_owned(),
+            41001,
+        )
+        .expect("raw server peer");
+        create_browser_raw_client_link(guest.world_mut(), "guest-link".to_owned(), 41001, 40000)
+            .expect("raw client");
+        host.update();
+        guest.update();
+        drain_outbound_raw_packets(host.world_mut(), "guest-peer-link")
+            .expect("discard initial host packets");
+        let guest_link_entity = raw_link_entity(guest.world(), "guest-link").expect("guest link");
+        let guest_link_snapshot =
+            raw_link_snapshot(guest.world_mut(), "guest-link").expect("guest link snapshot");
+        assert!(guest_link_snapshot.linked);
+        assert!(guest_link_snapshot.connected);
+        let guest_transport = guest
+            .world()
+            .get::<Transport>(guest_link_entity)
+            .expect("guest transport");
+        assert!(guest_transport.has_sender::<GameplayInputChannel>());
+        assert!(guest
+            .world()
+            .get::<MessageSender<PlayerInput>>(guest_link_entity)
+            .is_some());
+
+        queue_network_player_input(
+            guest.world_mut(),
+            "guest-link",
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        )
+        .expect("network input");
+        guest.update();
+        pump_raw_packets(&mut guest, "guest-link", &mut host, "guest-peer-link");
+
+        host.update();
+        let host_snapshot = snapshot(host.world_mut());
+        let host_player = &host_snapshot.players[0];
+        assert_eq!(host_player.last_input_seq, 1);
+        assert!(host_player.position[0] > 0.08);
+        assert!(host_player.firing);
+
+        pump_raw_packets(&mut host, "guest-peer-link", &mut guest, "guest-link");
+        guest.update();
+        let received_snapshots = drain_network_gameplay_snapshots(guest.world_mut(), "guest-link");
+        let received_snapshot = received_snapshots
+            .last()
+            .expect("guest should receive host gameplay snapshot");
+        let received_player = &received_snapshot.players[0];
+        assert_eq!(received_snapshot.tick, host_snapshot.tick);
+        assert_eq!(received_player.id, "online-1");
+        assert_eq!(received_player.last_input_seq, 1);
+        assert!(received_player.position[0] > 0.08);
+    }
+
+    fn pump_raw_packets(
+        source: &mut App,
+        source_link_id: &str,
+        target: &mut App,
+        target_link_id: &str,
+    ) {
+        let packets =
+            drain_outbound_raw_packets(source.world_mut(), source_link_id).expect("source packets");
+        assert!(!packets.is_empty());
+        for packet in packets {
+            push_inbound_raw_packet(target.world_mut(), target_link_id, packet)
+                .expect("target inbound packet");
+        }
     }
 }
