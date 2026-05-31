@@ -13,7 +13,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 
 - fixed 60 Hz tick updates
 - browser-local Quick Play through the Bevy simulation adapter
-- host-local and guest-controlled player entities
+- host-computer and invited-fighter player entities
 - latest-input application by player id and input sequence
 - player movement intent, aim direction, firing state, selected weapon, weapon
   inventory, and last applied input sequence in browser snapshots

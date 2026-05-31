@@ -251,7 +251,7 @@ preview or a local Nuxt dev route:
 3. Destroy crates and fire shotgun and grenades repeatedly; confirm active
    projectiles, gameplay debris, and dynamic bodies stay within the budgets in
    `snapshot().health.metrics`.
-4. For a hosted room with online guests, confirm the host peer sessions report
+4. For a hosted room with invited fighters, confirm the host peer sessions report
    the connected peer count, bounded outbound gameplay publication rate,
    bounded payload size, and recent message cadence. Browser-created rooms
    report binary Lightyear raw-link traffic rather than JSON host snapshots.

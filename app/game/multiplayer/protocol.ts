@@ -44,7 +44,7 @@ export interface MultiplayerVector {
   y: number
 }
 
-export interface MultiplayerLobbyPlayerState {
+export interface MultiplayerLobbyFighterState {
   playerId: MultiplayerPlayerId
   role: MultiplayerRole
   connected: boolean
@@ -90,7 +90,7 @@ export interface MultiplayerHostSnapshotBody {
 
 export interface MultiplayerMessageBodyByType {
   'lobby.state': {
-    players: MultiplayerLobbyPlayerState[]
+    fighters: MultiplayerLobbyFighterState[]
   }
   'guest.lobby-control': {
     playerId: MultiplayerPlayerId
@@ -308,7 +308,7 @@ function isValidBody(type: MultiplayerMessageType, value: unknown, sender: Multi
 
   switch (type) {
     case 'lobby.state':
-      return hasExactKeys(value, ['players']) && isLobbyPlayers(value.players)
+      return hasExactKeys(value, ['fighters']) && isLobbyFighters(value.fighters)
     case 'guest.lobby-control':
       return hasExactKeys(value, ['playerId', 'controlKind', 'deviceLabel'])
         && isPlayerId(value.playerId)
@@ -365,7 +365,7 @@ function isLobbyControlKind(value: unknown): value is MultiplayerLobbyControlKin
   return value === 'wasd' || value === 'arrows' || value === 'mouse' || value === 'joystick'
 }
 
-function isLobbyPlayers(value: unknown): value is MultiplayerLobbyPlayerState[] {
+function isLobbyFighters(value: unknown): value is MultiplayerLobbyFighterState[] {
   if (!Array.isArray(value)) {
     return false
   }

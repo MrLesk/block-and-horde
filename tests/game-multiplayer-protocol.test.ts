@@ -29,7 +29,7 @@ const guestSender = {
 
 const validMessages = [
   createMultiplayerMessage('lobby.state', roomId, hostSender, {
-    players: [
+    fighters: [
       { playerId: 'online-1', role: 'guest', connected: true },
       { playerId: 'online-2', role: 'guest', connected: true },
     ],

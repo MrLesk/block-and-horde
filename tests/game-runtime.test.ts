@@ -1676,7 +1676,7 @@ function guestPeerSnapshot(options: {
       outboundSnapshotsPerSecond: 0,
       lastSnapshotBytes: 0,
     },
-    lobbyPlayers: [],
+    lobbyFighters: [],
     render: {
       previousSnapshot: options.previousSnapshot,
       currentSnapshot: options.currentSnapshot,

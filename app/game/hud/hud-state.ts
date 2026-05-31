@@ -140,7 +140,7 @@ function roomHealthCopy(kind: SimulationHealthIssueKind): Pick<GameHudRoomHealth
     case 'peer-budget-full':
       return {
         title: 'Room is packed',
-        detail: 'The host is carrying a lot of online players.',
+        detail: 'The room has a lot of connected fighters.',
       }
   }
 }

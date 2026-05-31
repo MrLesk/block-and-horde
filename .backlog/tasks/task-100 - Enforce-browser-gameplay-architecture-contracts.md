@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 21:31'
-updated_date: '2026-05-31 22:13'
+updated_date: '2026-06-01 00:27'
 labels:
   - architecture
   - runtime
@@ -31,7 +31,7 @@ Align the current repository with the intended architecture: Rust/WASM Bevy owns
 <!-- AC:BEGIN -->
 - [x] #1 The repository has no build, test, or app runtime path for the replaced legacy gameplay runtime.
 - [ ] #2 PixiJS rendering code is documented and tested as presentation-only: it consumes snapshots/events and does not own gameplay rules, collision, entity lifecycle, or authoritative state.
-- [ ] #3 Room documentation and runtime-facing types use one room model built from connected clients, fighters, local inputs available per client, and host authority instead of a product-facing local-vs-online player split.
+- [x] #3 Room documentation and runtime-facing types use one room model built from connected clients, fighters, local inputs available per client, and host authority instead of a product-facing local-vs-online player split.
 - [x] #4 Browser-created room gameplay traffic has one canonical Lightyear/raw-link state path; JSON gameplay state is not presented as a supported runtime alternative.
 - [ ] #5 Snapshot, prediction, interpolation, reconciliation, and diagnostics fields are explicit enough for host and guest smoothness validation.
 - [x] #6 Required validation includes lint, typecheck, Rust/WASM Bevy checks/tests, Vitest tests, formatting/diff checks, and the multi-client smoke path.
@@ -54,6 +54,8 @@ Align the current repository with the intended architecture: Rust/WASM Bevy owns
 TASK-100.1 removed the replaced `game-core` runtime from current builds, tests, docs, and validation. Full validation now includes the multi-client smoke path and passed with `bun run validate`. Remaining child tasks cover the Lightyear-only state contract, room model documentation/types, and Pixi presentation-only boundary.
 
 TASK-100.2 made Bevy Lightyear raw-link traffic the only current browser-room gameplay state path, removed JSON gameplay message types from the multiplayer protocol surface, and updated protocol/runtime docs and smoke checks accordingly.
+
+TASK-100.3 made the room snapshot and lobby control contract use ordered fighters, documented connected clients / available local inputs / active fighters / host authority, and added roster tests for stable fighter positions and shift-forward behavior after leave.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

@@ -1,7 +1,7 @@
 import type {
   MultiplayerRoomActor,
+  MultiplayerRoomFighterSnapshot,
   MultiplayerRoomLocalControlKind,
-  MultiplayerRoomPlayerSnapshot,
   MultiplayerRoomSnapshot,
 } from '../../game/multiplayer/room'
 import { simulationPlayerIds } from '../../game/simulation'
@@ -48,7 +48,7 @@ export function createDenseLobbySnapshot(actor: MultiplayerRoomActor): Multiplay
     message: actor === 'host'
       ? 'Room open. Start when you want.'
       : 'You are in. The host starts the game.',
-    players: [
+    fighters: [
       ...createDenseLocalPlayers(actor),
       ...createDenseOnlinePlayers(128),
     ],
@@ -56,12 +56,13 @@ export function createDenseLobbySnapshot(actor: MultiplayerRoomActor): Multiplay
   }
 }
 
-function createDenseLocalPlayers(actor: MultiplayerRoomActor): MultiplayerRoomPlayerSnapshot[] {
+function createDenseLocalPlayers(actor: MultiplayerRoomActor): MultiplayerRoomFighterSnapshot[] {
   return simulationPlayerIds.map((playerId, index) => {
     const controlKind = localControlKindForSeat(index)
 
     return {
       playerId,
+      rosterIndex: index,
       title: actor === 'host' ? `P${index + 1}` : `Player ${index + 1}`,
       badge: actor === 'host' ? 'Local' : 'Host',
       detail: actor === 'host' ? localControlDetail(controlKind, index) : 'In room.',
@@ -84,12 +85,14 @@ function localControlKindForSeat(index: number): MultiplayerRoomLocalControlKind
   }
 }
 
-function createDenseOnlinePlayers(count: number): MultiplayerRoomPlayerSnapshot[] {
+function createDenseOnlinePlayers(count: number): MultiplayerRoomFighterSnapshot[] {
   return Array.from({ length: count }, (_, index) => {
     const connected = index < count - 4
+    const rosterIndex = simulationPlayerIds.length + index
 
     return {
       playerId: `online-${index + 1}`,
+      rosterIndex,
       title: `${onlineNames[index % onlineNames.length]} ${index + 1}`,
       badge: connected ? 'Online' : 'Joining',
       detail: connected ? 'Playing from another computer.' : 'Joining the room.',

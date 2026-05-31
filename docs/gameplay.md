@@ -23,23 +23,35 @@ and restart flow after the run has started.
 
 ## Player Model
 
-Invite rooms support unbounded invited combat players.
+Invite rooms are built from four terms:
+
+- A connected client is one browser in the room. The host client owns the room;
+  invited clients join through the invite link.
+- An available local input is a supported keyboard, mouse, touchscreen, or
+  gamepad control setup on one connected client.
+- A fighter is an active combat participant in the ordered roster. A connected
+  client may contribute zero fighters, one fighter, or, for the host client, up
+  to sixteen same-computer fighters.
+- Host authority is the host browser's game authority. It owns match state for
+  every fighter after the match starts.
+
+Invite rooms support unbounded invited fighters.
 
 - The host browser can open a lobby with zero host-computer fighters, but a
-  match starts only after at least one active host-computer or invited player is
+  match starts only after at least one active host-computer or invited fighter is
   in the roster.
 - The host computer can also claim up to sixteen fighters from supported input
   devices before starting the same invite room.
 - Each accepted invite joiner receives a generated player id, chooses one
-  supported input on their computer, and then becomes an active combat player.
+  supported input on their computer, and then becomes an active fighter.
 - Invite rooms do not reject additional joiners because a gameplay seat is full.
 - Spectators are not supported.
-- A browser session may occupy only one invited player in a room. Opening the
+- A browser session may occupy only one invited fighter in a room. Opening the
   same room again in the same browser is treated as a duplicate join.
 
 The active game authority owns authoritative gameplay state for every active
-player. In online rooms that authority runs in the host browser. A guest
-controls only their player, sends input to the host, and renders the host's room
+fighter. In invite rooms that authority runs in the host browser. A guest
+controls only their fighter, sends input to the host, and renders the host's room
 state. Player-facing screens should describe this as hosting, joining, and
 playing together, not as backend ownership.
 
@@ -82,7 +94,7 @@ Touchscreen controls are available in touch-capable game views:
 Local gamepads use the browser Gamepad API:
 
 - Gamepads 1 through 16 can claim local player slots in the local `/game` route
-  and in the host side of an online lobby.
+  and in the host side of an invite lobby.
 - Left stick or directional pad moves.
 - Right stick aims when present.
 - South face button fires.
@@ -95,7 +107,7 @@ local player has joined. Gamepad Start also enters the arena. Touchscreen
 players can tap `Enter Arena` after joining from the touch controls. Pause is
 `Escape`.
 
-Same-browser local co-op uses the same game authority contract as online play.
+Same-browser local co-op uses the same game authority contract as invite play.
 The local UI sends input commands to the local authority and renders the
 returned snapshots and events. The local camera centers between the active local
 players. It uses a wide close-range zoom when active players are close together
@@ -118,7 +130,7 @@ aim/fire touch stick.
 
 Creating a room makes the current browser the host and opens the lobby. The host
 may claim fighters on the host computer, copy an invite link, or start the match
-after the roster has at least one active player. The host computer does not need
+after the roster has at least one active fighter. The host computer does not need
 to claim a fighter.
 
 The room invite is valid while the lobby is open and the match has not started.
@@ -127,9 +139,9 @@ session. If the host disconnects without using Leave Room, no guest becomes host
 automatically; guests wait for the original host browser to return.
 
 When the host uses Leave Room before the match starts, the host-computer
-fighters leave the room. If online players are present, the first connected
-online player becomes the new host. If no online players are present, the room
-closes.
+fighters leave the room. If invited fighters are present, the first connected
+invited client becomes the new host. If no invited fighters are present, the
+room closes.
 
 ### Join
 
@@ -143,7 +155,7 @@ Join attempts are rejected when:
 
 - the room does not exist
 - the match has started
-- the joining browser already owns a connected online player
+- the joining browser already owns a connected invited fighter
 - the host is temporarily disconnected and the room is waiting for that host to
   return
 
@@ -151,17 +163,17 @@ Rejected joins do not become spectators.
 
 ### Start
 
-The lobby shows one room roster. Active fighters appear in the order they joined
-the fight, no matter whether they are on the host computer or joined through an
-invite. A fighter keeps their P-number while they remain in the room. When a
-fighter leaves, later fighters shift forward by one position. Open input cards
-do not show P badges. The host sees invited players with an online icon, not
-their input setup. In the guest view, occupied host-computer fighters appear as
-plain fighter cards without exposing the host's input setup. A guest sees
-compact input choices for their own computer before choosing an input, and the
-remaining choices stay visible after their selected input becomes active. When
-the room has more cards than fit on the desktop screen, the roster scrolls
-inside the lobby; the page itself does not scroll.
+The lobby shows one room roster. Active fighters appear in roster order no
+matter which connected client contributed them. A fighter keeps their P-number
+while they remain in the room. When a fighter leaves, later fighters shift
+forward by one position. Open input cards are available local inputs, not
+fighters, and do not show P badges. The host sees invited fighters with an
+online icon, not their input setup. In the guest view, occupied host-computer
+fighters appear as plain fighter cards without exposing the host's input setup.
+A guest sees compact input choices for their own computer before choosing an
+input, and the remaining choices stay visible after their selected input becomes
+active. When the room has more cards than fit on the desktop screen, the roster
+scrolls inside the lobby; the page itself does not scroll.
 
 Host-computer fighters are claimed automatically by keyboard, right-mouse
 movement, or gamepad input. The first four slots are reserved for WASD and left
@@ -169,19 +181,19 @@ Shift, arrow keys and right Shift, mouse and Space, and the first gamepad. Later
 gamepads claim the remaining gamepad slots before they use any still-open
 keyboard or mouse slot. Occupied host-computer slots keep showing the control
 setup that claimed them and expose a remove control for the host. Zero
-host-computer fighters is valid when at least one invited player is active.
+host-computer fighters is valid when at least one invited fighter is active.
 
 The host is the only actor who can start the match. The player-facing action is
 `Start Match`. It is unavailable until the roster has at least one active
-player. The host can start with any mix of active host-computer and invited
-players, including zero host-computer players when invited players are present.
+fighter. The host can start with any mix of active host-computer and invited
+fighters, including zero host-computer fighters when invited fighters are present.
 
-Starting the match locks the room. New active players cannot join, and rejected
+Starting the match locks the room. New active fighters cannot join, and rejected
 late joins receive a player-facing "match already started" outcome.
 
 After `Start Match`, the host and connected guests leave the lobby view and enter
 the arena view for the running room. A host with zero host-computer fighters
-still sees the running arena from the host browser when invited players are in
+still sees the running arena from the host browser when invited fighters are in
 the match.
 
 ### In Game
@@ -197,13 +209,13 @@ gameplay simulation stops and players may resume or restart from the pause menu.
 ### Disconnects
 
 If the host disconnects, closes the room, or loses the page, the room ends for
-all players. Guests return to a room-ended state.
+all fighters. Guests return to a room-ended state.
 
 If a guest disconnects in the lobby before choosing an input, no active fighter
 leaves the roster. If a guest disconnects in the lobby after choosing an input,
-their online player leaves the roster. If a guest disconnects during a match,
-their player is removed from active play and the match continues with the
-remaining active players. Running-match rejoin is not supported.
+their fighter leaves the roster. If a guest disconnects during a match, their
+fighter is removed from active play and the match continues with the
+remaining active fighters. Running-match rejoin is not supported.
 
 ### Match End And Restart
 
@@ -212,7 +224,7 @@ end screen shows score, wave reached, survival time, enemies defeated, and
 restart options.
 
 Restart returns the same room to the lobby with the current host and currently
-connected invited players. The host may start another run, keep inviting
+connected invited fighters. The host may start another run, keep inviting
 players, or close the room.
 
 ## Arena Rules
@@ -298,8 +310,7 @@ real-world ballistics.
 
 Active players show health, selected weapon, and ammo above the character in the
 arena. Combat presentation does not depend on player panels around the screen
-edge, so local and online player counts can scale without consuming the combat
-border.
+edge, so fighter counts can scale without consuming the combat border.
 Local aim presentation distinguishes the current weapon
 without adding a second generic crosshair: the pistol keeps a tight endpoint cue,
 the shotgun uses spread pips, and grenades show a throw arc, landing core, and

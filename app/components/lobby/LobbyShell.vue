@@ -20,7 +20,7 @@ import { computed, onUnmounted, ref } from 'vue'
 
 import type {
   MultiplayerRoomLocalControlKind,
-  MultiplayerRoomPlayerSnapshot,
+  MultiplayerRoomFighterSnapshot,
   MultiplayerRoomSnapshot,
 } from '~/game/multiplayer/room'
 import { colorToCssHex, playerPresentationColors } from '~/game/rendering/player-colors'
@@ -36,17 +36,17 @@ const emit = defineEmits<{
   start: []
 }>()
 
-interface IndexedPlayer {
-  player: MultiplayerRoomPlayerSnapshot
-  playerIndex: number
+interface IndexedFighter {
+  player: MultiplayerRoomFighterSnapshot
+  fighterIndex: number
 }
 
 interface LocalSeatView {
   id: string
   index: number
   label: string
-  player: MultiplayerRoomPlayerSnapshot | null
-  playerIndex: number
+  player: MultiplayerRoomFighterSnapshot | null
+  fighterIndex: number
   controlKind: MultiplayerRoomLocalControlKind | null
   controlHint: string
 }
@@ -56,8 +56,8 @@ interface RosterCard {
   kind: 'local-seat' | 'invite-player' | 'guest-input-option'
   index: number
   label: string
-  player: MultiplayerRoomPlayerSnapshot | null
-  playerIndex: number
+  player: MultiplayerRoomFighterSnapshot | null
+  fighterIndex: number
   controlKind: MultiplayerRoomLocalControlKind | null
   controlHint: string
   statusLabel: string
@@ -67,13 +67,13 @@ const copiedRoomCode = ref(false)
 const copiedInvite = ref(false)
 const inviteCopyFailed = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
-const indexedPlayers = computed(() => props.room.players.map((player, playerIndex) => ({ player, playerIndex })))
-const localPlayers = computed(() =>
-  indexedPlayers.value
+const indexedFighters = computed(() => props.room.fighters.map(player => ({ player, fighterIndex: player.rosterIndex })))
+const localFighters = computed(() =>
+  indexedFighters.value
     .filter(({ player }) => isLocalSeatPlayer(player)),
 )
-const currentGuestPlayer = computed(() => props.room.actor === 'guest' ? props.room.players.find(player => player.badge === 'You') ?? null : null)
-const fighterCount = computed(() => props.room.players.length)
+const currentGuestFighter = computed(() => props.room.actor === 'guest' ? props.room.fighters.find(player => player.badge === 'You') ?? null : null)
+const fighterCount = computed(() => props.room.fighters.length)
 const startDisabled = computed(() => !props.room.canStart)
 const inviteLabel = computed(() => props.room.inviteUrl ? 'Copy Invite Link' : 'Invite opens soon')
 const visibleInviteLabel = computed(() => {
@@ -96,27 +96,27 @@ onUnmounted(() => {
 })
 
 const localSeats = computed<LocalSeatView[]>(() => {
-  const playersBySeat = new Map<number, IndexedPlayer>()
+  const fightersBySeat = new Map<number, IndexedFighter>()
 
-  for (const indexedPlayer of localPlayers.value) {
-    const seatIndex = localSeatIndex(indexedPlayer.player)
+  for (const indexedFighter of localFighters.value) {
+    const seatIndex = localSeatIndex(indexedFighter.player)
 
-    if (seatIndex !== -1 && !playersBySeat.has(seatIndex)) {
-      playersBySeat.set(seatIndex, indexedPlayer)
+    if (seatIndex !== -1 && !fightersBySeat.has(seatIndex)) {
+      fightersBySeat.set(seatIndex, indexedFighter)
     }
   }
 
   return simulationPlayerIds.map((playerId, index) => {
-    const indexedPlayer = playersBySeat.get(index)
-    const player = indexedPlayer?.player ?? null
+    const indexedFighter = fightersBySeat.get(index)
+    const player = indexedFighter?.player ?? null
     const controlKind = player?.controlKind ?? null
 
     return {
       id: playerId,
       index,
-      label: player ? `P${(indexedPlayer?.playerIndex ?? index) + 1}` : '',
+      label: player ? `P${(indexedFighter?.fighterIndex ?? index) + 1}` : '',
       player,
-      playerIndex: indexedPlayer?.playerIndex ?? index,
+      fighterIndex: indexedFighter?.fighterIndex ?? index,
       controlKind,
       controlHint: player ? localPlayerControlHint(player, index) : emptyLocalSeatHint(index),
     }
@@ -136,7 +136,7 @@ const hostInputCards = computed<RosterCard[]>(() => {
       index: seat.index,
       label: '',
       player: null,
-      playerIndex: seat.playerIndex,
+      fighterIndex: seat.fighterIndex,
       controlKind: seat.controlKind,
       controlHint: seat.controlHint,
       statusLabel: 'Open',
@@ -144,7 +144,7 @@ const hostInputCards = computed<RosterCard[]>(() => {
 })
 
 const activePlayerCards = computed<RosterCard[]>(() =>
-  indexedPlayers.value.map<RosterCard>(({ player, playerIndex }) => {
+  indexedFighters.value.map<RosterCard>(({ player, fighterIndex }) => {
     const seatIndex = localSeatIndex(player)
 
     if (seatIndex !== -1) {
@@ -152,9 +152,9 @@ const activePlayerCards = computed<RosterCard[]>(() =>
         id: player.playerId,
         kind: 'local-seat',
         index: seatIndex,
-        label: `P${playerIndex + 1}`,
+        label: `P${fighterIndex + 1}`,
         player,
-        playerIndex,
+        fighterIndex,
         controlKind: player.controlKind,
         controlHint: localPlayerControlHint(player, seatIndex),
         statusLabel: localPlayerControlHint(player, seatIndex),
@@ -164,10 +164,10 @@ const activePlayerCards = computed<RosterCard[]>(() =>
     return {
       id: player.playerId,
       kind: 'invite-player',
-      index: playerIndex,
-      label: `P${playerIndex + 1}`,
+      index: fighterIndex,
+      label: `P${fighterIndex + 1}`,
       player,
-      playerIndex,
+      fighterIndex,
       controlKind: player.controlKind,
       controlHint: '',
       statusLabel: invitePlayerStatus(player),
@@ -192,7 +192,7 @@ const guestInputCards = computed<RosterCard[]>(() => {
     return []
   }
 
-  const selectedControlKind = currentGuestPlayer.value?.controlKind
+  const selectedControlKind = currentGuestFighter.value?.controlKind
   return [
     guestInputCard('guest-input-wasd', 0, 'wasd', 'WASD + L Shift'),
     guestInputCard('guest-input-arrows', 1, 'arrows', 'Arrows + R Shift'),
@@ -213,7 +213,7 @@ function guestInputCard(
     index,
     label: '',
     player: null,
-    playerIndex: index,
+    fighterIndex: index,
     controlKind,
     controlHint,
     statusLabel: 'Choose',
@@ -242,8 +242,8 @@ function collapseHostAvailableControlSeats(seats: LocalSeatView[]): LocalSeatVie
   return visibleSeats
 }
 
-function playerCardStyle(playerIndex: number): Record<string, string> {
-  const colors = playerPresentationColors(playerIndex)
+function playerCardStyle(fighterIndex: number): Record<string, string> {
+  const colors = playerPresentationColors(fighterIndex)
   const accent = colorToCssHex(colors.accent)
 
   return {
@@ -253,8 +253,8 @@ function playerCardStyle(playerIndex: number): Record<string, string> {
   }
 }
 
-function remotePlayerStyle(playerIndex: number): Record<string, string> {
-  return playerCardStyle(playerIndex + simulationPlayerIds.length)
+function remotePlayerStyle(fighterIndex: number): Record<string, string> {
+  return playerCardStyle(fighterIndex + simulationPlayerIds.length)
 }
 
 function canRemoveLocalSeat(card: RosterCard): boolean {
@@ -326,15 +326,15 @@ function copyTextWithSelection(value: string): boolean {
   return copied
 }
 
-function isLocalSeatPlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
+function isLocalSeatPlayer(player: MultiplayerRoomFighterSnapshot): boolean {
   return localSeatIndex(player) !== -1
 }
 
-function localSeatIndex(player: MultiplayerRoomPlayerSnapshot): number {
+function localSeatIndex(player: MultiplayerRoomFighterSnapshot): number {
   return simulationPlayerIds.findIndex(playerId => playerId === player.playerId)
 }
 
-function localPlayerControlHint(player: MultiplayerRoomPlayerSnapshot, seatIndex: number): string {
+function localPlayerControlHint(player: MultiplayerRoomFighterSnapshot, seatIndex: number): string {
   if (player.controlKind) {
     return player.detail
   }
@@ -404,7 +404,7 @@ function rosterCardPrimaryLabel(card: RosterCard): string {
   return card.controlHint
 }
 
-function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
+function invitePlayerStatus(player: MultiplayerRoomFighterSnapshot): string {
   if (!player.connected) {
     return 'Joining'
   }
@@ -516,7 +516,7 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
               <span class="text-sm text-[#b9c7a7]">({{ fighterCount }} in room)</span>
             </p>
             <p class="mt-1 text-sm font-semibold leading-6 text-[#d9d0b8]">
-              {{ isHost ? 'Press a control or share the invite to add fighters.' : currentGuestPlayer ? 'Fighters appear here before the match starts.' : 'Press a control to join as a fighter.' }}
+              {{ isHost ? 'Press a control or share the invite to add fighters.' : currentGuestFighter ? 'Fighters appear here before the match starts.' : 'Press a control to join as a fighter.' }}
             </p>
           </div>
         </div>
@@ -528,7 +528,7 @@ function invitePlayerStatus(player: MultiplayerRoomPlayerSnapshot): string {
               :key="card.id"
               class="group relative flex min-w-0 flex-col overflow-hidden border p-2"
               :class="card.player ? 'bg-[#10130f]/95' : 'border-dashed border-[#8d8064]/45 bg-[#070907]/55'"
-              :style="card.player ? (card.kind === 'local-seat' ? playerCardStyle(card.playerIndex) : remotePlayerStyle(card.playerIndex)) : undefined"
+              :style="card.player ? (card.kind === 'local-seat' ? playerCardStyle(card.fighterIndex) : remotePlayerStyle(card.fighterIndex)) : undefined"
             >
               <div class="flex items-start justify-between gap-2">
                 <span

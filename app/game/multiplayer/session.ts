@@ -9,8 +9,8 @@ import {
   type MultiplayerEventKind,
   type MultiplayerHostSnapshotBody,
   type MultiplayerLobbyControlKind,
+  type MultiplayerLobbyFighterState,
   type MultiplayerLeaveReason,
-  type MultiplayerLobbyPlayerState,
   type MultiplayerMessage,
   type MultiplayerMessageBodyByType,
   type MultiplayerMessageType,
@@ -74,7 +74,7 @@ export interface HostPeerSessionOptions {
   guestPlayerId: MultiplayerPlayerId
   channels: MultiplayerPeerChannels
   simulation: GameSimulation
-  lobbyPlayers?: () => MultiplayerLobbyPlayerState[]
+  lobbyFighters?: () => MultiplayerLobbyFighterState[]
   peerCount?: () => number
   setGuestLobbyControl?: (controlKind: MultiplayerLobbyControlKind, deviceLabel: string) => void
   bevyLightyearSession: BevyLightyearHostPeerSession
@@ -151,7 +151,7 @@ export interface GuestPeerSessionSnapshot {
   pauseRequested: boolean
   disconnectReason: MultiplayerLeaveReason | 'invalid-message' | 'channel-closed' | null
   health: MultiplayerPeerHealthSnapshot
-  lobbyPlayers: MultiplayerLobbyPlayerState[]
+  lobbyFighters: MultiplayerLobbyFighterState[]
   render: GuestRenderState
   bevyLightyear: {
     receivedSnapshotCount: number
@@ -569,7 +569,7 @@ export class HostPeerSession {
     }
 
     this.sendControl('lobby.state', {
-      players: this.options.lobbyPlayers?.() ?? [{
+      fighters: this.options.lobbyFighters?.() ?? [{
         playerId: this.options.guestPlayerId,
         role: 'guest',
         connected: true,
@@ -745,7 +745,7 @@ export class GuestPeerSession {
   private previousSnapshot: MultiplayerHostSnapshotBody | null = null
   private currentSnapshot: MultiplayerHostSnapshotBody | null = null
   private lastSnapshotReceivedAtMs: number | null = null
-  private lobbyPlayers: MultiplayerLobbyPlayerState[] = []
+  private lobbyFighters: MultiplayerLobbyFighterState[] = []
   private pendingInputs: GuestPredictionInput[] = []
   private events: MultiplayerMessageBodyByType['host.event'][] = []
   private matchResult: MultiplayerRunResult | null = null
@@ -801,7 +801,7 @@ export class GuestPeerSession {
       pauseRequested: this.pauseRequested,
       disconnectReason: this.disconnectReason,
       health: this.healthSnapshot(),
-      lobbyPlayers: clone(this.lobbyPlayers),
+      lobbyFighters: clone(this.lobbyFighters),
       render: {
         previousSnapshot: clone(this.previousSnapshot),
         currentSnapshot: clone(this.currentSnapshot),
@@ -959,7 +959,7 @@ export class GuestPeerSession {
   private handleHostMessage(message: ReceivedMessage): void {
     switch (message.type) {
       case 'lobby.state':
-        this.lobbyPlayers = clone(message.body.players)
+        this.lobbyFighters = clone(message.body.fighters)
         this.status = 'lobby'
         this.matchId = null
         this.inputSeq = 0

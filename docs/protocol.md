@@ -38,17 +38,36 @@ network allows them.
 | `roomId` | Signaling Durable Object | URL-safe random string, at least 16 characters | Public invite identifier while the lobby room is open. |
 | `browserSessionId` | Browser client | UUID stored for the browser storage partition | Detects duplicate joins from the same browser session. It is not authentication. |
 | `peerId` | Signaling Durable Object | UUID generated when a signaling socket is accepted | Identifies one active signaling peer in a room. |
-| `playerId` | Signaling Durable Object for online guests, host runtime for local players | `online-N` for online guests; `player1` through `player16` for local players | Identifies a combat player in simulation, input, snapshots, and lobby lists. |
+| `playerId` | Signaling Durable Object for invited fighters, host runtime for host-computer fighters | `online-N` for invited fighters; `player1` through `player16` for host-computer fighters | Identifies a fighter in simulation, input, snapshots, and lobby lists. |
 | `matchId` | Host browser | UUID generated for a run | Identifies one run inside a room. |
 | `messageId` | Sender | UUID per protocol message | Supports validation, diagnostics, and idempotent reliable-event handling. |
 
 The host signaling peer may have `sender.playerId: null` because the host
-computer can open an online room with zero local fighters. Starting a match
-still requires at least one active host-local or online player. Host-local
-fighters use `player1` through `player16` ids and do not create signaling peers.
-Each online guest receives a generated `online-N` player id when signaling
-accepts the join. That id becomes an active combat player only after the guest
-chooses a supported input in the lobby.
+computer can open a room with zero fighters. Starting a match still requires at
+least one active fighter. Host-computer fighters use `player1` through
+`player16` ids and do not create signaling peers. Each invited client receives
+a generated `online-N` player id when signaling accepts the join. That id
+becomes an active fighter only after the client chooses a supported input in the
+lobby.
+
+## Room Model
+
+Rooms use one model across lobby, runtime snapshots, and tests:
+
+- A connected client is one browser connected to the room. There is one host
+  client and zero or more invited clients.
+- Available local inputs are supported keyboard, mouse, touchscreen, and
+  gamepad controls on a connected client. They are choices a client can make;
+  they are not fighters until selected.
+- Active fighters are the ordered roster for the room. Each fighter has a
+  `playerId`, a zero-based `rosterIndex`, and a player-facing P-number derived
+  from that roster index.
+- Host authority is the Bevy gameplay authority in the host browser. It owns
+  match state for every active fighter after start.
+
+Runtime-facing room snapshots expose active fighters as `fighters`. The array
+is ordered by roster admission. A fighter keeps the same `rosterIndex` while
+they remain in the room; when a fighter leaves, later fighters shift forward.
 
 ## Envelope
 
@@ -83,7 +102,7 @@ membership and room phase:
 - `roomId`
 - host peer id and browser session id
 - accepted guest peer ids, browser session ids, and generated player ids
-- next online guest number
+- next invited fighter number
 - room phase: `lobby`, `locked`, or `closing`
 
 The Durable Object does not store snapshots, input commands, gameplay events,
@@ -118,7 +137,7 @@ health, positions, waves, scores, random seeds, or match results.
 - `duplicate-join`
 - `host-left`
 
-Rooms do not reject additional online joiners because a gameplay seat is full.
+Rooms do not reject additional invited joiners because a gameplay seat is full.
 Duplicate joins are scoped to the same `browserSessionId`; the existing
 connection remains authoritative. Late joins after `signaling.room-locked` are
 rejected with `match-started`.
@@ -129,13 +148,14 @@ Host refresh and host handoff are explicit lobby states:
   the room in `closing` phase without promoting a guest. Only the same
   `browserSessionId` that owned the host role can resume that room as host.
 - A host `signaling.leave-room` with reason `left` during the lobby promotes the
-  first connected guest browser to host. The previous host's local fighters
-  leave with that browser. Remaining guests reconnect to the promoted host peer.
+  first connected guest browser to host. The previous host's host-computer
+  fighters leave with that browser. Remaining guests reconnect to the promoted
+  host peer.
 - A host `signaling.leave-room` with reason `room-closed` closes the room.
 
 `signaling.join-accepted` and `signaling.peer-joined` include the generated
 guest `playerId`. `signaling.peer-left` includes the leaving guest `playerId` so
-the host can remove that combat player from lobby and simulation state.
+the host can remove that fighter from lobby and simulation state.
 
 ## WebRTC DataChannels
 
@@ -177,7 +197,7 @@ lobby:
 The `playerId` in the body must match `sender.playerId`. `controlKind` is one of
 `wasd`, `arrows`, `mouse`, or `joystick`. The host accepts this message only
 while the room is still in the lobby. After accepting it, the host registers that
-guest as an active combat player and includes the player in future lobby state.
+guest as an active fighter and includes the fighter in future lobby state.
 
 ### Lobby State
 
@@ -185,7 +205,7 @@ guest as an active combat player and includes the player in future lobby state.
 
 ```json
 {
-  "players": [
+  "fighters": [
     {
       "playerId": "player1",
       "role": "host",
@@ -200,24 +220,23 @@ guest as an active combat player and includes the player in future lobby state.
 }
 ```
 
-The lobby has no guest ready state. `lobby.state.players` contains active
-fighters only: host-local fighters and online guests who have chosen an input.
-Connected guests who have not chosen an input are omitted. The player array is
-ordered by active fighter admission. Existing fighters keep their array position
-until they leave; after a fighter leaves, later fighters shift forward by one
-position. The host can start when the roster has at least one active player: a
-host-local fighter, one or more active online players, or a mix of host-local
-and online players. Zero local fighters is valid when at least one online player
-is active.
+The lobby has no guest ready state. `lobby.state.fighters` contains active
+fighters only: host-computer fighters and invited clients who have chosen an
+input. Connected clients who have not chosen an input are omitted. The fighter
+array is ordered by active fighter admission. Existing fighters keep their array
+position until they leave; after a fighter leaves, later fighters shift forward
+by one position. The host can start when the roster has at least one active
+fighter from any connected client. Zero host-computer fighters is valid when at
+least one invited fighter is active.
 
 After start, the host browser advances its local game authority from render-loop
 time, publishes the resulting snapshots and gameplay events to every connected
 guest, and renders those same snapshots/events locally. Guests render host
-snapshots and send input commands for their own online player; they do not run
+snapshots and send input commands for their own fighter; they do not run
 authoritative simulation.
 Guest input is read only from the input device the guest chose in the lobby.
 Other keyboard, mouse, and gamepad devices on that computer are ignored for that
-online player.
+fighter.
 
 ### Match Start
 
@@ -234,7 +253,7 @@ online player.
 ```
 
 `activePlayerIds` contains at least one player id. It contains every active
-host-local player id and every active online guest player id.
+fighter in roster order.
 
 ### Guest Input
 
@@ -301,6 +320,6 @@ or closes the room, signaling sends connected guests `signaling.host-left` and
 the room ends.
 
 If a guest leaves in the lobby, signaling sends the host `signaling.peer-left`
-and the host removes that online player. If a guest leaves after the room is
-locked, the host continues the match with the remaining active players.
+and the host removes that fighter. If a guest leaves after the room is
+locked, the host continues the match with the remaining active fighters.
 Running-match rejoin is not supported.

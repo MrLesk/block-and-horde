@@ -215,7 +215,7 @@ function readRendererViewport(): RuntimeViewport {
 }
 
 function rendererPlayerLabels(): Readonly<Record<string, string>> {
-  return Object.fromEntries(props.client.snapshot().players.map(player => [
+  return Object.fromEntries(props.client.snapshot().fighters.map(player => [
     player.playerId,
     player.badge === 'You' ? 'You' : player.title,
   ]))
