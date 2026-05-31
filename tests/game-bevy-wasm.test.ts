@@ -151,4 +151,52 @@ describe('Bevy/WASM gameplay bridge', () => {
       gameplay.dispose()
     }
   })
+
+  it('advances Bevy waves through later enemy mixes from TypeScript', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerArenaObject({
+        id: 'entrance-east',
+        kind: 'entrance',
+        position: [6, 0],
+        size: [0.8, 2],
+        solid: false,
+      })
+
+      const firstSpawn = gameplay.stepTicks(1)
+      expect(firstSpawn.wave_state).toEqual(expect.objectContaining({
+        wave: 1,
+        phase: 'spawning',
+        budget: 6,
+        spawned: 1,
+      }))
+      expect(firstSpawn.events).toEqual([
+        expect.objectContaining({
+          kind: 'wave-started',
+          entity_id: 'wave-1',
+        }),
+      ])
+
+      gameplay.registerZombie({
+        id: 'wave-3-brute-5',
+        kind: 'brute',
+        status: 'spawning',
+        position: [6, 0],
+        waveNumber: 3,
+      })
+      const brute = gameplay.stepTicks(1).zombies.find(zombie => zombie.id === 'wave-3-brute-5')
+
+      expect(brute).toEqual(expect.objectContaining({
+        kind: 'brute',
+        health: 140,
+        max_health: 140,
+        movement_speed: 1.15,
+        contact_damage: 22,
+        score_value: 75,
+      }))
+    } finally {
+      gameplay.dispose()
+    }
+  })
 })

@@ -27,8 +27,13 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   projectile travel in the headless Bevy loop
 - wave 1 spawning from Bevy-owned entrance arena objects, including spawn
   warning state and activation into moving zombies
+- Bevy-owned wave clearing, clear score bonuses, intermission countdowns,
+  automatic later-wave starts, canonical wave tuning, and later-wave brute and
+  runner enemy mixes
 - Bevy-owned zombie health, knockback, defeat state, enemy defeat count, and
   score updates for pistol projectile defeats
+- Bevy-owned wave-started, wave-cleared, and enemy-defeated events mapped
+  through the renderer-facing event contract
 - active zombie contact attacks against alive players, including contact
   cooldowns, damage, knockback, and downing
 - Bevy-owned pickup registration, snapshots, collection, health rewards, ammo
@@ -64,11 +69,13 @@ explosion events, damage active zombies in the blast radius, and apply explosion
 knockback. Active zombies apply Bevy-owned contact attacks against alive
 players, and downed players stop moving, firing, and attracting enemy targets.
 Bevy-owned pickups can grant health, refill already-held limited weapons, and
-grant shotgun shells or grenade uses. Breakable damage, pickup drops from waves
-or breakables, wave clearing, grenade explosion effects on breakables and
-players, revives, match failure, later-wave enemy mixes, and full match rules
-are not complete yet. Unsupported full-game operations remain explicit adapter
-errors instead of silent fallback behavior.
+grant shotgun shells or grenade uses. Bevy-owned waves now clear into
+intermission, then automatically start later waves with the canonical enemy
+budget, cap, cadence, and brute/runner mix. Breakable damage, pickup drops from
+waves or breakables, grenade explosion effects on breakables and players,
+revives, match failure, and full match rules are not complete yet. Unsupported
+full-game operations remain explicit adapter errors instead of silent fallback
+behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

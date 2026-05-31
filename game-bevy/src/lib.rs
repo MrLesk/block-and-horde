@@ -52,8 +52,17 @@ pub const GRENADE_BLAST_RADIUS: f32 = 3.0;
 pub const GRENADE_BOUNCE_DAMPING: f32 = 0.55;
 pub const GRENADE_STARTING_AMMO: u16 = 3;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
+pub const WAVE_BUDGET_INCREASE: u32 = 4;
 pub const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
+pub const WAVE_ACTIVE_ENEMY_CAP_INCREASE: u32 = 2;
+pub const WAVE_ACTIVE_ENEMY_CAP_INCREASE_EVERY: u32 = 2;
+pub const WAVE_MAX_ACTIVE_ENEMY_CAP: u32 = 24;
 pub const WAVE_INITIAL_SPAWN_EVERY_TICKS: u64 = 50;
+pub const WAVE_SPAWN_EVERY_REDUCTION: u64 = 4;
+pub const WAVE_MIN_SPAWN_EVERY_TICKS: u64 = 20;
+pub const WAVE_INITIAL_INTERMISSION_TICKS: u32 = 240;
+pub const WAVE_INTERMISSION_REDUCTION: u32 = 15;
+pub const WAVE_MIN_INTERMISSION_TICKS: u32 = 90;
 pub const ENEMY_SPAWN_WARNING_TICKS: u64 = 30;
 pub const ENEMY_CONTACT_GRACE_TICKS: u32 = 12;
 pub const ZOMBIE_HEALTH: i32 = 60;
@@ -63,6 +72,20 @@ pub const ZOMBIE_CONTACT_RADIUS: f32 = 0.82;
 pub const ZOMBIE_ATTACK_COOLDOWN_TICKS: u32 = 36;
 pub const ZOMBIE_CONTACT_KNOCKBACK_IMPULSE: f32 = 3.0;
 pub const ZOMBIE_SCORE_VALUE: u32 = 25;
+pub const BRUTE_HEALTH: i32 = 140;
+pub const BRUTE_SPEED: f32 = 1.15;
+pub const BRUTE_CONTACT_DAMAGE: u32 = 22;
+pub const BRUTE_CONTACT_RADIUS: f32 = 0.9;
+pub const BRUTE_ATTACK_COOLDOWN_TICKS: u32 = 48;
+pub const BRUTE_CONTACT_KNOCKBACK_IMPULSE: f32 = 5.0;
+pub const BRUTE_SCORE_VALUE: u32 = 75;
+pub const RUNNER_HEALTH: i32 = 45;
+pub const RUNNER_SPEED: f32 = 2.35;
+pub const RUNNER_CONTACT_DAMAGE: u32 = 8;
+pub const RUNNER_CONTACT_RADIUS: f32 = 0.74;
+pub const RUNNER_ATTACK_COOLDOWN_TICKS: u32 = 30;
+pub const RUNNER_CONTACT_KNOCKBACK_IMPULSE: f32 = 2.4;
+pub const RUNNER_SCORE_VALUE: u32 = 35;
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SimulationTick(pub u64);
@@ -455,6 +478,7 @@ impl Plugin for BevyGameplayPlugin {
                     move_projectiles,
                     move_zombies,
                     resolve_enemy_contact_attacks,
+                    clear_wave_if_complete,
                     broadcast_network_gameplay_snapshots,
                     collect_network_gameplay_snapshots,
                 )
@@ -755,28 +779,28 @@ impl BevyGameplaySimulation {
         zombie.contact_damage = if contact_damage > 0 {
             contact_damage
         } else {
-            ZOMBIE_CONTACT_DAMAGE
+            enemy_contact_damage(&kind)
         };
         zombie.contact_radius = if contact_radius > 0.0 {
             contact_radius
         } else {
-            ZOMBIE_CONTACT_RADIUS
+            enemy_contact_radius(&kind)
         };
         zombie.attack_cooldown_ticks = if attack_cooldown_ticks > 0 {
             attack_cooldown_ticks
         } else {
-            ZOMBIE_ATTACK_COOLDOWN_TICKS
+            enemy_attack_cooldown_ticks(&kind)
         };
         zombie.attack_cooldown_ticks_remaining = attack_cooldown_ticks_remaining;
         zombie.contact_knockback_impulse = if contact_knockback_impulse > 0.0 {
             contact_knockback_impulse
         } else {
-            ZOMBIE_CONTACT_KNOCKBACK_IMPULSE
+            enemy_contact_knockback_impulse(&kind)
         };
         zombie.score_value = if score_value > 0 {
             score_value
         } else {
-            ZOMBIE_SCORE_VALUE
+            enemy_score_value(&kind)
         };
 
         spawn_zombie_entity(self.app.world_mut(), zombie, [x, y]);
@@ -1682,12 +1706,39 @@ fn advance_wave_spawns(
     mut commands: Commands,
     tick: Res<SimulationTick>,
     mut wave_state: ResMut<WaveState>,
+    mut gameplay_events: ResMut<GameplayEvents>,
     arena_objects: Query<(&ArenaObject, &Position)>,
     zombies: Query<&Zombie>,
 ) {
     let entrances = entrance_positions_from_query(&arena_objects);
     if wave_state.phase == "pending" && !entrances.is_empty() {
         start_wave(&mut wave_state, 1, tick.0);
+        push_basic_gameplay_event(
+            &mut gameplay_events,
+            tick.0,
+            "wave-started",
+            Some(format!("wave-{}", wave_state.wave)),
+            None,
+        );
+    }
+
+    if wave_state.phase == "intermission" {
+        wave_state.intermission_ticks_remaining =
+            wave_state.intermission_ticks_remaining.saturating_sub(1);
+
+        if wave_state.intermission_ticks_remaining > 0 {
+            return;
+        }
+
+        let next_wave = wave_state.wave + 1;
+        start_wave(&mut wave_state, next_wave, tick.0);
+        push_basic_gameplay_event(
+            &mut gameplay_events,
+            tick.0,
+            "wave-started",
+            Some(format!("wave-{next_wave}")),
+            None,
+        );
     }
 
     if wave_state.phase != "spawning"
@@ -2077,8 +2128,7 @@ fn collect_pickups(
         };
 
         apply_pickup(&mut player, &mut weapons, pickup);
-        gameplay_events.next_seq += 1;
-        let seq = gameplay_events.next_seq;
+        let seq = next_gameplay_event_seq(&mut gameplay_events);
         gameplay_events.current_tick.push(GameplayEvent {
             seq,
             tick: tick.0,
@@ -2222,6 +2272,8 @@ fn move_projectiles(
                         velocity.0,
                         &mut wave_state,
                         &mut match_progress,
+                        tick.0,
+                        &mut gameplay_events,
                     );
                 }
                 commands.entity(entity).despawn();
@@ -2343,6 +2395,35 @@ fn resolve_enemy_contact_attacks(
     }
 }
 
+fn clear_wave_if_complete(
+    tick: Res<SimulationTick>,
+    mut wave_state: ResMut<WaveState>,
+    mut match_progress: ResMut<MatchProgress>,
+    mut gameplay_events: ResMut<GameplayEvents>,
+    zombies: Query<&Zombie>,
+) {
+    if wave_state.phase != "spawning"
+        || wave_state.budget == 0
+        || wave_state.spawned < wave_state.budget
+        || current_wave_pressure_count(&zombies, wave_state.wave) > 0
+    {
+        return;
+    }
+
+    let wave = wave_state.wave;
+    match_progress.score += wave * 100;
+    wave_state.phase = "intermission".to_owned();
+    wave_state.next_spawn_tick = None;
+    wave_state.intermission_ticks_remaining = wave_intermission_ticks(wave);
+    push_basic_gameplay_event(
+        &mut gameplay_events,
+        tick.0,
+        "wave-cleared",
+        Some(format!("wave-{wave}")),
+        None,
+    );
+}
+
 fn projectile_hit(
     start: Vec2,
     end: Vec2,
@@ -2390,6 +2471,8 @@ fn damage_zombie(
     projectile_velocity: Vec2,
     wave_state: &mut WaveState,
     match_progress: &mut MatchProgress,
+    tick: u64,
+    gameplay_events: &mut GameplayEvents,
 ) {
     zombie.health = zombie.health.saturating_sub(damage as i32);
     knockback_velocity.0 = normalized_or_zero(projectile_velocity) * knockback_impulse;
@@ -2409,6 +2492,14 @@ fn damage_zombie(
     if zombie.wave_number == Some(wave_state.wave) {
         wave_state.defeated += 1;
     }
+
+    push_basic_gameplay_event(
+        gameplay_events,
+        tick,
+        "enemy-defeated",
+        Some(zombie.id.clone()),
+        None,
+    );
 }
 
 fn bounce_grenade(velocity: &mut Vec2, hit: ProjectileHit) {
@@ -2478,11 +2569,12 @@ fn explode_grenade(
             knockback_direction,
             wave_state,
             match_progress,
+            tick,
+            gameplay_events,
         );
     }
 
-    gameplay_events.next_seq += 1;
-    let seq = gameplay_events.next_seq;
+    let seq = next_gameplay_event_seq(gameplay_events);
     gameplay_events.current_tick.push(GameplayEvent {
         seq,
         tick,
@@ -2496,6 +2588,33 @@ fn explode_grenade(
         affected_entity_ids,
     });
     commands.entity(entity).despawn();
+}
+
+fn push_basic_gameplay_event(
+    gameplay_events: &mut GameplayEvents,
+    tick: u64,
+    kind: &str,
+    entity_id: Option<String>,
+    player_id: Option<String>,
+) {
+    let seq = next_gameplay_event_seq(gameplay_events);
+    gameplay_events.current_tick.push(GameplayEvent {
+        seq,
+        tick,
+        kind: kind.to_owned(),
+        entity_id,
+        player_id,
+        position: None,
+        radius: None,
+        damage: None,
+        knockback_impulse: None,
+        affected_entity_ids: Vec::new(),
+    });
+}
+
+fn next_gameplay_event_seq(gameplay_events: &mut GameplayEvents) -> u32 {
+    gameplay_events.next_seq += 1;
+    gameplay_events.next_seq
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2750,13 +2869,13 @@ fn create_zombie(
     spawn_started_tick: Option<u64>,
     spawn_activation_tick: Option<u64>,
 ) -> Zombie {
-    let kind = read_enemy_kind(kind).to_owned();
-    let max_health = enemy_max_health(&kind);
-    let movement_speed = enemy_movement_speed(&kind);
+    let kind = read_enemy_kind(kind);
+    let max_health = enemy_max_health(kind);
+    let movement_speed = enemy_movement_speed(kind);
 
     Zombie {
         id,
-        kind,
+        kind: kind.to_owned(),
         status: read_enemy_status(status).to_owned(),
         wave_number,
         spawn_started_tick,
@@ -2764,12 +2883,12 @@ fn create_zombie(
         health: max_health,
         max_health,
         movement_speed,
-        contact_damage: ZOMBIE_CONTACT_DAMAGE,
-        contact_radius: ZOMBIE_CONTACT_RADIUS,
-        attack_cooldown_ticks: ZOMBIE_ATTACK_COOLDOWN_TICKS,
+        contact_damage: enemy_contact_damage(kind),
+        contact_radius: enemy_contact_radius(kind),
+        attack_cooldown_ticks: enemy_attack_cooldown_ticks(kind),
         attack_cooldown_ticks_remaining: 0,
-        contact_knockback_impulse: ZOMBIE_CONTACT_KNOCKBACK_IMPULSE,
-        score_value: ZOMBIE_SCORE_VALUE,
+        contact_knockback_impulse: enemy_contact_knockback_impulse(kind),
+        score_value: enemy_score_value(kind),
         target_player_id: None,
     }
 }
@@ -2790,12 +2909,60 @@ fn read_enemy_status(status: &str) -> &'static str {
     }
 }
 
-fn enemy_max_health(_kind: &str) -> i32 {
-    ZOMBIE_HEALTH
+fn enemy_max_health(kind: &str) -> i32 {
+    match kind {
+        "brute" => BRUTE_HEALTH,
+        "runner" => RUNNER_HEALTH,
+        _ => ZOMBIE_HEALTH,
+    }
 }
 
-fn enemy_movement_speed(_kind: &str) -> f32 {
-    ZOMBIE_SPEED
+fn enemy_movement_speed(kind: &str) -> f32 {
+    match kind {
+        "brute" => BRUTE_SPEED,
+        "runner" => RUNNER_SPEED,
+        _ => ZOMBIE_SPEED,
+    }
+}
+
+fn enemy_contact_damage(kind: &str) -> u32 {
+    match kind {
+        "brute" => BRUTE_CONTACT_DAMAGE,
+        "runner" => RUNNER_CONTACT_DAMAGE,
+        _ => ZOMBIE_CONTACT_DAMAGE,
+    }
+}
+
+fn enemy_contact_radius(kind: &str) -> f32 {
+    match kind {
+        "brute" => BRUTE_CONTACT_RADIUS,
+        "runner" => RUNNER_CONTACT_RADIUS,
+        _ => ZOMBIE_CONTACT_RADIUS,
+    }
+}
+
+fn enemy_attack_cooldown_ticks(kind: &str) -> u32 {
+    match kind {
+        "brute" => BRUTE_ATTACK_COOLDOWN_TICKS,
+        "runner" => RUNNER_ATTACK_COOLDOWN_TICKS,
+        _ => ZOMBIE_ATTACK_COOLDOWN_TICKS,
+    }
+}
+
+fn enemy_contact_knockback_impulse(kind: &str) -> f32 {
+    match kind {
+        "brute" => BRUTE_CONTACT_KNOCKBACK_IMPULSE,
+        "runner" => RUNNER_CONTACT_KNOCKBACK_IMPULSE,
+        _ => ZOMBIE_CONTACT_KNOCKBACK_IMPULSE,
+    }
+}
+
+fn enemy_score_value(kind: &str) -> u32 {
+    match kind {
+        "brute" => BRUTE_SCORE_VALUE,
+        "runner" => RUNNER_SCORE_VALUE,
+        _ => ZOMBIE_SCORE_VALUE,
+    }
 }
 
 fn non_negative_u32(value: i32) -> Option<u32> {
@@ -2844,20 +3011,37 @@ fn current_wave_pressure_count(zombies: &Query<&Zombie>, wave: u32) -> u32 {
         .count() as u32
 }
 
-fn wave_budget(_wave: u32) -> u32 {
-    WAVE_INITIAL_BUDGET
+fn wave_budget(wave: u32) -> u32 {
+    WAVE_INITIAL_BUDGET + wave.saturating_sub(1) * WAVE_BUDGET_INCREASE
 }
 
-fn wave_active_enemy_cap(_wave: u32) -> u32 {
-    WAVE_INITIAL_ACTIVE_ENEMY_CAP
+fn wave_active_enemy_cap(wave: u32) -> u32 {
+    let increases = wave.saturating_sub(1) / WAVE_ACTIVE_ENEMY_CAP_INCREASE_EVERY;
+
+    (WAVE_INITIAL_ACTIVE_ENEMY_CAP + increases * WAVE_ACTIVE_ENEMY_CAP_INCREASE)
+        .min(WAVE_MAX_ACTIVE_ENEMY_CAP)
 }
 
-fn wave_spawn_every_ticks(_wave: u32) -> u64 {
+fn wave_spawn_every_ticks(wave: u32) -> u64 {
     WAVE_INITIAL_SPAWN_EVERY_TICKS
+        .saturating_sub(wave.saturating_sub(1) as u64 * WAVE_SPAWN_EVERY_REDUCTION)
+        .max(WAVE_MIN_SPAWN_EVERY_TICKS)
 }
 
-fn wave_enemy_kind(_wave: u32, _spawn_number: u32) -> &'static str {
-    "zombie"
+fn wave_intermission_ticks(wave: u32) -> u32 {
+    WAVE_INITIAL_INTERMISSION_TICKS
+        .saturating_sub(wave.saturating_sub(1) * WAVE_INTERMISSION_REDUCTION)
+        .max(WAVE_MIN_INTERMISSION_TICKS)
+}
+
+fn wave_enemy_kind(wave: u32, spawn_number: u32) -> &'static str {
+    if wave >= 3 && spawn_number % 5 == 0 {
+        "brute"
+    } else if wave >= 4 && spawn_number % 4 == 0 {
+        "runner"
+    } else {
+        "zombie"
+    }
 }
 
 #[cfg(test)]
@@ -3003,6 +3187,162 @@ mod tests {
 
         assert_eq!(active_snapshot.zombies[0].status, "active");
         assert!(active_snapshot.zombies[0].position[0] < 6.0);
+    }
+
+    #[test]
+    fn wave_clears_then_next_wave_starts_after_intermission() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "entrance-east".to_owned(),
+                kind: "entrance".to_owned(),
+                position: [6.0, 0.0],
+                size: [0.8, 2.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+
+        app.update();
+        {
+            let mut wave_state = app.world_mut().resource_mut::<WaveState>();
+            wave_state.budget = 1;
+            wave_state.spawned = 1;
+            wave_state.defeated = 1;
+        }
+        {
+            let world = app.world_mut();
+            let mut zombies = world.query::<&mut Zombie>();
+            for mut zombie in zombies.iter_mut(world) {
+                zombie.status = "defeated".to_owned();
+            }
+        }
+
+        app.update();
+        let cleared_snapshot = snapshot(app.world_mut());
+
+        assert_eq!(cleared_snapshot.score, 100);
+        assert_eq!(cleared_snapshot.wave_state.phase, "intermission");
+        assert_eq!(
+            cleared_snapshot.wave_state.intermission_ticks_remaining,
+            WAVE_INITIAL_INTERMISSION_TICKS
+        );
+        assert!(cleared_snapshot.events.iter().any(|event| {
+            event.kind == "wave-cleared" && event.entity_id.as_deref() == Some("wave-1")
+        }));
+
+        app.world_mut()
+            .resource_mut::<WaveState>()
+            .intermission_ticks_remaining = 1;
+        app.update();
+        let next_wave_snapshot = snapshot(app.world_mut());
+
+        assert_eq!(next_wave_snapshot.wave_state.wave, 2);
+        assert_eq!(next_wave_snapshot.wave_state.phase, "spawning");
+        assert_eq!(
+            next_wave_snapshot.wave_state.budget,
+            WAVE_INITIAL_BUDGET + 4
+        );
+        assert_eq!(next_wave_snapshot.wave_state.spawned, 1);
+        assert_eq!(next_wave_snapshot.wave_state.spawn_every_ticks, 46);
+        assert!(next_wave_snapshot.events.iter().any(|event| {
+            event.kind == "wave-started" && event.entity_id.as_deref() == Some("wave-2")
+        }));
+    }
+
+    #[test]
+    fn later_waves_spawn_canonical_enemy_mixes_and_stats() {
+        let mut brute_app = build_headless_gameplay_app();
+        spawn_arena_object(
+            brute_app.world_mut(),
+            ArenaObjectRegistration {
+                id: "entrance-east".to_owned(),
+                kind: "entrance".to_owned(),
+                position: [6.0, 0.0],
+                size: [0.8, 2.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+        {
+            let mut wave_state = brute_app.world_mut().resource_mut::<WaveState>();
+            start_wave(&mut wave_state, 3, 1);
+            wave_state.spawned = 4;
+        }
+
+        brute_app.update();
+        let brute = snapshot(brute_app.world_mut())
+            .zombies
+            .into_iter()
+            .find(|zombie| zombie.kind == "brute")
+            .expect("wave 3 fifth spawn is a brute");
+
+        assert_eq!(brute.id, "wave-3-brute-5");
+        assert_eq!(brute.health, BRUTE_HEALTH);
+        assert_eq!(brute.max_health, BRUTE_HEALTH);
+        assert_eq!(brute.movement_speed, BRUTE_SPEED);
+        assert_eq!(brute.contact_damage, BRUTE_CONTACT_DAMAGE);
+        assert_eq!(brute.contact_radius, BRUTE_CONTACT_RADIUS);
+        assert_eq!(brute.attack_cooldown_ticks, BRUTE_ATTACK_COOLDOWN_TICKS);
+        assert_eq!(
+            brute.contact_knockback_impulse,
+            BRUTE_CONTACT_KNOCKBACK_IMPULSE
+        );
+        assert_eq!(brute.score_value, BRUTE_SCORE_VALUE);
+
+        let mut runner_app = build_headless_gameplay_app();
+        spawn_arena_object(
+            runner_app.world_mut(),
+            ArenaObjectRegistration {
+                id: "entrance-east".to_owned(),
+                kind: "entrance".to_owned(),
+                position: [6.0, 0.0],
+                size: [0.8, 2.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+        {
+            let mut wave_state = runner_app.world_mut().resource_mut::<WaveState>();
+            start_wave(&mut wave_state, 4, 1);
+            wave_state.spawned = 3;
+        }
+
+        runner_app.update();
+        let runner = snapshot(runner_app.world_mut())
+            .zombies
+            .into_iter()
+            .find(|zombie| zombie.kind == "runner")
+            .expect("wave 4 fourth spawn is a runner");
+
+        assert_eq!(runner.id, "wave-4-runner-4");
+        assert_eq!(runner.health, RUNNER_HEALTH);
+        assert_eq!(runner.max_health, RUNNER_HEALTH);
+        assert_eq!(runner.movement_speed, RUNNER_SPEED);
+        assert_eq!(runner.contact_damage, RUNNER_CONTACT_DAMAGE);
+        assert_eq!(runner.contact_radius, RUNNER_CONTACT_RADIUS);
+        assert_eq!(runner.attack_cooldown_ticks, RUNNER_ATTACK_COOLDOWN_TICKS);
+        assert_eq!(
+            runner.contact_knockback_impulse,
+            RUNNER_CONTACT_KNOCKBACK_IMPULSE
+        );
+        assert_eq!(runner.score_value, RUNNER_SCORE_VALUE);
     }
 
     #[test]
@@ -3371,19 +3711,24 @@ mod tests {
         assert_eq!(zombie.knockback_velocity, [GRENADE_KNOCKBACK_IMPULSE, 0.0]);
         assert_eq!(snapshot.score, ZOMBIE_SCORE_VALUE);
         assert_eq!(snapshot.wave_state.defeated, 1);
-        assert_eq!(snapshot.events.len(), 1);
-        assert_eq!(snapshot.events[0].kind, "explosion");
-        assert_eq!(snapshot.events[0].tick, 2);
-        assert_eq!(snapshot.events[0].entity_id.as_deref(), Some("grenade-1"));
-        assert_eq!(snapshot.events[0].position, Some([0.0, 0.0]));
-        assert_eq!(snapshot.events[0].radius, Some(GRENADE_BLAST_RADIUS));
-        assert_eq!(snapshot.events[0].damage, Some(GRENADE_DAMAGE));
+        assert_eq!(snapshot.events.len(), 2);
+        assert_eq!(snapshot.events[0].kind, "enemy-defeated");
         assert_eq!(
-            snapshot.events[0].knockback_impulse,
+            snapshot.events[0].entity_id.as_deref(),
+            Some("wave-1-zombie-1")
+        );
+        assert_eq!(snapshot.events[1].kind, "explosion");
+        assert_eq!(snapshot.events[1].tick, 2);
+        assert_eq!(snapshot.events[1].entity_id.as_deref(), Some("grenade-1"));
+        assert_eq!(snapshot.events[1].position, Some([0.0, 0.0]));
+        assert_eq!(snapshot.events[1].radius, Some(GRENADE_BLAST_RADIUS));
+        assert_eq!(snapshot.events[1].damage, Some(GRENADE_DAMAGE));
+        assert_eq!(
+            snapshot.events[1].knockback_impulse,
             Some(GRENADE_KNOCKBACK_IMPULSE)
         );
         assert_eq!(
-            snapshot.events[0].affected_entity_ids,
+            snapshot.events[1].affected_entity_ids,
             vec!["wave-1-zombie-1".to_owned()]
         );
     }

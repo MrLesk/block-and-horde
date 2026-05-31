@@ -14,6 +14,7 @@ import {
   type SimulationEnemyState,
   type SimulationEntityType,
   type SimulationEvent,
+  type SimulationGameplayEventKind,
   type SimulationInputCommand,
   type SimulationInspection,
   type SimulationMatchState,
@@ -448,7 +449,7 @@ class BevyGameSimulation implements GameSimulation {
 
   private bevyGameplayEvents(events: readonly BevyGameplayEvent[]): SimulationEvent[] {
     return events.map((event) => {
-      if (event.kind !== 'explosion' && event.kind !== 'pickup-collected') {
+      if (!isBevyGameplayEventKind(event.kind)) {
         throw new Error(`Unsupported Bevy gameplay event kind: ${event.kind}`)
       }
 
@@ -466,6 +467,18 @@ class BevyGameSimulation implements GameSimulation {
       } satisfies SimulationEvent
     })
   }
+}
+
+const bevyGameplayEventKinds = new Set<SimulationGameplayEventKind>([
+  'enemy-defeated',
+  'explosion',
+  'pickup-collected',
+  'wave-cleared',
+  'wave-started',
+])
+
+function isBevyGameplayEventKind(kind: string): kind is SimulationGameplayEventKind {
+  return bevyGameplayEventKinds.has(kind as SimulationGameplayEventKind)
 }
 
 export function bevyGameplaySnapshotToSimulationSnapshot(

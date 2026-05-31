@@ -771,7 +771,7 @@ describe('Bevy simulation adapter', () => {
 
     try {
       simulation.start()
-      simulation.stepTicks(1)
+      const firstStep = simulation.stepTicks(1)
 
       const spawningSnapshot = simulation.snapshot()
       const spawningEnemy = spawningSnapshot.enemies[0]
@@ -796,6 +796,12 @@ describe('Bevy simulation adapter', () => {
         spawnActivationTick: 31,
         position: { x: 6, y: 0 },
       }))
+      expect(firstStep.events).toEqual([
+        expect.objectContaining({
+          kind: 'wave-started',
+          entityId: 'wave-1',
+        }),
+      ])
 
       simulation.stepTicks(30)
 
@@ -807,6 +813,55 @@ describe('Bevy simulation adapter', () => {
       }))
       expect(activeSnapshot.health.metrics.activeEnemyCount).toBe(1)
       expect(activeSnapshot.enemies[0]!.position.x).toBeLessThan(6)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('maps canonical Bevy enemy defaults for later enemy kinds', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-later-enemies',
+      enemies: [
+        {
+          id: 'brute-1',
+          kind: 'brute',
+          status: 'active',
+          position: { x: 2, y: 0 },
+        },
+        {
+          id: 'runner-1',
+          kind: 'runner',
+          status: 'active',
+          position: { x: -2, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot.enemies.find(enemy => enemy.id === 'brute-1')).toEqual(expect.objectContaining({
+        kind: 'brute',
+        health: 140,
+        maxHealth: 140,
+        movementSpeed: 1.15,
+        contactDamage: 22,
+        contactRadius: 0.9,
+        attackCooldownTicks: 48,
+        contactKnockbackImpulse: 5,
+        scoreValue: 75,
+      }))
+      expect(snapshot.enemies.find(enemy => enemy.id === 'runner-1')).toEqual(expect.objectContaining({
+        kind: 'runner',
+        health: 45,
+        maxHealth: 45,
+        movementSpeed: 2.35,
+        contactDamage: 8,
+        contactRadius: 0.74,
+        attackCooldownTicks: 30,
+        contactKnockbackImpulse: 2.4,
+        scoreValue: 35,
+      }))
     } finally {
       simulation.dispose()
     }
@@ -845,7 +900,7 @@ describe('Bevy simulation adapter', () => {
         firing: true,
         switchWeapon: 'none',
       })
-      simulation.stepTicks(1)
+      const step = simulation.stepTicks(1)
 
       const snapshot = simulation.snapshot()
 
@@ -863,6 +918,12 @@ describe('Bevy simulation adapter', () => {
         score: 25,
         enemyDefeatCount: 1,
       }))
+      expect(step.events).toEqual([
+        expect.objectContaining({
+          kind: 'enemy-defeated',
+          entityId: 'zombie-1',
+        }),
+      ])
       expect(snapshot.health.metrics.activeEnemyCount).toBe(0)
     } finally {
       simulation.dispose()
