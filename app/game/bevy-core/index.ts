@@ -1,4 +1,7 @@
 export {
+  createBevyGameSimulation,
+} from './bevy-game-simulation'
+export {
   WasmBevyGameplay,
   createWasmBevyGameplay,
   type BevyGameplayActorSnapshot,

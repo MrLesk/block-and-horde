@@ -1,0 +1,515 @@
+import {
+  createWasmBevyGameplay,
+  type BevyGameplaySnapshot,
+  type WasmBevyGameplay,
+} from './wasm-bevy-gameplay'
+import {
+  FIRST_PLAYABLE_PERFORMANCE_BUDGETS,
+  SIMULATION_FIXED_DELTA_MS,
+  SIMULATION_TICK_RATE,
+  type GameSimulationConfig,
+  type SimulationArenaObjectRegistration,
+  type SimulationArenaObjectState,
+  type SimulationEnemyRegistration,
+  type SimulationEnemyState,
+  type SimulationEntityType,
+  type SimulationEvent,
+  type SimulationInputCommand,
+  type SimulationInspection,
+  type SimulationMatchState,
+  type SimulationPickupRegistration,
+  type SimulationPickupState,
+  type SimulationPlayerRegistration,
+  type SimulationPlayerState,
+  type SimulationPlayerWeaponInventory,
+  type SimulationProjectileRegistration,
+  type SimulationProjectileState,
+  type SimulationSnapshot,
+  type SimulationStepResult,
+  type SimulationWeaponDefinitionSnapshots,
+} from '../simulation'
+import type { GameSimulation } from '../simulation-core'
+
+const BEVY_DEFAULT_MATCH_ID = 'bevy-gameplay'
+const PROJECTILE_SPEED = 16
+const PROJECTILE_LIFETIME_TICKS = 42
+const PLAYER_SPEED = 5.2
+const ZOMBIE_SPEED = 1.45
+
+type BevyGameSimulationConfig = Partial<GameSimulationConfig>
+type BevyLifecycleEventKind = 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
+
+export async function createBevyGameSimulation(
+  config: BevyGameSimulationConfig = {},
+): Promise<GameSimulation> {
+  const gameplay = await createWasmBevyGameplay()
+  const simulation = new BevyGameSimulation(gameplay, config)
+
+  for (const player of config.players ?? []) {
+    simulation.registerPlayer(player)
+  }
+  for (const enemy of config.enemies ?? []) {
+    simulation.registerEnemy(enemy)
+  }
+
+  return simulation
+}
+
+class BevyGameSimulation implements GameSimulation {
+  private lifecycle: SimulationSnapshot['lifecycle'] = 'lobby'
+  private lastSnapshot: SimulationSnapshot
+  private lastStep: SimulationStepResult = {
+    tick: 0,
+    ticksAdvanced: 0,
+    events: [],
+  }
+  private eventSeq = 0
+  private snapshotSeq = 0
+  private readonly events: SimulationEvent[] = []
+  private readonly inputSeqByPlayer: Partial<Record<string, number>> = {}
+  private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
+  private readonly enemyMetadata = new Map<string, SimulationEnemyRegistration>()
+
+  constructor(
+    private readonly gameplay: WasmBevyGameplay,
+    private readonly config: BevyGameSimulationConfig,
+  ) {
+    this.lastSnapshot = this.toSimulationSnapshot(gameplay.snapshot())
+  }
+
+  start(): void {
+    if (this.lifecycle === 'running') {
+      return
+    }
+
+    this.lifecycle = 'running'
+    this.emit('match-started')
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+  }
+
+  pause(): void {
+    if (this.lifecycle !== 'running') {
+      return
+    }
+
+    this.lifecycle = 'paused'
+    this.emit('match-paused')
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+  }
+
+  resume(): void {
+    if (this.lifecycle !== 'paused') {
+      return
+    }
+
+    this.lifecycle = 'running'
+    this.emit('match-resumed')
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+  }
+
+  end(): void {
+    if (this.lifecycle === 'ended') {
+      return
+    }
+
+    this.lifecycle = 'ended'
+    this.emit('match-ended')
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+  }
+
+  reset(config: GameSimulationConfig): void {
+    throw unsupported(`reset is not supported by the Bevy adapter yet. Received match ${config.matchId ?? 'unknown'}.`)
+  }
+
+  queueCommand(command: SimulationInputCommand): void {
+    this.inputSeqByPlayer[command.playerId] = Math.max(
+      this.inputSeqByPlayer[command.playerId] ?? 0,
+      command.inputSeq,
+    )
+    this.gameplay.queuePlayerInput({
+      playerId: command.playerId,
+      inputSeq: command.inputSeq,
+      movement: [command.movement.x, command.movement.y],
+      aim: [command.aim.x, command.aim.y],
+      firing: command.firing,
+    })
+  }
+
+  recordRenderFrame(_elapsedMs: number): void {}
+
+  recordPeerCount(_peerCount: number): void {}
+
+  recordOutboundSnapshot(
+    _snapshotBytes: number,
+    _publishedAtMs?: number,
+    _countTowardRate?: boolean,
+  ): void {}
+
+  registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
+    this.playerMetadata.set(registration.id, registration)
+    this.gameplay.registerPlayer(registration.id, 'host-local', [
+      registration.position.x,
+      registration.position.y,
+    ])
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+
+    return this.requirePlayer(registration.id)
+  }
+
+  registerEnemy(registration: SimulationEnemyRegistration): SimulationEnemyState {
+    this.enemyMetadata.set(registration.id, registration)
+    this.gameplay.registerZombie(registration.id, [
+      registration.position.x,
+      registration.position.y,
+    ])
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+
+    return this.requireEnemy(registration.id)
+  }
+
+  registerArenaObject(_registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
+    throw unsupported('Arena objects are not supported by the Bevy adapter yet.')
+  }
+
+  registerProjectile(_registration: SimulationProjectileRegistration): SimulationProjectileState {
+    throw unsupported('Manual projectile registration is not supported by the Bevy adapter yet.')
+  }
+
+  registerPickup(_registration: SimulationPickupRegistration): SimulationPickupState {
+    throw unsupported('Pickups are not supported by the Bevy adapter yet.')
+  }
+
+  removeEntity(_entityType: SimulationEntityType, _entityId: string): void {
+    throw unsupported('Entity removal is not supported by the Bevy adapter yet.')
+  }
+
+  step(elapsedMs: number): SimulationStepResult {
+    const ticks = this.lifecycle === 'running'
+      ? Math.max(0, Math.floor(elapsedMs / SIMULATION_FIXED_DELTA_MS))
+      : 0
+
+    return this.stepTicks(ticks)
+  }
+
+  stepTicks(tickCount: number): SimulationStepResult {
+    if (!Number.isInteger(tickCount) || tickCount < 0) {
+      throw new Error('Simulation tick count must be a non-negative integer.')
+    }
+
+    const snapshot = tickCount > 0 && this.lifecycle === 'running'
+      ? this.gameplay.stepTicks(tickCount)
+      : this.gameplay.snapshot()
+    const previousTick = this.lastSnapshot.tick
+    this.lastSnapshot = this.toSimulationSnapshot(snapshot)
+    this.lastStep = {
+      tick: this.lastSnapshot.tick,
+      ticksAdvanced: this.lastSnapshot.tick - previousTick,
+      events: [],
+    }
+
+    return this.lastStep
+  }
+
+  inspect(): SimulationInspection {
+    return {
+      state: {
+        clock: {
+          tick: this.lastSnapshot.tick,
+          tickRate: SIMULATION_TICK_RATE,
+          fixedDeltaMs: SIMULATION_FIXED_DELTA_MS,
+          elapsedMs: this.lastSnapshot.tick * SIMULATION_FIXED_DELTA_MS,
+          accumulatorMs: 0,
+        },
+        match: this.lastSnapshot.match,
+        entities: {
+          players: Object.fromEntries(this.lastSnapshot.players.map(player => [player.id, player])),
+          enemies: Object.fromEntries(this.lastSnapshot.enemies.map(enemy => [enemy.id, enemy])),
+          arenaObjects: {},
+          projectiles: Object.fromEntries(this.lastSnapshot.projectiles.map(projectile => [projectile.id, projectile])),
+          pickups: {},
+        },
+      },
+      queuedCommands: [],
+      events: this.events.slice(),
+    }
+  }
+
+  snapshot(): SimulationSnapshot {
+    return structuredClone(this.lastSnapshot)
+  }
+
+  drainEvents(): SimulationEvent[] {
+    return this.events.splice(0)
+  }
+
+  dispose(): void {
+    this.gameplay.dispose()
+  }
+
+  private toSimulationSnapshot(snapshot: BevyGameplaySnapshot): SimulationSnapshot {
+    const players = snapshot.players.map(player => {
+      const previous = this.lastSnapshot?.players.find(candidate => candidate.id === player.id)
+      const metadata = this.playerMetadata.get(player.id)
+
+      return bevyPlayerState({
+        id: player.id,
+        position: vectorFromTuple(player.position),
+        previous,
+        metadata,
+        lastInputSeq: this.inputSeqByPlayer[player.id] ?? previous?.lastInputSeq ?? 0,
+        tick: snapshot.tick,
+      })
+    })
+    const enemies = snapshot.zombies.map(zombie => {
+      const previous = this.lastSnapshot?.enemies.find(candidate => candidate.id === zombie.id)
+      const metadata = this.enemyMetadata.get(zombie.id)
+
+      return bevyEnemyState({
+        id: zombie.id,
+        position: vectorFromTuple(zombie.position),
+        previous,
+        metadata,
+      })
+    })
+    const projectiles = snapshot.projectiles.map((projectile, index) => {
+      const position = vectorFromTuple(projectile.position)
+      const previous = this.lastSnapshot?.projectiles.find(candidate => candidate.id === bevyProjectileId(projectile.owner_id, index))
+
+      return {
+        id: bevyProjectileId(projectile.owner_id, index),
+        kind: 'pistol-round',
+        ownerPlayerId: projectile.owner_id,
+        position,
+        velocity: previous ? velocityBetween(previous.position, position) : { x: PROJECTILE_SPEED, y: 0 },
+        damage: 20,
+        knockbackImpulse: 2.2,
+        blastRadius: null,
+        ageTicks: PROJECTILE_LIFETIME_TICKS - projectile.remaining_ticks,
+        lifetimeTicks: PROJECTILE_LIFETIME_TICKS,
+      } satisfies SimulationProjectileState
+    })
+    const match = bevyMatchState(
+      this.config.matchId ?? BEVY_DEFAULT_MATCH_ID,
+      this.lifecycle,
+      snapshot.tick,
+      enemies.length,
+    )
+
+    return {
+      matchId: match.id,
+      snapshotSeq: this.snapshotSeq++,
+      tick: snapshot.tick,
+      tickRate: SIMULATION_TICK_RATE,
+      lifecycle: this.lifecycle,
+      health: {
+        metrics: {
+          averageTickDurationMs: 0,
+          worstTickDurationMs: 0,
+          renderFrameRate: null,
+          dynamicBodyCount: players.length + enemies.length + projectiles.length,
+          activeEnemyCount: enemies.length,
+          projectileCount: projectiles.length,
+          gameplayDebrisCount: 0,
+          peerCount: 0,
+          outboundSnapshotRate: 0,
+          lastOutboundSnapshotBytes: 0,
+        },
+        issues: [],
+      },
+      weaponDefinitions: bevyWeaponDefinitions(),
+      inputSeqByPlayer: { ...this.inputSeqByPlayer },
+      match,
+      players,
+      enemies,
+      arenaObjects: [],
+      projectiles,
+      pickups: [],
+    }
+  }
+
+  private requirePlayer(playerId: string): SimulationPlayerState {
+    const player = this.lastSnapshot.players.find(candidate => candidate.id === playerId)
+
+    if (!player) {
+      throw new Error(`Bevy player ${playerId} was not registered.`)
+    }
+
+    return player
+  }
+
+  private requireEnemy(enemyId: string): SimulationEnemyState {
+    const enemy = this.lastSnapshot.enemies.find(candidate => candidate.id === enemyId)
+
+    if (!enemy) {
+      throw new Error(`Bevy enemy ${enemyId} was not registered.`)
+    }
+
+    return enemy
+  }
+
+  private emit(kind: BevyLifecycleEventKind): void {
+    this.events.push({
+      seq: this.eventSeq++,
+      tick: this.lastSnapshot.tick,
+      kind,
+    })
+  }
+}
+
+function bevyPlayerState(options: {
+  id: string
+  position: SimulationPlayerState['position']
+  previous?: SimulationPlayerState
+  metadata?: SimulationPlayerRegistration
+  lastInputSeq: number
+  tick: number
+}): SimulationPlayerState {
+  return {
+    id: options.id,
+    seat: options.metadata?.seat ?? options.id,
+    status: 'alive',
+    position: options.position,
+    velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
+    movementIntent: options.previous?.movementIntent ?? { x: 0, y: 0 },
+    aimDirection: options.metadata?.aimDirection ?? options.previous?.aimDirection ?? { x: 1, y: 0 },
+    firing: false,
+    currentWeapon: 'pistol',
+    weapons: bevyWeaponInventory(),
+    health: options.metadata?.health ?? options.previous?.health ?? 100,
+    maxHealth: options.metadata?.maxHealth ?? options.previous?.maxHealth ?? 100,
+    revive: null,
+    movementSpeed: options.metadata?.movementSpeed ?? PLAYER_SPEED,
+    lastInputSeq: options.lastInputSeq,
+    lastInputTick: options.lastInputSeq > 0 ? options.tick : null,
+  }
+}
+
+function bevyEnemyState(options: {
+  id: string
+  position: SimulationEnemyState['position']
+  previous?: SimulationEnemyState
+  metadata?: SimulationEnemyRegistration
+}): SimulationEnemyState {
+  return {
+    id: options.id,
+    kind: options.metadata?.kind ?? 'zombie',
+    status: options.metadata?.status ?? 'active',
+    waveNumber: options.metadata?.waveNumber ?? null,
+    spawnStartedTick: options.metadata?.spawnStartedTick ?? null,
+    spawnActivationTick: options.metadata?.spawnActivationTick ?? null,
+    position: options.position,
+    velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
+    health: options.metadata?.health ?? options.previous?.health ?? 30,
+    maxHealth: options.metadata?.maxHealth ?? options.previous?.maxHealth ?? 30,
+    movementSpeed: options.metadata?.movementSpeed ?? ZOMBIE_SPEED,
+    contactDamage: options.metadata?.contactDamage ?? 10,
+    contactRadius: options.metadata?.contactRadius ?? 0.82,
+    attackCooldownTicks: options.metadata?.attackCooldownTicks ?? 36,
+    attackCooldownTicksRemaining: options.metadata?.attackCooldownTicksRemaining ?? 0,
+    contactKnockbackImpulse: options.metadata?.contactKnockbackImpulse ?? 4,
+    scoreValue: options.metadata?.scoreValue ?? 10,
+    targetPlayerId: options.metadata?.targetPlayerId ?? null,
+  }
+}
+
+function bevyMatchState(
+  matchId: string,
+  lifecycle: SimulationMatchState['lifecycle'],
+  tick: number,
+  enemyCount: number,
+): SimulationMatchState {
+  return {
+    id: matchId,
+    lifecycle,
+    wave: enemyCount > 0 ? 1 : 0,
+    waveState: {
+      wave: enemyCount > 0 ? 1 : 0,
+      phase: lifecycle === 'ended' ? 'failed' : enemyCount > 0 ? 'spawning' : 'pending',
+      budget: enemyCount,
+      spawned: enemyCount,
+      defeated: 0,
+      activeEnemyCap: Math.max(enemyCount, FIRST_PLAYABLE_PERFORMANCE_BUDGETS.maxActiveEnemies),
+      spawnEveryTicks: 0,
+      nextSpawnTick: null,
+      intermissionTicksRemaining: 0,
+      entranceIndex: 0,
+      entrances: [],
+    },
+    score: 0,
+    enemyDefeatCount: 0,
+    startedAtTick: lifecycle === 'lobby' ? null : 0,
+    pausedAtTick: lifecycle === 'paused' ? tick : null,
+    endedAtTick: lifecycle === 'ended' ? tick : null,
+    result: null,
+  }
+}
+
+function bevyWeaponInventory(): SimulationPlayerWeaponInventory {
+  return {
+    pistol: {
+      available: true,
+      ammo: null,
+      cooldownTicksRemaining: 0,
+    },
+    shotgun: {
+      available: false,
+      ammo: 0,
+      cooldownTicksRemaining: 0,
+    },
+    grenade: {
+      available: false,
+      ammo: 0,
+      cooldownTicksRemaining: 0,
+    },
+  }
+}
+
+function bevyWeaponDefinitions(): SimulationWeaponDefinitionSnapshots {
+  return {
+    pistol: {
+      cooldownTicks: 8,
+      aimCueDistance: 4,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    shotgun: {
+      cooldownTicks: 32,
+      aimCueDistance: 3.2,
+      spreadAngles: [-0.18, 0, 0.18],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    grenade: {
+      cooldownTicks: 42,
+      aimCueDistance: 2.6,
+      spreadAngles: [0],
+      fuseTicks: 90,
+      blastRadius: 2.4,
+    },
+  }
+}
+
+function bevyProjectileId(ownerPlayerId: string, index: number): string {
+  return `bevy-projectile:${ownerPlayerId}:${index}`
+}
+
+function vectorFromTuple(tuple: readonly [number, number]) {
+  return {
+    x: tuple[0],
+    y: tuple[1],
+  }
+}
+
+function velocityBetween(previous: { x: number, y: number }, current: { x: number, y: number }) {
+  return {
+    x: (current.x - previous.x) * SIMULATION_TICK_RATE,
+    y: (current.y - previous.y) * SIMULATION_TICK_RATE,
+  }
+}
+
+function unsupported(message: string): Error {
+  return new Error(message)
+}
