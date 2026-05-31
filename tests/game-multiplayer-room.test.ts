@@ -444,8 +444,19 @@ describe('multiplayer room orchestration', () => {
     const network = new FakePeerNetwork()
     const hostSnapshots: MultiplayerRoomSnapshot[] = []
     const guestSnapshots: MultiplayerRoomSnapshot[] = []
-    const hostEnvironment = environment(server, network, hostBrowserSessionId, snapshot => hostSnapshots.push(snapshot))
-    const guestEnvironment = environment(server, network, guestBrowserSessionId, snapshot => guestSnapshots.push(snapshot))
+    const startEvents: string[] = []
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, (snapshot) => {
+      hostSnapshots.push(snapshot)
+      if (snapshot.status === 'started') {
+        startEvents.push('host')
+      }
+    })
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, (snapshot) => {
+      guestSnapshots.push(snapshot)
+      if (snapshot.status === 'started') {
+        startEvents.push('guest')
+      }
+    })
     const host = createHostRoomClient(hostEnvironment.environment)
 
     host.connect()
@@ -515,6 +526,7 @@ describe('multiplayer room orchestration', () => {
 
     expect(hostSnapshots.map(snapshot => snapshot.message)).toContain('1 online player is in.')
     expect(guestSnapshots.map(snapshot => snapshot.message)).toContain('The game is running.')
+    expect(startEvents[0]).toBe('host')
     expect(server.metadata).toEqual(expect.objectContaining({
       phase: 'locked',
       hostPeerId,

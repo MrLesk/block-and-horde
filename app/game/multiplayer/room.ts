@@ -236,7 +236,7 @@ export class HostRoomClient {
   }
 
   setLocalPlayers(players: readonly MultiplayerRoomLocalPlayer[]): void {
-    if (this.snapshotState.status === 'started' || this.snapshotState.status === 'ended' || this.snapshotState.status === 'error') {
+    if (blocksLobbyStateSync(this.snapshotState.status)) {
       return
     }
 
@@ -269,15 +269,7 @@ export class HostRoomClient {
       matchId: this.matchId,
     })
 
-    const activeGuests = this.activeGuests()
-    if (activeGuests.length === 0) {
-      simulation.start()
-    } else {
-      for (const guest of activeGuests) {
-        guest.session.startMatch(activePlayerIds)
-      }
-    }
-
+    simulation.start()
     this.setSnapshot(hostSnapshot({
       status: 'started',
       roomId: this.roomId,
@@ -285,6 +277,11 @@ export class HostRoomClient {
       message: 'The game is running.',
       players: this.roomPlayers(),
     }))
+
+    const activeGuests = this.activeGuests()
+    for (const guest of activeGuests) {
+      guest.session.startMatch(activePlayerIds)
+    }
   }
 
   matchSnapshot(): SimulationSnapshot | null {
@@ -520,7 +517,7 @@ export class HostRoomClient {
   ): void {
     const guest = this.guests.get(guestPeerId)
 
-    if (!guest || this.snapshotState.status === 'started' || this.snapshotState.status === 'ended' || this.snapshotState.status === 'error') {
+    if (!guest || blocksLobbyStateSync(this.snapshotState.status)) {
       return
     }
 
@@ -530,6 +527,9 @@ export class HostRoomClient {
       this.activeRosterPlayerIds.push(guest.playerId)
     }
     void this.ensureSimulation().then((simulation) => {
+      if (blocksLobbyStateSync(this.snapshotState.status)) {
+        return
+      }
       if (!simulation.inspect().state.entities.players[guest.playerId]) {
         simulation.registerPlayer(createPlayablePlayerRegistration(guest.playerId, onlinePlayerRosterIndex(guest.playerId)))
       }
@@ -588,7 +588,7 @@ export class HostRoomClient {
   }
 
   private syncHostPeerState(): void {
-    if (!this.roomId) {
+    if (!this.roomId || blocksLobbyStateSync(this.snapshotState.status)) {
       return
     }
 
@@ -642,11 +642,16 @@ export class HostRoomClient {
   }
 
   private async syncLocalSimulationPlayers(): Promise<void> {
-    if (this.snapshotState.status === 'started' || this.snapshotState.status === 'ended' || this.snapshotState.status === 'error') {
+    if (blocksLobbyStateSync(this.snapshotState.status)) {
       return
     }
 
     const simulation = await this.ensureSimulation()
+
+    if (blocksLobbyStateSync(this.snapshotState.status)) {
+      return
+    }
+
     const inspection = simulation.inspect()
 
     if (inspection.state.match.lifecycle !== 'lobby') {
@@ -1328,6 +1333,10 @@ function playerControlDetail(controlKind: MultiplayerRoomLocalControlKind): stri
 
 function localPlayerIndex(playerId: LocalSimulationPlayerId): number {
   return simulationPlayerIds.findIndex(candidate => candidate === playerId)
+}
+
+function blocksLobbyStateSync(status: MultiplayerRoomStatus): boolean {
+  return status === 'started' || status === 'ended' || status === 'error'
 }
 
 function isLocalSimulationPlayerId(playerId: string): playerId is LocalSimulationPlayerId {

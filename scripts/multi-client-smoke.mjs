@@ -126,6 +126,18 @@ class BrowserPage {
     await this.cdp.send('Page.enable', {}, this.sessionId)
     await this.cdp.send('Log.enable', {}, this.sessionId)
     await this.cdp.send('Network.enable', {}, this.sessionId)
+    await this.evaluate(`
+      (() => {
+        window.__blockAndHordeSmokeErrors = []
+        window.addEventListener('error', event => {
+          window.__blockAndHordeSmokeErrors.push(String(event.error?.stack ?? event.message ?? 'window error'))
+        })
+        window.addEventListener('unhandledrejection', event => {
+          window.__blockAndHordeSmokeErrors.push(String(event.reason?.stack ?? event.reason ?? 'unhandled rejection'))
+        })
+        return true
+      })()
+    `)
   }
 
   async navigate(url) {
@@ -275,11 +287,31 @@ class BrowserPage {
     }
   }
 
+  async pressLeftShift() {
+    await this.cdp.send('Target.activateTarget', { targetId: this.targetId })
+    await this.cdp.send('Page.bringToFront', {}, this.sessionId)
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await this.evaluate(`
+        (() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Shift',
+            code: 'ShiftLeft',
+            bubbles: true,
+            cancelable: true
+          }))
+          return true
+        })()
+      `)
+      await sleep(50)
+    }
+  }
+
   async diagnostics() {
     return {
       label: this.label,
       url: await this.evaluate('location.href').catch(() => 'unavailable'),
       bodyText: String(await this.bodyText().catch(() => '')).slice(0, 1800),
+      pageErrors: await this.evaluate('window.__blockAndHordeSmokeErrors ?? []').catch(() => []),
       console: tail(this.consoleEntries, 12),
       network: tail(this.networkEntries, 12),
     }
@@ -368,6 +400,16 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
   await assertPageText(host, '1 in room', 'peer-connection', 'Host did not observe the active online fighter.', timeoutMs)
   await assertPageText(host, 'P1', 'peer-connection', 'Host did not show the online fighter with a sequential roster badge.', timeoutMs)
   console.log('peer connection and guest input selection propagated')
+
+  await host.pressLeftShift()
+  await host.waitFor(() => {
+    const text = document.body?.innerText ?? ''
+    return text.includes('P1') && text.includes('P2') && text.toLowerCase().includes('2 in room')
+  }, {
+    stage: 'peer-connection',
+    message: 'Host local fighter did not append after the online fighter.',
+    timeoutMs,
+  })
 
   await host.click('Start Match')
   await assertPageText(host, 'Wave 1', 'gameplay-startup', 'Host did not mount the running arena HUD.', timeoutMs)
