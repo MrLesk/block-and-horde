@@ -49,6 +49,13 @@ Build the browser-loadable Rust/WASM game core:
 bun run build:game-core
 ```
 
+Check and test the Bevy and Lightyear runtime slice:
+
+```bash
+bun run check:game-bevy
+bun run test:game-bevy
+```
+
 Preview the generated production Worker locally with Wrangler:
 
 ```bash
@@ -64,10 +71,11 @@ bun run lint
 bun run typecheck
 bun run build:game-core
 bun run test:game-core
+bun run test:game-bevy
 bun run test
 bun run validate:cloudflare
 bun run smoke:worker
-git diff --check
+bun run format:check
 ```
 
 `bun run validate` runs the full local validation path: lint, typecheck, the

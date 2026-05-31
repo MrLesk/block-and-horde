@@ -1,0 +1,64 @@
+---
+id: TASK-99
+title: Migrate runtime to Bevy and Lightyear
+status: In Progress
+assignee:
+  - Codex
+created_date: '2026-05-31 15:04'
+updated_date: '2026-05-31 15:11'
+labels:
+  - architecture
+  - runtime
+  - multiplayer
+dependencies: []
+references:
+  - 'https://bevyengine.org/'
+  - 'https://github.com/cBournhonesque/lightyear'
+documentation:
+  - docs/stack.md
+  - docs/simulation.md
+  - docs/protocol.md
+priority: high
+ordinal: 67000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Move Block & Horde toward a browser-first Bevy runtime with Lightyear networking so player movement, zombie movement, shooting, and projectiles stay smooth for hosts and guests under dense gameplay. The host browser remains authoritative and Cloudflare remains limited to website delivery, signaling, and room coordination.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The browser gameplay runtime uses Bevy for the authoritative gameplay loop and renderable game state without depending on the current Pixi-driven runtime for match play.
+- [ ] #2 Lightyear or a Lightyear-compatible browser transport handles host/guest state replication, prediction, interpolation, and reconciliation for players, zombies, shooting, and projectiles.
+- [ ] #3 Host and guest clients both see smooth player movement, zombie movement, firing, and projectile travel in dense horde conditions.
+- [ ] #4 The existing lobby, invite, host, guest, restart, and leave-room flows still connect players into the match correctly.
+- [ ] #5 Canonical docs describe the Bevy and Lightyear runtime model and no longer present the replaced Pixi/Rapier-only runtime as current truth.
+- [ ] #6 Local validation covers build, lint/typecheck, unit tests, and a multi-client gameplay smoke path for the migrated runtime.
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Land `TASK-99.1` as an isolated Bevy + Lightyear gameplay slice to prove crate compatibility, fixed-tick gameplay structure, and the browser transport decision.
+2. Use the slice result to choose the production migration path: either adapt the existing WebRTC DataChannel room transport into Lightyear's raw connection layer or replace the gameplay transport with a supported browser transport while preserving host-browser authority.
+3. Move production match play from the current Pixi/Rapier WASM runtime to the Bevy/Lightyear runtime in focused steps after the first slice compiles and its transport decision is documented.
+4. Update canonical docs only when each runtime boundary becomes current product truth, not before the live implementation has moved.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-99.1 result: added `game-bevy` as an isolated Bevy ECS + Lightyear 0.26.4 runtime slice. The slice compiles and tests player input ordering, zombie pursuit, firing/projectile travel, and Lightyear client/server plugin construction. Transport finding: current WebRTC DataChannels are not a built-in Lightyear browser IO layer; full migration needs a raw-connection/custom transport bridge over the existing DataChannels or an explicit move to a supported browser transport while preserving host-browser authority.
+<!-- SECTION:NOTES:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Relevant docs updated
+- [ ] #2 Lint passes or limitation documented
+- [ ] #3 Typecheck passes or limitation documented
+- [ ] #4 Tests pass or limitation documented
+- [ ] #5 Whitespace/diff check passes or limitation documented
+- [ ] #6 Task final summary captures changes and verification
+<!-- DOD:END -->

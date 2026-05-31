@@ -1,0 +1,478 @@
+use bevy_app::{App, Plugin, Update};
+use bevy_ecs::prelude::*;
+use bevy_ecs::schedule::IntoScheduleConfigs;
+use bevy_math::Vec2;
+use core::time::Duration;
+use lightyear::prelude::{client, server};
+use std::collections::HashMap;
+
+pub const FIXED_TICK_RATE: f64 = 60.0;
+pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
+pub const PLAYER_SPEED: f32 = 5.2;
+pub const ZOMBIE_SPEED: f32 = 1.45;
+pub const PROJECTILE_SPEED: f32 = 16.0;
+pub const PROJECTILE_LIFETIME_TICKS: u16 = 42;
+pub const FIRE_COOLDOWN_TICKS: u16 = 8;
+
+#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SimulationTick(pub u64);
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PlayerSource {
+    HostLocal,
+    Guest,
+}
+
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
+pub struct Player {
+    pub id: String,
+    pub source: PlayerSource,
+}
+
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
+pub struct Zombie {
+    pub id: String,
+}
+
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
+pub struct Projectile {
+    pub owner_id: String,
+    pub remaining_ticks: u16,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Position(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Velocity(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct MovementIntent(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct AimDirection(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InputCursor {
+    pub last_input_seq: u32,
+}
+
+#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FireIntent(pub bool);
+
+#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WeaponCooldown {
+    pub remaining_ticks: u16,
+}
+
+#[derive(Resource, Debug, Default)]
+pub struct PendingPlayerInputs {
+    latest_by_player: HashMap<String, PlayerInput>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerInput {
+    pub player_id: String,
+    pub input_seq: u32,
+    pub movement: [f32; 2],
+    pub aim: [f32; 2],
+    pub firing: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActorSnapshot {
+    pub id: String,
+    pub position: [f32; 2],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectileSnapshot {
+    pub owner_id: String,
+    pub position: [f32; 2],
+    pub remaining_ticks: u16,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GameplaySnapshot {
+    pub tick: u64,
+    pub players: Vec<ActorSnapshot>,
+    pub zombies: Vec<ActorSnapshot>,
+    pub projectiles: Vec<ProjectileSnapshot>,
+}
+
+pub struct BevyGameplayPlugin;
+
+impl Plugin for BevyGameplayPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SimulationTick>()
+            .init_resource::<PendingPlayerInputs>()
+            .add_systems(
+                Update,
+                (
+                    advance_tick,
+                    apply_player_inputs,
+                    tick_weapon_cooldowns,
+                    fire_weapons,
+                    move_players,
+                    move_projectiles,
+                    move_zombies,
+                )
+                    .chain(),
+            );
+    }
+}
+
+pub fn build_headless_gameplay_app() -> App {
+    let mut app = App::new();
+    app.add_plugins(BevyGameplayPlugin);
+    app
+}
+
+pub fn build_lightyear_gameplay_app() -> App {
+    let mut app = App::new();
+    add_lightyear_plugins(&mut app);
+    app.add_plugins(BevyGameplayPlugin);
+    app
+}
+
+pub fn add_lightyear_plugins(app: &mut App) {
+    let tick_duration = Duration::from_secs_f64(1.0 / FIXED_TICK_RATE);
+    app.add_plugins(client::ClientPlugins { tick_duration });
+    app.add_plugins(server::ServerPlugins { tick_duration });
+}
+
+pub fn spawn_player(
+    world: &mut World,
+    id: impl Into<String>,
+    source: PlayerSource,
+    position: [f32; 2],
+) -> Entity {
+    world
+        .spawn((
+            Player {
+                id: id.into(),
+                source,
+            },
+            Position(Vec2::from_array(position)),
+            MovementIntent(Vec2::ZERO),
+            AimDirection(Vec2::X),
+            InputCursor { last_input_seq: 0 },
+            FireIntent(false),
+            WeaponCooldown { remaining_ticks: 0 },
+        ))
+        .id()
+}
+
+pub fn spawn_zombie(world: &mut World, id: impl Into<String>, position: [f32; 2]) -> Entity {
+    world
+        .spawn((
+            Zombie { id: id.into() },
+            Position(Vec2::from_array(position)),
+            Velocity(Vec2::ZERO),
+        ))
+        .id()
+}
+
+pub fn queue_player_input(world: &mut World, input: PlayerInput) {
+    world.resource_mut::<PendingPlayerInputs>().queue(input);
+}
+
+pub fn snapshot(world: &mut World) -> GameplaySnapshot {
+    let tick = world.resource::<SimulationTick>().0;
+
+    let mut players = world
+        .query::<(&Player, &Position)>()
+        .iter(world)
+        .map(|(player, position)| ActorSnapshot {
+            id: player.id.clone(),
+            position: position.0.to_array(),
+        })
+        .collect::<Vec<_>>();
+    players.sort_by(|left, right| left.id.cmp(&right.id));
+
+    let mut zombies = world
+        .query::<(&Zombie, &Position)>()
+        .iter(world)
+        .map(|(zombie, position)| ActorSnapshot {
+            id: zombie.id.clone(),
+            position: position.0.to_array(),
+        })
+        .collect::<Vec<_>>();
+    zombies.sort_by(|left, right| left.id.cmp(&right.id));
+
+    let mut projectiles = world
+        .query::<(&Projectile, &Position)>()
+        .iter(world)
+        .map(|(projectile, position)| ProjectileSnapshot {
+            owner_id: projectile.owner_id.clone(),
+            position: position.0.to_array(),
+            remaining_ticks: projectile.remaining_ticks,
+        })
+        .collect::<Vec<_>>();
+    projectiles.sort_by(|left, right| left.owner_id.cmp(&right.owner_id));
+
+    GameplaySnapshot {
+        tick,
+        players,
+        zombies,
+        projectiles,
+    }
+}
+
+impl PendingPlayerInputs {
+    fn queue(&mut self, input: PlayerInput) {
+        let replace = self
+            .latest_by_player
+            .get(&input.player_id)
+            .is_none_or(|current| input.input_seq > current.input_seq);
+
+        if replace {
+            self.latest_by_player.insert(input.player_id.clone(), input);
+        }
+    }
+}
+
+fn advance_tick(mut tick: ResMut<SimulationTick>) {
+    tick.0 += 1;
+}
+
+fn apply_player_inputs(
+    inputs: Res<PendingPlayerInputs>,
+    mut players: Query<(
+        &Player,
+        &mut MovementIntent,
+        &mut AimDirection,
+        &mut InputCursor,
+        &mut FireIntent,
+    )>,
+) {
+    for (player, mut movement, mut aim, mut cursor, mut fire) in &mut players {
+        let Some(input) = inputs.latest_by_player.get(&player.id) else {
+            continue;
+        };
+
+        if input.input_seq <= cursor.last_input_seq {
+            continue;
+        }
+
+        cursor.last_input_seq = input.input_seq;
+        movement.0 = normalized_or_zero(Vec2::from_array(input.movement));
+
+        let next_aim = normalized_or_zero(Vec2::from_array(input.aim));
+        if next_aim != Vec2::ZERO {
+            aim.0 = next_aim;
+        }
+
+        fire.0 = input.firing;
+    }
+}
+
+fn tick_weapon_cooldowns(mut weapons: Query<&mut WeaponCooldown>) {
+    for mut weapon in &mut weapons {
+        weapon.remaining_ticks = weapon.remaining_ticks.saturating_sub(1);
+    }
+}
+
+fn fire_weapons(
+    mut commands: Commands,
+    mut players: Query<(
+        &Player,
+        &Position,
+        &AimDirection,
+        &FireIntent,
+        &mut WeaponCooldown,
+    )>,
+) {
+    for (player, position, aim, fire, mut cooldown) in &mut players {
+        if !fire.0 || cooldown.remaining_ticks > 0 {
+            continue;
+        }
+
+        cooldown.remaining_ticks = FIRE_COOLDOWN_TICKS;
+        commands.spawn((
+            Projectile {
+                owner_id: player.id.clone(),
+                remaining_ticks: PROJECTILE_LIFETIME_TICKS,
+            },
+            Position(position.0 + aim.0 * 0.45),
+            Velocity(aim.0 * PROJECTILE_SPEED),
+        ));
+    }
+}
+
+fn move_players(mut players: Query<(&mut Position, &MovementIntent), With<Player>>) {
+    for (mut position, movement) in &mut players {
+        position.0 += movement.0 * PLAYER_SPEED * FIXED_TIMESTEP;
+    }
+}
+
+fn move_projectiles(
+    mut commands: Commands,
+    mut projectiles: Query<(Entity, &mut Projectile, &mut Position, &Velocity)>,
+) {
+    for (entity, mut projectile, mut position, velocity) in &mut projectiles {
+        if projectile.remaining_ticks == 0 {
+            commands.entity(entity).despawn();
+            continue;
+        }
+
+        projectile.remaining_ticks -= 1;
+        position.0 += velocity.0 * FIXED_TIMESTEP;
+
+        if projectile.remaining_ticks == 0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+fn move_zombies(
+    players: Query<&Position, (With<Player>, Without<Zombie>)>,
+    mut zombies: Query<(&mut Position, &mut Velocity), (With<Zombie>, Without<Player>)>,
+) {
+    let player_positions = players
+        .iter()
+        .map(|position| position.0)
+        .collect::<Vec<_>>();
+
+    for (mut zombie_position, mut velocity) in &mut zombies {
+        let Some(target) = nearest_position(zombie_position.0, &player_positions) else {
+            velocity.0 = Vec2::ZERO;
+            continue;
+        };
+
+        velocity.0 = normalized_or_zero(target - zombie_position.0) * ZOMBIE_SPEED;
+        zombie_position.0 += velocity.0 * FIXED_TIMESTEP;
+    }
+}
+
+fn nearest_position(origin: Vec2, candidates: &[Vec2]) -> Option<Vec2> {
+    candidates.iter().copied().min_by(|left, right| {
+        origin
+            .distance_squared(*left)
+            .total_cmp(&origin.distance_squared(*right))
+    })
+}
+
+fn normalized_or_zero(vector: Vec2) -> Vec2 {
+    if vector.length_squared() <= f32::EPSILON {
+        Vec2::ZERO
+    } else {
+        vector.normalize()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guest_input_moves_the_existing_player_slot() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: false,
+            },
+        );
+
+        app.update();
+
+        let snapshot = snapshot(app.world_mut());
+        assert_eq!(snapshot.players[0].id, "online-1");
+        assert!(snapshot.players[0].position[0] > 0.08);
+        assert_eq!(snapshot.players[0].position[1], 0.0);
+    }
+
+    #[test]
+    fn stale_guest_input_cannot_replace_newer_input() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 2,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: false,
+            },
+        );
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [-1.0, 0.0],
+                aim: [-1.0, 0.0],
+                firing: false,
+            },
+        );
+
+        app.update();
+
+        let snapshot = snapshot(app.world_mut());
+        assert!(snapshot.players[0].position[0] > 0.08);
+    }
+
+    #[test]
+    fn zombies_pursue_players_on_the_fixed_tick() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+        spawn_zombie(app.world_mut(), "zombie-1", [2.0, 0.0]);
+
+        app.update();
+
+        let snapshot = snapshot(app.world_mut());
+        assert!(snapshot.zombies[0].position[0] < 2.0);
+        assert_eq!(snapshot.zombies[0].position[1], 0.0);
+    }
+
+    #[test]
+    fn shooting_spawns_and_advances_projectiles() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        );
+
+        app.update();
+        let first_snapshot = snapshot(app.world_mut());
+        assert_eq!(first_snapshot.projectiles.len(), 1);
+
+        app.update();
+        let next_snapshot = snapshot(app.world_mut());
+        assert_eq!(next_snapshot.projectiles.len(), 1);
+        assert!(
+            next_snapshot.projectiles[0].position[0] > first_snapshot.projectiles[0].position[0]
+        );
+    }
+
+    #[test]
+    fn lightyear_client_server_boundary_builds() {
+        let mut app = build_lightyear_gameplay_app();
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+
+        let snapshot = snapshot(app.world_mut());
+        assert_eq!(snapshot.players[0].id, "online-1");
+    }
+}
