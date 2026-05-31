@@ -28,8 +28,9 @@ describe('bootstrap project shape', () => {
 
     expect(packageJson.scripts.dev).toBe('bun scripts/dev-local-worker.mjs')
     expect(packageJson.scripts['build:game-core']).toBe('bun scripts/build-game-core.mjs')
+    expect(packageJson.scripts['build:game-bevy']).toBe('bun scripts/build-game-bevy.mjs')
     expect(packageJson.scripts['test:game-core']).toBe('cargo test --manifest-path game-core/Cargo.toml')
-    expect(packageJson.scripts['build:cloudflare']).toBe('bun run build:game-core && nuxt build --preset=cloudflare_module')
+    expect(packageJson.scripts['build:cloudflare']).toBe('bun run build:game-core && bun run build:game-bevy && nuxt build --preset=cloudflare_module')
     expect(packageJson.scripts['validate:cloudflare']).toContain('bun run validate:cloudflare-config')
     expect(packageJson.scripts['validate:cloudflare']).toContain('wrangler deploy --cwd .output --dry-run')
     expect(packageJson.scripts['deploy:cloudflare']).toContain('wrangler deploy --cwd .output')

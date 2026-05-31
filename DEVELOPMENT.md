@@ -49,9 +49,10 @@ Build the browser-loadable Rust/WASM game core:
 bun run build:game-core
 ```
 
-Check and test the Bevy and Lightyear runtime slice:
+Build, check, and test the Bevy and Lightyear runtime slice:
 
 ```bash
+bun run build:game-bevy
 bun run check:game-bevy
 bun run test:game-bevy
 ```
@@ -70,6 +71,7 @@ Run the required validation before handing off code or documentation changes:
 bun run lint
 bun run typecheck
 bun run build:game-core
+bun run build:game-bevy
 bun run test:game-core
 bun run test:game-bevy
 bun run test

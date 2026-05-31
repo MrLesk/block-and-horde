@@ -9,7 +9,7 @@ continues to run while the replacement runtime is built and validated.
 ## Current Slice
 
 `game-bevy` contains a headless Bevy ECS gameplay loop for the host-owned part
-of a match:
+of a match and a browser-loadable WASM bridge for TypeScript integration:
 
 - fixed 60 Hz tick updates
 - host-local and guest-controlled player entities
@@ -17,6 +17,7 @@ of a match:
 - zombie pursuit toward active players
 - weapon cooldown, firing, projectile spawning, and projectile travel
 - Lightyear client and server plugin construction at the app boundary
+- generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 
 The slice is intentionally headless. Browser mounting, sprite presentation,
 asset loading, audio, lobby handoff, and room restart still belong to the
@@ -47,6 +48,7 @@ authoritative match state.
 Run the Bevy and Lightyear slice with:
 
 ```bash
+bun run build:game-bevy
 bun run check:game-bevy
 bun run test:game-bevy
 ```

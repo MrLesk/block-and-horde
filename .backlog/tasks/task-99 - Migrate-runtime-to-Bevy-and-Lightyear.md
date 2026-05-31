@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 15:11'
+updated_date: '2026-05-31 15:19'
 labels:
   - architecture
   - runtime
@@ -51,6 +51,8 @@ Move Block & Horde toward a browser-first Bevy runtime with Lightyear networking
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-99.1 result: added `game-bevy` as an isolated Bevy ECS + Lightyear 0.26.4 runtime slice. The slice compiles and tests player input ordering, zombie pursuit, firing/projectile travel, and Lightyear client/server plugin construction. Transport finding: current WebRTC DataChannels are not a built-in Lightyear browser IO layer; full migration needs a raw-connection/custom transport bridge over the existing DataChannels or an explicit move to a supported browser transport while preserving host-browser authority.
+
+TASK-99.2 result: the Bevy gameplay slice is now browser-loadable through `app/game/bevy-core/generated` and a TypeScript wrapper. The bridge can be driven from Vitest to register guest players and zombies, queue input, step fixed ticks, and observe player movement, zombie pursuit, firing, and projectile travel. Production match play is still on the existing runtime; next migration work can start wiring this bridge behind a runtime adapter or transport bridge.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

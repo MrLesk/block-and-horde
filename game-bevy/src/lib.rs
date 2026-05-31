@@ -4,7 +4,9 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_math::Vec2;
 use core::time::Duration;
 use lightyear::prelude::{client, server};
+use serde::Serialize;
 use std::collections::HashMap;
+use wasm_bindgen::prelude::*;
 
 pub const FIXED_TICK_RATE: f64 = 60.0;
 pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
@@ -79,25 +81,30 @@ pub struct PlayerInput {
     pub firing: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ActorSnapshot {
     pub id: String,
     pub position: [f32; 2],
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ProjectileSnapshot {
     pub owner_id: String,
     pub position: [f32; 2],
     pub remaining_ticks: u16,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
     pub players: Vec<ActorSnapshot>,
     pub zombies: Vec<ActorSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
+}
+
+#[wasm_bindgen]
+pub struct BevyGameplaySimulation {
+    app: App,
 }
 
 pub struct BevyGameplayPlugin;
@@ -177,6 +184,76 @@ pub fn queue_player_input(world: &mut World, input: PlayerInput) {
     world.resource_mut::<PendingPlayerInputs>().queue(input);
 }
 
+#[wasm_bindgen]
+impl BevyGameplaySimulation {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> BevyGameplaySimulation {
+        BevyGameplaySimulation {
+            app: build_headless_gameplay_app(),
+        }
+    }
+
+    #[wasm_bindgen(js_name = registerPlayer)]
+    pub fn register_player(
+        &mut self,
+        id: String,
+        source: String,
+        x: f32,
+        y: f32,
+    ) -> Result<(), JsValue> {
+        let source = match source.as_str() {
+            "host-local" => PlayerSource::HostLocal,
+            "guest" => PlayerSource::Guest,
+            _ => return Err(JsValue::from_str("Unsupported player source.")),
+        };
+
+        spawn_player(self.app.world_mut(), id, source, [x, y]);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = registerZombie)]
+    pub fn register_zombie(&mut self, id: String, x: f32, y: f32) {
+        spawn_zombie(self.app.world_mut(), id, [x, y]);
+    }
+
+    #[wasm_bindgen(js_name = queuePlayerInput)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn queue_player_input(
+        &mut self,
+        player_id: String,
+        input_seq: u32,
+        movement_x: f32,
+        movement_y: f32,
+        aim_x: f32,
+        aim_y: f32,
+        firing: bool,
+    ) {
+        queue_player_input(
+            self.app.world_mut(),
+            PlayerInput {
+                player_id,
+                input_seq,
+                movement: [movement_x, movement_y],
+                aim: [aim_x, aim_y],
+                firing,
+            },
+        );
+    }
+
+    #[wasm_bindgen(js_name = stepTicks)]
+    pub fn step_ticks(&mut self, tick_count: u32) -> Result<JsValue, JsValue> {
+        for _ in 0..tick_count {
+            self.app.update();
+        }
+
+        self.snapshot()
+    }
+
+    pub fn snapshot(&mut self) -> Result<JsValue, JsValue> {
+        to_js_value(&snapshot(self.app.world_mut()))
+    }
+}
+
 pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
 
@@ -217,6 +294,15 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         zombies,
         projectiles,
     }
+}
+
+fn to_js_value<T>(value: &T) -> Result<JsValue, JsValue>
+where
+    T: Serialize + ?Sized,
+{
+    value
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 impl PendingPlayerInputs {

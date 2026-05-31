@@ -9,9 +9,10 @@
   },
   "scripts": {
     "dev": "bun scripts/dev-local-worker.mjs",
-    "build": "bun run build:game-core && nuxt build",
+    "build": "bun run build:game-core && bun run build:game-bevy && nuxt build",
+    "build:game-bevy": "bun scripts/build-game-bevy.mjs",
     "build:game-core": "bun scripts/build-game-core.mjs",
-    "build:cloudflare": "bun run build:game-core && nuxt build --preset=cloudflare_module",
+    "build:cloudflare": "bun run build:game-core && bun run build:game-bevy && nuxt build --preset=cloudflare_module",
     "preview:cloudflare": "bun run build:cloudflare && wrangler dev --cwd .output",
     "deploy:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output",
     "prepare": "nuxt prepare",
@@ -26,7 +27,7 @@
     "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
     "format:check": "cargo fmt --manifest-path game-core/Cargo.toml -- --check && cargo fmt --manifest-path game-bevy/Cargo.toml -- --check && git diff --check",
-    "validate:full": "bun run lint && bun run typecheck && bun run build:game-core && bun run test && bun run validate:cloudflare && bun run smoke:worker && bun run format:check",
+    "validate:full": "bun run lint && bun run typecheck && bun run build:game-core && bun run build:game-bevy && bun run test && bun run validate:cloudflare && bun run smoke:worker && bun run format:check",
     "validate": "bun run validate:full"
   },
   "dependencies": {

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.86"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 bevy_app = "=0.18.0"
 bevy_ecs = "=0.18.0"
@@ -19,3 +22,6 @@ lightyear = { version = "=0.26.4", default-features = false, features = [
   "input_native",
   "raw_connection",
 ] }
+serde = { version = "1.0", features = ["derive"] }
+serde-wasm-bindgen = "0.6.5"
+wasm-bindgen = "=0.2.121"
