@@ -4,10 +4,8 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
-import {
-  createWasmGameSimulation,
-  type GameSimulation,
-} from '~/game/simulation-core'
+import { createBevyGameSimulation } from '~/game/bevy-core'
+import type { GameSimulation } from '~/game/simulation-core'
 import {
   collectGameAudioCues,
   createGameAudioRuntime,
@@ -157,7 +155,7 @@ async function enterArena(): Promise<void> {
   enteringArena = true
   localFlowPhase.value = 'arena'
   resetInputSequences()
-  const simulationInstance = await createWasmGameSimulation(createActiveLocalSimulationConfig())
+  const simulationInstance = await createBevyGameSimulation(createActiveLocalSimulationConfig())
 
   if (disposed) {
     enteringArena = false

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { createBevyGameSimulation } from '../app/game/bevy-core'
 import { createWasmGameSimulation, type GameSimulation } from '../app/game/simulation-core'
 import { buildGameHudState } from '../app/game/hud'
 import { buildGameRenderFrame } from '../app/game/rendering'
@@ -204,6 +205,57 @@ describe('local playable game flow', () => {
       expect(lobby.projectiles).toHaveLength(0)
       expect(lobby.pickups).toHaveLength(0)
       expect(hud.flowPanel?.actions).toEqual([{ action: 'start', label: 'Enter Arena', tone: 'primary' }])
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('runs the local Quick Play configuration through the Bevy adapter lifecycle', async () => {
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1', 'player2']))
+
+    try {
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        matchId: 'local-playable',
+        lifecycle: 'lobby',
+      }))
+      expect(simulation.snapshot().players.map(player => player.id)).toEqual(['player1', 'player2'])
+
+      simulation.start()
+      simulation.recordRenderFrame(16)
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'player1',
+        inputSeq: 1,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: false,
+        switchWeapon: 'none',
+      })
+
+      const step = simulation.stepTicks(1)
+      const running = simulation.snapshot()
+
+      expect(step.ticksAdvanced).toBe(1)
+      expect(running.lifecycle).toBe('running')
+      expect(running.players.find(player => player.id === 'player1')).toEqual(expect.objectContaining({
+        lastInputSeq: 1,
+        movementIntent: { x: 1, y: 0 },
+      }))
+      expect(running.health.metrics.renderFrameRate).toBeGreaterThan(0)
+
+      simulation.pause()
+      expect(simulation.snapshot().lifecycle).toBe('paused')
+      simulation.resume()
+      expect(simulation.snapshot().lifecycle).toBe('running')
+      simulation.reset(createLocalPlayableSimulationConfig(['player1']))
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        lifecycle: 'lobby',
+        tick: 0,
+      }))
+      expect(simulation.snapshot().players.map(player => player.id)).toEqual(['player1'])
+      simulation.start()
+      simulation.end()
+      expect(simulation.snapshot().lifecycle).toBe('ended')
     } finally {
       simulation.dispose()
     }

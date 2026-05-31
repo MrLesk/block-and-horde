@@ -19,7 +19,8 @@ server.
 - Vue 3
 - TypeScript
 - Rust compiled to WebAssembly for browser gameplay runtimes
-- Bevy plus Lightyear for browser-created online room gameplay
+- Bevy for browser gameplay
+- Lightyear raw links for browser-created online room networking
 - Tailwind CSS 4 latest
 - Bun for package management and local scripts
 - Cloudflare Workers for hosting
@@ -91,11 +92,11 @@ physics, collision, damage, input, wave rules, or multiplayer authority.
 - Fixed-step gameplay physics
 - Gameplay-relevant physics owned by the active game authority
 
-Browser-created online rooms run host-owned Bevy gameplay through the
-Lightyear room path. Bevy owns online-room player, enemy, projectile, arena
-object, knockback, and contact collision state exposed in snapshots. Local
-Quick Play uses the browser-local `game-core` WASM runtime, which owns Rapier
-2D physics for the local match.
+Local Quick Play and browser-created online rooms run host-owned Bevy gameplay.
+Local Quick Play uses a browser-local Bevy authority without network transport.
+Online rooms use the same Bevy gameplay path through Lightyear raw links over
+WebRTC. Bevy owns player, enemy, projectile, arena object, knockback, contact,
+and explosion collision state exposed in snapshots.
 
 TypeScript and the Three.js renderer may run presentation-only local motion for
 particles, camera polish, visual debris, impact sparks, gore, flashes, and other
@@ -140,10 +141,11 @@ UI shell state and input intent stay separate from game simulation state.
 Renderers and game authority adapters read explicit runtime data instead of
 using Vue component state as authoritative gameplay state.
 
-The local `/game` flow creates a browser-local authoritative match with the
-canonical arena and local player slots. It does not require Cloudflare signaling
-after the client bundle and assets are available locally. The game authority
-starts the wave sequence only when the player starts the run from the HUD.
+The local `/game` flow creates a browser-local Bevy authoritative match with
+the canonical arena and local player slots. It does not require Cloudflare
+signaling after the client bundle and assets are available locally. The game
+authority starts the wave sequence only when the player starts the run from the
+HUD.
 
 ## Multiplayer
 
@@ -189,6 +191,6 @@ Cloudflare does not run gameplay simulation and does not relay game traffic.
 
 ## Architecture Rule
 
-Gameplay-relevant state lives in the Rust/WASM game core running in the browser
-that owns the active authority. Cloudflare only hosts the website and
+Gameplay-relevant state lives in the Rust/WASM gameplay runtime running in the
+browser that owns the active authority. Cloudflare only hosts the website and
 coordinates WebRTC setup.

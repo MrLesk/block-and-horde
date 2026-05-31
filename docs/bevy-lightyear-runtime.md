@@ -1,9 +1,10 @@
 # Bevy And Lightyear Runtime
 
-Browser-created online rooms use the Bevy gameplay runtime and Lightyear raw
-links for host-owned gameplay state, guest input, and guest snapshot delivery.
-The host browser remains authoritative; Cloudflare only serves the website and
-coordinates room signaling.
+Local Quick Play uses the Bevy gameplay runtime as a browser-local authority.
+Browser-created online rooms use the same Bevy gameplay runtime with Lightyear
+raw links for host-owned gameplay state, guest input, and guest snapshot
+delivery. The host browser remains authoritative; Cloudflare only serves the
+website and coordinates room signaling.
 
 ## Current Slice
 
@@ -11,6 +12,7 @@ coordinates room signaling.
 of a match and a browser-loadable WASM bridge for TypeScript integration:
 
 - fixed 60 Hz tick updates
+- browser-local Quick Play through the Bevy simulation adapter
 - host-local and guest-controlled player entities
 - latest-input application by player id and input sequence
 - player movement intent, aim direction, firing state, selected weapon, weapon
