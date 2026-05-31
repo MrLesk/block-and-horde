@@ -8,8 +8,10 @@ import {
   type GameSimulation,
 } from '../simulation-core'
 import {
+  createBevyLightyearGameSimulation,
   createBevyLightyearGuestSession,
   createBevyLightyearHostPeerSession,
+  createWasmBevyGameplay,
   isBevyLightyearGameSimulation,
   type BevyLightyearGuestSession,
   type WasmBevyGameplay,
@@ -138,6 +140,8 @@ export function createBrowserRoomEnvironment(
     RTCPeerConnection: browserWindow.RTCPeerConnection,
     saveCurrentHostRoomId: roomId => saveCurrentHostRoomId(storage, roomId),
     clearCurrentHostRoomId: () => clearCurrentHostRoomId(storage),
+    createSimulation: createBevyLightyearGameSimulation,
+    createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
     onChange,
   }
 }

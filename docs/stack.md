@@ -18,7 +18,8 @@ server.
 - Nuxt 4
 - Vue 3
 - TypeScript
-- Rust compiled to WebAssembly for the game core
+- Rust compiled to WebAssembly for browser gameplay runtimes
+- Bevy plus Lightyear for browser-created online room gameplay
 - Tailwind CSS 4 latest
 - Bun for package management and local scripts
 - Cloudflare Workers for hosting
@@ -32,31 +33,31 @@ Local development uses `bun run dev`. That command exposes the app through a
 local Wrangler Worker with the room Durable Object binding while Nuxt runs
 behind it with HMR.
 
-The Rust/WASM game core is part of the client bundle. TypeScript loads it in the
-browser and talks to it through an explicit authority bridge.
+The Rust/WASM gameplay runtimes are part of the client bundle. TypeScript loads
+them in the browser and talks to them through explicit authority bridges.
 
 ## Rendering
 
-- PixiJS v8
-- 2D top-down sprite rendering over Rust/WASM-owned 2D simulation state
-- Sprite sheets and atlases for players, enemies, weapons, pickups, props,
-  walls, projectiles, world markers, and effects
+- Three.js
+- Orthographic top-down game-scene rendering over Rust/WASM-owned simulation
+  state
+- Procedural and asset-backed actors, props, projectiles, world markers, and
+  effects
 - Renderer-owned batching, object pooling, culling, particles, camera shake,
   interpolation, resize handling, and screen/world-space polish
 
-PixiJS v8 is the game scene renderer. It presents host-authored simulation
-snapshots and gameplay events as 2D sprites, containers, text, markers,
-particles, and transient effects. The Rust/WASM game core owns gameplay
-positions, aim and facing vectors, physics, damage, pickup collection, waves,
-and match state.
+Three.js is the game scene renderer. It presents host-authored simulation
+snapshots and gameplay events as orthographic top-down scene objects, markers,
+particles, and transient effects. The active Rust/WASM authority owns gameplay
+positions, aim and facing vectors, physics/collision, damage, pickup
+collection, waves, and match state.
 
-Rendering reads simulation snapshots and gameplay events as data. PixiJS display
-objects, camera transforms, interpolation buffers, sprite animation state,
-sorting, culling, transient effects, and resize state belong to the renderer and
-do not mutate authoritative simulation state. Sprite orientation, selected
-animation frames, scale, tint, screen-space markers, particles, and visual
-effects are presentation only and do not change gameplay physics bodies or
-gameplay state.
+Rendering reads simulation snapshots and gameplay events as data. Three.js
+objects, camera transforms, interpolation buffers, material state, sorting,
+culling, transient effects, and resize state belong to the renderer and do not
+mutate authoritative simulation state. Orientation, scale, tint, screen-space
+markers, particles, and visual effects are presentation only and do not change
+gameplay physics bodies or gameplay state.
 
 The renderer uses explicit presentation budgets for dense rooms. Players,
 zombies, projectiles, pickups, breakables, and transient effects are selected
@@ -70,12 +71,12 @@ decisions back into the simulation, protocol, or Vue state.
 
 ### Rendering And Audio Helper Libraries
 
-The current game scene renderer is PixiJS v8. Extra PixiJS ecosystem libraries
-are allowed only when they remove concrete presentation complexity.
+The current game scene renderer is Three.js. Extra rendering ecosystem
+libraries are allowed only when they remove concrete presentation complexity.
 
-- PixiJS sprites, containers, graphics, text, sprite sheets, asset loading, and
-  particle-friendly display objects are the default implementation for actors,
-  props, pickups, projectiles, world markers, and transient effects.
+- Three.js scene objects, materials, lights, cameras, loaders, and
+  particle-friendly meshes are the default implementation for actors, props,
+  pickups, projectiles, world markers, and transient effects.
 - Native WebAudio `AudioBuffer` playback is the current implementation for
   short committed WAV gameplay cues.
 - Imported animation or post-processing libraries are not part of the supported
@@ -86,16 +87,17 @@ physics, collision, damage, input, wave rules, or multiplayer authority.
 
 ## Physics
 
-- Rapier 2D in the Rust/WASM game core
+- Rust/WASM gameplay-owned collision and physics
 - Fixed-step gameplay physics
 - Gameplay-relevant physics owned by the active game authority
 
-Rapier handles player and enemy bodies, knockback, explosions, breakables,
-barrels, projectiles, and gameplay-relevant debris inside the Rust/WASM game
-core. The browser hosting the match owns that core instance for multiplayer.
-Offline local play owns the same kind of core instance in the local browser.
+Browser-created online rooms run host-owned Bevy gameplay through the
+Lightyear room path. Bevy owns online-room player, enemy, projectile, arena
+object, knockback, and contact collision state exposed in snapshots. Local
+Quick Play uses the browser-local `game-core` WASM runtime, which owns Rapier
+2D physics for the local match.
 
-TypeScript and the PixiJS renderer may run presentation-only local motion for
+TypeScript and the Three.js renderer may run presentation-only local motion for
 particles, camera polish, visual debris, impact sparks, gore, flashes, and other
 renderer effects. Those effects are driven by snapshots and events as though
 they came from a remote authority. They do not decide collisions, damage,
@@ -103,25 +105,26 @@ movement, pickup collection, wave progression, score, or match results.
 
 ## Game Simulation
 
-- Rust/WASM fixed-tick game core
-- Simulation state kept separate from PixiJS display objects and Vue state
+- Rust/WASM fixed-tick gameplay runtimes
+- Simulation state kept separate from Three.js objects and Vue state
 - Local and online play consume the same authority bridge
 - Host browser owns authoritative state for multiplayer
 - Guests send inputs and render host snapshots
 
-The game core owns enemy AI, waves, pickups, damage, breakables, scoring, match
-lifecycle, snapshots, gameplay events, and all gameplay-relevant physics. The
-TypeScript browser shell sends input commands to the core and renders the
-snapshots and events it returns.
+The active gameplay runtime owns enemy AI, waves, pickups, damage, breakables,
+scoring, match lifecycle, snapshots, gameplay events, and all gameplay-relevant
+physics/collision. The TypeScript browser shell sends input commands to the
+runtime and renders the snapshots and events it returns.
 
-Local offline play uses the same boundary as online play: the local UI behaves
-like a client connected to a local authority. It sends player input commands and
-renders authoritative snapshots/events instead of reaching into simulation
-state directly.
+Local offline play uses a browser-local authority boundary: the local UI
+behaves like a client connected to a local authority. It sends player input
+commands and renders authoritative snapshots/events instead of reaching into
+simulation state directly.
 
-For online rooms, the host browser owns the game core instance. Guests may
-predict their own player movement and interpolate remote state for smoothness,
-but prediction never becomes gameplay authority.
+For browser-created online rooms, the host browser owns the Bevy gameplay
+instance and each guest connects through Lightyear raw links over WebRTC
+DataChannels. Guests may predict their own player movement and interpolate
+remote state for smoothness, but prediction never becomes gameplay authority.
 
 Host rooms expose bounded health diagnostics for tick cost, render frame rate,
 entity pressure, peer count, snapshot cadence, and peer responsiveness. These
@@ -145,6 +148,7 @@ starts the wave sequence only when the player starts the run from the HUD.
 ## Multiplayer
 
 - WebRTC DataChannels for browser-to-browser game traffic
+- Lightyear raw-link packets for browser-created room gameplay state
 - Host-browser-as-server room topology
 - Guests connect only to the host
 - Direct browser ICE candidates

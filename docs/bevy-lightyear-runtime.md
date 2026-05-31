@@ -1,10 +1,9 @@
-# Bevy And Lightyear Runtime Slice
+# Bevy And Lightyear Runtime
 
-The current production match runtime still uses the Rust/WASM `game-core`
-authority and the PixiJS renderer described in `docs/stack.md`. The
-`game-bevy` crate is the first Bevy and Lightyear migration artifact in this
-repository. It is isolated from production match play so the existing room flow
-continues to run while the replacement runtime is built and validated.
+Browser-created online rooms use the Bevy gameplay runtime and Lightyear raw
+links for host-owned gameplay state, guest input, and guest snapshot delivery.
+The host browser remains authoritative; Cloudflare only serves the website and
+coordinates room signaling.
 
 ## Current Slice
 
@@ -42,30 +41,28 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - a TypeScript adapter that maps Bevy snapshots into the existing
   renderer-facing simulation snapshot contract
 
-The slice is intentionally headless. Browser mounting, sprite presentation,
-asset loading, audio, lobby handoff, and room restart still belong to the
-current production runtime until the Bevy path owns match play. Arena objects
-are Bevy-owned in this slice and solid arena objects constrain actors and
-projectiles in the Bevy tick. Entrance objects now start the first horde wave
-and spawn warning-state zombies that become active after the warning duration.
-The TypeScript adapter accumulates render-frame elapsed time into fixed 60 Hz
-ticks using the same timing model as the current game core, so sub-frame display
-updates still carry forward into host-owned Bevy motion. Pistol projectiles now
+The Bevy runtime is intentionally headless. Browser mounting, Three.js
+presentation, asset loading, audio, lobby handoff, and room restart are still
+owned by the TypeScript room shell and renderer. Arena objects are Bevy-owned
+and solid arena objects constrain actors and projectiles in the Bevy tick.
+Entrance objects start the first horde wave and spawn warning-state zombies
+that become active after the warning duration. The TypeScript adapter
+accumulates render-frame elapsed time into fixed 60 Hz ticks, so sub-frame
+display updates carry forward into host-owned Bevy motion. Pistol projectiles
 carry stable ids and combat fields in snapshots, damage active zombies along
 the traveled segment, and update Bevy-owned enemy defeat count, score, and wave
-defeated count when a zombie is defeated. Active zombies also apply Bevy-owned
+defeated count when a zombie is defeated. Active zombies apply Bevy-owned
 contact attacks against alive players, and downed players stop moving, firing,
-and attracting enemy targets in the Bevy slice. Breakable damage, pickups, wave
-clearing, non-pistol weapons, revives, match failure, later-wave enemy mixes,
-and full match rules are not complete yet. Unsupported full-game operations
-remain explicit adapter errors instead of silent fallback behavior.
+and attracting enemy targets. Breakable damage, pickups, wave clearing,
+non-pistol weapons, revives, match failure, later-wave enemy mixes, and full
+match rules are not complete yet. Unsupported full-game operations remain
+explicit adapter errors instead of silent fallback behavior.
 
-The online room host can now receive an injected simulation factory. Tests use
-that boundary to run the existing host and guest room lifecycle against the
-Bevy-backed simulation adapter: lobby join, input selection, match start, guest
-input, host stepping, guest snapshot receipt, restart to lobby, and guest
-removal. The default room path still creates the current `game-core` WASM
-simulation unless an explicit factory is supplied.
+The browser room environment supplies Bevy Lightyear factories by default:
+hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear
+gameplay client, and room peer sessions attach the raw-link transport over the
+existing state DataChannel. Lower-level tests can still inject explicit
+simulation factories to isolate non-default room-session behavior.
 
 ## Transport Model
 
@@ -85,18 +82,16 @@ DataChannel byte payloads into Lightyear raw links:
   existing DataChannel
 
 The WASM bridge exposes raw-link creation, inbound packet push, outbound packet
-drain, and link status methods for this transport work. The default room path
-still uses the current multiplayer session unless a Bevy Lightyear room runtime
-is explicitly supplied. Cloudflare continues to host the website and coordinate
-room signaling only. It does not run gameplay simulation or relay authoritative
-match state.
+drain, and link status methods for this transport work. Browser-created rooms
+use that Bevy Lightyear runtime by default. Cloudflare continues to host the
+website and coordinate room signaling only. It does not run gameplay simulation
+or relay authoritative match state.
 
 The browser bridge can now bind a raw Lightyear link id to a binary
 DataChannel-like transport. Inbound `ArrayBuffer`, typed-array, and `Blob`
 messages become raw link packets, and outbound raw link packets are drained and
 sent as binary DataChannel payloads while the channel is open. This is the
-transport adapter for the Lightyear path; the default JSON room session remains
-available outside the Bevy Lightyear room runtime.
+transport adapter for browser room gameplay.
 
 The raw-link slice also carries Bevy gameplay messages through Lightyear:
 
@@ -109,19 +104,18 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
   DataChannel-compatible transports and expose input, stepping, flushing, and
   snapshot draining for room-session integration
 
-The default room session still sends JSON `guest.input` and `host.snapshot`
-messages. In Bevy Lightyear room mode, guest input travels over Lightyear into
-the host-owned Bevy world, host-authored Bevy snapshots are flushed back over
-the state DataChannel, and guests map those Bevy snapshots into the existing
-renderer-facing host snapshot shape. JSON `host.snapshot` messages do not feed
-the guest renderer while a Bevy Lightyear gameplay session is attached.
+Browser-created rooms send guest gameplay input over Lightyear into the
+host-owned Bevy world, flush host-authored Bevy snapshots back over the state
+DataChannel, and map those Bevy snapshots into the existing renderer-facing
+host snapshot shape. JSON `host.snapshot` messages do not feed the guest
+renderer while a Bevy Lightyear gameplay session is attached.
 
 Online guests render host-authored snapshots through a presentation-only
 interpolation pass. Remote players, enemies, projectiles, and arena objects are
 drawn between the previous and current host snapshots, then the current guest's
 fighter receives local presentation prediction from unacknowledged inputs. This
-smooths movement without changing host authority and applies to both the current
-JSON session and the Bevy snapshots that enter the same renderer-facing shape.
+smooths movement without changing host authority and applies to the Bevy
+snapshots that enter the renderer-facing shape.
 
 ## Validation
 

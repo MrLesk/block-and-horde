@@ -4,10 +4,12 @@ import {
   createBevyGameSimulation,
   createBevyLightyearGameSimulation,
   createWasmBevyGameplay,
+  isBevyLightyearGameSimulation,
 } from '../app/game/bevy-core'
 import {
   type MultiplayerRoomSnapshot,
   clearCurrentHostRoomId,
+  createBrowserRoomEnvironment,
   createGuestRoomClient,
   createHostRoomClient,
   readCurrentHostRoomId,
@@ -494,6 +496,46 @@ describe('multiplayer room orchestration', () => {
 
     clearCurrentHostRoomId(storage)
     expect(readCurrentHostRoomId(storage)).toBeNull()
+  })
+
+  it('creates Bevy Lightyear gameplay factories for browser room environments', async () => {
+    const restoreWorker = installFakeWorker()
+    const storage = new FakeStorage()
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const WebSocketCtor = class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url, server)
+      }
+    }
+    const PeerConnectionCtor = class extends FakePeerConnection {
+      constructor(configuration?: RTCConfiguration) {
+        super(network, configuration)
+      }
+    }
+
+    try {
+      const roomEnvironment = createBrowserRoomEnvironment({
+        location: { href: 'http://localhost/lobby/host' },
+        localStorage: storage,
+        crypto: { randomUUID: () => hostBrowserSessionId },
+        WebSocket: WebSocketCtor as unknown as new (url: string) => WebSocket,
+        RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
+      }, () => {})
+
+      const simulation = await roomEnvironment.createSimulation?.({ matchId })
+      const gameplay = await roomEnvironment.createBevyLightyearGameplay?.()
+
+      expect(simulation).toBeDefined()
+      expect(gameplay).toBeDefined()
+      expect(isBevyLightyearGameSimulation(simulation!)).toBe(true)
+      expect(gameplay?.snapshot().tick).toBe(0)
+
+      simulation?.dispose()
+      gameplay?.dispose()
+    } finally {
+      restoreWorker()
+    }
   })
 
   it('connects host and guest through room signaling and match start', async () => {
