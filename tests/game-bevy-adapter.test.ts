@@ -878,6 +878,119 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy reward drops from enemy defeats and wave clears', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-rewards',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          health: 1000,
+          maxHealth: 1000,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'entrance-east',
+          kind: 'entrance',
+          position: { x: 12, y: 0 },
+          size: { x: 0.8, y: 2 },
+          solid: false,
+        },
+        {
+          id: 'spawn-center',
+          kind: 'spawn',
+          position: { x: 1.5, y: 0 },
+          size: { x: 3.2, y: 3 },
+          solid: false,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      let waveClearStep = simulation.stepTicks(0)
+      for (let tick = 0; tick < 700; tick += 1) {
+        waveClearStep = simulation.stepTicks(1)
+        if (waveClearStep.events.some(event => event.kind === 'wave-cleared')) {
+          break
+        }
+      }
+
+      const rewardSnapshot = simulation.snapshot()
+      const inspectedRewards = simulation.inspect().state.entities.pickups
+
+      expect(rewardSnapshot.match.waveState.phase).toBe('intermission')
+      expect(rewardSnapshot.match.enemyDefeatCount).toBe(6)
+      expect(rewardSnapshot.pickups).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'wave-1-zombie-5-drop',
+          kind: 'ammo',
+          amount: 12,
+          available: true,
+        }),
+        expect.objectContaining({
+          id: 'wave-1-intermission-pickup',
+          kind: 'shotgun',
+          amount: 6,
+          available: true,
+          position: { x: 1.5, y: 0 },
+        }),
+      ]))
+      expect(inspectedRewards['wave-1-intermission-pickup']).toEqual(expect.objectContaining({
+        kind: 'shotgun',
+        amount: 6,
+        available: true,
+      }))
+      expect(waveClearStep.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'wave-cleared',
+          entityId: 'wave-1',
+        }),
+      ]))
+
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: false,
+        switchWeapon: 'none',
+      })
+
+      let collectionStep = simulation.stepTicks(0)
+      for (let tick = 0; tick < 24; tick += 1) {
+        collectionStep = simulation.stepTicks(1)
+        if (!simulation.snapshot().pickups.some(pickup => pickup.id === 'wave-1-intermission-pickup')) {
+          break
+        }
+      }
+
+      expect(simulation.snapshot().pickups.map(pickup => pickup.id)).not.toContain('wave-1-intermission-pickup')
+      expect(collectionStep.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entityId: 'wave-1-intermission-pickup',
+          playerId: 'online-1',
+        }),
+      ]))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('maps canonical Bevy enemy defaults for later enemy kinds', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-later-enemies',

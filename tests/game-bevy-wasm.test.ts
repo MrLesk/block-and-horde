@@ -200,6 +200,99 @@ describe('Bevy/WASM gameplay bridge', () => {
     }
   })
 
+  it('exposes enemy defeat reward drops from TypeScript', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('online-1', 'guest', [0, 0])
+
+      let inputSeq = 1
+      let rewardSnapshot = gameplay.snapshot()
+
+      for (let enemyIndex = 1; enemyIndex <= 5; enemyIndex += 1) {
+        gameplay.registerZombie({
+          id: `zombie-${enemyIndex}`,
+          kind: 'zombie',
+          status: 'active',
+          position: [1.3, 0],
+          health: 20,
+          maxHealth: 20,
+          movementSpeed: 0,
+        })
+        gameplay.queuePlayerInput({
+          playerId: 'online-1',
+          inputSeq,
+          movement: [0, 0],
+          aim: [1, 0],
+          firing: true,
+          switchWeapon: 'none',
+        })
+        rewardSnapshot = gameplay.stepTicks(1)
+
+        expect(rewardSnapshot.zombies.find(zombie => zombie.id === `zombie-${enemyIndex}`)).toEqual(
+          expect.objectContaining({
+            status: 'defeated',
+            health: 0,
+          }),
+        )
+
+        inputSeq += 1
+        gameplay.queuePlayerInput({
+          playerId: 'online-1',
+          inputSeq,
+          movement: [0, 0],
+          aim: [1, 0],
+          firing: false,
+          switchWeapon: 'none',
+        })
+
+        if (enemyIndex < 5) {
+          gameplay.stepTicks(18)
+          inputSeq += 1
+        }
+      }
+
+      expect(rewardSnapshot.enemy_defeat_count).toBe(5)
+      expect(rewardSnapshot.pickups).toContainEqual(expect.objectContaining({
+        id: 'zombie-5-drop',
+        kind: 'ammo',
+        amount: 12,
+        available: true,
+        position: [1.3, 0],
+      }))
+
+      inputSeq += 1
+      gameplay.queuePlayerInput({
+        playerId: 'online-1',
+        inputSeq,
+        movement: [1, 0],
+        aim: [1, 0],
+        firing: false,
+        switchWeapon: 'none',
+      })
+      let collectedSnapshot = gameplay.snapshot()
+      let collectionEvents = collectedSnapshot.events
+      for (let tick = 0; tick < 12; tick += 1) {
+        collectedSnapshot = gameplay.stepTicks(1)
+        collectionEvents = collectionEvents.concat(collectedSnapshot.events)
+        if (!collectedSnapshot.pickups.some(pickup => pickup.id === 'zombie-5-drop')) {
+          break
+        }
+      }
+
+      expect(collectedSnapshot.pickups.map(pickup => pickup.id)).not.toContain('zombie-5-drop')
+      expect(collectionEvents).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entity_id: 'zombie-5-drop',
+          player_id: 'online-1',
+        }),
+      ]))
+    } finally {
+      gameplay.dispose()
+    }
+  })
+
   it('advances Bevy waves through later enemy mixes from TypeScript', async () => {
     const gameplay = await createWasmBevyGameplay()
 

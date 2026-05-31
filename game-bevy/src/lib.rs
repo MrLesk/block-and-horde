@@ -2370,11 +2370,18 @@ fn move_projectiles(
                 commands.entity(entity).despawn();
             }
             Some(ProjectileHit::Zombie(zombie_entity)) => {
-                if let Ok((_, mut zombie, _, mut zombie_velocity, mut knockback_velocity)) =
-                    zombies.get_mut(zombie_entity)
+                if let Ok((
+                    _,
+                    mut zombie,
+                    zombie_position,
+                    mut zombie_velocity,
+                    mut knockback_velocity,
+                )) = zombies.get_mut(zombie_entity)
                 {
                     damage_zombie(
+                        &mut commands,
                         &mut zombie,
+                        zombie_position.0,
                         &mut zombie_velocity,
                         &mut knockback_velocity,
                         projectile.damage,
@@ -2506,10 +2513,12 @@ fn resolve_enemy_contact_attacks(
 }
 
 fn clear_wave_if_complete(
+    mut commands: Commands,
     tick: Res<SimulationTick>,
     mut wave_state: ResMut<WaveState>,
     mut match_progress: ResMut<MatchProgress>,
     mut gameplay_events: ResMut<GameplayEvents>,
+    arena_objects: Query<(&ArenaObject, &Position)>,
     zombies: Query<&Zombie>,
 ) {
     if wave_state.phase != "spawning"
@@ -2525,6 +2534,9 @@ fn clear_wave_if_complete(
     wave_state.phase = "intermission".to_owned();
     wave_state.next_spawn_tick = None;
     wave_state.intermission_ticks_remaining = wave_intermission_ticks(wave);
+    if let Some(position) = spawn_marker_position(&arena_objects) {
+        spawn_wave_clear_pickup(&mut commands, wave, position);
+    }
     push_basic_gameplay_event(
         &mut gameplay_events,
         tick.0,
@@ -2602,7 +2614,9 @@ fn projectile_hit(
 }
 
 fn damage_zombie(
+    commands: &mut Commands,
     zombie: &mut Zombie,
+    zombie_position: Vec2,
     velocity: &mut Velocity,
     knockback_velocity: &mut KnockbackVelocity,
     damage: u32,
@@ -2627,6 +2641,12 @@ fn damage_zombie(
 
     match_progress.enemy_defeat_count += 1;
     match_progress.score += zombie.score_value;
+    spawn_enemy_defeat_pickup(
+        commands,
+        &zombie.id,
+        zombie_position,
+        match_progress.enemy_defeat_count,
+    );
 
     if zombie.wave_number == Some(wave_state.wave) {
         wave_state.defeated += 1;
@@ -2639,6 +2659,58 @@ fn damage_zombie(
         Some(zombie.id.clone()),
         None,
     );
+}
+
+fn spawn_enemy_defeat_pickup(
+    commands: &mut Commands,
+    enemy_id: &str,
+    position: Vec2,
+    enemy_defeat_count: u32,
+) {
+    if enemy_defeat_count == 0 || enemy_defeat_count % 5 != 0 {
+        return;
+    }
+
+    let (kind, amount) = enemy_defeat_pickup_payload(enemy_defeat_count);
+    commands.spawn((
+        Pickup {
+            id: format!("{enemy_id}-drop"),
+            kind: kind.to_owned(),
+            amount,
+            available: true,
+        },
+        Position(position),
+    ));
+}
+
+fn enemy_defeat_pickup_payload(enemy_defeat_count: u32) -> (&'static str, u32) {
+    if (enemy_defeat_count / 5) % 2 == 1 {
+        ("ammo", 12)
+    } else {
+        ("health", 25)
+    }
+}
+
+fn spawn_wave_clear_pickup(commands: &mut Commands, wave: u32, position: Vec2) {
+    let (kind, amount) = wave_clear_pickup_payload(wave);
+    commands.spawn((
+        Pickup {
+            id: format!("wave-{wave}-intermission-pickup"),
+            kind: kind.to_owned(),
+            amount,
+            available: true,
+        },
+        Position(position),
+    ));
+}
+
+fn wave_clear_pickup_payload(wave: u32) -> (&'static str, u32) {
+    match wave.saturating_sub(1) % 4 {
+        0 => ("shotgun", 6),
+        1 => ("ammo", 12),
+        2 => ("grenades", 2),
+        _ => ("health", 25),
+    }
 }
 
 fn bounce_grenade(velocity: &mut Vec2, hit: ProjectileHit) {
@@ -2773,7 +2845,9 @@ fn apply_explosion(
         affected_entity_ids.push(zombie.id.clone());
         let knockback_direction = non_zero_direction(zombie_position.0 - position);
         damage_zombie(
+            commands,
             &mut zombie,
+            zombie_position.0,
             &mut zombie_velocity,
             &mut zombie_knockback,
             damage,
@@ -3520,6 +3594,12 @@ fn entrance_positions_from_query(arena_objects: &Query<(&ArenaObject, &Position)
         .collect()
 }
 
+fn spawn_marker_position(arena_objects: &Query<(&ArenaObject, &Position)>) -> Option<Vec2> {
+    arena_objects
+        .iter()
+        .find_map(|(arena_object, position)| (arena_object.kind == "spawn").then_some(position.0))
+}
+
 fn start_wave(wave_state: &mut WaveState, wave: u32, tick: u64) {
     wave_state.wave = wave;
     wave_state.phase = "spawning".to_owned();
@@ -3984,6 +4064,136 @@ mod tests {
         assert!(snapshot.events.iter().any(|event| {
             event.kind == "breakable-destroyed" && event.entity_id.as_deref() == Some("crate-1")
         }));
+    }
+
+    #[test]
+    fn every_fifth_enemy_defeat_spawns_reward_pickup() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+        let mut zombie = create_zombie(
+            "wave-1-zombie-5".to_owned(),
+            "zombie",
+            "active",
+            Some(1),
+            None,
+            None,
+        );
+        zombie.health = PISTOL_DAMAGE as i32;
+        spawn_zombie_entity(app.world_mut(), zombie, [1.3, 0.0]);
+        app.world_mut()
+            .resource_mut::<MatchProgress>()
+            .enemy_defeat_count = 4;
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "player1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+                switch_weapon: "none".to_owned(),
+            },
+        );
+
+        app.update();
+        let reward_snapshot = snapshot(app.world_mut());
+
+        assert_eq!(reward_snapshot.enemy_defeat_count, 5);
+        assert_eq!(reward_snapshot.pickups.len(), 1);
+        assert_eq!(reward_snapshot.pickups[0].id, "wave-1-zombie-5-drop");
+        assert_eq!(reward_snapshot.pickups[0].kind, "ammo");
+        assert_eq!(reward_snapshot.pickups[0].amount, 12);
+        assert_eq!(reward_snapshot.pickups[0].position, [1.3, 0.0]);
+
+        app.update();
+        assert_eq!(
+            snapshot(app.world_mut())
+                .pickups
+                .iter()
+                .filter(|pickup| pickup.id == "wave-1-zombie-5-drop")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn wave_clear_spawns_intermission_pickup_at_spawn_marker() {
+        let mut app = build_headless_gameplay_app();
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "entrance-east".to_owned(),
+                kind: "entrance".to_owned(),
+                position: [6.0, 0.0],
+                size: [0.8, 2.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "spawn-center".to_owned(),
+                kind: "spawn".to_owned(),
+                position: [2.0, -1.0],
+                size: [3.2, 3.0],
+                solid: false,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+
+        app.update();
+        {
+            let mut wave_state = app.world_mut().resource_mut::<WaveState>();
+            wave_state.budget = 1;
+            wave_state.spawned = 1;
+            wave_state.defeated = 1;
+        }
+        {
+            let world = app.world_mut();
+            let mut zombies = world.query::<&mut Zombie>();
+            for mut zombie in zombies.iter_mut(world) {
+                zombie.status = "defeated".to_owned();
+            }
+        }
+
+        app.update();
+        let intermission_snapshot = snapshot(app.world_mut());
+
+        assert_eq!(wave_clear_pickup_payload(1), ("shotgun", 6));
+        assert_eq!(wave_clear_pickup_payload(2), ("ammo", 12));
+        assert_eq!(wave_clear_pickup_payload(3), ("grenades", 2));
+        assert_eq!(wave_clear_pickup_payload(4), ("health", 25));
+        assert_eq!(intermission_snapshot.wave_state.phase, "intermission");
+        assert_eq!(intermission_snapshot.pickups.len(), 1);
+        assert_eq!(
+            intermission_snapshot.pickups[0].id,
+            "wave-1-intermission-pickup"
+        );
+        assert_eq!(intermission_snapshot.pickups[0].kind, "shotgun");
+        assert_eq!(intermission_snapshot.pickups[0].position, [2.0, -1.0]);
+
+        app.update();
+        assert_eq!(
+            snapshot(app.world_mut())
+                .pickups
+                .iter()
+                .filter(|pickup| pickup.id == "wave-1-intermission-pickup")
+                .count(),
+            1
+        );
     }
 
     #[test]
