@@ -141,13 +141,16 @@ export class BevyGameplaySimulation {
      * @param {number} aim_x
      * @param {number} aim_y
      * @param {boolean} firing
+     * @param {string} switch_weapon
      */
-    queueNetworkPlayerInput(link_id, player_id, input_seq, movement_x, movement_y, aim_x, aim_y, firing) {
+    queueNetworkPlayerInput(link_id, player_id, input_seq, movement_x, movement_y, aim_x, aim_y, firing, switch_weapon) {
         const ptr0 = passStringToWasm0(link_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(player_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.bevygameplaysimulation_queueNetworkPlayerInput(this.__wbg_ptr, ptr0, len0, ptr1, len1, input_seq, movement_x, movement_y, aim_x, aim_y, firing);
+        const ptr2 = passStringToWasm0(switch_weapon, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_queueNetworkPlayerInput(this.__wbg_ptr, ptr0, len0, ptr1, len1, input_seq, movement_x, movement_y, aim_x, aim_y, firing, ptr2, len2);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -174,11 +177,14 @@ export class BevyGameplaySimulation {
      * @param {number} aim_x
      * @param {number} aim_y
      * @param {boolean} firing
+     * @param {string} switch_weapon
      */
-    queuePlayerInput(player_id, input_seq, movement_x, movement_y, aim_x, aim_y, firing) {
+    queuePlayerInput(player_id, input_seq, movement_x, movement_y, aim_x, aim_y, firing, switch_weapon) {
         const ptr0 = passStringToWasm0(player_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.bevygameplaysimulation_queuePlayerInput(this.__wbg_ptr, ptr0, len0, input_seq, movement_x, movement_y, aim_x, aim_y, firing);
+        const ptr1 = passStringToWasm0(switch_weapon, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.bevygameplaysimulation_queuePlayerInput(this.__wbg_ptr, ptr0, len0, input_seq, movement_x, movement_y, aim_x, aim_y, firing, ptr1, len1);
     }
     /**
      * @param {string} link_id
@@ -236,13 +242,16 @@ export class BevyGameplaySimulation {
      * @param {number} y
      * @param {number} health
      * @param {number} max_health
+     * @param {string} current_weapon
      */
-    registerPlayer(id, source, x, y, health, max_health) {
+    registerPlayer(id, source, x, y, health, max_health, current_weapon) {
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.bevygameplaysimulation_registerPlayer(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y, health, max_health);
+        const ptr2 = passStringToWasm0(current_weapon, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_registerPlayer(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y, health, max_health, ptr2, len2);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

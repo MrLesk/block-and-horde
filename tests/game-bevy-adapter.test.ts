@@ -60,6 +60,14 @@ describe('Bevy simulation adapter', () => {
         movementIntent: { x: 1, y: 0 },
         aimDirection: { x: 1, y: 0 },
         firing: true,
+        currentWeapon: 'pistol',
+        weapons: expect.objectContaining({
+          pistol: {
+            available: true,
+            ammo: null,
+            cooldownTicksRemaining: 18,
+          },
+        }),
         lastInputSeq: 1,
         lastInputTick: 1,
       }))
@@ -90,6 +98,82 @@ describe('Bevy simulation adapter', () => {
       expect(frame.entities.some(entity => entity.kind === 'player')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'enemy')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'projectile')).toBe(true)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('maps Bevy weapon state, switch input, and non-pistol projectiles', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-weapons',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'shotgun',
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: false,
+        switchWeapon: 'previous',
+      })
+      simulation.stepTicks(1)
+      expect(simulation.snapshot().players[0]).toEqual(expect.objectContaining({
+        currentWeapon: 'pistol',
+      }))
+
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'next',
+      })
+      simulation.stepTicks(1)
+      const snapshot = simulation.snapshot()
+      const player = snapshot.players[0]!
+
+      expect(player.currentWeapon).toBe('shotgun')
+      expect(player.weapons.shotgun).toEqual({
+        available: true,
+        ammo: 5,
+        cooldownTicksRemaining: 42,
+      })
+      expect(snapshot.projectiles).toHaveLength(5)
+      expect(snapshot.projectiles.map(projectile => projectile.kind)).toEqual([
+        'shotgun-pellet',
+        'shotgun-pellet',
+        'shotgun-pellet',
+        'shotgun-pellet',
+        'shotgun-pellet',
+      ])
+      expect(snapshot.weaponDefinitions.shotgun).toEqual(expect.objectContaining({
+        cooldownTicks: 42,
+        spreadAngles: [
+          -Math.PI / 12,
+          -Math.PI / 24,
+          0,
+          Math.PI / 24,
+          Math.PI / 12,
+        ],
+      }))
+      expect(snapshot.weaponDefinitions.grenade).toEqual(expect.objectContaining({
+        cooldownTicks: 60,
+        fuseTicks: 90,
+        blastRadius: 3,
+      }))
     } finally {
       simulation.dispose()
     }

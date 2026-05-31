@@ -10,6 +10,7 @@ describe('Bevy/WASM gameplay bridge', () => {
       gameplay.registerPlayer('online-1', 'guest', [0, 0], {
         health: 75,
         maxHealth: 90,
+        currentWeapon: 'grenade',
       })
       gameplay.registerZombie({
         id: 'zombie-1',
@@ -21,6 +22,7 @@ describe('Bevy/WASM gameplay bridge', () => {
         movement: [1, 0],
         aim: [1, 0],
         firing: true,
+        switchWeapon: 'previous',
       })
 
       const firstSnapshot = gameplay.stepTicks(1)
@@ -28,9 +30,15 @@ describe('Bevy/WASM gameplay bridge', () => {
       expect(firstSnapshot.players[0]).toEqual(expect.objectContaining({
         id: 'online-1',
         status: 'alive',
+        current_weapon: 'pistol',
         health: 75,
         max_health: 90,
       }))
+      expect(firstSnapshot.players[0]!.weapons.grenade).toEqual({
+        available: true,
+        ammo: 3,
+        cooldown_ticks_remaining: 0,
+      })
       expect(firstSnapshot.players[0]!.position[0]).toBeGreaterThan(0)
       expect(firstSnapshot.zombies[0]!.position[0]).toBeLessThan(2)
       expect(firstSnapshot.projectiles).toHaveLength(1)

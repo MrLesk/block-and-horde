@@ -3,10 +3,18 @@ import initBevyGameplayWasm, {
 } from './generated/block_and_horde_bevy.js'
 
 export type BevyGameplayPlayerSource = 'host-local' | 'guest'
+export type BevyGameplayWeaponKind = 'pistol' | 'shotgun' | 'grenade'
+export type BevyGameplayWeaponSwitchIntent = 'none' | 'next' | 'previous' | BevyGameplayWeaponKind
 
 export interface BevyGameplayActorSnapshot {
   id: string
   position: [number, number]
+}
+
+export interface BevyGameplayPlayerWeaponState {
+  available: boolean
+  ammo: number | null
+  cooldown_ticks_remaining: number
 }
 
 export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
@@ -15,6 +23,8 @@ export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
   movement_intent: [number, number]
   aim_direction: [number, number]
   firing: boolean
+  current_weapon: BevyGameplayWeaponKind
+  weapons: Record<BevyGameplayWeaponKind, BevyGameplayPlayerWeaponState>
   health: number
   max_health: number
   last_input_seq: number
@@ -23,6 +33,7 @@ export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
 export interface BevyGameplayPlayerRegistrationOptions {
   health?: number
   maxHealth?: number
+  currentWeapon?: BevyGameplayWeaponKind
 }
 
 export interface BevyGameplayZombieSnapshot extends BevyGameplayActorSnapshot {
@@ -136,6 +147,7 @@ export interface BevyGameplayInput {
   movement: [number, number]
   aim: [number, number]
   firing: boolean
+  switchWeapon: BevyGameplayWeaponSwitchIntent
 }
 
 export interface BevyRawLinkSnapshot {
@@ -206,6 +218,7 @@ export class WasmBevyGameplay {
       position[1],
       options.health ?? maxHealth,
       maxHealth,
+      options.currentWeapon ?? 'pistol',
     )
   }
 
@@ -295,6 +308,7 @@ export class WasmBevyGameplay {
       input.aim[0],
       input.aim[1],
       input.firing,
+      input.switchWeapon,
     )
   }
 
@@ -320,6 +334,7 @@ export class WasmBevyGameplay {
       input.aim[0],
       input.aim[1],
       input.firing,
+      input.switchWeapon,
     )
   }
 

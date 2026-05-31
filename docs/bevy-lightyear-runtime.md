@@ -13,12 +13,13 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - fixed 60 Hz tick updates
 - host-local and guest-controlled player entities
 - latest-input application by player id and input sequence
-- player movement intent, aim direction, firing state, and last applied input
-  sequence in browser snapshots
+- player movement intent, aim direction, firing state, selected weapon, weapon
+  inventory, and last applied input sequence in browser snapshots
 - zombie pursuit toward active players
 - Bevy-owned player health, alive/down status, and contact knockback state
-- weapon cooldown, firing, stable projectile identity, projectile travel, and
-  pistol projectile hits against active zombies
+- weapon switching, per-weapon cooldown/ammo state, stable projectile identity,
+  projectile travel, pistol fire, shotgun pellet creation, and grenade projectile
+  creation
 - reset plus player and zombie removal for lobby roster and restart flows
 - arena object registration, snapshot, inspection, removal, and reset
   through Bevy-owned ECS entities
@@ -48,15 +49,20 @@ and solid arena objects constrain actors and projectiles in the Bevy tick.
 Entrance objects start the first horde wave and spawn warning-state zombies
 that become active after the warning duration. The TypeScript adapter
 accumulates render-frame elapsed time into fixed 60 Hz ticks, so sub-frame
-display updates carry forward into host-owned Bevy motion. Pistol projectiles
-carry stable ids and combat fields in snapshots, damage active zombies along
-the traveled segment, and update Bevy-owned enemy defeat count, score, and wave
-defeated count when a zombie is defeated. Active zombies apply Bevy-owned
-contact attacks against alive players, and downed players stop moving, firing,
-and attracting enemy targets. Breakable damage, pickups, wave clearing,
-non-pistol weapons, revives, match failure, later-wave enemy mixes, and full
-match rules are not complete yet. Unsupported full-game operations remain
-explicit adapter errors instead of silent fallback behavior.
+display updates carry forward into host-owned Bevy motion. Player input carries
+weapon switch intent through direct Bevy calls and Lightyear raw-link messages.
+Bevy snapshots expose the selected weapon and per-weapon ammo/cooldown state
+for the renderer-facing simulation contract. Pistol projectiles carry stable ids
+and combat fields in snapshots, damage active zombies along the traveled
+segment, and update Bevy-owned enemy defeat count, score, and wave defeated
+count when a zombie is defeated. Shotgun and grenade firing create their
+projectile snapshots, consume finite ammo, and apply cooldowns. Active zombies
+apply Bevy-owned contact attacks against alive players, and downed players stop
+moving, firing, and attracting enemy targets. Breakable damage, pickups, wave
+clearing, grenade bounce/explosion resolution, revives, match failure,
+later-wave enemy mixes, and full match rules are not complete yet. Unsupported
+full-game operations remain explicit adapter errors instead of silent fallback
+behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

@@ -887,6 +887,7 @@ export class GuestPeerSession {
         movement: [input.move.x, input.move.y],
         aim: [input.aim.x, input.aim.y],
         firing: input.fire,
+        switchWeapon: input.switchWeapon,
       })
       this.options.bevyLightyearSession.stepTicks(1)
       this.options.bevyLightyearSession.flushOutbound()

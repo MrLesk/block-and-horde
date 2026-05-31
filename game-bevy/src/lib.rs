@@ -27,6 +27,28 @@ pub const PISTOL_PROJECTILE_LIFETIME_TICKS: u16 = 45;
 pub const PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.45;
 pub const PISTOL_DAMAGE: u32 = 20;
 pub const PISTOL_KNOCKBACK_IMPULSE: f32 = 22.0;
+pub const SHOTGUN_COOLDOWN_TICKS: u16 = 42;
+pub const SHOTGUN_PROJECTILE_SPEED: f32 = 14.0;
+pub const SHOTGUN_PROJECTILE_LIFETIME_TICKS: u16 = 18;
+pub const SHOTGUN_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.52;
+pub const SHOTGUN_DAMAGE: u32 = 16;
+pub const SHOTGUN_KNOCKBACK_IMPULSE: f32 = 42.0;
+pub const SHOTGUN_STARTING_AMMO: u16 = 6;
+pub const SHOTGUN_SPREAD_ANGLES: [f32; 5] = [
+    -core::f32::consts::PI / 12.0,
+    -core::f32::consts::PI / 24.0,
+    0.0,
+    core::f32::consts::PI / 24.0,
+    core::f32::consts::PI / 12.0,
+];
+pub const GRENADE_COOLDOWN_TICKS: u16 = 60;
+pub const GRENADE_PROJECTILE_SPEED: f32 = 8.0;
+pub const GRENADE_PROJECTILE_LIFETIME_TICKS: u16 = 90;
+pub const GRENADE_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.58;
+pub const GRENADE_DAMAGE: u32 = 80;
+pub const GRENADE_KNOCKBACK_IMPULSE: f32 = 120.0;
+pub const GRENADE_BLAST_RADIUS: f32 = 3.0;
+pub const GRENADE_STARTING_AMMO: u16 = 3;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
 pub const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
 pub const WAVE_INITIAL_SPAWN_EVERY_TICKS: u64 = 50;
@@ -142,9 +164,19 @@ pub struct InputCursor {
 #[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FireIntent(pub bool);
 
-#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WeaponCooldown {
-    pub remaining_ticks: u16,
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PlayerWeaponState {
+    pub available: bool,
+    pub ammo: Option<u16>,
+    pub cooldown_ticks_remaining: u16,
+}
+
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
+pub struct PlayerWeapons {
+    pub current_weapon: String,
+    pub pistol: PlayerWeaponState,
+    pub shotgun: PlayerWeaponState,
+    pub grenade: PlayerWeaponState,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -218,6 +250,7 @@ pub struct PlayerInput {
     pub movement: [f32; 2],
     pub aim: [f32; 2],
     pub firing: bool,
+    pub switch_weapon: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -258,9 +291,18 @@ pub struct PlayerSnapshot {
     pub movement_intent: [f32; 2],
     pub aim_direction: [f32; 2],
     pub firing: bool,
+    pub current_weapon: String,
+    pub weapons: PlayerWeaponInventorySnapshot,
     pub health: i32,
     pub max_health: i32,
     pub last_input_seq: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlayerWeaponInventorySnapshot {
+    pub pistol: PlayerWeaponState,
+    pub shotgun: PlayerWeaponState,
+    pub grenade: PlayerWeaponState,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -434,6 +476,18 @@ pub fn spawn_player_with_health(
     health: i32,
     max_health: i32,
 ) -> Entity {
+    spawn_player_with_weapon_state(world, id, source, position, health, max_health, "pistol")
+}
+
+pub fn spawn_player_with_weapon_state(
+    world: &mut World,
+    id: impl Into<String>,
+    source: PlayerSource,
+    position: [f32; 2],
+    health: i32,
+    max_health: i32,
+    requested_weapon: &str,
+) -> Entity {
     let max_health = max_health.max(1);
     let health = health.clamp(0, max_health);
     world
@@ -451,7 +505,7 @@ pub fn spawn_player_with_health(
             AimDirection(Vec2::X),
             InputCursor { last_input_seq: 0 },
             FireIntent(false),
-            WeaponCooldown { remaining_ticks: 0 },
+            create_player_weapons(requested_weapon),
         ))
         .id()
 }
@@ -498,6 +552,41 @@ pub fn spawn_arena_object(world: &mut World, registration: ArenaObjectRegistrati
         .id()
 }
 
+fn create_player_weapons(requested_weapon: &str) -> PlayerWeapons {
+    let mut weapons = PlayerWeapons {
+        current_weapon: "pistol".to_owned(),
+        pistol: PlayerWeaponState {
+            available: true,
+            ammo: None,
+            cooldown_ticks_remaining: 0,
+        },
+        shotgun: PlayerWeaponState {
+            available: false,
+            ammo: Some(0),
+            cooldown_ticks_remaining: 0,
+        },
+        grenade: PlayerWeaponState {
+            available: false,
+            ammo: Some(0),
+            cooldown_ticks_remaining: 0,
+        },
+    };
+
+    if requested_weapon == "shotgun" {
+        weapons.shotgun.available = true;
+        weapons.shotgun.ammo = Some(SHOTGUN_STARTING_AMMO);
+    }
+    if requested_weapon == "grenade" {
+        weapons.grenade.available = true;
+        weapons.grenade.ammo = Some(GRENADE_STARTING_AMMO);
+    }
+    if weapon_available(&weapons, requested_weapon) {
+        weapons.current_weapon = requested_weapon.to_owned();
+    }
+
+    weapons
+}
+
 pub fn queue_player_input(world: &mut World, input: PlayerInput) {
     world.resource_mut::<PendingPlayerInputs>().queue(input);
 }
@@ -527,6 +616,7 @@ impl BevyGameplaySimulation {
         y: f32,
         health: i32,
         max_health: i32,
+        current_weapon: String,
     ) -> Result<(), JsValue> {
         let source = match source.as_str() {
             "host-local" => PlayerSource::HostLocal,
@@ -538,7 +628,15 @@ impl BevyGameplaySimulation {
             return Err(JsValue::from_str("Player already exists."));
         }
 
-        spawn_player_with_health(self.app.world_mut(), id, source, [x, y], health, max_health);
+        spawn_player_with_weapon_state(
+            self.app.world_mut(),
+            id,
+            source,
+            [x, y],
+            health,
+            max_health,
+            &current_weapon,
+        );
         Ok(())
     }
 
@@ -747,6 +845,7 @@ impl BevyGameplaySimulation {
         aim_x: f32,
         aim_y: f32,
         firing: bool,
+        switch_weapon: String,
     ) -> Result<(), JsValue> {
         queue_network_player_input(
             self.app.world_mut(),
@@ -757,6 +856,7 @@ impl BevyGameplaySimulation {
                 movement: [movement_x, movement_y],
                 aim: [aim_x, aim_y],
                 firing,
+                switch_weapon,
             },
         )
         .map_err(|error| JsValue::from_str(&error))
@@ -796,6 +896,7 @@ impl BevyGameplaySimulation {
         aim_x: f32,
         aim_y: f32,
         firing: bool,
+        switch_weapon: String,
     ) {
         queue_player_input(
             self.app.world_mut(),
@@ -805,6 +906,7 @@ impl BevyGameplaySimulation {
                 movement: [movement_x, movement_y],
                 aim: [aim_x, aim_y],
                 firing,
+                switch_weapon,
             },
         );
     }
@@ -835,21 +937,30 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
             &MovementIntent,
             &AimDirection,
             &FireIntent,
+            &PlayerWeapons,
             &InputCursor,
         )>()
         .iter(world)
         .map(
-            |(player, position, knockback_velocity, movement, aim, fire, cursor)| PlayerSnapshot {
-                id: player.id.clone(),
-                status: player.status.clone(),
-                position: position.0.to_array(),
-                knockback_velocity: knockback_velocity.0.to_array(),
-                movement_intent: movement.0.to_array(),
-                aim_direction: aim.0.to_array(),
-                firing: fire.0,
-                health: player.health,
-                max_health: player.max_health,
-                last_input_seq: cursor.last_input_seq,
+            |(player, position, knockback_velocity, movement, aim, fire, weapons, cursor)| {
+                PlayerSnapshot {
+                    id: player.id.clone(),
+                    status: player.status.clone(),
+                    position: position.0.to_array(),
+                    knockback_velocity: knockback_velocity.0.to_array(),
+                    movement_intent: movement.0.to_array(),
+                    aim_direction: aim.0.to_array(),
+                    firing: fire.0,
+                    current_weapon: weapons.current_weapon.clone(),
+                    weapons: PlayerWeaponInventorySnapshot {
+                        pistol: weapons.pistol,
+                        shotgun: weapons.shotgun,
+                        grenade: weapons.grenade,
+                    },
+                    health: player.health,
+                    max_health: player.max_health,
+                    last_input_seq: cursor.last_input_seq,
+                }
             },
         )
         .collect::<Vec<_>>();
@@ -1499,9 +1610,10 @@ fn apply_player_inputs(
         &mut AimDirection,
         &mut InputCursor,
         &mut FireIntent,
+        &mut PlayerWeapons,
     )>,
 ) {
-    for (player, mut movement, mut aim, mut cursor, mut fire) in &mut players {
+    for (player, mut movement, mut aim, mut cursor, mut fire, mut weapons) in &mut players {
         let Some(input) = inputs.latest_by_player.get(&player.id) else {
             continue;
         };
@@ -1525,13 +1637,16 @@ fn apply_player_inputs(
             aim.0 = next_aim;
         }
 
+        apply_weapon_switch(&mut weapons, &input.switch_weapon);
         fire.0 = input.firing;
     }
 }
 
-fn tick_weapon_cooldowns(mut weapons: Query<&mut WeaponCooldown>) {
-    for mut weapon in &mut weapons {
-        weapon.remaining_ticks = weapon.remaining_ticks.saturating_sub(1);
+fn tick_weapon_cooldowns(mut players: Query<&mut PlayerWeapons>) {
+    for mut weapons in &mut players {
+        decrement_weapon_cooldown(&mut weapons.pistol);
+        decrement_weapon_cooldown(&mut weapons.shotgun);
+        decrement_weapon_cooldown(&mut weapons.grenade);
     }
 }
 
@@ -1544,34 +1659,237 @@ fn fire_weapons(
         &Position,
         &AimDirection,
         &FireIntent,
-        &mut WeaponCooldown,
+        &mut PlayerWeapons,
     )>,
 ) {
-    for (player, position, aim, fire, mut cooldown) in &mut players {
-        if player.status != "alive" || !fire.0 || cooldown.remaining_ticks > 0 {
+    for (player, position, aim, fire, mut weapons) in &mut players {
+        if player.status != "alive" || !fire.0 {
             continue;
         }
 
-        cooldown.remaining_ticks = PISTOL_COOLDOWN_TICKS;
-        projectile_sequence.0 += 1;
-        commands.spawn((
-            Projectile {
-                id: format!(
-                    "{}-pistol-round-{}-{}",
-                    player.id, tick.0, projectile_sequence.0
-                ),
-                kind: "pistol-round".to_owned(),
-                owner_id: player.id.clone(),
-                damage: PISTOL_DAMAGE,
-                knockback_impulse: PISTOL_KNOCKBACK_IMPULSE,
-                blast_radius: None,
-                age_ticks: 0,
-                lifetime_ticks: PISTOL_PROJECTILE_LIFETIME_TICKS,
-            },
-            Position(position.0 + aim.0 * PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET),
-            Velocity(aim.0 * PISTOL_PROJECTILE_SPEED),
-        ));
+        for projectile in fire_player_weapon(
+            &player.id,
+            position.0,
+            aim.0,
+            tick.0,
+            &mut projectile_sequence,
+            &mut weapons,
+        ) {
+            commands.spawn(projectile);
+        }
     }
+}
+
+fn apply_weapon_switch(weapons: &mut PlayerWeapons, switch_weapon: &str) {
+    match switch_weapon {
+        "next" => {
+            if let Some(weapon) = adjacent_available_weapon(weapons, 1) {
+                weapons.current_weapon = weapon.to_owned();
+            }
+        }
+        "previous" => {
+            if let Some(weapon) = adjacent_available_weapon(weapons, -1) {
+                weapons.current_weapon = weapon.to_owned();
+            }
+        }
+        "pistol" | "shotgun" | "grenade" if weapon_available(weapons, switch_weapon) => {
+            weapons.current_weapon = switch_weapon.to_owned();
+        }
+        _ => {}
+    }
+}
+
+fn adjacent_available_weapon(weapons: &PlayerWeapons, direction: i32) -> Option<&'static str> {
+    let weapon_order = ["pistol", "shotgun", "grenade"];
+    let current_index = weapon_order
+        .iter()
+        .position(|weapon| *weapon == weapons.current_weapon)
+        .unwrap_or(0) as i32;
+
+    for offset in 1..=weapon_order.len() as i32 {
+        let index = (current_index + direction * offset).rem_euclid(weapon_order.len() as i32);
+        let weapon = weapon_order[index as usize];
+
+        if weapon_available(weapons, weapon) {
+            return Some(weapon);
+        }
+    }
+
+    None
+}
+
+fn weapon_available(weapons: &PlayerWeapons, weapon_kind: &str) -> bool {
+    match weapon_kind {
+        "pistol" => weapons.pistol.available,
+        "shotgun" => weapons.shotgun.available,
+        "grenade" => weapons.grenade.available,
+        _ => false,
+    }
+}
+
+fn weapon_state_mut<'a>(
+    weapons: &'a mut PlayerWeapons,
+    weapon_kind: &str,
+) -> Option<&'a mut PlayerWeaponState> {
+    match weapon_kind {
+        "pistol" => Some(&mut weapons.pistol),
+        "shotgun" => Some(&mut weapons.shotgun),
+        "grenade" => Some(&mut weapons.grenade),
+        _ => None,
+    }
+}
+
+fn decrement_weapon_cooldown(weapon: &mut PlayerWeaponState) {
+    weapon.cooldown_ticks_remaining = weapon.cooldown_ticks_remaining.saturating_sub(1);
+}
+
+fn fire_player_weapon(
+    owner_player_id: &str,
+    position: Vec2,
+    direction: Vec2,
+    tick: u64,
+    projectile_sequence: &mut ProjectileSequence,
+    weapons: &mut PlayerWeapons,
+) -> Vec<(Projectile, Position, Velocity)> {
+    let weapon_kind = weapons.current_weapon.clone();
+    let Some(weapon) = weapon_state_mut(weapons, &weapon_kind) else {
+        return Vec::new();
+    };
+
+    if !weapon.available || weapon.cooldown_ticks_remaining > 0 || weapon.ammo == Some(0) {
+        return Vec::new();
+    }
+
+    if let Some(ammo) = weapon.ammo.as_mut() {
+        *ammo = ammo.saturating_sub(1);
+    }
+    weapon.cooldown_ticks_remaining = weapon_cooldown_ticks(&weapon_kind);
+
+    create_weapon_projectiles(
+        owner_player_id,
+        &weapon_kind,
+        position,
+        direction,
+        tick,
+        projectile_sequence,
+    )
+}
+
+fn weapon_cooldown_ticks(weapon_kind: &str) -> u16 {
+    match weapon_kind {
+        "shotgun" => SHOTGUN_COOLDOWN_TICKS,
+        "grenade" => GRENADE_COOLDOWN_TICKS,
+        _ => PISTOL_COOLDOWN_TICKS,
+    }
+}
+
+fn create_weapon_projectiles(
+    owner_player_id: &str,
+    weapon_kind: &str,
+    position: Vec2,
+    direction: Vec2,
+    tick: u64,
+    projectile_sequence: &mut ProjectileSequence,
+) -> Vec<(Projectile, Position, Velocity)> {
+    let spawn_position = weapon_projectile_spawn_position(weapon_kind, position, direction);
+
+    match weapon_kind {
+        "shotgun" => SHOTGUN_SPREAD_ANGLES
+            .iter()
+            .map(|angle| {
+                create_projectile(
+                    owner_player_id,
+                    "shotgun-pellet",
+                    spawn_position,
+                    rotate_vector(direction, *angle),
+                    SHOTGUN_PROJECTILE_SPEED,
+                    SHOTGUN_DAMAGE,
+                    SHOTGUN_KNOCKBACK_IMPULSE,
+                    None,
+                    SHOTGUN_PROJECTILE_LIFETIME_TICKS,
+                    tick,
+                    projectile_sequence,
+                )
+            })
+            .collect(),
+        "grenade" => vec![create_projectile(
+            owner_player_id,
+            "grenade",
+            spawn_position,
+            direction,
+            GRENADE_PROJECTILE_SPEED,
+            GRENADE_DAMAGE,
+            GRENADE_KNOCKBACK_IMPULSE,
+            Some(GRENADE_BLAST_RADIUS),
+            GRENADE_PROJECTILE_LIFETIME_TICKS,
+            tick,
+            projectile_sequence,
+        )],
+        _ => vec![create_projectile(
+            owner_player_id,
+            "pistol-round",
+            spawn_position,
+            direction,
+            PISTOL_PROJECTILE_SPEED,
+            PISTOL_DAMAGE,
+            PISTOL_KNOCKBACK_IMPULSE,
+            None,
+            PISTOL_PROJECTILE_LIFETIME_TICKS,
+            tick,
+            projectile_sequence,
+        )],
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_projectile(
+    owner_player_id: &str,
+    kind: &str,
+    position: Vec2,
+    direction: Vec2,
+    speed: f32,
+    damage: u32,
+    knockback_impulse: f32,
+    blast_radius: Option<f32>,
+    lifetime_ticks: u16,
+    tick: u64,
+    projectile_sequence: &mut ProjectileSequence,
+) -> (Projectile, Position, Velocity) {
+    projectile_sequence.0 += 1;
+
+    (
+        Projectile {
+            id: format!("{owner_player_id}-{kind}-{tick}-{}", projectile_sequence.0),
+            kind: kind.to_owned(),
+            owner_id: owner_player_id.to_owned(),
+            damage,
+            knockback_impulse,
+            blast_radius,
+            age_ticks: 0,
+            lifetime_ticks,
+        },
+        Position(position),
+        Velocity(direction * speed),
+    )
+}
+
+fn weapon_projectile_spawn_position(weapon_kind: &str, position: Vec2, direction: Vec2) -> Vec2 {
+    let forward_offset = match weapon_kind {
+        "shotgun" => SHOTGUN_PROJECTILE_SPAWN_FORWARD_OFFSET,
+        "grenade" => GRENADE_PROJECTILE_SPAWN_FORWARD_OFFSET,
+        _ => PISTOL_PROJECTILE_SPAWN_FORWARD_OFFSET,
+    };
+
+    position + direction * forward_offset
+}
+
+fn rotate_vector(vector: Vec2, radians: f32) -> Vec2 {
+    let (sin, cos) = radians.sin_cos();
+
+    Vec2::new(
+        vector.x * cos - vector.y * sin,
+        vector.x * sin + vector.y * cos,
+    )
 }
 
 fn move_players(
@@ -2193,6 +2511,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: false,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2221,6 +2540,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: false,
+                switch_weapon: "none".to_owned(),
             },
         );
         queue_player_input(
@@ -2231,6 +2551,7 @@ mod tests {
                 movement: [-1.0, 0.0],
                 aim: [-1.0, 0.0],
                 firing: false,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2351,6 +2672,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2425,6 +2747,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: false,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2452,6 +2775,7 @@ mod tests {
                 movement: [0.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2480,6 +2804,114 @@ mod tests {
         assert_eq!(next_snapshot.projectiles.len(), 1);
         assert!(
             next_snapshot.projectiles[0].position[0] > first_snapshot.projectiles[0].position[0]
+        );
+    }
+
+    #[test]
+    fn weapon_switching_updates_snapshot_state_and_fires_shotgun_pellets() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "shotgun",
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: false,
+                switch_weapon: "previous".to_owned(),
+            },
+        );
+        app.update();
+        let pistol_snapshot = snapshot(app.world_mut());
+        assert_eq!(pistol_snapshot.players[0].current_weapon, "pistol");
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 2,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+                switch_weapon: "next".to_owned(),
+            },
+        );
+        app.update();
+        let shotgun_snapshot = snapshot(app.world_mut());
+        let player = &shotgun_snapshot.players[0];
+
+        assert_eq!(player.current_weapon, "shotgun");
+        assert_eq!(player.weapons.shotgun.ammo, Some(SHOTGUN_STARTING_AMMO - 1));
+        assert_eq!(
+            player.weapons.shotgun.cooldown_ticks_remaining,
+            SHOTGUN_COOLDOWN_TICKS
+        );
+        assert_eq!(
+            shotgun_snapshot.projectiles.len(),
+            SHOTGUN_SPREAD_ANGLES.len()
+        );
+        assert!(shotgun_snapshot
+            .projectiles
+            .iter()
+            .all(|projectile| projectile.kind == "shotgun-pellet"
+                && projectile.damage == SHOTGUN_DAMAGE
+                && projectile.lifetime_ticks == SHOTGUN_PROJECTILE_LIFETIME_TICKS));
+    }
+
+    #[test]
+    fn grenade_firing_consumes_ammo_and_spawns_blast_projectile() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "grenade",
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+                switch_weapon: "none".to_owned(),
+            },
+        );
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player = &snapshot.players[0];
+
+        assert_eq!(player.current_weapon, "grenade");
+        assert_eq!(player.weapons.grenade.ammo, Some(GRENADE_STARTING_AMMO - 1));
+        assert_eq!(
+            player.weapons.grenade.cooldown_ticks_remaining,
+            GRENADE_COOLDOWN_TICKS
+        );
+        assert_eq!(snapshot.projectiles.len(), 1);
+        assert_eq!(snapshot.projectiles[0].kind, "grenade");
+        assert_eq!(snapshot.projectiles[0].damage, GRENADE_DAMAGE);
+        assert_eq!(
+            snapshot.projectiles[0].blast_radius,
+            Some(GRENADE_BLAST_RADIUS)
+        );
+        assert_eq!(
+            snapshot.projectiles[0].lifetime_ticks,
+            GRENADE_PROJECTILE_LIFETIME_TICKS
         );
     }
 
@@ -2518,6 +2950,7 @@ mod tests {
                 movement: [0.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2560,6 +2993,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2591,6 +3025,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "none".to_owned(),
             },
         );
 
@@ -2685,11 +3120,14 @@ mod tests {
     fn lightyear_raw_links_send_gameplay_input_and_snapshots() {
         let mut host = build_lightyear_gameplay_app();
         let mut guest = build_lightyear_gameplay_app();
-        spawn_player(
+        spawn_player_with_weapon_state(
             host.world_mut(),
             "online-1",
             PlayerSource::Guest,
             [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "shotgun",
         );
         create_browser_raw_server_link(host.world_mut(), "host-server".to_owned(), 40000)
             .expect("raw server");
@@ -2730,6 +3168,7 @@ mod tests {
                 movement: [1.0, 0.0],
                 aim: [1.0, 0.0],
                 firing: true,
+                switch_weapon: "previous".to_owned(),
             },
         )
         .expect("network input");
@@ -2740,6 +3179,7 @@ mod tests {
         let host_snapshot = snapshot(host.world_mut());
         let host_player = &host_snapshot.players[0];
         assert_eq!(host_player.last_input_seq, 1);
+        assert_eq!(host_player.current_weapon, "pistol");
         assert!(host_player.position[0] > 0.08);
         assert!(host_player.firing);
 

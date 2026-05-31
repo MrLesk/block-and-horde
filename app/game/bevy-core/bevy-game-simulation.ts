@@ -32,6 +32,15 @@ import type { GameSimulation } from '../simulation-core'
 const BEVY_DEFAULT_MATCH_ID = 'bevy-gameplay'
 const PLAYER_SPEED = 5.2
 const PISTOL_COOLDOWN_TICKS = 18
+const SHOTGUN_COOLDOWN_TICKS = 42
+const GRENADE_COOLDOWN_TICKS = 60
+const SHOTGUN_SPREAD_ANGLES = [
+  -Math.PI / 12,
+  -Math.PI / 24,
+  0,
+  Math.PI / 24,
+  Math.PI / 12,
+]
 
 type BevyGameSimulationConfig = Partial<GameSimulationConfig>
 type BevyLifecycleEventKind = 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
@@ -157,6 +166,7 @@ class BevyGameSimulation implements GameSimulation {
       movement: [command.movement.x, command.movement.y],
       aim: [command.aim.x, command.aim.y],
       firing: command.firing,
+      switchWeapon: command.switchWeapon,
     })
   }
 
@@ -357,6 +367,7 @@ class BevyGameSimulation implements GameSimulation {
     ], {
       health: registration.health,
       maxHealth: registration.maxHealth,
+      currentWeapon: registration.currentWeapon,
     })
   }
 
@@ -420,6 +431,8 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
       movementIntent: vectorFromTuple(player.movement_intent),
       aimDirection: vectorFromTuple(player.aim_direction),
       firing: player.firing,
+      currentWeapon: player.current_weapon,
+      weapons: bevyWeaponInventory(player.weapons),
       health: player.health,
       maxHealth: player.max_health,
       previous,
@@ -550,6 +563,8 @@ function bevyPlayerState(options: {
   movementIntent: SimulationPlayerState['movementIntent']
   aimDirection: SimulationPlayerState['aimDirection']
   firing: boolean
+  currentWeapon: SimulationPlayerState['currentWeapon']
+  weapons: SimulationPlayerState['weapons']
   health: number
   maxHealth: number
   previous?: SimulationPlayerState
@@ -567,8 +582,8 @@ function bevyPlayerState(options: {
     movementIntent: options.movementIntent,
     aimDirection: options.aimDirection,
     firing: options.firing,
-    currentWeapon: 'pistol',
-    weapons: bevyWeaponInventory(),
+    currentWeapon: options.currentWeapon,
+    weapons: options.weapons,
     health: options.health,
     maxHealth: options.maxHealth,
     revive: null,
@@ -669,23 +684,23 @@ function bevyMatchState(
   }
 }
 
-function bevyWeaponInventory(): SimulationPlayerWeaponInventory {
+function bevyWeaponInventory(
+  weapons: BevyGameplaySnapshot['players'][number]['weapons'],
+): SimulationPlayerWeaponInventory {
   return {
-    pistol: {
-      available: true,
-      ammo: null,
-      cooldownTicksRemaining: 0,
-    },
-    shotgun: {
-      available: false,
-      ammo: 0,
-      cooldownTicksRemaining: 0,
-    },
-    grenade: {
-      available: false,
-      ammo: 0,
-      cooldownTicksRemaining: 0,
-    },
+    pistol: bevyWeaponState(weapons.pistol),
+    shotgun: bevyWeaponState(weapons.shotgun),
+    grenade: bevyWeaponState(weapons.grenade),
+  }
+}
+
+function bevyWeaponState(
+  weapon: BevyGameplaySnapshot['players'][number]['weapons']['pistol'],
+): SimulationPlayerWeaponInventory['pistol'] {
+  return {
+    available: weapon.available,
+    ammo: weapon.ammo,
+    cooldownTicksRemaining: weapon.cooldown_ticks_remaining,
   }
 }
 
@@ -693,24 +708,24 @@ function bevyWeaponDefinitions(): SimulationWeaponDefinitionSnapshots {
   return {
     pistol: {
       cooldownTicks: PISTOL_COOLDOWN_TICKS,
-      aimCueDistance: 4,
+      aimCueDistance: 2.2,
       spreadAngles: [0],
       fuseTicks: null,
       blastRadius: null,
     },
     shotgun: {
-      cooldownTicks: 32,
-      aimCueDistance: 3.2,
-      spreadAngles: [-0.18, 0, 0.18],
+      cooldownTicks: SHOTGUN_COOLDOWN_TICKS,
+      aimCueDistance: 1.45,
+      spreadAngles: SHOTGUN_SPREAD_ANGLES,
       fuseTicks: null,
       blastRadius: null,
     },
     grenade: {
-      cooldownTicks: 42,
-      aimCueDistance: 2.6,
+      cooldownTicks: GRENADE_COOLDOWN_TICKS,
+      aimCueDistance: 3.2,
       spreadAngles: [0],
       fuseTicks: 90,
-      blastRadius: 2.4,
+      blastRadius: 3,
     },
   }
 }

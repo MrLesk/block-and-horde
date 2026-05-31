@@ -205,7 +205,9 @@ describe('Bevy Lightyear raw link bridge', () => {
     guestChannel.connect(hostChannel)
 
     try {
-      hostGameplay.registerPlayer('online-1', 'guest', [0, 0])
+      hostGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        currentWeapon: 'shotgun',
+      })
 
       hostSession = createBevyLightyearHostPeerSession({
         gameplay: hostGameplay,
@@ -229,6 +231,7 @@ describe('Bevy Lightyear raw link bridge', () => {
         movement: [1, 0],
         aim: [1, 0],
         firing: true,
+        switchWeapon: 'previous',
       })
       guestSession.stepTicks(1)
 
@@ -241,6 +244,7 @@ describe('Bevy Lightyear raw link bridge', () => {
       expect(hostPlayer).toEqual(expect.objectContaining({
         id: 'online-1',
         last_input_seq: 1,
+        current_weapon: 'pistol',
         firing: true,
       }))
       expect(hostPlayer!.position[0]).toBeGreaterThan(0.08)
