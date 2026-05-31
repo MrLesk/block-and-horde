@@ -363,6 +363,140 @@ describe('Bevy Lightyear raw link bridge', () => {
       guestGameplay.dispose()
     }
   })
+
+  it('carries revive state and failed match results through Lightyear snapshots', async () => {
+    const hostGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const guestGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const hostChannel = new FakeBinaryDataChannel()
+    const guestChannel = new FakeBinaryDataChannel()
+    let hostSession: BevyLightyearHostPeerSession | null = null
+    let guestSession: BevyLightyearGuestSession | null = null
+    const restoreWorker = installFakeWorker()
+
+    hostChannel.connect(guestChannel)
+    guestChannel.connect(hostChannel)
+
+    try {
+      hostGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 0,
+        maxHealth: 100,
+      })
+      hostGameplay.registerPlayer('teammate', 'host-local', [1, 0])
+
+      hostSession = createBevyLightyearHostPeerSession({
+        gameplay: hostGameplay,
+        channel: hostChannel,
+        serverLinkId: 'host-server',
+        peerLinkId: 'guest-peer-link',
+        serverPort: 40000,
+        peerPort: 41001,
+      })
+      guestSession = createBevyLightyearGuestSession({
+        gameplay: guestGameplay,
+        channel: guestChannel,
+        linkId: 'guest-link',
+        localPort: 41001,
+        remotePort: 40000,
+      })
+
+      const progressSnapshot = hostSession.stepTicks(1)
+      expect(progressSnapshot.players.find(player => player.id === 'online-1')?.revive)
+        .toEqual(expect.objectContaining({
+          reviver_player_id: 'teammate',
+          progress_ticks: 1,
+        }))
+      expect(hostSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(guestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+      guestSession.stepTicks(1)
+      expect(guestSession.drainSnapshots().at(-1)?.players.find(player => player.id === 'online-1')?.revive)
+        .toEqual(expect.objectContaining({
+          reviver_player_id: 'teammate',
+          progress_ticks: 1,
+        }))
+
+      const revivedSnapshot = hostSession.stepTicks(179)
+      expect(revivedSnapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-revived',
+          player_id: 'online-1',
+          reviver_player_id: 'teammate',
+        }),
+      ]))
+      expect(hostSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(guestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(1))
+      guestSession.stepTicks(1)
+      expect(guestSession.drainSnapshots().at(-1)?.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-revived',
+          player_id: 'online-1',
+          reviver_player_id: 'teammate',
+        }),
+      ]))
+    } finally {
+      hostSession?.dispose()
+      guestSession?.dispose()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      restoreWorker()
+      hostGameplay.dispose()
+      guestGameplay.dispose()
+    }
+
+    const failureHostGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const failureGuestGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const failureHostChannel = new FakeBinaryDataChannel()
+    const failureGuestChannel = new FakeBinaryDataChannel()
+    let failureHostSession: BevyLightyearHostPeerSession | null = null
+    let failureGuestSession: BevyLightyearGuestSession | null = null
+    const restoreFailureWorker = installFakeWorker()
+
+    failureHostChannel.connect(failureGuestChannel)
+    failureGuestChannel.connect(failureHostChannel)
+
+    try {
+      failureHostGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 0,
+        maxHealth: 100,
+      })
+      failureHostSession = createBevyLightyearHostPeerSession({
+        gameplay: failureHostGameplay,
+        channel: failureHostChannel,
+        serverLinkId: 'failure-host-server',
+        peerLinkId: 'failure-guest-peer-link',
+        serverPort: 40000,
+        peerPort: 41001,
+      })
+      failureGuestSession = createBevyLightyearGuestSession({
+        gameplay: failureGuestGameplay,
+        channel: failureGuestChannel,
+        linkId: 'failure-guest-link',
+        localPort: 41001,
+        remotePort: 40000,
+      })
+
+      expect(failureHostSession.stepTicks(1).match_state).toEqual(expect.objectContaining({
+        lifecycle: 'ended',
+        result: expect.objectContaining({
+          survival_ticks: 1,
+        }),
+      }))
+      expect(failureHostSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(failureGuestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+      failureGuestSession.stepTicks(1)
+      expect(failureGuestSession.drainSnapshots().at(-1)?.match_state).toEqual(expect.objectContaining({
+        lifecycle: 'ended',
+        result: expect.objectContaining({
+          survival_ticks: 1,
+        }),
+      }))
+    } finally {
+      failureHostSession?.dispose()
+      failureGuestSession?.dispose()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      restoreFailureWorker()
+      failureHostGameplay.dispose()
+      failureGuestGameplay.dispose()
+    }
+  })
 })
 
 function clone<T>(value: T): T {

@@ -1267,6 +1267,11 @@ describe('Bevy simulation adapter', () => {
           health: 10,
           maxHealth: 100,
         },
+        {
+          id: 'teammate',
+          seat: 'teammate',
+          position: { x: 4, y: 0 },
+        },
       ],
       enemies: [
         {
@@ -1310,6 +1315,7 @@ describe('Bevy simulation adapter', () => {
         targetPlayerId: 'online-1',
         attackCooldownTicksRemaining: 36,
       }))
+      expect(downedSnapshot.lifecycle).toBe('running')
 
       simulation.queueCommand({
         kind: 'player-input',
@@ -1332,10 +1338,105 @@ describe('Bevy simulation adapter', () => {
       }))
       expect(ignoredInputSnapshot.players[0]!.position).toEqual(downedPlayer.position)
       expect(ignoredInputSnapshot.enemies[0]).toEqual(expect.objectContaining({
-        targetPlayerId: null,
+        targetPlayerId: 'teammate',
       }))
     } finally {
       simulation.dispose()
+    }
+  })
+
+  it('maps Bevy revive progress, completion events, and no-revive failure results', async () => {
+    const reviveSimulation = await createBevyGameSimulation({
+      matchId: 'bevy-revive',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          health: 0,
+          maxHealth: 100,
+        },
+        {
+          id: 'teammate',
+          seat: 'teammate',
+          position: { x: 1, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      reviveSimulation.start()
+      reviveSimulation.stepTicks(1)
+
+      const progress = reviveSimulation.snapshot().players.find(player => player.id === 'online-1')?.revive
+
+      expect(progress).toEqual({
+        reviverPlayerId: 'teammate',
+        progressTicks: 1,
+        requiredTicks: 180,
+        radius: 1.25,
+        combatBlockRadius: 2.25,
+        blockedByEnemyId: null,
+      })
+
+      const revivedStep = reviveSimulation.stepTicks(179)
+      const revivedPlayer = reviveSimulation.snapshot().players.find(player => player.id === 'online-1')
+
+      expect(revivedPlayer).toEqual(expect.objectContaining({
+        status: 'alive',
+        health: 35,
+        revive: null,
+        movementIntent: { x: 0, y: 0 },
+        firing: false,
+        knockbackVelocity: { x: 0, y: 0 },
+      }))
+      expect(revivedStep.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-revived',
+          playerId: 'online-1',
+          reviverPlayerId: 'teammate',
+        }),
+      ]))
+    } finally {
+      reviveSimulation.dispose()
+    }
+
+    const failureSimulation = await createBevyGameSimulation({
+      matchId: 'bevy-failure',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          health: 0,
+          maxHealth: 100,
+        },
+      ],
+    })
+
+    try {
+      failureSimulation.start()
+      const failedStep = failureSimulation.stepTicks(1)
+      const failedSnapshot = failureSimulation.snapshot()
+
+      expect(failedSnapshot.lifecycle).toBe('ended')
+      expect(failedSnapshot.match).toEqual(expect.objectContaining({
+        lifecycle: 'ended',
+        endedAtTick: 1,
+        result: {
+          score: 0,
+          waveReached: 0,
+          survivalTicks: 1,
+          enemiesDefeated: 0,
+        },
+      }))
+      expect(failedStep.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'match-ended',
+        }),
+      ]))
+    } finally {
+      failureSimulation.dispose()
     }
   })
 

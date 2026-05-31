@@ -89,6 +89,10 @@ pub const RUNNER_CONTACT_RADIUS: f32 = 0.74;
 pub const RUNNER_ATTACK_COOLDOWN_TICKS: u32 = 30;
 pub const RUNNER_CONTACT_KNOCKBACK_IMPULSE: f32 = 2.4;
 pub const RUNNER_SCORE_VALUE: u32 = 35;
+pub const REVIVE_RADIUS: f32 = 1.25;
+pub const REVIVE_COMBAT_BLOCK_RADIUS: f32 = 2.25;
+pub const REVIVE_REQUIRED_TICKS: u32 = 180;
+pub const REVIVE_HEALTH: i32 = 35;
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SimulationTick(pub u64);
@@ -106,6 +110,16 @@ pub struct Player {
     pub status: String,
     pub health: i32,
     pub max_health: i32,
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct PlayerRevive {
+    pub reviver_player_id: Option<String>,
+    pub progress_ticks: u32,
+    pub required_ticks: u32,
+    pub radius: f32,
+    pub combat_block_radius: f32,
+    pub blocked_by_enemy_id: Option<String>,
 }
 
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -231,10 +245,27 @@ pub struct PendingPlayerInputs {
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProjectileSequence(pub u32);
 
-#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Resource, Clone, Debug, Eq, PartialEq)]
 pub struct MatchProgress {
+    pub lifecycle: String,
+    pub started_at_tick: Option<u64>,
+    pub ended_at_tick: Option<u64>,
+    pub result: Option<MatchResultSnapshot>,
     pub score: u32,
     pub enemy_defeat_count: u32,
+}
+
+impl Default for MatchProgress {
+    fn default() -> Self {
+        Self {
+            lifecycle: "running".to_owned(),
+            started_at_tick: Some(0),
+            ended_at_tick: None,
+            result: None,
+            score: 0,
+            enemy_defeat_count: 0,
+        }
+    }
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -345,7 +376,18 @@ pub struct PlayerSnapshot {
     pub weapons: PlayerWeaponInventorySnapshot,
     pub health: i32,
     pub max_health: i32,
+    pub revive: Option<PlayerReviveSnapshot>,
     pub last_input_seq: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlayerReviveSnapshot {
+    pub reviver_player_id: Option<String>,
+    pub progress_ticks: u32,
+    pub required_ticks: u32,
+    pub radius: f32,
+    pub combat_block_radius: f32,
+    pub blocked_by_enemy_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -376,6 +418,7 @@ pub struct GameplayEvent {
     pub kind: String,
     pub entity_id: Option<String>,
     pub player_id: Option<String>,
+    pub reviver_player_id: Option<String>,
     pub position: Option<[f32; 2]>,
     pub radius: Option<f32>,
     pub damage: Option<u32>,
@@ -425,9 +468,26 @@ pub struct WaveSnapshot {
     pub entrances: Vec<[f32; 2]>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct MatchResultSnapshot {
+    pub score: u32,
+    pub wave_reached: u32,
+    pub survival_ticks: u64,
+    pub enemies_defeated: u32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct MatchSnapshot {
+    pub lifecycle: String,
+    pub started_at_tick: Option<u64>,
+    pub ended_at_tick: Option<u64>,
+    pub result: Option<MatchResultSnapshot>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
+    pub match_state: MatchSnapshot,
     pub score: u32,
     pub enemy_defeat_count: u32,
     pub players: Vec<PlayerSnapshot>,
@@ -482,6 +542,8 @@ impl Plugin for BevyGameplayPlugin {
                     move_projectiles,
                     move_zombies,
                     resolve_enemy_contact_attacks,
+                    advance_revives,
+                    fail_match_if_no_revive_can_complete,
                     clear_wave_if_complete,
                     broadcast_network_gameplay_snapshots,
                     collect_network_gameplay_snapshots,
@@ -1052,7 +1114,7 @@ impl BevyGameplaySimulation {
 
 pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
-    let match_progress = *world.resource::<MatchProgress>();
+    let match_progress = world.resource::<MatchProgress>().clone();
     let events = world.resource::<GameplayEvents>().current_tick.clone();
 
     let mut players = world
@@ -1065,10 +1127,21 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
             &FireIntent,
             &PlayerWeapons,
             &InputCursor,
+            Option<&PlayerRevive>,
         )>()
         .iter(world)
         .map(
-            |(player, position, knockback_velocity, movement, aim, fire, weapons, cursor)| {
+            |(
+                player,
+                position,
+                knockback_velocity,
+                movement,
+                aim,
+                fire,
+                weapons,
+                cursor,
+                revive,
+            )| {
                 PlayerSnapshot {
                     id: player.id.clone(),
                     status: player.status.clone(),
@@ -1085,6 +1158,7 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
                     },
                     health: player.health,
                     max_health: player.max_health,
+                    revive: revive.map(player_revive_snapshot),
                     last_input_seq: cursor.last_input_seq,
                 }
             },
@@ -1183,6 +1257,12 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
 
     GameplaySnapshot {
         tick,
+        match_state: MatchSnapshot {
+            lifecycle: match_progress.lifecycle,
+            started_at_tick: match_progress.started_at_tick,
+            ended_at_tick: match_progress.ended_at_tick,
+            result: match_progress.result,
+        },
         score: match_progress.score,
         enemy_defeat_count: match_progress.enemy_defeat_count,
         players,
@@ -1192,6 +1272,17 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         projectiles,
         events,
         wave_state: wave_snapshot(world),
+    }
+}
+
+fn player_revive_snapshot(revive: &PlayerRevive) -> PlayerReviveSnapshot {
+    PlayerReviveSnapshot {
+        reviver_player_id: revive.reviver_player_id.clone(),
+        progress_ticks: revive.progress_ticks,
+        required_ticks: revive.required_ticks,
+        radius: revive.radius,
+        combat_block_radius: revive.combat_block_radius,
+        blocked_by_enemy_id: revive.blocked_by_enemy_id.clone(),
     }
 }
 
@@ -2146,6 +2237,7 @@ fn collect_pickups(
             kind: "pickup-collected".to_owned(),
             entity_id: Some(pickup.id.clone()),
             player_id: Some(player.id.clone()),
+            reviver_player_id: None,
             position: Some(pickup_position.0.to_array()),
             radius: None,
             damage: None,
@@ -2450,6 +2542,8 @@ fn move_zombies(
 }
 
 fn resolve_enemy_contact_attacks(
+    tick: Res<SimulationTick>,
+    mut gameplay_events: ResMut<GameplayEvents>,
     mut zombies: Query<(&mut Zombie, &Position), Without<Player>>,
     mut players: ParamSet<(
         Query<(Entity, &Player, &Position), Without<Zombie>>,
@@ -2508,8 +2602,157 @@ fn resolve_enemy_contact_attacks(
             player.status = "down".to_owned();
             movement.0 = Vec2::ZERO;
             fire.0 = false;
+            push_basic_gameplay_event(
+                &mut gameplay_events,
+                tick.0,
+                "player-downed",
+                None,
+                Some(player.id.clone()),
+            );
         }
     }
+}
+
+fn advance_revives(
+    mut commands: Commands,
+    tick: Res<SimulationTick>,
+    mut gameplay_events: ResMut<GameplayEvents>,
+    enemies: Query<(&Zombie, &Position), Without<Player>>,
+    mut players: ParamSet<(
+        Query<(&Player, &Position), Without<Zombie>>,
+        Query<
+            (
+                Entity,
+                &mut Player,
+                &Position,
+                &mut MovementIntent,
+                &mut FireIntent,
+                &mut KnockbackVelocity,
+                Option<&PlayerRevive>,
+            ),
+            Without<Zombie>,
+        >,
+    )>,
+) {
+    let alive_players = players
+        .p0()
+        .iter()
+        .filter(|(player, _)| player.status == "alive")
+        .map(|(player, position)| (player.id.clone(), position.0))
+        .collect::<Vec<_>>();
+    let active_enemies = enemies
+        .iter()
+        .filter(|(enemy, _)| enemy.status == "active")
+        .map(|(enemy, position)| (enemy.id.clone(), position.0))
+        .collect::<Vec<_>>();
+
+    for (entity, mut player, position, mut movement, mut fire, mut knockback_velocity, revive) in
+        &mut players.p1()
+    {
+        if player.status != "down" {
+            commands.entity(entity).remove::<PlayerRevive>();
+            continue;
+        }
+
+        if let Some((enemy_id, _)) = active_enemies.iter().find(|(_, enemy_position)| {
+            within_radius(position.0, *enemy_position, REVIVE_COMBAT_BLOCK_RADIUS)
+        }) {
+            commands.entity(entity).insert(PlayerRevive {
+                reviver_player_id: None,
+                progress_ticks: 0,
+                required_ticks: REVIVE_REQUIRED_TICKS,
+                radius: REVIVE_RADIUS,
+                combat_block_radius: REVIVE_COMBAT_BLOCK_RADIUS,
+                blocked_by_enemy_id: Some(enemy_id.clone()),
+            });
+            continue;
+        }
+
+        let reviver_player_id = alive_players
+            .iter()
+            .find(|(player_id, player_position)| {
+                player_id != &player.id
+                    && within_radius(position.0, *player_position, REVIVE_RADIUS)
+            })
+            .map(|(player_id, _)| player_id.clone());
+
+        let Some(reviver_player_id) = reviver_player_id else {
+            commands.entity(entity).insert(PlayerRevive {
+                reviver_player_id: None,
+                progress_ticks: 0,
+                required_ticks: REVIVE_REQUIRED_TICKS,
+                radius: REVIVE_RADIUS,
+                combat_block_radius: REVIVE_COMBAT_BLOCK_RADIUS,
+                blocked_by_enemy_id: None,
+            });
+            continue;
+        };
+
+        let progress_ticks = revive
+            .filter(|revive| revive.reviver_player_id.as_ref() == Some(&reviver_player_id))
+            .map_or(1, |revive| revive.progress_ticks.saturating_add(1));
+
+        if progress_ticks >= REVIVE_REQUIRED_TICKS {
+            player.status = "alive".to_owned();
+            player.health = REVIVE_HEALTH.min(player.max_health);
+            movement.0 = Vec2::ZERO;
+            fire.0 = false;
+            knockback_velocity.0 = Vec2::ZERO;
+            commands.entity(entity).remove::<PlayerRevive>();
+            push_player_revived_event(
+                &mut gameplay_events,
+                tick.0,
+                player.id.clone(),
+                reviver_player_id,
+            );
+            continue;
+        }
+
+        commands.entity(entity).insert(PlayerRevive {
+            reviver_player_id: Some(reviver_player_id),
+            progress_ticks,
+            required_ticks: REVIVE_REQUIRED_TICKS,
+            radius: REVIVE_RADIUS,
+            combat_block_radius: REVIVE_COMBAT_BLOCK_RADIUS,
+            blocked_by_enemy_id: None,
+        });
+    }
+}
+
+fn fail_match_if_no_revive_can_complete(
+    tick: Res<SimulationTick>,
+    mut match_progress: ResMut<MatchProgress>,
+    mut wave_state: ResMut<WaveState>,
+    mut zombies: Query<(&mut Zombie, &mut Velocity)>,
+    players: Query<&Player>,
+) {
+    if match_progress.lifecycle != "running"
+        || players.is_empty()
+        || players.iter().any(|player| player.status == "alive")
+    {
+        return;
+    }
+
+    for (mut zombie, mut velocity) in &mut zombies {
+        if zombie.status == "active" {
+            velocity.0 = Vec2::ZERO;
+            zombie.target_player_id = None;
+        }
+    }
+
+    wave_state.phase = "failed".to_owned();
+    wave_state.next_spawn_tick = None;
+    wave_state.intermission_ticks_remaining = 0;
+    match_progress.lifecycle = "ended".to_owned();
+    match_progress.ended_at_tick = Some(tick.0);
+    match_progress.result = Some(MatchResultSnapshot {
+        score: match_progress.score,
+        wave_reached: wave_state.wave,
+        survival_ticks: tick
+            .0
+            .saturating_sub(match_progress.started_at_tick.unwrap_or_default()),
+        enemies_defeated: match_progress.enemy_defeat_count,
+    });
 }
 
 fn clear_wave_if_complete(
@@ -2942,6 +3185,7 @@ fn push_explosion_event(
         kind: "explosion".to_owned(),
         entity_id,
         player_id: None,
+        reviver_player_id: None,
         position: Some(position.to_array()),
         radius: Some(radius),
         damage: Some(damage),
@@ -2965,6 +3209,29 @@ fn push_breakable_destroyed_event(
     );
 }
 
+fn push_player_revived_event(
+    gameplay_events: &mut GameplayEvents,
+    tick: u64,
+    player_id: String,
+    reviver_player_id: String,
+) {
+    let seq = next_gameplay_event_seq(gameplay_events);
+    gameplay_events.current_tick.push(GameplayEvent {
+        seq,
+        tick,
+        kind: "player-revived".to_owned(),
+        entity_id: None,
+        player_id: Some(player_id),
+        reviver_player_id: Some(reviver_player_id),
+        position: None,
+        radius: None,
+        damage: None,
+        knockback_impulse: None,
+        affected_entity_ids: Vec::new(),
+        spawned_entity_ids: Vec::new(),
+    });
+}
+
 fn push_basic_gameplay_event(
     gameplay_events: &mut GameplayEvents,
     tick: u64,
@@ -2979,6 +3246,7 @@ fn push_basic_gameplay_event(
         kind: kind.to_owned(),
         entity_id,
         player_id,
+        reviver_player_id: None,
         position: None,
         radius: None,
         damage: None,
@@ -4892,7 +5160,8 @@ mod tests {
             zombie.attack_cooldown_ticks_remaining,
             ZOMBIE_ATTACK_COOLDOWN_TICKS
         );
-        assert_eq!(zombie.target_player_id.as_deref(), Some("player1"));
+        assert_eq!(zombie.target_player_id, None);
+        assert_eq!(downed_snapshot.match_state.lifecycle, "ended");
 
         queue_player_input(
             app.world_mut(),
@@ -4917,6 +5186,195 @@ mod tests {
         assert!(!player_after_input.firing);
         assert_eq!(player_after_input.last_input_seq, 2);
         assert_eq!(zombie_after_input.target_player_id, None);
+    }
+
+    #[test]
+    fn downed_players_are_revived_by_nearby_alive_teammates() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            0,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_player(
+            app.world_mut(),
+            "player2",
+            PlayerSource::HostLocal,
+            [1.0, 0.0],
+        );
+
+        app.update();
+        let progress_snapshot = snapshot(app.world_mut());
+        let revive = progress_snapshot.players[0]
+            .revive
+            .as_ref()
+            .expect("downed player tracks revive progress");
+        assert_eq!(revive.reviver_player_id.as_deref(), Some("player2"));
+        assert_eq!(revive.progress_ticks, 1);
+        assert_eq!(revive.required_ticks, REVIVE_REQUIRED_TICKS);
+        assert_eq!(revive.radius, REVIVE_RADIUS);
+        assert_eq!(revive.combat_block_radius, REVIVE_COMBAT_BLOCK_RADIUS);
+        assert_eq!(revive.blocked_by_enemy_id, None);
+
+        for _ in 1..REVIVE_REQUIRED_TICKS {
+            app.update();
+        }
+
+        let revived_snapshot = snapshot(app.world_mut());
+        let player = &revived_snapshot.players[0];
+        assert_eq!(player.status, "alive");
+        assert_eq!(player.health, REVIVE_HEALTH);
+        assert_eq!(player.revive, None);
+        assert_eq!(player.movement_intent, [0.0, 0.0]);
+        assert!(!player.firing);
+        assert_eq!(player.knockback_velocity, [0.0, 0.0]);
+        assert!(revived_snapshot.events.iter().any(|event| {
+            event.kind == "player-revived"
+                && event.player_id.as_deref() == Some("player1")
+                && event.reviver_player_id.as_deref() == Some("player2")
+        }));
+    }
+
+    #[test]
+    fn revive_progress_resets_without_same_reviver_or_when_combat_blocked() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            0,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_player(
+            app.world_mut(),
+            "player2",
+            PlayerSource::HostLocal,
+            [1.0, 0.0],
+        );
+        spawn_player(
+            app.world_mut(),
+            "player3",
+            PlayerSource::HostLocal,
+            [4.0, 0.0],
+        );
+        spawn_zombie(app.world_mut(), "zombie-1", [2.0, 0.0]);
+
+        app.update();
+        let blocked_snapshot = snapshot(app.world_mut());
+        let blocked_revive = blocked_snapshot.players[0]
+            .revive
+            .as_ref()
+            .expect("combat block is exposed");
+        assert_eq!(blocked_revive.reviver_player_id, None);
+        assert_eq!(blocked_revive.progress_ticks, 0);
+        assert_eq!(
+            blocked_revive.blocked_by_enemy_id.as_deref(),
+            Some("zombie-1")
+        );
+
+        app.world_mut()
+            .query::<&mut Zombie>()
+            .iter_mut(app.world_mut())
+            .for_each(|mut zombie| zombie.status = "defeated".to_owned());
+        app.update();
+        let started_snapshot = snapshot(app.world_mut());
+        assert_eq!(
+            started_snapshot.players[0]
+                .revive
+                .as_ref()
+                .expect("revive starts after combat clears")
+                .progress_ticks,
+            1,
+        );
+
+        app.world_mut()
+            .query::<(&Player, &mut Position)>()
+            .iter_mut(app.world_mut())
+            .for_each(|(player, mut position)| {
+                if player.id == "player2" {
+                    position.0 = Vec2::new(4.0, 0.0);
+                } else if player.id == "player3" {
+                    position.0 = Vec2::new(1.0, 0.0);
+                }
+            });
+        app.update();
+        let changed_reviver_snapshot = snapshot(app.world_mut());
+        let changed_reviver = changed_reviver_snapshot.players[0]
+            .revive
+            .as_ref()
+            .expect("new reviver starts new progress");
+        assert_eq!(
+            changed_reviver.reviver_player_id.as_deref(),
+            Some("player3")
+        );
+        assert_eq!(changed_reviver.progress_ticks, 1);
+
+        app.world_mut()
+            .query::<(&mut Player, &mut Position)>()
+            .iter_mut(app.world_mut())
+            .for_each(|(mut player, mut position)| {
+                if player.id == "player3" {
+                    player.status = "down".to_owned();
+                    player.health = 0;
+                    position.0 = Vec2::new(4.0, 0.0);
+                }
+            });
+        app.update();
+        let no_reviver_snapshot = snapshot(app.world_mut());
+        let no_reviver = no_reviver_snapshot.players[0]
+            .revive
+            .as_ref()
+            .expect("revive state remains visible without a reviver");
+        assert_eq!(no_reviver.reviver_player_id, None);
+        assert_eq!(no_reviver.progress_ticks, 0);
+        assert_eq!(no_reviver.blocked_by_enemy_id, None);
+    }
+
+    #[test]
+    fn all_downed_players_fail_the_match_with_run_result() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            0,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_zombie(app.world_mut(), "zombie-1", [3.0, 0.0]);
+        {
+            let mut wave_state = app.world_mut().resource_mut::<WaveState>();
+            start_wave(&mut wave_state, 2, 0);
+            wave_state.spawned = 3;
+            wave_state.defeated = 1;
+        }
+        {
+            let mut match_progress = app.world_mut().resource_mut::<MatchProgress>();
+            match_progress.score = 125;
+            match_progress.enemy_defeat_count = 5;
+        }
+
+        app.update();
+
+        let failed_snapshot = snapshot(app.world_mut());
+        assert_eq!(failed_snapshot.match_state.lifecycle, "ended");
+        assert_eq!(failed_snapshot.match_state.ended_at_tick, Some(1));
+        assert_eq!(
+            failed_snapshot.match_state.result,
+            Some(MatchResultSnapshot {
+                score: 125,
+                wave_reached: 2,
+                survival_ticks: 1,
+                enemies_defeated: 5,
+            }),
+        );
+        assert_eq!(failed_snapshot.wave_state.phase, "failed");
+        assert_eq!(failed_snapshot.zombies[0].target_player_id, None);
+        assert_eq!(failed_snapshot.zombies[0].velocity, [0.0, 0.0]);
     }
 
     #[test]

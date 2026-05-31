@@ -152,6 +152,72 @@ describe('Bevy/WASM gameplay bridge', () => {
     }
   })
 
+  it('exposes revive progress, revive completion, and failed match results from TypeScript', async () => {
+    const reviveGameplay = await createWasmBevyGameplay()
+
+    try {
+      reviveGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 0,
+        maxHealth: 100,
+      })
+      reviveGameplay.registerPlayer('teammate', 'host-local', [1, 0])
+
+      const progressSnapshot = reviveGameplay.stepTicks(1)
+
+      expect(progressSnapshot.players.find(player => player.id === 'online-1')?.revive).toEqual({
+        reviver_player_id: 'teammate',
+        progress_ticks: 1,
+        required_ticks: 180,
+        radius: 1.25,
+        combat_block_radius: 2.25,
+        blocked_by_enemy_id: null,
+      })
+
+      const revivedSnapshot = reviveGameplay.stepTicks(179)
+
+      expect(revivedSnapshot.players.find(player => player.id === 'online-1')).toEqual(expect.objectContaining({
+        status: 'alive',
+        health: 35,
+        revive: null,
+      }))
+      expect(revivedSnapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'player-revived',
+          player_id: 'online-1',
+          reviver_player_id: 'teammate',
+        }),
+      ]))
+    } finally {
+      reviveGameplay.dispose()
+    }
+
+    const failureGameplay = await createWasmBevyGameplay()
+
+    try {
+      failureGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 0,
+        maxHealth: 100,
+      })
+
+      const failedSnapshot = failureGameplay.stepTicks(1)
+
+      expect(failedSnapshot.match_state).toEqual({
+        lifecycle: 'ended',
+        started_at_tick: 0,
+        ended_at_tick: 1,
+        result: {
+          score: 0,
+          wave_reached: 0,
+          survival_ticks: 1,
+          enemies_defeated: 0,
+        },
+      })
+      expect(failedSnapshot.wave_state.phase).toBe('failed')
+    } finally {
+      failureGameplay.dispose()
+    }
+  })
+
   it('destroys breakable crates and exposes drops from TypeScript', async () => {
     const gameplay = await createWasmBevyGameplay()
 

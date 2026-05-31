@@ -43,6 +43,10 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - Bevy-owned breakable damage for crates, barrels, and gameplay debris,
   deterministic crate pickup/debris drops, barrel explosion events, and
   grenade explosion damage against breakables
+- Bevy-owned cooperative revive state for downed players, including progress,
+  combat blocking, restored health, and player-revived events
+- Bevy-owned no-revive match failure with failed wave state and run result
+  snapshots
 - Lightyear client and server plugin construction at the app boundary
 - Lightyear gameplay input and snapshot channels registered for raw-link
   client/server messaging
@@ -76,19 +80,24 @@ off walls and active zombies before their fuse expires, then emit Bevy-owned
 explosion events, damage active zombies in the blast radius, and apply explosion
 knockback. Active zombies apply Bevy-owned contact attacks against alive
 players, and downed players stop moving, firing, and attracting enemy targets.
-Bevy-owned pickups can grant health, refill already-held limited weapons, and
-grant shotgun shells or grenade uses. Bevy-owned waves now clear into
-intermission, then automatically start later waves with the canonical enemy
-budget, cap, cadence, and brute/runner mix. Bevy-owned weapon projectiles and
-grenade explosions can destroy crates, barrels, and gameplay debris. Destroyed
-crates spawn one pickup plus capped gameplay debris; destroyed barrels emit an
-explosion event without persistent debris. Every fifth enemy defeat drops one
-ammo or health pickup at the defeated enemy position, and each wave-clear
-intermission can drop one pickup at the spawn marker, cycling through shotgun
-shells, ammo, grenades, and health. Grenade explosion effects on players,
-revives, match failure, and full match rules are not complete yet. Unsupported
-full-game operations remain explicit adapter errors instead of silent fallback
-behavior.
+Downed-player snapshots expose revive progress, the current reviver, combat
+block radius, and any active enemy blocking the revive. An alive teammate inside
+the revive radius for the required hold restores the downed player to alive,
+clears movement, firing, and knockback intent, and emits `player-revived`.
+When every active player is down and no revive can complete, Bevy marks the
+wave failed and ends the run with score, wave, survival time, and defeated
+enemy result data. Bevy-owned pickups can grant health, refill already-held
+limited weapons, and grant shotgun shells or grenade uses. Bevy-owned waves now
+clear into intermission, then automatically start later waves with the
+canonical enemy budget, cap, cadence, and brute/runner mix. Bevy-owned weapon
+projectiles and grenade explosions can destroy crates, barrels, and gameplay
+debris. Destroyed crates spawn one pickup plus capped gameplay debris;
+destroyed barrels emit an explosion event without persistent debris. Every
+fifth enemy defeat drops one ammo or health pickup at the defeated enemy
+position, and each wave-clear intermission can drop one pickup at the spawn
+marker, cycling through shotgun shells, ammo, grenades, and health. Grenade
+explosion effects on players remain incomplete. Unsupported full-game
+operations remain explicit adapter errors instead of silent fallback behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

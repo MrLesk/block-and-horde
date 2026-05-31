@@ -17,6 +17,15 @@ export interface BevyGameplayPlayerWeaponState {
   cooldown_ticks_remaining: number
 }
 
+export interface BevyGameplayPlayerReviveSnapshot {
+  reviver_player_id: string | null
+  progress_ticks: number
+  required_ticks: number
+  radius: number
+  combat_block_radius: number
+  blocked_by_enemy_id: string | null
+}
+
 export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
   status: string
   knockback_velocity: [number, number]
@@ -27,6 +36,7 @@ export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
   weapons: Record<BevyGameplayWeaponKind, BevyGameplayPlayerWeaponState>
   health: number
   max_health: number
+  revive: BevyGameplayPlayerReviveSnapshot | null
   last_input_seq: number
 }
 
@@ -149,6 +159,7 @@ export interface BevyGameplayEvent {
   kind: string
   entity_id: string | null
   player_id: string | null
+  reviver_player_id: string | null
   position: [number, number] | null
   radius: number | null
   damage: number | null
@@ -157,8 +168,23 @@ export interface BevyGameplayEvent {
   spawned_entity_ids: string[]
 }
 
+export interface BevyGameplayRunResult {
+  score: number
+  wave_reached: number
+  survival_ticks: number
+  enemies_defeated: number
+}
+
+export interface BevyGameplayMatchSnapshot {
+  lifecycle: string
+  started_at_tick: number | null
+  ended_at_tick: number | null
+  result: BevyGameplayRunResult | null
+}
+
 export interface BevyGameplaySnapshot {
   tick: number
+  match_state: BevyGameplayMatchSnapshot
   score: number
   enemy_defeat_count: number
   players: BevyGameplayPlayerSnapshot[]

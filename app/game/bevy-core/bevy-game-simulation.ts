@@ -321,9 +321,20 @@ class BevyGameSimulation implements GameSimulation {
     const startedAtMs = nowMs()
     const snapshot = this.gameplay.stepTicks(tickCount)
     const previousTick = this.lastSnapshot.tick
-    const events = this.bevyGameplayEvents(snapshot.events)
-    this.lastSnapshot = this.toSimulationSnapshot(snapshot)
+    const gameplayEvents = this.bevyGameplayEvents(snapshot.events)
+    const nextSnapshot = this.toSimulationSnapshot(snapshot)
+    const lifecycleEvents: SimulationEvent[] = this.lifecycle === 'running' && nextSnapshot.lifecycle === 'ended'
+      ? [{
+          seq: this.eventSeq++,
+          tick: nextSnapshot.tick,
+          kind: 'match-ended',
+        }]
+      : []
+
+    this.lifecycle = nextSnapshot.lifecycle
+    this.lastSnapshot = nextSnapshot
     const ticksAdvanced = this.lastSnapshot.tick - previousTick
+    const events = [...gameplayEvents, ...lifecycleEvents]
     this.recordTickDuration(nowMs() - startedAtMs, ticksAdvanced)
     this.lastStep = {
       tick: this.lastSnapshot.tick,
@@ -595,6 +606,7 @@ class BevyGameSimulation implements GameSimulation {
         kind: event.kind,
         entityId: event.entity_id ?? undefined,
         playerId: event.player_id ?? undefined,
+        reviverPlayerId: event.reviver_player_id ?? undefined,
         position: event.position ? vectorFromTuple(event.position) : undefined,
         radius: event.radius ?? undefined,
         damage: event.damage ?? undefined,
@@ -611,6 +623,8 @@ const bevyGameplayEventKinds = new Set<SimulationGameplayEventKind>([
   'enemy-defeated',
   'explosion',
   'pickup-collected',
+  'player-downed',
+  'player-revived',
   'wave-cleared',
   'wave-started',
 ])
@@ -639,6 +653,16 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
       weapons: bevyWeaponInventory(player.weapons),
       health: player.health,
       maxHealth: player.max_health,
+      revive: player.revive
+        ? {
+            reviverPlayerId: player.revive.reviver_player_id,
+            progressTicks: player.revive.progress_ticks,
+            requiredTicks: player.revive.required_ticks,
+            radius: player.revive.radius,
+            combatBlockRadius: player.revive.combat_block_radius,
+            blockedByEnemyId: player.revive.blocked_by_enemy_id,
+          }
+        : null,
       previous,
       metadata,
       lastInputSeq: player.last_input_seq,
@@ -698,10 +722,12 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
   const gameplayDebrisCount = arenaObjects.filter(arenaObject =>
     arenaObject.kind === 'debris' && arenaObject.status !== 'destroyed',
   ).length
+  const lifecycle = bevySnapshotLifecycle(snapshot, options.lifecycle)
   const match = bevyMatchState(
     options.matchId,
-    options.lifecycle,
+    lifecycle,
     snapshot.tick,
+    snapshot.match_state,
     snapshot.wave_state,
     snapshot.score,
     snapshot.enemy_defeat_count,
@@ -714,7 +740,7 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
     snapshotSeq: options.snapshotSeq,
     tick: snapshot.tick,
     tickRate: SIMULATION_TICK_RATE,
-    lifecycle: options.lifecycle,
+    lifecycle,
     health: {
       metrics: {
         averageTickDurationMs: healthMetrics?.averageTickDurationMs ?? 0,
@@ -785,6 +811,7 @@ function bevyPlayerState(options: {
   weapons: SimulationPlayerState['weapons']
   health: number
   maxHealth: number
+  revive: SimulationPlayerState['revive']
   previous?: SimulationPlayerState
   metadata?: SimulationPlayerRegistration
   lastInputSeq: number
@@ -804,7 +831,7 @@ function bevyPlayerState(options: {
     weapons: options.weapons,
     health: options.health,
     maxHealth: options.maxHealth,
-    revive: null,
+    revive: options.revive,
     movementSpeed: options.metadata?.movementSpeed ?? PLAYER_SPEED,
     lastInputSeq: options.lastInputSeq,
     lastInputTick: bevyLastInputTick(options.previous, options.lastInputSeq, options.tick),
@@ -872,6 +899,7 @@ function bevyMatchState(
   matchId: string,
   lifecycle: SimulationMatchState['lifecycle'],
   tick: number,
+  matchState: BevyGameplaySnapshot['match_state'],
   waveState: BevyGameplaySnapshot['wave_state'],
   score: number,
   enemyDefeatCount: number,
@@ -895,11 +923,25 @@ function bevyMatchState(
     },
     score,
     enemyDefeatCount,
-    startedAtTick: lifecycle === 'lobby' ? null : 0,
+    startedAtTick: lifecycle === 'lobby' ? null : matchState.started_at_tick,
     pausedAtTick: lifecycle === 'paused' ? tick : null,
-    endedAtTick: lifecycle === 'ended' ? tick : null,
-    result: null,
+    endedAtTick: lifecycle === 'ended' ? matchState.ended_at_tick : null,
+    result: matchState.result
+      ? {
+          score: matchState.result.score,
+          waveReached: matchState.result.wave_reached,
+          survivalTicks: matchState.result.survival_ticks,
+          enemiesDefeated: matchState.result.enemies_defeated,
+        }
+      : null,
   }
+}
+
+function bevySnapshotLifecycle(
+  snapshot: BevyGameplaySnapshot,
+  fallbackLifecycle: SimulationMatchState['lifecycle'],
+): SimulationMatchState['lifecycle'] {
+  return snapshot.match_state.lifecycle === 'ended' ? 'ended' : fallbackLifecycle
 }
 
 function bevyWeaponInventory(
