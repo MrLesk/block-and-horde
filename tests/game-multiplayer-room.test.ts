@@ -1068,10 +1068,18 @@ describe('multiplayer room orchestration', () => {
 
       const frame = host.stepMatch(1000 / 60)
       const movedPlayer = frame?.snapshot.players.find(player => player.id === 'online-1')
+      const hostHealth = host.matchSnapshot()?.health.metrics
 
       expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(1)
       expect(movedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
       expect(movedPlayer?.firing).toBe(true)
+      expect(hostHealth).toEqual(expect.objectContaining({
+        peerCount: 1,
+        renderFrameRate: expect.any(Number),
+      }))
+      expect(hostHealth?.renderFrameRate).toBeGreaterThan(0)
+      expect(hostHealth?.outboundSnapshotRate).toBeGreaterThan(0)
+      expect(hostHealth?.lastOutboundSnapshotBytes).toBeGreaterThan(0)
 
       await waitFor(() => {
         const peer = guest.peerSnapshot()
@@ -1249,7 +1257,16 @@ describe('multiplayer room orchestration', () => {
 
       expect(subFrame?.ticksAdvanced).toBe(0)
       expect(subFrame?.accumulatorMs).toBeCloseTo(SIMULATION_FIXED_DELTA_MS / 2)
-      expect(authoritativeAfterSubFrame).toEqual(authoritativeBeforeSubFrame)
+      expect(authoritativeAfterSubFrame).toEqual(expect.objectContaining({
+        tick: authoritativeBeforeSubFrame?.tick,
+        inputSeqByPlayer: authoritativeBeforeSubFrame?.inputSeqByPlayer,
+        match: authoritativeBeforeSubFrame?.match,
+        players: authoritativeBeforeSubFrame?.players,
+        enemies: authoritativeBeforeSubFrame?.enemies,
+        arenaObjects: authoritativeBeforeSubFrame?.arenaObjects,
+        projectiles: authoritativeBeforeSubFrame?.projectiles,
+        pickups: authoritativeBeforeSubFrame?.pickups,
+      }))
 
       const presentation = applyOnlineHostPresentationSmoothing(subFrame!.snapshot, subFrame!.accumulatorMs)
       const authoritativePlayer = authoritativeAfterSubFrame?.players.find(player => player.id === 'online-1')

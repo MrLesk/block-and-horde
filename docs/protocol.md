@@ -157,7 +157,8 @@ helpers bind those raw links to DataChannel-compatible transports, queue guest
 input, flush raw packets, and drain host-authored Bevy snapshots. Guests map
 drained Bevy snapshots into the same renderer-facing host snapshot shape and
 ignore JSON `host.snapshot` bodies as a gameplay render source while a Bevy
-Lightyear gameplay session is attached.
+Lightyear gameplay session is attached. Host room diagnostics record those
+binary raw-link flushes and byte sizes as outbound gameplay traffic.
 
 ### Guest Lobby Control
 

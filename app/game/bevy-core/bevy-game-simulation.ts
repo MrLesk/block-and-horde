@@ -17,6 +17,7 @@ import {
   type SimulationGameplayEventKind,
   type SimulationInputCommand,
   type SimulationInspection,
+  type SimulationHealthMetrics,
   type SimulationMatchState,
   type SimulationPickupRegistration,
   type SimulationPickupState,
@@ -36,6 +37,8 @@ const PLAYER_SPEED = 5.2
 const PISTOL_COOLDOWN_TICKS = 18
 const SHOTGUN_COOLDOWN_TICKS = 42
 const GRENADE_COOLDOWN_TICKS = 60
+const BEVY_RENDER_FRAME_SAMPLE_SIZE = 120
+const BEVY_OUTBOUND_TRAFFIC_WINDOW_MS = 1000
 const SHOTGUN_SPREAD_ANGLES = [
   -Math.PI / 12,
   -Math.PI / 24,
@@ -46,6 +49,15 @@ const SHOTGUN_SPREAD_ANGLES = [
 
 type BevyGameSimulationConfig = Partial<GameSimulationConfig>
 type BevyLifecycleEventKind = 'match-started' | 'match-paused' | 'match-resumed' | 'match-ended'
+type BevyHealthMetricOverrides = Pick<
+  SimulationHealthMetrics,
+  | 'averageTickDurationMs'
+  | 'worstTickDurationMs'
+  | 'renderFrameRate'
+  | 'peerCount'
+  | 'outboundSnapshotRate'
+  | 'lastOutboundSnapshotBytes'
+>
 
 export interface BevyGameplaySnapshotMappingOptions {
   matchId: string
@@ -53,6 +65,7 @@ export interface BevyGameplaySnapshotMappingOptions {
   snapshotSeq: number
   previousSnapshot?: SimulationSnapshot | undefined
   playerMetadata?: ReadonlyMap<string, SimulationPlayerRegistration> | undefined
+  healthMetrics?: BevyHealthMetricOverrides | undefined
 }
 
 export async function createBevyGameSimulation(
@@ -99,7 +112,11 @@ class BevyGameSimulation implements GameSimulation {
   private snapshotSeq = 0
   private accumulatorMs = 0
   private readonly events: SimulationEvent[] = []
+  private readonly renderFrameDurationMs: number[] = []
+  private readonly outboundTrafficSampleMs: number[] = []
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
+  private peerCount = 0
+  private lastOutboundSnapshotBytes = 0
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
 
   constructor(
@@ -156,6 +173,10 @@ class BevyGameSimulation implements GameSimulation {
     this.snapshotSeq = 0
     this.accumulatorMs = 0
     this.inputSeqByPlayer = {}
+    this.renderFrameDurationMs.length = 0
+    this.outboundTrafficSampleMs.length = 0
+    this.peerCount = 0
+    this.lastOutboundSnapshotBytes = 0
     this.playerMetadata.clear()
     this.gameplay.reset()
     this.registerConfig(config)
@@ -172,15 +193,41 @@ class BevyGameSimulation implements GameSimulation {
     })
   }
 
-  recordRenderFrame(_elapsedMs: number): void {}
+  recordRenderFrame(elapsedMs: number): void {
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+      return
+    }
 
-  recordPeerCount(_peerCount: number): void {}
+    this.renderFrameDurationMs.push(elapsedMs)
+    if (this.renderFrameDurationMs.length > BEVY_RENDER_FRAME_SAMPLE_SIZE) {
+      this.renderFrameDurationMs.shift()
+    }
+  }
+
+  recordPeerCount(peerCount: number): void {
+    if (!Number.isFinite(peerCount)) {
+      return
+    }
+
+    this.peerCount = Math.max(0, Math.floor(peerCount))
+  }
 
   recordOutboundSnapshot(
-    _snapshotBytes: number,
-    _publishedAtMs?: number,
-    _countTowardRate?: boolean,
-  ): void {}
+    snapshotBytes: number,
+    publishedAtMs?: number,
+    countTowardRate = true,
+  ): void {
+    if (Number.isFinite(snapshotBytes)) {
+      this.lastOutboundSnapshotBytes = Math.max(0, Math.floor(snapshotBytes))
+    }
+
+    if (!countTowardRate) {
+      return
+    }
+
+    this.outboundTrafficSampleMs.push(publishedAtMs ?? nowMs())
+    this.pruneOutboundTrafficSamples()
+  }
 
   registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
     this.registerPlayerCore(registration)
@@ -283,22 +330,24 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   inspect(): SimulationInspection {
+    const snapshot = this.lastSnapshotWithCurrentHealth()
+
     return {
       state: {
         clock: {
-          tick: this.lastSnapshot.tick,
+          tick: snapshot.tick,
           tickRate: SIMULATION_TICK_RATE,
           fixedDeltaMs: SIMULATION_FIXED_DELTA_MS,
-          elapsedMs: this.lastSnapshot.tick * SIMULATION_FIXED_DELTA_MS,
+          elapsedMs: snapshot.tick * SIMULATION_FIXED_DELTA_MS,
           accumulatorMs: this.accumulatorMs,
         },
-        match: this.lastSnapshot.match,
+        match: snapshot.match,
         entities: {
-          players: Object.fromEntries(this.lastSnapshot.players.map(player => [player.id, player])),
-          enemies: Object.fromEntries(this.lastSnapshot.enemies.map(enemy => [enemy.id, enemy])),
-          arenaObjects: Object.fromEntries(this.lastSnapshot.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject])),
-          projectiles: Object.fromEntries(this.lastSnapshot.projectiles.map(projectile => [projectile.id, projectile])),
-          pickups: Object.fromEntries(this.lastSnapshot.pickups.map(pickup => [pickup.id, pickup])),
+          players: Object.fromEntries(snapshot.players.map(player => [player.id, player])),
+          enemies: Object.fromEntries(snapshot.enemies.map(enemy => [enemy.id, enemy])),
+          arenaObjects: Object.fromEntries(snapshot.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject])),
+          projectiles: Object.fromEntries(snapshot.projectiles.map(projectile => [projectile.id, projectile])),
+          pickups: Object.fromEntries(snapshot.pickups.map(pickup => [pickup.id, pickup])),
         },
       },
       queuedCommands: [],
@@ -307,7 +356,7 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   snapshot(): SimulationSnapshot {
-    return structuredClone(this.lastSnapshot)
+    return structuredClone(this.lastSnapshotWithCurrentHealth())
   }
 
   drainEvents(): SimulationEvent[] {
@@ -341,12 +390,58 @@ class BevyGameSimulation implements GameSimulation {
       snapshotSeq: this.snapshotSeq,
       previousSnapshot: this.lastSnapshot,
       playerMetadata: this.playerMetadata,
+      healthMetrics: this.currentHealthMetrics(),
     })
 
     this.snapshotSeq += 1
     this.inputSeqByPlayer = simulationSnapshot.inputSeqByPlayer
 
     return simulationSnapshot
+  }
+
+  private lastSnapshotWithCurrentHealth(): SimulationSnapshot {
+    return {
+      ...this.lastSnapshot,
+      health: {
+        ...this.lastSnapshot.health,
+        metrics: {
+          ...this.lastSnapshot.health.metrics,
+          ...this.currentHealthMetrics(),
+        },
+      },
+    }
+  }
+
+  private currentHealthMetrics(): BevyHealthMetricOverrides {
+    this.pruneOutboundTrafficSamples()
+
+    return {
+      averageTickDurationMs: 0,
+      worstTickDurationMs: 0,
+      renderFrameRate: this.renderFrameRate(),
+      peerCount: this.peerCount,
+      outboundSnapshotRate: this.outboundTrafficSampleMs.length,
+      lastOutboundSnapshotBytes: this.lastOutboundSnapshotBytes,
+    }
+  }
+
+  private renderFrameRate(): number | null {
+    if (this.renderFrameDurationMs.length === 0) {
+      return null
+    }
+
+    const averageFrameMs = this.renderFrameDurationMs.reduce((total, sample) => total + sample, 0)
+      / this.renderFrameDurationMs.length
+
+    return Math.round((1000 / averageFrameMs) * 100) / 100
+  }
+
+  private pruneOutboundTrafficSamples(): void {
+    const oldestSampleMs = nowMs() - BEVY_OUTBOUND_TRAFFIC_WINDOW_MS
+
+    while (this.outboundTrafficSampleMs[0] !== undefined && this.outboundTrafficSampleMs[0] < oldestSampleMs) {
+      this.outboundTrafficSampleMs.shift()
+    }
   }
 
   private requirePlayer(playerId: string): SimulationPlayerState {
@@ -577,6 +672,7 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
     snapshot.enemy_defeat_count,
   )
   const activeEnemyCount = enemies.filter(enemy => enemy.status === 'active').length
+  const healthMetrics = options.healthMetrics
 
   return {
     matchId: match.id,
@@ -586,16 +682,16 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
     lifecycle: options.lifecycle,
     health: {
       metrics: {
-        averageTickDurationMs: 0,
-        worstTickDurationMs: 0,
-        renderFrameRate: null,
+        averageTickDurationMs: healthMetrics?.averageTickDurationMs ?? 0,
+        worstTickDurationMs: healthMetrics?.worstTickDurationMs ?? 0,
+        renderFrameRate: healthMetrics?.renderFrameRate ?? null,
         dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
         activeEnemyCount,
         projectileCount: projectiles.length,
         gameplayDebrisCount,
-        peerCount: 0,
-        outboundSnapshotRate: 0,
-        lastOutboundSnapshotBytes: 0,
+        peerCount: healthMetrics?.peerCount ?? 0,
+        outboundSnapshotRate: healthMetrics?.outboundSnapshotRate ?? 0,
+        lastOutboundSnapshotBytes: healthMetrics?.lastOutboundSnapshotBytes ?? 0,
       },
       issues: [],
     },
@@ -838,6 +934,10 @@ function withoutPlayerInputSeq(
   return Object.fromEntries(
     Object.entries(inputSeqByPlayer).filter(([playerId]) => playerId !== removedPlayerId),
   )
+}
+
+function nowMs(): number {
+  return globalThis.performance?.now() ?? Date.now()
 }
 
 function unsupported(message: string): Error {

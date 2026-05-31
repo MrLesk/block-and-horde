@@ -136,10 +136,15 @@ describe('Bevy Lightyear raw link bridge', () => {
       expect(gameplay.rawLinkSnapshot('guest-link').inbound_packet_count).toBe(3)
 
       gameplay.queueOutboundRawPacket('guest-link', [7, 8])
+      gameplay.queueOutboundRawPacket('guest-link', [9, 10, 11])
 
-      expect(bridge.flushOutbound()).toBe(1)
+      expect(bridge.flushOutboundWithMetrics()).toEqual({
+        packetCount: 2,
+        byteCount: 5,
+      })
       expect(channel.sent.map(packet => Array.from(packet))).toEqual([
         [7, 8],
+        [9, 10, 11],
       ])
       expect(gameplay.rawLinkSnapshot('guest-link').outbound_packet_count).toBe(0)
 

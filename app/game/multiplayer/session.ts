@@ -400,7 +400,13 @@ export class HostPeerSession {
       this.publishSnapshot()
     }
 
-    this.options.bevyLightyearSession?.flushOutbound()
+    const bevyFlush = this.options.bevyLightyearSession?.flushOutboundWithMetrics()
+    if (bevyFlush && bevyFlush.packetCount > 0) {
+      this.lastSnapshotBytes = bevyFlush.byteCount
+      this.recordOutbound(bevyFlush.byteCount)
+      this.recordSnapshotSend(bevyFlush.byteCount)
+      this.options.simulation.recordOutboundSnapshot(bevyFlush.byteCount, this.nowMs(), true)
+    }
 
     if (lifecycle === 'running') {
       this.publishHealthPing(tick)

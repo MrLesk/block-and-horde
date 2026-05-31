@@ -12,7 +12,13 @@ export interface BevyLightyearDataChannel {
 export interface BevyLightyearDataChannelBridge {
   receiveInbound(data: unknown): Promise<boolean>
   flushOutbound(): number
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics
   dispose(): void
+}
+
+export interface BevyLightyearFlushMetrics {
+  packetCount: number
+  byteCount: number
 }
 
 export function createBevyLightyearDataChannelBridge(options: {
@@ -54,17 +60,29 @@ class DataChannelRawLinkBridge implements BevyLightyearDataChannelBridge {
   }
 
   flushOutbound(): number {
+    return this.flushOutboundWithMetrics().packetCount
+  }
+
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics {
     if (this.disposed || this.channel.readyState !== 'open') {
-      return 0
+      return {
+        packetCount: 0,
+        byteCount: 0,
+      }
     }
 
     const packets = this.gameplay.drainOutboundRawPackets(this.linkId)
+    let byteCount = 0
 
     for (const packet of packets) {
+      byteCount += packet.byteLength
       this.channel.send(packet)
     }
 
-    return packets.length
+    return {
+      packetCount: packets.length,
+      byteCount,
+    }
   }
 
   dispose(): void {

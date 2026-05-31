@@ -74,14 +74,16 @@ browsers.
 | Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
 | Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris or dynamic-body budget is full. |
-| Host snapshot cadence | 20 running snapshots per second | Peer sessions track cadence snapshots and send pressure. Immediate lifecycle snapshots update last-snapshot size but do not count against the rolling cadence budget. |
-| Encoded snapshot size | 65,536 bytes | Peer sessions report snapshot pressure in diagnostics. |
+| Host room traffic cadence | 20 running JSON snapshots per second for non-Bevy room sessions; binary Lightyear flush cadence for browser-created rooms | Peer sessions track outbound gameplay publication pressure. Immediate lifecycle snapshots update last-payload size but do not count against the rolling cadence budget. |
+| Encoded gameplay payload size | 65,536 bytes | Peer sessions report outbound gameplay payload pressure in diagnostics. |
 
 Simulation snapshots include a `health` object with recent tick duration,
 render frame rate, dynamic body count, active enemy count, projectile count,
-gameplay debris count, peer count, outbound snapshot cadence, last outbound
-snapshot size, and current health issues. These metrics are diagnostics only;
-they do not make guests or Cloudflare authoritative over gameplay.
+gameplay debris count, peer count, outbound gameplay traffic cadence, last
+outbound gameplay payload size, and current health issues. Browser-created Bevy
+Lightyear rooms report binary raw-link traffic for the outbound gameplay
+traffic fields. These metrics are diagnostics only; they do not make guests or
+Cloudflare authoritative over gameplay.
 
 Defeated enemies and collected pickups are removed from authoritative snapshots
 after their gameplay event is emitted. Projectiles leave the simulation when
@@ -250,5 +252,6 @@ preview or a local Nuxt dev route:
    projectiles, gameplay debris, and dynamic bodies stay within the budgets in
    `snapshot().health.metrics`.
 4. For a hosted room with online guests, confirm the host peer sessions report
-   the connected peer count, 20 outbound snapshots per second during active
-   play, bounded snapshot size, and recent message cadence.
+   the connected peer count, bounded outbound gameplay publication rate,
+   bounded payload size, and recent message cadence. Browser-created rooms
+   report binary Lightyear raw-link traffic rather than JSON host snapshots.

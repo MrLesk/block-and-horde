@@ -103,6 +103,77 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('reports Bevy health diagnostics without changing authoritative gameplay state', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-health',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 8, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'debris-1',
+          kind: 'debris',
+          position: { x: -3, y: 0 },
+          size: { x: 0.4, y: 0.3 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+    })
+
+    try {
+      const beforeDiagnostics = simulation.snapshot()
+
+      simulation.recordRenderFrame(20)
+      simulation.recordPeerCount(2)
+      simulation.recordOutboundSnapshot(4096)
+
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        tick: beforeDiagnostics.tick,
+        players: beforeDiagnostics.players,
+        enemies: beforeDiagnostics.enemies,
+        projectiles: beforeDiagnostics.projectiles,
+      }))
+
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+
+      expect(simulation.snapshot().health.metrics).toEqual(expect.objectContaining({
+        renderFrameRate: 50,
+        peerCount: 2,
+        outboundSnapshotRate: 1,
+        lastOutboundSnapshotBytes: 4096,
+        activeEnemyCount: 1,
+        projectileCount: 1,
+        gameplayDebrisCount: 1,
+        dynamicBodyCount: 4,
+      }))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('maps Bevy weapon state, switch input, and non-pistol projectiles', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-weapons',

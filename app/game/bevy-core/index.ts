@@ -10,6 +10,7 @@ export {
   createBevyLightyearDataChannelBridge,
   type BevyLightyearDataChannel,
   type BevyLightyearDataChannelBridge,
+  type BevyLightyearFlushMetrics,
   type BevyLightyearInboundPacket,
 } from './bevy-lightyear-transport'
 export {

@@ -2,6 +2,7 @@ import {
   createBevyLightyearDataChannelBridge,
   type BevyLightyearDataChannel,
   type BevyLightyearDataChannelBridge,
+  type BevyLightyearFlushMetrics,
 } from './bevy-lightyear-transport'
 import type {
   BevyGameplayInput,
@@ -31,6 +32,7 @@ export interface BevyLightyearHostPeerSession {
   readonly peerLinkId: string
   stepTicks(tickCount: number): BevyGameplaySnapshot
   flushOutbound(): number
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics
   rawLinkSnapshot(): BevyRawLinkSnapshot
   dispose(): void
 }
@@ -40,6 +42,7 @@ export interface BevyLightyearGuestSession {
   queueInput(input: BevyGameplayInput): void
   stepTicks(tickCount: number): BevyGameplaySnapshot
   flushOutbound(): number
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics
   drainSnapshots(): BevyGameplaySnapshot[]
   rawLinkSnapshot(): BevyRawLinkSnapshot
   dispose(): void
@@ -81,7 +84,11 @@ class HostPeerGameplaySession implements BevyLightyearHostPeerSession {
   }
 
   flushOutbound(): number {
-    return this.bridge.flushOutbound()
+    return this.flushOutboundWithMetrics().packetCount
+  }
+
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics {
+    return this.bridge.flushOutboundWithMetrics()
   }
 
   rawLinkSnapshot(): BevyRawLinkSnapshot {
@@ -116,7 +123,11 @@ class GuestGameplaySession implements BevyLightyearGuestSession {
   }
 
   flushOutbound(): number {
-    return this.bridge.flushOutbound()
+    return this.flushOutboundWithMetrics().packetCount
+  }
+
+  flushOutboundWithMetrics(): BevyLightyearFlushMetrics {
+    return this.bridge.flushOutboundWithMetrics()
   }
 
   drainSnapshots(): BevyGameplaySnapshot[] {

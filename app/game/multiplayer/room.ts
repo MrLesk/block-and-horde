@@ -318,6 +318,7 @@ export class HostRoomClient {
       return null
     }
 
+    this.simulationCore.recordRenderFrame(elapsedMs)
     const result = this.simulationCore.step(elapsedMs)
 
     for (const guest of this.guests.values()) {
