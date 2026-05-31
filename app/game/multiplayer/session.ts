@@ -1062,6 +1062,12 @@ export class GuestPeerSession {
           return
         }
         this.status = message.body.paused ? 'paused' : 'running'
+        this.currentSnapshot = this.currentSnapshot
+          ? {
+              ...this.currentSnapshot,
+              phase: message.body.paused ? 'paused' : 'playing',
+            }
+          : null
         this.pauseRequested = false
         return
       case 'match.end':

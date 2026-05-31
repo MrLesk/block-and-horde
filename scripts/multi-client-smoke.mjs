@@ -741,13 +741,28 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
 
   await assertSustainedGuestSmoothness(host, guest, timeoutMs)
   console.log('sustained guest movement and firing stayed smooth')
+
+  await restartToLobby(host, guest, roomCode, timeoutMs)
+  console.log('host restart returned both clients to the lobby')
+
+  const stateTrafficBeforeSecondStart = await host.smokeSummary()
+  await host.click('Start Match')
+  await assertPageText(host, 'Wave 1', 'gameplay-startup', 'Host did not restart into the running arena HUD.', timeoutMs)
+  await assertPageText(guest, 'Wave 1', 'gameplay-startup', 'Guest did not restart into the running arena HUD.', timeoutMs)
+  await assertBevyLightyearStateTraffic(host, timeoutMs, stateTrafficBeforeSecondStart)
+  await assertRenderLoopsAdvance(host, guest, timeoutMs)
+  console.log('second match start stayed on Bevy Lightyear binary state traffic')
+
+  await restartToLobby(host, guest, roomCode, timeoutMs)
+  await assertGuestLeavePreservesHostRoom(host, guest, roomCode, appUrl, timeoutMs)
+  console.log('guest leave removed the online fighter while preserving the host room')
 }
 
 async function assertPageText(page, text, stage, message, timeoutMs) {
   await page.waitForText(text, { stage, message, timeoutMs })
 }
 
-async function assertBevyLightyearStateTraffic(host, timeoutMs) {
+async function assertBevyLightyearStateTraffic(host, timeoutMs, baseline = null) {
   await waitFor(async () => {
     const summary = await host.smokeSummary()
 
@@ -755,12 +770,94 @@ async function assertBevyLightyearStateTraffic(host, timeoutMs) {
       throw new Error('Host sent JSON host.snapshot messages on the state channel.')
     }
 
-    return summary.stateBinarySendCount > 0 ? summary : null
+    return summary.stateBinarySendCount > (baseline?.stateBinarySendCount ?? 0) ? summary : null
   }, {
     timeoutMs,
     stage: 'gameplay-startup',
     message: 'Host did not send binary Bevy Lightyear state traffic.',
     details: async () => host.diagnostics(),
+  })
+}
+
+async function restartToLobby(host, guest, roomCode, timeoutMs) {
+  await host.click('Pause')
+  await assertPageText(host, 'Paused', 'gameplay-startup', 'Host did not show the paused HUD before restart.', timeoutMs)
+  await assertPageText(guest, 'Paused', 'gameplay-startup', 'Guest did not receive the paused HUD before restart.', timeoutMs)
+  await host.click('Restart')
+
+  await host.waitFor(() => {
+    const text = document.body?.innerText ?? ''
+    const lowerText = text.toLowerCase()
+
+    return lowerText.includes('host lobby')
+      && text.includes('P1')
+      && text.includes('P2')
+      && lowerText.includes('2 in room')
+  }, {
+    stage: 'gameplay-startup',
+    message: 'Host did not return to the lobby with the same fighters after restart.',
+    timeoutMs,
+  })
+  await guest.waitFor(() => {
+    const text = document.body?.innerText ?? ''
+    const lowerText = text.toLowerCase()
+
+    return lowerText.includes('guest lobby')
+      && text.includes('P1')
+      && text.includes('P2')
+      && lowerText.includes('2 in room')
+  }, {
+    stage: 'gameplay-startup',
+    message: 'Guest did not return to the lobby with the same fighters after restart.',
+    timeoutMs,
+  })
+  await waitFor(async () => await host.roomCode() === roomCode, {
+    timeoutMs,
+    stage: 'gameplay-startup',
+    message: 'Host restart changed the room code.',
+    details: async () => ({
+      host: await host.diagnostics(),
+      guest: await guest.diagnostics(),
+    }),
+  })
+}
+
+async function assertGuestLeavePreservesHostRoom(host, guest, roomCode, appUrl, timeoutMs) {
+  await guest.click('Leave Room')
+  await waitFor(async () => {
+    const url = await guest.evaluate('location.href').catch(() => '')
+    return normalizeAppUrl(url) === appUrl
+  }, {
+    timeoutMs,
+    stage: 'gameplay-startup',
+    message: 'Guest did not navigate home after leaving the room.',
+    details: async () => ({
+      host: await host.diagnostics(),
+      guest: await guest.diagnostics(),
+    }),
+  })
+  await host.waitFor(() => {
+    const text = document.body?.innerText ?? ''
+    const lowerText = text.toLowerCase()
+
+    return lowerText.includes('host lobby')
+      && lowerText.includes('1 in room')
+      && text.includes('P1')
+      && lowerText.includes('wasd + l shift')
+      && !text.includes('P2')
+  }, {
+    stage: 'gameplay-startup',
+    message: 'Host did not remove the guest fighter after guest leave.',
+    timeoutMs,
+  })
+  await waitFor(async () => await host.roomCode() === roomCode, {
+    timeoutMs,
+    stage: 'gameplay-startup',
+    message: 'Guest leave changed or closed the host room.',
+    details: async () => ({
+      host: await host.diagnostics(),
+      guest: await guest.diagnostics(),
+    }),
   })
 }
 
@@ -1201,7 +1298,8 @@ Launches two isolated Chrome browser contexts against the Block & Horde app and
 validates the host invite, guest join, WebRTC DataChannel readiness, match-start
 state, Bevy Lightyear binary state traffic, and running host and guest render
 loops, then drives sustained guest movement and firing to catch smoothness
-regressions.
+regressions. It also verifies restart-to-lobby, second match start, and guest
+leave from the restarted lobby.
 
 Options:
   --url <url>       Use an already-running local dev server or deployed app.

@@ -186,4 +186,7 @@ and then holds guest movement plus firing long enough to sample render-frame
 cadence and guest fighter movement. That smoke path fails if Bevy Lightyear
 state traffic stops, JSON `host.snapshot` gameplay state appears on the Bevy
 state channel, either arena stalls below the local smoothness threshold, or the
-guest-controlled fighter stays effectively stationary while input is held.
+guest-controlled fighter stays effectively stationary while input is held. The
+same smoke then pauses and restarts back to the lobby, starts a second match in
+the same room with binary Bevy Lightyear traffic, and verifies the guest can
+leave from the restarted lobby while the host room stays open.
