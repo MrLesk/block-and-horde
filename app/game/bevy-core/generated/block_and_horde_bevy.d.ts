@@ -17,9 +17,11 @@ export class BevyGameplaySimulation {
     queuePlayerInput(player_id: string, input_seq: number, movement_x: number, movement_y: number, aim_x: number, aim_y: number, firing: boolean, switch_weapon: string): void;
     rawLinkSnapshot(link_id: string): string;
     registerArenaObject(id: string, kind: string, x: number, y: number, size_x: number, size_y: number, solid: boolean, body_mode: string, damage: number, health: number, max_health: number): void;
+    registerPickup(id: string, kind: string, x: number, y: number, amount: number): void;
     registerPlayer(id: string, source: string, x: number, y: number, health: number, max_health: number, current_weapon: string): void;
     registerZombie(id: string, kind: string, status: string, x: number, y: number, wave_number: number, spawn_started_tick: number, spawn_activation_tick: number, health: number, max_health: number, movement_speed: number, contact_damage: number, contact_radius: number, attack_cooldown_ticks: number, attack_cooldown_ticks_remaining: number, contact_knockback_impulse: number, score_value: number): void;
     removeArenaObject(id: string): boolean;
+    removePickup(id: string): boolean;
     removePlayer(id: string): boolean;
     removeZombie(id: string): boolean;
     reset(): void;
@@ -45,9 +47,11 @@ export interface InitOutput {
     readonly bevygameplaysimulation_queuePlayerInput: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly bevygameplaysimulation_rawLinkSnapshot: (a: number, b: number, c: number) => [number, number, number, number];
     readonly bevygameplaysimulation_registerArenaObject: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
+    readonly bevygameplaysimulation_registerPickup: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly bevygameplaysimulation_registerZombie: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number) => [number, number];
     readonly bevygameplaysimulation_removeArenaObject: (a: number, b: number, c: number) => number;
+    readonly bevygameplaysimulation_removePickup: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_removePlayer: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_removeZombie: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_reset: (a: number) => void;

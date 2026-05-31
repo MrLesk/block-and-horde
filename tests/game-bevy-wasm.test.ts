@@ -104,4 +104,51 @@ describe('Bevy/WASM gameplay bridge', () => {
       gameplay.dispose()
     }
   })
+
+  it('registers and collects pickups from TypeScript', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 60,
+        maxHealth: 100,
+      })
+      gameplay.registerPickup({
+        id: 'health-1',
+        kind: 'health',
+        position: [0.2, 0],
+        amount: 25,
+      })
+      gameplay.registerPickup({
+        id: 'shotgun-1',
+        kind: 'shotgun',
+        position: [0.3, 0],
+        amount: 6,
+      })
+
+      const snapshot = gameplay.stepTicks(1)
+      expect(snapshot.pickups).toEqual([])
+      expect(snapshot.players[0]).toEqual(expect.objectContaining({
+        health: 85,
+      }))
+      expect(snapshot.players[0]!.weapons.shotgun).toEqual(expect.objectContaining({
+        available: true,
+        ammo: 6,
+      }))
+      expect(snapshot.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entity_id: 'health-1',
+          player_id: 'online-1',
+        }),
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entity_id: 'shotgun-1',
+          player_id: 'online-1',
+        }),
+      ]))
+    } finally {
+      gameplay.dispose()
+    }
+  })
 })

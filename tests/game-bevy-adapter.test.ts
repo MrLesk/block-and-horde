@@ -234,6 +234,94 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('registers, maps, collects, and removes Bevy pickups', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-pickups',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          health: 60,
+          maxHealth: 100,
+          currentWeapon: 'grenade',
+        },
+      ],
+      pickups: [
+        {
+          id: 'health-1',
+          kind: 'health',
+          position: { x: 0.2, y: 0 },
+          amount: 25,
+        },
+        {
+          id: 'shotgun-1',
+          kind: 'shotgun',
+          position: { x: 0.3, y: 0 },
+          amount: 6,
+        },
+        {
+          id: 'ammo-1',
+          kind: 'ammo',
+          position: { x: 2, y: 0 },
+          amount: 6,
+        },
+      ],
+    })
+
+    try {
+      expect(simulation.snapshot().pickups).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'health-1',
+          kind: 'health',
+          amount: 25,
+          available: true,
+        }),
+        expect.objectContaining({
+          id: 'ammo-1',
+        }),
+      ]))
+
+      simulation.start()
+      const step = simulation.stepTicks(1)
+      const snapshot = simulation.snapshot()
+      const player = snapshot.players[0]!
+
+      expect(snapshot.pickups.map(pickup => pickup.id)).toEqual(['ammo-1'])
+      expect(player.health).toBe(85)
+      expect(player.weapons.shotgun).toEqual(expect.objectContaining({
+        available: true,
+        ammo: 6,
+      }))
+      expect(step.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entityId: 'health-1',
+          playerId: 'online-1',
+        }),
+        expect.objectContaining({
+          kind: 'pickup-collected',
+          entityId: 'shotgun-1',
+          playerId: 'online-1',
+        }),
+      ]))
+
+      expect(simulation.registerPickup({
+        id: 'grenades-1',
+        kind: 'grenades',
+        position: { x: 5, y: 0 },
+        amount: 2,
+      })).toEqual(expect.objectContaining({
+        id: 'grenades-1',
+        kind: 'grenades',
+      }))
+      simulation.removeEntity('pickup', 'grenades-1')
+      expect(simulation.snapshot().pickups.map(pickup => pickup.id)).not.toContain('grenades-1')
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('accumulates sub-frame elapsed time before advancing Bevy fixed ticks', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-sub-frame-accumulator',
@@ -879,14 +967,7 @@ describe('Bevy simulation adapter', () => {
         blastRadius: null,
         lifetimeTicks: 30,
       })).toThrow('Manual projectile registration is not supported')
-      expect(() => simulation.registerPickup({
-        id: 'health-1',
-        kind: 'health',
-        position: { x: 0, y: 0 },
-        amount: 25,
-      })).toThrow('Pickups are not supported')
       expect(() => simulation.removeEntity('projectile', 'projectile-1')).toThrow('Removing projectile entities is not supported')
-      expect(() => simulation.removeEntity('pickup', 'health-1')).toThrow('Removing pickup entities is not supported')
     } finally {
       simulation.dispose()
     }

@@ -21,6 +21,7 @@ pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
 pub const DEFAULT_PLAYER_HEALTH: i32 = 100;
 pub const PLAYER_SPEED: f32 = 5.2;
 pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
+pub const PICKUP_COLLECT_RADIUS: f32 = 0.8;
 pub const PISTOL_COOLDOWN_TICKS: u16 = 18;
 pub const PISTOL_PROJECTILE_SPEED: f32 = 18.0;
 pub const PISTOL_PROJECTILE_LIFETIME_TICKS: u16 = 45;
@@ -137,6 +138,22 @@ pub struct ArenaObject {
     pub damage: u32,
     pub health: u32,
     pub max_health: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PickupRegistration {
+    pub id: String,
+    pub kind: String,
+    pub position: [f32; 2],
+    pub amount: u32,
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct Pickup {
+    pub id: String,
+    pub kind: String,
+    pub amount: u32,
+    pub available: bool,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -332,6 +349,7 @@ pub struct GameplayEvent {
     pub tick: u64,
     pub kind: String,
     pub entity_id: Option<String>,
+    pub player_id: Option<String>,
     pub position: Option<[f32; 2]>,
     pub radius: Option<f32>,
     pub damage: Option<u32>,
@@ -357,6 +375,15 @@ pub struct ArenaObjectSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PickupSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub position: [f32; 2],
+    pub amount: u32,
+    pub available: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WaveSnapshot {
     pub wave: u32,
     pub phase: String,
@@ -379,6 +406,7 @@ pub struct GameplaySnapshot {
     pub players: Vec<PlayerSnapshot>,
     pub zombies: Vec<ZombieSnapshot>,
     pub arena_objects: Vec<ArenaObjectSnapshot>,
+    pub pickups: Vec<PickupSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
     pub events: Vec<GameplayEvent>,
     pub wave_state: WaveSnapshot,
@@ -423,6 +451,7 @@ impl Plugin for BevyGameplayPlugin {
                     tick_weapon_cooldowns,
                     fire_weapons,
                     move_players,
+                    collect_pickups,
                     move_projectiles,
                     move_zombies,
                     resolve_enemy_contact_attacks,
@@ -571,6 +600,20 @@ pub fn spawn_arena_object(world: &mut World, registration: ArenaObjectRegistrati
             Position(Vec2::from_array(registration.position)),
             Size(Vec2::from_array(registration.size)),
             Velocity(Vec2::ZERO),
+        ))
+        .id()
+}
+
+pub fn spawn_pickup(world: &mut World, registration: PickupRegistration) -> Entity {
+    world
+        .spawn((
+            Pickup {
+                id: registration.id,
+                kind: read_pickup_kind(&registration.kind).to_owned(),
+                amount: registration.amount,
+                available: true,
+            },
+            Position(Vec2::from_array(registration.position)),
         ))
         .id()
 }
@@ -777,6 +820,31 @@ impl BevyGameplaySimulation {
         Ok(())
     }
 
+    #[wasm_bindgen(js_name = registerPickup)]
+    pub fn register_pickup(
+        &mut self,
+        id: String,
+        kind: String,
+        x: f32,
+        y: f32,
+        amount: u32,
+    ) -> Result<(), JsValue> {
+        if contains_pickup(self.app.world_mut(), &id) {
+            return Err(JsValue::from_str("Pickup already exists."));
+        }
+
+        spawn_pickup(
+            self.app.world_mut(),
+            PickupRegistration {
+                id,
+                kind,
+                position: [x, y],
+                amount,
+            },
+        );
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = removePlayer)]
     pub fn remove_player(&mut self, id: String) -> bool {
         remove_player(self.app.world_mut(), &id)
@@ -790,6 +858,11 @@ impl BevyGameplaySimulation {
     #[wasm_bindgen(js_name = removeArenaObject)]
     pub fn remove_arena_object(&mut self, id: String) -> bool {
         remove_arena_object(self.app.world_mut(), &id)
+    }
+
+    #[wasm_bindgen(js_name = removePickup)]
+    pub fn remove_pickup(&mut self, id: String) -> bool {
+        remove_pickup(self.app.world_mut(), &id)
     }
 
     pub fn reset(&mut self) {
@@ -1060,6 +1133,19 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         .collect::<Vec<_>>();
     arena_objects.sort_by(|left, right| left.id.cmp(&right.id));
 
+    let mut pickups = world
+        .query::<(&Pickup, &Position)>()
+        .iter(world)
+        .map(|(pickup, position)| PickupSnapshot {
+            id: pickup.id.clone(),
+            kind: pickup.kind.clone(),
+            position: position.0.to_array(),
+            amount: pickup.amount,
+            available: pickup.available,
+        })
+        .collect::<Vec<_>>();
+    pickups.sort_by(|left, right| left.id.cmp(&right.id));
+
     GameplaySnapshot {
         tick,
         score: match_progress.score,
@@ -1067,6 +1153,7 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         players,
         zombies,
         arena_objects,
+        pickups,
         projectiles,
         events,
         wave_state: wave_snapshot(world),
@@ -1164,6 +1251,13 @@ fn contains_arena_object(world: &mut World, arena_object_id: &str) -> bool {
         .any(|arena_object| arena_object.id == arena_object_id)
 }
 
+fn contains_pickup(world: &mut World, pickup_id: &str) -> bool {
+    world
+        .query::<&Pickup>()
+        .iter(world)
+        .any(|pickup| pickup.id == pickup_id)
+}
+
 fn remove_player(world: &mut World, player_id: &str) -> bool {
     let entity = world
         .query::<(Entity, &Player)>()
@@ -1209,6 +1303,20 @@ fn remove_arena_object(world: &mut World, arena_object_id: &str) -> bool {
     true
 }
 
+fn remove_pickup(world: &mut World, pickup_id: &str) -> bool {
+    let entity = world
+        .query::<(Entity, &Pickup)>()
+        .iter(world)
+        .find_map(|(entity, pickup)| (pickup.id == pickup_id).then_some(entity));
+
+    let Some(entity) = entity else {
+        return false;
+    };
+
+    world.despawn(entity);
+    true
+}
+
 fn reset_gameplay_world(world: &mut World) {
     let entities = world
         .query_filtered::<Entity, Or<(
@@ -1216,6 +1324,7 @@ fn reset_gameplay_world(world: &mut World) {
             With<Zombie>,
             With<Projectile>,
             With<ArenaObject>,
+            With<Pickup>,
         )>>()
         .iter(world)
         .collect::<Vec<_>>();
@@ -1945,6 +2054,85 @@ fn move_players(
     }
 }
 
+fn collect_pickups(
+    mut commands: Commands,
+    tick: Res<SimulationTick>,
+    mut gameplay_events: ResMut<GameplayEvents>,
+    mut players: Query<(&mut Player, &Position, &mut PlayerWeapons), Without<Pickup>>,
+    pickups: Query<(Entity, &Pickup, &Position), Without<Player>>,
+) {
+    for (pickup_entity, pickup, pickup_position) in &pickups {
+        if !pickup.available {
+            continue;
+        }
+
+        let Some((mut player, _, mut weapons)) =
+            players.iter_mut().find(|(player, player_position, _)| {
+                player.status == "alive"
+                    && player_position.0.distance_squared(pickup_position.0)
+                        <= PICKUP_COLLECT_RADIUS * PICKUP_COLLECT_RADIUS
+            })
+        else {
+            continue;
+        };
+
+        apply_pickup(&mut player, &mut weapons, pickup);
+        gameplay_events.next_seq += 1;
+        let seq = gameplay_events.next_seq;
+        gameplay_events.current_tick.push(GameplayEvent {
+            seq,
+            tick: tick.0,
+            kind: "pickup-collected".to_owned(),
+            entity_id: Some(pickup.id.clone()),
+            player_id: Some(player.id.clone()),
+            position: Some(pickup_position.0.to_array()),
+            radius: None,
+            damage: None,
+            knockback_impulse: None,
+            affected_entity_ids: Vec::new(),
+        });
+        commands.entity(pickup_entity).despawn();
+    }
+}
+
+fn apply_pickup(player: &mut Player, weapons: &mut PlayerWeapons, pickup: &Pickup) {
+    match pickup.kind.as_str() {
+        "health" => {
+            player.health = (player.health + pickup.amount as i32).min(player.max_health);
+        }
+        "ammo" => {
+            refill_limited_weapons(weapons, pickup.amount);
+        }
+        "shotgun" => {
+            add_weapon_ammo(&mut weapons.shotgun, pickup.amount);
+        }
+        "grenades" => {
+            add_weapon_ammo(&mut weapons.grenade, pickup.amount);
+        }
+        _ => {}
+    }
+}
+
+fn refill_limited_weapons(weapons: &mut PlayerWeapons, amount: u32) {
+    if weapons.shotgun.available {
+        add_weapon_ammo(&mut weapons.shotgun, amount);
+    }
+
+    if weapons.grenade.available {
+        add_weapon_ammo(&mut weapons.grenade, (amount / 6).max(1));
+    }
+}
+
+fn add_weapon_ammo(weapon: &mut PlayerWeaponState, amount: u32) {
+    weapon.available = true;
+    weapon.ammo = Some(
+        weapon
+            .ammo
+            .unwrap_or(0)
+            .saturating_add(amount.min(u16::MAX as u32) as u16),
+    );
+}
+
 fn move_projectiles(
     mut commands: Commands,
     tick: Res<SimulationTick>,
@@ -2294,11 +2482,13 @@ fn explode_grenade(
     }
 
     gameplay_events.next_seq += 1;
+    let seq = gameplay_events.next_seq;
     gameplay_events.current_tick.push(GameplayEvent {
-        seq: gameplay_events.next_seq,
+        seq,
         tick,
         kind: "explosion".to_owned(),
         entity_id: Some(projectile.id.clone()),
+        player_id: None,
         position: Some(position.to_array()),
         radius: Some(radius),
         damage: Some(projectile.damage),
@@ -2539,6 +2729,16 @@ fn read_body_mode(body_mode: Option<&str>) -> &'static str {
     match body_mode {
         Some("dynamic") => "dynamic",
         _ => "fixed",
+    }
+}
+
+fn read_pickup_kind(kind: &str) -> &'static str {
+    match kind {
+        "health" => "health",
+        "ammo" => "ammo",
+        "shotgun" => "shotgun",
+        "grenades" => "grenades",
+        _ => "health",
     }
 }
 
@@ -3186,6 +3386,127 @@ mod tests {
             snapshot.events[0].affected_entity_ids,
             vec!["wave-1-zombie-1".to_owned()]
         );
+    }
+
+    #[test]
+    fn alive_players_collect_pickups_and_receive_rewards() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            60,
+            DEFAULT_PLAYER_HEALTH,
+            "grenade",
+        );
+        for registration in [
+            PickupRegistration {
+                id: "health-1".to_owned(),
+                kind: "health".to_owned(),
+                position: [0.2, 0.0],
+                amount: 25,
+            },
+            PickupRegistration {
+                id: "shotgun-1".to_owned(),
+                kind: "shotgun".to_owned(),
+                position: [0.3, 0.0],
+                amount: 6,
+            },
+            PickupRegistration {
+                id: "grenades-1".to_owned(),
+                kind: "grenades".to_owned(),
+                position: [0.4, 0.0],
+                amount: 2,
+            },
+            PickupRegistration {
+                id: "ammo-1".to_owned(),
+                kind: "ammo".to_owned(),
+                position: [0.5, 0.0],
+                amount: 6,
+            },
+        ] {
+            spawn_pickup(app.world_mut(), registration);
+        }
+
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player = &snapshot.players[0];
+
+        assert!(snapshot.pickups.is_empty());
+        assert_eq!(player.health, 85);
+        assert_eq!(player.weapons.shotgun.available, true);
+        assert_eq!(player.weapons.shotgun.ammo, Some(12));
+        assert_eq!(player.weapons.grenade.ammo, Some(6));
+        assert_eq!(snapshot.events.len(), 4);
+        assert!(snapshot
+            .events
+            .iter()
+            .all(|event| event.kind == "pickup-collected"
+                && event.player_id.as_deref() == Some("player1")));
+    }
+
+    #[test]
+    fn downed_players_do_not_collect_pickups() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            0,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_pickup(
+            app.world_mut(),
+            PickupRegistration {
+                id: "health-1".to_owned(),
+                kind: "health".to_owned(),
+                position: [0.0, 0.0],
+                amount: 25,
+            },
+        );
+
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+
+        assert_eq!(snapshot.players[0].health, 0);
+        assert_eq!(snapshot.pickups.len(), 1);
+        assert!(snapshot.events.is_empty());
+    }
+
+    #[test]
+    fn removes_and_resets_pickups() {
+        let mut app = build_headless_gameplay_app();
+        spawn_pickup(
+            app.world_mut(),
+            PickupRegistration {
+                id: "pickup-1".to_owned(),
+                kind: "health".to_owned(),
+                position: [0.0, 0.0],
+                amount: 25,
+            },
+        );
+
+        let populated_snapshot = snapshot(app.world_mut());
+        assert_eq!(populated_snapshot.pickups.len(), 1);
+        assert_eq!(populated_snapshot.pickups[0].id, "pickup-1");
+        assert!(populated_snapshot.pickups[0].available);
+
+        assert!(remove_pickup(app.world_mut(), "pickup-1"));
+        assert!(snapshot(app.world_mut()).pickups.is_empty());
+
+        spawn_pickup(
+            app.world_mut(),
+            PickupRegistration {
+                id: "pickup-2".to_owned(),
+                kind: "shotgun".to_owned(),
+                position: [1.0, 0.0],
+                amount: 6,
+            },
+        );
+        reset_gameplay_world(app.world_mut());
+        assert!(snapshot(app.world_mut()).pickups.is_empty());
     }
 
     #[test]

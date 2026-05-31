@@ -207,7 +207,10 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   registerPickup(_registration: SimulationPickupRegistration): SimulationPickupState {
-    throw unsupported('Pickups are not supported by the Bevy adapter yet.')
+    this.registerPickupCore(_registration)
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+
+    return this.requirePickup(_registration.id)
   }
 
   removeEntity(entityType: SimulationEntityType, entityId: string): void {
@@ -224,8 +227,10 @@ class BevyGameSimulation implements GameSimulation {
         this.gameplay.removeArenaObject(entityId)
         break
       case 'projectile':
-      case 'pickup':
         throw unsupported(`Removing ${entityType} entities is not supported by the Bevy adapter yet.`)
+      case 'pickup':
+        this.gameplay.removePickup(entityId)
+        break
     }
 
     this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
@@ -286,7 +291,7 @@ class BevyGameSimulation implements GameSimulation {
           enemies: Object.fromEntries(this.lastSnapshot.enemies.map(enemy => [enemy.id, enemy])),
           arenaObjects: Object.fromEntries(this.lastSnapshot.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject])),
           projectiles: Object.fromEntries(this.lastSnapshot.projectiles.map(projectile => [projectile.id, projectile])),
-          pickups: {},
+          pickups: Object.fromEntries(this.lastSnapshot.pickups.map(pickup => [pickup.id, pickup])),
         },
       },
       queuedCommands: [],
@@ -315,6 +320,9 @@ class BevyGameSimulation implements GameSimulation {
     }
     for (const arenaObject of config.arenaObjects ?? []) {
       this.registerArenaObjectCore(arenaObject)
+    }
+    for (const pickup of config.pickups ?? []) {
+      this.registerPickupCore(pickup)
     }
     this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
   }
@@ -364,6 +372,16 @@ class BevyGameSimulation implements GameSimulation {
     return arenaObject
   }
 
+  private requirePickup(pickupId: string): SimulationPickupState {
+    const pickup = this.lastSnapshot.pickups.find(candidate => candidate.id === pickupId)
+
+    if (!pickup) {
+      throw new Error(`Bevy pickup ${pickupId} was not registered.`)
+    }
+
+    return pickup
+  }
+
   private registerPlayerCore(registration: SimulationPlayerRegistration): void {
     this.playerMetadata.set(registration.id, registration)
     this.gameplay.registerPlayer(registration.id, 'host-local', [
@@ -411,6 +429,15 @@ class BevyGameSimulation implements GameSimulation {
     })
   }
 
+  private registerPickupCore(registration: SimulationPickupRegistration): void {
+    this.gameplay.registerPickup({
+      id: registration.id,
+      kind: registration.kind,
+      position: [registration.position.x, registration.position.y],
+      amount: registration.amount,
+    })
+  }
+
   private emit(kind: BevyLifecycleEventKind): void {
     this.events.push({
       seq: this.eventSeq++,
@@ -421,15 +448,16 @@ class BevyGameSimulation implements GameSimulation {
 
   private bevyGameplayEvents(events: readonly BevyGameplayEvent[]): SimulationEvent[] {
     return events.map((event) => {
-      if (event.kind !== 'explosion') {
+      if (event.kind !== 'explosion' && event.kind !== 'pickup-collected') {
         throw new Error(`Unsupported Bevy gameplay event kind: ${event.kind}`)
       }
 
       return {
         seq: this.eventSeq++,
         tick: event.tick,
-        kind: 'explosion',
+        kind: event.kind,
         entityId: event.entity_id ?? undefined,
+        playerId: event.player_id ?? undefined,
         position: event.position ? vectorFromTuple(event.position) : undefined,
         radius: event.radius ?? undefined,
         damage: event.damage ?? undefined,
@@ -512,6 +540,7 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
     } satisfies SimulationProjectileState
   })
   const arenaObjects = snapshot.arena_objects.map(bevyArenaObjectState)
+  const pickups = snapshot.pickups.map(bevyPickupState)
   const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
     arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
   ).length
@@ -556,7 +585,19 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
     enemies,
     arenaObjects,
     projectiles,
-    pickups: [],
+    pickups,
+  }
+}
+
+function bevyPickupState(
+  pickup: BevyGameplaySnapshot['pickups'][number],
+): SimulationPickupState {
+  return {
+    id: pickup.id,
+    kind: pickup.kind as SimulationPickupState['kind'],
+    position: vectorFromTuple(pickup.position),
+    amount: pickup.amount,
+    available: pickup.available,
   }
 }
 

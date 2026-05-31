@@ -69,6 +69,19 @@ export interface BevyGameplayProjectileSnapshot {
   lifetime_ticks: number
 }
 
+export interface BevyGameplayPickupRegistration {
+  id: string
+  kind: string
+  position: [number, number]
+  amount: number
+}
+
+export interface BevyGameplayPickupSnapshot extends BevyGameplayActorSnapshot {
+  kind: string
+  amount: number
+  available: boolean
+}
+
 export interface BevyGameplayZombieRegistration {
   id: string
   kind?: string
@@ -135,6 +148,7 @@ export interface BevyGameplayEvent {
   tick: number
   kind: string
   entity_id: string | null
+  player_id: string | null
   position: [number, number] | null
   radius: number | null
   damage: number | null
@@ -149,6 +163,7 @@ export interface BevyGameplaySnapshot {
   players: BevyGameplayPlayerSnapshot[]
   zombies: BevyGameplayZombieSnapshot[]
   arena_objects: BevyGameplayArenaObjectSnapshot[]
+  pickups: BevyGameplayPickupSnapshot[]
   projectiles: BevyGameplayProjectileSnapshot[]
   events: BevyGameplayEvent[]
   wave_state: BevyGameplayWaveSnapshot
@@ -285,6 +300,20 @@ export class WasmBevyGameplay {
 
   removeArenaObject(id: string): boolean {
     return this.core.removeArenaObject(id)
+  }
+
+  registerPickup(registration: BevyGameplayPickupRegistration): void {
+    this.core.registerPickup(
+      registration.id,
+      registration.kind,
+      registration.position[0],
+      registration.position[1],
+      registration.amount,
+    )
+  }
+
+  removePickup(id: string): boolean {
+    return this.core.removePickup(id)
   }
 
   reset(): void {

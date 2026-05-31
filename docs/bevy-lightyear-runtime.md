@@ -31,6 +31,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   score updates for pistol projectile defeats
 - active zombie contact attacks against alive players, including contact
   cooldowns, damage, knockback, and downing
+- Bevy-owned pickup registration, snapshots, collection, health rewards, ammo
+  rewards, shotgun shells, grenade uses, and pickup-collected events
 - Lightyear client and server plugin construction at the app boundary
 - Lightyear gameplay input and snapshot channels registered for raw-link
   client/server messaging
@@ -61,10 +63,12 @@ off walls and active zombies before their fuse expires, then emit Bevy-owned
 explosion events, damage active zombies in the blast radius, and apply explosion
 knockback. Active zombies apply Bevy-owned contact attacks against alive
 players, and downed players stop moving, firing, and attracting enemy targets.
-Breakable damage, pickups, wave clearing, grenade explosion effects on
-breakables and players, revives, match failure, later-wave enemy mixes, and full
-match rules are not complete yet. Unsupported full-game operations remain
-explicit adapter errors instead of silent fallback behavior.
+Bevy-owned pickups can grant health, refill already-held limited weapons, and
+grant shotgun shells or grenade uses. Breakable damage, pickup drops from waves
+or breakables, wave clearing, grenade explosion effects on breakables and
+players, revives, match failure, later-wave enemy mixes, and full match rules
+are not complete yet. Unsupported full-game operations remain explicit adapter
+errors instead of silent fallback behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

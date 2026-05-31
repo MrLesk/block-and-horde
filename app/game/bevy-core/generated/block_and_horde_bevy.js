@@ -237,6 +237,23 @@ export class BevyGameplaySimulation {
     }
     /**
      * @param {string} id
+     * @param {string} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} amount
+     */
+    registerPickup(id, kind, x, y, amount) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_registerPickup(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y, amount);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {string} id
      * @param {string} source
      * @param {number} x
      * @param {number} y
@@ -295,6 +312,16 @@ export class BevyGameplaySimulation {
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.bevygameplaysimulation_removeArenaObject(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * @param {string} id
+     * @returns {boolean}
+     */
+    removePickup(id) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_removePickup(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
     }
     /**
@@ -472,7 +499,7 @@ function __wbg_get_imports() {
             arg0.terminate();
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24370, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24416, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2);
             return ret;
         },
