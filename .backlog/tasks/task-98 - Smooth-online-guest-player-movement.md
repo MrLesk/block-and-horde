@@ -5,7 +5,7 @@ status: Done
 assignee:
   - Codex
 created_date: '2026-05-31 14:19'
-updated_date: '2026-05-31 14:43'
+updated_date: '2026-05-31 14:56'
 labels:
   - multiplayer
   - rendering
@@ -39,12 +39,11 @@ Online guests currently see their own fighter respond only after host-authored s
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Add a small presentation-only prediction path for the current guest's fighter, keyed by the guest player id and existing unacknowledged input sequence list.
-2. Apply prediction only to a cloned render snapshot exposed to the guest runtime; do not change outbound protocol messages, host simulation state, or non-player entities.
-3. Keep existing reconciliation authoritative: host snapshots clear acknowledged pending inputs using lastAppliedInputSeq, and prediction only uses the remaining unacknowledged inputs.
-4. Wire the guest runtime to render the predicted snapshot while keeping host-authored snapshots as the source for events, lifecycle, health, and reconciliation metadata.
-5. Add focused tests for prediction scoping and acknowledgement clearing, plus update docs to use the player-facing wording "current guest's fighter" / presentation-only prediction.
-6. Run targeted multiplayer/runtime tests, then lint, typecheck, full tests, format check, and multi-client smoke before commit/push.
+1. Replace pending-input-list replay with bounded latest-input presentation prediction based on elapsed time since the latest host snapshot was received.
+2. Keep prediction scoped to the current guest's fighter and perform a shallow snapshot/player clone instead of cloning the full snapshot tree.
+3. Reset the prediction clock on new host snapshot sequence numbers so host snapshots remain authoritative and acknowledgement clearing still controls pending inputs.
+4. Update tests to cover bounded latest-input prediction and no full-list replay behavior.
+5. Re-run targeted runtime/session tests, typecheck, lint, full tests, format check, and multi-client smoke before recommitting/pushing.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -53,12 +52,16 @@ Online guests currently see their own fighter respond only after host-authored s
 Discovery: GuestPeerSession already stores unacknowledged GuestPredictionInput values and exposes them through render.reconciliation.pendingInputs, but OnlineGuestRuntimeShell renders only the latest host snapshot. This explains input latency for the local online player while host-driven enemies remain smooth. Existing docs in docs/stack.md allow guests to predict their own player movement as presentation-only authority.
 
 Validation passed: bun test tests/game-runtime.test.ts; bun test tests/game-multiplayer-session.test.ts; bun run typecheck; bun run lint; bun run test; bun run format:check; bun run validate:multi-client -- --url http://127.0.0.1:8787 --timeout 30000. In-app browser reload check was attempted but the browser plugin reported no Codex browser route for the current session.
+
+Regression after initial completion: replaying the whole pending input list every render frame creates a sawtooth. The guest runs farther ahead as pending inputs accumulate, then snaps back when host snapshots acknowledge them. Full structuredClone prediction also adds avoidable per-frame CPU pressure on same-machine testing.
+
+Follow-up correction: replaced full pending-queue replay with latest-input prediction bounded by elapsed time since the last host snapshot, and changed prediction to shallow-clone only the players array/current fighter. Validation passed after correction: bun test tests/game-runtime.test.ts tests/game-multiplayer-session.test.ts; bun run typecheck; bun run lint; bun run test; bun run format:check; bun run validate:multi-client -- --url http://127.0.0.1:8787 --timeout 30000.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added presentation-only prediction for the current guest's fighter using the guest session's existing unacknowledged input list. The guest runtime now re-reads reconciliation state after sending input, clones the authoritative host snapshot for rendering, and advances only the current guest's fighter by pending movement/aim inputs. Host snapshots remain authoritative, acknowledged inputs are still cleared by lastAppliedInputSeq, and remote players/enemies/projectiles/pickups/arena objects stay host-authored. Added focused runtime tests for prediction scoping and immutability, and updated protocol docs to clarify that guest prediction is presentation-only.
+Added a corrected presentation-only smoothing path for the current guest's fighter. The first attempt replayed all pending inputs per render frame, which could make the guest run ahead and snap back on acknowledgement; the corrected version uses only the latest unacknowledged input and bounds prediction by elapsed time since the last host snapshot. The prediction shallow-clones only the players array/current fighter, keeps host snapshots authoritative, and leaves remote players, enemies, projectiles, pickups, arena objects, health, and match state host-authored. Runtime tests now verify scoped/latest-input prediction and no full-snapshot mutation, and protocol docs clarify prediction remains presentation-only.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

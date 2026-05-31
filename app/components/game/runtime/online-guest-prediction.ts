@@ -1,12 +1,13 @@
 import type { GuestPredictionInput } from '../../../game/multiplayer/session'
-import { SIMULATION_TICK_RATE, type SimulationSnapshot, type SimulationVector } from '../../../game/simulation'
+import type { SimulationSnapshot, SimulationVector } from '../../../game/simulation'
 
-const MAX_PRESENTATION_PREDICTION_TICKS = 12
+const MAX_PRESENTATION_PREDICTION_MS = 75
 
 export function applyOnlineGuestPresentationPrediction(
   snapshot: SimulationSnapshot,
   playerId: string,
   pendingInputs: readonly GuestPredictionInput[],
+  elapsedSinceSnapshotMs: number,
 ): SimulationSnapshot {
   if (snapshot.lifecycle !== 'running' || pendingInputs.length === 0) {
     return snapshot
@@ -18,47 +19,58 @@ export function applyOnlineGuestPresentationPrediction(
     return snapshot
   }
 
-  const predicted = structuredClone(snapshot)
-  const player = predicted.players[playerIndex]
+  const latestInput = pendingInputs[pendingInputs.length - 1]
 
-  if (!player) {
+  if (!latestInput) {
     return snapshot
   }
 
-  const tickRate = snapshot.tickRate > 0 ? snapshot.tickRate : SIMULATION_TICK_RATE
-  const secondsPerTick = 1 / tickRate
-  const inputs = pendingInputs.slice(-MAX_PRESENTATION_PREDICTION_TICKS)
+  const players = snapshot.players.slice()
+  const basePlayer = players[playerIndex]
 
-  for (const input of inputs) {
-    const movement = normalizeVector(input.move)
-    const aim = normalizeVector(input.aim)
-    const alive = player.status === 'alive'
-    const velocity = alive
-      ? {
-          x: movement.x * player.movementSpeed,
-          y: movement.y * player.movementSpeed,
-        }
-      : { x: 0, y: 0 }
+  if (!basePlayer) {
+    return snapshot
+  }
 
-    player.movementIntent = alive ? movement : { x: 0, y: 0 }
-    player.velocity = velocity
-    player.firing = alive && input.fire
+  const predictedSeconds = Math.min(
+    Math.max(0, elapsedSinceSnapshotMs),
+    MAX_PRESENTATION_PREDICTION_MS,
+  ) / 1000
+  const player: SimulationSnapshot['players'][number] = { ...basePlayer }
 
-    if (vectorActive(aim)) {
-      player.aimDirection = aim
-    } else if (vectorActive(movement)) {
-      player.aimDirection = movement
-    }
+  players[playerIndex] = player
 
-    if (alive) {
-      player.position = {
-        x: player.position.x + velocity.x * secondsPerTick,
-        y: player.position.y + velocity.y * secondsPerTick,
+  const movement = normalizeVector(latestInput.move)
+  const aim = normalizeVector(latestInput.aim)
+  const alive = player.status === 'alive'
+  const velocity = alive
+    ? {
+        x: movement.x * player.movementSpeed,
+        y: movement.y * player.movementSpeed,
       }
+    : { x: 0, y: 0 }
+
+  player.movementIntent = alive ? movement : { x: 0, y: 0 }
+  player.velocity = velocity
+  player.firing = alive && latestInput.fire
+
+  if (vectorActive(aim)) {
+    player.aimDirection = aim
+  } else if (vectorActive(movement)) {
+    player.aimDirection = movement
+  }
+
+  if (alive) {
+    player.position = {
+      x: player.position.x + velocity.x * predictedSeconds,
+      y: player.position.y + velocity.y * predictedSeconds,
     }
   }
 
-  return predicted
+  return {
+    ...snapshot,
+    players,
+  }
 }
 
 function normalizeVector(vector: SimulationVector): SimulationVector {

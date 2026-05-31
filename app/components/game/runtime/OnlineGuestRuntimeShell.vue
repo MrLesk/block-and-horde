@@ -34,6 +34,8 @@ type HostSnapshot = NonNullable<GuestPeerSnapshot['render']['currentSnapshot']>
 let animationFrameId: number | null = null
 let clientTick = 0
 let disposed = false
+let lastHostSnapshotReceivedAtMs = 0
+let lastHostSnapshotSeq: number | null = null
 let lastRenderedEventSeq = 0
 let renderer: GameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
@@ -56,6 +58,8 @@ const touchWeaponState = computed(() => buildTouchWeaponState(
 
 onMounted(() => {
   disposed = false
+  lastHostSnapshotReceivedAtMs = 0
+  lastHostSnapshotSeq = null
   runtime = createGameRuntime(window)
   runtimeController.value = runtime
   runtime.start()
@@ -71,6 +75,8 @@ onUnmounted(() => {
 
   renderer?.destroy()
   renderer = null
+  lastHostSnapshotReceivedAtMs = 0
+  lastHostSnapshotSeq = null
   runtime?.cleanup()
   runtime = null
   runtimeController.value = null
@@ -111,6 +117,10 @@ function renderFrame(nowMs: number): void {
   const runtimeState = runtime.snapshot()
   let peer = props.client.peerSnapshot()
   let hostSnapshot = peer?.render.currentSnapshot
+  if (hostSnapshot && hostSnapshot.snapshotSeq !== lastHostSnapshotSeq) {
+    lastHostSnapshotSeq = hostSnapshot.snapshotSeq
+    lastHostSnapshotReceivedAtMs = nowMs
+  }
   const authoritativeSnapshot = hostSnapshot
     ? simulationSnapshotFromHostSnapshot(hostSnapshot)
     : simulationSnapshot.value
@@ -127,6 +137,7 @@ function renderFrame(nowMs: number): void {
       authoritativeSnapshot,
       peer.playerId,
       peer.render.reconciliation.pendingInputs,
+      nowMs - lastHostSnapshotReceivedAtMs,
     )
 
     simulationSnapshot.value = renderSnapshot

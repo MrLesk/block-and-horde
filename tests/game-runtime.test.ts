@@ -913,7 +913,7 @@ describe('online guest input mapping', () => {
 })
 
 describe('online guest presentation prediction', () => {
-  it('predicts only the current guest fighter from unacknowledged inputs', () => {
+  it('predicts only the current guest fighter from the latest unacknowledged input', () => {
     const snapshot = simulationSnapshot({
       matchId: 'prediction-match',
       players: [
@@ -953,27 +953,27 @@ describe('online guest presentation prediction', () => {
       {
         inputSeq: 2,
         clientTick: 2,
-        move: { x: 1, y: 0 },
-        aim: { x: 1, y: 0 },
+        move: { x: 0, y: 1 },
+        aim: { x: 0, y: 1 },
         fire: true,
         switchWeapon: 'none',
       },
-    ])
+    ], 50)
 
     expect(predicted).not.toBe(snapshot)
-    expect(predicted.players[0]?.position).toEqual({ x: 3, y: 0 })
+    expect(predicted.players[0]?.position).toEqual({ x: 2, y: 1.5 })
     expect(predicted.players[0]).toEqual(expect.objectContaining({
-      velocity: { x: 30, y: 0 },
-      movementIntent: { x: 1, y: 0 },
-      aimDirection: { x: 1, y: 0 },
+      velocity: { x: 0, y: 30 },
+      movementIntent: { x: 0, y: 1 },
+      aimDirection: { x: 0, y: 1 },
       firing: true,
     }))
     expect(predicted.players[1]?.position).toEqual({ x: 10, y: 0 })
-    expect(predicted.enemies).toEqual(snapshot.enemies)
-    expect(predicted.projectiles).toEqual(snapshot.projectiles)
-    expect(predicted.pickups).toEqual(snapshot.pickups)
-    expect(predicted.arenaObjects).toEqual(snapshot.arenaObjects)
-    expect(predicted.inputSeqByPlayer).toEqual(snapshot.inputSeqByPlayer)
+    expect(predicted.enemies).toBe(snapshot.enemies)
+    expect(predicted.projectiles).toBe(snapshot.projectiles)
+    expect(predicted.pickups).toBe(snapshot.pickups)
+    expect(predicted.arenaObjects).toBe(snapshot.arenaObjects)
+    expect(predicted.inputSeqByPlayer).toBe(snapshot.inputSeqByPlayer)
     expect(snapshot.players[0]?.position).toEqual({ x: 2, y: 0 })
   })
 
@@ -991,7 +991,7 @@ describe('online guest presentation prediction', () => {
       lifecycle: 'running',
     })
 
-    expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [])).toBe(snapshot)
+    expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [], 50)).toBe(snapshot)
   })
 })
 
