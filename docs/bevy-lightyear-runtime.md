@@ -17,6 +17,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - player movement intent, aim direction, firing state, and last applied input
   sequence in browser snapshots
 - zombie pursuit toward active players
+- Bevy-owned player health, alive/down status, and contact knockback state
 - weapon cooldown, firing, stable projectile identity, projectile travel, and
   pistol projectile hits against active zombies
 - reset plus player and zombie removal for lobby roster and restart flows
@@ -28,6 +29,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   warning state and activation into moving zombies
 - Bevy-owned zombie health, knockback, defeat state, enemy defeat count, and
   score updates for pistol projectile defeats
+- active zombie contact attacks against alive players, including contact
+  cooldowns, damage, knockback, and downing
 - Lightyear client and server plugin construction at the app boundary
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
@@ -41,10 +44,13 @@ projectiles in the Bevy tick. Entrance objects now start the first horde wave
 and spawn warning-state zombies that become active after the warning duration.
 Pistol projectiles now carry stable ids and combat fields in snapshots, damage
 active zombies along the traveled segment, and update Bevy-owned enemy defeat
-count, score, and wave defeated count when a zombie is defeated. Breakable
-damage, pickups, wave clearing, non-pistol weapons, later-wave enemy mixes, and
-full match rules are not complete yet. Unsupported full-game operations remain
-explicit adapter errors instead of silent fallback behavior.
+count, score, and wave defeated count when a zombie is defeated. Active zombies
+also apply Bevy-owned contact attacks against alive players, and downed players
+stop moving, firing, and attracting enemy targets in the Bevy slice. Breakable
+damage, pickups, wave clearing, non-pistol weapons, revives, match failure,
+later-wave enemy mixes, and full match rules are not complete yet. Unsupported
+full-game operations remain explicit adapter errors instead of silent fallback
+behavior.
 
 The online room host can now receive an injected simulation factory. Tests use
 that boundary to run the existing host and guest room lifecycle against the

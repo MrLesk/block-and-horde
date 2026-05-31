@@ -485,6 +485,89 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy-owned enemy contact damage and player downing', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-contact-attack',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          health: 10,
+          maxHealth: 100,
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 0.5, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+
+      const downedSnapshot = simulation.snapshot()
+      const downedPlayer = downedSnapshot.players[0]!
+      const attackingEnemy = downedSnapshot.enemies[0]!
+
+      expect(downedPlayer).toEqual(expect.objectContaining({
+        id: 'online-1',
+        status: 'down',
+        health: 0,
+        maxHealth: 100,
+        movementIntent: { x: 0, y: 0 },
+        firing: false,
+        knockbackVelocity: { x: -3, y: 0 },
+        lastInputSeq: 1,
+      }))
+      expect(attackingEnemy).toEqual(expect.objectContaining({
+        id: 'zombie-1',
+        targetPlayerId: 'online-1',
+        attackCooldownTicksRemaining: 36,
+      }))
+
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+
+      const ignoredInputSnapshot = simulation.snapshot()
+
+      expect(ignoredInputSnapshot.players[0]).toEqual(expect.objectContaining({
+        status: 'down',
+        movementIntent: { x: 0, y: 0 },
+        firing: false,
+        lastInputSeq: 2,
+      }))
+      expect(ignoredInputSnapshot.players[0]!.position).toEqual(downedPlayer.position)
+      expect(ignoredInputSnapshot.enemies[0]).toEqual(expect.objectContaining({
+        targetPlayerId: null,
+      }))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('keeps unsupported full-game operations explicit while the migration is partial', async () => {
     const simulation = await createBevyGameSimulation()
 

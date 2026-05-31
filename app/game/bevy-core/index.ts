@@ -12,6 +12,7 @@ export {
   createWasmBevyGameplay,
   type BevyGameplayActorSnapshot,
   type BevyGameplayInput,
+  type BevyGameplayPlayerRegistrationOptions,
   type BevyGameplayPlayerSource,
   type BevyGameplayProjectileSnapshot,
   type BevyGameplaySnapshot,

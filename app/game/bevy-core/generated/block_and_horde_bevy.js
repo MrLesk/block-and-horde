@@ -177,13 +177,15 @@ export class BevyGameplaySimulation {
      * @param {string} source
      * @param {number} x
      * @param {number} y
+     * @param {number} health
+     * @param {number} max_health
      */
-    registerPlayer(id, source, x, y) {
+    registerPlayer(id, source, x, y, health, max_health) {
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.bevygameplaysimulation_registerPlayer(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y);
+        const ret = wasm.bevygameplaysimulation_registerPlayer(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y, health, max_health);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

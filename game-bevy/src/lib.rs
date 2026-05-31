@@ -16,6 +16,7 @@ use wasm_bindgen::prelude::*;
 
 pub const FIXED_TICK_RATE: f64 = 60.0;
 pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
+pub const DEFAULT_PLAYER_HEALTH: i32 = 100;
 pub const PLAYER_SPEED: f32 = 5.2;
 pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
 pub const PISTOL_COOLDOWN_TICKS: u16 = 18;
@@ -50,6 +51,9 @@ pub enum PlayerSource {
 pub struct Player {
     pub id: String,
     pub source: PlayerSource,
+    pub status: String,
+    pub health: i32,
+    pub max_health: i32,
 }
 
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -237,10 +241,14 @@ pub struct ZombieSnapshot {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlayerSnapshot {
     pub id: String,
+    pub status: String,
     pub position: [f32; 2],
+    pub knockback_velocity: [f32; 2],
     pub movement_intent: [f32; 2],
     pub aim_direction: [f32; 2],
     pub firing: bool,
+    pub health: i32,
+    pub max_health: i32,
     pub last_input_seq: u32,
 }
 
@@ -339,6 +347,7 @@ impl Plugin for BevyGameplayPlugin {
                     move_players,
                     move_projectiles,
                     move_zombies,
+                    resolve_enemy_contact_attacks,
                 )
                     .chain(),
             );
@@ -370,13 +379,37 @@ pub fn spawn_player(
     source: PlayerSource,
     position: [f32; 2],
 ) -> Entity {
+    spawn_player_with_health(
+        world,
+        id,
+        source,
+        position,
+        DEFAULT_PLAYER_HEALTH,
+        DEFAULT_PLAYER_HEALTH,
+    )
+}
+
+pub fn spawn_player_with_health(
+    world: &mut World,
+    id: impl Into<String>,
+    source: PlayerSource,
+    position: [f32; 2],
+    health: i32,
+    max_health: i32,
+) -> Entity {
+    let max_health = max_health.max(1);
+    let health = health.clamp(0, max_health);
     world
         .spawn((
             Player {
                 id: id.into(),
                 source,
+                status: if health > 0 { "alive" } else { "down" }.to_owned(),
+                health,
+                max_health,
             },
             Position(Vec2::from_array(position)),
+            KnockbackVelocity(Vec2::ZERO),
             MovementIntent(Vec2::ZERO),
             AimDirection(Vec2::X),
             InputCursor { last_input_seq: 0 },
@@ -448,6 +481,8 @@ impl BevyGameplaySimulation {
         source: String,
         x: f32,
         y: f32,
+        health: i32,
+        max_health: i32,
     ) -> Result<(), JsValue> {
         let source = match source.as_str() {
             "host-local" => PlayerSource::HostLocal,
@@ -459,7 +494,7 @@ impl BevyGameplaySimulation {
             return Err(JsValue::from_str("Player already exists."));
         }
 
-        spawn_player(self.app.world_mut(), id, source, [x, y]);
+        spawn_player_with_health(self.app.world_mut(), id, source, [x, y], health, max_health);
         Ok(())
     }
 
@@ -718,6 +753,7 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         .query::<(
             &Player,
             &Position,
+            &KnockbackVelocity,
             &MovementIntent,
             &AimDirection,
             &FireIntent,
@@ -725,12 +761,16 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         )>()
         .iter(world)
         .map(
-            |(player, position, movement, aim, fire, cursor)| PlayerSnapshot {
+            |(player, position, knockback_velocity, movement, aim, fire, cursor)| PlayerSnapshot {
                 id: player.id.clone(),
+                status: player.status.clone(),
                 position: position.0.to_array(),
+                knockback_velocity: knockback_velocity.0.to_array(),
                 movement_intent: movement.0.to_array(),
                 aim_direction: aim.0.to_array(),
                 firing: fire.0,
+                health: player.health,
+                max_health: player.max_health,
                 last_input_seq: cursor.last_input_seq,
             },
         )
@@ -1253,6 +1293,13 @@ fn apply_player_inputs(
         }
 
         cursor.last_input_seq = input.input_seq;
+
+        if player.status != "alive" {
+            movement.0 = Vec2::ZERO;
+            fire.0 = false;
+            continue;
+        }
+
         movement.0 = normalized_or_zero(Vec2::from_array(input.movement));
 
         let next_aim = normalized_or_zero(Vec2::from_array(input.aim));
@@ -1283,7 +1330,7 @@ fn fire_weapons(
     )>,
 ) {
     for (player, position, aim, fire, mut cooldown) in &mut players {
-        if !fire.0 || cooldown.remaining_ticks > 0 {
+        if player.status != "alive" || !fire.0 || cooldown.remaining_ticks > 0 {
             continue;
         }
 
@@ -1311,11 +1358,18 @@ fn fire_weapons(
 
 fn move_players(
     arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Player>>,
-    mut players: Query<(&mut Position, &MovementIntent), (With<Player>, Without<ArenaObject>)>,
+    mut players: Query<
+        (&Player, &mut Position, &MovementIntent),
+        (With<Player>, Without<ArenaObject>),
+    >,
 ) {
     let solid_rects = collect_solid_rects(&arena_objects);
 
-    for (mut position, movement) in &mut players {
+    for (player, mut position, movement) in &mut players {
+        if player.status != "alive" {
+            continue;
+        }
+
         position.0 = move_with_solid_rects(
             position.0,
             movement.0 * PLAYER_SPEED * FIXED_TIMESTEP,
@@ -1398,6 +1452,7 @@ fn move_zombies(
 ) {
     let player_positions = players
         .iter()
+        .filter(|(player, _)| player.status == "alive")
         .map(|(player, position)| (player.id.clone(), position.0))
         .collect::<Vec<_>>();
     let solid_rects = collect_solid_rects(&arena_objects);
@@ -1427,6 +1482,69 @@ fn move_zombies(
             ACTOR_COLLISION_RADIUS,
             &solid_rects,
         );
+    }
+}
+
+fn resolve_enemy_contact_attacks(
+    mut zombies: Query<(&mut Zombie, &Position), Without<Player>>,
+    mut players: ParamSet<(
+        Query<(Entity, &Player, &Position), Without<Zombie>>,
+        Query<
+            (
+                &mut Player,
+                &mut MovementIntent,
+                &mut FireIntent,
+                &mut KnockbackVelocity,
+            ),
+            Without<Zombie>,
+        >,
+    )>,
+) {
+    let alive_players = players
+        .p0()
+        .iter()
+        .filter(|(_, player, _)| player.status == "alive")
+        .map(|(entity, player, position)| (entity, player.id.clone(), position.0))
+        .collect::<Vec<_>>();
+
+    for (mut zombie, zombie_position) in &mut zombies {
+        if zombie.status != "active"
+            || zombie.health <= 0
+            || zombie.attack_cooldown_ticks_remaining > 0
+        {
+            continue;
+        }
+
+        let Some((player_entity, _, player_position)) =
+            nearest_contact_alive_player(zombie_position.0, zombie.contact_radius, &alive_players)
+        else {
+            continue;
+        };
+
+        let mut player_query = players.p1();
+        let Ok((mut player, mut movement, mut fire, mut knockback_velocity)) =
+            player_query.get_mut(player_entity)
+        else {
+            continue;
+        };
+
+        if player.status != "alive"
+            || !within_contact_radius(zombie_position.0, player_position, zombie.contact_radius)
+        {
+            continue;
+        }
+
+        let knockback_direction = contact_knockback_direction(zombie_position.0, player_position);
+
+        zombie.attack_cooldown_ticks_remaining = zombie.attack_cooldown_ticks;
+        player.health = (player.health - zombie.contact_damage as i32).max(0);
+        knockback_velocity.0 = knockback_direction * zombie.contact_knockback_impulse;
+
+        if player.health == 0 {
+            player.status = "down".to_owned();
+            movement.0 = Vec2::ZERO;
+            fire.0 = false;
+        }
     }
 }
 
@@ -1673,6 +1791,38 @@ fn nearest_player(origin: Vec2, candidates: &[(String, Vec2)]) -> Option<(String
                 .total_cmp(&origin.distance_squared(*right))
         })
         .map(|(player_id, position)| (player_id.clone(), *position))
+}
+
+fn nearest_contact_alive_player(
+    origin: Vec2,
+    contact_radius: f32,
+    candidates: &[(Entity, String, Vec2)],
+) -> Option<(Entity, String, Vec2)> {
+    let contact_radius_squared = contact_radius * contact_radius;
+
+    candidates
+        .iter()
+        .filter(|(_, _, position)| origin.distance_squared(*position) <= contact_radius_squared)
+        .min_by(|(_, _, left), (_, _, right)| {
+            origin
+                .distance_squared(*left)
+                .total_cmp(&origin.distance_squared(*right))
+        })
+        .map(|(entity, player_id, position)| (*entity, player_id.clone(), *position))
+}
+
+fn within_contact_radius(enemy_position: Vec2, player_position: Vec2, contact_radius: f32) -> bool {
+    enemy_position.distance_squared(player_position) <= contact_radius * contact_radius
+}
+
+fn contact_knockback_direction(enemy_position: Vec2, player_position: Vec2) -> Vec2 {
+    let direction = normalized_or_zero(player_position - enemy_position);
+
+    if direction == Vec2::ZERO {
+        Vec2::X
+    } else {
+        direction
+    }
 }
 
 fn normalized_or_zero(vector: Vec2) -> Vec2 {
@@ -2169,6 +2319,74 @@ mod tests {
         assert_eq!(snapshot.score, ZOMBIE_SCORE_VALUE);
         assert_eq!(snapshot.enemy_defeat_count, 1);
         assert_eq!(snapshot.wave_state.defeated, 1);
+    }
+
+    #[test]
+    fn active_zombies_damage_and_down_players_on_contact() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_health(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+            ZOMBIE_CONTACT_DAMAGE as i32,
+            DEFAULT_PLAYER_HEALTH,
+        );
+        spawn_zombie(app.world_mut(), "zombie-1", [0.5, 0.0]);
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "player1".to_owned(),
+                input_seq: 1,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        );
+
+        app.update();
+
+        let downed_snapshot = snapshot(app.world_mut());
+        let player = &downed_snapshot.players[0];
+        let zombie = &downed_snapshot.zombies[0];
+
+        assert_eq!(player.status, "down");
+        assert_eq!(player.health, 0);
+        assert_eq!(player.movement_intent, [0.0, 0.0]);
+        assert!(!player.firing);
+        assert_eq!(
+            player.knockback_velocity,
+            [-ZOMBIE_CONTACT_KNOCKBACK_IMPULSE, 0.0]
+        );
+        assert_eq!(
+            zombie.attack_cooldown_ticks_remaining,
+            ZOMBIE_ATTACK_COOLDOWN_TICKS
+        );
+        assert_eq!(zombie.target_player_id.as_deref(), Some("player1"));
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "player1".to_owned(),
+                input_seq: 2,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        );
+
+        app.update();
+
+        let ignored_input_snapshot = snapshot(app.world_mut());
+        let player_after_input = &ignored_input_snapshot.players[0];
+        let zombie_after_input = &ignored_input_snapshot.zombies[0];
+
+        assert_eq!(player_after_input.status, "down");
+        assert_eq!(player_after_input.movement_intent, [0.0, 0.0]);
+        assert!(!player_after_input.firing);
+        assert_eq!(player_after_input.last_input_seq, 2);
+        assert_eq!(zombie_after_input.target_player_id, None);
     }
 
     #[test]

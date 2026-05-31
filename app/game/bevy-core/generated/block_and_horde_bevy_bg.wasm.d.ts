@@ -12,7 +12,7 @@ export const bevygameplaysimulation_queueOutboundRawPacket: (a: number, b: numbe
 export const bevygameplaysimulation_queuePlayerInput: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
 export const bevygameplaysimulation_rawLinkSnapshot: (a: number, b: number, c: number) => [number, number, number, number];
 export const bevygameplaysimulation_registerArenaObject: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
-export const bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const bevygameplaysimulation_registerZombie: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number) => [number, number];
 export const bevygameplaysimulation_removeArenaObject: (a: number, b: number, c: number) => number;
 export const bevygameplaysimulation_removePlayer: (a: number, b: number, c: number) => number;

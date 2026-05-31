@@ -7,7 +7,10 @@ describe('Bevy/WASM gameplay bridge', () => {
     const gameplay = await createWasmBevyGameplay()
 
     try {
-      gameplay.registerPlayer('online-1', 'guest', [0, 0])
+      gameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        health: 75,
+        maxHealth: 90,
+      })
       gameplay.registerZombie({
         id: 'zombie-1',
         position: [2, 0],
@@ -24,6 +27,9 @@ describe('Bevy/WASM gameplay bridge', () => {
       expect(firstSnapshot.tick).toBe(1)
       expect(firstSnapshot.players[0]).toEqual(expect.objectContaining({
         id: 'online-1',
+        status: 'alive',
+        health: 75,
+        max_health: 90,
       }))
       expect(firstSnapshot.players[0]!.position[0]).toBeGreaterThan(0)
       expect(firstSnapshot.zombies[0]!.position[0]).toBeLessThan(2)

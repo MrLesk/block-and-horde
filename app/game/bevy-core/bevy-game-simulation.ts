@@ -271,10 +271,14 @@ class BevyGameSimulation implements GameSimulation {
 
       return bevyPlayerState({
         id: player.id,
+        status: player.status,
         position: vectorFromTuple(player.position),
+        knockbackVelocity: vectorFromTuple(player.knockback_velocity),
         movementIntent: vectorFromTuple(player.movement_intent),
         aimDirection: vectorFromTuple(player.aim_direction),
         firing: player.firing,
+        health: player.health,
+        maxHealth: player.max_health,
         previous,
         metadata,
         lastInputSeq: player.last_input_seq,
@@ -410,7 +414,10 @@ class BevyGameSimulation implements GameSimulation {
     this.gameplay.registerPlayer(registration.id, 'host-local', [
       registration.position.x,
       registration.position.y,
-    ])
+    ], {
+      health: registration.health,
+      maxHealth: registration.maxHealth,
+    })
   }
 
   private registerEnemyCore(registration: SimulationEnemyRegistration): void {
@@ -479,10 +486,14 @@ function bevyArenaObjectState(
 
 function bevyPlayerState(options: {
   id: string
+  status: string
   position: SimulationPlayerState['position']
+  knockbackVelocity: SimulationPlayerState['knockbackVelocity']
   movementIntent: SimulationPlayerState['movementIntent']
   aimDirection: SimulationPlayerState['aimDirection']
   firing: boolean
+  health: number
+  maxHealth: number
   previous?: SimulationPlayerState
   metadata?: SimulationPlayerRegistration
   lastInputSeq: number
@@ -491,17 +502,17 @@ function bevyPlayerState(options: {
   return {
     id: options.id,
     seat: options.metadata?.seat ?? options.id,
-    status: 'alive',
+    status: options.status as SimulationPlayerState['status'],
     position: options.position,
     velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
-    knockbackVelocity: { x: 0, y: 0 },
+    knockbackVelocity: options.knockbackVelocity,
     movementIntent: options.movementIntent,
     aimDirection: options.aimDirection,
     firing: options.firing,
     currentWeapon: 'pistol',
     weapons: bevyWeaponInventory(),
-    health: options.metadata?.health ?? options.previous?.health ?? 100,
-    maxHealth: options.metadata?.maxHealth ?? options.previous?.maxHealth ?? 100,
+    health: options.health,
+    maxHealth: options.maxHealth,
     revive: null,
     movementSpeed: options.metadata?.movementSpeed ?? PLAYER_SPEED,
     lastInputSeq: options.lastInputSeq,

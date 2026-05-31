@@ -10,10 +10,19 @@ export interface BevyGameplayActorSnapshot {
 }
 
 export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
+  status: string
+  knockback_velocity: [number, number]
   movement_intent: [number, number]
   aim_direction: [number, number]
   firing: boolean
+  health: number
+  max_health: number
   last_input_seq: number
+}
+
+export interface BevyGameplayPlayerRegistrationOptions {
+  health?: number
+  maxHealth?: number
 }
 
 export interface BevyGameplayZombieSnapshot extends BevyGameplayActorSnapshot {
@@ -172,8 +181,22 @@ function isNodeRuntime(): boolean {
 export class WasmBevyGameplay {
   constructor(private readonly core: WasmBevyGameplaySimulation) {}
 
-  registerPlayer(id: string, source: BevyGameplayPlayerSource, position: [number, number]): void {
-    this.core.registerPlayer(id, source, position[0], position[1])
+  registerPlayer(
+    id: string,
+    source: BevyGameplayPlayerSource,
+    position: [number, number],
+    options: BevyGameplayPlayerRegistrationOptions = {},
+  ): void {
+    const maxHealth = options.maxHealth ?? 100
+
+    this.core.registerPlayer(
+      id,
+      source,
+      position[0],
+      position[1],
+      options.health ?? maxHealth,
+      maxHealth,
+    )
   }
 
   registerZombie(registration: BevyGameplayZombieRegistration): void {
