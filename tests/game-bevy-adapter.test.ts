@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createBevyGameSimulation } from '../app/game/bevy-core'
 import { buildGameRenderFrame } from '../app/game/rendering'
+import { SIMULATION_FIXED_DELTA_MS } from '../app/game/simulation'
 
 describe('Bevy simulation adapter', () => {
   it('maps Bevy gameplay snapshots into the renderer-facing simulation contract', async () => {
@@ -89,6 +90,162 @@ describe('Bevy simulation adapter', () => {
       expect(frame.entities.some(entity => entity.kind === 'player')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'enemy')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'projectile')).toBe(true)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('accumulates sub-frame elapsed time before advancing Bevy fixed ticks', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-sub-frame-accumulator',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: false,
+        switchWeapon: 'none',
+      })
+
+      const halfDeltaMs = SIMULATION_FIXED_DELTA_MS / 2
+      const firstStep = simulation.step(halfDeltaMs)
+      const firstSnapshot = simulation.snapshot()
+
+      expect(firstStep).toEqual(expect.objectContaining({
+        tick: 0,
+        ticksAdvanced: 0,
+      }))
+      expect(firstSnapshot.players[0]!.position).toEqual({ x: 0, y: 0 })
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(halfDeltaMs)
+
+      const secondStep = simulation.step(halfDeltaMs)
+      const secondSnapshot = simulation.snapshot()
+
+      expect(secondStep).toEqual(expect.objectContaining({
+        tick: 1,
+        ticksAdvanced: 1,
+      }))
+      expect(secondSnapshot.players[0]!.position.x).toBeGreaterThan(0)
+      expect(simulation.inspect().state.clock.accumulatorMs).toBe(0)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('preserves Bevy adapter accumulator carryover between elapsed frames', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-accumulator-carryover',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+
+      const firstCarryMs = 3
+      const secondElapsedMs = SIMULATION_FIXED_DELTA_MS - firstCarryMs + 1
+
+      expect(simulation.step(SIMULATION_FIXED_DELTA_MS + firstCarryMs)).toEqual(expect.objectContaining({
+        tick: 1,
+        ticksAdvanced: 1,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(firstCarryMs)
+      expect(simulation.step(secondElapsedMs)).toEqual(expect.objectContaining({
+        tick: 2,
+        ticksAdvanced: 1,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(1)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('keeps manual Bevy fixed-tick stepping exact and independent from elapsed accumulation', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-manual-tick-step',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+
+      const halfDeltaMs = SIMULATION_FIXED_DELTA_MS / 2
+
+      simulation.step(halfDeltaMs)
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(halfDeltaMs)
+      expect(simulation.stepTicks(2)).toEqual(expect.objectContaining({
+        tick: 2,
+        ticksAdvanced: 2,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(halfDeltaMs)
+      expect(simulation.step(halfDeltaMs)).toEqual(expect.objectContaining({
+        tick: 3,
+        ticksAdvanced: 1,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBe(0)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('does not accrue elapsed-time ticks while the Bevy adapter is not running', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-non-running-accumulator',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      expect(simulation.step(SIMULATION_FIXED_DELTA_MS)).toEqual(expect.objectContaining({
+        tick: 0,
+        ticksAdvanced: 0,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBe(0)
+
+      simulation.start()
+      simulation.pause()
+
+      expect(simulation.step(SIMULATION_FIXED_DELTA_MS)).toEqual(expect.objectContaining({
+        tick: 0,
+        ticksAdvanced: 0,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBe(0)
+
+      simulation.end()
+
+      expect(simulation.step(SIMULATION_FIXED_DELTA_MS)).toEqual(expect.objectContaining({
+        tick: 0,
+        ticksAdvanced: 0,
+      }))
+      expect(simulation.inspect().state.clock.accumulatorMs).toBe(0)
     } finally {
       simulation.dispose()
     }

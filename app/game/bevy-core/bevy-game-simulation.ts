@@ -57,6 +57,7 @@ class BevyGameSimulation implements GameSimulation {
   }
   private eventSeq = 0
   private snapshotSeq = 0
+  private accumulatorMs = 0
   private readonly events: SimulationEvent[] = []
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
@@ -112,6 +113,7 @@ class BevyGameSimulation implements GameSimulation {
     this.lifecycle = 'lobby'
     this.config = config
     this.snapshotSeq = 0
+    this.accumulatorMs = 0
     this.inputSeqByPlayer = {}
     this.playerMetadata.clear()
     this.gameplay.reset()
@@ -189,9 +191,17 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   step(elapsedMs: number): SimulationStepResult {
-    const ticks = this.lifecycle === 'running'
-      ? Math.max(0, Math.floor(elapsedMs / SIMULATION_FIXED_DELTA_MS))
-      : 0
+    if (this.lifecycle !== 'running' || elapsedMs < 0) {
+      return this.stepTicks(0)
+    }
+
+    this.accumulatorMs += elapsedMs
+    const ticks = Math.floor(this.accumulatorMs / SIMULATION_FIXED_DELTA_MS)
+    this.accumulatorMs -= ticks * SIMULATION_FIXED_DELTA_MS
+
+    if (Math.abs(this.accumulatorMs) < Number.EPSILON) {
+      this.accumulatorMs = 0
+    }
 
     return this.stepTicks(ticks)
   }
@@ -223,7 +233,7 @@ class BevyGameSimulation implements GameSimulation {
           tickRate: SIMULATION_TICK_RATE,
           fixedDeltaMs: SIMULATION_FIXED_DELTA_MS,
           elapsedMs: this.lastSnapshot.tick * SIMULATION_FIXED_DELTA_MS,
-          accumulatorMs: 0,
+          accumulatorMs: this.accumulatorMs,
         },
         match: this.lastSnapshot.match,
         entities: {

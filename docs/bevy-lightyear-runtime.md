@@ -44,15 +44,17 @@ current production runtime until the Bevy path owns match play. Arena objects
 are Bevy-owned in this slice and solid arena objects constrain actors and
 projectiles in the Bevy tick. Entrance objects now start the first horde wave
 and spawn warning-state zombies that become active after the warning duration.
-Pistol projectiles now carry stable ids and combat fields in snapshots, damage
-active zombies along the traveled segment, and update Bevy-owned enemy defeat
-count, score, and wave defeated count when a zombie is defeated. Active zombies
-also apply Bevy-owned contact attacks against alive players, and downed players
-stop moving, firing, and attracting enemy targets in the Bevy slice. Breakable
-damage, pickups, wave clearing, non-pistol weapons, revives, match failure,
-later-wave enemy mixes, and full match rules are not complete yet. Unsupported
-full-game operations remain explicit adapter errors instead of silent fallback
-behavior.
+The TypeScript adapter accumulates render-frame elapsed time into fixed 60 Hz
+ticks using the same timing model as the current game core, so sub-frame display
+updates still carry forward into host-owned Bevy motion. Pistol projectiles now
+carry stable ids and combat fields in snapshots, damage active zombies along
+the traveled segment, and update Bevy-owned enemy defeat count, score, and wave
+defeated count when a zombie is defeated. Active zombies also apply Bevy-owned
+contact attacks against alive players, and downed players stop moving, firing,
+and attracting enemy targets in the Bevy slice. Breakable damage, pickups, wave
+clearing, non-pistol weapons, revives, match failure, later-wave enemy mixes,
+and full match rules are not complete yet. Unsupported full-game operations
+remain explicit adapter errors instead of silent fallback behavior.
 
 The online room host can now receive an injected simulation factory. Tests use
 that boundary to run the existing host and guest room lifecycle against the

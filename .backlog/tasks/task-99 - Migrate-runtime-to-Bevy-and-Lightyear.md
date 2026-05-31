@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 17:22'
+updated_date: '2026-05-31 17:28'
 labels:
   - architecture
   - runtime
@@ -77,6 +77,8 @@ Completed TASK-99.12: Bevy-backed simulations now expose Bevy-owned player healt
 Completed TASK-99.13: Bevy raw Lightyear links now carry typed `PlayerInput` and `GameplaySnapshot` messages through dedicated Lightyear channels over the DataChannel-compatible packet pump. Production room sessions still use JSON, and the full session cutover with prediction/interpolation/reconciliation remains future work.
 
 Completed TASK-99.14: online guests now render host-authored snapshots through a presentation-only interpolation pass before local-player prediction. This smooths remote player, enemy, projectile, and arena-object motion for the current JSON session and the Bevy snapshots that share the same renderer-facing shape, without changing host authority or the pending Bevy/Lightyear session cutover.
+
+Completed TASK-99.15: Bevy adapter now accumulates render-frame elapsed time into fixed ticks, preserving sub-tick carryover and matching the game-core timing contract. This removes dropped high-refresh frame time for host-owned Bevy player, zombie, and projectile motion.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
