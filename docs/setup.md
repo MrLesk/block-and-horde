@@ -125,7 +125,8 @@ local, and online rooms use the same signaling and WebRTC code path.
 The multi-client harness launches two isolated Chrome browser contexts against a
 local dev server or deployed app URL. It validates the host lobby route, room
 creation, invite join, signaling, WebRTC DataChannel connection, guest ready
-state, match-start state, and the game route mount.
+state, match-start state, Bevy Lightyear binary state traffic, and running host
+and guest render loops.
 
 Run the harness against an already running app:
 
@@ -161,7 +162,7 @@ The harness reports failures by stage:
 | `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
 | `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. |
 | `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected lobby state. |
-| `gameplay-startup` | The lobby connected, but match start or the game route mount did not complete. |
+| `gameplay-startup` | The lobby connected, but match start, the game route mount, Bevy Lightyear binary state traffic, or the running host and guest render loops did not complete. |
 
 Limitations:
 
@@ -179,8 +180,8 @@ Manual LAN smoke:
    invite link using the host machine's reachable LAN address.
 4. Choose an input in the guest browser, confirm the guest appears in the room
    roster, and start the match.
-5. Open the arena from both browsers and confirm the game route mounts without
-   console errors.
+5. Move or fire briefly from the guest browser and confirm both arenas keep
+   updating without console errors.
 
 Manual online smoke:
 
@@ -189,8 +190,10 @@ Manual online smoke:
    link with a browser on a different network.
 3. Choose an input in the guest browser, confirm the guest appears in the room
    roster, and start the match.
-4. Confirm developer tools show a valid selected WebRTC candidate pair.
-5. Close the host tab and confirm the guest sees the room-ended state in plain
+4. Move or fire briefly from the guest browser and confirm both arenas keep
+   updating without console errors.
+5. Confirm developer tools show a valid selected WebRTC candidate pair.
+6. Close the host tab and confirm the guest sees the room-ended state in plain
    player-facing language.
 
 ## Commands

@@ -9,6 +9,167 @@ import path from 'node:path'
 const defaultAppUrl = 'http://127.0.0.1:8787'
 const defaultTimeoutMs = 45_000
 const mdnsChromeFlag = '--disable-features=WebRtcHideLocalIpsWithMdns'
+const smokeInstrumentationScript = `
+(() => {
+  if (window.__blockAndHordeSmokeInstalled) {
+    return true
+  }
+
+  window.__blockAndHordeSmokeInstalled = true
+
+  const maxSamples = 600
+  const state = {
+    errors: [],
+    dataChannelSends: [],
+    dataChannelReceives: [],
+    animationFrameCount: 0
+  }
+
+  window.__blockAndHordeSmoke = state
+  window.__blockAndHordeSmokeErrors = state.errors
+
+  const record = (samples, sample) => {
+    samples.push({
+      ...sample,
+      atMs: Math.round(performance.now())
+    })
+    if (samples.length > maxSamples) {
+      samples.shift()
+    }
+  }
+  const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
+  const payloadKind = data => {
+    if (typeof data === 'string') {
+      return 'string'
+    }
+    if (data instanceof ArrayBuffer) {
+      return 'arraybuffer'
+    }
+    if (ArrayBuffer.isView(data)) {
+      return 'typed-array'
+    }
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      return 'blob'
+    }
+    return typeof data
+  }
+  const byteLength = data => {
+    if (typeof data === 'string') {
+      return textEncoder ? textEncoder.encode(data).byteLength : data.length
+    }
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+      return data.byteLength
+    }
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      return data.size
+    }
+    return 0
+  }
+  const messageType = data => {
+    if (typeof data !== 'string') {
+      return null
+    }
+    try {
+      return JSON.parse(data).type ?? null
+    } catch {
+      return null
+    }
+  }
+  const sampleFromPayload = (channel, data) => ({
+    label: channel.label,
+    readyState: channel.readyState,
+    payloadKind: payloadKind(data),
+    byteLength: byteLength(data),
+    messageType: messageType(data),
+    textPrefix: typeof data === 'string' ? data.slice(0, 160) : null
+  })
+  const instrumentDataChannel = channel => {
+    if (!channel || channel.__blockAndHordeSmokeInstrumented) {
+      return
+    }
+
+    Object.defineProperty(channel, '__blockAndHordeSmokeInstrumented', {
+      value: true
+    })
+
+    const originalSend = channel.send.bind(channel)
+    channel.send = data => {
+      record(state.dataChannelSends, sampleFromPayload(channel, data))
+      return originalSend(data)
+    }
+    channel.addEventListener('message', event => {
+      record(state.dataChannelReceives, sampleFromPayload(channel, event.data))
+    })
+  }
+
+  window.addEventListener('error', event => {
+    state.errors.push(String(event.error?.stack ?? event.message ?? 'window error'))
+  })
+  window.addEventListener('unhandledrejection', event => {
+    state.errors.push(String(event.reason?.stack ?? event.reason ?? 'unhandled rejection'))
+  })
+
+  if (typeof RTCPeerConnection !== 'undefined') {
+    const originalCreateDataChannel = RTCPeerConnection.prototype.createDataChannel
+    RTCPeerConnection.prototype.createDataChannel = function(label, options) {
+      const channel = originalCreateDataChannel.call(this, label, options)
+      instrumentDataChannel(channel)
+      return channel
+    }
+
+    const listenerMap = new WeakMap()
+    const wrapDataChannelListener = listener => {
+      if (!listener || (typeof listener !== 'function' && typeof listener.handleEvent !== 'function')) {
+        return listener
+      }
+
+      let wrapped = listenerMap.get(listener)
+      if (!wrapped) {
+        wrapped = function(event) {
+          instrumentDataChannel(event.channel)
+          if (typeof listener === 'function') {
+            return listener.call(this, event)
+          }
+          return listener.handleEvent.call(listener, event)
+        }
+        listenerMap.set(listener, wrapped)
+      }
+
+      return wrapped
+    }
+
+    const originalAddEventListener = RTCPeerConnection.prototype.addEventListener
+    const originalRemoveEventListener = RTCPeerConnection.prototype.removeEventListener
+
+    RTCPeerConnection.prototype.addEventListener = function(type, listener, options) {
+      return originalAddEventListener.call(
+        this,
+        type,
+        type === 'datachannel' ? wrapDataChannelListener(listener) : listener,
+        options
+      )
+    }
+    RTCPeerConnection.prototype.removeEventListener = function(type, listener, options) {
+      return originalRemoveEventListener.call(
+        this,
+        type,
+        type === 'datachannel' ? listenerMap.get(listener) ?? listener : listener,
+        options
+      )
+    }
+  }
+
+  if (typeof window.requestAnimationFrame === 'function') {
+    const originalRequestAnimationFrame = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = callback => originalRequestAnimationFrame(time => {
+      state.animationFrameCount += 1
+      return callback(time)
+    })
+  }
+
+  return true
+})()
+`
 
 class ValidationFailure extends Error {
   constructor(stage, message, details = {}) {
@@ -126,18 +287,10 @@ class BrowserPage {
     await this.cdp.send('Page.enable', {}, this.sessionId)
     await this.cdp.send('Log.enable', {}, this.sessionId)
     await this.cdp.send('Network.enable', {}, this.sessionId)
-    await this.evaluate(`
-      (() => {
-        window.__blockAndHordeSmokeErrors = []
-        window.addEventListener('error', event => {
-          window.__blockAndHordeSmokeErrors.push(String(event.error?.stack ?? event.message ?? 'window error'))
-        })
-        window.addEventListener('unhandledrejection', event => {
-          window.__blockAndHordeSmokeErrors.push(String(event.reason?.stack ?? event.reason ?? 'unhandled rejection'))
-        })
-        return true
-      })()
-    `)
+    await this.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: smokeInstrumentationScript,
+    }, this.sessionId)
+    await this.evaluate(smokeInstrumentationScript)
   }
 
   async navigate(url) {
@@ -195,6 +348,57 @@ class BrowserPage {
 
   async bodyText() {
     return this.evaluate('document.body?.innerText ?? ""')
+  }
+
+  async smokeSummary() {
+    return this.evaluate(`
+      (() => {
+        const smoke = window.__blockAndHordeSmoke ?? {
+          errors: [],
+          dataChannelSends: [],
+          dataChannelReceives: [],
+          animationFrameCount: 0
+        }
+        const summarize = samples => samples.reduce((summary, sample) => {
+          const label = sample.label ?? 'unknown'
+          const current = summary[label] ?? {
+            total: 0,
+            binary: 0,
+            string: 0,
+            bytes: 0,
+            messageTypes: {}
+          }
+
+          current.total += 1
+          current.bytes += sample.byteLength ?? 0
+          if (sample.payloadKind === 'string') {
+            current.string += 1
+          } else {
+            current.binary += 1
+          }
+          if (sample.messageType) {
+            current.messageTypes[sample.messageType] = (current.messageTypes[sample.messageType] ?? 0) + 1
+          }
+          summary[label] = current
+          return summary
+        }, {})
+        const stateSends = smoke.dataChannelSends.filter(sample => sample.label === 'bh-state-v1')
+        const stateReceives = smoke.dataChannelReceives.filter(sample => sample.label === 'bh-state-v1')
+
+        return {
+          animationFrameCount: smoke.animationFrameCount,
+          errorCount: smoke.errors.length,
+          errors: smoke.errors.slice(-8),
+          sendsByLabel: summarize(smoke.dataChannelSends),
+          receivesByLabel: summarize(smoke.dataChannelReceives),
+          stateBinarySendCount: stateSends.filter(sample => sample.payloadKind !== 'string').length,
+          stateBinaryReceiveCount: stateReceives.filter(sample => sample.payloadKind !== 'string').length,
+          stateJsonHostSnapshotSendCount: stateSends.filter(sample => sample.messageType === 'host.snapshot').length,
+          recentSends: smoke.dataChannelSends.slice(-12),
+          recentReceives: smoke.dataChannelReceives.slice(-12)
+        }
+      })()
+    `)
   }
 
   async roomCode() {
@@ -312,6 +516,7 @@ class BrowserPage {
       url: await this.evaluate('location.href').catch(() => 'unavailable'),
       bodyText: String(await this.bodyText().catch(() => '')).slice(0, 1800),
       pageErrors: await this.evaluate('window.__blockAndHordeSmokeErrors ?? []').catch(() => []),
+      smoke: await this.smokeSummary().catch(() => null),
       console: tail(this.consoleEntries, 12),
       network: tail(this.networkEntries, 12),
     }
@@ -415,10 +620,56 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
   await assertPageText(host, 'Wave 1', 'gameplay-startup', 'Host did not mount the running arena HUD.', timeoutMs)
   await assertPageText(guest, 'Wave 1', 'gameplay-startup', 'Guest did not mount the running arena HUD.', timeoutMs)
   console.log('running arena mounted')
+
+  await guest.pressMouseFire()
+  await assertBevyLightyearStateTraffic(host, timeoutMs)
+  await assertRenderLoopsAdvance(host, guest, timeoutMs)
+  console.log('Bevy Lightyear binary state traffic and render loops observed')
 }
 
 async function assertPageText(page, text, stage, message, timeoutMs) {
   await page.waitForText(text, { stage, message, timeoutMs })
+}
+
+async function assertBevyLightyearStateTraffic(host, timeoutMs) {
+  await waitFor(async () => {
+    const summary = await host.smokeSummary()
+
+    if (summary.stateJsonHostSnapshotSendCount > 0) {
+      throw new Error('Host sent JSON host.snapshot messages on the state channel.')
+    }
+
+    return summary.stateBinarySendCount > 0 ? summary : null
+  }, {
+    timeoutMs,
+    stage: 'gameplay-startup',
+    message: 'Host did not send binary Bevy Lightyear state traffic.',
+    details: async () => host.diagnostics(),
+  })
+}
+
+async function assertRenderLoopsAdvance(host, guest, timeoutMs) {
+  const beforeHost = await host.smokeSummary()
+  const beforeGuest = await guest.smokeSummary()
+
+  await waitFor(async () => {
+    const hostSummary = await host.smokeSummary()
+    const guestSummary = await guest.smokeSummary()
+    const hostAdvanced = hostSummary.animationFrameCount > beforeHost.animationFrameCount + 3
+    const guestAdvanced = guestSummary.animationFrameCount > beforeGuest.animationFrameCount + 3
+
+    return hostAdvanced && guestAdvanced
+      ? { host: hostSummary, guest: guestSummary }
+      : null
+  }, {
+    timeoutMs,
+    stage: 'gameplay-startup',
+    message: 'Host and guest render loops did not keep advancing after match start.',
+    details: async () => ({
+      host: await host.diagnostics(),
+      guest: await guest.diagnostics(),
+    }),
+  })
 }
 
 async function newPage(cdp, label) {
@@ -711,7 +962,8 @@ function printHelp() {
 
 Launches two isolated Chrome browser contexts against the Block & Horde app and
 validates the host invite, guest join, WebRTC DataChannel readiness, match-start
-state, and game route mount.
+state, Bevy Lightyear binary state traffic, and running host and guest render
+loops.
 
 Options:
   --url <url>       Use an already-running local dev server or deployed app.
