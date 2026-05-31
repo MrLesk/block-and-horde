@@ -30,6 +30,13 @@ current production runtime until the Bevy path owns match play. Unsupported
 full-game operations remain explicit adapter errors instead of silent fallback
 behavior.
 
+The online room host can now receive an injected simulation factory. Tests use
+that boundary to run the existing host and guest room lifecycle against the
+Bevy-backed simulation adapter: lobby join, input selection, match start, guest
+input, host stepping, guest snapshot receipt, restart to lobby, and guest
+removal. The default room path still creates the current `game-core` WASM
+simulation unless an explicit factory is supplied.
+
 ## Transport Model
 
 Lightyear 0.26.4 supports client/server replication, prediction,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { createBevyGameSimulation } from '../app/game/bevy-core'
 import {
   type MultiplayerRoomSnapshot,
   clearCurrentHostRoomId,
@@ -22,6 +23,8 @@ import {
   type SignalingEnvelope,
   createSignalingMessage,
 } from '../server/cloudflare/signaling/protocol'
+import type { GameSimulationConfig } from '../app/game/simulation'
+import type { GameSimulation } from '../app/game/simulation-core'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -364,6 +367,7 @@ function environment(
     currentHostRoomId?: string | null
     saveCurrentHostRoomId?: (roomId: string) => void
     clearCurrentHostRoomId?: () => void
+    createSimulation?: (config: GameSimulationConfig) => Promise<GameSimulation>
   } = {},
 ) {
   const sockets: FakeWebSocket[] = []
@@ -389,6 +393,7 @@ function environment(
       RTCPeerConnection: PeerConnectionCtor as unknown as new (configuration?: RTCConfiguration) => RTCPeerConnection,
       saveCurrentHostRoomId: options.saveCurrentHostRoomId,
       clearCurrentHostRoomId: options.clearCurrentHostRoomId,
+      createSimulation: options.createSimulation,
       onChange,
     },
     sockets,
@@ -802,6 +807,80 @@ describe('multiplayer room orchestration', () => {
     expect(guest.peerSnapshot()?.status).toBe('lobby')
     expect(guest.peerSnapshot()?.render.currentSnapshot).toBeNull()
     expect(hostControlMessages(network).some(message => message.type === 'lobby.state')).toBe(true)
+  })
+
+  it('can run the room match loop against the Bevy simulation adapter', async () => {
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: createBevyGameSimulation,
+    })
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {})
+    const host = createHostRoomClient(hostEnvironment.environment)
+
+    host.connect()
+    await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+    guest.connect()
+    guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+    await waitFor(() => expect(host.snapshot().canStart).toBe(true))
+    await host.startMatch()
+    await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+
+    const startPlayer = host.matchSnapshot()?.players.find(player => player.id === 'online-1')
+
+    expect(startPlayer).toBeDefined()
+    expect(guest.sendInput({
+      clientTick: 1,
+      move: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      fire: true,
+      switchWeapon: 'none',
+    })).toBe(1)
+
+    const frame = host.stepMatch(1000 / 20)
+    const movedPlayer = frame?.snapshot.players.find(player => player.id === 'online-1')
+
+    expect(frame?.snapshot.tick).toBe(3)
+    expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(1)
+    expect(movedPlayer?.position.x).toBeGreaterThan(startPlayer!.position.x)
+    expect(frame?.snapshot.projectiles).toHaveLength(1)
+
+    const guestAuthoritativeSnapshot = guest.peerSnapshot()?.render.currentSnapshot
+
+    expect(guestAuthoritativeSnapshot).toEqual(expect.objectContaining({
+      hostTick: 3,
+    }))
+    expect(guestAuthoritativeSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
+    expect(guestAuthoritativeSnapshot?.entities.projectiles).toHaveLength(1)
+
+    const firstProjectileX = guestAuthoritativeSnapshot?.entities.projectiles[0]?.position.x
+
+    host.stepMatch(1000 / 20)
+
+    const nextProjectileX = guest.peerSnapshot()?.render.currentSnapshot?.entities.projectiles[0]?.position.x
+
+    expect(nextProjectileX).toBeGreaterThan(firstProjectileX ?? -Infinity)
+
+    host.restartMatch()
+    await waitFor(() => expect(guest.snapshot()).toEqual(expect.objectContaining({
+      status: 'connected',
+      message: 'You are in. Waiting for Start Game.',
+    })))
+    expect(host.matchSnapshot()).toEqual(expect.objectContaining({
+      lifecycle: 'lobby',
+      tick: 0,
+    }))
+    expect(host.matchSnapshot()?.players.map(player => player.id)).toEqual(['online-1'])
+
+    guest.leave('left')
+
+    await waitFor(() => {
+      expect(host.snapshot().players).toEqual([])
+      expect(host.matchSnapshot()?.players).toEqual([])
+    })
   })
 
   it('shows the local control setup for claimed host players', async () => {

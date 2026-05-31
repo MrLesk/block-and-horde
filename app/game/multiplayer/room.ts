@@ -10,6 +10,7 @@ import {
 import { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration } from '../runtime'
 import {
   simulationPlayerIds,
+  type GameSimulationConfig,
   type LocalSimulationPlayerId,
   type SimulationInputCommand,
   type SimulationSnapshot,
@@ -86,6 +87,7 @@ export interface MultiplayerRoomEnvironment {
   RTCPeerConnection: new (configuration?: RTCConfiguration) => RTCPeerConnection
   saveCurrentHostRoomId?: (roomId: string) => void
   clearCurrentHostRoomId?: () => void
+  createSimulation?: (config: GameSimulationConfig) => Promise<GameSimulation>
   onChange?: (snapshot: MultiplayerRoomSnapshot) => void
 }
 
@@ -459,7 +461,7 @@ export class HostRoomClient {
     this.hostPeerId = message.body.hostPeerId
     this.iceServers = message.body.iceServers
     this.environment.saveCurrentHostRoomId?.(this.roomId)
-    this.simulationPromise = createWasmGameSimulation({
+    this.simulationPromise = this.createSimulation({
       ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
       matchId: this.matchId,
     }).then((simulation) => {
@@ -652,7 +654,7 @@ export class HostRoomClient {
 
   private async ensureSimulation(): Promise<GameSimulation> {
     if (!this.simulationPromise) {
-      this.simulationPromise = createWasmGameSimulation({
+      this.simulationPromise = this.createSimulation({
         ...createLocalPlayableSimulationConfig(this.localPlayerIds()),
         matchId: this.matchId,
       }).then((simulation) => {
@@ -662,6 +664,10 @@ export class HostRoomClient {
     }
 
     return this.simulationPromise
+  }
+
+  private createSimulation(config: GameSimulationConfig): Promise<GameSimulation> {
+    return this.environment.createSimulation?.(config) ?? createWasmGameSimulation(config)
   }
 
   private async syncLocalSimulationPlayers(): Promise<void> {
