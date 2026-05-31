@@ -63,7 +63,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   connected peer count, binary outbound traffic cadence, last binary payload
   size, and entity pressure counts
 
-The Bevy runtime is intentionally headless. Browser mounting, Three.js
+The Bevy runtime is intentionally headless. Browser mounting, PixiJS
 presentation, asset loading, audio, lobby handoff, and room restart are still
 owned by the TypeScript room shell and renderer. Arena objects are Bevy-owned
 and solid arena objects constrain actors and projectiles in the Bevy tick.

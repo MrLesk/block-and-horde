@@ -39,21 +39,21 @@ them in the browser and talks to them through explicit authority bridges.
 
 ## Rendering
 
-- Three.js
-- Orthographic top-down game-scene rendering over Rust/WASM-owned simulation
-  state
-- Procedural and asset-backed actors, props, projectiles, world markers, and
-  effects
+- PixiJS v8
+- 2D top-down sprite rendering over Bevy-owned simulation snapshots and
+  gameplay events
+- Asset-backed actors, props, projectiles, world markers, particles, and
+  transient effects
 - Renderer-owned batching, object pooling, culling, particles, camera shake,
   interpolation, resize handling, and screen/world-space polish
 
-Three.js is the game scene renderer. It presents host-authored simulation
-snapshots and gameplay events as orthographic top-down scene objects, markers,
-particles, and transient effects. The active Rust/WASM authority owns gameplay
-positions, aim and facing vectors, physics/collision, damage, pickup
-collection, waves, and match state.
+PixiJS is the game scene renderer. It presents host-authored simulation
+snapshots and gameplay events as top-down sprites, markers, particles, and
+transient effects. The active Rust/WASM authority owns gameplay positions, aim
+and facing vectors, physics/collision, damage, pickup collection, waves, and
+match state.
 
-Rendering reads simulation snapshots and gameplay events as data. Three.js
+Rendering reads simulation snapshots and gameplay events as data. PixiJS
 objects, camera transforms, interpolation buffers, material state, sorting,
 culling, transient effects, and resize state belong to the renderer and do not
 mutate authoritative simulation state. Orientation, scale, tint, screen-space
@@ -72,12 +72,13 @@ decisions back into the simulation, protocol, or Vue state.
 
 ### Rendering And Audio Helper Libraries
 
-The current game scene renderer is Three.js. Extra rendering ecosystem
+The current game scene renderer is PixiJS. Extra rendering ecosystem
 libraries are allowed only when they remove concrete presentation complexity.
 
-- Three.js scene objects, materials, lights, cameras, loaders, and
-  particle-friendly meshes are the default implementation for actors, props,
-  pickups, projectiles, world markers, and transient effects.
+- PixiJS applications, containers, sprites, graphics, text, particle
+  containers, asset loading, and texture-backed atlases are the default
+  implementation for actors, props, pickups, projectiles, world markers, and
+  transient effects.
 - Native WebAudio `AudioBuffer` playback is the current implementation for
   short committed WAV gameplay cues.
 - Imported animation or post-processing libraries are not part of the supported
@@ -98,7 +99,7 @@ Online rooms use the same Bevy gameplay path through Lightyear raw links over
 WebRTC. Bevy owns player, enemy, projectile, arena object, knockback, contact,
 and explosion collision state exposed in snapshots.
 
-TypeScript and the Three.js renderer may run presentation-only local motion for
+TypeScript and the PixiJS renderer may run presentation-only local motion for
 particles, camera polish, visual debris, impact sparks, gore, flashes, and other
 renderer effects. Those effects are driven by snapshots and events as though
 they came from a remote authority. They do not decide collisions, damage,
@@ -107,7 +108,7 @@ movement, pickup collection, wave progression, score, or match results.
 ## Game Simulation
 
 - Rust/WASM fixed-tick gameplay runtimes
-- Simulation state kept separate from Three.js objects and Vue state
+- Simulation state kept separate from PixiJS display objects and Vue state
 - Local and online play consume the same authority bridge
 - Host browser owns authoritative state for multiplayer
 - Guests send inputs and render host snapshots
@@ -159,10 +160,10 @@ The same WebRTC flow is used for LAN and online rooms. Signaling returns an
 empty `iceServers` array, so browsers gather direct ICE candidates and connect
 without a relay service.
 
-Online guests receive generated player ids from signaling. The online room
-contract has no fixed gameplay seat cap; an accepted online joiner becomes an
-active combat player owned by the host browser's game authority after choosing a
-supported input in the lobby.
+Invited clients receive generated player ids from signaling. The room contract
+has no fixed gameplay seat cap; an accepted invite joiner becomes an active
+fighter owned by the host browser's game authority after choosing a supported
+input in the lobby.
 
 ## Signaling
 

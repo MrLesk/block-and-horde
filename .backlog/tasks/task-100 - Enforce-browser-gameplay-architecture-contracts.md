@@ -1,11 +1,11 @@
 ---
 id: TASK-100
 title: Enforce browser gameplay architecture contracts
-status: In Progress
+status: Done
 assignee:
   - Codex
 created_date: '2026-05-31 21:31'
-updated_date: '2026-06-01 00:27'
+updated_date: '2026-06-01 00:34'
 labels:
   - architecture
   - runtime
@@ -30,12 +30,12 @@ Align the current repository with the intended architecture: Rust/WASM Bevy owns
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 The repository has no build, test, or app runtime path for the replaced legacy gameplay runtime.
-- [ ] #2 PixiJS rendering code is documented and tested as presentation-only: it consumes snapshots/events and does not own gameplay rules, collision, entity lifecycle, or authoritative state.
+- [x] #2 PixiJS rendering code is documented and tested as presentation-only: it consumes snapshots/events and does not own gameplay rules, collision, entity lifecycle, or authoritative state.
 - [x] #3 Room documentation and runtime-facing types use one room model built from connected clients, fighters, local inputs available per client, and host authority instead of a product-facing local-vs-online player split.
 - [x] #4 Browser-created room gameplay traffic has one canonical Lightyear/raw-link state path; JSON gameplay state is not presented as a supported runtime alternative.
-- [ ] #5 Snapshot, prediction, interpolation, reconciliation, and diagnostics fields are explicit enough for host and guest smoothness validation.
+- [x] #5 Snapshot, prediction, interpolation, reconciliation, and diagnostics fields are explicit enough for host and guest smoothness validation.
 - [x] #6 Required validation includes lint, typecheck, Rust/WASM Bevy checks/tests, Vitest tests, formatting/diff checks, and the multi-client smoke path.
-- [ ] #7 Canonical docs describe the architecture as current truth without migration notes, stale renderer names, legacy runtime carve-outs, or internal planning language.
+- [x] #7 Canonical docs describe the architecture as current truth without migration notes, stale renderer names, legacy runtime carve-outs, or internal planning language.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -56,14 +56,22 @@ TASK-100.1 removed the replaced `game-core` runtime from current builds, tests, 
 TASK-100.2 made Bevy Lightyear raw-link traffic the only current browser-room gameplay state path, removed JSON gameplay message types from the multiplayer protocol surface, and updated protocol/runtime docs and smoke checks accordingly.
 
 TASK-100.3 made the room snapshot and lobby control contract use ordered fighters, documented connected clients / available local inputs / active fighters / host authority, and added roster tests for stable fighter positions and shift-forward behavior after leave.
+
+TASK-100.4 updated canonical docs to name PixiJS as the current presentation renderer and Bevy as gameplay authority, added presentation-boundary architecture tests, and covered renderer interpolation as snapshot-derived presentation.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The browser gameplay architecture contract is enforced end to end: Bevy/Rust WASM owns gameplay authority, PixiJS and Vue presentation surfaces consume snapshots/events, browser rooms use the Lightyear raw-link state path, lobby room state uses ordered fighters, and validation includes lint, typecheck, tests, format/diff checks, and multi-client smoke.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Relevant docs updated
-- [ ] #2 Lint passes or limitation documented
-- [ ] #3 Typecheck passes or limitation documented
-- [ ] #4 Tests pass or limitation documented
-- [ ] #5 Whitespace/diff check passes or limitation documented
-- [ ] #6 Task final summary captures changes and verification
+- [x] #1 Relevant docs updated
+- [x] #2 Lint passes or limitation documented
+- [x] #3 Typecheck passes or limitation documented
+- [x] #4 Tests pass or limitation documented
+- [x] #5 Whitespace/diff check passes or limitation documented
+- [x] #6 Task final summary captures changes and verification
 <!-- DOD:END -->

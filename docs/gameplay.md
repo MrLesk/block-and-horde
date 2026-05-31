@@ -167,9 +167,10 @@ The lobby shows one room roster. Active fighters appear in roster order no
 matter which connected client contributed them. A fighter keeps their P-number
 while they remain in the room. When a fighter leaves, later fighters shift
 forward by one position. Open input cards are available local inputs, not
-fighters, and do not show P badges. The host sees invited fighters with an
-online icon, not their input setup. In the guest view, occupied host-computer
-fighters appear as plain fighter cards without exposing the host's input setup.
+fighters, and do not show P badges. The host sees invited fighters with a
+connected-client icon, not their input setup. In the guest view, occupied
+host-computer fighters appear as plain fighter cards without exposing the host's
+input setup.
 A guest sees compact input choices for their own computer before choosing an
 input, and the remaining choices stay visible after their selected input becomes
 active. When the room has more cards than fit on the desktop screen, the roster

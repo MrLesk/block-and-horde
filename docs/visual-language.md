@@ -117,8 +117,8 @@ Every gameplay object must remain identifiable at combat scale.
   ammo/status, and local-player markers above the character where relevant.
   This presentation is derived from host player state.
 - Dense rooms keep overhead player information local to the actors. Focused
-  players and same-computer P1-P16 markers keep priority first, nearby remote
-  online names fill the remaining readable label budget, and crowded distant
+  players and same-computer P1-P16 markers keep priority first, nearby invited
+  fighter names fill the remaining readable label budget, and crowded distant
   players keep their character presentation without forcing large global player
   panels into active play.
 - Zombies, brutes, and runners share hostile color language. Brutes are wider,
@@ -144,14 +144,14 @@ Every gameplay object must remain identifiable at combat scale.
 - Combat player state is not assigned to screen corners or arena-edge player
   panels. The arena keeps player life, weapon, and ammo readable above each
   player.
-- Active-play global HUD chrome stays minimal so hundreds of invited players
+- Active-play global HUD chrome stays minimal so hundreds of invited fighters
   and up to sixteen same-computer fighters can fit in combat. It may show
   room, wave, timer, focused local-player weapon state, and compact status
   indicators, but per-player state belongs above sprites.
 - Room lobbies use one square-card roster before combat starts. Active fighters
   appear in the order they joined the fight and keep their P-number until they
   leave. When a fighter leaves, later fighters shift forward by one position.
-  Open input cards do not show P badges. Invited players show an online-style
+  Open input cards do not show P badges. Invited fighters show a connected-client
   icon to the host instead of exposing their input setup. In the guest view,
   occupied host-computer fighters use a generic fighter icon instead of exposing
   the host's input setup. A guest sees compact local input choices before

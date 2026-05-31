@@ -339,6 +339,88 @@ describe('PixiJS game renderer exports', () => {
     expect(gameRenderWorldToViewportPoint).toEqual(expect.any(Function))
   })
 
+  it('interpolates display positions from snapshots without mutating authoritative snapshots', () => {
+    const previousSnapshot = simulationSnapshot({
+      matchId: 'render-interpolation',
+      players: [
+        { id: 'player1', seat: 'player1', position: { x: 0, y: 0 } },
+      ],
+      enemies: [
+        { id: 'zombie-1', kind: 'zombie', position: { x: 4, y: 0 } },
+      ],
+      projectiles: [
+        {
+          id: 'round-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'player1',
+          position: { x: 1, y: 1 },
+          velocity: { x: 10, y: 0 },
+          damage: 20,
+          knockbackImpulse: 22,
+          blastRadius: null,
+          lifetimeTicks: 45,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 8, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+    }, { lifecycle: 'running', tick: 10 })
+    const currentSnapshot = simulationSnapshot({
+      matchId: 'render-interpolation',
+      players: [
+        { id: 'player1', seat: 'player1', position: { x: 4, y: 0 } },
+      ],
+      enemies: [
+        { id: 'zombie-1', kind: 'zombie', position: { x: 4, y: 6 } },
+      ],
+      projectiles: [
+        {
+          id: 'round-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'player1',
+          position: { x: 7, y: 1 },
+          velocity: { x: 10, y: 0 },
+          damage: 20,
+          knockbackImpulse: 22,
+          blastRadius: null,
+          lifetimeTicks: 45,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 10, y: 2 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+    }, { lifecycle: 'running', tick: 11 })
+    const previousSerialized = JSON.stringify(previousSnapshot)
+    const currentSerialized = JSON.stringify(currentSnapshot)
+    const frame = buildGameRenderFrame(currentSnapshot, {
+      viewport: { width: 1280, height: 720 },
+      previousSnapshot,
+      interpolationAlpha: 0.5,
+    })
+    const entitiesById = new Map(frame.entities.map(entity => [entity.id, entity]))
+
+    expect(entitiesById.get('player:player1')?.position).toEqual({ x: 2, y: 0 })
+    expect(entitiesById.get('enemy:zombie-1')?.position).toEqual({ x: 4, y: 3 })
+    expect(entitiesById.get('projectile:round-1')?.position).toEqual({ x: 4, y: 1 })
+    expect(entitiesById.get('arena-object:crate-1')?.position).toEqual({ x: 9, y: 1 })
+    expect(JSON.stringify(previousSnapshot)).toBe(previousSerialized)
+    expect(JSON.stringify(currentSnapshot)).toBe(currentSerialized)
+  })
+
   it('derives transient render effects from events and snapshot changes without mutating snapshots', () => {
     const previousSnapshot = simulationSnapshot(renderConfig)
     const snapshot = structuredClone(previousSnapshot)
@@ -866,7 +948,55 @@ describe('PixiJS renderer lifecycle', () => {
   })
 })
 
-describe('active Three.js runtime import removal', () => {
+describe('presentation runtime boundaries', () => {
+  it('keeps PixiJS renderer and presentation modules out of gameplay authority imports', async () => {
+    const files = [
+      ...await projectFiles([
+        join(repoRoot, 'app/game/rendering'),
+        join(repoRoot, 'app/game/hud'),
+        join(repoRoot, 'app/components/game/hud'),
+      ]),
+      join(repoRoot, 'app/components/game/runtime/OnlineGuestRuntimeShell.vue'),
+      join(repoRoot, 'app/components/game/runtime/OnlineHostRuntimeShell.vue'),
+      join(repoRoot, 'app/components/game/runtime/TouchControlsOverlay.vue'),
+      join(repoRoot, 'app/components/game/runtime/online-guest-input.ts'),
+      join(repoRoot, 'app/components/game/runtime/online-guest-prediction.ts'),
+      join(repoRoot, 'app/components/game/runtime/online-host-presentation.ts'),
+    ]
+    const contents = await Promise.all(files.map(async file => [file, await readFile(file, 'utf8')] as const))
+    const forbiddenAuthorityImports = [
+      /from ['"][^'"]*(?:bevy-core|simulation-core|game-core|local-playable-match)[^'"]*['"]/,
+      /import\([^)]*(?:bevy-core|simulation-core|game-core|local-playable-match)/,
+    ]
+    const forbiddenAuthorityCalls = /\b(?:createBevyGameSimulation|createLocalPlayableSimulationConfig|queueCommand|stepTicks|registerPlayer|removeEntity)\b/
+
+    for (const [file, content] of contents) {
+      expect(forbiddenAuthorityImports.some(pattern => pattern.test(content)), file).toBe(false)
+      expect(content, file).not.toMatch(forbiddenAuthorityCalls)
+    }
+  })
+
+  it('keeps canonical docs on PixiJS presentation and Bevy authority', async () => {
+    const canonicalDocs = [
+      'docs/stack.md',
+      'docs/simulation.md',
+      'docs/protocol.md',
+      'docs/bevy-lightyear-runtime.md',
+      'docs/visual-language.md',
+    ]
+    const docs = await Promise.all(canonicalDocs.map(async file => [file, await readFile(join(repoRoot, file), 'utf8')] as const))
+    const stackDoc = docs.find(([file]) => file === 'docs/stack.md')?.[1] ?? ''
+    const simulationDoc = docs.find(([file]) => file === 'docs/simulation.md')?.[1] ?? ''
+
+    for (const [file, content] of docs) {
+      expect(content, file).not.toMatch(/\bThree\.js\b|\bRapier\b/)
+    }
+
+    expect(stackDoc).toContain('PixiJS is the game scene renderer.')
+    expect(stackDoc).toContain('The active Rust/WASM authority owns gameplay')
+    expect(simulationDoc).toContain('gameplay state separate from PixiJS display objects')
+  })
+
   it('has no active runtime imports or package dependencies for Three.js', async () => {
     const files = await projectFiles([
       join(repoRoot, 'app/game/rendering'),
