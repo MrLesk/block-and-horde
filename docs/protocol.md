@@ -199,6 +199,9 @@ time, publishes the resulting snapshots and gameplay events to every connected
 guest, and renders those same snapshots/events locally. Guests render host
 snapshots and send input commands for their own online player; they do not run
 authoritative simulation.
+Guest input is read only from the input device the guest chose in the lobby.
+Other keyboard, mouse, and gamepad devices on that computer are ignored for that
+online player.
 
 ### Match Start
 

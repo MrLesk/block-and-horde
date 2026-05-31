@@ -3,17 +3,15 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
+import { buildOnlineGuestInputCommand } from '~/components/game/runtime/online-guest-input'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   createGameRuntime,
   localCoopCameraTarget,
-  readPointerAimDirection,
-  readPointerMovementIntent,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
-  type RuntimePlayerInputState,
   type RuntimeViewport,
 } from '~/game/runtime'
 import type {
@@ -21,13 +19,12 @@ import type {
   SimulationHealthSnapshot,
   SimulationMatchState,
   SimulationSnapshot,
-  SimulationVector,
   SimulationWaveState,
-  SimulationWeaponSwitchIntent,
 } from '~/game/simulation'
 
 const props = defineProps<{
   client: GuestRoomClient
+  inputDeviceId: string
 }>()
 
 type GuestPeerSnapshot = NonNullable<ReturnType<GuestRoomClient['peerSnapshot']>>
@@ -145,39 +142,20 @@ function guestInput(
   playerId: SimulationSnapshot['players'][number]['id'],
   snapshot: SimulationSnapshot | null,
 ) {
-  const primary = runtimeState.input.players.player1
-  const mouse = runtimeState.input.devices.find(device => device.deviceId === 'mouse')
-  const touch = runtimeState.input.devices.find(device => device.deviceId === 'touchscreen')
   const player = snapshot?.players.find(candidate => candidate.id === playerId)
   const inputCamera = snapshot && player
     ? buildRuntimeInputCamera(snapshot, readRendererViewport(), playerId)
     : null
-  const mouseMovement = mouse && player && inputCamera
-    ? readPointerMovementIntent(mouse, player.position, inputCamera)
-    : mouse?.movement
-  const mouseAim = mouse && player && inputCamera
-    ? readPointerAimDirection(mouse, player.aimDirection, player.position, inputCamera)
-    : mouse?.aim
-  const touchAim = touch?.aim
-  const movement = vectorActive(primary.movement) ? primary.movement : mouseMovement ?? primary.movement
-  const aim = vectorActive(touchAim)
-    ? touchAim
-    : vectorActive(mouseAim)
-      ? mouseAim
-      : vectorActive(primary.aim) ? primary.aim : movement
-  const switchWeapon = primary.switchWeapon !== 'none'
-    ? primary.switchWeapon
-    : mouse?.switchWeapon ?? 'none'
 
   clientTick += 1
 
-  return {
+  return buildOnlineGuestInputCommand({
     clientTick,
-    move: movement,
-    aim,
-    fire: primary.firing || Boolean(mouse?.firing),
-    switchWeapon: readSimulationWeaponSwitch(switchWeapon),
-  }
+    runtimeState,
+    inputDeviceId: props.inputDeviceId,
+    player: player ?? null,
+    camera: inputCamera,
+  })
 }
 
 function buildRuntimeInputCamera(
@@ -307,14 +285,6 @@ function lifecycleFromPhase(phase: HostSnapshot['phase']): SimulationSnapshot['l
     case 'playing':
       return 'running'
   }
-}
-
-function vectorActive(vector: SimulationVector | undefined): vector is SimulationVector {
-  return Boolean(vector && (vector.x !== 0 || vector.y !== 0))
-}
-
-function readSimulationWeaponSwitch(switchWeapon: RuntimePlayerInputState['switchWeapon']): SimulationWeaponSwitchIntent {
-  return switchWeapon
 }
 
 function pauseMatch(): void {

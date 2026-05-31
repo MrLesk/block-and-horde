@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
+import { buildOnlineGuestInputCommand } from '../app/components/game/runtime/online-guest-input'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
@@ -8,11 +9,15 @@ import {
   readPointerAimDirection,
   readPointerMovementIntent,
   touchIntentFromNippleVector,
+  type GameRuntimeSnapshot,
   type RuntimeEventTarget,
   type RuntimeGamepadLike,
+  type RuntimeInputDeviceKind,
+  type RuntimeInputDeviceState,
   type RuntimePlayerInputState,
 } from '../app/game/runtime'
 import type { GameRenderCamera } from '../app/game/rendering'
+import { simulationPlayerIds, type SimulationSnapshot } from '../app/game/simulation'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -128,6 +133,56 @@ class FakeRuntimeTarget implements RuntimeEventTarget {
     this.dispatch(type, event)
 
     return defaultPrevented
+  }
+}
+
+function runtimeSnapshotWithDevices(devices: RuntimeInputDeviceState[]): GameRuntimeSnapshot {
+  return {
+    shell: {
+      status: 'running',
+      viewport: { width: 1280, height: 720 },
+      focused: true,
+      startedAt: 0,
+      stoppedAt: null,
+    },
+    input: {
+      players: Object.fromEntries(simulationPlayerIds.map(playerId => [
+        playerId,
+        runtimePlayerInput(),
+      ])) as GameRuntimeSnapshot['input']['players'],
+      devices,
+      startRequested: false,
+    },
+  }
+}
+
+function runtimeDevice(
+  deviceId: string,
+  deviceKind: RuntimeInputDeviceKind,
+  input: Partial<RuntimePlayerInputState>,
+): RuntimeInputDeviceState {
+  return {
+    ...runtimePlayerInput(input),
+    deviceId,
+    deviceKind,
+    deviceLabel: deviceId,
+  }
+}
+
+function runtimePlayerInput(input: Partial<RuntimePlayerInputState> = {}): RuntimePlayerInputState {
+  return {
+    movement: { x: 0, y: 0 },
+    aim: { x: 0, y: 0 },
+    pointer: null,
+    pointerMovementActive: false,
+    firing: false,
+    switchWeapon: 'none',
+    active: false,
+    source: 'none',
+    assignedGamepadIndex: null,
+    pressedAimKeys: [],
+    pressedMovementKeys: [],
+    ...input,
   }
 }
 
@@ -731,6 +786,130 @@ describe('game runtime shell lifecycle', () => {
   })
 })
 
+describe('online guest input mapping', () => {
+  const player = {
+    id: 'online-1',
+    position: { x: 0, y: 0 },
+    aimDirection: { x: 0, y: 1 },
+  } as SimulationSnapshot['players'][number]
+  const camera: GameRenderCamera = {
+    position: { x: 0, y: 0 },
+    scale: 1,
+    viewport: { width: 1280, height: 720 },
+  }
+
+  it('reads WASD guests from the selected keyboard device only', () => {
+    const input = buildOnlineGuestInputCommand({
+      runtimeState: runtimeSnapshotWithDevices([
+        runtimeDevice('keyboard-left', 'keyboard', {
+          movement: { x: 0, y: -1 },
+          firing: true,
+          switchWeapon: 'next',
+        }),
+        runtimeDevice('mouse', 'mouse', {
+          movement: { x: 1, y: 0 },
+          aim: { x: 1, y: 0 },
+          firing: true,
+          switchWeapon: 'previous',
+        }),
+      ]),
+      inputDeviceId: 'keyboard-left',
+      player: null,
+      camera: null,
+      clientTick: 7,
+    })
+
+    expect(input).toEqual({
+      clientTick: 7,
+      move: { x: 0, y: -1 },
+      aim: { x: 0, y: -1 },
+      fire: true,
+      switchWeapon: 'next',
+    })
+  })
+
+  it('reads mouse guests from the selected mouse device only', () => {
+    const input = buildOnlineGuestInputCommand({
+      runtimeState: runtimeSnapshotWithDevices([
+        runtimeDevice('keyboard-left', 'keyboard', {
+          movement: { x: 0, y: -1 },
+          firing: true,
+          switchWeapon: 'next',
+        }),
+        runtimeDevice('mouse', 'mouse', {
+          movement: { x: 1, y: 0 },
+          aim: { x: 1, y: 0 },
+          firing: true,
+          switchWeapon: 'previous',
+        }),
+      ]),
+      inputDeviceId: 'mouse',
+      player: null,
+      camera: null,
+      clientTick: 8,
+    })
+
+    expect(input).toEqual({
+      clientTick: 8,
+      move: { x: 1, y: 0 },
+      aim: { x: 1, y: 0 },
+      fire: true,
+      switchWeapon: 'previous',
+    })
+  })
+
+  it('reads pointer movement and aim from the selected mouse device', () => {
+    const input = buildOnlineGuestInputCommand({
+      runtimeState: runtimeSnapshotWithDevices([
+        runtimeDevice('mouse', 'mouse', {
+          movement: { x: 0, y: -1 },
+          pointer: { x: 1, y: 0 },
+          pointerMovementActive: true,
+        }),
+      ]),
+      inputDeviceId: 'mouse',
+      player,
+      camera,
+      clientTick: 9,
+    })
+
+    expect(input.move.x).toBeCloseTo(1)
+    expect(input.move.y).toBeCloseTo(0)
+    expect(input.aim.x).toBeCloseTo(1)
+    expect(input.aim.y).toBeCloseTo(0)
+  })
+
+  it('uses the selected gamepad device instead of the first gamepad', () => {
+    const input = buildOnlineGuestInputCommand({
+      runtimeState: runtimeSnapshotWithDevices([
+        runtimeDevice('gamepad-0', 'gamepad', {
+          movement: { x: -1, y: 0 },
+          aim: { x: -1, y: 0 },
+          assignedGamepadIndex: 0,
+        }),
+        runtimeDevice('gamepad-1', 'gamepad', {
+          movement: { x: 0, y: 1 },
+          aim: { x: 0, y: 1 },
+          firing: true,
+          assignedGamepadIndex: 1,
+        }),
+      ]),
+      inputDeviceId: 'gamepad-1',
+      player: null,
+      camera: null,
+      clientTick: 10,
+    })
+
+    expect(input).toEqual({
+      clientTick: 10,
+      move: { x: 0, y: 1 },
+      aim: { x: 0, y: 1 },
+      fire: true,
+      switchWeapon: 'none',
+    })
+  })
+})
+
 describe('game route runtime mount', () => {
   it('mounts the PixiJS scene renderer through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
@@ -825,10 +1004,12 @@ describe('game route runtime mount', () => {
     expect(onlineHostShell).toContain('focusedPlayerId: focusedLocalPlayerId()')
     expect(onlineHostShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineHostShell).toContain('v-if="touchPlayerId"')
-    expect(onlineGuestShell).toContain("device.deviceId === 'touchscreen'")
+    expect(onlineGuestShell).toContain('inputDeviceId: string')
+    expect(onlineGuestShell).toContain('buildOnlineGuestInputCommand')
     expect(onlineGuestShell).toContain('focusedPlayerId: peer.playerId')
     expect(onlineGuestShell).toContain('playerLabels: rendererPlayerLabels()')
-    expect(onlineGuestShell).toContain('const touchAim = touch?.aim')
+    expect(onlineGuestShell).not.toContain('runtimeState.input.players.player1')
+    expect(onlineGuestShell).not.toContain("device.deviceId === 'mouse'")
     expect(onlineHostShell).toContain('props.client.restartMatch()')
   })
 })

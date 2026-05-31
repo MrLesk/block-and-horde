@@ -141,8 +141,9 @@ function localControlKind(inputDevice: RuntimeInputDeviceState): MultiplayerRoom
 
 <template>
   <OnlineGuestRuntimeShell
-    v-if="room.status === 'started' && client"
+    v-if="room.status === 'started' && client && selectedInputDeviceId"
     :client="client"
+    :input-device-id="selectedInputDeviceId"
   />
   <LobbyShell
     v-else
