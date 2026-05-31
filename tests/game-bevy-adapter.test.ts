@@ -179,6 +179,61 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('returns Bevy grenade explosion events from step results', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-grenade-events',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'grenade',
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const armedStep = simulation.stepTicks(1)
+      const armedSnapshot = simulation.snapshot()
+      expect(armedStep.events).toEqual([])
+      expect(armedSnapshot.projectiles).toEqual([
+        expect.objectContaining({
+          kind: 'grenade',
+          ageTicks: 1,
+        }),
+      ])
+
+      const explodedStep = simulation.stepTicks(89)
+      expect(simulation.snapshot().projectiles.map(projectile => projectile.id)).not.toContain(
+        armedSnapshot.projectiles[0]!.id,
+      )
+      expect(explodedStep.events).toEqual([
+        expect.objectContaining({
+          kind: 'explosion',
+          entityId: armedSnapshot.projectiles[0]!.id,
+          radius: 3,
+          damage: 80,
+          knockbackImpulse: 120,
+          affectedEntityIds: [],
+        }),
+      ])
+      expect(simulation.drainEvents()).toEqual(expect.arrayContaining(explodedStep.events))
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('accumulates sub-frame elapsed time before advancing Bevy fixed ticks', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-sub-frame-accumulator',

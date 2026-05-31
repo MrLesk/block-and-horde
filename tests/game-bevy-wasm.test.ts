@@ -59,4 +59,49 @@ describe('Bevy/WASM gameplay bridge', () => {
       gameplay.dispose()
     }
   })
+
+  it('returns grenade explosion events on fuse expiry', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        currentWeapon: 'grenade',
+      })
+      gameplay.queuePlayerInput({
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: [0, 0],
+        aim: [1, 0],
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const armedSnapshot = gameplay.stepTicks(1)
+      expect(armedSnapshot.projectiles).toEqual([
+        expect.objectContaining({
+          kind: 'grenade',
+          age_ticks: 1,
+        }),
+      ])
+      expect(armedSnapshot.events).toEqual([])
+
+      const explodedSnapshot = gameplay.stepTicks(89)
+      expect(explodedSnapshot.tick).toBe(90)
+      expect(explodedSnapshot.projectiles.map(projectile => projectile.id)).not.toContain(
+        armedSnapshot.projectiles[0]!.id,
+      )
+      expect(explodedSnapshot.events).toEqual([
+        expect.objectContaining({
+          kind: 'explosion',
+          entity_id: armedSnapshot.projectiles[0]!.id,
+          radius: 3,
+          damage: 80,
+          knockback_impulse: 120,
+          affected_entity_ids: [],
+        }),
+      ])
+    } finally {
+      gameplay.dispose()
+    }
+  })
 })

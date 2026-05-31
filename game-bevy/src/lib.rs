@@ -48,6 +48,7 @@ pub const GRENADE_PROJECTILE_SPAWN_FORWARD_OFFSET: f32 = 0.58;
 pub const GRENADE_DAMAGE: u32 = 80;
 pub const GRENADE_KNOCKBACK_IMPULSE: f32 = 120.0;
 pub const GRENADE_BLAST_RADIUS: f32 = 3.0;
+pub const GRENADE_BOUNCE_DAMPING: f32 = 0.55;
 pub const GRENADE_STARTING_AMMO: u16 = 3;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
 pub const WAVE_INITIAL_ACTIVE_ENEMY_CAP: u32 = 8;
@@ -193,6 +194,12 @@ pub struct MatchProgress {
     pub enemy_defeat_count: u32,
 }
 
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct GameplayEvents {
+    pub next_seq: u32,
+    pub current_tick: Vec<GameplayEvent>,
+}
+
 #[derive(Resource, Clone, Debug, Eq, PartialEq)]
 pub struct WaveState {
     pub wave: u32,
@@ -320,6 +327,19 @@ pub struct ProjectileSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GameplayEvent {
+    pub seq: u32,
+    pub tick: u64,
+    pub kind: String,
+    pub entity_id: Option<String>,
+    pub position: Option<[f32; 2]>,
+    pub radius: Option<f32>,
+    pub damage: Option<u32>,
+    pub knockback_impulse: Option<f32>,
+    pub affected_entity_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArenaObjectSnapshot {
     pub id: String,
     pub kind: String,
@@ -360,6 +380,7 @@ pub struct GameplaySnapshot {
     pub zombies: Vec<ZombieSnapshot>,
     pub arena_objects: Vec<ArenaObjectSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
+    pub events: Vec<GameplayEvent>,
     pub wave_state: WaveSnapshot,
 }
 
@@ -386,6 +407,7 @@ impl Plugin for BevyGameplayPlugin {
             .init_resource::<PendingPlayerInputs>()
             .init_resource::<ProjectileSequence>()
             .init_resource::<MatchProgress>()
+            .init_resource::<GameplayEvents>()
             .init_resource::<WaveState>()
             .init_resource::<BrowserRawLinks>()
             .init_resource::<ReceivedGameplaySnapshots>()
@@ -393,6 +415,7 @@ impl Plugin for BevyGameplayPlugin {
                 Update,
                 (
                     advance_tick,
+                    clear_gameplay_events,
                     advance_wave_spawns,
                     activate_spawning_zombies,
                     receive_network_player_inputs,
@@ -928,6 +951,7 @@ impl BevyGameplaySimulation {
 pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
     let match_progress = *world.resource::<MatchProgress>();
+    let events = world.resource::<GameplayEvents>().current_tick.clone();
 
     let mut players = world
         .query::<(
@@ -1044,6 +1068,7 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         zombies,
         arena_objects,
         projectiles,
+        events,
         wave_state: wave_snapshot(world),
     }
 }
@@ -1203,6 +1228,7 @@ fn reset_gameplay_world(world: &mut World) {
     *world.resource_mut::<PendingPlayerInputs>() = PendingPlayerInputs::default();
     *world.resource_mut::<ProjectileSequence>() = ProjectileSequence::default();
     *world.resource_mut::<MatchProgress>() = MatchProgress::default();
+    *world.resource_mut::<GameplayEvents>() = GameplayEvents::default();
     *world.resource_mut::<WaveState>() = WaveState::default();
     *world.resource_mut::<ReceivedGameplaySnapshots>() = ReceivedGameplaySnapshots::default();
 }
@@ -1537,6 +1563,10 @@ fn collect_network_gameplay_snapshots(
 
 fn advance_tick(mut tick: ResMut<SimulationTick>) {
     tick.0 += 1;
+}
+
+fn clear_gameplay_events(mut events: ResMut<GameplayEvents>) {
+    events.current_tick.clear();
 }
 
 fn advance_wave_spawns(
@@ -1917,11 +1947,13 @@ fn move_players(
 
 fn move_projectiles(
     mut commands: Commands,
+    tick: Res<SimulationTick>,
     arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Projectile>>,
     mut wave_state: ResMut<WaveState>,
     mut match_progress: ResMut<MatchProgress>,
+    mut gameplay_events: ResMut<GameplayEvents>,
     mut projectiles: Query<
-        (Entity, &mut Projectile, &mut Position, &Velocity),
+        (Entity, &mut Projectile, &mut Position, &mut Velocity),
         (Without<ArenaObject>, Without<Zombie>),
     >,
     mut zombies: Query<
@@ -1937,16 +1969,55 @@ fn move_projectiles(
 ) {
     let solid_rects = collect_solid_rects(&arena_objects);
 
-    for (entity, mut projectile, mut position, velocity) in &mut projectiles {
+    for (entity, mut projectile, mut position, mut velocity) in &mut projectiles {
         if projectile.age_ticks >= projectile.lifetime_ticks {
-            commands.entity(entity).despawn();
+            if projectile.kind == "grenade" {
+                explode_grenade(
+                    &mut commands,
+                    entity,
+                    &projectile,
+                    position.0,
+                    tick.0,
+                    &mut zombies,
+                    &mut wave_state,
+                    &mut match_progress,
+                    &mut gameplay_events,
+                );
+            } else {
+                commands.entity(entity).despawn();
+            }
             continue;
         }
 
         projectile.age_ticks += 1;
         let next_position = position.0 + velocity.0 * FIXED_TIMESTEP;
 
-        match projectile_hit(position.0, next_position, &solid_rects, &mut zombies) {
+        let hit = projectile_hit(position.0, next_position, &solid_rects, &mut zombies);
+
+        if projectile.kind == "grenade" {
+            if let Some(hit) = hit {
+                bounce_grenade(&mut velocity.0, hit);
+            } else {
+                position.0 = next_position;
+            }
+
+            if projectile.age_ticks >= projectile.lifetime_ticks {
+                explode_grenade(
+                    &mut commands,
+                    entity,
+                    &projectile,
+                    position.0,
+                    tick.0,
+                    &mut zombies,
+                    &mut wave_state,
+                    &mut match_progress,
+                    &mut gameplay_events,
+                );
+            }
+            continue;
+        }
+
+        match hit {
             Some(ProjectileHit::Wall) => {
                 commands.entity(entity).despawn();
             }
@@ -2150,6 +2221,91 @@ fn damage_zombie(
     if zombie.wave_number == Some(wave_state.wave) {
         wave_state.defeated += 1;
     }
+}
+
+fn bounce_grenade(velocity: &mut Vec2, hit: ProjectileHit) {
+    match hit {
+        ProjectileHit::Zombie(_) => {
+            velocity.x *= -GRENADE_BOUNCE_DAMPING;
+            velocity.y *= -GRENADE_BOUNCE_DAMPING;
+        }
+        ProjectileHit::Wall => {
+            if velocity.x.abs() >= velocity.y.abs() {
+                velocity.x *= -GRENADE_BOUNCE_DAMPING;
+                velocity.y *= GRENADE_BOUNCE_DAMPING;
+            } else {
+                velocity.x *= GRENADE_BOUNCE_DAMPING;
+                velocity.y *= -GRENADE_BOUNCE_DAMPING;
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn explode_grenade(
+    commands: &mut Commands,
+    entity: Entity,
+    projectile: &Projectile,
+    position: Vec2,
+    tick: u64,
+    zombies: &mut Query<
+        (
+            Entity,
+            &mut Zombie,
+            &Position,
+            &mut Velocity,
+            &mut KnockbackVelocity,
+        ),
+        Without<Projectile>,
+    >,
+    wave_state: &mut WaveState,
+    match_progress: &mut MatchProgress,
+    gameplay_events: &mut GameplayEvents,
+) {
+    let Some(radius) = projectile.blast_radius else {
+        commands.entity(entity).despawn();
+        return;
+    };
+    let mut affected_entity_ids = Vec::new();
+
+    for (_, mut zombie, zombie_position, mut zombie_velocity, mut zombie_knockback) in
+        zombies.iter_mut()
+    {
+        if zombie.status != "active" || zombie.health <= 0 {
+            continue;
+        }
+
+        if position.distance_squared(zombie_position.0) > radius * radius {
+            continue;
+        }
+
+        affected_entity_ids.push(zombie.id.clone());
+        let knockback_direction = non_zero_direction(zombie_position.0 - position);
+        damage_zombie(
+            &mut zombie,
+            &mut zombie_velocity,
+            &mut zombie_knockback,
+            projectile.damage,
+            projectile.knockback_impulse,
+            knockback_direction,
+            wave_state,
+            match_progress,
+        );
+    }
+
+    gameplay_events.next_seq += 1;
+    gameplay_events.current_tick.push(GameplayEvent {
+        seq: gameplay_events.next_seq,
+        tick,
+        kind: "explosion".to_owned(),
+        entity_id: Some(projectile.id.clone()),
+        position: Some(position.to_array()),
+        radius: Some(radius),
+        damage: Some(projectile.damage),
+        knockback_impulse: Some(projectile.knockback_impulse),
+        affected_entity_ids,
+    });
+    commands.entity(entity).despawn();
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2366,6 +2522,16 @@ fn normalized_or_zero(vector: Vec2) -> Vec2 {
         Vec2::ZERO
     } else {
         vector.normalize()
+    }
+}
+
+fn non_zero_direction(vector: Vec2) -> Vec2 {
+    let direction = normalized_or_zero(vector);
+
+    if direction == Vec2::ZERO {
+        Vec2::X
+    } else {
+        direction
     }
 }
 
@@ -2912,6 +3078,113 @@ mod tests {
         assert_eq!(
             snapshot.projectiles[0].lifetime_ticks,
             GRENADE_PROJECTILE_LIFETIME_TICKS
+        );
+    }
+
+    #[test]
+    fn grenade_projectiles_bounce_before_fuse_expiry() {
+        let mut app = build_headless_gameplay_app();
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "wall-east".to_owned(),
+                kind: "wall".to_owned(),
+                position: [0.1, 0.0],
+                size: [0.2, 2.0],
+                solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+        app.world_mut().spawn((
+            Projectile {
+                id: "grenade-1".to_owned(),
+                kind: "grenade".to_owned(),
+                owner_id: "player1".to_owned(),
+                damage: GRENADE_DAMAGE,
+                knockback_impulse: GRENADE_KNOCKBACK_IMPULSE,
+                blast_radius: Some(GRENADE_BLAST_RADIUS),
+                age_ticks: 0,
+                lifetime_ticks: GRENADE_PROJECTILE_LIFETIME_TICKS,
+            },
+            Position(Vec2::ZERO),
+            Velocity(Vec2::X * GRENADE_PROJECTILE_SPEED),
+        ));
+
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+
+        assert_eq!(snapshot.projectiles.len(), 1);
+        assert_eq!(snapshot.projectiles[0].kind, "grenade");
+        assert!(snapshot.projectiles[0].velocity[0] < 0.0);
+        assert!(snapshot.events.is_empty());
+    }
+
+    #[test]
+    fn grenade_projectiles_explode_on_fuse_expiry() {
+        let mut app = build_headless_gameplay_app();
+        let mut zombie = create_zombie(
+            "wave-1-zombie-1".to_owned(),
+            "zombie",
+            "active",
+            Some(1),
+            None,
+            None,
+        );
+        zombie.health = GRENADE_DAMAGE as i32;
+        spawn_zombie_entity(app.world_mut(), zombie, [1.0, 0.0]);
+        {
+            let mut wave_state = app.world_mut().resource_mut::<WaveState>();
+            start_wave(&mut wave_state, 1, 0);
+            wave_state.spawned = 1;
+        }
+        app.world_mut().spawn((
+            Projectile {
+                id: "grenade-1".to_owned(),
+                kind: "grenade".to_owned(),
+                owner_id: "player1".to_owned(),
+                damage: GRENADE_DAMAGE,
+                knockback_impulse: GRENADE_KNOCKBACK_IMPULSE,
+                blast_radius: Some(GRENADE_BLAST_RADIUS),
+                age_ticks: 0,
+                lifetime_ticks: 2,
+            },
+            Position(Vec2::ZERO),
+            Velocity(Vec2::ZERO),
+        ));
+
+        app.update();
+        assert_eq!(snapshot(app.world_mut()).projectiles.len(), 1);
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let zombie = snapshot
+            .zombies
+            .iter()
+            .find(|candidate| candidate.id == "wave-1-zombie-1")
+            .expect("zombie remains in defeated snapshot");
+
+        assert!(snapshot.projectiles.is_empty());
+        assert_eq!(zombie.status, "defeated");
+        assert_eq!(zombie.health, 0);
+        assert_eq!(zombie.knockback_velocity, [GRENADE_KNOCKBACK_IMPULSE, 0.0]);
+        assert_eq!(snapshot.score, ZOMBIE_SCORE_VALUE);
+        assert_eq!(snapshot.wave_state.defeated, 1);
+        assert_eq!(snapshot.events.len(), 1);
+        assert_eq!(snapshot.events[0].kind, "explosion");
+        assert_eq!(snapshot.events[0].tick, 2);
+        assert_eq!(snapshot.events[0].entity_id.as_deref(), Some("grenade-1"));
+        assert_eq!(snapshot.events[0].position, Some([0.0, 0.0]));
+        assert_eq!(snapshot.events[0].radius, Some(GRENADE_BLAST_RADIUS));
+        assert_eq!(snapshot.events[0].damage, Some(GRENADE_DAMAGE));
+        assert_eq!(
+            snapshot.events[0].knockback_impulse,
+            Some(GRENADE_KNOCKBACK_IMPULSE)
+        );
+        assert_eq!(
+            snapshot.events[0].affected_entity_ids,
+            vec!["wave-1-zombie-1".to_owned()]
         );
     }
 

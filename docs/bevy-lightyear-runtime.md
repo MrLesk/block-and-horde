@@ -18,8 +18,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - zombie pursuit toward active players
 - Bevy-owned player health, alive/down status, and contact knockback state
 - weapon switching, per-weapon cooldown/ammo state, stable projectile identity,
-  projectile travel, pistol fire, shotgun pellet creation, and grenade projectile
-  creation
+  projectile travel, pistol fire, shotgun pellet creation, grenade projectile
+  bounce, and grenade fuse explosions against active zombies
 - reset plus player and zombie removal for lobby roster and restart flows
 - arena object registration, snapshot, inspection, removal, and reset
   through Bevy-owned ECS entities
@@ -56,13 +56,15 @@ for the renderer-facing simulation contract. Pistol projectiles carry stable ids
 and combat fields in snapshots, damage active zombies along the traveled
 segment, and update Bevy-owned enemy defeat count, score, and wave defeated
 count when a zombie is defeated. Shotgun and grenade firing create their
-projectile snapshots, consume finite ammo, and apply cooldowns. Active zombies
-apply Bevy-owned contact attacks against alive players, and downed players stop
-moving, firing, and attracting enemy targets. Breakable damage, pickups, wave
-clearing, grenade bounce/explosion resolution, revives, match failure,
-later-wave enemy mixes, and full match rules are not complete yet. Unsupported
-full-game operations remain explicit adapter errors instead of silent fallback
-behavior.
+projectile snapshots, consume finite ammo, and apply cooldowns. Grenades bounce
+off walls and active zombies before their fuse expires, then emit Bevy-owned
+explosion events, damage active zombies in the blast radius, and apply explosion
+knockback. Active zombies apply Bevy-owned contact attacks against alive
+players, and downed players stop moving, firing, and attracting enemy targets.
+Breakable damage, pickups, wave clearing, grenade explosion effects on
+breakables and players, revives, match failure, later-wave enemy mixes, and full
+match rules are not complete yet. Unsupported full-game operations remain
+explicit adapter errors instead of silent fallback behavior.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear

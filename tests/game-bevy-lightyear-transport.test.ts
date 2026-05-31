@@ -275,6 +275,89 @@ describe('Bevy Lightyear raw link bridge', () => {
       guestGameplay.dispose()
     }
   })
+
+  it('carries grenade projectile snapshots and explosion events through Lightyear sessions', async () => {
+    const hostGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const guestGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const hostChannel = new FakeBinaryDataChannel()
+    const guestChannel = new FakeBinaryDataChannel()
+    let hostSession: BevyLightyearHostPeerSession | null = null
+    let guestSession: BevyLightyearGuestSession | null = null
+    const restoreWorker = installFakeWorker()
+
+    hostChannel.connect(guestChannel)
+    guestChannel.connect(hostChannel)
+
+    try {
+      hostGameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        currentWeapon: 'grenade',
+      })
+
+      hostSession = createBevyLightyearHostPeerSession({
+        gameplay: hostGameplay,
+        channel: hostChannel,
+        serverLinkId: 'host-server',
+        peerLinkId: 'guest-peer-link',
+        serverPort: 40000,
+        peerPort: 41001,
+      })
+      guestSession = createBevyLightyearGuestSession({
+        gameplay: guestGameplay,
+        channel: guestChannel,
+        linkId: 'guest-link',
+        localPort: 41001,
+        remotePort: 40000,
+      })
+
+      guestSession.queueInput({
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: [0, 0],
+        aim: [1, 0],
+        firing: true,
+        switchWeapon: 'none',
+      })
+      guestSession.stepTicks(1)
+      expect(guestSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(hostSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+
+      const armedSnapshot = hostSession.stepTicks(1)
+      expect(armedSnapshot.projectiles).toEqual([
+        expect.objectContaining({
+          kind: 'grenade',
+          age_ticks: 1,
+        }),
+      ])
+      expect(armedSnapshot.events).toEqual([])
+
+      const explodedSnapshot = hostSession.stepTicks(89)
+      expect(explodedSnapshot.events).toEqual([
+        expect.objectContaining({
+          kind: 'explosion',
+          entity_id: armedSnapshot.projectiles[0]!.id,
+        }),
+      ])
+
+      expect(hostSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(guestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+      guestSession.stepTicks(1)
+
+      const receivedSnapshot = guestSession.drainSnapshots().at(-1)
+      expect(receivedSnapshot?.events).toEqual([
+        expect.objectContaining({
+          kind: 'explosion',
+          entity_id: armedSnapshot.projectiles[0]!.id,
+        }),
+      ])
+    } finally {
+      hostSession?.dispose()
+      guestSession?.dispose()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      restoreWorker()
+      hostGameplay.dispose()
+      guestGameplay.dispose()
+    }
+  })
 })
 
 function clone<T>(value: T): T {

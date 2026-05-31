@@ -1,5 +1,6 @@
 import {
   createWasmBevyGameplay,
+  type BevyGameplayEvent,
   type BevyGameplaySnapshot,
   type WasmBevyGameplay,
 } from './wasm-bevy-gameplay'
@@ -255,12 +256,16 @@ class BevyGameSimulation implements GameSimulation {
       ? this.gameplay.stepTicks(tickCount)
       : this.gameplay.snapshot()
     const previousTick = this.lastSnapshot.tick
+    const events = tickCount > 0 && this.lifecycle === 'running'
+      ? this.bevyGameplayEvents(snapshot.events)
+      : []
     this.lastSnapshot = this.toSimulationSnapshot(snapshot)
     this.lastStep = {
       tick: this.lastSnapshot.tick,
       ticksAdvanced: this.lastSnapshot.tick - previousTick,
-      events: [],
+      events,
     }
+    this.events.push(...events)
 
     return this.lastStep
   }
@@ -411,6 +416,26 @@ class BevyGameSimulation implements GameSimulation {
       seq: this.eventSeq++,
       tick: this.lastSnapshot.tick,
       kind,
+    })
+  }
+
+  private bevyGameplayEvents(events: readonly BevyGameplayEvent[]): SimulationEvent[] {
+    return events.map((event) => {
+      if (event.kind !== 'explosion') {
+        throw new Error(`Unsupported Bevy gameplay event kind: ${event.kind}`)
+      }
+
+      return {
+        seq: this.eventSeq++,
+        tick: event.tick,
+        kind: 'explosion',
+        entityId: event.entity_id ?? undefined,
+        position: event.position ? vectorFromTuple(event.position) : undefined,
+        radius: event.radius ?? undefined,
+        damage: event.damage ?? undefined,
+        knockbackImpulse: event.knockback_impulse ?? undefined,
+        affectedEntityIds: event.affected_entity_ids,
+      } satisfies SimulationEvent
     })
   }
 }

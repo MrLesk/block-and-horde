@@ -130,6 +130,18 @@ export interface BevyGameplayWaveSnapshot {
   entrances: [number, number][]
 }
 
+export interface BevyGameplayEvent {
+  seq: number
+  tick: number
+  kind: string
+  entity_id: string | null
+  position: [number, number] | null
+  radius: number | null
+  damage: number | null
+  knockback_impulse: number | null
+  affected_entity_ids: string[]
+}
+
 export interface BevyGameplaySnapshot {
   tick: number
   score: number
@@ -138,6 +150,7 @@ export interface BevyGameplaySnapshot {
   zombies: BevyGameplayZombieSnapshot[]
   arena_objects: BevyGameplayArenaObjectSnapshot[]
   projectiles: BevyGameplayProjectileSnapshot[]
+  events: BevyGameplayEvent[]
   wave_state: BevyGameplayWaveSnapshot
 }
 
