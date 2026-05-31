@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 17:14'
+updated_date: '2026-05-31 17:22'
 labels:
   - architecture
   - runtime
@@ -75,6 +75,8 @@ Completed TASK-99.11: Bevy projectiles now carry stable ids and combat fields, p
 Completed TASK-99.12: Bevy-backed simulations now expose Bevy-owned player health/status/knockback, preserve configured health through WASM registration, let active zombies target only alive players, apply contact damage/cooldowns/knockback/downing, and map that through TypeScript tests/docs. Production still defaults to `game-core`; revives, match failure, full game parity, and Lightyear session switch remain.
 
 Completed TASK-99.13: Bevy raw Lightyear links now carry typed `PlayerInput` and `GameplaySnapshot` messages through dedicated Lightyear channels over the DataChannel-compatible packet pump. Production room sessions still use JSON, and the full session cutover with prediction/interpolation/reconciliation remains future work.
+
+Completed TASK-99.14: online guests now render host-authored snapshots through a presentation-only interpolation pass before local-player prediction. This smooths remote player, enemy, projectile, and arena-object motion for the current JSON session and the Bevy snapshots that share the same renderer-facing shape, without changing host authority or the pending Bevy/Lightyear session cutover.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

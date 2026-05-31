@@ -107,6 +107,13 @@ messages. The typed Lightyear gameplay messages are active in the Bevy raw-link
 slice and become player-visible only when the room session switches to the Bevy
 runtime.
 
+Online guests render host-authored snapshots through a presentation-only
+interpolation pass. Remote players, enemies, projectiles, and arena objects are
+drawn between the previous and current host snapshots, then the current guest's
+fighter receives local presentation prediction from unacknowledged inputs. This
+smooths movement without changing host authority and applies to both the current
+JSON session and the Bevy snapshots that enter the same renderer-facing shape.
+
 ## Validation
 
 Run the Bevy and Lightyear slice with:

@@ -73,6 +73,96 @@ export function applyOnlineGuestPresentationPrediction(
   }
 }
 
+export function interpolateOnlineGuestPresentationSnapshot(
+  previousSnapshot: SimulationSnapshot | null,
+  currentSnapshot: SimulationSnapshot,
+  interpolationAlpha: number,
+): SimulationSnapshot {
+  if (!previousSnapshot || currentSnapshot.lifecycle !== 'running') {
+    return currentSnapshot
+  }
+
+  const alpha = clamp(interpolationAlpha, 0, 1)
+
+  if (alpha >= 1) {
+    return currentSnapshot
+  }
+
+  return {
+    ...currentSnapshot,
+    players: interpolateById(previousSnapshot.players, currentSnapshot.players, alpha, interpolatePlayer),
+    enemies: interpolateById(previousSnapshot.enemies, currentSnapshot.enemies, alpha, interpolateEnemy),
+    projectiles: interpolateById(previousSnapshot.projectiles, currentSnapshot.projectiles, alpha, interpolateProjectile),
+    arenaObjects: interpolateById(previousSnapshot.arenaObjects, currentSnapshot.arenaObjects, alpha, interpolateArenaObject),
+  }
+}
+
+function interpolateById<Entity extends { id: string }>(
+  previousEntities: readonly Entity[],
+  currentEntities: readonly Entity[],
+  alpha: number,
+  interpolate: (previousEntity: Entity, currentEntity: Entity, alpha: number) => Entity,
+): Entity[] {
+  const previousById = new Map(previousEntities.map(entity => [entity.id, entity]))
+
+  return currentEntities.map((currentEntity) => {
+    const previousEntity = previousById.get(currentEntity.id)
+
+    return previousEntity ? interpolate(previousEntity, currentEntity, alpha) : currentEntity
+  })
+}
+
+function interpolatePlayer(
+  previousPlayer: SimulationSnapshot['players'][number],
+  currentPlayer: SimulationSnapshot['players'][number],
+  alpha: number,
+): SimulationSnapshot['players'][number] {
+  return {
+    ...currentPlayer,
+    position: interpolateVector(previousPlayer.position, currentPlayer.position, alpha),
+    velocity: interpolateVector(previousPlayer.velocity, currentPlayer.velocity, alpha),
+    knockbackVelocity: interpolateVector(previousPlayer.knockbackVelocity, currentPlayer.knockbackVelocity, alpha),
+  }
+}
+
+function interpolateEnemy(
+  previousEnemy: SimulationSnapshot['enemies'][number],
+  currentEnemy: SimulationSnapshot['enemies'][number],
+  alpha: number,
+): SimulationSnapshot['enemies'][number] {
+  return {
+    ...currentEnemy,
+    position: interpolateVector(previousEnemy.position, currentEnemy.position, alpha),
+    velocity: interpolateVector(previousEnemy.velocity, currentEnemy.velocity, alpha),
+    knockbackVelocity: interpolateVector(previousEnemy.knockbackVelocity, currentEnemy.knockbackVelocity, alpha),
+  }
+}
+
+function interpolateProjectile(
+  previousProjectile: SimulationSnapshot['projectiles'][number],
+  currentProjectile: SimulationSnapshot['projectiles'][number],
+  alpha: number,
+): SimulationSnapshot['projectiles'][number] {
+  return {
+    ...currentProjectile,
+    position: interpolateVector(previousProjectile.position, currentProjectile.position, alpha),
+    velocity: interpolateVector(previousProjectile.velocity, currentProjectile.velocity, alpha),
+  }
+}
+
+function interpolateArenaObject(
+  previousArenaObject: SimulationSnapshot['arenaObjects'][number],
+  currentArenaObject: SimulationSnapshot['arenaObjects'][number],
+  alpha: number,
+): SimulationSnapshot['arenaObjects'][number] {
+  return {
+    ...currentArenaObject,
+    position: interpolateVector(previousArenaObject.position, currentArenaObject.position, alpha),
+    velocity: interpolateVector(previousArenaObject.velocity, currentArenaObject.velocity, alpha),
+    knockbackVelocity: interpolateVector(previousArenaObject.knockbackVelocity, currentArenaObject.knockbackVelocity, alpha),
+  }
+}
+
 function normalizeVector(vector: SimulationVector): SimulationVector {
   const length = Math.hypot(vector.x, vector.y)
 
@@ -88,4 +178,19 @@ function normalizeVector(vector: SimulationVector): SimulationVector {
 
 function vectorActive(vector: SimulationVector): boolean {
   return vector.x !== 0 || vector.y !== 0
+}
+
+function interpolateVector(
+  previousVector: SimulationVector,
+  currentVector: SimulationVector,
+  alpha: number,
+): SimulationVector {
+  return {
+    x: previousVector.x + (currentVector.x - previousVector.x) * alpha,
+    y: previousVector.y + (currentVector.y - previousVector.y) * alpha,
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
 }

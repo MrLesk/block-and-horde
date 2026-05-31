@@ -4,7 +4,10 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
 import { buildOnlineGuestInputCommand } from '~/components/game/runtime/online-guest-input'
-import { applyOnlineGuestPresentationPrediction } from '~/components/game/runtime/online-guest-prediction'
+import {
+  applyOnlineGuestPresentationPrediction,
+  interpolateOnlineGuestPresentationSnapshot,
+} from '~/components/game/runtime/online-guest-prediction'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
@@ -133,8 +136,13 @@ function renderFrame(nowMs: number): void {
 
   if (peer && hostSnapshot && authoritativeSnapshot) {
     const events = unreadSimulationEvents(peer)
-    const renderSnapshot = applyOnlineGuestPresentationPrediction(
+    const interpolatedSnapshot = interpolateOnlineGuestPresentationSnapshot(
+      peer.render.previousSnapshot ? simulationSnapshotFromHostSnapshot(peer.render.previousSnapshot) : null,
       authoritativeSnapshot,
+      peer.render.interpolationAlpha,
+    )
+    const renderSnapshot = applyOnlineGuestPresentationPrediction(
+      interpolatedSnapshot,
       peer.playerId,
       peer.render.reconciliation.pendingInputs,
       nowMs - lastHostSnapshotReceivedAtMs,

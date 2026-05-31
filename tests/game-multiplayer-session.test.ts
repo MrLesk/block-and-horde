@@ -471,6 +471,24 @@ describe('multiplayer peer sessions', () => {
     ])
   })
 
+  it('exposes interpolation alpha from the current host snapshot interval', async () => {
+    let now = 1_000
+    const { hostSession, guestSession } = await createPair(sessionSimulationConfig(), () => now)
+
+    hostSession.startMatch()
+    expect(guestSession.snapshot().render.interpolationAlpha).toBe(1)
+
+    now = 1_050
+    hostSession.stepTicks(3)
+    expect(guestSession.snapshot().render.interpolationAlpha).toBe(0)
+
+    now = 1_075
+    expect(guestSession.snapshot().render.interpolationAlpha).toBe(0.5)
+
+    now = 1_100
+    expect(guestSession.snapshot().render.interpolationAlpha).toBe(1)
+  })
+
   it('tracks peer latency, connection state, send volume, and message cadence', async () => {
     let now = 1_000
     const { hostSession, guestSession, simulation } = await createPair(sessionSimulationConfig(), () => now)

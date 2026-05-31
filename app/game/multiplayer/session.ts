@@ -761,6 +761,7 @@ export class GuestPeerSession {
   private disconnectReason: GuestPeerSessionSnapshot['disconnectReason'] = null
   private previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
   private currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null = null
+  private lastSnapshotReceivedAtMs: number | null = null
   private lobbyPlayers: MultiplayerLobbyPlayerState[] = []
   private pendingInputs: GuestPredictionInput[] = []
   private events: MultiplayerMessageBodyByType['host.event'][] = []
@@ -816,7 +817,12 @@ export class GuestPeerSession {
       render: {
         previousSnapshot: clone(this.previousSnapshot),
         currentSnapshot: clone(this.currentSnapshot),
-        interpolationAlpha: this.previousSnapshot && this.currentSnapshot ? 1 : 0,
+        interpolationAlpha: hostSnapshotInterpolationAlpha(
+          this.previousSnapshot,
+          this.currentSnapshot,
+          this.lastSnapshotReceivedAtMs,
+          this.nowMs(),
+        ),
         reconciliation: {
           lastAppliedInputSeq: this.currentSnapshot?.lastAppliedInputSeq[this.options.guestPlayerId] ?? 0,
           pendingInputs: clone(this.pendingInputs),
@@ -927,6 +933,7 @@ export class GuestPeerSession {
         this.pauseRequested = false
         this.previousSnapshot = null
         this.currentSnapshot = null
+        this.lastSnapshotReceivedAtMs = null
         this.pendingInputs = []
         this.events = []
         this.matchResult = null
@@ -938,6 +945,7 @@ export class GuestPeerSession {
         this.pendingInputs = []
         this.previousSnapshot = null
         this.currentSnapshot = null
+        this.lastSnapshotReceivedAtMs = null
         this.matchResult = null
         return
       case 'host.snapshot':
@@ -985,6 +993,7 @@ export class GuestPeerSession {
 
     this.previousSnapshot = this.currentSnapshot
     this.currentSnapshot = clone(body)
+    this.lastSnapshotReceivedAtMs = this.nowMs()
     this.lastSnapshotSeq = body.snapshotSeq
     this.status = statusForPhase(body.phase)
 
@@ -1244,6 +1253,27 @@ function statusForPhase(phase: MultiplayerPhase): MultiplayerSessionStatus {
   }
 }
 
+function hostSnapshotInterpolationAlpha(
+  previousSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null,
+  currentSnapshot: MultiplayerMessageBodyByType['host.snapshot'] | null,
+  lastSnapshotReceivedAtMs: number | null,
+  nowMs: number,
+): number {
+  if (!previousSnapshot || !currentSnapshot || lastSnapshotReceivedAtMs === null) {
+    return currentSnapshot ? 1 : 0
+  }
+
+  const tickDelta = currentSnapshot.hostTick - previousSnapshot.hostTick
+
+  if (tickDelta <= 0) {
+    return 1
+  }
+
+  const intervalMs = tickDelta * 1000 / MULTIPLAYER_SIMULATION_TICK_RATE
+
+  return clamp((nowMs - lastSnapshotReceivedAtMs) / intervalMs, 0, 1)
+}
+
 function eventData(event: SimulationEvent): Record<string, unknown> {
   const data: Record<string, unknown> = {}
   const source = event as unknown as Record<string, unknown>
@@ -1255,6 +1285,10 @@ function eventData(event: SimulationEvent): Record<string, unknown> {
   }
 
   return data
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
 }
 
 function removeGuestPlayer(simulation: GameSimulation, playerId: MultiplayerPlayerId): void {

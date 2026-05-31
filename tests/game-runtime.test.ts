@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
 import { buildOnlineGuestInputCommand } from '../app/components/game/runtime/online-guest-input'
-import { applyOnlineGuestPresentationPrediction } from '../app/components/game/runtime/online-guest-prediction'
+import {
+  applyOnlineGuestPresentationPrediction,
+  interpolateOnlineGuestPresentationSnapshot,
+} from '../app/components/game/runtime/online-guest-prediction'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
@@ -913,6 +916,132 @@ describe('online guest input mapping', () => {
 })
 
 describe('online guest presentation prediction', () => {
+  it('interpolates host-authored remote entity positions before prediction is applied', () => {
+    const previous = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          movementSpeed: 30,
+        },
+        {
+          id: 'online-2',
+          seat: 'online-2',
+          position: { x: 10, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'enemy-1',
+          kind: 'zombie',
+          position: { x: 4, y: 0 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'projectile-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'online-2',
+          position: { x: 2, y: 2 },
+          velocity: { x: 8, y: 0 },
+          damage: 20,
+          knockbackImpulse: 1,
+          blastRadius: null,
+          lifetimeTicks: 60,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 6, y: 0 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+      tick: 3,
+    })
+    const current = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 3, y: 0 },
+          movementSpeed: 30,
+        },
+        {
+          id: 'online-2',
+          seat: 'online-2',
+          position: { x: 16, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'enemy-1',
+          kind: 'zombie',
+          position: { x: 4, y: 6 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'projectile-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'online-2',
+          position: { x: 10, y: 2 },
+          velocity: { x: 8, y: 0 },
+          damage: 20,
+          knockbackImpulse: 1,
+          blastRadius: null,
+          lifetimeTicks: 60,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 8, y: 2 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+      tick: 6,
+    })
+
+    const interpolated = interpolateOnlineGuestPresentationSnapshot(previous, current, 0.5)
+    const predicted = applyOnlineGuestPresentationPrediction(interpolated, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ], 50)
+
+    expect(interpolated.players[0]?.position).toEqual({ x: 1.5, y: 0 })
+    expect(interpolated.players[1]?.position).toEqual({ x: 13, y: 0 })
+    expect(interpolated.enemies[0]?.position).toEqual({ x: 4, y: 3 })
+    expect(interpolated.projectiles[0]?.position).toEqual({ x: 6, y: 2 })
+    expect(interpolated.arenaObjects[0]?.position).toEqual({ x: 7, y: 1 })
+    expect(predicted.players[0]?.position).toEqual({ x: 3, y: 0 })
+    expect(predicted.players[0]).toEqual(expect.objectContaining({
+      firing: true,
+      movementIntent: { x: 1, y: 0 },
+    }))
+    expect(current.players[0]?.position).toEqual({ x: 3, y: 0 })
+    expect(previous.enemies[0]?.position).toEqual({ x: 4, y: 0 })
+  })
+
   it('predicts only the current guest fighter from the latest unacknowledged input', () => {
     const snapshot = simulationSnapshot({
       matchId: 'prediction-match',
