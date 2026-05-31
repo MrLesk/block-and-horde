@@ -64,6 +64,7 @@ class BevyGameSimulation implements GameSimulation {
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
   private readonly enemyMetadata = new Map<string, SimulationEnemyRegistration>()
+  private readonly arenaObjectStates = new Map<string, SimulationArenaObjectState>()
 
   constructor(
     private readonly gameplay: WasmBevyGameplay,
@@ -119,6 +120,7 @@ class BevyGameSimulation implements GameSimulation {
     this.inputSeqByPlayer = {}
     this.playerMetadata.clear()
     this.enemyMetadata.clear()
+    this.arenaObjectStates.clear()
     this.gameplay.reset()
     this.registerConfig(config)
   }
@@ -157,8 +159,11 @@ class BevyGameSimulation implements GameSimulation {
     return this.requireEnemy(registration.id)
   }
 
-  registerArenaObject(_registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
-    throw unsupported('Arena objects are not supported by the Bevy adapter yet.')
+  registerArenaObject(registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
+    this.registerArenaObjectCore(registration)
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+
+    return this.requireArenaObject(registration.id)
   }
 
   registerProjectile(_registration: SimulationProjectileRegistration): SimulationProjectileState {
@@ -181,6 +186,8 @@ class BevyGameSimulation implements GameSimulation {
         this.enemyMetadata.delete(entityId)
         break
       case 'arena-object':
+        this.arenaObjectStates.delete(entityId)
+        break
       case 'projectile':
       case 'pickup':
         throw unsupported(`Removing ${entityType} entities is not supported by the Bevy adapter yet.`)
@@ -230,7 +237,7 @@ class BevyGameSimulation implements GameSimulation {
         entities: {
           players: Object.fromEntries(this.lastSnapshot.players.map(player => [player.id, player])),
           enemies: Object.fromEntries(this.lastSnapshot.enemies.map(enemy => [enemy.id, enemy])),
-          arenaObjects: {},
+          arenaObjects: Object.fromEntries(this.lastSnapshot.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject])),
           projectiles: Object.fromEntries(this.lastSnapshot.projectiles.map(projectile => [projectile.id, projectile])),
           pickups: {},
         },
@@ -258,6 +265,9 @@ class BevyGameSimulation implements GameSimulation {
     }
     for (const enemy of config.enemies ?? []) {
       this.registerEnemyCore(enemy)
+    }
+    for (const arenaObject of config.arenaObjects ?? []) {
+      this.registerArenaObjectCore(arenaObject)
     }
     this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
   }
@@ -312,6 +322,13 @@ class BevyGameSimulation implements GameSimulation {
         lifetimeTicks: PROJECTILE_LIFETIME_TICKS,
       } satisfies SimulationProjectileState
     })
+    const arenaObjects = Array.from(this.arenaObjectStates.values()).map(cloneArenaObjectState)
+    const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
+      arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
+    ).length
+    const gameplayDebrisCount = arenaObjects.filter(arenaObject =>
+      arenaObject.kind === 'debris' && arenaObject.status !== 'destroyed',
+    ).length
     const match = bevyMatchState(
       this.config.matchId ?? BEVY_DEFAULT_MATCH_ID,
       this.lifecycle,
@@ -330,10 +347,10 @@ class BevyGameSimulation implements GameSimulation {
           averageTickDurationMs: 0,
           worstTickDurationMs: 0,
           renderFrameRate: null,
-          dynamicBodyCount: players.length + enemies.length + projectiles.length,
+          dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
           activeEnemyCount: enemies.length,
           projectileCount: projectiles.length,
-          gameplayDebrisCount: 0,
+          gameplayDebrisCount,
           peerCount: 0,
           outboundSnapshotRate: 0,
           lastOutboundSnapshotBytes: 0,
@@ -345,7 +362,7 @@ class BevyGameSimulation implements GameSimulation {
       match,
       players,
       enemies,
-      arenaObjects: [],
+      arenaObjects,
       projectiles,
       pickups: [],
     }
@@ -371,6 +388,16 @@ class BevyGameSimulation implements GameSimulation {
     return enemy
   }
 
+  private requireArenaObject(arenaObjectId: string): SimulationArenaObjectState {
+    const arenaObject = this.lastSnapshot.arenaObjects.find(candidate => candidate.id === arenaObjectId)
+
+    if (!arenaObject) {
+      throw new Error(`Bevy arena object ${arenaObjectId} was not registered.`)
+    }
+
+    return arenaObject
+  }
+
   private registerPlayerCore(registration: SimulationPlayerRegistration): void {
     this.playerMetadata.set(registration.id, registration)
     this.gameplay.registerPlayer(registration.id, 'host-local', [
@@ -387,12 +414,46 @@ class BevyGameSimulation implements GameSimulation {
     ])
   }
 
+  private registerArenaObjectCore(registration: SimulationArenaObjectRegistration): void {
+    this.arenaObjectStates.set(registration.id, bevyArenaObjectState(registration))
+  }
+
   private emit(kind: BevyLifecycleEventKind): void {
     this.events.push({
       seq: this.eventSeq++,
       tick: this.lastSnapshot.tick,
       kind,
     })
+  }
+}
+
+function bevyArenaObjectState(registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
+  const maxHealth = registration.maxHealth ?? 100
+
+  return {
+    id: registration.id,
+    kind: registration.kind,
+    status: 'intact',
+    position: { ...registration.position },
+    size: { ...registration.size },
+    velocity: { x: 0, y: 0 },
+    knockbackVelocity: { x: 0, y: 0 },
+    solid: registration.solid,
+    bodyMode: registration.bodyMode ?? 'fixed',
+    gameplayRelevant: true,
+    damage: registration.damage ?? 15,
+    health: registration.health ?? maxHealth,
+    maxHealth,
+  }
+}
+
+function cloneArenaObjectState(arenaObject: SimulationArenaObjectState): SimulationArenaObjectState {
+  return {
+    ...arenaObject,
+    position: { ...arenaObject.position },
+    size: { ...arenaObject.size },
+    velocity: { ...arenaObject.velocity },
+    knockbackVelocity: { ...arenaObject.knockbackVelocity },
   }
 }
 

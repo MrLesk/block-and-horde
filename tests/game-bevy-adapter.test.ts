@@ -192,16 +192,143 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('supports arena object registration, removal, inspection, and reset', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-arena',
+      arenaObjects: [
+        {
+          id: 'wall-east',
+          kind: 'wall',
+          position: { x: 4, y: 0 },
+          size: { x: 1, y: 8 },
+          solid: true,
+        },
+        {
+          id: 'debris-1',
+          kind: 'debris',
+          position: { x: 1, y: 1 },
+          size: { x: 0.4, y: 0.3 },
+          solid: true,
+          bodyMode: 'dynamic',
+          damage: 4,
+          health: 12,
+          maxHealth: 12,
+        },
+      ],
+    })
+
+    try {
+      expect(simulation.snapshot().arenaObjects).toEqual([
+        expect.objectContaining({
+          id: 'wall-east',
+          kind: 'wall',
+          status: 'intact',
+          position: { x: 4, y: 0 },
+          size: { x: 1, y: 8 },
+          velocity: { x: 0, y: 0 },
+          knockbackVelocity: { x: 0, y: 0 },
+          solid: true,
+          bodyMode: 'fixed',
+          gameplayRelevant: true,
+          damage: 15,
+          health: 100,
+          maxHealth: 100,
+        }),
+        expect.objectContaining({
+          id: 'debris-1',
+          bodyMode: 'dynamic',
+          damage: 4,
+          health: 12,
+          maxHealth: 12,
+        }),
+      ])
+      expect(simulation.snapshot().health.metrics.dynamicBodyCount).toBe(1)
+      expect(simulation.snapshot().health.metrics.gameplayDebrisCount).toBe(1)
+      expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toEqual(expect.objectContaining({
+        id: 'wall-east',
+      }))
+
+      expect(simulation.registerArenaObject({
+        id: 'crate-1',
+        kind: 'crate',
+        position: { x: -2, y: 0 },
+        size: { x: 1, y: 1 },
+        solid: true,
+      })).toEqual(expect.objectContaining({
+        id: 'crate-1',
+        damage: 15,
+        health: 100,
+        maxHealth: 100,
+      }))
+      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id)).toEqual([
+        'wall-east',
+        'debris-1',
+        'crate-1',
+      ])
+
+      simulation.removeEntity('arena-object', 'wall-east')
+
+      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id)).toEqual([
+        'debris-1',
+        'crate-1',
+      ])
+      expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toBeUndefined()
+
+      simulation.reset({
+        matchId: 'bevy-arena-reset',
+        arenaObjects: [
+          {
+            id: 'entrance-north',
+            kind: 'entrance',
+            position: { x: 0, y: -4 },
+            size: { x: 2, y: 0.8 },
+            solid: false,
+          },
+        ],
+      })
+
+      expect(simulation.snapshot()).toEqual(expect.objectContaining({
+        matchId: 'bevy-arena-reset',
+        lifecycle: 'lobby',
+        tick: 0,
+      }))
+      expect(simulation.snapshot().arenaObjects).toEqual([
+        expect.objectContaining({
+          id: 'entrance-north',
+          kind: 'entrance',
+          solid: false,
+          bodyMode: 'fixed',
+        }),
+      ])
+      expect(simulation.snapshot().health.metrics.dynamicBodyCount).toBe(0)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('keeps unsupported full-game operations explicit while the migration is partial', async () => {
     const simulation = await createBevyGameSimulation()
 
     try {
+      expect(() => simulation.registerProjectile({
+        id: 'projectile-1',
+        kind: 'pistol-round',
+        ownerPlayerId: 'player1',
+        position: { x: 0, y: 0 },
+        velocity: { x: 1, y: 0 },
+        damage: 20,
+        knockbackImpulse: 2,
+        blastRadius: null,
+        lifetimeTicks: 30,
+      })).toThrow('Manual projectile registration is not supported')
       expect(() => simulation.registerPickup({
         id: 'health-1',
         kind: 'health',
         position: { x: 0, y: 0 },
         amount: 25,
       })).toThrow('Pickups are not supported')
+      expect(() => simulation.removeEntity('projectile', 'projectile-1')).toThrow('Removing projectile entities is not supported')
+      expect(() => simulation.removeEntity('pickup', 'health-1')).toThrow('Removing pickup entities is not supported')
     } finally {
       simulation.dispose()
     }

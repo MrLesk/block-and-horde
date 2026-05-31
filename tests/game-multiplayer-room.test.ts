@@ -829,9 +829,15 @@ describe('multiplayer room orchestration', () => {
     await host.startMatch()
     await waitFor(() => expect(guest.snapshot().status).toBe('started'))
 
-    const startPlayer = host.matchSnapshot()?.players.find(player => player.id === 'online-1')
+    const startSnapshot = host.matchSnapshot()
+    const startPlayer = startSnapshot?.players.find(player => player.id === 'online-1')
 
     expect(startPlayer).toBeDefined()
+    expect(startSnapshot?.arenaObjects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'wall-north', kind: 'wall' }),
+      expect.objectContaining({ id: 'spawn-center', kind: 'spawn' }),
+      expect.objectContaining({ id: 'crate-mid-east', kind: 'crate' }),
+    ]))
     expect(guest.sendInput({
       clientTick: 1,
       move: { x: 1, y: 0 },
@@ -874,6 +880,10 @@ describe('multiplayer room orchestration', () => {
       tick: 0,
     }))
     expect(host.matchSnapshot()?.players.map(player => player.id)).toEqual(['online-1'])
+    expect(host.matchSnapshot()?.arenaObjects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'wall-north', kind: 'wall' }),
+      expect.objectContaining({ id: 'spawn-center', kind: 'spawn' }),
+    ]))
 
     guest.leave('left')
 

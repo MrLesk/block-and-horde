@@ -19,6 +19,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - zombie pursuit toward active players
 - weapon cooldown, firing, projectile spawning, and projectile travel
 - reset plus player and zombie removal for lobby roster and restart flows
+- arena object registration, snapshot, inspection, removal, and reset
+  passthrough for the renderer-facing simulation contract
 - Lightyear client and server plugin construction at the app boundary
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
@@ -26,9 +28,11 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 
 The slice is intentionally headless. Browser mounting, sprite presentation,
 asset loading, audio, lobby handoff, and room restart still belong to the
-current production runtime until the Bevy path owns match play. Unsupported
-full-game operations remain explicit adapter errors instead of silent fallback
-behavior.
+current production runtime until the Bevy path owns match play. Arena objects
+are carried as canonical snapshot data for rendering and room lifecycle tests,
+but Bevy-owned wall collision, breakable damage, pickups, waves, and full
+match rules are not complete yet. Unsupported full-game operations remain
+explicit adapter errors instead of silent fallback behavior.
 
 The online room host can now receive an injected simulation factory. Tests use
 that boundary to run the existing host and guest room lifecycle against the
