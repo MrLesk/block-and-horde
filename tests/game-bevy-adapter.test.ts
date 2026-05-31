@@ -55,6 +55,13 @@ describe('Bevy simulation adapter', () => {
       expect(firstSnapshot.health.metrics.activeEnemyCount).toBe(1)
       expect(firstSnapshot.health.metrics.projectileCount).toBe(1)
       expect(firstPlayer?.position.x).toBeGreaterThan(0)
+      expect(firstPlayer).toEqual(expect.objectContaining({
+        movementIntent: { x: 1, y: 0 },
+        aimDirection: { x: 1, y: 0 },
+        firing: true,
+        lastInputSeq: 1,
+        lastInputTick: 1,
+      }))
       expect(firstEnemy?.position.x).toBeLessThan(2)
 
       const firstProjectile = firstSnapshot.projectiles[0]
@@ -76,6 +83,110 @@ describe('Bevy simulation adapter', () => {
       expect(frame.entities.some(entity => entity.kind === 'player')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'enemy')).toBe(true)
       expect(frame.entities.some(entity => entity.kind === 'projectile')).toBe(true)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('keeps Bevy-applied player input state and ignores stale input', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-stale-input',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: { x: 1, y: 0 },
+        aim: { x: 0, y: 1 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: -1, y: 0 },
+        aim: { x: -1, y: 0 },
+        firing: false,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+
+      const player = simulation.snapshot().players[0]
+
+      expect(player).toEqual(expect.objectContaining({
+        movementIntent: { x: 1, y: 0 },
+        aimDirection: { x: 0, y: 1 },
+        firing: true,
+        lastInputSeq: 2,
+        lastInputTick: 1,
+      }))
+      expect(player!.position.x).toBeGreaterThan(0)
+      expect(simulation.snapshot().inputSeqByPlayer['online-1']).toBe(2)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('supports Bevy player and enemy removal plus restart-to-lobby reset', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-reset',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 2, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.removeEntity('player', 'player1')
+      simulation.removeEntity('enemy', 'zombie-1')
+
+      expect(simulation.snapshot().players).toEqual([])
+      expect(simulation.snapshot().enemies).toEqual([])
+
+      simulation.reset({
+        matchId: 'bevy-reset-next',
+        players: [
+          {
+            id: 'player2',
+            seat: 'player2',
+            position: { x: 1, y: 0 },
+          },
+        ],
+      })
+
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot).toEqual(expect.objectContaining({
+        matchId: 'bevy-reset-next',
+        lifecycle: 'lobby',
+        tick: 0,
+      }))
+      expect(snapshot.players.map(player => player.id)).toEqual(['player2'])
+      expect(snapshot.enemies).toEqual([])
+      expect(snapshot.projectiles).toEqual([])
+      expect(snapshot.inputSeqByPlayer).toEqual({})
     } finally {
       simulation.dispose()
     }

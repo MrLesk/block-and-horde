@@ -9,6 +9,13 @@ export interface BevyGameplayActorSnapshot {
   position: [number, number]
 }
 
+export interface BevyGameplayPlayerSnapshot extends BevyGameplayActorSnapshot {
+  movement_intent: [number, number]
+  aim_direction: [number, number]
+  firing: boolean
+  last_input_seq: number
+}
+
 export interface BevyGameplayProjectileSnapshot {
   owner_id: string
   position: [number, number]
@@ -17,7 +24,7 @@ export interface BevyGameplayProjectileSnapshot {
 
 export interface BevyGameplaySnapshot {
   tick: number
-  players: BevyGameplayActorSnapshot[]
+  players: BevyGameplayPlayerSnapshot[]
   zombies: BevyGameplayActorSnapshot[]
   projectiles: BevyGameplayProjectileSnapshot[]
 }
@@ -68,6 +75,18 @@ export class WasmBevyGameplay {
 
   registerZombie(id: string, position: [number, number]): void {
     this.core.registerZombie(id, position[0], position[1])
+  }
+
+  removePlayer(id: string): boolean {
+    return this.core.removePlayer(id)
+  }
+
+  removeZombie(id: string): boolean {
+    return this.core.removeZombie(id)
+  }
+
+  reset(): void {
+    this.core.reset()
   }
 
   queuePlayerInput(input: BevyGameplayInput): void {

@@ -58,6 +58,29 @@ export class BevyGameplaySimulation {
         wasm.bevygameplaysimulation_registerZombie(this.__wbg_ptr, ptr0, len0, x, y);
     }
     /**
+     * @param {string} id
+     * @returns {boolean}
+     */
+    removePlayer(id) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_removePlayer(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * @param {string} id
+     * @returns {boolean}
+     */
+    removeZombie(id) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_removeZombie(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    reset() {
+        wasm.bevygameplaysimulation_reset(this.__wbg_ptr);
+    }
+    /**
      * @returns {any}
      */
     snapshot() {

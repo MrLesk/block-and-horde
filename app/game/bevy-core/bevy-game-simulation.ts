@@ -45,12 +45,7 @@ export async function createBevyGameSimulation(
   const gameplay = await createWasmBevyGameplay()
   const simulation = new BevyGameSimulation(gameplay, config)
 
-  for (const player of config.players ?? []) {
-    simulation.registerPlayer(player)
-  }
-  for (const enemy of config.enemies ?? []) {
-    simulation.registerEnemy(enemy)
-  }
+  simulation.registerConfig(config)
 
   return simulation
 }
@@ -66,13 +61,13 @@ class BevyGameSimulation implements GameSimulation {
   private eventSeq = 0
   private snapshotSeq = 0
   private readonly events: SimulationEvent[] = []
-  private readonly inputSeqByPlayer: Partial<Record<string, number>> = {}
+  private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
   private readonly enemyMetadata = new Map<string, SimulationEnemyRegistration>()
 
   constructor(
     private readonly gameplay: WasmBevyGameplay,
-    private readonly config: BevyGameSimulationConfig,
+    private config: BevyGameSimulationConfig,
   ) {
     this.lastSnapshot = this.toSimulationSnapshot(gameplay.snapshot())
   }
@@ -118,14 +113,17 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   reset(config: GameSimulationConfig): void {
-    throw unsupported(`reset is not supported by the Bevy adapter yet. Received match ${config.matchId ?? 'unknown'}.`)
+    this.lifecycle = 'lobby'
+    this.config = config
+    this.snapshotSeq = 0
+    this.inputSeqByPlayer = {}
+    this.playerMetadata.clear()
+    this.enemyMetadata.clear()
+    this.gameplay.reset()
+    this.registerConfig(config)
   }
 
   queueCommand(command: SimulationInputCommand): void {
-    this.inputSeqByPlayer[command.playerId] = Math.max(
-      this.inputSeqByPlayer[command.playerId] ?? 0,
-      command.inputSeq,
-    )
     this.gameplay.queuePlayerInput({
       playerId: command.playerId,
       inputSeq: command.inputSeq,
@@ -146,22 +144,14 @@ class BevyGameSimulation implements GameSimulation {
   ): void {}
 
   registerPlayer(registration: SimulationPlayerRegistration): SimulationPlayerState {
-    this.playerMetadata.set(registration.id, registration)
-    this.gameplay.registerPlayer(registration.id, 'host-local', [
-      registration.position.x,
-      registration.position.y,
-    ])
+    this.registerPlayerCore(registration)
     this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
 
     return this.requirePlayer(registration.id)
   }
 
   registerEnemy(registration: SimulationEnemyRegistration): SimulationEnemyState {
-    this.enemyMetadata.set(registration.id, registration)
-    this.gameplay.registerZombie(registration.id, [
-      registration.position.x,
-      registration.position.y,
-    ])
+    this.registerEnemyCore(registration)
     this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
 
     return this.requireEnemy(registration.id)
@@ -179,8 +169,24 @@ class BevyGameSimulation implements GameSimulation {
     throw unsupported('Pickups are not supported by the Bevy adapter yet.')
   }
 
-  removeEntity(_entityType: SimulationEntityType, _entityId: string): void {
-    throw unsupported('Entity removal is not supported by the Bevy adapter yet.')
+  removeEntity(entityType: SimulationEntityType, entityId: string): void {
+    switch (entityType) {
+      case 'player':
+        this.gameplay.removePlayer(entityId)
+        this.playerMetadata.delete(entityId)
+        this.inputSeqByPlayer = withoutPlayerInputSeq(this.inputSeqByPlayer, entityId)
+        break
+      case 'enemy':
+        this.gameplay.removeZombie(entityId)
+        this.enemyMetadata.delete(entityId)
+        break
+      case 'arena-object':
+      case 'projectile':
+      case 'pickup':
+        throw unsupported(`Removing ${entityType} entities is not supported by the Bevy adapter yet.`)
+    }
+
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
   }
 
   step(elapsedMs: number): SimulationStepResult {
@@ -246,6 +252,16 @@ class BevyGameSimulation implements GameSimulation {
     this.gameplay.dispose()
   }
 
+  registerConfig(config: BevyGameSimulationConfig): void {
+    for (const player of config.players ?? []) {
+      this.registerPlayerCore(player)
+    }
+    for (const enemy of config.enemies ?? []) {
+      this.registerEnemyCore(enemy)
+    }
+    this.lastSnapshot = this.toSimulationSnapshot(this.gameplay.snapshot())
+  }
+
   private toSimulationSnapshot(snapshot: BevyGameplaySnapshot): SimulationSnapshot {
     const players = snapshot.players.map(player => {
       const previous = this.lastSnapshot?.players.find(candidate => candidate.id === player.id)
@@ -254,12 +270,20 @@ class BevyGameSimulation implements GameSimulation {
       return bevyPlayerState({
         id: player.id,
         position: vectorFromTuple(player.position),
+        movementIntent: vectorFromTuple(player.movement_intent),
+        aimDirection: vectorFromTuple(player.aim_direction),
+        firing: player.firing,
         previous,
         metadata,
-        lastInputSeq: this.inputSeqByPlayer[player.id] ?? previous?.lastInputSeq ?? 0,
+        lastInputSeq: player.last_input_seq,
         tick: snapshot.tick,
       })
     })
+    this.inputSeqByPlayer = Object.fromEntries(
+      players
+        .filter(player => player.lastInputSeq > 0)
+        .map(player => [player.id, player.lastInputSeq]),
+    )
     const enemies = snapshot.zombies.map(zombie => {
       const previous = this.lastSnapshot?.enemies.find(candidate => candidate.id === zombie.id)
       const metadata = this.enemyMetadata.get(zombie.id)
@@ -347,6 +371,22 @@ class BevyGameSimulation implements GameSimulation {
     return enemy
   }
 
+  private registerPlayerCore(registration: SimulationPlayerRegistration): void {
+    this.playerMetadata.set(registration.id, registration)
+    this.gameplay.registerPlayer(registration.id, 'host-local', [
+      registration.position.x,
+      registration.position.y,
+    ])
+  }
+
+  private registerEnemyCore(registration: SimulationEnemyRegistration): void {
+    this.enemyMetadata.set(registration.id, registration)
+    this.gameplay.registerZombie(registration.id, [
+      registration.position.x,
+      registration.position.y,
+    ])
+  }
+
   private emit(kind: BevyLifecycleEventKind): void {
     this.events.push({
       seq: this.eventSeq++,
@@ -359,6 +399,9 @@ class BevyGameSimulation implements GameSimulation {
 function bevyPlayerState(options: {
   id: string
   position: SimulationPlayerState['position']
+  movementIntent: SimulationPlayerState['movementIntent']
+  aimDirection: SimulationPlayerState['aimDirection']
+  firing: boolean
   previous?: SimulationPlayerState
   metadata?: SimulationPlayerRegistration
   lastInputSeq: number
@@ -371,9 +414,9 @@ function bevyPlayerState(options: {
     position: options.position,
     velocity: options.previous ? velocityBetween(options.previous.position, options.position) : { x: 0, y: 0 },
     knockbackVelocity: { x: 0, y: 0 },
-    movementIntent: options.previous?.movementIntent ?? { x: 0, y: 0 },
-    aimDirection: options.metadata?.aimDirection ?? options.previous?.aimDirection ?? { x: 1, y: 0 },
-    firing: false,
+    movementIntent: options.movementIntent,
+    aimDirection: options.aimDirection,
+    firing: options.firing,
     currentWeapon: 'pistol',
     weapons: bevyWeaponInventory(),
     health: options.metadata?.health ?? options.previous?.health ?? 100,
@@ -381,8 +424,20 @@ function bevyPlayerState(options: {
     revive: null,
     movementSpeed: options.metadata?.movementSpeed ?? PLAYER_SPEED,
     lastInputSeq: options.lastInputSeq,
-    lastInputTick: options.lastInputSeq > 0 ? options.tick : null,
+    lastInputTick: bevyLastInputTick(options.previous, options.lastInputSeq, options.tick),
   }
+}
+
+function bevyLastInputTick(
+  previous: SimulationPlayerState | undefined,
+  lastInputSeq: number,
+  tick: number,
+): number | null {
+  if (lastInputSeq <= 0) {
+    return null
+  }
+
+  return previous?.lastInputSeq === lastInputSeq ? previous.lastInputTick : tick
 }
 
 function bevyEnemyState(options: {
@@ -508,6 +563,15 @@ function velocityBetween(previous: { x: number, y: number }, current: { x: numbe
     x: (current.x - previous.x) * SIMULATION_TICK_RATE,
     y: (current.y - previous.y) * SIMULATION_TICK_RATE,
   }
+}
+
+function withoutPlayerInputSeq(
+  inputSeqByPlayer: Partial<Record<string, number>>,
+  removedPlayerId: string,
+): Partial<Record<string, number>> {
+  return Object.fromEntries(
+    Object.entries(inputSeqByPlayer).filter(([playerId]) => playerId !== removedPlayerId),
+  )
 }
 
 function unsupported(message: string): Error {

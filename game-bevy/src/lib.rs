@@ -88,6 +88,16 @@ pub struct ActorSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PlayerSnapshot {
+    pub id: String,
+    pub position: [f32; 2],
+    pub movement_intent: [f32; 2],
+    pub aim_direction: [f32; 2],
+    pub firing: bool,
+    pub last_input_seq: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ProjectileSnapshot {
     pub owner_id: String,
     pub position: [f32; 2],
@@ -97,7 +107,7 @@ pub struct ProjectileSnapshot {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
-    pub players: Vec<ActorSnapshot>,
+    pub players: Vec<PlayerSnapshot>,
     pub zombies: Vec<ActorSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
 }
@@ -207,6 +217,10 @@ impl BevyGameplaySimulation {
             _ => return Err(JsValue::from_str("Unsupported player source.")),
         };
 
+        if contains_player(self.app.world_mut(), &id) {
+            return Err(JsValue::from_str("Player already exists."));
+        }
+
         spawn_player(self.app.world_mut(), id, source, [x, y]);
         Ok(())
     }
@@ -214,6 +228,20 @@ impl BevyGameplaySimulation {
     #[wasm_bindgen(js_name = registerZombie)]
     pub fn register_zombie(&mut self, id: String, x: f32, y: f32) {
         spawn_zombie(self.app.world_mut(), id, [x, y]);
+    }
+
+    #[wasm_bindgen(js_name = removePlayer)]
+    pub fn remove_player(&mut self, id: String) -> bool {
+        remove_player(self.app.world_mut(), &id)
+    }
+
+    #[wasm_bindgen(js_name = removeZombie)]
+    pub fn remove_zombie(&mut self, id: String) -> bool {
+        remove_zombie(self.app.world_mut(), &id)
+    }
+
+    pub fn reset(&mut self) {
+        self.app = build_headless_gameplay_app();
     }
 
     #[wasm_bindgen(js_name = queuePlayerInput)]
@@ -258,12 +286,25 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
 
     let mut players = world
-        .query::<(&Player, &Position)>()
+        .query::<(
+            &Player,
+            &Position,
+            &MovementIntent,
+            &AimDirection,
+            &FireIntent,
+            &InputCursor,
+        )>()
         .iter(world)
-        .map(|(player, position)| ActorSnapshot {
-            id: player.id.clone(),
-            position: position.0.to_array(),
-        })
+        .map(
+            |(player, position, movement, aim, fire, cursor)| PlayerSnapshot {
+                id: player.id.clone(),
+                position: position.0.to_array(),
+                movement_intent: movement.0.to_array(),
+                aim_direction: aim.0.to_array(),
+                firing: fire.0,
+                last_input_seq: cursor.last_input_seq,
+            },
+        )
         .collect::<Vec<_>>();
     players.sort_by(|left, right| left.id.cmp(&right.id));
 
@@ -316,6 +357,48 @@ impl PendingPlayerInputs {
             self.latest_by_player.insert(input.player_id.clone(), input);
         }
     }
+
+    fn remove_player(&mut self, player_id: &str) {
+        self.latest_by_player.remove(player_id);
+    }
+}
+
+fn contains_player(world: &mut World, player_id: &str) -> bool {
+    world
+        .query::<&Player>()
+        .iter(world)
+        .any(|player| player.id == player_id)
+}
+
+fn remove_player(world: &mut World, player_id: &str) -> bool {
+    let entity = world
+        .query::<(Entity, &Player)>()
+        .iter(world)
+        .find_map(|(entity, player)| (player.id == player_id).then_some(entity));
+
+    let Some(entity) = entity else {
+        return false;
+    };
+
+    world
+        .resource_mut::<PendingPlayerInputs>()
+        .remove_player(player_id);
+    world.despawn(entity);
+    true
+}
+
+fn remove_zombie(world: &mut World, zombie_id: &str) -> bool {
+    let entity = world
+        .query::<(Entity, &Zombie)>()
+        .iter(world)
+        .find_map(|(entity, zombie)| (zombie.id == zombie_id).then_some(entity));
+
+    let Some(entity) = entity else {
+        return false;
+    };
+
+    world.despawn(entity);
+    true
 }
 
 fn advance_tick(mut tick: ResMut<SimulationTick>) {
@@ -473,6 +556,10 @@ mod tests {
         assert_eq!(snapshot.players[0].id, "online-1");
         assert!(snapshot.players[0].position[0] > 0.08);
         assert_eq!(snapshot.players[0].position[1], 0.0);
+        assert_eq!(snapshot.players[0].movement_intent, [1.0, 0.0]);
+        assert_eq!(snapshot.players[0].aim_direction, [1.0, 0.0]);
+        assert!(!snapshot.players[0].firing);
+        assert_eq!(snapshot.players[0].last_input_seq, 1);
     }
 
     #[test]
@@ -505,6 +592,8 @@ mod tests {
 
         let snapshot = snapshot(app.world_mut());
         assert!(snapshot.players[0].position[0] > 0.08);
+        assert_eq!(snapshot.players[0].movement_intent, [1.0, 0.0]);
+        assert_eq!(snapshot.players[0].last_input_seq, 2);
     }
 
     #[test]
@@ -523,6 +612,34 @@ mod tests {
         let snapshot = snapshot(app.world_mut());
         assert!(snapshot.zombies[0].position[0] < 2.0);
         assert_eq!(snapshot.zombies[0].position[1], 0.0);
+    }
+
+    #[test]
+    fn removes_players_zombies_and_pending_player_inputs() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+        spawn_zombie(app.world_mut(), "zombie-1", [2.0, 0.0]);
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 5,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: false,
+            },
+        );
+
+        assert!(remove_player(app.world_mut(), "online-1"));
+        assert!(remove_zombie(app.world_mut(), "zombie-1"));
+        spawn_player(app.world_mut(), "online-1", PlayerSource::Guest, [0.0, 0.0]);
+        app.update();
+
+        let snapshot = snapshot(app.world_mut());
+        assert_eq!(snapshot.players[0].position, [0.0, 0.0]);
+        assert_eq!(snapshot.players[0].last_input_seq, 0);
+        assert!(snapshot.zombies.is_empty());
     }
 
     #[test]

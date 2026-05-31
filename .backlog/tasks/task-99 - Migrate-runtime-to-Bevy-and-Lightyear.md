@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 15:24'
+updated_date: '2026-05-31 15:31'
 labels:
   - architecture
   - runtime
@@ -55,6 +55,8 @@ TASK-99.1 result: added `game-bevy` as an isolated Bevy ECS + Lightyear 0.26.4 r
 TASK-99.2 result: the Bevy gameplay slice is now browser-loadable through `app/game/bevy-core/generated` and a TypeScript wrapper. The bridge can be driven from Vitest to register guest players and zombies, queue input, step fixed ticks, and observe player movement, zombie pursuit, firing, and projectile travel. Production match play is still on the existing runtime; next migration work can start wiring this bridge behind a runtime adapter or transport bridge.
 
 Completed TASK-99.3: Bevy WASM gameplay snapshots can now be adapted into the existing TypeScript SimulationSnapshot/GameSimulation-shaped contract for renderer-facing consumption, while production match play remains on the current runtime until an explicit switch.
+
+Completed TASK-99.4: Bevy WASM snapshots now carry player movement intent, aim direction, firing state, and last applied input sequence, and the Bevy adapter supports reset plus player/enemy removal for room lifecycle churn. Production match play remains on the existing runtime until an explicit switch.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

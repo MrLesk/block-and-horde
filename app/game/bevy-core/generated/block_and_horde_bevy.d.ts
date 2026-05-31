@@ -8,6 +8,9 @@ export class BevyGameplaySimulation {
     queuePlayerInput(player_id: string, input_seq: number, movement_x: number, movement_y: number, aim_x: number, aim_y: number, firing: boolean): void;
     registerPlayer(id: string, source: string, x: number, y: number): void;
     registerZombie(id: string, x: number, y: number): void;
+    removePlayer(id: string): boolean;
+    removeZombie(id: string): boolean;
+    reset(): void;
     snapshot(): any;
     stepTicks(tick_count: number): any;
 }
@@ -21,6 +24,9 @@ export interface InitOutput {
     readonly bevygameplaysimulation_queuePlayerInput: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly bevygameplaysimulation_registerZombie: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly bevygameplaysimulation_removePlayer: (a: number, b: number, c: number) => number;
+    readonly bevygameplaysimulation_removeZombie: (a: number, b: number, c: number) => number;
+    readonly bevygameplaysimulation_reset: (a: number) => void;
     readonly bevygameplaysimulation_snapshot: (a: number) => [number, number, number];
     readonly bevygameplaysimulation_stepTicks: (a: number, b: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;

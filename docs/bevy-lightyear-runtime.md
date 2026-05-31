@@ -14,8 +14,11 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - fixed 60 Hz tick updates
 - host-local and guest-controlled player entities
 - latest-input application by player id and input sequence
+- player movement intent, aim direction, firing state, and last applied input
+  sequence in browser snapshots
 - zombie pursuit toward active players
 - weapon cooldown, firing, projectile spawning, and projectile travel
+- reset plus player and zombie removal for lobby roster and restart flows
 - Lightyear client and server plugin construction at the app boundary
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
