@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 17:28'
+updated_date: '2026-05-31 17:39'
 labels:
   - architecture
   - runtime
@@ -79,6 +79,8 @@ Completed TASK-99.13: Bevy raw Lightyear links now carry typed `PlayerInput` and
 Completed TASK-99.14: online guests now render host-authored snapshots through a presentation-only interpolation pass before local-player prediction. This smooths remote player, enemy, projectile, and arena-object motion for the current JSON session and the Bevy snapshots that share the same renderer-facing shape, without changing host authority or the pending Bevy/Lightyear session cutover.
 
 Completed TASK-99.15: Bevy adapter now accumulates render-frame elapsed time into fixed ticks, preserving sub-tick carryover and matching the game-core timing contract. This removes dropped high-refresh frame time for host-owned Bevy player, zombie, and projectile motion.
+
+Completed TASK-99.16: added a browser-side Bevy Lightyear gameplay session boundary over DataChannel-compatible raw links. The focused Vitest path now sends typed guest input through Lightyear into the host Bevy world and returns host-authored Bevy snapshots to the guest, leaving the production JSON room session unchanged until the explicit switch.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

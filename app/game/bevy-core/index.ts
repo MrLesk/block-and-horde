@@ -8,6 +8,14 @@ export {
   type BevyLightyearInboundPacket,
 } from './bevy-lightyear-transport'
 export {
+  createBevyLightyearGuestSession,
+  createBevyLightyearHostPeerSession,
+  type BevyLightyearGuestSession,
+  type BevyLightyearGuestSessionOptions,
+  type BevyLightyearHostPeerSession,
+  type BevyLightyearHostPeerSessionOptions,
+} from './bevy-lightyear-gameplay-session'
+export {
   WasmBevyGameplay,
   createWasmBevyGameplay,
   type BevyGameplayActorSnapshot,

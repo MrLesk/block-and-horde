@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createBevyLightyearDataChannelBridge,
+  createBevyLightyearGuestSession,
+  createBevyLightyearHostPeerSession,
   createWasmBevyGameplay,
   type BevyLightyearDataChannel,
+  type BevyLightyearGuestSession,
+  type BevyLightyearHostPeerSession,
 } from '../app/game/bevy-core'
 
 type ListenerMap = Map<string, Set<EventListener>>
@@ -11,10 +15,16 @@ type ListenerMap = Map<string, Set<EventListener>>
 class FakeBinaryDataChannel implements BevyLightyearDataChannel {
   readyState: RTCDataChannelState = 'open'
   readonly sent: Uint8Array[] = []
+  private peer: FakeBinaryDataChannel | null = null
   private readonly listeners: ListenerMap = new Map()
+
+  connect(peer: FakeBinaryDataChannel): void {
+    this.peer = peer
+  }
 
   send(data: Uint8Array): void {
     this.sent.push(Uint8Array.from(data))
+    this.peer?.deliver(data)
   }
 
   addEventListener(type: 'message', listener: EventListener): void {
@@ -33,6 +43,14 @@ class FakeBinaryDataChannel implements BevyLightyearDataChannel {
       listener({ data } as MessageEvent)
     }
   }
+}
+
+class FakeLightyearWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null
+
+  postMessage(_message: unknown): void {}
+
+  terminate(): void {}
 }
 
 describe('Bevy Lightyear raw link bridge', () => {
@@ -173,6 +191,86 @@ describe('Bevy Lightyear raw link bridge', () => {
       gameplay.dispose()
     }
   })
+
+  it('drives typed Bevy gameplay input and host snapshots through browser Lightyear sessions', async () => {
+    const hostGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const guestGameplay = await createWasmBevyGameplay({ lightyear: true })
+    const hostChannel = new FakeBinaryDataChannel()
+    const guestChannel = new FakeBinaryDataChannel()
+    let hostSession: BevyLightyearHostPeerSession | null = null
+    let guestSession: BevyLightyearGuestSession | null = null
+    const restoreWorker = installFakeWorker()
+
+    hostChannel.connect(guestChannel)
+    guestChannel.connect(hostChannel)
+
+    try {
+      hostGameplay.registerPlayer('online-1', 'guest', [0, 0])
+
+      hostSession = createBevyLightyearHostPeerSession({
+        gameplay: hostGameplay,
+        channel: hostChannel,
+        serverLinkId: 'host-server',
+        peerLinkId: 'guest-peer-link',
+        serverPort: 40000,
+        peerPort: 41001,
+      })
+      guestSession = createBevyLightyearGuestSession({
+        gameplay: guestGameplay,
+        channel: guestChannel,
+        linkId: 'guest-link',
+        localPort: 41001,
+        remotePort: 40000,
+      })
+
+      guestSession.queueInput({
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: [1, 0],
+        aim: [1, 0],
+        firing: true,
+      })
+      guestSession.stepTicks(1)
+
+      expect(guestSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(hostSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+
+      const hostSnapshot = hostSession.stepTicks(1)
+      const hostPlayer = hostSnapshot.players[0]
+
+      expect(hostPlayer).toEqual(expect.objectContaining({
+        id: 'online-1',
+        last_input_seq: 1,
+        firing: true,
+      }))
+      expect(hostPlayer!.position[0]).toBeGreaterThan(0.08)
+
+      expect(hostSession.flushOutbound()).toBeGreaterThan(0)
+      await waitFor(() => expect(guestSession.rawLinkSnapshot().inbound_packet_count).toBeGreaterThan(0))
+      guestSession.stepTicks(1)
+
+      const receivedSnapshots = guestSession.drainSnapshots()
+      const receivedSnapshot = receivedSnapshots.at(-1)
+      const receivedPlayer = receivedSnapshot?.players[0]
+
+      expect(receivedSnapshot).toEqual(expect.objectContaining({
+        tick: hostSnapshot.tick,
+      }))
+      expect(receivedPlayer).toEqual(expect.objectContaining({
+        id: 'online-1',
+        last_input_seq: 1,
+        firing: true,
+      }))
+      expect(receivedPlayer!.position[0]).toBeGreaterThan(0.08)
+    } finally {
+      hostSession?.dispose()
+      guestSession?.dispose()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      restoreWorker()
+      hostGameplay.dispose()
+      guestGameplay.dispose()
+    }
+  })
 })
 
 function clone<T>(value: T): T {
@@ -193,4 +291,19 @@ async function waitFor(assertion: () => void): Promise<void> {
   }
 
   throw lastError
+}
+
+function installFakeWorker(): () => void {
+  const previousWorker = globalThis.Worker
+
+  globalThis.Worker = FakeLightyearWorker as unknown as typeof Worker
+
+  return () => {
+    if (previousWorker) {
+      globalThis.Worker = previousWorker
+      return
+    }
+
+    Reflect.deleteProperty(globalThis, 'Worker')
+  }
 }

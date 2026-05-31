@@ -153,8 +153,11 @@ the selected transport path for the Lightyear session. The Bevy raw-link slice
 registers typed Lightyear gameplay messages for guest input and host snapshots:
 guests can send Bevy `PlayerInput` messages to the host, and the host can send
 Bevy `GameplaySnapshot` messages back to guests over the same raw-link packet
-pump. The production room session still sends JSON `guest.input` and
-`host.snapshot` until the gameplay session switch is explicit.
+pump. Browser-side Bevy Lightyear host and guest session helpers now bind those
+raw links to DataChannel-compatible transports, queue guest input, flush raw
+packets, and drain host-authored Bevy snapshots. The production room session
+still sends JSON `guest.input` and `host.snapshot` until the gameplay session
+switch is explicit.
 
 ### Guest Lobby Control
 
