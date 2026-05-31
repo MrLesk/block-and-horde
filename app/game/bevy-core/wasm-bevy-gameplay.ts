@@ -22,10 +22,39 @@ export interface BevyGameplayProjectileSnapshot {
   remaining_ticks: number
 }
 
+export interface BevyGameplayArenaObjectRegistration {
+  id: string
+  kind: string
+  position: [number, number]
+  size: [number, number]
+  solid: boolean
+  bodyMode?: string
+  damage?: number
+  health?: number
+  maxHealth?: number
+}
+
+export interface BevyGameplayArenaObjectSnapshot {
+  id: string
+  kind: string
+  status: string
+  position: [number, number]
+  size: [number, number]
+  velocity: [number, number]
+  knockback_velocity: [number, number]
+  solid: boolean
+  body_mode: string
+  gameplay_relevant: true
+  damage: number
+  health: number
+  max_health: number
+}
+
 export interface BevyGameplaySnapshot {
   tick: number
   players: BevyGameplayPlayerSnapshot[]
   zombies: BevyGameplayActorSnapshot[]
+  arena_objects: BevyGameplayArenaObjectSnapshot[]
   projectiles: BevyGameplayProjectileSnapshot[]
 }
 
@@ -88,12 +117,34 @@ export class WasmBevyGameplay {
     this.core.registerZombie(id, position[0], position[1])
   }
 
+  registerArenaObject(registration: BevyGameplayArenaObjectRegistration): void {
+    const maxHealth = registration.maxHealth ?? 100
+
+    this.core.registerArenaObject(
+      registration.id,
+      registration.kind,
+      registration.position[0],
+      registration.position[1],
+      registration.size[0],
+      registration.size[1],
+      registration.solid,
+      registration.bodyMode ?? 'fixed',
+      registration.damage ?? 15,
+      registration.health ?? maxHealth,
+      maxHealth,
+    )
+  }
+
   removePlayer(id: string): boolean {
     return this.core.removePlayer(id)
   }
 
   removeZombie(id: string): boolean {
     return this.core.removeZombie(id)
+  }
+
+  removeArenaObject(id: string): boolean {
+    return this.core.removeArenaObject(id)
   }
 
   reset(): void {

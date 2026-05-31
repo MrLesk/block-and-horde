@@ -64,7 +64,6 @@ class BevyGameSimulation implements GameSimulation {
   private inputSeqByPlayer: Partial<Record<string, number>> = {}
   private readonly playerMetadata = new Map<string, SimulationPlayerRegistration>()
   private readonly enemyMetadata = new Map<string, SimulationEnemyRegistration>()
-  private readonly arenaObjectStates = new Map<string, SimulationArenaObjectState>()
 
   constructor(
     private readonly gameplay: WasmBevyGameplay,
@@ -120,7 +119,6 @@ class BevyGameSimulation implements GameSimulation {
     this.inputSeqByPlayer = {}
     this.playerMetadata.clear()
     this.enemyMetadata.clear()
-    this.arenaObjectStates.clear()
     this.gameplay.reset()
     this.registerConfig(config)
   }
@@ -186,7 +184,7 @@ class BevyGameSimulation implements GameSimulation {
         this.enemyMetadata.delete(entityId)
         break
       case 'arena-object':
-        this.arenaObjectStates.delete(entityId)
+        this.gameplay.removeArenaObject(entityId)
         break
       case 'projectile':
       case 'pickup':
@@ -322,7 +320,7 @@ class BevyGameSimulation implements GameSimulation {
         lifetimeTicks: PROJECTILE_LIFETIME_TICKS,
       } satisfies SimulationProjectileState
     })
-    const arenaObjects = Array.from(this.arenaObjectStates.values()).map(cloneArenaObjectState)
+    const arenaObjects = snapshot.arena_objects.map(bevyArenaObjectState)
     const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
       arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
     ).length
@@ -415,7 +413,17 @@ class BevyGameSimulation implements GameSimulation {
   }
 
   private registerArenaObjectCore(registration: SimulationArenaObjectRegistration): void {
-    this.arenaObjectStates.set(registration.id, bevyArenaObjectState(registration))
+    this.gameplay.registerArenaObject({
+      id: registration.id,
+      kind: registration.kind,
+      position: [registration.position.x, registration.position.y],
+      size: [registration.size.x, registration.size.y],
+      solid: registration.solid,
+      bodyMode: registration.bodyMode,
+      damage: registration.damage,
+      health: registration.health,
+      maxHealth: registration.maxHealth,
+    })
   }
 
   private emit(kind: BevyLifecycleEventKind): void {
@@ -427,33 +435,23 @@ class BevyGameSimulation implements GameSimulation {
   }
 }
 
-function bevyArenaObjectState(registration: SimulationArenaObjectRegistration): SimulationArenaObjectState {
-  const maxHealth = registration.maxHealth ?? 100
-
+function bevyArenaObjectState(
+  arenaObject: BevyGameplaySnapshot['arena_objects'][number],
+): SimulationArenaObjectState {
   return {
-    id: registration.id,
-    kind: registration.kind,
-    status: 'intact',
-    position: { ...registration.position },
-    size: { ...registration.size },
-    velocity: { x: 0, y: 0 },
-    knockbackVelocity: { x: 0, y: 0 },
-    solid: registration.solid,
-    bodyMode: registration.bodyMode ?? 'fixed',
+    id: arenaObject.id,
+    kind: arenaObject.kind as SimulationArenaObjectState['kind'],
+    status: arenaObject.status as SimulationArenaObjectState['status'],
+    position: vectorFromTuple(arenaObject.position),
+    size: vectorFromTuple(arenaObject.size),
+    velocity: vectorFromTuple(arenaObject.velocity),
+    knockbackVelocity: vectorFromTuple(arenaObject.knockback_velocity),
+    solid: arenaObject.solid,
+    bodyMode: arenaObject.body_mode as SimulationArenaObjectState['bodyMode'],
     gameplayRelevant: true,
-    damage: registration.damage ?? 15,
-    health: registration.health ?? maxHealth,
-    maxHealth,
-  }
-}
-
-function cloneArenaObjectState(arenaObject: SimulationArenaObjectState): SimulationArenaObjectState {
-  return {
-    ...arenaObject,
-    position: { ...arenaObject.position },
-    size: { ...arenaObject.size },
-    velocity: { ...arenaObject.velocity },
-    knockbackVelocity: { ...arenaObject.knockbackVelocity },
+    damage: arenaObject.damage,
+    health: arenaObject.health,
+    maxHealth: arenaObject.max_health,
   }
 }
 

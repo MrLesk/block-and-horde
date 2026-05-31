@@ -13,8 +13,10 @@ export class BevyGameplaySimulation {
     queueOutboundRawPacket(link_id: string, packet: Uint8Array): void;
     queuePlayerInput(player_id: string, input_seq: number, movement_x: number, movement_y: number, aim_x: number, aim_y: number, firing: boolean): void;
     rawLinkSnapshot(link_id: string): string;
+    registerArenaObject(id: string, kind: string, x: number, y: number, size_x: number, size_y: number, solid: boolean, body_mode: string, damage: number, health: number, max_health: number): void;
     registerPlayer(id: string, source: string, x: number, y: number): void;
     registerZombie(id: string, x: number, y: number): void;
+    removeArenaObject(id: string): boolean;
     removePlayer(id: string): boolean;
     removeZombie(id: string): boolean;
     reset(): void;
@@ -36,8 +38,10 @@ export interface InitOutput {
     readonly bevygameplaysimulation_queueOutboundRawPacket: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly bevygameplaysimulation_queuePlayerInput: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly bevygameplaysimulation_rawLinkSnapshot: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly bevygameplaysimulation_registerArenaObject: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
     readonly bevygameplaysimulation_registerPlayer: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly bevygameplaysimulation_registerZombie: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly bevygameplaysimulation_removeArenaObject: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_removePlayer: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_removeZombie: (a: number, b: number, c: number) => number;
     readonly bevygameplaysimulation_reset: (a: number) => void;

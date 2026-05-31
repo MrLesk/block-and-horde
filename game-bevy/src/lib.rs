@@ -1,5 +1,6 @@
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryFilter;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_math::Vec2;
 use core::net::SocketAddr;
@@ -20,6 +21,7 @@ pub const ZOMBIE_SPEED: f32 = 1.45;
 pub const PROJECTILE_SPEED: f32 = 16.0;
 pub const PROJECTILE_LIFETIME_TICKS: u16 = 42;
 pub const FIRE_COOLDOWN_TICKS: u16 = 8;
+pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SimulationTick(pub u64);
@@ -47,8 +49,37 @@ pub struct Projectile {
     pub remaining_ticks: u16,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArenaObjectRegistration {
+    pub id: String,
+    pub kind: String,
+    pub position: [f32; 2],
+    pub size: [f32; 2],
+    pub solid: bool,
+    pub body_mode: Option<String>,
+    pub damage: Option<u32>,
+    pub health: Option<u32>,
+    pub max_health: Option<u32>,
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct ArenaObject {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub solid: bool,
+    pub body_mode: String,
+    pub gameplay_relevant: bool,
+    pub damage: u32,
+    pub health: u32,
+    pub max_health: u32,
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Position(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Size(pub Vec2);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Velocity(pub Vec2);
@@ -120,10 +151,28 @@ pub struct ProjectileSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ArenaObjectSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub position: [f32; 2],
+    pub size: [f32; 2],
+    pub velocity: [f32; 2],
+    pub knockback_velocity: [f32; 2],
+    pub solid: bool,
+    pub body_mode: String,
+    pub gameplay_relevant: bool,
+    pub damage: u32,
+    pub health: u32,
+    pub max_health: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GameplaySnapshot {
     pub tick: u64,
     pub players: Vec<PlayerSnapshot>,
     pub zombies: Vec<ActorSnapshot>,
+    pub arena_objects: Vec<ArenaObjectSnapshot>,
     pub projectiles: Vec<ProjectileSnapshot>,
 }
 
@@ -216,6 +265,29 @@ pub fn spawn_zombie(world: &mut World, id: impl Into<String>, position: [f32; 2]
         .id()
 }
 
+pub fn spawn_arena_object(world: &mut World, registration: ArenaObjectRegistration) -> Entity {
+    let max_health = registration.max_health.unwrap_or(100);
+
+    world
+        .spawn((
+            ArenaObject {
+                id: registration.id,
+                kind: registration.kind,
+                status: "intact".to_owned(),
+                solid: registration.solid,
+                body_mode: read_body_mode(registration.body_mode.as_deref()).to_owned(),
+                gameplay_relevant: true,
+                damage: registration.damage.unwrap_or(15),
+                health: registration.health.unwrap_or(max_health),
+                max_health,
+            },
+            Position(Vec2::from_array(registration.position)),
+            Size(Vec2::from_array(registration.size)),
+            Velocity(Vec2::ZERO),
+        ))
+        .id()
+}
+
 pub fn queue_player_input(world: &mut World, input: PlayerInput) {
     world.resource_mut::<PendingPlayerInputs>().queue(input);
 }
@@ -256,6 +328,43 @@ impl BevyGameplaySimulation {
         spawn_zombie(self.app.world_mut(), id, [x, y]);
     }
 
+    #[wasm_bindgen(js_name = registerArenaObject)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_arena_object(
+        &mut self,
+        id: String,
+        kind: String,
+        x: f32,
+        y: f32,
+        size_x: f32,
+        size_y: f32,
+        solid: bool,
+        body_mode: String,
+        damage: u32,
+        health: u32,
+        max_health: u32,
+    ) -> Result<(), JsValue> {
+        if contains_arena_object(self.app.world_mut(), &id) {
+            return Err(JsValue::from_str("Arena object already exists."));
+        }
+
+        spawn_arena_object(
+            self.app.world_mut(),
+            ArenaObjectRegistration {
+                id,
+                kind,
+                position: [x, y],
+                size: [size_x, size_y],
+                solid,
+                body_mode: Some(body_mode),
+                damage: Some(damage),
+                health: Some(health),
+                max_health: Some(max_health),
+            },
+        );
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = removePlayer)]
     pub fn remove_player(&mut self, id: String) -> bool {
         remove_player(self.app.world_mut(), &id)
@@ -264,6 +373,11 @@ impl BevyGameplaySimulation {
     #[wasm_bindgen(js_name = removeZombie)]
     pub fn remove_zombie(&mut self, id: String) -> bool {
         remove_zombie(self.app.world_mut(), &id)
+    }
+
+    #[wasm_bindgen(js_name = removeArenaObject)]
+    pub fn remove_arena_object(&mut self, id: String) -> bool {
+        remove_arena_object(self.app.world_mut(), &id)
     }
 
     pub fn reset(&mut self) {
@@ -431,10 +545,34 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
         .collect::<Vec<_>>();
     projectiles.sort_by(|left, right| left.owner_id.cmp(&right.owner_id));
 
+    let mut arena_objects = world
+        .query::<(&ArenaObject, &Position, &Size, &Velocity)>()
+        .iter(world)
+        .map(
+            |(arena_object, position, size, velocity)| ArenaObjectSnapshot {
+                id: arena_object.id.clone(),
+                kind: arena_object.kind.clone(),
+                status: arena_object.status.clone(),
+                position: position.0.to_array(),
+                size: size.0.to_array(),
+                velocity: velocity.0.to_array(),
+                knockback_velocity: [0.0, 0.0],
+                solid: arena_object.solid,
+                body_mode: arena_object.body_mode.clone(),
+                gameplay_relevant: arena_object.gameplay_relevant,
+                damage: arena_object.damage,
+                health: arena_object.health,
+                max_health: arena_object.max_health,
+            },
+        )
+        .collect::<Vec<_>>();
+    arena_objects.sort_by(|left, right| left.id.cmp(&right.id));
+
     GameplaySnapshot {
         tick,
         players,
         zombies,
+        arena_objects,
         projectiles,
     }
 }
@@ -470,6 +608,13 @@ fn contains_player(world: &mut World, player_id: &str) -> bool {
         .any(|player| player.id == player_id)
 }
 
+fn contains_arena_object(world: &mut World, arena_object_id: &str) -> bool {
+    world
+        .query::<&ArenaObject>()
+        .iter(world)
+        .any(|arena_object| arena_object.id == arena_object_id)
+}
+
 fn remove_player(world: &mut World, player_id: &str) -> bool {
     let entity = world
         .query::<(Entity, &Player)>()
@@ -501,9 +646,28 @@ fn remove_zombie(world: &mut World, zombie_id: &str) -> bool {
     true
 }
 
+fn remove_arena_object(world: &mut World, arena_object_id: &str) -> bool {
+    let entity = world
+        .query::<(Entity, &ArenaObject)>()
+        .iter(world)
+        .find_map(|(entity, arena_object)| (arena_object.id == arena_object_id).then_some(entity));
+
+    let Some(entity) = entity else {
+        return false;
+    };
+
+    world.despawn(entity);
+    true
+}
+
 fn reset_gameplay_world(world: &mut World) {
     let entities = world
-        .query_filtered::<Entity, Or<(With<Player>, With<Zombie>, With<Projectile>)>>()
+        .query_filtered::<Entity, Or<(
+            With<Player>,
+            With<Zombie>,
+            With<Projectile>,
+            With<ArenaObject>,
+        )>>()
         .iter(world)
         .collect::<Vec<_>>();
 
@@ -772,16 +936,32 @@ fn fire_weapons(
     }
 }
 
-fn move_players(mut players: Query<(&mut Position, &MovementIntent), With<Player>>) {
+fn move_players(
+    arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Player>>,
+    mut players: Query<(&mut Position, &MovementIntent), (With<Player>, Without<ArenaObject>)>,
+) {
+    let solid_rects = collect_solid_rects(&arena_objects);
+
     for (mut position, movement) in &mut players {
-        position.0 += movement.0 * PLAYER_SPEED * FIXED_TIMESTEP;
+        position.0 = move_with_solid_rects(
+            position.0,
+            movement.0 * PLAYER_SPEED * FIXED_TIMESTEP,
+            ACTOR_COLLISION_RADIUS,
+            &solid_rects,
+        );
     }
 }
 
 fn move_projectiles(
     mut commands: Commands,
-    mut projectiles: Query<(Entity, &mut Projectile, &mut Position, &Velocity)>,
+    arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Projectile>>,
+    mut projectiles: Query<
+        (Entity, &mut Projectile, &mut Position, &Velocity),
+        Without<ArenaObject>,
+    >,
 ) {
+    let solid_rects = collect_solid_rects(&arena_objects);
+
     for (entity, mut projectile, mut position, velocity) in &mut projectiles {
         if projectile.remaining_ticks == 0 {
             commands.entity(entity).despawn();
@@ -789,7 +969,15 @@ fn move_projectiles(
         }
 
         projectile.remaining_ticks -= 1;
-        position.0 += velocity.0 * FIXED_TIMESTEP;
+        let next_position = position.0 + velocity.0 * FIXED_TIMESTEP;
+        if solid_rects
+            .iter()
+            .any(|rect| segment_intersects_rect(position.0, next_position, *rect))
+        {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        position.0 = next_position;
 
         if projectile.remaining_ticks == 0 {
             commands.entity(entity).despawn();
@@ -798,13 +986,18 @@ fn move_projectiles(
 }
 
 fn move_zombies(
-    players: Query<&Position, (With<Player>, Without<Zombie>)>,
-    mut zombies: Query<(&mut Position, &mut Velocity), (With<Zombie>, Without<Player>)>,
+    players: Query<&Position, (With<Player>, Without<Zombie>, Without<ArenaObject>)>,
+    arena_objects: Query<(&ArenaObject, &Position, &Size), (Without<Player>, Without<Zombie>)>,
+    mut zombies: Query<
+        (&mut Position, &mut Velocity),
+        (With<Zombie>, Without<Player>, Without<ArenaObject>),
+    >,
 ) {
     let player_positions = players
         .iter()
         .map(|position| position.0)
         .collect::<Vec<_>>();
+    let solid_rects = collect_solid_rects(&arena_objects);
 
     for (mut zombie_position, mut velocity) in &mut zombies {
         let Some(target) = nearest_position(zombie_position.0, &player_positions) else {
@@ -813,8 +1006,131 @@ fn move_zombies(
         };
 
         velocity.0 = normalized_or_zero(target - zombie_position.0) * ZOMBIE_SPEED;
-        zombie_position.0 += velocity.0 * FIXED_TIMESTEP;
+        zombie_position.0 = move_with_solid_rects(
+            zombie_position.0,
+            velocity.0 * FIXED_TIMESTEP,
+            ACTOR_COLLISION_RADIUS,
+            &solid_rects,
+        );
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SolidRect {
+    min: Vec2,
+    max: Vec2,
+}
+
+fn collect_solid_rects(
+    arena_objects: &Query<(&ArenaObject, &Position, &Size), impl QueryFilter>,
+) -> Vec<SolidRect> {
+    arena_objects
+        .iter()
+        .filter_map(|(arena_object, position, size)| solid_rect(arena_object, position, size))
+        .collect()
+}
+
+fn solid_rect(arena_object: &ArenaObject, position: &Position, size: &Size) -> Option<SolidRect> {
+    if !arena_object.solid || arena_object.status != "intact" {
+        return None;
+    }
+
+    let half_size = Vec2::new(size.0.x.abs() * 0.5, size.0.y.abs() * 0.5);
+    Some(SolidRect {
+        min: position.0 - half_size,
+        max: position.0 + half_size,
+    })
+}
+
+fn move_with_solid_rects(
+    position: Vec2,
+    delta: Vec2,
+    radius: f32,
+    solid_rects: &[SolidRect],
+) -> Vec2 {
+    let after_x = move_axis_with_solid_rects(position, delta.x, true, radius, solid_rects);
+    move_axis_with_solid_rects(after_x, delta.y, false, radius, solid_rects)
+}
+
+fn move_axis_with_solid_rects(
+    position: Vec2,
+    delta: f32,
+    horizontal: bool,
+    radius: f32,
+    solid_rects: &[SolidRect],
+) -> Vec2 {
+    if delta == 0.0 {
+        return position;
+    }
+
+    let mut next = position;
+    if horizontal {
+        next.x += delta;
+    } else {
+        next.y += delta;
+    }
+
+    for rect in solid_rects {
+        if !circle_bounds_intersects_rect(next, radius, *rect) {
+            continue;
+        }
+
+        if horizontal {
+            next.x = if delta > 0.0 {
+                next.x.min(rect.min.x - radius)
+            } else {
+                next.x.max(rect.max.x + radius)
+            };
+        } else {
+            next.y = if delta > 0.0 {
+                next.y.min(rect.min.y - radius)
+            } else {
+                next.y.max(rect.max.y + radius)
+            };
+        }
+    }
+
+    next
+}
+
+fn circle_bounds_intersects_rect(position: Vec2, radius: f32, rect: SolidRect) -> bool {
+    position.x + radius > rect.min.x
+        && position.x - radius < rect.max.x
+        && position.y + radius > rect.min.y
+        && position.y - radius < rect.max.y
+}
+
+fn segment_intersects_rect(start: Vec2, end: Vec2, rect: SolidRect) -> bool {
+    let delta = end - start;
+    let mut t_min: f32 = 0.0;
+    let mut t_max: f32 = 1.0;
+
+    for (origin, direction, min, max) in [
+        (start.x, delta.x, rect.min.x, rect.max.x),
+        (start.y, delta.y, rect.min.y, rect.max.y),
+    ] {
+        if direction.abs() <= f32::EPSILON {
+            if origin < min || origin > max {
+                return false;
+            }
+            continue;
+        }
+
+        let inverse = 1.0 / direction;
+        let mut near = (min - origin) * inverse;
+        let mut far = (max - origin) * inverse;
+        if near > far {
+            std::mem::swap(&mut near, &mut far);
+        }
+
+        t_min = t_min.max(near);
+        t_max = t_max.min(far);
+        if t_min > t_max {
+            return false;
+        }
+    }
+
+    true
 }
 
 fn nearest_position(origin: Vec2, candidates: &[Vec2]) -> Option<Vec2> {
@@ -830,6 +1146,13 @@ fn normalized_or_zero(vector: Vec2) -> Vec2 {
         Vec2::ZERO
     } else {
         vector.normalize()
+    }
+}
+
+fn read_body_mode(body_mode: Option<&str>) -> &'static str {
+    match body_mode {
+        Some("dynamic") => "dynamic",
+        _ => "fixed",
     }
 }
 
@@ -915,6 +1238,99 @@ mod tests {
         let snapshot = snapshot(app.world_mut());
         assert!(snapshot.zombies[0].position[0] < 2.0);
         assert_eq!(snapshot.zombies[0].position[1], 0.0);
+    }
+
+    #[test]
+    fn solid_arena_objects_block_players_zombies_and_projectiles() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player(
+            app.world_mut(),
+            "player1",
+            PlayerSource::HostLocal,
+            [0.0, 0.0],
+        );
+        spawn_zombie(app.world_mut(), "zombie-1", [1.0, 0.0]);
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "wall-east".to_owned(),
+                kind: "wall".to_owned(),
+                position: [0.7, 0.0],
+                size: [0.2, 2.0],
+                solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "player1".to_owned(),
+                input_seq: 1,
+                movement: [1.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+            },
+        );
+
+        for _ in 0..10 {
+            app.update();
+        }
+
+        let snapshot = snapshot(app.world_mut());
+        assert_eq!(snapshot.arena_objects[0].id, "wall-east");
+        assert_eq!(snapshot.arena_objects[0].body_mode, "fixed");
+        assert!(snapshot.players[0].position[0] <= 0.28);
+        assert!(snapshot.zombies[0].position[0] >= 1.0);
+        assert!(snapshot.projectiles.is_empty());
+    }
+
+    #[test]
+    fn removes_and_resets_arena_objects() {
+        let mut app = build_headless_gameplay_app();
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "crate-1".to_owned(),
+                kind: "crate".to_owned(),
+                position: [0.0, 0.0],
+                size: [1.0, 1.0],
+                solid: true,
+                body_mode: Some("dynamic".to_owned()),
+                damage: Some(4),
+                health: Some(12),
+                max_health: Some(12),
+            },
+        );
+
+        let populated_snapshot = snapshot(app.world_mut());
+        assert_eq!(populated_snapshot.arena_objects.len(), 1);
+        assert_eq!(populated_snapshot.arena_objects[0].body_mode, "dynamic");
+        assert_eq!(populated_snapshot.arena_objects[0].damage, 4);
+        assert_eq!(populated_snapshot.arena_objects[0].health, 12);
+
+        assert!(remove_arena_object(app.world_mut(), "crate-1"));
+        assert!(snapshot(app.world_mut()).arena_objects.is_empty());
+
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "wall-north".to_owned(),
+                kind: "wall".to_owned(),
+                position: [0.0, -1.0],
+                size: [2.0, 0.2],
+                solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+        reset_gameplay_world(app.world_mut());
+        assert!(snapshot(app.world_mut()).arena_objects.is_empty());
     }
 
     #[test]

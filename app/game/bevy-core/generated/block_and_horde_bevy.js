@@ -149,6 +149,31 @@ export class BevyGameplaySimulation {
     }
     /**
      * @param {string} id
+     * @param {string} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} size_x
+     * @param {number} size_y
+     * @param {boolean} solid
+     * @param {string} body_mode
+     * @param {number} damage
+     * @param {number} health
+     * @param {number} max_health
+     */
+    registerArenaObject(id, kind, x, y, size_x, size_y, solid, body_mode, damage, health, max_health) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(body_mode, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_registerArenaObject(this.__wbg_ptr, ptr0, len0, ptr1, len1, x, y, size_x, size_y, solid, ptr2, len2, damage, health, max_health);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {string} id
      * @param {string} source
      * @param {number} x
      * @param {number} y
@@ -172,6 +197,16 @@ export class BevyGameplaySimulation {
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.bevygameplaysimulation_registerZombie(this.__wbg_ptr, ptr0, len0, x, y);
+    }
+    /**
+     * @param {string} id
+     * @returns {boolean}
+     */
+    removeArenaObject(id) {
+        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.bevygameplaysimulation_removeArenaObject(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
     }
     /**
      * @param {string} id

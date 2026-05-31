@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Codex
 created_date: '2026-05-31 15:04'
-updated_date: '2026-05-31 16:05'
+updated_date: '2026-05-31 16:13'
 labels:
   - architecture
   - runtime
@@ -65,6 +65,8 @@ Completed TASK-99.6: host room match orchestration can now use an injected simul
 Completed TASK-99.7: added the browser-side binary DataChannel pump for Bevy/Lightyear raw links. The adapter binds DataChannel-like transports to Bevy raw link ids, converts inbound binary browser payloads into raw link packets, drains outbound raw link packets back to DataChannels, and is covered for both client and server-peer link shapes. Production room sessions still use the current JSON protocol until the explicit Lightyear session switch.
 
 Completed TASK-99.8: the Bevy simulation adapter now carries arena objects through the renderer-facing simulation contract. Bevy-backed simulations preserve arena objects from config and direct registration, expose them in snapshots and inspection, support arena-object removal and reset repopulation, and keep manual projectile/pickup operations as explicit partial-migration errors. The Bevy-injected room orchestration test now proves canonical local arena objects survive match start and restart. Production match play still defaults to the current `game-core` path until the explicit runtime switch.
+
+Completed TASK-99.9: arena objects are now owned by the Bevy gameplay slice instead of the TypeScript adapter. The Bevy crate registers, snapshots, removes, resets, and exposes arena objects through generated WASM bindings; the TypeScript Bevy wrapper and adapter now map Bevy-owned `arena_objects` into the simulation contract. The Bevy tick also has focused solid-object collision for players, zombies, and projectiles. Production match play still defaults to the current `game-core` path and the Lightyear session switch remains explicit future migration work.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

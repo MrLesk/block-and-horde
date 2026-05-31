@@ -218,7 +218,7 @@ describe('Bevy simulation adapter', () => {
     })
 
     try {
-      expect(simulation.snapshot().arenaObjects).toEqual([
+      expect(simulation.snapshot().arenaObjects).toEqual(expect.arrayContaining([
         expect.objectContaining({
           id: 'wall-east',
           kind: 'wall',
@@ -241,7 +241,7 @@ describe('Bevy simulation adapter', () => {
           health: 12,
           maxHealth: 12,
         }),
-      ])
+      ]))
       expect(simulation.snapshot().health.metrics.dynamicBodyCount).toBe(1)
       expect(simulation.snapshot().health.metrics.gameplayDebrisCount).toBe(1)
       expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toEqual(expect.objectContaining({
@@ -260,17 +260,17 @@ describe('Bevy simulation adapter', () => {
         health: 100,
         maxHealth: 100,
       }))
-      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id)).toEqual([
-        'wall-east',
-        'debris-1',
+      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id).sort()).toEqual([
         'crate-1',
+        'debris-1',
+        'wall-east',
       ])
 
       simulation.removeEntity('arena-object', 'wall-east')
 
-      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id)).toEqual([
-        'debris-1',
+      expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id).sort()).toEqual([
         'crate-1',
+        'debris-1',
       ])
       expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toBeUndefined()
 
@@ -301,6 +301,58 @@ describe('Bevy simulation adapter', () => {
         }),
       ])
       expect(simulation.snapshot().health.metrics.dynamicBodyCount).toBe(0)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('uses Bevy-owned solid arena objects for actor and projectile collision', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-arena-collision',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'zombie-1',
+          kind: 'zombie',
+          status: 'active',
+          position: { x: 1, y: 0 },
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'wall-east',
+          kind: 'wall',
+          position: { x: 0.7, y: 0 },
+          size: { x: 0.2, y: 2 },
+          solid: true,
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(10)
+
+      const snapshot = simulation.snapshot()
+
+      expect(snapshot.players[0]!.position.x).toBeLessThanOrEqual(0.29)
+      expect(snapshot.enemies[0]!.position.x).toBeGreaterThanOrEqual(1)
+      expect(snapshot.projectiles).toEqual([])
     } finally {
       simulation.dispose()
     }
