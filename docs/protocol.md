@@ -288,10 +288,12 @@ snapshot shape. Explicitly injected non-Bevy room sessions can still send JSON
 ```
 
 Snapshots are authoritative host state. Renderers may interpolate between
-snapshots, and online guest rendering presents remote host-authored players,
-enemies, projectiles, and arena objects between the previous and current
-snapshot while waiting for the next update. A guest may locally predict the
-current guest's fighter from unacknowledged inputs it has already sent.
+snapshots. The host renderer may smooth host-owned Bevy snapshots between
+fixed ticks from authoritative velocity and accumulator timing. Online guest
+rendering presents remote host-authored players, enemies, projectiles, and
+arena objects between the previous and current snapshot while waiting for the
+next update. A guest may locally predict the current guest's fighter from
+unacknowledged inputs it has already sent.
 Interpolation and prediction are presentation-only; they do not create gameplay
 authority or let a guest author positions, health, pickups, projectiles,
 enemies, arena objects, or match state.

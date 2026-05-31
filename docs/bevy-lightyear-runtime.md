@@ -139,6 +139,13 @@ DataChannel, and map those Bevy snapshots into the existing renderer-facing
 host snapshot shape. Bevy Lightyear room sessions do not send duplicate JSON
 `host.snapshot` messages on the state channel.
 
+Online hosts render host-owned Bevy snapshots through a presentation-only
+smoothing pass between fixed ticks. The pass uses the Bevy adapter accumulator
+and current authoritative velocities to advance alive players, active enemies,
+live projectiles, and intact dynamic arena objects for rendering only. It does
+not mutate the authoritative snapshot, change queued input, or publish any
+extra Lightyear state.
+
 Online guests render host-authored snapshots through a presentation-only
 interpolation pass. Remote players, enemies, projectiles, and arena objects are
 drawn between the previous and current host snapshots, then the current guest's

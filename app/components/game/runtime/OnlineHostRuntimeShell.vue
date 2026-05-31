@@ -8,6 +8,7 @@ import {
   createGameAudioRuntime,
   type GameAudioRuntime,
 } from '~/game/audio'
+import { applyOnlineHostPresentationSmoothing } from '~/components/game/runtime/online-host-presentation'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { HostRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
@@ -170,7 +171,11 @@ function renderFrame(nowMs: number): void {
     const previousSnapshot = simulationSnapshot.value
     simulationSnapshot.value = frame.snapshot
     playAudioCues(frame.events, previousSnapshot, frame.snapshot)
-    renderSnapshot(frame.snapshot, frame.events, nowMs)
+    renderSnapshot(
+      applyOnlineHostPresentationSmoothing(frame.snapshot, frame.accumulatorMs),
+      frame.events,
+      nowMs,
+    )
   }
 
   animationFrameId = window.requestAnimationFrame(renderFrame)

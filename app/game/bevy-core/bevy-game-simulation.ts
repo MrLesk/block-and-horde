@@ -258,13 +258,19 @@ class BevyGameSimulation implements GameSimulation {
       throw new Error('Simulation tick count must be a non-negative integer.')
     }
 
-    const snapshot = tickCount > 0 && this.lifecycle === 'running'
-      ? this.gameplay.stepTicks(tickCount)
-      : this.gameplay.snapshot()
+    if (tickCount === 0 || this.lifecycle !== 'running') {
+      this.lastStep = {
+        tick: this.lastSnapshot.tick,
+        ticksAdvanced: 0,
+        events: [],
+      }
+
+      return this.lastStep
+    }
+
+    const snapshot = this.gameplay.stepTicks(tickCount)
     const previousTick = this.lastSnapshot.tick
-    const events = tickCount > 0 && this.lifecycle === 'running'
-      ? this.bevyGameplayEvents(snapshot.events)
-      : []
+    const events = this.bevyGameplayEvents(snapshot.events)
     this.lastSnapshot = this.toSimulationSnapshot(snapshot)
     this.lastStep = {
       tick: this.lastSnapshot.tick,

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
 import { buildOnlineGuestInputCommand } from '../app/components/game/runtime/online-guest-input'
+import { applyOnlineHostPresentationSmoothing } from '../app/components/game/runtime/online-host-presentation'
 import {
   applyOnlineGuestPresentationPrediction,
   interpolateOnlineGuestPresentationSnapshot,
@@ -917,6 +918,200 @@ describe('online guest input mapping', () => {
   })
 })
 
+describe('online host presentation smoothing', () => {
+  it('advances host-visible moving entities from accumulator time without mutating authority', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'host-presentation-match',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 1, y: 1 },
+        },
+      ],
+      enemies: [
+        {
+          id: 'enemy-1',
+          kind: 'zombie',
+          position: { x: 3, y: 4 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'projectile-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'player1',
+          position: { x: 5, y: 6 },
+          velocity: { x: 18, y: 0 },
+          damage: 20,
+          knockbackImpulse: 22,
+          blastRadius: null,
+          lifetimeTicks: 45,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'debris-1',
+          kind: 'debris',
+          position: { x: 7, y: 8 },
+          size: { x: 0.4, y: 0.4 },
+          solid: false,
+          bodyMode: 'dynamic',
+        },
+      ],
+      pickups: [
+        {
+          id: 'ammo-1',
+          kind: 'ammo',
+          position: { x: 9, y: 10 },
+          amount: 12,
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    snapshot.players[0] = {
+      ...snapshot.players[0]!,
+      velocity: { x: 10, y: 0 },
+    }
+    snapshot.enemies[0] = {
+      ...snapshot.enemies[0]!,
+      velocity: { x: 0, y: 6 },
+    }
+    snapshot.arenaObjects[0] = {
+      ...snapshot.arenaObjects[0]!,
+      velocity: { x: -2, y: 4 },
+    }
+    const authoritativeJson = JSON.stringify(snapshot)
+
+    const presentation = applyOnlineHostPresentationSmoothing(snapshot, 50)
+
+    expect(presentation).not.toBe(snapshot)
+    expect(presentation.players[0]?.position).toEqual({ x: 1.5, y: 1 })
+    expect(presentation.enemies[0]?.position).toEqual({ x: 3, y: 4.3 })
+    expect(presentation.projectiles[0]?.position).toEqual({ x: 5.9, y: 6 })
+    expect(presentation.arenaObjects[0]?.position).toEqual({ x: 6.9, y: 8.2 })
+    expect(presentation.pickups).toBe(snapshot.pickups)
+    expect(JSON.stringify(snapshot)).toBe(authoritativeJson)
+  })
+
+  it('bounds host presentation smoothing and leaves inactive entities anchored', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'host-presentation-match',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+          health: 0,
+        },
+      ],
+      enemies: [
+        {
+          id: 'enemy-1',
+          kind: 'zombie',
+          status: 'spawning',
+          position: { x: 1, y: 1 },
+        },
+      ],
+      projectiles: [
+        {
+          id: 'projectile-1',
+          kind: 'pistol-round',
+          ownerPlayerId: 'player1',
+          position: { x: 2, y: 2 },
+          velocity: { x: 18, y: 0 },
+          damage: 20,
+          knockbackImpulse: 22,
+          blastRadius: null,
+          lifetimeTicks: 45,
+        },
+      ],
+      arenaObjects: [
+        {
+          id: 'crate-1',
+          kind: 'crate',
+          position: { x: 3, y: 3 },
+          size: { x: 1, y: 1 },
+          solid: true,
+          bodyMode: 'dynamic',
+        },
+      ],
+      pickups: [
+        {
+          id: 'ammo-1',
+          kind: 'ammo',
+          position: { x: 4, y: 4 },
+          amount: 12,
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    snapshot.players[0] = {
+      ...snapshot.players[0]!,
+      velocity: { x: 10, y: 0 },
+    }
+    snapshot.enemies[0] = {
+      ...snapshot.enemies[0]!,
+      velocity: { x: 0, y: 10 },
+    }
+    snapshot.projectiles[0] = {
+      ...snapshot.projectiles[0]!,
+      ageTicks: 45,
+    }
+    snapshot.arenaObjects[0] = {
+      ...snapshot.arenaObjects[0]!,
+      status: 'destroyed',
+      velocity: { x: 10, y: 0 },
+    }
+    snapshot.pickups[0] = {
+      ...snapshot.pickups[0]!,
+      available: false,
+    }
+
+    expect(applyOnlineHostPresentationSmoothing(snapshot, 0)).toBe(snapshot)
+    expect(applyOnlineHostPresentationSmoothing(snapshot, 1000)).toBe(snapshot)
+
+    const movingProjectileSnapshot = {
+      ...snapshot,
+      projectiles: [
+        {
+          ...snapshot.projectiles[0]!,
+          ageTicks: 0,
+        },
+      ],
+    }
+    const clampedPresentation = applyOnlineHostPresentationSmoothing(movingProjectileSnapshot, 1000)
+
+    expect(clampedPresentation.projectiles[0]?.position.x).toBeCloseTo(3.35)
+  })
+
+  it('does not smooth non-running host snapshots', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'host-presentation-match',
+      players: [
+        {
+          id: 'player1',
+          seat: 'player1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'paused',
+    })
+
+    snapshot.players[0] = {
+      ...snapshot.players[0]!,
+      velocity: { x: 10, y: 0 },
+    }
+
+    expect(applyOnlineHostPresentationSmoothing(snapshot, 50)).toBe(snapshot)
+  })
+})
+
 describe('online guest presentation prediction', () => {
   it('interpolates host-authored remote entity positions before prediction is applied', () => {
     const previous = simulationSnapshot({
@@ -1612,6 +1807,8 @@ describe('game route runtime mount', () => {
     expect(touchControls).not.toContain('authority')
     expect(touchControls).not.toContain('protocol')
     expect(onlineHostShell).toContain("player.inputDeviceId === 'touchscreen'")
+    expect(onlineHostShell).toContain('applyOnlineHostPresentationSmoothing')
+    expect(onlineHostShell).toContain('frame.accumulatorMs')
     expect(onlineHostShell).toContain('focusedPlayerId: focusedLocalPlayerId()')
     expect(onlineHostShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineHostShell).toContain('v-if="touchPlayerId"')

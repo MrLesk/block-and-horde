@@ -4,6 +4,7 @@ import {
   applyOnlineGuestPresentationPrediction,
   simulationSnapshotFromHostSnapshot,
 } from '../app/components/game/runtime/online-guest-prediction'
+import { applyOnlineHostPresentationSmoothing } from '../app/components/game/runtime/online-host-presentation'
 import {
   createBevyGameSimulation,
   createBevyLightyearGameSimulation,
@@ -33,7 +34,7 @@ import {
   type SignalingEnvelope,
   createSignalingMessage,
 } from '../server/cloudflare/signaling/protocol'
-import type { GameSimulationConfig } from '../app/game/simulation'
+import { SIMULATION_FIXED_DELTA_MS, type GameSimulationConfig } from '../app/game/simulation'
 import type { GameSimulation } from '../app/game/simulation-core'
 import type { WasmBevyGameplay } from '../app/game/bevy-core'
 
@@ -1191,6 +1192,70 @@ describe('multiplayer room orchestration', () => {
           ownerPlayerId: 'online-1',
         }),
       ]))
+      expect(hostStateChannels(network).some(channel =>
+        channel.sent.some(packet => packet instanceof Uint8Array),
+      )).toBe(true)
+      expect(hostStateSnapshotMessages(network)).toEqual([])
+    } finally {
+      guest.leave('left')
+      host.leave('room-closed')
+      restoreWorker()
+    }
+  })
+
+  it('smooths online host Bevy presentation across sub-frame zero-tick steps', async () => {
+    const restoreWorker = installFakeWorker()
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: createBevyLightyearGameSimulation,
+    })
+    const guestEnvironment = environment(server, network, guestBrowserSessionId, () => {}, {
+      createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+    const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+
+    try {
+      host.connect()
+      await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+      guest.connect()
+      guest.setLobbyControl('wasd', 'WASD + L Shift')
+
+      await waitFor(() => expect(host.snapshot().canStart).toBe(true))
+      await host.startMatch()
+      await waitFor(() => expect(guest.snapshot().status).toBe('started'))
+
+      expect(guest.sendInput({
+        clientTick: 1,
+        move: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: false,
+        switchWeapon: 'none',
+      })).toBe(1)
+
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      const tickFrame = host.stepMatch(SIMULATION_FIXED_DELTA_MS)
+      const tickPlayer = tickFrame?.snapshot.players.find(player => player.id === 'online-1')
+
+      expect(tickFrame?.ticksAdvanced).toBe(1)
+      expect(tickPlayer?.velocity.x).toBeGreaterThan(0)
+
+      const authoritativeBeforeSubFrame = host.matchSnapshot()
+      const subFrame = host.stepMatch(SIMULATION_FIXED_DELTA_MS / 2)
+      const authoritativeAfterSubFrame = host.matchSnapshot()
+
+      expect(subFrame?.ticksAdvanced).toBe(0)
+      expect(subFrame?.accumulatorMs).toBeCloseTo(SIMULATION_FIXED_DELTA_MS / 2)
+      expect(authoritativeAfterSubFrame).toEqual(authoritativeBeforeSubFrame)
+
+      const presentation = applyOnlineHostPresentationSmoothing(subFrame!.snapshot, subFrame!.accumulatorMs)
+      const authoritativePlayer = authoritativeAfterSubFrame?.players.find(player => player.id === 'online-1')
+      const presentationPlayer = presentation.players.find(player => player.id === 'online-1')
+
+      expect(presentationPlayer?.position.x).toBeGreaterThan(authoritativePlayer?.position.x ?? Infinity)
       expect(hostStateChannels(network).some(channel =>
         channel.sent.some(packet => packet instanceof Uint8Array),
       )).toBe(true)

@@ -85,6 +85,8 @@ export interface MultiplayerRoomLocalPlayer {
 export interface MultiplayerHostMatchFrame {
   snapshot: SimulationSnapshot
   events: SimulationStepResult['events']
+  ticksAdvanced: SimulationStepResult['ticksAdvanced']
+  accumulatorMs: number
 }
 
 export interface MultiplayerRoomEnvironment {
@@ -328,6 +330,8 @@ export class HostRoomClient {
     return {
       snapshot: this.simulationCore.snapshot(),
       events: result.events,
+      ticksAdvanced: result.ticksAdvanced,
+      accumulatorMs: this.simulationCore.inspect().state.clock.accumulatorMs,
     }
   }
 

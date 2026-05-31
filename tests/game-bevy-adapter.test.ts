@@ -404,6 +404,55 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('preserves last Bevy snapshot velocity across sub-frame zero-tick steps', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-zero-tick-velocity',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: false,
+        switchWeapon: 'none',
+      })
+
+      const tickStep = simulation.step(SIMULATION_FIXED_DELTA_MS)
+      const tickSnapshot = simulation.snapshot()
+
+      expect(tickStep).toEqual(expect.objectContaining({
+        tick: 1,
+        ticksAdvanced: 1,
+      }))
+      expect(tickSnapshot.players[0]?.velocity.x).toBeGreaterThan(0)
+
+      const subFrameStep = simulation.step(SIMULATION_FIXED_DELTA_MS / 2)
+      const subFrameSnapshot = simulation.snapshot()
+
+      expect(subFrameStep).toEqual(expect.objectContaining({
+        tick: 1,
+        ticksAdvanced: 0,
+      }))
+      expect(subFrameSnapshot.snapshotSeq).toBe(tickSnapshot.snapshotSeq)
+      expect(subFrameSnapshot.players[0]?.position).toEqual(tickSnapshot.players[0]?.position)
+      expect(subFrameSnapshot.players[0]?.velocity).toEqual(tickSnapshot.players[0]?.velocity)
+      expect(simulation.inspect().state.clock.accumulatorMs).toBeCloseTo(SIMULATION_FIXED_DELTA_MS / 2)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('keeps manual Bevy fixed-tick stepping exact and independent from elapsed accumulation', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-manual-tick-step',
