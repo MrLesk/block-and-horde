@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Check,
   Copy,
   Gamepad2,
   Link2,
@@ -13,7 +14,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 
 import type {
   MultiplayerRoomLocalControlKind,
@@ -61,6 +62,7 @@ interface RosterCard {
 
 const copiedRoomCode = ref(false)
 const copiedInvite = ref(false)
+const inviteCopyFailed = ref(false)
 const isHost = computed(() => props.room.actor === 'host')
 const localPlayers = computed(() =>
   props.room.players
@@ -75,6 +77,24 @@ const remotePlayers = computed(() =>
 const fighterCount = computed(() => props.room.players.length)
 const startDisabled = computed(() => !props.room.canStart)
 const inviteLabel = computed(() => props.room.inviteUrl ? 'Copy Invite Link' : 'Invite opens soon')
+const visibleInviteLabel = computed(() => {
+  if (copiedInvite.value) {
+    return 'Invite Link Copied'
+  }
+  if (inviteCopyFailed.value) {
+    return 'Copy Failed'
+  }
+
+  return inviteLabel.value
+})
+
+let copiedInviteResetTimeout: ReturnType<typeof setTimeout> | null = null
+
+onUnmounted(() => {
+  if (copiedInviteResetTimeout !== null) {
+    clearTimeout(copiedInviteResetTimeout)
+  }
+})
 
 const localSeats = computed<LocalSeatView[]>(() => {
   const playersBySeat = new Map<number, IndexedPlayer>()
@@ -152,8 +172,7 @@ function canRemoveLocalSeat(card: RosterCard): boolean {
 }
 
 async function copyRoomCode(): Promise<void> {
-  await copyText(props.room.roomCode)
-  copiedRoomCode.value = true
+  copiedRoomCode.value = await copyText(props.room.roomCode)
 }
 
 async function copyInvite(): Promise<void> {
@@ -161,16 +180,60 @@ async function copyInvite(): Promise<void> {
     return
   }
 
-  await copyText(props.room.inviteUrl)
-  copiedInvite.value = true
-}
-
-async function copyText(value: string): Promise<void> {
-  if (!navigator.clipboard) {
+  if (!await copyText(props.room.inviteUrl)) {
+    showInviteCopyFeedback('failed')
     return
   }
 
-  await navigator.clipboard.writeText(value)
+  showInviteCopyFeedback('copied')
+}
+
+function showInviteCopyFeedback(result: 'copied' | 'failed'): void {
+  inviteCopyFailed.value = result === 'failed'
+  copiedInvite.value = result === 'copied'
+
+  if (copiedInviteResetTimeout !== null) {
+    clearTimeout(copiedInviteResetTimeout)
+  }
+  copiedInviteResetTimeout = setTimeout(() => {
+    copiedInvite.value = false
+    inviteCopyFailed.value = false
+    copiedInviteResetTimeout = null
+  }, 1800)
+}
+
+async function copyText(value: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      return copyTextWithSelection(value)
+    }
+  }
+
+  return copyTextWithSelection(value)
+}
+
+function copyTextWithSelection(value: string): boolean {
+  const textArea = document.createElement('textarea')
+  const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+
+  textArea.value = value
+  textArea.setAttribute('readonly', '')
+  textArea.style.position = 'fixed'
+  textArea.style.left = '-9999px'
+  textArea.style.top = '0'
+  textArea.style.opacity = '0'
+  document.body.append(textArea)
+  textArea.focus({ preventScroll: true })
+  textArea.select()
+
+  const copied = document.execCommand('copy')
+  textArea.remove()
+  activeElement?.focus()
+
+  return copied
 }
 
 function isLocalSeatPlayer(player: MultiplayerRoomPlayerSnapshot): boolean {
@@ -288,12 +351,40 @@ function remotePlayerSpritePath(playerIndex: number): string {
             <button
               v-if="room.inviteUrl"
               type="button"
-              class="mt-1 flex w-full min-w-0 items-center justify-between gap-3 text-left"
-              :title="copiedInvite ? 'Invite link copied' : 'Copy invite link'"
+              class="mt-1 flex w-full min-w-0 items-center justify-between gap-3 border border-transparent px-2 py-1 text-left transition duration-200"
+              :class="{
+                'border-[#39d8e8]/70 bg-[#102b2c]/90 text-[#39d8e8] shadow-lg shadow-[#39d8e8]/20': copiedInvite,
+                'border-[#f65b4a]/70 bg-[#2c1714]/90 text-[#f65b4a] shadow-lg shadow-[#f65b4a]/15': inviteCopyFailed,
+              }"
+              :title="copiedInvite ? 'Invite link copied' : inviteCopyFailed ? 'Invite link copy failed' : 'Copy invite link'"
               @click="copyInvite"
             >
-              <span class="min-w-0 truncate text-sm font-bold text-[#f4f0df]">{{ inviteLabel }}</span>
-              <Link2 class="h-4 w-4 shrink-0 text-[#f65b4a]" :stroke-width="2.5" aria-hidden="true" />
+              <span
+                class="min-w-0 truncate text-sm font-bold"
+                :class="copiedInvite ? 'text-[#39d8e8]' : inviteCopyFailed ? 'text-[#f65b4a]' : 'text-[#f4f0df]'"
+                aria-live="polite"
+              >
+                {{ visibleInviteLabel }}
+              </span>
+              <span class="relative grid h-5 w-5 shrink-0 place-items-center">
+                <span
+                  v-if="copiedInvite"
+                  class="absolute h-5 w-5 border border-[#39d8e8] opacity-70 motion-safe:animate-ping"
+                  aria-hidden="true"
+                />
+                <Check
+                  v-if="copiedInvite"
+                  class="relative h-4 w-4 text-[#39d8e8]"
+                  :stroke-width="3"
+                  aria-hidden="true"
+                />
+                <Link2
+                  v-else
+                  class="h-4 w-4 text-[#f65b4a]"
+                  :stroke-width="2.5"
+                  aria-hidden="true"
+                />
+              </span>
             </button>
             <p v-else class="mt-1 truncate text-sm font-bold text-[#8d8064]">
               {{ inviteLabel }}
