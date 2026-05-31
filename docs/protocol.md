@@ -270,7 +270,10 @@ snapshots per second. `host.snapshot.lastAppliedInputSeq` is keyed by `playerId`
 ```
 
 Snapshots are authoritative host state. Renderers may interpolate between
-snapshots, but interpolation does not create gameplay authority.
+snapshots, and a guest may locally predict the current guest's fighter from
+unacknowledged inputs it has already sent. Interpolation and prediction are
+presentation-only; they do not create gameplay authority or let a guest author
+positions, health, pickups, projectiles, enemies, arena objects, or match state.
 
 ## Disconnects
 

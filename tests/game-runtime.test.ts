@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
 import { buildOnlineGuestInputCommand } from '../app/components/game/runtime/online-guest-input'
+import { applyOnlineGuestPresentationPrediction } from '../app/components/game/runtime/online-guest-prediction'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
@@ -18,6 +19,7 @@ import {
 } from '../app/game/runtime'
 import type { GameRenderCamera } from '../app/game/rendering'
 import { simulationPlayerIds, type SimulationSnapshot } from '../app/game/simulation'
+import { simulationSnapshot } from './helpers/simulation-fixtures'
 
 type ListenerMap = Map<string, Set<EventListener>>
 
@@ -910,6 +912,89 @@ describe('online guest input mapping', () => {
   })
 })
 
+describe('online guest presentation prediction', () => {
+  it('predicts only the current guest fighter from unacknowledged inputs', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 2, y: 0 },
+          movementSpeed: 30,
+        },
+        {
+          id: 'online-2',
+          seat: 'online-2',
+          position: { x: 10, y: 0 },
+          movementSpeed: 30,
+        },
+      ],
+      enemies: [
+        {
+          id: 'enemy-1',
+          kind: 'zombie',
+          position: { x: 4, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+      {
+        inputSeq: 2,
+        clientTick: 2,
+        move: { x: 1, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'none',
+      },
+    ])
+
+    expect(predicted).not.toBe(snapshot)
+    expect(predicted.players[0]?.position).toEqual({ x: 3, y: 0 })
+    expect(predicted.players[0]).toEqual(expect.objectContaining({
+      velocity: { x: 30, y: 0 },
+      movementIntent: { x: 1, y: 0 },
+      aimDirection: { x: 1, y: 0 },
+      firing: true,
+    }))
+    expect(predicted.players[1]?.position).toEqual({ x: 10, y: 0 })
+    expect(predicted.enemies).toEqual(snapshot.enemies)
+    expect(predicted.projectiles).toEqual(snapshot.projectiles)
+    expect(predicted.pickups).toEqual(snapshot.pickups)
+    expect(predicted.arenaObjects).toEqual(snapshot.arenaObjects)
+    expect(predicted.inputSeqByPlayer).toEqual(snapshot.inputSeqByPlayer)
+    expect(snapshot.players[0]?.position).toEqual({ x: 2, y: 0 })
+  })
+
+  it('does not create a prediction snapshot when there are no pending inputs', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 2, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [])).toBe(snapshot)
+  })
+})
+
 describe('game route runtime mount', () => {
   it('mounts the PixiJS scene renderer through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
@@ -1006,6 +1091,7 @@ describe('game route runtime mount', () => {
     expect(onlineHostShell).toContain('v-if="touchPlayerId"')
     expect(onlineGuestShell).toContain('inputDeviceId: string')
     expect(onlineGuestShell).toContain('buildOnlineGuestInputCommand')
+    expect(onlineGuestShell).toContain('applyOnlineGuestPresentationPrediction')
     expect(onlineGuestShell).toContain('focusedPlayerId: peer.playerId')
     expect(onlineGuestShell).toContain('playerLabels: rendererPlayerLabels()')
     expect(onlineGuestShell).not.toContain('runtimeState.input.players.player1')

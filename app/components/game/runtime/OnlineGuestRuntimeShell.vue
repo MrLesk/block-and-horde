@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
 import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
 import { buildOnlineGuestInputCommand } from '~/components/game/runtime/online-guest-input'
+import { applyOnlineGuestPresentationPrediction } from '~/components/game/runtime/online-guest-prediction'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
@@ -108,27 +109,34 @@ function renderFrame(nowMs: number): void {
   }
 
   const runtimeState = runtime.snapshot()
-  const peer = props.client.peerSnapshot()
-  const hostSnapshot = peer?.render.currentSnapshot
-  const nextSnapshot = hostSnapshot
+  let peer = props.client.peerSnapshot()
+  let hostSnapshot = peer?.render.currentSnapshot
+  const authoritativeSnapshot = hostSnapshot
     ? simulationSnapshotFromHostSnapshot(hostSnapshot)
     : simulationSnapshot.value
 
   if (peer?.status === 'running') {
-    props.client.sendInput(guestInput(runtimeState, peer.playerId, nextSnapshot))
+    props.client.sendInput(guestInput(runtimeState, peer.playerId, authoritativeSnapshot))
+    peer = props.client.peerSnapshot() ?? peer
+    hostSnapshot = peer.render.currentSnapshot
   }
 
-  if (hostSnapshot && nextSnapshot) {
+  if (peer && hostSnapshot && authoritativeSnapshot) {
     const events = unreadSimulationEvents(peer)
+    const renderSnapshot = applyOnlineGuestPresentationPrediction(
+      authoritativeSnapshot,
+      peer.playerId,
+      peer.render.reconciliation.pendingInputs,
+    )
 
-    simulationSnapshot.value = nextSnapshot
-    renderer.renderSnapshot(nextSnapshot, {
+    simulationSnapshot.value = renderSnapshot
+    renderer.renderSnapshot(renderSnapshot, {
       viewport: readRendererViewport(),
       localPlayerIds: [peer.playerId],
       focusedPlayerId: peer.playerId,
       playerLabels: rendererPlayerLabels(),
-      cameraTarget: localCoopCameraTarget(nextSnapshot),
-      cameraSubjects: nextSnapshot.players.map(player => player.position),
+      cameraTarget: localCoopCameraTarget(renderSnapshot),
+      cameraSubjects: renderSnapshot.players.map(player => player.position),
       events,
       nowMs,
     })
