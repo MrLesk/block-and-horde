@@ -7,6 +7,7 @@ import { buildOnlineGuestInputCommand } from '~/components/game/runtime/online-g
 import {
   applyOnlineGuestPresentationPrediction,
   interpolateOnlineGuestPresentationSnapshot,
+  resolveOnlineGuestPresentationSnapshots,
 } from '~/components/game/runtime/online-guest-prediction'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
@@ -20,10 +21,7 @@ import {
 } from '~/game/runtime'
 import type {
   SimulationEvent,
-  SimulationHealthSnapshot,
-  SimulationMatchState,
   SimulationSnapshot,
-  SimulationWaveState,
 } from '~/game/simulation'
 
 const props = defineProps<{
@@ -32,7 +30,6 @@ const props = defineProps<{
 }>()
 
 type GuestPeerSnapshot = NonNullable<ReturnType<GuestRoomClient['peerSnapshot']>>
-type HostSnapshot = NonNullable<GuestPeerSnapshot['render']['currentSnapshot']>
 
 let animationFrameId: number | null = null
 let clientTick = 0
@@ -119,26 +116,34 @@ function renderFrame(nowMs: number): void {
 
   const runtimeState = runtime.snapshot()
   let peer = props.client.peerSnapshot()
-  let hostSnapshot = peer?.render.currentSnapshot
-  if (hostSnapshot && hostSnapshot.snapshotSeq !== lastHostSnapshotSeq) {
-    lastHostSnapshotSeq = hostSnapshot.snapshotSeq
-    lastHostSnapshotReceivedAtMs = nowMs
-  }
-  const authoritativeSnapshot = hostSnapshot
-    ? simulationSnapshotFromHostSnapshot(hostSnapshot)
-    : simulationSnapshot.value
+  let snapshots = resolveOnlineGuestPresentationSnapshots(
+    peer,
+    simulationSnapshot.value,
+    lastHostSnapshotSeq,
+    lastHostSnapshotReceivedAtMs,
+    nowMs,
+  )
 
   if (peer?.status === 'running') {
-    props.client.sendInput(guestInput(runtimeState, peer.playerId, authoritativeSnapshot))
+    props.client.sendInput(guestInput(runtimeState, peer.playerId, snapshots.authoritativeSnapshot))
     peer = props.client.peerSnapshot() ?? peer
-    hostSnapshot = peer.render.currentSnapshot
+    snapshots = resolveOnlineGuestPresentationSnapshots(
+      peer,
+      simulationSnapshot.value,
+      snapshots.lastHostSnapshotSeq,
+      snapshots.lastHostSnapshotReceivedAtMs,
+      nowMs,
+    )
   }
 
-  if (peer && hostSnapshot && authoritativeSnapshot) {
+  lastHostSnapshotSeq = snapshots.lastHostSnapshotSeq
+  lastHostSnapshotReceivedAtMs = snapshots.lastHostSnapshotReceivedAtMs
+
+  if (peer && snapshots.authoritativeSnapshot) {
     const events = unreadSimulationEvents(peer)
     const interpolatedSnapshot = interpolateOnlineGuestPresentationSnapshot(
-      peer.render.previousSnapshot ? simulationSnapshotFromHostSnapshot(peer.render.previousSnapshot) : null,
-      authoritativeSnapshot,
+      snapshots.previousSnapshot,
+      snapshots.authoritativeSnapshot,
       peer.render.interpolationAlpha,
     )
     const renderSnapshot = applyOnlineGuestPresentationPrediction(
@@ -228,90 +233,6 @@ function unreadSimulationEvents(peer: GuestPeerSnapshot): SimulationEvent[] {
     kind: event.kind,
     ...event.data,
   }) as SimulationEvent)
-}
-
-function simulationSnapshotFromHostSnapshot(snapshot: HostSnapshot): SimulationSnapshot {
-  const lifecycle = lifecycleFromPhase(snapshot.phase)
-  const tickRate = 60
-  const match = matchStateFromHostSnapshot(snapshot, lifecycle)
-
-  return {
-    matchId: snapshot.matchId,
-    snapshotSeq: snapshot.snapshotSeq,
-    tick: snapshot.hostTick,
-    tickRate,
-    lifecycle,
-    health: emptyHealthSnapshot(),
-    weaponDefinitions: snapshot.weaponDefinitions,
-    inputSeqByPlayer: snapshot.lastAppliedInputSeq,
-    match,
-    players: snapshot.entities.players as SimulationSnapshot['players'],
-    enemies: snapshot.entities.enemies as SimulationSnapshot['enemies'],
-    arenaObjects: snapshot.entities.arenaObjects as SimulationSnapshot['arenaObjects'],
-    projectiles: snapshot.entities.projectiles as SimulationSnapshot['projectiles'],
-    pickups: snapshot.entities.pickups as SimulationSnapshot['pickups'],
-  }
-}
-
-function matchStateFromHostSnapshot(
-  snapshot: HostSnapshot,
-  lifecycle: SimulationSnapshot['lifecycle'],
-): SimulationMatchState {
-  const waveState: SimulationWaveState = {
-    wave: snapshot.wave,
-    phase: lifecycle === 'ended' ? 'failed' : 'spawning',
-    budget: snapshot.entities.enemies.length,
-    spawned: snapshot.entities.enemies.length,
-    defeated: 0,
-    activeEnemyCap: Math.max(1, snapshot.entities.enemies.length),
-    spawnEveryTicks: 0,
-    nextSpawnTick: null,
-    intermissionTicksRemaining: 0,
-    entranceIndex: 0,
-    entrances: [],
-  }
-
-  return {
-    id: snapshot.matchId,
-    lifecycle,
-    wave: snapshot.wave,
-    waveState,
-    score: snapshot.score,
-    enemyDefeatCount: 0,
-    startedAtTick: 0,
-    pausedAtTick: lifecycle === 'paused' ? snapshot.hostTick : null,
-    endedAtTick: lifecycle === 'ended' ? snapshot.hostTick : null,
-    result: null,
-  }
-}
-
-function emptyHealthSnapshot(): SimulationHealthSnapshot {
-  return {
-    metrics: {
-      averageTickDurationMs: 0,
-      worstTickDurationMs: 0,
-      renderFrameRate: null,
-      dynamicBodyCount: 0,
-      activeEnemyCount: 0,
-      projectileCount: 0,
-      gameplayDebrisCount: 0,
-      peerCount: 0,
-      outboundSnapshotRate: 0,
-      lastOutboundSnapshotBytes: 0,
-    },
-    issues: [],
-  }
-}
-
-function lifecycleFromPhase(phase: HostSnapshot['phase']): SimulationSnapshot['lifecycle'] {
-  switch (phase) {
-    case 'paused':
-      return 'paused'
-    case 'ended':
-      return 'ended'
-    case 'playing':
-      return 'running'
-  }
 }
 
 function pauseMatch(): void {

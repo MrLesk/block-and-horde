@@ -1,7 +1,52 @@
-import type { GuestPredictionInput } from '../../../game/multiplayer/session'
-import type { SimulationSnapshot, SimulationVector } from '../../../game/simulation'
+import type { GuestPeerSessionSnapshot, GuestPredictionInput } from '../../../game/multiplayer/session'
+import type {
+  SimulationHealthSnapshot,
+  SimulationMatchState,
+  SimulationSnapshot,
+  SimulationVector,
+  SimulationWaveState,
+} from '../../../game/simulation'
 
 const MAX_PRESENTATION_PREDICTION_MS = 75
+
+type HostSnapshot = NonNullable<GuestPeerSessionSnapshot['render']['currentSnapshot']>
+
+export interface OnlineGuestPresentationSnapshotState {
+  authoritativeSnapshot: SimulationSnapshot | null
+  previousSnapshot: SimulationSnapshot | null
+  lastHostSnapshotSeq: number | null
+  lastHostSnapshotReceivedAtMs: number
+}
+
+export function resolveOnlineGuestPresentationSnapshots(
+  peer: GuestPeerSessionSnapshot | null,
+  fallbackSnapshot: SimulationSnapshot | null,
+  lastHostSnapshotSeq: number | null,
+  lastHostSnapshotReceivedAtMs: number,
+  nowMs: number,
+): OnlineGuestPresentationSnapshotState {
+  const hostSnapshot = peer?.render.currentSnapshot
+
+  if (!hostSnapshot) {
+    return {
+      authoritativeSnapshot: fallbackSnapshot,
+      previousSnapshot: null,
+      lastHostSnapshotSeq,
+      lastHostSnapshotReceivedAtMs,
+    }
+  }
+
+  const snapshotChanged = hostSnapshot.snapshotSeq !== lastHostSnapshotSeq
+
+  return {
+    authoritativeSnapshot: simulationSnapshotFromHostSnapshot(hostSnapshot),
+    previousSnapshot: peer.render.previousSnapshot
+      ? simulationSnapshotFromHostSnapshot(peer.render.previousSnapshot)
+      : null,
+    lastHostSnapshotSeq: hostSnapshot.snapshotSeq,
+    lastHostSnapshotReceivedAtMs: snapshotChanged ? nowMs : lastHostSnapshotReceivedAtMs,
+  }
+}
 
 export function applyOnlineGuestPresentationPrediction(
   snapshot: SimulationSnapshot,
@@ -94,6 +139,90 @@ export function interpolateOnlineGuestPresentationSnapshot(
     enemies: interpolateById(previousSnapshot.enemies, currentSnapshot.enemies, alpha, interpolateEnemy),
     projectiles: interpolateById(previousSnapshot.projectiles, currentSnapshot.projectiles, alpha, interpolateProjectile),
     arenaObjects: interpolateById(previousSnapshot.arenaObjects, currentSnapshot.arenaObjects, alpha, interpolateArenaObject),
+  }
+}
+
+export function simulationSnapshotFromHostSnapshot(snapshot: HostSnapshot): SimulationSnapshot {
+  const lifecycle = lifecycleFromPhase(snapshot.phase)
+  const tickRate = 60
+  const match = matchStateFromHostSnapshot(snapshot, lifecycle)
+
+  return {
+    matchId: snapshot.matchId,
+    snapshotSeq: snapshot.snapshotSeq,
+    tick: snapshot.hostTick,
+    tickRate,
+    lifecycle,
+    health: emptyHealthSnapshot(),
+    weaponDefinitions: snapshot.weaponDefinitions,
+    inputSeqByPlayer: snapshot.lastAppliedInputSeq,
+    match,
+    players: snapshot.entities.players as SimulationSnapshot['players'],
+    enemies: snapshot.entities.enemies as SimulationSnapshot['enemies'],
+    arenaObjects: snapshot.entities.arenaObjects as SimulationSnapshot['arenaObjects'],
+    projectiles: snapshot.entities.projectiles as SimulationSnapshot['projectiles'],
+    pickups: snapshot.entities.pickups as SimulationSnapshot['pickups'],
+  }
+}
+
+function matchStateFromHostSnapshot(
+  snapshot: HostSnapshot,
+  lifecycle: SimulationSnapshot['lifecycle'],
+): SimulationMatchState {
+  const waveState: SimulationWaveState = {
+    wave: snapshot.wave,
+    phase: lifecycle === 'ended' ? 'failed' : 'spawning',
+    budget: snapshot.entities.enemies.length,
+    spawned: snapshot.entities.enemies.length,
+    defeated: 0,
+    activeEnemyCap: Math.max(1, snapshot.entities.enemies.length),
+    spawnEveryTicks: 0,
+    nextSpawnTick: null,
+    intermissionTicksRemaining: 0,
+    entranceIndex: 0,
+    entrances: [],
+  }
+
+  return {
+    id: snapshot.matchId,
+    lifecycle,
+    wave: snapshot.wave,
+    waveState,
+    score: snapshot.score,
+    enemyDefeatCount: 0,
+    startedAtTick: 0,
+    pausedAtTick: lifecycle === 'paused' ? snapshot.hostTick : null,
+    endedAtTick: lifecycle === 'ended' ? snapshot.hostTick : null,
+    result: null,
+  }
+}
+
+function emptyHealthSnapshot(): SimulationHealthSnapshot {
+  return {
+    metrics: {
+      averageTickDurationMs: 0,
+      worstTickDurationMs: 0,
+      renderFrameRate: null,
+      dynamicBodyCount: 0,
+      activeEnemyCount: 0,
+      projectileCount: 0,
+      gameplayDebrisCount: 0,
+      peerCount: 0,
+      outboundSnapshotRate: 0,
+      lastOutboundSnapshotBytes: 0,
+    },
+    issues: [],
+  }
+}
+
+function lifecycleFromPhase(phase: HostSnapshot['phase']): SimulationSnapshot['lifecycle'] {
+  switch (phase) {
+    case 'paused':
+      return 'paused'
+    case 'ended':
+      return 'ended'
+    case 'playing':
+      return 'running'
   }
 }
 

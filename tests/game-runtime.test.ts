@@ -5,7 +5,9 @@ import { buildOnlineGuestInputCommand } from '../app/components/game/runtime/onl
 import {
   applyOnlineGuestPresentationPrediction,
   interpolateOnlineGuestPresentationSnapshot,
+  resolveOnlineGuestPresentationSnapshots,
 } from '../app/components/game/runtime/online-guest-prediction'
+import type { GuestPeerSessionSnapshot } from '../app/game/multiplayer/session'
 import {
   canInputDeviceJoinLocalSeat,
   createGameRuntime,
@@ -1122,7 +1124,161 @@ describe('online guest presentation prediction', () => {
 
     expect(applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [], 50)).toBe(snapshot)
   })
+
+  it('resolves the freshest peer snapshot before interpolating and predicting a guest frame', () => {
+    const previous = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          movementSpeed: 30,
+        },
+        {
+          id: 'online-2',
+          seat: 'online-2',
+          position: { x: 10, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+      snapshotSeq: 3,
+      tick: 3,
+    })
+    const current = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 3, y: 0 },
+          movementSpeed: 30,
+        },
+        {
+          id: 'online-2',
+          seat: 'online-2',
+          position: { x: 16, y: 0 },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+      snapshotSeq: 4,
+      tick: 6,
+    })
+    const peer = guestPeerSnapshot({
+      previousSnapshot: hostSnapshotFromSimulation(previous),
+      currentSnapshot: hostSnapshotFromSimulation(current),
+      interpolationAlpha: 0.5,
+      pendingInputs: [
+        {
+          inputSeq: 2,
+          clientTick: 2,
+          move: { x: 0, y: 1 },
+          aim: { x: 0, y: 1 },
+          fire: true,
+          switchWeapon: 'none',
+        },
+      ],
+      lastAppliedInputSeq: 1,
+    })
+
+    const snapshots = resolveOnlineGuestPresentationSnapshots(peer, previous, 3, 100, 116)
+    const interpolated = interpolateOnlineGuestPresentationSnapshot(
+      snapshots.previousSnapshot,
+      snapshots.authoritativeSnapshot!,
+      peer.render.interpolationAlpha,
+    )
+    const predicted = applyOnlineGuestPresentationPrediction(
+      interpolated,
+      peer.playerId,
+      peer.render.reconciliation.pendingInputs,
+      116 - snapshots.lastHostSnapshotReceivedAtMs,
+    )
+
+    expect(snapshots.authoritativeSnapshot?.tick).toBe(6)
+    expect(snapshots.previousSnapshot?.tick).toBe(3)
+    expect(snapshots.lastHostSnapshotSeq).toBe(4)
+    expect(snapshots.lastHostSnapshotReceivedAtMs).toBe(116)
+    expect(interpolated.players[0]?.position).toEqual({ x: 1.5, y: 0 })
+    expect(predicted.players[0]).toEqual(expect.objectContaining({
+      firing: true,
+      movementIntent: { x: 0, y: 1 },
+      position: { x: 1.5, y: 0 },
+    }))
+    expect(predicted.players[1]?.position).toEqual({ x: 13, y: 0 })
+  })
 })
+
+type GuestHostSnapshot = NonNullable<GuestPeerSessionSnapshot['render']['currentSnapshot']>
+
+function guestPeerSnapshot(options: {
+  previousSnapshot: GuestHostSnapshot | null
+  currentSnapshot: GuestHostSnapshot | null
+  interpolationAlpha: number
+  pendingInputs: GuestPeerSessionSnapshot['render']['reconciliation']['pendingInputs']
+  lastAppliedInputSeq: number
+}): GuestPeerSessionSnapshot {
+  return {
+    role: 'guest',
+    playerId: 'online-1',
+    status: 'running',
+    matchId: 'prediction-match',
+    inputSeq: 2,
+    lastSnapshotSeq: options.currentSnapshot?.snapshotSeq ?? 0,
+    lastEventSeq: 0,
+    pauseRequested: false,
+    disconnectReason: null,
+    health: {
+      connectionState: 'open',
+      peerLatencyMs: null,
+      lastMessageReceivedAtMs: null,
+      inboundMessagesPerSecond: 0,
+      outboundMessagesPerSecond: 0,
+      inboundBytesPerSecond: 0,
+      outboundBytesPerSecond: 0,
+      outboundSnapshotsPerSecond: 0,
+      lastSnapshotBytes: 0,
+    },
+    lobbyPlayers: [],
+    render: {
+      previousSnapshot: options.previousSnapshot,
+      currentSnapshot: options.currentSnapshot,
+      interpolationAlpha: options.interpolationAlpha,
+      reconciliation: {
+        lastAppliedInputSeq: options.lastAppliedInputSeq,
+        pendingInputs: options.pendingInputs,
+      },
+      events: [],
+    },
+    bevyLightyear: {
+      receivedSnapshotCount: options.currentSnapshot?.snapshotSeq ?? 0,
+      lastSnapshotTick: options.currentSnapshot?.hostTick ?? null,
+    },
+    matchResult: null,
+  }
+}
+
+function hostSnapshotFromSimulation(snapshot: SimulationSnapshot): GuestHostSnapshot {
+  return {
+    matchId: snapshot.matchId,
+    snapshotSeq: snapshot.snapshotSeq,
+    hostTick: snapshot.tick,
+    lastAppliedInputSeq: snapshot.inputSeqByPlayer,
+    phase: 'playing',
+    wave: snapshot.match.wave,
+    score: snapshot.match.score,
+    survivalTimeMs: Math.round(snapshot.tick * 1000 / snapshot.tickRate),
+    weaponDefinitions: snapshot.weaponDefinitions,
+    entities: {
+      players: snapshot.players,
+      enemies: snapshot.enemies,
+      projectiles: snapshot.projectiles,
+      pickups: snapshot.pickups,
+      arenaObjects: snapshot.arenaObjects,
+    },
+  }
+}
 
 describe('game route runtime mount', () => {
   it('mounts the PixiJS scene renderer through the client-only runtime shell', async () => {

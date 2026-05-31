@@ -377,20 +377,14 @@ function hostControlMessages(network: FakePeerNetwork) {
   })
 }
 
-function hostStateChannel(network: FakePeerNetwork): FakeDataChannel {
-  const channel = network.connections
+function hostStateChannels(network: FakePeerNetwork): FakeDataChannel[] {
+  return network.connections
     .flatMap(connection => connection.dataChannels)
-    .find(candidate => candidate.label === 'bh-state-v1')
-
-  if (!channel) {
-    throw new Error('Expected host state channel.')
-  }
-
-  return channel
+    .filter(candidate => candidate.label === 'bh-state-v1')
 }
 
 function hostStateSnapshotMessages(network: FakePeerNetwork) {
-  return hostStateChannel(network).sent.flatMap((raw) => {
+  return hostStateChannels(network).flatMap(channel => channel.sent).flatMap((raw) => {
     if (typeof raw !== 'string') {
       return []
     }
@@ -402,6 +396,23 @@ function hostStateSnapshotMessages(network: FakePeerNetwork) {
     }
 
     return [decoded.message]
+  })
+}
+
+function denseEnemyRegistrations(): NonNullable<GameSimulationConfig['enemies']> {
+  return Array.from({ length: 24 }, (_, index) => {
+    const column = index % 6
+    const row = Math.floor(index / 6)
+
+    return {
+      id: `dense-zombie-${index + 1}`,
+      kind: 'zombie',
+      status: 'active',
+      position: {
+        x: -7.5 + column * 3,
+        y: -8 + row * 2.6,
+      },
+    }
   })
 }
 
@@ -1080,6 +1091,105 @@ describe('multiplayer room orchestration', () => {
       expect(hostStateSnapshotMessages(network)).toEqual([])
     } finally {
       guest.leave('left')
+      host.leave('room-closed')
+      restoreWorker()
+    }
+  })
+
+  it('keeps dense Bevy Lightyear snapshots fresh for multiple firing guests', async () => {
+    const restoreWorker = installFakeWorker()
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: config => createBevyLightyearGameSimulation({
+        ...config,
+        enemies: denseEnemyRegistrations(),
+      }),
+    })
+    const firstGuestEnvironment = environment(server, network, guestBrowserSessionId, () => {}, {
+      createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+    })
+    const secondGuestEnvironment = environment(server, network, otherBrowserSessionId, () => {}, {
+      createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+    const firstGuest = createGuestRoomClient(roomId, firstGuestEnvironment.environment)
+    const secondGuest = createGuestRoomClient(roomId, secondGuestEnvironment.environment)
+    const firstGuestTicks: number[] = []
+    const secondGuestTicks: number[] = []
+    let projectileSeen = false
+
+    try {
+      host.connect()
+      await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+      firstGuest.connect()
+      firstGuest.setLobbyControl('wasd', 'WASD + L Shift')
+      await waitFor(() => expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1']))
+
+      secondGuest.connect()
+      secondGuest.setLobbyControl('arrows', 'Arrows + R Shift')
+      await waitFor(() => {
+        expect(host.snapshot().players.map(player => player.playerId)).toEqual(['online-1', 'online-2'])
+        expect(host.snapshot().canStart).toBe(true)
+      })
+
+      await host.startMatch()
+      await waitFor(() => {
+        expect(firstGuest.snapshot().status).toBe('started')
+        expect(secondGuest.snapshot().status).toBe('started')
+      })
+
+      for (let tick = 1; tick <= 12; tick += 1) {
+        expect(firstGuest.sendInput({
+          clientTick: tick,
+          move: { x: 1, y: 0 },
+          aim: { x: 1, y: 0 },
+          fire: tick === 1,
+          switchWeapon: 'none',
+        })).toBe(tick)
+        expect(secondGuest.sendInput({
+          clientTick: tick,
+          move: { x: -1, y: 0 },
+          aim: { x: -1, y: 0 },
+          fire: tick === 1,
+          switchWeapon: 'none',
+        })).toBe(tick)
+
+        await new Promise(resolve => setTimeout(resolve, 0))
+
+        const frame = host.stepMatch(1000 / 60)
+
+        expect(frame?.snapshot.health.metrics.activeEnemyCount).toBeGreaterThan(0)
+        projectileSeen ||= (frame?.snapshot.projectiles.length ?? 0) > 0
+
+        await waitFor(() => {
+          const firstPeer = firstGuest.peerSnapshot()
+          const secondPeer = secondGuest.peerSnapshot()
+
+          expect(firstPeer?.render.currentSnapshot?.hostTick).toBe(frame?.snapshot.tick)
+          expect(secondPeer?.render.currentSnapshot?.hostTick).toBe(frame?.snapshot.tick)
+          expect(firstPeer?.render.currentSnapshot?.lastAppliedInputSeq['online-1']).toBe(tick)
+          expect(secondPeer?.render.currentSnapshot?.lastAppliedInputSeq['online-2']).toBe(tick)
+          expect(firstPeer?.render.reconciliation.pendingInputs).toEqual([])
+          expect(secondPeer?.render.reconciliation.pendingInputs).toEqual([])
+        })
+
+        firstGuestTicks.push(firstGuest.peerSnapshot()?.render.currentSnapshot?.hostTick ?? 0)
+        secondGuestTicks.push(secondGuest.peerSnapshot()?.render.currentSnapshot?.hostTick ?? 0)
+      }
+
+      expect(projectileSeen).toBe(true)
+      expect(firstGuestTicks).toEqual([...firstGuestTicks].sort((left, right) => left - right))
+      expect(secondGuestTicks).toEqual([...secondGuestTicks].sort((left, right) => left - right))
+      expect(hostStateChannels(network)).toHaveLength(2)
+      expect(hostStateChannels(network).every(channel =>
+        channel.sent.some(packet => packet instanceof Uint8Array),
+      )).toBe(true)
+      expect(hostStateSnapshotMessages(network)).toEqual([])
+    } finally {
+      secondGuest.leave('left')
+      firstGuest.leave('left')
       host.leave('room-closed')
       restoreWorker()
     }
