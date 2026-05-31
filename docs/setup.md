@@ -126,7 +126,9 @@ The multi-client harness launches two isolated Chrome browser contexts against a
 local dev server or deployed app URL. It validates the host lobby route, room
 creation, invite join, signaling, WebRTC DataChannel connection, guest ready
 state, match-start state, Bevy Lightyear binary state traffic, and running host
-and guest render loops.
+and guest render loops. After the arena starts, it also drives sustained guest
+movement and firing to prove the guest-controlled fighter moves while binary
+state traffic continues.
 
 Run the harness against an already running app:
 
@@ -162,7 +164,13 @@ The harness reports failures by stage:
 | `routing` | The public, host lobby, invite, or game route did not load or render the expected page. |
 | `signaling` | The host did not create an invite or the guest could not join through the room WebSocket. |
 | `peer-connection` | Signaling succeeded, but the WebRTC DataChannels did not reach the connected lobby state. |
-| `gameplay-startup` | The lobby connected, but match start, the game route mount, Bevy Lightyear binary state traffic, or the running host and guest render loops did not complete. |
+| `gameplay-startup` | The lobby connected, but match start, the game route mount, Bevy Lightyear binary state traffic, render-loop progress, or sustained guest movement/firing smoothness did not complete. |
+
+During the sustained movement check, each arena must render at least 20 sampled
+frames per second with no sampled render-frame gap above 180 ms, and the guest
+fighter must move at least 0.35 world units while input is held. These thresholds
+are local smoke-test gates for catching stalls and severe lag, not final product
+performance budgets.
 
 Limitations:
 

@@ -68,6 +68,17 @@ interface ParticleLayer {
 }
 
 type GameTextureMap = Readonly<Record<GameAssetAlias, Texture>>
+type SmokeRenderFrameHook = (sample: {
+  atMs: number
+  snapshotSeq: number
+  tick: number
+  lifecycle: SimulationSnapshot['lifecycle']
+  focusedPlayerId: SimulationPlayerId | null
+  localPlayerIds: SimulationPlayerId[]
+  players: { id: SimulationPlayerId, x: number, y: number }[]
+  enemyCount: number
+  projectileCount: number
+}) => void
 
 const MAX_ACTIVE_RENDER_EFFECTS = 160
 export const GAME_RENDER_PRESENTATION_BUDGETS = {
@@ -188,6 +199,7 @@ export class GameSceneRenderer {
       focusedPlayerId,
       playerLabels: options.playerLabels ?? this.options.playerLabels,
     })
+    recordSmokeRenderFrame(frame, nowMs, focusedPlayerId, localPlayerIds)
     this.previousEffectSnapshot = structuredClone(snapshot)
 
     return frame
@@ -585,6 +597,39 @@ export function gameRenderWorldToViewportPoint(
     x: camera.viewport.width / 2 + (position.x - camera.position.x) * pixelsPerWorldUnit,
     y: camera.viewport.height / 2 + (position.y - heightOffset - camera.position.y) * pixelsPerWorldUnit,
   }
+}
+
+function recordSmokeRenderFrame(
+  frame: GameRenderFrame,
+  atMs: number,
+  focusedPlayerId: SimulationPlayerId | null,
+  localPlayerIds: readonly SimulationPlayerId[] | undefined,
+): void {
+  const hook = (globalThis as typeof globalThis & {
+    __blockAndHordeSmokeRenderFrame?: SmokeRenderFrameHook
+  }).__blockAndHordeSmokeRenderFrame
+
+  if (!hook) {
+    return
+  }
+
+  hook({
+    atMs: Math.round(atMs),
+    snapshotSeq: frame.snapshotSeq,
+    tick: frame.tick,
+    lifecycle: frame.lifecycle,
+    focusedPlayerId,
+    localPlayerIds: [...(localPlayerIds ?? [])],
+    players: frame.entities
+      .filter(entity => entity.kind === 'player')
+      .map(entity => ({
+        id: entity.id.replace(/^player:/, '') as SimulationPlayerId,
+        x: entity.position.x,
+        y: entity.position.y,
+      })),
+    enemyCount: frame.entities.filter(entity => entity.kind === 'enemy').length,
+    projectileCount: frame.entities.filter(entity => entity.kind === 'projectile').length,
+  })
 }
 
 function loadGameTextures(): Promise<GameTextureMap> {

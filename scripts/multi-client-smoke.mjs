@@ -9,6 +9,11 @@ import path from 'node:path'
 const defaultAppUrl = 'http://127.0.0.1:8787'
 const defaultTimeoutMs = 45_000
 const mdnsChromeFlag = '--disable-features=WebRtcHideLocalIpsWithMdns'
+const smoothnessExerciseDurationMs = 1_500
+const minSmoothRenderFrameRate = 20
+const maxSmoothRenderFrameGapMs = 180
+const minGuestMovementWorldDistance = 0.35
+const minBinaryStatePacketsDuringExercise = 5
 const smokeInstrumentationScript = `
 (() => {
   if (window.__blockAndHordeSmokeInstalled) {
@@ -22,11 +27,17 @@ const smokeInstrumentationScript = `
     errors: [],
     dataChannelSends: [],
     dataChannelReceives: [],
+    renderFrames: [],
+    renderFrameCount: 0,
     animationFrameCount: 0
   }
 
   window.__blockAndHordeSmoke = state
   window.__blockAndHordeSmokeErrors = state.errors
+  window.__blockAndHordeSmokeRenderFrame = sample => {
+    state.renderFrameCount += 1
+    record(state.renderFrames, sample)
+  }
 
   const record = (samples, sample) => {
     samples.push({
@@ -357,6 +368,8 @@ class BrowserPage {
           errors: [],
           dataChannelSends: [],
           dataChannelReceives: [],
+          renderFrames: [],
+          renderFrameCount: 0,
           animationFrameCount: 0
         }
         const summarize = samples => samples.reduce((summary, sample) => {
@@ -386,7 +399,9 @@ class BrowserPage {
         const stateReceives = smoke.dataChannelReceives.filter(sample => sample.label === 'bh-state-v1')
 
         return {
+          nowMs: Math.round(performance.now()),
           animationFrameCount: smoke.animationFrameCount,
+          renderFrameCount: smoke.renderFrameCount,
           errorCount: smoke.errors.length,
           errors: smoke.errors.slice(-8),
           sendsByLabel: summarize(smoke.dataChannelSends),
@@ -394,11 +409,23 @@ class BrowserPage {
           stateBinarySendCount: stateSends.filter(sample => sample.payloadKind !== 'string').length,
           stateBinaryReceiveCount: stateReceives.filter(sample => sample.payloadKind !== 'string').length,
           stateJsonHostSnapshotSendCount: stateSends.filter(sample => sample.messageType === 'host.snapshot').length,
+          recentRenderFrames: smoke.renderFrames.slice(-180),
           recentSends: smoke.dataChannelSends.slice(-12),
           recentReceives: smoke.dataChannelReceives.slice(-12)
         }
       })()
     `)
+  }
+
+  async diagnosticSmokeSummary() {
+    const summary = await this.smokeSummary()
+
+    return {
+      ...summary,
+      recentRenderFrames: tail(summary.recentRenderFrames ?? [], 12),
+      recentSends: tail(summary.recentSends ?? [], 8),
+      recentReceives: tail(summary.recentReceives ?? [], 8),
+    }
   }
 
   async roomCode() {
@@ -510,13 +537,99 @@ class BrowserPage {
     }
   }
 
+  async holdMouseMoveAndFire(durationMs) {
+    await this.cdp.send('Target.activateTarget', { targetId: this.targetId })
+    await this.cdp.send('Page.bringToFront', {}, this.sessionId)
+    const viewport = await this.evaluate('({ width: window.innerWidth, height: window.innerHeight })')
+    const x = Math.max(1, Math.round(viewport.width * 0.28))
+    const y = Math.max(1, Math.round(viewport.height * 0.5))
+    const startedAt = Date.now()
+
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: 'none',
+      buttons: 0,
+    }, this.sessionId)
+    await this.dispatchPointerEvent('pointermove', x, y, 0, -1)
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+    }, this.sessionId)
+    await this.dispatchPointerEvent('pointerdown', x, y, 1, 0)
+
+    while (Date.now() - startedAt < durationMs) {
+      await this.dispatchSpaceKey(true)
+      await this.cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x,
+        y,
+        button: 'left',
+        buttons: 1,
+      }, this.sessionId)
+      await this.dispatchPointerEvent('pointermove', x, y, 1, -1)
+      await sleep(50)
+    }
+
+    await this.dispatchSpaceKey(false)
+    await this.cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+    }, this.sessionId)
+    await this.dispatchPointerEvent('pointerup', x, y, 0, 0)
+  }
+
+  async dispatchSpaceKey(pressed) {
+    await this.evaluate(`
+      (() => {
+        window.dispatchEvent(new KeyboardEvent(${JSON.stringify(pressed ? 'keydown' : 'keyup')}, {
+          key: ' ',
+          code: 'Space',
+          bubbles: true,
+          cancelable: true,
+          repeat: ${pressed ? 'true' : 'false'}
+        }))
+        return true
+      })()
+    `)
+  }
+
+  async dispatchPointerEvent(type, x, y, buttons, button) {
+    await this.evaluate(`
+      (() => {
+        const init = {
+          clientX: ${JSON.stringify(x)},
+          clientY: ${JSON.stringify(y)},
+          buttons: ${JSON.stringify(buttons)},
+          button: ${JSON.stringify(button)},
+          pointerType: 'mouse',
+          bubbles: true,
+          cancelable: true
+        }
+        window.dispatchEvent(typeof PointerEvent === 'function'
+          ? new PointerEvent(${JSON.stringify(type)}, init)
+          : new MouseEvent(${JSON.stringify(type.replace('pointer', 'mouse'))}, init))
+        return true
+      })()
+    `)
+  }
+
   async diagnostics() {
     return {
       label: this.label,
       url: await this.evaluate('location.href').catch(() => 'unavailable'),
       bodyText: String(await this.bodyText().catch(() => '')).slice(0, 1800),
       pageErrors: await this.evaluate('window.__blockAndHordeSmokeErrors ?? []').catch(() => []),
-      smoke: await this.smokeSummary().catch(() => null),
+      smoke: await this.diagnosticSmokeSummary().catch(() => null),
       console: tail(this.consoleEntries, 12),
       network: tail(this.networkEntries, 12),
     }
@@ -625,6 +738,9 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
   await assertBevyLightyearStateTraffic(host, timeoutMs)
   await assertRenderLoopsAdvance(host, guest, timeoutMs)
   console.log('Bevy Lightyear binary state traffic and render loops observed')
+
+  await assertSustainedGuestSmoothness(host, guest, timeoutMs)
+  console.log('sustained guest movement and firing stayed smooth')
 }
 
 async function assertPageText(page, text, stage, message, timeoutMs) {
@@ -670,6 +786,127 @@ async function assertRenderLoopsAdvance(host, guest, timeoutMs) {
       guest: await guest.diagnostics(),
     }),
   })
+}
+
+async function assertSustainedGuestSmoothness(host, guest, timeoutMs) {
+  const beforeHost = await host.smokeSummary()
+  const beforeGuest = await guest.smokeSummary()
+
+  await guest.holdMouseMoveAndFire(smoothnessExerciseDurationMs)
+  await sleep(250)
+  const afterHost = await host.smokeSummary()
+  const afterGuest = await guest.smokeSummary()
+  const result = sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGuest)
+
+  if (result.ok) {
+    return
+  }
+
+  throw new ValidationFailure('gameplay-startup', 'Sustained guest movement and firing did not stay smooth.', {
+    smoothness: result,
+    host: await host.diagnostics(),
+    guest: await guest.diagnostics(),
+    timeoutMs,
+  })
+}
+
+function sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGuest) {
+  if (!afterHost || !afterGuest) {
+    return {
+      ok: false,
+      reason: 'missing-summary',
+    }
+  }
+
+  const hostRender = renderSmoothnessStats(beforeHost, afterHost)
+  const guestRender = renderSmoothnessStats(beforeGuest, afterGuest)
+  const guestMovement = focusedPlayerMovementStats(beforeGuest, afterGuest)
+  const binaryStatePacketDelta = afterHost.stateBinarySendCount - beforeHost.stateBinarySendCount
+  const jsonHostSnapshotCount = afterHost.stateJsonHostSnapshotSendCount
+  const issues = []
+
+  if (hostRender.frameRate < minSmoothRenderFrameRate) {
+    issues.push(`host render rate ${hostRender.frameRate.toFixed(1)} fps`)
+  }
+  if (guestRender.frameRate < minSmoothRenderFrameRate) {
+    issues.push(`guest render rate ${guestRender.frameRate.toFixed(1)} fps`)
+  }
+  if (hostRender.maxFrameGapMs > maxSmoothRenderFrameGapMs) {
+    issues.push(`host render gap ${hostRender.maxFrameGapMs} ms`)
+  }
+  if (guestRender.maxFrameGapMs > maxSmoothRenderFrameGapMs) {
+    issues.push(`guest render gap ${guestRender.maxFrameGapMs} ms`)
+  }
+  if (guestMovement.distance < minGuestMovementWorldDistance) {
+    issues.push(`guest movement ${guestMovement.distance.toFixed(2)} world units`)
+  }
+  if (binaryStatePacketDelta < minBinaryStatePacketsDuringExercise) {
+    issues.push(`binary state packets ${binaryStatePacketDelta}`)
+  }
+  if (jsonHostSnapshotCount > 0) {
+    issues.push(`JSON host.snapshot sends ${jsonHostSnapshotCount}`)
+  }
+
+  return {
+    ok: issues.length === 0,
+    reason: issues.join('; ') || null,
+    thresholds: {
+      minSmoothRenderFrameRate,
+      maxSmoothRenderFrameGapMs,
+      minGuestMovementWorldDistance,
+      minBinaryStatePacketsDuringExercise,
+    },
+    hostRender,
+    guestRender,
+    guestMovement,
+    binaryStatePacketDelta,
+    jsonHostSnapshotCount,
+  }
+}
+
+function renderSmoothnessStats(before, after) {
+  const elapsedMs = Math.max(1, after.nowMs - before.nowMs)
+  const frameCountDelta = Math.max(0, after.renderFrameCount - before.renderFrameCount)
+  const frames = recentRenderFramesSince(after, before.nowMs)
+  const gaps = frames.slice(1).map((frame, index) => frame.atMs - frames[index].atMs)
+
+  return {
+    elapsedMs,
+    frameCountDelta,
+    frameRate: frameCountDelta * 1000 / elapsedMs,
+    sampledFrameCount: frames.length,
+    maxFrameGapMs: gaps.length > 0 ? Math.max(...gaps) : elapsedMs,
+  }
+}
+
+function focusedPlayerMovementStats(before, after) {
+  const frames = recentRenderFramesSince(after, before.nowMs)
+  const focusedPlayerId = [...frames].reverse().find(frame => frame.focusedPlayerId)?.focusedPlayerId ?? null
+  const positions = focusedPlayerId
+    ? frames
+      .map(frame => frame.players.find(player => player.id === focusedPlayerId))
+      .filter(Boolean)
+    : []
+  const first = positions[0] ?? null
+  const farthestDistance = first
+    ? positions.reduce((distance, position) => Math.max(distance, pointDistance(first, position)), 0)
+    : 0
+
+  return {
+    focusedPlayerId,
+    sampleCount: positions.length,
+    distance: farthestDistance,
+    first,
+    last: positions[positions.length - 1] ?? null,
+  }
+}
+
+function recentRenderFramesSince(summary, sinceAtMs) {
+  return (summary.recentRenderFrames ?? []).filter(frame => frame.atMs >= sinceAtMs)
+}
+
+function pointDistance(left, right) {
+  return Math.hypot(right.x - left.x, right.y - left.y)
 }
 
 async function newPage(cdp, label) {
@@ -963,7 +1200,8 @@ function printHelp() {
 Launches two isolated Chrome browser contexts against the Block & Horde app and
 validates the host invite, guest join, WebRTC DataChannel readiness, match-start
 state, Bevy Lightyear binary state traffic, and running host and guest render
-loops.
+loops, then drives sustained guest movement and firing to catch smoothness
+regressions.
 
 Options:
   --url <url>       Use an already-running local dev server or deployed app.

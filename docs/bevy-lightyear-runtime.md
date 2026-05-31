@@ -179,3 +179,11 @@ bunx vitest run tests/game-bevy-lightyear-transport.test.ts
 
 Repository validation includes the slice through `bun run test` and
 `bun run format:check`.
+
+The opt-in multi-client browser smoke starts a real host and guest room,
+selects guest input, starts the arena, verifies binary `bh-state-v1` traffic,
+and then holds guest movement plus firing long enough to sample render-frame
+cadence and guest fighter movement. That smoke path fails if Bevy Lightyear
+state traffic stops, JSON `host.snapshot` gameplay state appears on the Bevy
+state channel, either arena stalls below the local smoothness threshold, or the
+guest-controlled fighter stays effectively stationary while input is held.
