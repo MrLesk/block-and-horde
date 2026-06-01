@@ -1287,7 +1287,7 @@ describe('online guest presentation prediction', () => {
     ], 50)
 
     expect(predicted).not.toBe(snapshot)
-    expect(predicted.players[0]?.position).toEqual({ x: 2, y: 1.5 })
+    expect(predicted.players[0]?.position).toEqual({ x: 2.5, y: 1 })
     expect(predicted.players[0]).toEqual(expect.objectContaining({
       velocity: { x: 0, y: 30 },
       movementIntent: { x: 0, y: 1 },
@@ -1408,6 +1408,55 @@ describe('online guest presentation prediction', () => {
     expect(pellets.every(projectile => projectile.knockbackImpulse === 42)).toBe(true)
     expect(pellets.every(projectile => projectile.lifetimeTicks === 18)).toBe(true)
     expect(new Set(pellets.map(projectile => projectile.velocity.y.toFixed(3))).size).toBeGreaterThan(1)
+  })
+
+  it('updates guest weapon and ammo presentation while inputs are unacknowledged', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'pistol',
+          weapons: {
+            shotgun: {
+              available: true,
+              ammo: 2,
+              cooldownTicksRemaining: 0,
+            },
+          },
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'shotgun',
+      },
+    ], 0)
+    const player = predicted.players[0]!
+
+    expect(player.currentWeapon).toBe('shotgun')
+    expect(player.weapons.shotgun).toEqual({
+      available: true,
+      ammo: 1,
+      cooldownTicksRemaining: 42,
+    })
+    expect(predicted.projectiles.filter(entity => entity.id.startsWith('prediction:online-1:1:shotgun'))).toHaveLength(5)
+    expect(snapshot.players[0]?.currentWeapon).toBe('pistol')
+    expect(snapshot.players[0]?.weapons.shotgun).toEqual({
+      available: true,
+      ammo: 2,
+      cooldownTicksRemaining: 0,
+    })
   })
 
   it('predicts grenade presentation metadata without creating authoritative projectiles', () => {
@@ -1640,7 +1689,7 @@ describe('online guest presentation prediction', () => {
     expect(predicted.players[0]).toEqual(expect.objectContaining({
       firing: true,
       movementIntent: { x: 0, y: 1 },
-      position: { x: 1.5, y: 0 },
+      position: { x: 1.5, y: 0.5 },
     }))
     expect(predicted.players[1]?.position).toEqual({ x: 13, y: 0 })
   })

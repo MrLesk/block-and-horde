@@ -13,7 +13,7 @@ import type {
   SimulationWaveState,
 } from '../../../game/simulation'
 
-const MAX_PRESENTATION_PREDICTION_MS = 75
+const MAX_PRESENTATION_PREDICTION_MS = 300
 const SIMULATION_TICK_RATE = 60
 
 type HostSnapshot = NonNullable<GuestPeerSessionSnapshot['render']['currentSnapshot']>
@@ -26,6 +26,16 @@ interface PredictedProjectileWeaponDefinition {
   damage: number
   knockbackImpulse: number
   blastRadius: number | null
+}
+
+interface GuestPresentationPrediction {
+  position: SimulationVector
+  movement: SimulationVector
+  aimDirection: SimulationVector
+  firing: boolean
+  currentWeapon: SimulationWeaponKind
+  weapons: SimulationPlayerWeaponInventory
+  projectiles: SimulationProjectileState[]
 }
 
 const PREDICTED_PROJECTILE_WEAPONS: Record<SimulationWeaponKind, PredictedProjectileWeaponDefinition> = {
@@ -126,44 +136,34 @@ export function applyOnlineGuestPresentationPrediction(
     return snapshot
   }
 
-  const predictedSeconds = Math.min(
-    Math.max(0, elapsedSinceSnapshotMs),
-    MAX_PRESENTATION_PREDICTION_MS,
-  ) / 1000
   const player: SimulationSnapshot['players'][number] = { ...basePlayer }
 
   players[playerIndex] = player
 
-  const movement = normalizeVector(latestUnacknowledgedInput.move)
-  const aim = normalizeVector(latestUnacknowledgedInput.aim)
   const alive = player.status === 'alive'
-  const velocity = alive
+  const prediction = alive
+    ? predictGuestPresentation(snapshot, player, unacknowledgedInputs, elapsedSinceSnapshotMs)
+    : null
+  const movement = prediction?.movement ?? { x: 0, y: 0 }
+  const velocity = prediction
     ? {
         x: movement.x * player.movementSpeed,
         y: movement.y * player.movementSpeed,
       }
     : { x: 0, y: 0 }
 
-  player.movementIntent = alive ? movement : { x: 0, y: 0 }
+  player.movementIntent = movement
   player.velocity = velocity
-  player.firing = alive && latestUnacknowledgedInput.fire
+  player.firing = prediction?.firing ?? false
 
-  if (vectorActive(aim)) {
-    player.aimDirection = aim
-  } else if (vectorActive(movement)) {
-    player.aimDirection = movement
+  if (prediction) {
+    player.position = prediction.position
+    player.aimDirection = prediction.aimDirection
+    player.currentWeapon = prediction.currentWeapon
+    player.weapons = prediction.weapons
   }
 
-  if (alive) {
-    player.position = {
-      x: player.position.x + velocity.x * predictedSeconds,
-      y: player.position.y + velocity.y * predictedSeconds,
-    }
-  }
-
-  const predictedProjectiles = alive
-    ? predictGuestProjectiles(snapshot, player, unacknowledgedInputs, predictedSeconds)
-    : []
+  const predictedProjectiles = prediction?.projectiles ?? []
 
   if (predictedProjectiles.length === 0) {
     return {
@@ -356,44 +356,90 @@ function interpolateArenaObject(
   }
 }
 
-function predictGuestProjectiles(
+function predictGuestPresentation(
   snapshot: SimulationSnapshot,
   player: SimulationSnapshot['players'][number],
   pendingInputs: readonly GuestPredictionInput[],
-  predictedSeconds: number,
-): SimulationProjectileState[] {
+  elapsedSinceSnapshotMs: number,
+): GuestPresentationPrediction {
   const weapons = cloneWeapons(player.weapons)
   let currentWeapon = player.currentWeapon
+  let position = { ...player.position }
+  let movement = { ...player.movementIntent }
+  let aimDirection = { ...player.aimDirection }
   const projectiles: SimulationProjectileState[] = []
+  const replayTickCount = predictedReplayTickCount(pendingInputs.length, elapsedSinceSnapshotMs)
+  const firstActualInputIndex = Math.max(0, pendingInputs.length - replayTickCount)
+  const latestInput = pendingInputs[pendingInputs.length - 1]
 
-  pendingInputs.forEach((input, pendingIndex) => {
-    currentWeapon = applyPredictedWeaponSwitch(weapons, currentWeapon, input.switchWeapon)
+  if (!latestInput) {
+    return {
+      position,
+      movement,
+      aimDirection,
+      firing: false,
+      currentWeapon,
+      weapons,
+      projectiles,
+    }
+  }
+
+  for (let replayIndex = 0; replayIndex < replayTickCount; replayIndex += 1) {
+    const inputIndex = firstActualInputIndex + replayIndex
+    const actualInput = inputIndex < pendingInputs.length
+    const input = actualInput ? pendingInputs[inputIndex]! : latestInput
+
+    if (actualInput) {
+      currentWeapon = applyPredictedWeaponSwitch(weapons, currentWeapon, input.switchWeapon)
+    }
     decrementPredictedCooldowns(weapons)
 
-    if (!input.fire) {
-      return
+    movement = normalizeVector(input.move)
+    const aim = normalizeVector(input.aim)
+    if (vectorActive(aim)) {
+      aimDirection = aim
+    } else if (vectorActive(movement)) {
+      aimDirection = movement
     }
 
-    const weapon = weapons[currentWeapon]
+    if (actualInput && input.fire) {
+      const weapon = weapons[currentWeapon]
 
-    if (!weapon.available || weapon.cooldownTicksRemaining > 0 || weapon.ammo === 0) {
-      return
+      if (weapon.available && weapon.cooldownTicksRemaining <= 0 && weapon.ammo !== 0) {
+        if (weapon.ammo !== null) {
+          weapon.ammo = Math.max(0, weapon.ammo - 1)
+        }
+        weapon.cooldownTicksRemaining = snapshot.weaponDefinitions[currentWeapon].cooldownTicks
+        projectiles.push(...createPredictedProjectiles(
+          snapshot,
+          {
+            ...player,
+            position,
+            aimDirection,
+            currentWeapon,
+            weapons,
+          },
+          input,
+          currentWeapon,
+          replayTickCount - replayIndex,
+        ))
+      }
     }
 
-    if (weapon.ammo !== null) {
-      weapon.ammo = Math.max(0, weapon.ammo - 1)
+    if (vectorActive(movement)) {
+      position = addVectors(position, scaleVector(movement, player.movementSpeed / SIMULATION_TICK_RATE))
     }
-    weapon.cooldownTicksRemaining = snapshot.weaponDefinitions[currentWeapon].cooldownTicks
-    projectiles.push(...createPredictedProjectiles(
-      snapshot,
-      player,
-      input,
-      currentWeapon,
-      pendingProjectileAgeTicks(pendingInputs.length, pendingIndex, predictedSeconds),
-    ))
-  })
+  }
 
-  return projectiles
+  return {
+    position,
+    movement,
+    aimDirection,
+    firing: latestInput.fire,
+    currentWeapon,
+    weapons,
+    projectiles,
+  }
 }
 
 function createPredictedProjectiles(
@@ -431,12 +477,11 @@ function createPredictedProjectiles(
   })
 }
 
-function pendingProjectileAgeTicks(
-  pendingInputCount: number,
-  pendingIndex: number,
-  predictedSeconds: number,
-): number {
-  return Math.max(1, pendingInputCount - pendingIndex + Math.round(predictedSeconds * SIMULATION_TICK_RATE))
+function predictedReplayTickCount(pendingInputCount: number, elapsedSinceSnapshotMs: number): number {
+  const elapsedTicks = Math.round(Math.max(0, elapsedSinceSnapshotMs) * SIMULATION_TICK_RATE / 1000)
+  const maxTicks = Math.max(1, Math.round(MAX_PRESENTATION_PREDICTION_MS * SIMULATION_TICK_RATE / 1000))
+
+  return Math.min(maxTicks, Math.max(1, pendingInputCount, elapsedTicks))
 }
 
 function predictedProjectileDirection(

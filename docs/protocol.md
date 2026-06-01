@@ -301,8 +301,11 @@ snapshots. The host renderer may smooth host-owned Bevy snapshots between
 fixed ticks from authoritative velocity and accumulator timing. Online guest
 rendering presents remote host-authored players, enemies, projectiles, and
 arena objects between the previous and current snapshot while waiting for the
-next update. A guest may locally predict the current guest's fighter from
-unacknowledged inputs it has already sent.
+next update. A guest locally predicts the current guest's fighter by replaying
+a bounded window of unacknowledged inputs it has already sent. That
+presentation replay updates the local fighter's movement intent, aim, selected
+weapon, ammo, cooldown, firing state, and temporary predicted projectiles while
+waiting for host acknowledgement.
 Interpolation and prediction are presentation-only; they do not create gameplay
 authority or let a guest author positions, health, pickups, projectiles,
 enemies, arena objects, or match state.
