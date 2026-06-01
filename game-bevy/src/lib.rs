@@ -18,6 +18,7 @@ use wasm_bindgen::prelude::*;
 
 pub const FIXED_TICK_RATE: f64 = 60.0;
 pub const FIXED_TIMESTEP: f32 = 1.0 / FIXED_TICK_RATE as f32;
+pub const NETWORK_GAMEPLAY_SNAPSHOT_PEERS_PER_TICK: usize = 12;
 pub const DEFAULT_PLAYER_HEALTH: i32 = 100;
 pub const PLAYER_SPEED: f32 = 5.2;
 pub const ACTOR_COLLISION_RADIUS: f32 = 0.32;
@@ -315,6 +316,11 @@ pub struct ReceivedGameplaySnapshots {
     by_link_id: HashMap<String, Vec<GameplaySnapshot>>,
 }
 
+#[derive(Resource, Debug, Default)]
+pub struct NetworkGameplaySnapshotBroadcastCursor {
+    next_index: usize,
+}
+
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
 pub struct BrowserRawLink {
     pub id: String,
@@ -526,6 +532,7 @@ impl Plugin for BevyGameplayPlugin {
             .init_resource::<WaveState>()
             .init_resource::<BrowserRawLinks>()
             .init_resource::<ReceivedGameplaySnapshots>()
+            .init_resource::<NetworkGameplaySnapshotBroadcastCursor>()
             .add_systems(
                 Update,
                 (
@@ -1466,6 +1473,8 @@ fn reset_gameplay_world(world: &mut World) {
     *world.resource_mut::<GameplayEvents>() = GameplayEvents::default();
     *world.resource_mut::<WaveState>() = WaveState::default();
     *world.resource_mut::<ReceivedGameplaySnapshots>() = ReceivedGameplaySnapshots::default();
+    *world.resource_mut::<NetworkGameplaySnapshotBroadcastCursor>() =
+        NetworkGameplaySnapshotBroadcastCursor::default();
 }
 
 fn create_browser_raw_client_link(
@@ -1771,12 +1780,44 @@ fn receive_network_player_inputs(
 }
 
 fn broadcast_network_gameplay_snapshots(world: &mut World) {
-    let gameplay_snapshot = snapshot(world);
-    let mut senders = world
-        .query_filtered::<&mut MessageSender<GameplaySnapshot>, (With<ClientOf>, With<Connected>)>(
-        );
+    if world.resource::<SimulationTick>().0 == 0 {
+        return;
+    }
 
-    for mut sender in senders.iter_mut(world) {
+    let mut peers = world
+        .query_filtered::<(Entity, &BrowserRawLink), (
+            With<ClientOf>,
+            With<Connected>,
+            With<MessageSender<GameplaySnapshot>>,
+        )>()
+        .iter(world)
+        .map(|(entity, link)| (link.id.clone(), entity))
+        .collect::<Vec<_>>();
+
+    if peers.is_empty() {
+        return;
+    }
+
+    peers.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+
+    let peer_count = peers.len();
+    let send_count = peer_count.min(NETWORK_GAMEPLAY_SNAPSHOT_PEERS_PER_TICK);
+    let start_index = {
+        let mut cursor = world.resource_mut::<NetworkGameplaySnapshotBroadcastCursor>();
+        let start_index = cursor.next_index % peer_count;
+        cursor.next_index = (start_index + send_count) % peer_count;
+        start_index
+    };
+    let recipients = (0..send_count)
+        .map(|offset| peers[(start_index + offset) % peer_count].1)
+        .collect::<Vec<_>>();
+    let gameplay_snapshot = snapshot(world);
+
+    for entity in recipients {
+        let Some(mut sender) = world.get_mut::<MessageSender<GameplaySnapshot>>(entity) else {
+            continue;
+        };
+
         sender.send::<GameplaySnapshotChannel>(gameplay_snapshot.clone());
     }
 }

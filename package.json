@@ -22,6 +22,7 @@
     "test:game-bevy": "cargo test --manifest-path game-bevy/Cargo.toml",
     "validate:multi-client": "bun scripts/multi-client-smoke.mjs",
     "validate:multi-client:latency": "bun scripts/multi-client-smoke.mjs --network-profile wan --timeout 90000",
+    "validate:room-scale": "bunx vitest run tests/game-multiplayer-room.test.ts --testNamePattern \"scales Bevy Lightyear room transport under online fighter load\"",
     "validate:cloudflare-config": "bun scripts/validate-cloudflare-deployment.mjs",
     "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",

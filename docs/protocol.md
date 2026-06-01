@@ -173,13 +173,15 @@ DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads are pumped into
 Lightyear raw links, and outbound raw link packets are drained back to
 DataChannels. Guests send Bevy `PlayerInput` messages to the host, and the
 host sends Bevy `GameplaySnapshot` messages back to guests over the same
-raw-link packet pump. Browser-side Bevy Lightyear host and guest session
-helpers bind those raw links to DataChannel-compatible transports, queue guest
-input, flush raw packets, and drain host-authored Bevy snapshots. Guests map
-drained Bevy snapshots into the renderer-facing snapshot shape used by the
-PixiJS presentation layer. JSON messages on `bh-state-v1` are invalid gameplay
-traffic. Host room diagnostics record binary raw-link flushes and byte sizes as
-outbound gameplay traffic.
+raw-link packet pump. Snapshot publication is bounded and round-robin across
+connected peers in large rooms, so a single host frame does not queue every
+peer's full gameplay snapshot at once. Browser-side Bevy Lightyear host and
+guest session helpers bind those raw links to DataChannel-compatible
+transports, queue guest input, flush raw packets, and drain host-authored Bevy
+snapshots. Guests map drained Bevy snapshots into the renderer-facing snapshot
+shape used by the PixiJS presentation layer. JSON messages on `bh-state-v1` are
+invalid gameplay traffic. Host room diagnostics record binary raw-link flushes
+and byte sizes as outbound gameplay traffic.
 
 ### Guest Lobby Control
 

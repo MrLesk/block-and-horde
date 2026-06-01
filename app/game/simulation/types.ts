@@ -9,7 +9,7 @@ export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
   maxActiveEnemies: 24,
   maxProjectiles: 96,
   maxGameplayDebris: 12,
-  maxPeers: 64,
+  maxPeers: 60,
   maxOutboundSnapshotRate: 20,
   maxOutboundSnapshotBytes: 65_536,
 } as const

@@ -161,6 +161,32 @@ The harness uses Chrome DevTools Protocol directly and does not run as part of
 separate because it starts Chrome, depends on WebRTC timing, and requires a
 local dev server or deployed app.
 
+## Room Scale Validation
+
+The room scale harness runs host and guest room clients in-process with fake
+signaling and fake peer connections, but uses the real Bevy Lightyear gameplay
+sessions and binary room transport. It creates many online fighters, starts a
+match, sends input from every guest, verifies every fighter reaches the host,
+and requires each guest state channel to receive binary gameplay traffic.
+
+Run the stable scale target:
+
+```bash
+bun run validate:room-scale
+```
+
+The default target is 60 online fighters with a 100 ms maximum host-step budget.
+Use `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` to probe other counts:
+
+```bash
+BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run validate:room-scale
+```
+
+The 100-fighter probe currently connects all fighters and applies their input on
+the host, but exceeds the no-stutter host-step budget. Failing scale runs print
+the fighter count, tick count, maximum host-step duration, and average host-step
+duration so the current ceiling is visible.
+
 Set `CHROME_PATH` or pass `--chrome` if Chrome is not installed in a standard
 location:
 

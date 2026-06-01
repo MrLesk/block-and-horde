@@ -124,6 +124,7 @@ const browserSessionStorageKey = 'block-and-horde.browser-session-id'
 const currentHostRoomStorageKey = 'block-and-horde.current-host-room-id'
 const onlinePlayerSpawnIndexOffset = simulationPlayerIds.length
 const bevyLightyearServerPort = 40000
+const maxPeerSnapshotFlushesPerFrame = 16
 
 export function createBrowserRoomEnvironment(
   browserWindow: MultiplayerRoomBrowserWindow,
@@ -233,6 +234,7 @@ export class HostRoomClient {
   private iceServers: RTCIceServer[] = []
   private readonly matchId: string
   private snapshotState = initialHostRoomSnapshot()
+  private nextPeerSnapshotFlushIndex = 0
 
   constructor(private readonly environment: MultiplayerRoomEnvironment) {
     this.matchId = environment.crypto.randomUUID()
@@ -318,19 +320,23 @@ export class HostRoomClient {
 
     this.simulationCore.recordRenderFrame(elapsedMs)
     const result = this.simulationCore.step(elapsedMs)
+    const inspection = this.simulationCore.inspect()
 
-    for (const guest of this.guests.values()) {
+    const runningGuests = Array.from(this.guests.values()).filter((guest) => {
       const status = guest.session.snapshot().status
-      if (status === 'running' || status === 'paused' || status === 'ended') {
-        guest.session.publishStepResult(result)
-      }
+      return status === 'running' || status === 'paused' || status === 'ended'
+    })
+    const flushPeerIds = this.nextPeerSnapshotFlushPeerIds(runningGuests)
+
+    for (const guest of runningGuests) {
+      guest.session.publishStepResult(result, flushPeerIds.has(guest.peerId), inspection)
     }
 
     return {
       snapshot: this.simulationCore.snapshot(),
       events: result.events,
       ticksAdvanced: result.ticksAdvanced,
-      accumulatorMs: this.simulationCore.inspect().state.clock.accumulatorMs,
+      accumulatorMs: inspection.state.clock.accumulatorMs,
     }
   }
 
@@ -758,6 +764,27 @@ export class HostRoomClient {
 
   private activeGuests(): HostRoomGuestPeer[] {
     return Array.from(this.guests.values()).filter(guest => guest.controlKind !== null)
+  }
+
+  private nextPeerSnapshotFlushPeerIds(guests: readonly HostRoomGuestPeer[]): ReadonlySet<string> {
+    if (guests.length <= maxPeerSnapshotFlushesPerFrame) {
+      this.nextPeerSnapshotFlushIndex = 0
+      return new Set(guests.map(guest => guest.peerId))
+    }
+
+    const peerIds = new Set<string>()
+
+    for (let offset = 0; offset < maxPeerSnapshotFlushesPerFrame; offset += 1) {
+      const index = (this.nextPeerSnapshotFlushIndex + offset) % guests.length
+      const guest = guests[index]
+
+      if (guest) {
+        peerIds.add(guest.peerId)
+      }
+    }
+
+    this.nextPeerSnapshotFlushIndex = (this.nextPeerSnapshotFlushIndex + maxPeerSnapshotFlushesPerFrame) % guests.length
+    return peerIds
   }
 
   private lobbyFighters(): { playerId: string, role: 'host' | 'guest', connected: boolean }[] {

@@ -36,6 +36,7 @@ import {
 import type {
   SimulationEvent,
   SimulationGameplayEventKind,
+  SimulationInspection,
   SimulationLifecycle,
   SimulationSnapshot,
 } from '../simulation'
@@ -291,16 +292,22 @@ export class HostPeerSession {
       snapshotRate: MULTIPLAYER_SNAPSHOT_RATE,
       activePlayerIds,
     })
-    this.publishEvents(this.options.simulation.inspect().events.slice(beforeStart.events.length))
-    this.publishSnapshot(undefined, false)
+    const afterStart = this.options.simulation.inspect()
+
+    this.publishEvents(afterStart.events.slice(beforeStart.events.length))
+    this.markSnapshotPublished(afterStart.state.clock.tick)
   }
 
   step(elapsedMs: number): void {
     this.publishStep(this.options.simulation.step(elapsedMs))
   }
 
-  publishStepResult(result: ReturnType<GameSimulation['step']>): void {
-    this.publishStep(result)
+  publishStepResult(
+    result: ReturnType<GameSimulation['step']>,
+    flushBevyOutbound = true,
+    inspection?: SimulationInspection,
+  ): void {
+    this.publishStep(result, flushBevyOutbound, inspection)
   }
 
   stepTicks(tickCount: number): void {
@@ -377,14 +384,18 @@ export class HostPeerSession {
     this.closeLocal(reason)
   }
 
-  private publishStep(result: ReturnType<GameSimulation['step']>): void {
+  private publishStep(
+    result: ReturnType<GameSimulation['step']>,
+    flushBevyOutbound = true,
+    inspection?: SimulationInspection,
+  ): void {
     this.publishEvents(result.events)
 
     if (result.ticksAdvanced === 0) {
       return
     }
 
-    const inspection = this.options.simulation.inspect()
+    inspection ??= this.options.simulation.inspect()
     const lifecycle = inspection.state.match.lifecycle
     const tick = inspection.state.clock.tick
 
@@ -398,15 +409,17 @@ export class HostPeerSession {
     }
 
     if (lifecycle === 'running' && tick % 3 === 0 && tick !== this.lastSnapshotTick) {
-      this.publishSnapshot()
+      this.markSnapshotPublished(tick)
     }
 
-    const bevyFlush = this.options.bevyLightyearSession.flushOutboundWithMetrics()
-    if (bevyFlush.packetCount > 0) {
-      this.lastSnapshotBytes = bevyFlush.byteCount
-      this.recordOutbound(bevyFlush.byteCount)
-      this.recordSnapshotSend(bevyFlush.byteCount)
-      this.options.simulation.recordOutboundSnapshot(bevyFlush.byteCount, this.nowMs(), true)
+    if (flushBevyOutbound) {
+      const bevyFlush = this.options.bevyLightyearSession.flushOutboundWithMetrics()
+      if (bevyFlush.packetCount > 0) {
+        this.lastSnapshotBytes = bevyFlush.byteCount
+        this.recordOutbound(bevyFlush.byteCount)
+        this.recordSnapshotSend(bevyFlush.byteCount)
+        this.options.simulation.recordOutboundSnapshot(bevyFlush.byteCount, this.nowMs(), true)
+      }
     }
 
     if (lifecycle === 'running') {
@@ -431,18 +444,18 @@ export class HostPeerSession {
     }
   }
 
-  private publishSnapshot(
-    snapshot: SimulationSnapshot = this.options.simulation.snapshot(),
-    countTowardCadence = true,
-  ): void {
+  private publishSnapshot(snapshot: SimulationSnapshot): void {
     if (!this.matchId || snapshot.lifecycle === 'lobby') {
       return
     }
 
-    this.lastSnapshotSeq = snapshot.snapshotSeq
-    this.lastSnapshotTick = snapshot.tick
+    this.markSnapshotPublished(snapshot.tick, snapshot.snapshotSeq)
+  }
+
+  private markSnapshotPublished(tick: number, snapshotSeq = this.lastSnapshotSeq + 1): void {
+    this.lastSnapshotSeq = snapshotSeq
+    this.lastSnapshotTick = tick
     this.lastSnapshotBytes = 0
-    void countTowardCadence
   }
 
   private sendMatchEnd(snapshot: SimulationSnapshot): void {

@@ -420,6 +420,33 @@ function denseEnemyRegistrations(): NonNullable<GameSimulationConfig['enemies']>
   })
 }
 
+function scaleBrowserSessionId(index: number): string {
+  return `55555555-5555-4555-8555-${String(index + 1).padStart(12, '0')}`
+}
+
+function scaleControlKind(index: number): 'wasd' | 'arrows' {
+  return index % 2 === 0 ? 'wasd' : 'arrows'
+}
+
+function scaleControlLabel(index: number): string {
+  return scaleControlKind(index) === 'wasd' ? 'WASD + L Shift' : 'Arrows + R Shift'
+}
+
+function scaleInputVector(index: number): { x: number, y: number } {
+  const angle = index * Math.PI * 2 / 100
+
+  return {
+    x: Math.round(Math.cos(angle) * 1000) / 1000,
+    y: Math.round(Math.sin(angle) * 1000) / 1000,
+  }
+}
+
+function average(values: readonly number[]): number {
+  return values.length === 0
+    ? 0
+    : values.reduce((total, value) => total + value, 0) / values.length
+}
+
 function environment(
   server: FakeSignalingServer,
   network: FakePeerNetwork,
@@ -1455,6 +1482,117 @@ describe('multiplayer room orchestration', () => {
       restoreWorker()
     }
   })
+
+  it('scales Bevy Lightyear room transport under online fighter load', async () => {
+    const restoreWorker = installFakeWorker()
+    const guestCount = Number(process.env.BLOCK_AND_HORDE_ROOM_SCALE_GUESTS ?? 60)
+    const tickCount = 20
+    const server = new FakeSignalingServer()
+    const network = new FakePeerNetwork()
+    const hostEnvironment = environment(server, network, hostBrowserSessionId, () => {}, {
+      createSimulation: createBevyLightyearGameSimulation,
+    })
+    const host = createHostRoomClient(hostEnvironment.environment)
+    const guests: ReturnType<typeof createGuestRoomClient>[] = []
+    const stepDurationsMs: number[] = []
+
+    try {
+      host.connect()
+      await waitFor(() => expect(host.snapshot().status).toBe('waiting'))
+
+      for (let index = 0; index < guestCount; index += 1) {
+        const guestEnvironment = environment(server, network, scaleBrowserSessionId(index), () => {}, {
+          createBevyLightyearGameplay: () => createWasmBevyGameplay({ lightyear: true }),
+        })
+        const guest = createGuestRoomClient(roomId, guestEnvironment.environment)
+
+        guests.push(guest)
+        guest.connect()
+        guest.setLobbyControl(scaleControlKind(index), scaleControlLabel(index))
+
+        await waitFor(() => {
+          const fighters = host.snapshot().fighters
+
+          expect(fighters).toHaveLength(index + 1)
+          expect(fighters[index]).toEqual(expect.objectContaining({
+            playerId: `online-${index + 1}`,
+            rosterIndex: index,
+          }))
+        })
+      }
+
+      expect(host.snapshot().canStart).toBe(true)
+      await host.startMatch()
+      await waitFor(() => {
+        expect(host.snapshot().status).toBe('started')
+        expect(guests[0]?.snapshot().status).toBe('started')
+        expect(guests.at(-1)?.snapshot().status).toBe('started')
+      })
+
+      for (let tick = 1; tick <= tickCount; tick += 1) {
+        for (const [index, guest] of guests.entries()) {
+          const vector = scaleInputVector(index)
+
+          expect(guest.sendInput({
+            clientTick: tick,
+            move: vector,
+            aim: vector,
+            fire: false,
+            switchWeapon: 'none',
+          })).toBe(tick)
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 0))
+
+        const startedAtMs = performance.now()
+        const frame = host.stepMatch(1000 / 60)
+
+        stepDurationsMs.push(performance.now() - startedAtMs)
+        expect(frame?.snapshot.tick).toBe(tick)
+        expect(frame?.snapshot.players).toHaveLength(guestCount)
+        expect(frame?.snapshot.health.metrics.peerCount).toBe(guestCount)
+        expect(frame?.snapshot.inputSeqByPlayer['online-1']).toBe(tick)
+        expect(frame?.snapshot.inputSeqByPlayer[`online-${guestCount}`]).toBe(tick)
+        for (const guest of guests) {
+          guest.peerSnapshot()
+        }
+
+        if (tick === tickCount) {
+          for (let index = 0; index < guestCount; index += 1) {
+            expect(frame?.snapshot.inputSeqByPlayer[`online-${index + 1}`]).toBe(tick)
+          }
+
+          await waitFor(() => {
+            const receivedSnapshotCount = guests.filter((guest) => {
+              return (guest.peerSnapshot()?.bevyLightyear.receivedSnapshotCount ?? 0) > 0
+            }).length
+
+            expect(receivedSnapshotCount).toBe(guestCount)
+          })
+        }
+      }
+
+      const maxStepMs = Math.max(...stepDurationsMs)
+      const averageStepMs = average(stepDurationsMs)
+
+      console.info(
+        `room scale validation: ${guestCount} fighters, ${tickCount} ticks, `
+        + `max host step ${maxStepMs.toFixed(2)} ms, avg ${averageStepMs.toFixed(2)} ms`,
+      )
+      expect(maxStepMs).toBeLessThan(100)
+      expect(hostStateChannels(network)).toHaveLength(guestCount)
+      expect(hostStateChannels(network).every(channel =>
+        channel.sent.some(packet => packet instanceof Uint8Array),
+      )).toBe(true)
+      expect(hostStateSnapshotMessages(network)).toEqual([])
+    } finally {
+      for (const guest of guests.reverse()) {
+        guest.leave('left')
+      }
+      host.leave('room-closed')
+      restoreWorker()
+    }
+  }, 30_000)
 
   it('shows the local control setup for claimed host players', async () => {
     const server = new FakeSignalingServer()

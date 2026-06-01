@@ -110,6 +110,20 @@ The reliable control channel is delayed and jittered but not dropped. Use
 as `--network-latency-ms`, `--network-jitter-ms`, and
 `--network-state-loss-percent` to test other conditions.
 
+For large-room transport work, run the in-process room scale harness:
+
+```bash
+bun run validate:room-scale
+```
+
+The default target is 60 online fighters, the highest locally validated count
+that stays under the 100 ms host-step ceiling. To probe the 100-fighter target,
+run `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run validate:room-scale`; that
+path currently connects all fighters and moves input through the host, but does
+not yet stay under the no-stutter frame budget. Failing scale runs print the
+fighter count, tick count, maximum host-step duration, and average host-step
+duration.
+
 If Chrome is not in a standard location, set `CHROME_PATH` or pass `--chrome`:
 
 ```bash

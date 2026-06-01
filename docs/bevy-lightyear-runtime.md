@@ -145,7 +145,7 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
 - the host drains those inputs into the Bevy pending-input queue before player
   input is applied
 - the host publishes `GameplaySnapshot` over a server-to-client gameplay
-  snapshot channel after each Bevy tick
+  snapshot channel with a bounded round-robin peer budget each Bevy tick
 - browser-side host and guest session helpers bind those Lightyear links to
   DataChannel-compatible transports and expose input, stepping, flushing, and
   snapshot draining for room-session integration
@@ -156,6 +156,9 @@ DataChannel, and map those Bevy snapshots into the existing renderer-facing
 host snapshot shape. Room sessions do not send JSON gameplay snapshots on the
 state channel. Room health diagnostics count recent Bevy fixed-tick cost, the
 binary Lightyear raw-link flushes, and byte sizes as outbound room traffic.
+The Rust transport queues snapshots for up to 12 connected peers per Bevy tick,
+and the browser host drains a bounded peer set per rendered frame so large rooms
+do not queue every peer's full snapshot on the same frame.
 
 Online hosts render host-owned Bevy snapshots through a presentation-only
 smoothing pass between fixed ticks. The pass uses the Bevy adapter accumulator
@@ -214,3 +217,16 @@ but not dropped. The harness reports sampled render frame rate, guest movement
 distance, binary state-packet counts, and delivered/dropped/delayed message
 totals so movement and ammo presentation work can be evaluated against repeatable
 network conditions.
+
+The in-process room scale harness validates the large-room transport path:
+
+```bash
+bun run validate:room-scale
+```
+
+It creates many online guest fighters with fake signaling and fake peer
+connections, but still uses the real Bevy Lightyear gameplay sessions and binary
+room transport. The default target is 60 online fighters under a 100 ms maximum
+host-step budget. `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run
+validate:room-scale` is the current 100-fighter probe; it proves connection and
+host input application for all fighters, but exceeds the no-stutter budget.
