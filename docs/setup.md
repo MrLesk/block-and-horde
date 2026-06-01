@@ -141,6 +141,21 @@ bun run validate:multi-client -- --url http://127.0.0.1:8787
 If `--url` is omitted, the harness starts the canonical local development server
 with `bun run dev` and uses `http://127.0.0.1:8787`.
 
+Run the latency profile:
+
+```bash
+bun run validate:multi-client:latency
+```
+
+That command uses the same browser room flow with harness-only DataChannel
+impairment: 110 ms one-way delay, up to 45 ms jitter in either direction, and
+2% random loss on the unreliable `bh-state-v1` state channel. The reliable
+control channel is delayed and jittered but not dropped. The lower-level script
+also accepts `--network-profile wifi`, `--network-profile wan`,
+`--network-profile rough`, and explicit `--network-latency-ms`,
+`--network-jitter-ms`, `--network-state-loss-percent`, and `--network-seed`
+overrides.
+
 The harness uses Chrome DevTools Protocol directly and does not run as part of
 `bun run test` or `bun run validate`. Browser validation is intentionally
 separate because it starts Chrome, depends on WebRTC timing, and requires a
@@ -173,7 +188,9 @@ During the sustained movement check, each arena must render at least 10 sampled
 frames per second with no sampled render-frame gap above 300 ms, and the guest
 fighter must move at least 0.35 world units while input is held. These thresholds
 are local smoke-test gates for catching stalls and severe lag, not final product
-performance budgets.
+performance budgets. Passing runs print host and guest sampled frame rate, guest
+movement distance, binary state packet count, and delivered/dropped/delayed
+message totals for the active network profile.
 
 Limitations:
 

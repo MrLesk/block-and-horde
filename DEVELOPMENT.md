@@ -96,6 +96,20 @@ bun run validate:multi-client -- --url http://127.0.0.1:8787
 Without `--url`, the harness starts `bun run dev` and uses
 `http://127.0.0.1:8787`.
 
+For host/guest movement, ammo, or multiplayer smoothness work, also run the same
+room flow with harness-only DataChannel impairment:
+
+```bash
+bun run validate:multi-client:latency
+```
+
+The latency command uses the `wan` profile: 110 ms one-way delay, up to 45 ms
+jitter in either direction, and 2% loss on the unreliable `bh-state-v1` channel.
+The reliable control channel is delayed and jittered but not dropped. Use
+`--network-profile wifi`, `--network-profile rough`, or explicit overrides such
+as `--network-latency-ms`, `--network-jitter-ms`, and
+`--network-state-loss-percent` to test other conditions.
+
 If Chrome is not in a standard location, set `CHROME_PATH` or pass `--chrome`:
 
 ```bash

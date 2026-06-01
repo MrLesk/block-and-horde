@@ -30,6 +30,7 @@ describe('bootstrap project shape', () => {
     expect(packageJson.scripts['build:game-bevy']).toBe('bun scripts/build-game-bevy.mjs')
     expect(packageJson.scripts['build:cloudflare']).toBe('bun run build:game-bevy && nuxt build --preset=cloudflare_module')
     expect(packageJson.scripts['validate:full']).toContain('bun run validate:multi-client')
+    expect(packageJson.scripts['validate:multi-client:latency']).toBe('bun scripts/multi-client-smoke.mjs --network-profile wan --timeout 90000')
     expect(packageJson.scripts['validate:cloudflare']).toContain('bun run validate:cloudflare-config')
     expect(packageJson.scripts['validate:cloudflare']).toContain('wrangler deploy --cwd .output --dry-run')
     expect(packageJson.scripts['deploy:cloudflare']).toContain('wrangler deploy --cwd .output')

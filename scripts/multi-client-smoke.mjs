@@ -14,11 +14,47 @@ const minSmoothRenderFrameRate = 10
 const maxSmoothRenderFrameGapMs = 300
 const minGuestMovementWorldDistance = 0.35
 const minBinaryStatePacketsDuringExercise = 5
-const smokeInstrumentationScript = `
+const defaultNetworkProfile = {
+  name: 'none',
+  latencyMs: 0,
+  jitterMs: 0,
+  stateLossPercent: 0,
+  seed: 1337,
+}
+const namedNetworkProfiles = new Map([
+  ['none', defaultNetworkProfile],
+  ['wifi', {
+    name: 'wifi',
+    latencyMs: 45,
+    jitterMs: 20,
+    stateLossPercent: 0.5,
+    seed: 1337,
+  }],
+  ['wan', {
+    name: 'wan',
+    latencyMs: 110,
+    jitterMs: 45,
+    stateLossPercent: 2,
+    seed: 1337,
+  }],
+  ['rough', {
+    name: 'rough',
+    latencyMs: 220,
+    jitterMs: 90,
+    stateLossPercent: 5,
+    seed: 1337,
+  }],
+])
+
+function createSmokeInstrumentationScript(networkProfile, pageLabel) {
+  return `
 (() => {
   if (window.__blockAndHordeSmokeInstalled) {
     return true
   }
+
+  const networkProfile = ${JSON.stringify(networkProfile)}
+  const pageLabel = ${JSON.stringify(pageLabel)}
 
   window.__blockAndHordeSmokeInstalled = true
 
@@ -27,6 +63,10 @@ const smokeInstrumentationScript = `
     errors: [],
     dataChannelSends: [],
     dataChannelReceives: [],
+    networkImpairments: [],
+    networkImpairmentTotals: {},
+    networkProfile,
+    pageLabel,
     renderFrames: [],
     renderFrameCount: 0,
     animationFrameCount: 0
@@ -94,6 +134,71 @@ const smokeInstrumentationScript = `
     messageType: messageType(data),
     textPrefix: typeof data === 'string' ? data.slice(0, 160) : null
   })
+  const enabledNetworkProfile = Number(networkProfile.latencyMs) > 0
+    || Number(networkProfile.jitterMs) > 0
+    || Number(networkProfile.stateLossPercent) > 0
+  const random = seededRandom((Number(networkProfile.seed) || 1) + pageLabel.length)
+  const clonePayload = data => {
+    if (typeof data === 'string') {
+      return data
+    }
+    if (data instanceof ArrayBuffer) {
+      return data.slice(0)
+    }
+    if (ArrayBuffer.isView(data)) {
+      return new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
+    }
+    return data
+  }
+  const impairmentDelayMs = () => {
+    const latencyMs = Math.max(0, Number(networkProfile.latencyMs) || 0)
+    const jitterMs = Math.max(0, Number(networkProfile.jitterMs) || 0)
+
+    return Math.max(0, Math.round(latencyMs + ((random() * 2) - 1) * jitterMs))
+  }
+  const shouldDropPayload = channel => {
+    if (channel.label !== 'bh-state-v1') {
+      return false
+    }
+
+    const lossPercent = Math.max(0, Math.min(100, Number(networkProfile.stateLossPercent) || 0))
+    return lossPercent > 0 && random() * 100 < lossPercent
+  }
+  const impairmentTotalsFor = label => {
+    const totals = state.networkImpairmentTotals[label] ?? {
+      attempted: 0,
+      delivered: 0,
+      dropped: 0,
+      delayed: 0,
+      totalDelayMs: 0,
+      maxDelayMs: 0
+    }
+    state.networkImpairmentTotals[label] = totals
+    return totals
+  }
+  const recordImpairment = (channel, data, delayMs, dropped) => {
+    const totals = impairmentTotalsFor(channel.label)
+    totals.attempted += 1
+    totals.totalDelayMs += delayMs
+    totals.maxDelayMs = Math.max(totals.maxDelayMs, delayMs)
+    if (delayMs > 0) {
+      totals.delayed += 1
+    }
+    if (dropped) {
+      totals.dropped += 1
+    } else {
+      totals.delivered += 1
+    }
+    record(state.networkImpairments, {
+      pageLabel,
+      label: channel.label,
+      payloadKind: payloadKind(data),
+      byteLength: byteLength(data),
+      messageType: messageType(data),
+      delayMs,
+      dropped
+    })
+  }
   const instrumentDataChannel = channel => {
     if (!channel || channel.__blockAndHordeSmokeInstrumented) {
       return
@@ -105,8 +210,31 @@ const smokeInstrumentationScript = `
 
     const originalSend = channel.send.bind(channel)
     channel.send = data => {
-      record(state.dataChannelSends, sampleFromPayload(channel, data))
-      return originalSend(data)
+      const sample = sampleFromPayload(channel, data)
+      record(state.dataChannelSends, sample)
+
+      if (!enabledNetworkProfile) {
+        return originalSend(data)
+      }
+
+      const delayMs = impairmentDelayMs()
+      const dropped = shouldDropPayload(channel)
+      recordImpairment(channel, data, delayMs, dropped)
+      if (dropped) {
+        return undefined
+      }
+
+      const payload = clonePayload(data)
+      if (delayMs === 0) {
+        return originalSend(payload)
+      }
+
+      setTimeout(() => {
+        if (channel.readyState === 'open') {
+          originalSend(payload)
+        }
+      }, delayMs)
+      return undefined
     }
     channel.addEventListener('message', event => {
       record(state.dataChannelReceives, sampleFromPayload(channel, event.data))
@@ -180,7 +308,16 @@ const smokeInstrumentationScript = `
 
   return true
 })()
+
+function seededRandom(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
 `
+}
 
 class ValidationFailure extends Error {
   constructor(stage, message, details = {}) {
@@ -259,11 +396,12 @@ class CdpConnection {
 }
 
 class BrowserPage {
-  constructor(cdp, targetId, sessionId, label) {
+  constructor(cdp, targetId, sessionId, label, networkProfile) {
     this.cdp = cdp
     this.targetId = targetId
     this.sessionId = sessionId
     this.label = label
+    this.instrumentationScript = createSmokeInstrumentationScript(networkProfile, label)
     this.consoleEntries = []
     this.networkEntries = []
     this.removeEventHandler = cdp.onEvent((message) => {
@@ -299,9 +437,9 @@ class BrowserPage {
     await this.cdp.send('Log.enable', {}, this.sessionId)
     await this.cdp.send('Network.enable', {}, this.sessionId)
     await this.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: smokeInstrumentationScript,
+      source: this.instrumentationScript,
     }, this.sessionId)
-    await this.evaluate(smokeInstrumentationScript)
+    await this.evaluate(this.instrumentationScript)
   }
 
   async navigate(url) {
@@ -404,12 +542,15 @@ class BrowserPage {
           renderFrameCount: smoke.renderFrameCount,
           errorCount: smoke.errors.length,
           errors: smoke.errors.slice(-8),
+          networkProfile: smoke.networkProfile,
+          networkImpairmentTotals: smoke.networkImpairmentTotals ?? {},
           sendsByLabel: summarize(smoke.dataChannelSends),
           receivesByLabel: summarize(smoke.dataChannelReceives),
           stateBinarySendCount: stateSends.filter(sample => sample.payloadKind !== 'string').length,
           stateBinaryReceiveCount: stateReceives.filter(sample => sample.payloadKind !== 'string').length,
           stateJsonGameplaySendCount: stateSends.filter(sample => sample.messageType === 'host.snapshot').length,
           recentRenderFrames: smoke.renderFrames.slice(-180),
+          recentNetworkImpairments: (smoke.networkImpairments ?? []).slice(-24),
           recentSends: smoke.dataChannelSends.slice(-12),
           recentReceives: smoke.dataChannelReceives.slice(-12)
         }
@@ -423,6 +564,7 @@ class BrowserPage {
     return {
       ...summary,
       recentRenderFrames: tail(summary.recentRenderFrames ?? [], 12),
+      recentNetworkImpairments: tail(summary.recentNetworkImpairments ?? [], 8),
       recentSends: tail(summary.recentSends ?? [], 8),
       recentReceives: tail(summary.recentReceives ?? [], 8),
     }
@@ -662,6 +804,7 @@ async function main() {
 
   const appUrl = normalizeAppUrl(options.appUrl ?? process.env.BLOCK_AND_HORDE_APP_URL ?? defaultAppUrl)
   const chromePath = await resolveChromePath(options.chromePath ?? process.env.CHROME_PATH)
+  const networkProfile = resolveNetworkProfile(options)
   let devServer = null
   let chrome = null
   let cdp = null
@@ -677,8 +820,8 @@ async function main() {
     chrome = await launchChrome(chromePath, options)
     cdp = await CdpConnection.connect(chrome.webSocketUrl)
 
-    const host = await newPage(cdp, 'host')
-    const guest = await newPage(cdp, 'guest')
+    const host = await newPage(cdp, 'host', networkProfile)
+    const guest = await newPage(cdp, 'guest', networkProfile)
     pages.push(host, guest)
 
     await validateRoomFlow({
@@ -686,6 +829,7 @@ async function main() {
       host,
       guest,
       timeoutMs: options.timeoutMs,
+      networkProfile,
     })
 
     console.log('multi-client validation passed')
@@ -702,9 +846,10 @@ async function main() {
   }
 }
 
-async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
+async function validateRoomFlow({ appUrl, host, guest, timeoutMs, networkProfile }) {
   console.log(`app: ${appUrl}`)
   console.log(`chrome mDNS handling: ${mdnsChromeFlag}`)
+  console.log(`network profile: ${formatNetworkProfile(networkProfile)}`)
 
   await host.navigate(new URL('/lobby/host?new=1', appUrl).toString())
   await assertPageText(host, 'Host lobby', 'routing', 'Host lobby route did not render.', timeoutMs)
@@ -750,8 +895,8 @@ async function validateRoomFlow({ appUrl, host, guest, timeoutMs }) {
   await assertRenderLoopsAdvance(host, guest, timeoutMs)
   console.log('Bevy Lightyear binary state traffic and render loops observed')
 
-  await assertSustainedGuestSmoothness(host, guest, timeoutMs)
-  console.log('sustained guest movement and firing stayed responsive')
+  const smoothness = await assertSustainedGuestSmoothness(host, guest, timeoutMs)
+  console.log(`sustained guest movement and firing stayed responsive (${formatSmoothnessResult(smoothness)})`)
 
   await restartToLobby(host, guest, roomCode, timeoutMs)
   console.log('host restart returned both clients to the lobby')
@@ -907,7 +1052,7 @@ async function assertSustainedGuestSmoothness(host, guest, timeoutMs) {
   const result = sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGuest)
 
   if (result.ok) {
-    return
+    return result
   }
 
   throw new ValidationFailure('gameplay-startup', 'Sustained guest movement and firing stalled or stopped responding.', {
@@ -969,7 +1114,45 @@ function sustainedSmoothnessResult(beforeHost, beforeGuest, afterHost, afterGues
     guestMovement,
     binaryStatePacketDelta,
     jsonGameplayStateCount,
+    hostNetwork: networkImpairmentStats(afterHost.networkImpairmentTotals),
+    guestNetwork: networkImpairmentStats(afterGuest.networkImpairmentTotals),
   }
+}
+
+function formatSmoothnessResult(result) {
+  return [
+    `host ${result.hostRender.frameRate.toFixed(1)} fps`,
+    `guest ${result.guestRender.frameRate.toFixed(1)} fps`,
+    `guest movement ${result.guestMovement.distance.toFixed(2)} wu`,
+    `state packets +${result.binaryStatePacketDelta}`,
+    `network host ${formatNetworkStats(result.hostNetwork)}`,
+    `guest ${formatNetworkStats(result.guestNetwork)}`,
+  ].join(', ')
+}
+
+function networkImpairmentStats(totals) {
+  const values = Object.values(totals ?? {})
+
+  return values.reduce((summary, value) => {
+    summary.attempted += value.attempted ?? 0
+    summary.delivered += value.delivered ?? 0
+    summary.dropped += value.dropped ?? 0
+    summary.maxDelayMs = Math.max(summary.maxDelayMs, value.maxDelayMs ?? 0)
+    summary.totalDelayMs += value.totalDelayMs ?? 0
+    return summary
+  }, {
+    attempted: 0,
+    delivered: 0,
+    dropped: 0,
+    totalDelayMs: 0,
+    maxDelayMs: 0,
+  })
+}
+
+function formatNetworkStats(stats) {
+  const averageDelayMs = stats.attempted > 0 ? stats.totalDelayMs / stats.attempted : 0
+
+  return `${stats.delivered}/${stats.attempted} delivered, ${stats.dropped} dropped, avg ${averageDelayMs.toFixed(0)} ms, max ${stats.maxDelayMs} ms`
 }
 
 function renderSmoothnessStats(before, after) {
@@ -1017,7 +1200,7 @@ function pointDistance(left, right) {
   return Math.hypot(right.x - left.x, right.y - left.y)
 }
 
-async function newPage(cdp, label) {
+async function newPage(cdp, label, networkProfile) {
   const { browserContextId } = await cdp.send('Target.createBrowserContext', {
     disposeOnDetach: true,
   })
@@ -1029,7 +1212,7 @@ async function newPage(cdp, label) {
     targetId,
     flatten: true,
   })
-  const page = new BrowserPage(cdp, targetId, sessionId, label)
+  const page = new BrowserPage(cdp, targetId, sessionId, label, networkProfile)
   await page.init()
   return page
 }
@@ -1173,6 +1356,11 @@ function parseArgs(argv) {
     timeoutMs: Number(process.env.BLOCK_AND_HORDE_MULTI_CLIENT_TIMEOUT_MS ?? defaultTimeoutMs),
     headed: false,
     help: false,
+    networkProfile: process.env.BLOCK_AND_HORDE_NETWORK_PROFILE ?? 'none',
+    networkLatencyMs: readOptionalNumber(process.env.BLOCK_AND_HORDE_NETWORK_LATENCY_MS),
+    networkJitterMs: readOptionalNumber(process.env.BLOCK_AND_HORDE_NETWORK_JITTER_MS),
+    networkStateLossPercent: readOptionalNumber(process.env.BLOCK_AND_HORDE_NETWORK_STATE_LOSS_PERCENT),
+    networkSeed: readOptionalNumber(process.env.BLOCK_AND_HORDE_NETWORK_SEED),
   }
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -1203,14 +1391,92 @@ function parseArgs(argv) {
       options.headed = true
       continue
     }
+    if (arg === '--network-profile') {
+      options.networkProfile = readOptionValue(argv, index, arg)
+      index += 1
+      continue
+    }
+    if (arg === '--network-latency-ms') {
+      options.networkLatencyMs = Number(readOptionValue(argv, index, arg))
+      index += 1
+      continue
+    }
+    if (arg === '--network-jitter-ms') {
+      options.networkJitterMs = Number(readOptionValue(argv, index, arg))
+      index += 1
+      continue
+    }
+    if (arg === '--network-state-loss-percent') {
+      options.networkStateLossPercent = Number(readOptionValue(argv, index, arg))
+      index += 1
+      continue
+    }
+    if (arg === '--network-seed') {
+      options.networkSeed = Number(readOptionValue(argv, index, arg))
+      index += 1
+      continue
+    }
     throw new Error(`Unknown argument: ${arg}`)
   }
 
   if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0) {
     throw new Error('--timeout must be a positive integer number of milliseconds.')
   }
+  assertOptionalNonNegativeNumber(options.networkLatencyMs, '--network-latency-ms')
+  assertOptionalNonNegativeNumber(options.networkJitterMs, '--network-jitter-ms')
+  assertOptionalNonNegativeNumber(options.networkStateLossPercent, '--network-state-loss-percent')
+  assertOptionalNonNegativeNumber(options.networkSeed, '--network-seed')
+  if (options.networkStateLossPercent !== null && options.networkStateLossPercent > 100) {
+    throw new Error('--network-state-loss-percent must be between 0 and 100.')
+  }
 
   return options
+}
+
+function resolveNetworkProfile(options) {
+  const profileName = String(options.networkProfile ?? 'none').toLowerCase()
+  const baseProfile = namedNetworkProfiles.get(profileName)
+
+  if (!baseProfile) {
+    throw new Error(`Unknown --network-profile: ${options.networkProfile}. Expected one of: ${[...namedNetworkProfiles.keys()].join(', ')}.`)
+  }
+
+  const profile = {
+    ...baseProfile,
+    name: profileName,
+  }
+
+  if (options.networkLatencyMs !== null) {
+    profile.latencyMs = options.networkLatencyMs
+  }
+  if (options.networkJitterMs !== null) {
+    profile.jitterMs = options.networkJitterMs
+  }
+  if (options.networkStateLossPercent !== null) {
+    profile.stateLossPercent = options.networkStateLossPercent
+  }
+  if (options.networkSeed !== null) {
+    profile.seed = options.networkSeed
+  }
+
+  return profile
+}
+
+function formatNetworkProfile(profile) {
+  return `${profile.name} (${profile.latencyMs} ms one-way latency, ±${profile.jitterMs} ms jitter, ${profile.stateLossPercent}% state-channel loss, seed ${profile.seed})`
+}
+
+function readOptionalNumber(value) {
+  return value === undefined || value === null || value === '' ? null : Number(value)
+}
+
+function assertOptionalNonNegativeNumber(value, name) {
+  if (value === null) {
+    return
+  }
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative number.`)
+  }
 }
 
 function readOptionValue(argv, index, name) {
@@ -1321,6 +1587,18 @@ Options:
                    Without --url, the script starts bun run dev.
   --chrome <path>  Chrome or Chromium executable path. CHROME_PATH also works.
   --timeout <ms>   Per-step timeout. Default: ${defaultTimeoutMs}.
+  --network-profile <name>
+                   Harness-only DataChannel impairment profile:
+                   none, wifi, wan, or rough. Default: none.
+  --network-latency-ms <ms>
+                   Override one-way DataChannel delay for the selected profile.
+  --network-jitter-ms <ms>
+                   Override random per-message jitter around the one-way delay.
+  --network-state-loss-percent <0-100>
+                   Override random packet loss on the unreliable state channel.
+                   The reliable control channel is delayed but not dropped.
+  --network-seed <number>
+                   Deterministic seed for jitter and loss sampling.
   --headed         Run Chrome with a visible window.
 `)
 }

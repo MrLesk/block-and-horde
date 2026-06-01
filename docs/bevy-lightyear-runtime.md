@@ -203,3 +203,12 @@ fighter stays effectively stationary while input is held. The same smoke then
 pauses and restarts back to the lobby, starts a second match in the same room
 with binary Bevy Lightyear traffic, and verifies the guest can leave from the
 restarted lobby while the host room stays open.
+
+The same harness can apply deterministic DataChannel impairment for local
+network-quality checks. `bun run validate:multi-client:latency` runs the room
+flow with 110 ms one-way delay, up to 45 ms jitter, and 2% random loss on the
+unreliable state channel. The reliable control channel is delayed and jittered
+but not dropped. The harness reports sampled render frame rate, guest movement
+distance, binary state-packet counts, and delivered/dropped/delayed message
+totals so movement and ammo presentation work can be evaluated against repeatable
+network conditions.
