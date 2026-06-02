@@ -12,7 +12,7 @@ describe('bootstrap project shape', () => {
     expect(packageJson.dependencies.nuxt).toBe('4.4.2')
     expect(packageJson.dependencies.vue).toBe('3.5.33')
     expect(packageJson.devDependencies.tailwindcss).toBe('4.2.4')
-    expect(packageJson.dependencies['pixi.js']).toBe('^8')
+    expect(packageJson.dependencies['pixi.js']).toBeUndefined()
     expect(packageJson.dependencies.three).toBeUndefined()
     expect(packageJson.dependencies.nipplejs).toBe('^1.0.2')
     expect(packageJson.dependencies['@dimforge/rapier2d-compat']).toBeUndefined()

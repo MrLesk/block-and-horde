@@ -1,13 +1,11 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import {
   GAME_ACTOR_DIRECTIONS,
   GAME_ASSET_ALIASES,
-  GAME_ASSET_BUNDLES,
-  GAME_ASSET_MANIFEST_PATH,
   gameDirectionalActorAssetAlias,
   type GameActorBaseAssetAlias,
 } from '../app/game/assets/manifest'
@@ -15,8 +13,6 @@ import {
   buildGameRenderFrame,
   collectRenderEffectsFromEvents,
   collectRenderEffectsFromSnapshots,
-  createGameSceneRenderer,
-  GAME_RENDER_PRESENTATION_BUDGETS,
   gameRenderWorldToViewportPoint,
   viewportPointerWorldPoint,
   type GameRenderCamera,
@@ -24,209 +20,6 @@ import {
 import type { GameSimulationConfig, SimulationEvent } from '../app/game/simulation'
 import { simulationPlayerIds } from '../app/game/simulation'
 import { simulationSnapshot } from './helpers/simulation-fixtures'
-
-const pixiMock = vi.hoisted(() => {
-  class FakePoint {
-    x = 0
-    y = 0
-
-    set(x: number, y: number = x): void {
-      this.x = x
-      this.y = y
-    }
-  }
-
-  class FakeContainer {
-    alpha = 1
-    destroyed = false
-    destroyOptions: unknown = null
-    children: FakeContainer[] = []
-    label = ''
-    parent: FakeContainer | null = null
-    position = new FakePoint()
-    visible = true
-    rotation = 0
-    scale = new FakePoint()
-    sortableChildren = false
-    zIndex = 0
-
-    constructor(options: { label?: string, sortableChildren?: boolean } = {}) {
-      this.label = options.label ?? ''
-      this.sortableChildren = options.sortableChildren ?? false
-      this.scale.set(1)
-    }
-
-    addChild(...children: FakeContainer[]): FakeContainer {
-      for (const child of children) {
-        child.parent = this
-        this.children.push(child)
-      }
-
-      return children[0]!
-    }
-
-    removeChild(child: FakeContainer): FakeContainer {
-      this.children = this.children.filter(candidate => candidate !== child)
-      child.parent = null
-      return child
-    }
-
-    destroy(options?: unknown): void {
-      this.destroyed = true
-      this.destroyOptions = options
-      this.children.forEach(child => child.destroy(options))
-      this.children = []
-    }
-  }
-
-  class FakeSprite extends FakeContainer {
-    anchor = new FakePoint()
-    height = 0
-    texture: unknown
-    tint = 0xffffff
-    width = 0
-
-    constructor(options: { texture?: unknown, anchor?: number | { x: number, y: number } } = {}) {
-      super()
-      this.texture = options.texture
-
-      if (typeof options.anchor === 'number') {
-        this.anchor.set(options.anchor)
-      }
-      else if (options.anchor) {
-        this.anchor.set(options.anchor.x, options.anchor.y)
-      }
-    }
-  }
-
-  class FakeGraphics extends FakeContainer {
-    operations: unknown[] = []
-
-    clear(): this {
-      this.operations = []
-      return this
-    }
-
-    rect(x: number, y: number, width: number, height: number): this {
-      this.operations.push({ kind: 'rect', x, y, width, height })
-      return this
-    }
-
-    fill(style: unknown): this {
-      this.operations.push({ kind: 'fill', style })
-      return this
-    }
-  }
-
-  class FakeText extends FakeContainer {
-    anchor = new FakePoint()
-    style: unknown
-    text: string
-
-    constructor(options: { text?: string, style?: unknown } = {}) {
-      super()
-      this.text = options.text ?? ''
-      this.style = options.style
-    }
-  }
-
-  class FakeParticle {
-    alpha = 1
-    anchorX = 0
-    anchorY = 0
-    rotation = 0
-    scaleX = 1
-    scaleY = 1
-    texture: unknown
-    tint = 0xffffff
-    x = 0
-    y = 0
-
-    constructor(textureOrOptions: unknown = {}) {
-      if (textureOrOptions && typeof textureOrOptions === 'object' && 'texture' in textureOrOptions) {
-        this.texture = textureOrOptions.texture
-      }
-      else {
-        this.texture = textureOrOptions
-      }
-    }
-  }
-
-  class FakeParticleContainer extends FakeContainer {
-    boundsArea: unknown
-    dynamicProperties: unknown
-    particleChildren: FakeParticle[] = []
-    texture: unknown
-    update = vi.fn()
-
-    constructor(options: {
-      boundsArea?: unknown
-      dynamicProperties?: unknown
-      label?: string
-      texture?: unknown
-    } = {}) {
-      super({ label: options.label })
-      this.boundsArea = options.boundsArea
-      this.dynamicProperties = options.dynamicProperties
-      this.texture = options.texture
-    }
-  }
-
-  class FakeRectangle {
-    constructor(
-      readonly x: number,
-      readonly y: number,
-      readonly width: number,
-      readonly height: number,
-    ) {}
-  }
-
-  const applications: FakeApplication[] = []
-  const textureProxy = new Proxy({}, {
-    get: (_target, property) => ({ alias: String(property) }),
-  })
-  const Assets = {
-    init: vi.fn(async () => {}),
-    loadBundle: vi.fn(async () => textureProxy),
-  }
-
-  class FakeApplication {
-    canvas = { className: '', remove: vi.fn() }
-    destroy = vi.fn()
-    renderer = {
-      resize: vi.fn(),
-    }
-    render = vi.fn()
-    stage = new FakeContainer({ label: 'stage' })
-
-    constructor() {
-      applications.push(this)
-    }
-
-    async init(): Promise<void> {}
-  }
-
-  return {
-    applications,
-    Assets,
-    module: {
-      Application: FakeApplication,
-      Assets,
-      Container: FakeContainer,
-      Graphics: FakeGraphics,
-      Particle: FakeParticle,
-      ParticleContainer: FakeParticleContainer,
-      Rectangle: FakeRectangle,
-      Sprite: FakeSprite,
-      Text: FakeText,
-      Texture: class FakeTexture {
-        readonly fake = true
-      },
-    },
-  }
-})
-
-vi.mock('pixi.js', () => pixiMock.module)
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 
@@ -346,13 +139,7 @@ const renderConfig = {
   ],
 } satisfies GameSimulationConfig
 
-describe('PixiJS game renderer exports', () => {
-  it('keeps the caller-facing renderer surface stable without Three.js exports', () => {
-    expect(createGameSceneRenderer).toEqual(expect.any(Function))
-    expect(viewportPointerWorldPoint).toEqual(expect.any(Function))
-    expect(gameRenderWorldToViewportPoint).toEqual(expect.any(Function))
-  })
-
+describe('Bevy presentation frame mapping', () => {
   it('interpolates display positions from snapshots without mutating authoritative snapshots', () => {
     const previousSnapshot = simulationSnapshot({
       matchId: 'render-interpolation',
@@ -523,10 +310,8 @@ describe('PixiJS game renderer exports', () => {
     expect(JSON.stringify(previousSnapshot)).toBe(previousSerialized)
     expect(JSON.stringify(snapshot)).toBe(serialized)
   })
-})
 
-describe('game render frame mapping', () => {
-  it('maps simulation snapshots to generated PixiJS asset aliases', () => {
+  it('maps simulation snapshots to Bevy presentation asset aliases', () => {
     const snapshot = simulationSnapshot(renderConfig)
     const frame = buildGameRenderFrame(snapshot, {
       viewport: { width: 1280, height: 720 },
@@ -762,246 +547,8 @@ describe('game render frame mapping', () => {
   })
 })
 
-describe('PixiJS renderer lifecycle', () => {
-  it('loads the generated bundle, mounts a Pixi canvas, renders sprites and overhead labels, and destroys cleanly', async () => {
-    const container = {
-      appendChild: vi.fn(),
-      clientHeight: 720,
-      clientWidth: 1280,
-    } as unknown as HTMLElement
-    const renderer = await createGameSceneRenderer(container, {
-      localPlayerIds: ['player1', 'player2'],
-      focusedPlayerId: 'player1',
-      playerLabels: {
-        'online-1': 'Alex',
-      },
-    })
-    const snapshot = simulationSnapshot(renderConfig, { lifecycle: 'running', tick: 12 })
-
-    const frame = renderer.renderSnapshot(snapshot, {
-      viewport: { width: 1280, height: 720 },
-      localPlayerIds: ['player1', 'player2'],
-      focusedPlayerId: 'player1',
-      playerLabels: {
-        'online-1': 'Alex',
-      },
-      nowMs: 100,
-    })
-    const app = pixiMock.applications.at(-1)!
-    const root = app.stage.children.find(child => child.label === 'game-scene-root')!
-    const overhead = app.stage.children.find(child => child.label === 'game-overhead-ui-layer')!
-    const worldLayer = root.children.find(child => child.label === 'game-world-layer')!
-    const uiLayer = root.children.find(child => child.label === 'game-world-ui-layer')!
-    const healthMarker = uiLayer.children.find(child => child.label === 'ui:health:player1')!
-    const ammoMarker = uiLayer.children.find(child => child.label === 'ui:ammo:player1')!
-    const labelTexts = overhead.children
-      .flatMap(child => child.children)
-      .filter((child): child is typeof child & { text: string } => 'text' in child)
-      .map(child => child.text)
-    const healthProgress = healthMarker.children.find(child => 'operations' in child && child.operations.length > 0)
-    const ammoProgress = ammoMarker.children.find(child => 'operations' in child && child.operations.length > 0)
-
-    expect(pixiMock.Assets.init).toHaveBeenCalledWith(expect.objectContaining({
-      manifest: GAME_ASSET_MANIFEST_PATH,
-    }))
-    expect(pixiMock.Assets.loadBundle).toHaveBeenCalledWith(GAME_ASSET_BUNDLES.firstPlayable)
-    expect(container.appendChild).toHaveBeenCalledWith(app.canvas)
-    expect(app.renderer.resize).toHaveBeenCalledWith(1280, 720)
-    expect(app.render).toHaveBeenCalled()
-    expect(frame.entities.some(entity =>
-      entity.assetAlias === gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'east'),
-    )).toBe(true)
-    expect(worldLayer.children.some(child => child.label === 'player:player1')).toBe(true)
-    expect(healthProgress).toBeDefined()
-    expect(ammoProgress).toBeDefined()
-    expect(labelTexts).toEqual(expect.arrayContaining(['P1', 'P2', 'Alex']))
-
-    renderer.destroy()
-
-    expect(app.destroy).toHaveBeenCalledWith(
-      { removeView: true },
-      { children: true, texture: false, textureSource: false },
-    )
-  })
-
-  it('removes stale display objects on the next rendered snapshot', async () => {
-    const container = {
-      appendChild: vi.fn(),
-      clientHeight: 720,
-      clientWidth: 1280,
-    } as unknown as HTMLElement
-    const renderer = await createGameSceneRenderer(container)
-    const app = pixiMock.applications.at(-1)!
-    const root = app.stage.children.find(child => child.label === 'game-scene-root')!
-    const worldLayer = root.children.find(child => child.label === 'game-world-layer')!
-    const firstSnapshot = simulationSnapshot(renderConfig)
-    const secondSnapshot = simulationSnapshot({
-      ...renderConfig,
-      players: renderConfig.players.slice(0, 1),
-      enemies: [],
-      projectiles: [],
-    })
-
-    renderer.renderSnapshot(firstSnapshot, {
-      viewport: { width: 1280, height: 720 },
-      nowMs: 100,
-    })
-
-    const removedPlayer = worldLayer.children.find(child => child.label === 'player:player2')
-    expect(removedPlayer).toBeDefined()
-
-    renderer.renderSnapshot(secondSnapshot, {
-      viewport: { width: 1280, height: 720 },
-      nowMs: 200,
-    })
-
-    expect(removedPlayer?.destroyed).toBe(false)
-    expect(removedPlayer?.visible).toBe(false)
-    expect(worldLayer.children.some(child => child.label === 'player:player2')).toBe(false)
-
-    renderer.renderSnapshot(firstSnapshot, {
-      viewport: { width: 1280, height: 720 },
-      nowMs: 300,
-    })
-
-    expect(worldLayer.children.find(child => child.label === 'player:player2')).toBe(removedPlayer)
-
-    renderer.destroy()
-  })
-
-  it('keeps dense renderer output budgeted, pooled, layered, and label-prioritized', async () => {
-    const container = {
-      appendChild: vi.fn(),
-      clientHeight: 720,
-      clientWidth: 1280,
-    } as unknown as HTMLElement
-    const renderer = await createGameSceneRenderer(container, {
-      localPlayerIds: simulationPlayerIds,
-      focusedPlayerId: 'player1',
-      playerLabels: densePlayerLabels(140),
-    })
-    const snapshot = simulationSnapshot(denseRenderConfig(140, 3200), { lifecycle: 'running', tick: 42 })
-    const localSubjects = snapshot.players
-      .filter(player => simulationPlayerIds.includes(player.id as typeof simulationPlayerIds[number]))
-      .map(player => player.position)
-
-    renderer.renderSnapshot(snapshot, {
-      viewport: { width: 1280, height: 720 },
-      localPlayerIds: simulationPlayerIds,
-      focusedPlayerId: 'player1',
-      playerLabels: densePlayerLabels(140),
-      cameraTarget: { x: 0, y: 0 },
-      cameraSubjects: localSubjects,
-      nowMs: 1000,
-    })
-
-    const app = pixiMock.applications.at(-1)!
-    const root = app.stage.children.find(child => child.label === 'game-scene-root')!
-    const overhead = app.stage.children.find(child => child.label === 'game-overhead-ui-layer')!
-    const worldLayer = root.children.find(child => child.label === 'game-world-layer')!
-    const fullEnemyCount = worldLayer.children.filter(child => child.label.startsWith('enemy:')).length
-    const particleLayers = worldLayer.children.filter(child => child.label.startsWith('particle-enemy-layer:'))
-    const particleCount = particleLayers.reduce((count, layer) =>
-      count + ('particleChildren' in layer ? layer.particleChildren.length : 0), 0)
-    const particleRotations = particleLayers.flatMap(layer =>
-      'particleChildren' in layer ? layer.particleChildren.map(particle => particle.rotation) : [])
-    const particleDynamicProperties = particleLayers.map(layer =>
-      'dynamicProperties' in layer ? layer.dynamicProperties as { rotation?: unknown } : null)
-    const labelTexts = overhead.children
-      .flatMap(child => child.children)
-      .filter((child): child is typeof child & { text: string } => 'text' in child)
-      .map(child => child.text)
-    const remoteLabelTexts = labelTexts.filter(label => label.startsWith('Remote '))
-
-    expect(root.children.map(child => child.label)).toEqual([
-      'game-ground-layer',
-      'game-world-layer',
-      'game-effects-layer',
-      'game-world-ui-layer',
-    ])
-    expect(fullEnemyCount).toBeLessThanOrEqual(GAME_RENDER_PRESENTATION_BUDGETS.enemies.fullSprites)
-    expect(particleLayers.length).toBeGreaterThan(0)
-    expect(particleLayers.every(layer => layer.label.startsWith('particle-enemy-layer:enemy.zombie.'))).toBe(true)
-    expect(particleDynamicProperties.every(properties => properties?.rotation === false)).toBe(true)
-    expect(particleRotations.every(rotation => rotation === 0)).toBe(true)
-    expect(particleCount).toBeGreaterThan(0)
-    expect(particleCount).toBeLessThanOrEqual(GAME_RENDER_PRESENTATION_BUDGETS.enemies.particleSprites)
-    expect(labelTexts).toEqual(expect.arrayContaining(simulationPlayerIds.map((_playerId, index) => `P${index + 1}`)))
-    expect(remoteLabelTexts.length).toBe(GAME_RENDER_PRESENTATION_BUDGETS.players.remoteNames)
-    expect(remoteLabelTexts.length).toBeGreaterThan(0)
-
-    const previousParticleCount = particleCount
-
-    renderer.renderSnapshot(snapshot, {
-      viewport: { width: 1280, height: 720 },
-      localPlayerIds: simulationPlayerIds,
-      focusedPlayerId: 'player1',
-      playerLabels: densePlayerLabels(140),
-      cameraTarget: { x: 0, y: 0 },
-      cameraSubjects: localSubjects,
-      nowMs: 1016,
-    })
-
-    const nextParticleCount = particleLayers.reduce((count, layer) =>
-      count + ('particleChildren' in layer ? layer.particleChildren.length : 0), 0)
-
-    expect(nextParticleCount).toBe(previousParticleCount)
-
-    renderer.destroy()
-  })
-
-  it('applies deterministic renderer-owned culling at viewport boundaries', async () => {
-    const container = {
-      appendChild: vi.fn(),
-      clientHeight: 720,
-      clientWidth: 1280,
-    } as unknown as HTMLElement
-    const renderer = await createGameSceneRenderer(container)
-    const snapshot = simulationSnapshot({
-      matchId: 'render-culling-test',
-      players: [
-        {
-          id: 'player1',
-          seat: 'player1',
-          position: { x: 0, y: 0 },
-        },
-      ],
-      enemies: [
-        {
-          id: 'near-boundary',
-          kind: 'zombie',
-          position: { x: 16, y: 0 },
-        },
-        {
-          id: 'far-offscreen',
-          kind: 'zombie',
-          position: { x: 80, y: 0 },
-        },
-      ],
-    }, { lifecycle: 'running', tick: 1 })
-
-    renderer.renderSnapshot(snapshot, {
-      viewport: { width: 1280, height: 720 },
-      localPlayerIds: ['player1'],
-      focusedPlayerId: 'player1',
-      cameraTarget: { x: 0, y: 0 },
-      cameraSubjects: [{ x: 0, y: 0 }],
-      nowMs: 100,
-    })
-
-    const app = pixiMock.applications.at(-1)!
-    const root = app.stage.children.find(child => child.label === 'game-scene-root')!
-    const worldLayer = root.children.find(child => child.label === 'game-world-layer')!
-
-    expect(worldLayer.children.some(child => child.label === 'enemy:near-boundary')).toBe(true)
-    expect(worldLayer.children.some(child => child.label === 'enemy:far-offscreen')).toBe(false)
-
-    renderer.destroy()
-  })
-})
-
 describe('presentation runtime boundaries', () => {
-  it('keeps presentation modules out of gameplay authority APIs', async () => {
+  it('keeps shared presentation modules out of gameplay authority APIs', async () => {
     const files = [
       ...await projectFiles([
         join(repoRoot, 'app/game/rendering'),
@@ -1029,29 +576,29 @@ describe('presentation runtime boundaries', () => {
     }
   })
 
-  it('keeps canonical docs on the Bevy presentation target and Bevy authority', async () => {
+  it('keeps canonical docs on the active Bevy presentation runtime and Bevy authority', async () => {
     const canonicalDocs = [
       'docs/stack.md',
       'docs/simulation.md',
       'docs/protocol.md',
       'docs/bevy-lightyear-runtime.md',
       'docs/visual-language.md',
+      'docs/setup.md',
     ]
     const docs = await Promise.all(canonicalDocs.map(async file => [file, await readFile(join(repoRoot, file), 'utf8')] as const))
     const stackDoc = docs.find(([file]) => file === 'docs/stack.md')?.[1] ?? ''
     const simulationDoc = docs.find(([file]) => file === 'docs/simulation.md')?.[1] ?? ''
 
     for (const [file, content] of docs) {
-      expect(content, file).not.toMatch(/\bThree\.js\b|\bRapier\b/)
+      expect(content, file).not.toMatch(/\bThree\.js\b|\bPixiJS\b|\bpixi\.js\b|\bRapier\b/)
     }
 
     expect(stackDoc).toContain('Bevy is the canonical game-scene runtime and presentation owner')
-    expect(stackDoc).toContain('Remaining PixiJS game-scene code is migration residue')
     expect(stackDoc).toContain('The active Rust/WASM authority owns gameplay')
     expect(simulationDoc).toContain('gameplay state separate from presentation entities')
   })
 
-  it('has no active runtime imports or package dependencies for Three.js', async () => {
+  it('has no active PixiJS game-scene renderer code or package dependency', async () => {
     const files = await projectFiles([
       join(repoRoot, 'app/game/rendering'),
       join(repoRoot, 'app/game/runtime'),
@@ -1061,13 +608,17 @@ describe('presentation runtime boundaries', () => {
     const packageJson = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
 
     for (const [file, content] of contents) {
+      expect(content, file).not.toMatch(/from ['"]pixi\.js['"]/)
+      expect(content, file).not.toMatch(/\bpixi-renderer\b|\bcreateGameSceneRenderer\b|\bGameSceneRenderer\b/)
       expect(content, file).not.toMatch(/from ['"]three['"]/)
       expect(content, file).not.toMatch(/three-renderer|three-materials/)
     }
 
+    expect(packageJson.dependencies['pixi.js']).toBeUndefined()
+    expect(packageJson.devDependencies['pixi.js']).toBeUndefined()
     expect(packageJson.dependencies.three).toBeUndefined()
     expect(packageJson.devDependencies['@types/three']).toBeUndefined()
-    expect(packageJson.dependencies['pixi.js']).toBe('^8')
+    await expect(access(join(repoRoot, 'app/game/rendering/pixi-renderer.ts'))).rejects.toThrow()
   })
 })
 
@@ -1090,92 +641,4 @@ async function projectFiles(paths: readonly string[]): Promise<string[]> {
   }
 
   return files
-}
-
-function denseRenderConfig(remotePlayerCount: number, enemyCount: number): GameSimulationConfig {
-  return {
-    matchId: 'dense-render-test',
-    players: [
-      ...simulationPlayerIds.map((id, index) => ({
-        id,
-        seat: id,
-        position: {
-          x: (index % 8) * 0.9 - 3.2,
-          y: Math.floor(index / 8) * 1.1 - 0.8,
-        },
-      })),
-      ...Array.from({ length: remotePlayerCount }, (_value, index) => ({
-        id: `online-${index + 1}`,
-        seat: `online-${index + 1}`,
-        position: {
-          x: (index % 20) * 0.82 - 8,
-          y: Math.floor(index / 20) * 0.72 + 2.4,
-        },
-      })),
-    ],
-    enemies: Array.from({ length: enemyCount }, (_value, index) => ({
-      id: `dense-zombie-${index + 1}`,
-      kind: 'zombie',
-      position: {
-        x: (index % 80) * 0.46 - 18.2,
-        y: Math.floor(index / 80) * 0.42 - 8.2,
-      },
-      targetPlayerId: simulationPlayerIds[index % simulationPlayerIds.length],
-    })),
-    arenaObjects: [
-      {
-        id: 'dense-wall-north',
-        kind: 'wall',
-        position: { x: 0, y: -10 },
-        size: { x: 42, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'dense-crate-1',
-        kind: 'crate',
-        position: { x: 4, y: 2 },
-        size: { x: 1, y: 1 },
-        solid: true,
-      },
-      {
-        id: 'dense-barrel-1',
-        kind: 'barrel',
-        position: { x: -4, y: 2 },
-        size: { x: 1, y: 1 },
-        solid: true,
-      },
-    ],
-    projectiles: Array.from({ length: 48 }, (_value, index) => ({
-      id: `dense-round-${index + 1}`,
-      kind: 'pistol-round',
-      ownerPlayerId: simulationPlayerIds[index % simulationPlayerIds.length],
-      position: { x: (index % 12) - 6, y: Math.floor(index / 12) - 1 },
-      velocity: { x: 1, y: 0 },
-      damage: 10,
-      knockbackImpulse: 0,
-      blastRadius: null,
-      lifetimeTicks: 30,
-    })),
-    pickups: [
-      {
-        id: 'dense-health-1',
-        kind: 'health',
-        position: { x: 6, y: 1 },
-        amount: 25,
-      },
-      {
-        id: 'dense-ammo-1',
-        kind: 'ammo',
-        position: { x: -6, y: 1 },
-        amount: 12,
-      },
-    ],
-  }
-}
-
-function densePlayerLabels(remotePlayerCount: number): Record<string, string> {
-  return Object.fromEntries(Array.from({ length: remotePlayerCount }, (_value, index) => [
-    `online-${index + 1}`,
-    `Remote ${index + 1}`,
-  ]))
 }

@@ -22,6 +22,7 @@ import { simulationPlayerIds } from '../simulation'
 import type {
   GameRenderAnimationState,
   GameRenderBounds,
+  GameRenderCamera,
   GameRenderEffect,
   GameRenderEntity,
   GameRenderFrame,
@@ -593,6 +594,35 @@ export function buildGameRenderFrame(
     ),
     entities: entities.sort((left, right) => left.zIndex - right.zIndex || left.id.localeCompare(right.id)),
   }
+}
+
+export function viewportPointerWorldPoint(
+  camera: GameRenderCamera,
+  pointer: SimulationVector,
+): SimulationVector {
+  const pixelsPerWorldUnit = pixelsPerWorldUnitForCamera(camera)
+
+  return {
+    x: camera.position.x + pointer.x * camera.viewport.width / pixelsPerWorldUnit / 2,
+    y: camera.position.y + pointer.y * camera.viewport.height / pixelsPerWorldUnit / 2,
+  }
+}
+
+export function gameRenderWorldToViewportPoint(
+  camera: GameRenderCamera,
+  position: SimulationVector,
+  heightOffset = 0,
+): SimulationVector {
+  const pixelsPerWorldUnit = pixelsPerWorldUnitForCamera(camera)
+
+  return {
+    x: camera.viewport.width / 2 + (position.x - camera.position.x) * pixelsPerWorldUnit,
+    y: camera.viewport.height / 2 + (position.y - heightOffset - camera.position.y) * pixelsPerWorldUnit,
+  }
+}
+
+function pixelsPerWorldUnitForCamera(camera: GameRenderCamera): number {
+  return Math.max(1, camera.scale * GAME_RENDER_WORLD_UNIT_PX)
 }
 
 export function collectRenderEffectsFromEvents(

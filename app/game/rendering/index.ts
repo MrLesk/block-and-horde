@@ -5,8 +5,10 @@ export {
   computeGameRenderBounds,
   GameRenderFrameBuffer,
   GAME_RENDER_WORLD_UNIT_PX,
+  gameRenderWorldToViewportPoint,
   normalizeGameRenderViewport,
   resolveGameRenderCamera,
+  viewportPointerWorldPoint,
 } from './render-frame'
 export type {
   GameRenderBounds,
@@ -22,10 +24,3 @@ export type {
   GameSceneRendererOptions,
   GameSceneRenderOptions,
 } from './types'
-export {
-  createGameSceneRenderer,
-  gameRenderWorldToViewportPoint,
-  GameSceneRenderer,
-  GAME_RENDER_PRESENTATION_BUDGETS,
-  viewportPointerWorldPoint,
-} from './pixi-renderer'

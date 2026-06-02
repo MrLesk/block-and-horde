@@ -567,7 +567,7 @@ describe('game asset manifest', () => {
       .toBeGreaterThan(frontFacingRedPixelCount(zombieNorth) + 5)
   })
 
-  it('covers local player, runner, weapon, and overhead marker aliases for PixiJS', async () => {
+  it('covers local player, runner, weapon, and overhead marker aliases for Bevy presentation', async () => {
     const manifest = JSON.parse(
       await readFile(publicPathToFile(GAME_ASSET_MANIFEST_PATH), 'utf8'),
     ) as GameAssetManifest

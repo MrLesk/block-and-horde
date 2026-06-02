@@ -48,13 +48,11 @@ them in the browser and talks to them through explicit authority bridges.
 - Renderer-owned batching, object pooling, culling, particles, camera shake,
   interpolation, resize handling, and screen/world-space polish
 
-Bevy is the canonical game-scene runtime and presentation owner for the active
-migration. It presents host-authored simulation snapshots and gameplay events as
+Bevy is the canonical game-scene runtime and presentation owner. It presents
+host-authored simulation snapshots and gameplay events as
 top-down sprites, markers, particles, and transient effects. The arena floor is
 rendered as a deterministic presentation tile grid from committed terrain
-variants. Remaining PixiJS game-scene code is migration residue to retire after
-Bevy presentation parity is proven; it is not the canonical player-facing
-renderer target.
+variants.
 The active Rust/WASM authority owns gameplay positions, aim and facing vectors,
 physics/collision, damage, pickup collection, waves, and match state.
 

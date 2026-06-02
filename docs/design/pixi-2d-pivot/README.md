@@ -1,8 +1,8 @@
-# PixiJS 2D Pivot Visual Reference
+# Archived 2D Pivot Visual Reference
 
-This folder is the visual reference pack for the PixiJS 2D renderer pivot. It
-exists so implementation agents do not invent random screen designs or accept
-unreviewed image-generation output.
+This folder is an archived visual reference pack from the earlier 2D renderer
+pivot. It is retained as historical review evidence, not as current product or
+runtime guidance.
 
 ## Scope
 
@@ -14,7 +14,7 @@ The mockups cover the current visible product surfaces:
 - mobile touch controls with dense-room overhead labels
 
 Mobile touch-control composition is included only as TASK-86 reference material.
-It is not part of the PixiJS renderer migration scope.
+It is not part of the active Bevy presentation runtime.
 
 The mockups are visual references only. They are not the source of truth.
 Runtime copy, layout, controls, and behavior must follow the written task
@@ -86,7 +86,7 @@ Directional actor source art and visual review evidence for TASK-88 live under:
 Prompt source:
 
 > Create a polished high-fidelity UI mockup board for Block & Horde's return to
-> a 2D PixiJS sprite-rendered game. Use the distressed beige/red Block & Horde
+> a 2D top-down sprite-rendered game. Use the distressed beige/red Block & Horde
 > logo direction, dark textured background, coral primary button, quiet framed
 > info cards, and chunky typography. Show home, room lobby, active desktop
 > arena, and mobile arena. The lobby must use the same layout for hosts and
@@ -183,7 +183,7 @@ Cropped per-screen mockups live in `mockups/`.
 - TASK-85.2 should use the imagegen board and cropped mockups as the art
   direction reference for real source sprites and runtime sprite sheets.
 - TASK-85.3 should use `mockup-arena-hud.png` as the primary visual target for
-  the PixiJS renderer replacement, especially overhead player info and minimal
+  the active arena presentation, especially overhead player info and minimal
   global HUD chrome.
 - TASK-85.4 should preserve the arena/HUD readability of `mockup-arena-hud.png`
   while adding dense-horde and dense-player scale behavior.

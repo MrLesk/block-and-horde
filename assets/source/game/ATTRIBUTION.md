@@ -7,7 +7,7 @@
   mockup output, then deterministic local crop and transparency cleanup
 - License: Project-owned generated artwork for this repository
 - Notes: Distressed beige/red Block & Horde logo direction accepted during the
-  PixiJS 2D pivot mockup review. No original Boxhead assets, protected Boxhead
+  2D visual mockup review. No original Boxhead assets, protected Boxhead
   branding, third-party art, or copied logos are used.
 
 ## TASK-85.2 Generated 2D Runtime Sprite Pack
@@ -20,9 +20,9 @@
   then deterministic local crop, chroma-key cleanup, resize, and contact-sheet
   export
 - License: Project-owned generated artwork for this repository
-- Notes: Original 2D top-down arcade sprite direction for the PixiJS renderer
-  pivot. No original Boxhead assets, protected Boxhead branding, third-party
-  art, GLB/GLTF model assets, or copied sprites are used.
+- Notes: Original 2D top-down arcade sprite direction for the browser
+  presentation runtime. No original Boxhead assets, protected Boxhead branding,
+  third-party art, GLB/GLTF model assets, or copied sprites are used.
 
 ## TASK-88 Generated Directional Actor Sprite Pack
 
@@ -35,7 +35,7 @@
   export
 - License: Project-owned generated artwork for this repository
 - Notes: Original 2D top-down eight-direction actor art for players P1-P16,
-  explicit host and guest renderer aliases, zombie, brute, and runner. Host and
+  explicit host and guest runtime aliases, zombie, brute, and runner. Host and
   guest aliases intentionally share P1/P2 directional source frames. No original
   Boxhead assets, protected Boxhead branding, third-party art, GLB/GLTF model
   assets, or copied sprites are used.
@@ -76,15 +76,6 @@
 - Notes: Short original sound effects generated as committed PCM WAV assets. No
   original Boxhead sounds, protected Boxhead branding, or third-party audio are
   used.
-
-## Procedural Zombie Renderer Geometry
-
-- Files: `app/game/rendering/three-renderer.ts`
-- Creator: Block & Horde project
-- License: Project-owned geometric artwork for this repository
-- Notes: Existing renderer geometry in code. No original Boxhead assets,
-  protected Boxhead branding, third-party model files, or AI-generated runtime
-  model files are used.
 
 ## First Playable Arena Placeholder Set
 

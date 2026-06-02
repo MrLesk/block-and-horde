@@ -117,15 +117,15 @@ marker, cycling through shotgun shells, ammo, grenades, and health.
 Unsupported full-game operations remain explicit adapter errors instead of
 silent substitute behavior.
 
-## Bevy Presentation Migration
+## Bevy Presentation
 
-The migration target is a browser Bevy game scene that renders the committed
-2D top-down asset family directly from Bevy-authored snapshots and gameplay
-events. Bevy presentation owns the arena tile grid, terrain variants, entrance
-markers, spawn marker, players, invited fighters, enemies, pickups,
-projectiles, buildable walls, barrels, transient combat effects, camera
-framing, and in-world player state. These systems remain presentation-only
-unless a gameplay rule explicitly places data in the authoritative simulation.
+The browser Bevy game scene renders the committed 2D top-down asset family
+directly from Bevy-authored snapshots and gameplay events. Bevy presentation
+owns the arena tile grid, terrain variants, entrance markers, spawn marker,
+players, invited fighters, enemies, pickups, projectiles, buildable walls,
+barrels, transient combat effects, camera framing, and in-world player state.
+These systems remain presentation-only unless a gameplay rule explicitly places
+data in the authoritative simulation.
 
 The Nuxt game shell mounts the Bevy presentation path for Local Quick Play,
 online hosts, and online guests. That path appends one canvas, loads committed
@@ -144,13 +144,7 @@ Online hosts frame host-local same-computer fighters, and online guests frame
 the guest's own fighter. Remote invited fighters still render in the arena, but
 they do not pull another computer's camera away from its local players.
 
-The implementation gaps are:
-
-- retiring PixiJS game-scene runtime code and dependencies after Bevy
-  presentation parity is proven
-
-These gaps do not change the authority model. The host browser remains the
-gameplay authority, guests send input, Cloudflare only hosts and coordinates
+The host browser remains the gameplay authority, guests send input, Cloudflare only hosts and coordinates
 signaling, and presentation systems never author gameplay state.
 
 The browser room environment supplies Bevy Lightyear factories by default:

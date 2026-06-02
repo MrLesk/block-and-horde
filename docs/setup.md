@@ -18,8 +18,7 @@ versions for package-managed dependencies are pinned in `package.json` and
 | TypeScript | 6.0.3 | Type checking |
 | Tailwind CSS | 4.2.4 | Utility CSS |
 | @tailwindcss/vite | 4.2.4 | Tailwind CSS 4 Nuxt/Vite integration |
-| Bevy runtime | `game-bevy/Cargo.toml` | Browser gameplay runtime, Lightyear integration, and canonical game-scene presentation target |
-| PixiJS | v8 | Existing game-scene renderer dependency to retire after Bevy presentation parity |
+| Bevy runtime | `game-bevy/Cargo.toml` | Browser gameplay runtime, Lightyear integration, and canonical game-scene presentation |
 | Wrangler | 4.85.0 | Cloudflare Workers build and preview tooling |
 
 The Cloudflare Workers compatibility date is `2026-04-24`. Nuxt builds through
