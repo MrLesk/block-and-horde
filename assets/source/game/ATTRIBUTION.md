@@ -40,6 +40,22 @@
   Boxhead assets, protected Boxhead branding, third-party art, GLB/GLTF model
   assets, or copied sprites are used.
 
+## TASK-105.4 Generated Arena Sprite Pack
+
+- Files: `assets/source/game/v1/export-task-105-4-arena-assets.mjs`,
+  source and prompt records under
+  `assets/source/game/v1/generated/task-105.4/`, and generated runtime PNG
+  exports under `public/assets/game/v1/arena/`,
+  `public/assets/game/v1/breakables/`, and `public/assets/game/v1/ui/`
+- Creator: Block & Horde project using Codex built-in image generation/imagegen,
+  then deterministic local crop, chroma-key cleanup, resize, and runtime export
+- License: Project-owned generated artwork for this repository
+- Notes: Original polished top-down arena sprites for concrete terrain, arena
+  walls, entrance gate, spawn marker, crates, explosive barrels, buildable wall,
+  floor decals, and compact arena markers. No original Boxhead assets, protected
+  Boxhead branding, third-party art, GLB/GLTF model assets, or copied sprites
+  are used.
+
 ## Oblique First Playable Gameplay Sprite Set
 
 - Files: `assets/source/game/v1/generate-oblique-sprites.mjs`,

@@ -252,7 +252,7 @@ export function buildGameRenderFrame(
       id: entityId,
       kind: 'arena-object',
       layer: 'world',
-      assetAlias: arenaObjectAssets[arenaObject.kind],
+      assetAlias: arenaObjectAsset(arenaObject),
       position: objectPosition,
       anchor: arenaObjectAnchor(arenaObject),
       rotation: 0,
@@ -884,10 +884,22 @@ function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlia
     case 'grenade':
       return GAME_ASSET_ALIASES.weaponGrenade
     case 'wall':
-      return GAME_ASSET_ALIASES.arenaWallBlock
+      return GAME_ASSET_ALIASES.arenaBuildableWall
     case 'barrel':
-      return GAME_ASSET_ALIASES.breakableBarrel
+      return GAME_ASSET_ALIASES.breakablePlacedBarrel
   }
+}
+
+function arenaObjectAsset(arenaObject: SimulationArenaObjectState): GameAssetAlias {
+  if (arenaObject.kind === 'wall' && arenaObject.id.includes('-wall-build-')) {
+    return GAME_ASSET_ALIASES.arenaBuildableWall
+  }
+
+  if (arenaObject.kind === 'barrel' && arenaObject.id.includes('-barrel-build-')) {
+    return GAME_ASSET_ALIASES.breakablePlacedBarrel
+  }
+
+  return arenaObjectAssets[arenaObject.kind]
 }
 
 function terrainTileEntities(): GameRenderEntity[] {

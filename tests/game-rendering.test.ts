@@ -308,6 +308,20 @@ const renderConfig = {
       size: { x: 1, y: 1 },
       solid: true,
     },
+    {
+      id: 'online-1-wall-build-1-1',
+      kind: 'wall',
+      position: { x: -1, y: 3 },
+      size: { x: 0.9, y: 0.9 },
+      solid: true,
+    },
+    {
+      id: 'online-1-barrel-build-2-2',
+      kind: 'barrel',
+      position: { x: -2, y: 3 },
+      size: { x: 0.8, y: 0.8 },
+      solid: true,
+    },
   ],
   projectiles: [
     {
@@ -547,6 +561,8 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('ui:weapon:player2')).toBeUndefined()
     expect(aliasesById.get('arena-object:wall-north')).toBe(GAME_ASSET_ALIASES.arenaWallBlock)
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
+    expect(aliasesById.get('arena-object:online-1-wall-build-1-1')).toBe(GAME_ASSET_ALIASES.arenaBuildableWall)
+    expect(aliasesById.get('arena-object:online-1-barrel-build-2-2')).toBe(GAME_ASSET_ALIASES.breakablePlacedBarrel)
   })
 
   it('keeps terrain tile variation deterministic across render frames', () => {

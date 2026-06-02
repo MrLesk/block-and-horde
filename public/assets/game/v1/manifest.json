@@ -957,6 +957,11 @@
           "parser": "texture"
         },
         {
+          "alias": "arena.buildable-wall",
+          "src": "/assets/game/v1/arena/buildable-wall.png",
+          "parser": "texture"
+        },
+        {
           "alias": "arena.floor-crack",
           "src": "/assets/game/v1/arena/floor-crack.png",
           "parser": "texture"
@@ -974,6 +979,11 @@
         {
           "alias": "breakable.barrel",
           "src": "/assets/game/v1/breakables/barrel.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "breakable.placed-barrel",
+          "src": "/assets/game/v1/breakables/placed-barrel.png",
           "parser": "texture"
         },
         {
