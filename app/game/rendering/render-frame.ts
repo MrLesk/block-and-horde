@@ -78,11 +78,22 @@ const WEAPON_MUZZLE_FORWARD_OFFSETS: Record<SimulationWeaponKind, number> = {
   pistol: 1.16 * PLAYER_BASE_SCALE,
   shotgun: 1.5 * PLAYER_BASE_SCALE,
   grenade: 0.58,
+  wall: 0,
+  barrel: 0,
 }
 const WEAPON_BARREL_CENTER_HEIGHTS: Record<SimulationWeaponKind, number> = {
   pistol: 0.55 * PLAYER_BASE_SCALE,
   shotgun: 0.57 * PLAYER_BASE_SCALE,
   grenade: 0.55 * PLAYER_BASE_SCALE,
+  wall: 0.55 * PLAYER_BASE_SCALE,
+  barrel: 0.55 * PLAYER_BASE_SCALE,
+}
+const WEAPON_FULL_AMMO: Record<SimulationWeaponKind, number> = {
+  pistol: 1,
+  shotgun: 8,
+  grenade: 3,
+  wall: 6,
+  barrel: 2,
 }
 
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
@@ -871,6 +882,10 @@ function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlia
       return GAME_ASSET_ALIASES.weaponShotgun
     case 'grenade':
       return GAME_ASSET_ALIASES.weaponGrenade
+    case 'wall':
+      return GAME_ASSET_ALIASES.arenaWallBlock
+    case 'barrel':
+      return GAME_ASSET_ALIASES.breakableBarrel
   }
 }
 
@@ -1401,9 +1416,7 @@ function playerAmmoRatio(player: SimulationPlayerState): number {
     return 1
   }
 
-  const fullAmmo = player.currentWeapon === 'grenade' ? 3 : 8
-
-  return clamp(ammo / fullAmmo, 0, 1)
+  return clamp(ammo / WEAPON_FULL_AMMO[player.currentWeapon], 0, 1)
 }
 
 function reviveMarkerTint(player: SimulationPlayerState): number {
@@ -1431,8 +1444,8 @@ function weaponFireFeedback(weapon: string | undefined): { durationMs: number, s
 }
 
 function weaponMuzzleForwardOffset(weapon: string | undefined): number {
-  if (weapon === 'pistol' || weapon === 'shotgun' || weapon === 'grenade') {
-    return WEAPON_MUZZLE_FORWARD_OFFSETS[weapon]
+  if (weapon && weapon in WEAPON_MUZZLE_FORWARD_OFFSETS) {
+    return WEAPON_MUZZLE_FORWARD_OFFSETS[weapon as SimulationWeaponKind]
   }
 
   return WEAPON_MUZZLE_FORWARD_OFFSETS.pistol
@@ -1440,11 +1453,9 @@ function weaponMuzzleForwardOffset(weapon: string | undefined): number {
 
 function weaponMuzzleFlashHeightOffset(weapon: string | undefined, scale: number): number {
   const barrelCenterHeight =
-    weapon === 'shotgun'
-      ? WEAPON_BARREL_CENTER_HEIGHTS.shotgun
-      : weapon === 'grenade'
-        ? WEAPON_BARREL_CENTER_HEIGHTS.grenade
-        : WEAPON_BARREL_CENTER_HEIGHTS.pistol
+    weapon && weapon in WEAPON_BARREL_CENTER_HEIGHTS
+      ? WEAPON_BARREL_CENTER_HEIGHTS[weapon as SimulationWeaponKind]
+      : WEAPON_BARREL_CENTER_HEIGHTS.pistol
 
   return barrelCenterHeight - MUZZLE_FLASH_MODEL_CENTER_Y * scale
 }

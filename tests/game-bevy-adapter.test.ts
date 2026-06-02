@@ -281,6 +281,87 @@ describe('Bevy simulation adapter', () => {
     }
   })
 
+  it('maps Bevy wall and barrel buildable placement through the simulation adapter', async () => {
+    const simulation = await createBevyGameSimulation({
+      matchId: 'bevy-buildables',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'wall',
+        },
+      ],
+    })
+
+    try {
+      simulation.start()
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        firing: true,
+        switchWeapon: 'none',
+      })
+      simulation.stepTicks(1)
+      const wallSnapshot = simulation.snapshot()
+      const playerAfterWall = wallSnapshot.players[0]!
+      const wall = wallSnapshot.arenaObjects.find(arenaObject => arenaObject.kind === 'wall')
+
+      expect(wallSnapshot.projectiles).toEqual([])
+      expect(playerAfterWall.currentWeapon).toBe('wall')
+      expect(playerAfterWall.weapons.wall).toEqual({
+        available: true,
+        ammo: 5,
+        cooldownTicksRemaining: 24,
+      })
+      expect(wall).toEqual(expect.objectContaining({
+        id: 'online-1-wall-build-1-1',
+        kind: 'wall',
+        solid: true,
+        status: 'intact',
+      }))
+      expect(wall?.position.x).toBeCloseTo(1.15)
+      expect(wall?.position.y).toBeCloseTo(0)
+
+      for (let tick = 0; tick < 24; tick += 1) {
+        simulation.stepTicks(1)
+      }
+      simulation.queueCommand({
+        kind: 'player-input',
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: { x: 0, y: 0 },
+        aim: { x: 0, y: 1 },
+        firing: true,
+        switchWeapon: 'barrel',
+      })
+      simulation.stepTicks(1)
+      const barrelSnapshot = simulation.snapshot()
+      const playerAfterBarrel = barrelSnapshot.players[0]!
+      const barrel = barrelSnapshot.arenaObjects.find(arenaObject => arenaObject.kind === 'barrel')
+
+      expect(playerAfterBarrel.currentWeapon).toBe('barrel')
+      expect(playerAfterBarrel.weapons.barrel).toEqual({
+        available: true,
+        ammo: 1,
+        cooldownTicksRemaining: 60,
+      })
+      expect(barrel).toEqual(expect.objectContaining({
+        id: 'online-1-barrel-build-26-2',
+        kind: 'barrel',
+        solid: true,
+        status: 'intact',
+      }))
+      expect(barrel?.position.x).toBeCloseTo(0)
+      expect(barrel?.position.y).toBeCloseTo(1.15)
+    } finally {
+      simulation.dispose()
+    }
+  })
+
   it('returns Bevy grenade explosion events from step results', async () => {
     const simulation = await createBevyGameSimulation({
       matchId: 'bevy-grenade-events',

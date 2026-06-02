@@ -37,6 +37,8 @@ const PLAYER_SPEED = 5.2
 const PISTOL_COOLDOWN_TICKS = 18
 const SHOTGUN_COOLDOWN_TICKS = 42
 const GRENADE_COOLDOWN_TICKS = 60
+const BUILD_WALL_COOLDOWN_TICKS = 24
+const BUILD_BARREL_COOLDOWN_TICKS = 60
 const BEVY_RENDER_FRAME_SAMPLE_SIZE = 120
 const BEVY_TICK_DURATION_SAMPLE_SIZE = 120
 const BEVY_OUTBOUND_TRAFFIC_WINDOW_MS = 1000
@@ -969,6 +971,8 @@ function bevyWeaponInventory(
     pistol: bevyWeaponState(weapons.pistol),
     shotgun: bevyWeaponState(weapons.shotgun),
     grenade: bevyWeaponState(weapons.grenade),
+    wall: bevyWeaponState(weapons.wall),
+    barrel: bevyWeaponState(weapons.barrel),
   }
 }
 
@@ -1004,6 +1008,20 @@ function bevyWeaponDefinitions(): SimulationWeaponDefinitionSnapshots {
       spreadAngles: [0],
       fuseTicks: 90,
       blastRadius: 3,
+    },
+    wall: {
+      cooldownTicks: BUILD_WALL_COOLDOWN_TICKS,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    barrel: {
+      cooldownTicks: BUILD_BARREL_COOLDOWN_TICKS,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
     },
   }
 }

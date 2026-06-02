@@ -38,7 +38,7 @@ interface GuestPresentationPrediction {
   projectiles: SimulationProjectileState[]
 }
 
-const PREDICTED_PROJECTILE_WEAPONS: Record<SimulationWeaponKind, PredictedProjectileWeaponDefinition> = {
+const PREDICTED_PROJECTILE_WEAPONS: Partial<Record<SimulationWeaponKind, PredictedProjectileWeaponDefinition>> = {
   pistol: {
     kind: 'pistol-round',
     speed: 18,
@@ -404,7 +404,9 @@ function predictGuestPresentation(
     if (actualInput && input.fire) {
       const weapon = weapons[currentWeapon]
 
-      if (weapon.available && weapon.cooldownTicksRemaining <= 0 && weapon.ammo !== 0) {
+      const projectileDefinition = PREDICTED_PROJECTILE_WEAPONS[currentWeapon]
+
+      if (projectileDefinition && weapon.available && weapon.cooldownTicksRemaining <= 0 && weapon.ammo !== 0) {
         if (weapon.ammo !== null) {
           weapon.ammo = Math.max(0, weapon.ammo - 1)
         }
@@ -450,6 +452,11 @@ function createPredictedProjectiles(
 ): SimulationProjectileState[] {
   const definition = snapshot.weaponDefinitions[weaponKind]
   const projectileDefinition = PREDICTED_PROJECTILE_WEAPONS[weaponKind]
+
+  if (!projectileDefinition) {
+    return []
+  }
+
   const projectileAgeTicks = clamp(ageTicks, 1, projectileDefinition.lifetimeTicks)
   const aim = predictedProjectileDirection(input, player)
   const spawnPosition = addVectors(
@@ -505,6 +512,8 @@ function cloneWeapons(weapons: SimulationPlayerWeaponInventory): SimulationPlaye
     pistol: cloneWeapon(weapons.pistol),
     shotgun: cloneWeapon(weapons.shotgun),
     grenade: cloneWeapon(weapons.grenade),
+    wall: cloneWeapon(weapons.wall),
+    barrel: cloneWeapon(weapons.barrel),
   }
 }
 
@@ -538,7 +547,7 @@ function adjacentAvailableWeapon(
   currentWeapon: SimulationWeaponKind,
   direction: 1 | -1,
 ): SimulationWeaponKind | null {
-  const weaponOrder: SimulationWeaponKind[] = ['pistol', 'shotgun', 'grenade']
+  const weaponOrder: SimulationWeaponKind[] = ['pistol', 'shotgun', 'grenade', 'wall', 'barrel']
   const currentIndex = Math.max(0, weaponOrder.indexOf(currentWeapon))
 
   for (let offset = 1; offset <= weaponOrder.length; offset += 1) {
@@ -557,6 +566,8 @@ function decrementPredictedCooldowns(weapons: SimulationPlayerWeaponInventory): 
   decrementPredictedCooldown(weapons.pistol)
   decrementPredictedCooldown(weapons.shotgun)
   decrementPredictedCooldown(weapons.grenade)
+  decrementPredictedCooldown(weapons.wall)
+  decrementPredictedCooldown(weapons.barrel)
 }
 
 function decrementPredictedCooldown(weapon: SimulationPlayerWeaponState): void {

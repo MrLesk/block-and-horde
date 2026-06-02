@@ -133,6 +133,18 @@ function createPlayerState(registration: SimulationPlayerRegistration): Simulati
         cooldownTicksRemaining: 0,
         ...registration.weapons?.grenade,
       },
+      wall: {
+        available: true,
+        ammo: 6,
+        cooldownTicksRemaining: 0,
+        ...registration.weapons?.wall,
+      },
+      barrel: {
+        available: true,
+        ammo: 2,
+        cooldownTicksRemaining: 0,
+        ...registration.weapons?.barrel,
+      },
     },
     health: registration.health ?? maxHealth,
     maxHealth,
@@ -280,6 +292,20 @@ function weaponDefinitions(): SimulationWeaponDefinitionSnapshots {
       spreadAngles: [0],
       fuseTicks: 90,
       blastRadius: 3,
+    },
+    wall: {
+      cooldownTicks: 24,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    barrel: {
+      cooldownTicks: 60,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
     },
   }
 }

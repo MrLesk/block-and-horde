@@ -115,15 +115,24 @@ collisions, damage, body state, pickups, waves, score, or match results.
 
 Weapon firing is authoritative simulation behavior. Player input commands carry
 movement, aim, fire state, and a weapon switch intent of `none`, `next`,
-`previous`, `pistol`, `shotgun`, or `grenade`. The game authority validates
-those commands, applies the newest queued input on the next fixed tick, and then
-fires only when the selected weapon is available, has ammo or unlimited ammo, and
-has no cooldown remaining.
+`previous`, `pistol`, `shotgun`, `grenade`, `wall`, or `barrel`. The game
+authority validates those commands, applies the newest queued input on the next
+fixed tick, and then fires or places only when the selected slot is available,
+has ammo, uses, or unlimited ammo, and has no cooldown remaining.
 
 Players start with a pistol in their weapon inventory. Pistol ammo is unlimited
-and represented as `null`. Shotgun ammo and grenade uses are finite numbers.
-Weapon pickups grant unavailable limited weapons and add ammo or uses. Ammo
-pickups refill limited weapons already held.
+and represented as `null`. Shotgun ammo, grenade uses, wall uses, and barrel
+uses are finite numbers. Shotgun and grenade pickups grant unavailable limited
+weapons and add ammo or uses. Ammo pickups refill shotgun and grenade resources
+already held.
+
+Wall and barrel slots are buildable placement slots in the weapon inventory.
+Using a wall or barrel slot places the object directly in front of the player
+instead of spawning a projectile. The authority validates arena bounds and
+clearance against intact arena objects, alive players, and active or spawning
+enemies before spending the use and applying cooldown. Valid wall placements
+register solid wall arena objects. Valid barrel placements register solid barrel
+arena objects that use the same damage and explosion behavior as other barrels.
 
 Weapon projectiles have canonical projectile mass values in the game authority.
 When a weapon fires, the authority derives projectile `knockbackImpulse` from
@@ -244,8 +253,9 @@ preview or a local Nuxt dev route:
 2. Confirm the game authority stays near 60 fixed ticks per second, render
    frames stay at or above 50 frames per second, and the HUD does not show a
    host-pressure warning during normal wave 1 and wave 2 play.
-3. Destroy crates and fire shotgun and grenades repeatedly; confirm active
-   projectiles and dynamic bodies stay within the budgets in
+3. Destroy crates, fire shotgun and grenades repeatedly, and place walls and
+   barrels; confirm active projectiles, arena objects, and dynamic bodies stay
+   within the budgets in
    `snapshot().health.metrics`.
 4. For a hosted room with invited fighters, confirm the host peer sessions report
    the connected peer count, bounded round-robin gameplay publication rate,

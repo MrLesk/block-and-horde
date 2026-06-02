@@ -4,7 +4,7 @@ title: Upgrade arena presentation and buildable defenses
 status: In Progress
 assignee: []
 created_date: '2026-06-02 18:09'
-updated_date: '2026-06-02 18:20'
+updated_date: '2026-06-02 18:35'
 labels:
   - gameplay
   - assets
@@ -42,7 +42,7 @@ Bring Block & Horde closer to the requested arena direction: Bevy-owned gameplay
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Persistent gameplay debris is removed from the authoritative simulation contract and canonical docs.
-- [ ] #2 Players can place wall and barrel defenses through a weapon-like gameplay flow owned by the active Bevy authority.
+- [x] #2 Players can place wall and barrel defenses through a weapon-like gameplay flow owned by the active Bevy authority.
 - [ ] #3 The arena renderer presents a tile-based floor with multiple terrain tile variants instead of a single repeated floor treatment.
 - [ ] #4 Generated or replaced raster assets are committed under the project asset tree, referenced from the manifest, and documented with source/attribution context.
 - [ ] #5 Canonical docs describe the current Bevy/Pixi arena, breakable, buildable, and asset model without obsolete debris rules.
@@ -64,6 +64,8 @@ Architecture note: docs/stack.md currently defines Bevy as the browser gameplay 
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-105.1 completed the debris-removal slice: persistent gameplay debris was removed from the authoritative simulation contract, renderer expectations, diagnostics, docs, manifest references, and tests. Remaining subtasks cover buildable walls/barrels, tile-based terrain, and generated asset integration.
+
+TASK-105.2 completed the buildable-defense slice: wall and barrel are finite-use weapon-like slots owned by the Bevy authority, with host-side placement validation and snapshot-rendered arena objects. Terrain tile variants and generated asset polish remain open in TASK-105.3 and TASK-105.4.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

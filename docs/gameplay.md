@@ -305,8 +305,16 @@ Every player starts each run with a pistol.
 - Grenades: limited uses, thrown projectile, 60-tick throw cooldown, 90-tick
   fuse, wall and arena-object bounce, 3-unit blast radius, 80 base explosion
   damage, and heavy projectile-mass explosion knockback.
+- Walls: limited uses, selected with the same weapon controls, placed directly
+  in front of the player, solid for players, enemies, and shots, and blocked
+  when the target space overlaps the arena edge, another arena object, a player,
+  or an enemy.
+- Barrels: limited uses, selected with the same weapon controls, placed directly
+  in front of the player, solid until destroyed, and then resolved with the same
+  explosion behavior as arena barrels.
 
-Weapon pickups grant the weapon if missing and add ammo or uses if already held.
+Weapon pickups grant shotgun ammo or grenade uses. Wall and barrel uses are
+starting build resources for the run.
 Weapons do not damage other players directly. Environmental explosions can damage
 players, enemies, barrels, and breakables.
 
@@ -320,7 +328,8 @@ edge, so fighter counts can scale without consuming the combat border.
 Local aim presentation distinguishes the current weapon
 without adding a second generic crosshair: the pistol keeps a tight endpoint cue,
 the shotgun uses spread pips, and grenades show a throw arc, landing core, and
-blast-area cue.
+blast-area cue. Wall and barrel slots use their arena-object icons and placement
+distance cue.
 These cues communicate host-authored weapon state; they do not change firing,
 damage, cooldown, projectile, fuse, or blast rules.
 
@@ -420,7 +429,9 @@ only; they are not gameplay bodies and do not appear in authoritative snapshots.
 
 New crates and barrels can appear over time while the run is active. Spawned
 props use the same health, collision, destruction, pickup, and explosion rules
-as props present at match start.
+as props present at match start. Player-placed barrels use these same barrel
+rules. Player-placed walls use solid wall collision and projectile-blocking
+rules.
 
 Barrels explode when destroyed. Barrel explosions kill basic zombies caught in
 the blast, damage players, stronger enemy variants, crates, and other barrels

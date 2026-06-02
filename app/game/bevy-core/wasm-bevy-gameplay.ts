@@ -3,7 +3,7 @@ import initBevyGameplayWasm, {
 } from './generated/block_and_horde_bevy.js'
 
 export type BevyGameplayPlayerSource = 'host-local' | 'guest'
-export type BevyGameplayWeaponKind = 'pistol' | 'shotgun' | 'grenade'
+export type BevyGameplayWeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'wall' | 'barrel'
 export type BevyGameplayWeaponSwitchIntent = 'none' | 'next' | 'previous' | BevyGameplayWeaponKind
 
 export interface BevyGameplayActorSnapshot {

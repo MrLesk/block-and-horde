@@ -46,6 +46,20 @@ const baseSnapshot = {
       fuseTicks: 90,
       blastRadius: 3,
     },
+    wall: {
+      cooldownTicks: 24,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
+    barrel: {
+      cooldownTicks: 60,
+      aimCueDistance: 1.15,
+      spreadAngles: [0],
+      fuseTicks: null,
+      blastRadius: null,
+    },
   },
   inputSeqByPlayer: { player1: 2 },
   match: {
@@ -100,6 +114,16 @@ const baseSnapshot = {
           ammo: 2,
           cooldownTicksRemaining: 0,
         },
+        wall: {
+          available: true,
+          ammo: 6,
+          cooldownTicksRemaining: 0,
+        },
+        barrel: {
+          available: true,
+          ammo: 2,
+          cooldownTicksRemaining: 0,
+        },
       },
       health: 84,
       maxHealth: 100,
@@ -133,6 +157,16 @@ const baseSnapshot = {
         grenade: {
           available: false,
           ammo: 0,
+          cooldownTicksRemaining: 0,
+        },
+        wall: {
+          available: true,
+          ammo: 6,
+          cooldownTicksRemaining: 0,
+        },
+        barrel: {
+          available: true,
+          ammo: 2,
           cooldownTicksRemaining: 0,
         },
       },

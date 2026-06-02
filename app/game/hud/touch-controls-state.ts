@@ -29,6 +29,10 @@ function weaponName(weaponKind: SimulationWeaponKind): string {
       return 'Shotgun'
     case 'grenade':
       return 'Grenades'
+    case 'wall':
+      return 'Walls'
+    case 'barrel':
+      return 'Barrels'
   }
 }
 
@@ -45,6 +49,14 @@ function ammoLabel(player: SimulationPlayerState): string {
 
   if (player.currentWeapon === 'grenade') {
     return `${weapon.ammo} throws`
+  }
+
+  if (player.currentWeapon === 'wall') {
+    return `${weapon.ammo} walls`
+  }
+
+  if (player.currentWeapon === 'barrel') {
+    return `${weapon.ammo} barrels`
   }
 
   return `${weapon.ammo} ammo`

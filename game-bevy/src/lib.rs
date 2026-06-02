@@ -52,6 +52,14 @@ pub const GRENADE_KNOCKBACK_IMPULSE: f32 = 120.0;
 pub const GRENADE_BLAST_RADIUS: f32 = 3.0;
 pub const GRENADE_BOUNCE_DAMPING: f32 = 0.55;
 pub const GRENADE_STARTING_AMMO: u16 = 3;
+pub const BUILD_WALL_COOLDOWN_TICKS: u16 = 24;
+pub const BUILD_BARREL_COOLDOWN_TICKS: u16 = 60;
+pub const BUILD_WALL_STARTING_USES: u16 = 6;
+pub const BUILD_BARREL_STARTING_USES: u16 = 2;
+pub const BUILDABLE_PLACE_DISTANCE: f32 = 1.15;
+pub const BUILDABLE_WALL_SIZE: [f32; 2] = [0.9, 0.9];
+pub const BUILDABLE_BARREL_SIZE: [f32; 2] = [0.8, 0.8];
+pub const BUILDABLE_ARENA_HALF_EXTENT: f32 = 17.5;
 pub const MAX_DYNAMIC_BODIES: u32 = 96;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
 pub const WAVE_BUDGET_INCREASE: u32 = 4;
@@ -234,6 +242,8 @@ pub struct PlayerWeapons {
     pub pistol: PlayerWeaponState,
     pub shotgun: PlayerWeaponState,
     pub grenade: PlayerWeaponState,
+    pub wall: PlayerWeaponState,
+    pub barrel: PlayerWeaponState,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -243,6 +253,9 @@ pub struct PendingPlayerInputs {
 
 #[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProjectileSequence(pub u32);
+
+#[derive(Resource, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BuildableSequence(pub u32);
 
 #[derive(Resource, Clone, Debug, Eq, PartialEq)]
 pub struct MatchProgress {
@@ -399,6 +412,8 @@ pub struct PlayerWeaponInventorySnapshot {
     pub pistol: PlayerWeaponState,
     pub shotgun: PlayerWeaponState,
     pub grenade: PlayerWeaponState,
+    pub wall: PlayerWeaponState,
+    pub barrel: PlayerWeaponState,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -525,6 +540,7 @@ impl Plugin for BevyGameplayPlugin {
         app.init_resource::<SimulationTick>()
             .init_resource::<PendingPlayerInputs>()
             .init_resource::<ProjectileSequence>()
+            .init_resource::<BuildableSequence>()
             .init_resource::<MatchProgress>()
             .init_resource::<GameplayEvents>()
             .init_resource::<WaveState>()
@@ -730,6 +746,16 @@ fn create_player_weapons(requested_weapon: &str) -> PlayerWeapons {
         grenade: PlayerWeaponState {
             available: false,
             ammo: Some(0),
+            cooldown_ticks_remaining: 0,
+        },
+        wall: PlayerWeaponState {
+            available: true,
+            ammo: Some(BUILD_WALL_STARTING_USES),
+            cooldown_ticks_remaining: 0,
+        },
+        barrel: PlayerWeaponState {
+            available: true,
+            ammo: Some(BUILD_BARREL_STARTING_USES),
             cooldown_ticks_remaining: 0,
         },
     };
@@ -1160,6 +1186,8 @@ pub fn snapshot(world: &mut World) -> GameplaySnapshot {
                         pistol: weapons.pistol,
                         shotgun: weapons.shotgun,
                         grenade: weapons.grenade,
+                        wall: weapons.wall,
+                        barrel: weapons.barrel,
                     },
                     health: player.health,
                     max_health: player.max_health,
@@ -1467,6 +1495,7 @@ fn reset_gameplay_world(world: &mut World) {
     *world.resource_mut::<SimulationTick>() = SimulationTick::default();
     *world.resource_mut::<PendingPlayerInputs>() = PendingPlayerInputs::default();
     *world.resource_mut::<ProjectileSequence>() = ProjectileSequence::default();
+    *world.resource_mut::<BuildableSequence>() = BuildableSequence::default();
     *world.resource_mut::<MatchProgress>() = MatchProgress::default();
     *world.resource_mut::<GameplayEvents>() = GameplayEvents::default();
     *world.resource_mut::<WaveState>() = WaveState::default();
@@ -1978,6 +2007,8 @@ fn tick_weapon_cooldowns(mut players: Query<&mut PlayerWeapons>) {
         decrement_weapon_cooldown(&mut weapons.pistol);
         decrement_weapon_cooldown(&mut weapons.shotgun);
         decrement_weapon_cooldown(&mut weapons.grenade);
+        decrement_weapon_cooldown(&mut weapons.wall);
+        decrement_weapon_cooldown(&mut weapons.barrel);
     }
 }
 
@@ -1985,16 +2016,52 @@ fn fire_weapons(
     mut commands: Commands,
     tick: Res<SimulationTick>,
     mut projectile_sequence: ResMut<ProjectileSequence>,
-    mut players: Query<(
-        &Player,
-        &Position,
-        &AimDirection,
-        &FireIntent,
-        &mut PlayerWeapons,
+    mut buildable_sequence: ResMut<BuildableSequence>,
+    arena_objects: Query<(&ArenaObject, &Position, &Size), Without<Player>>,
+    zombies: Query<(&Zombie, &Position), Without<Player>>,
+    mut players: ParamSet<(
+        Query<(
+            &Player,
+            &Position,
+            &AimDirection,
+            &FireIntent,
+            &mut PlayerWeapons,
+        )>,
+        Query<(&Player, &Position)>,
     )>,
 ) {
-    for (player, position, aim, fire, mut weapons) in &mut players {
+    let placement_rects = collect_placement_rects(&arena_objects);
+    let player_positions = players
+        .p1()
+        .iter()
+        .filter(|(player, _)| player.status == "alive")
+        .map(|(player, position)| (player.id.clone(), position.0))
+        .collect::<Vec<_>>();
+    let enemy_positions = zombies
+        .iter()
+        .filter(|(zombie, _)| zombie.status != "defeated" && zombie.health > 0)
+        .map(|(_, position)| position.0)
+        .collect::<Vec<_>>();
+    let mut player_weapons = players.p0();
+
+    for (player, position, aim, fire, mut weapons) in &mut player_weapons {
         if player.status != "alive" || !fire.0 {
+            continue;
+        }
+
+        if is_buildable_weapon(&weapons.current_weapon) {
+            place_player_buildable(
+                &mut commands,
+                &player.id,
+                position.0,
+                aim.0,
+                tick.0,
+                &mut buildable_sequence,
+                &mut weapons,
+                &placement_rects,
+                &player_positions,
+                &enemy_positions,
+            );
             continue;
         }
 
@@ -2023,7 +2090,9 @@ fn apply_weapon_switch(weapons: &mut PlayerWeapons, switch_weapon: &str) {
                 weapons.current_weapon = weapon.to_owned();
             }
         }
-        "pistol" | "shotgun" | "grenade" if weapon_available(weapons, switch_weapon) => {
+        "pistol" | "shotgun" | "grenade" | "wall" | "barrel"
+            if weapon_available(weapons, switch_weapon) =>
+        {
             weapons.current_weapon = switch_weapon.to_owned();
         }
         _ => {}
@@ -2031,7 +2100,7 @@ fn apply_weapon_switch(weapons: &mut PlayerWeapons, switch_weapon: &str) {
 }
 
 fn adjacent_available_weapon(weapons: &PlayerWeapons, direction: i32) -> Option<&'static str> {
-    let weapon_order = ["pistol", "shotgun", "grenade"];
+    let weapon_order = ["pistol", "shotgun", "grenade", "wall", "barrel"];
     let current_index = weapon_order
         .iter()
         .position(|weapon| *weapon == weapons.current_weapon)
@@ -2054,6 +2123,8 @@ fn weapon_available(weapons: &PlayerWeapons, weapon_kind: &str) -> bool {
         "pistol" => weapons.pistol.available,
         "shotgun" => weapons.shotgun.available,
         "grenade" => weapons.grenade.available,
+        "wall" => weapons.wall.available,
+        "barrel" => weapons.barrel.available,
         _ => false,
     }
 }
@@ -2066,12 +2137,100 @@ fn weapon_state_mut<'a>(
         "pistol" => Some(&mut weapons.pistol),
         "shotgun" => Some(&mut weapons.shotgun),
         "grenade" => Some(&mut weapons.grenade),
+        "wall" => Some(&mut weapons.wall),
+        "barrel" => Some(&mut weapons.barrel),
         _ => None,
     }
 }
 
 fn decrement_weapon_cooldown(weapon: &mut PlayerWeaponState) {
     weapon.cooldown_ticks_remaining = weapon.cooldown_ticks_remaining.saturating_sub(1);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_player_buildable(
+    commands: &mut Commands,
+    owner_player_id: &str,
+    player_position: Vec2,
+    aim: Vec2,
+    tick: u64,
+    buildable_sequence: &mut BuildableSequence,
+    weapons: &mut PlayerWeapons,
+    placement_rects: &[SolidRect],
+    player_positions: &[(String, Vec2)],
+    enemy_positions: &[Vec2],
+) -> bool {
+    let weapon_kind = weapons.current_weapon.clone();
+    let Some(weapon) = weapon_state_mut(weapons, &weapon_kind) else {
+        return false;
+    };
+
+    if !weapon.available || weapon.cooldown_ticks_remaining > 0 || weapon.ammo == Some(0) {
+        return false;
+    }
+
+    let Some((arena_kind, size)) = buildable_arena_object(&weapon_kind) else {
+        return false;
+    };
+    let direction = non_zero_direction(aim);
+    let position = player_position + direction * BUILDABLE_PLACE_DISTANCE;
+    let candidate = rect_from_center_size(position, size);
+
+    if !buildable_rect_in_arena(candidate)
+        || placement_rects
+            .iter()
+            .any(|rect| rect_intersects_rect(candidate, *rect))
+        || player_positions.iter().any(|(_, player_position)| {
+            circle_bounds_intersects_rect(*player_position, ACTOR_COLLISION_RADIUS, candidate)
+        })
+        || enemy_positions.iter().any(|enemy_position| {
+            circle_bounds_intersects_rect(*enemy_position, ACTOR_COLLISION_RADIUS, candidate)
+        })
+    {
+        return false;
+    }
+
+    if let Some(ammo) = weapon.ammo.as_mut() {
+        *ammo = ammo.saturating_sub(1);
+    }
+    weapon.cooldown_ticks_remaining = weapon_cooldown_ticks(&weapon_kind);
+    buildable_sequence.0 += 1;
+    let id = format!(
+        "{owner_player_id}-{arena_kind}-build-{tick}-{}",
+        buildable_sequence.0
+    );
+
+    commands.spawn((
+        ArenaObject {
+            id,
+            kind: arena_kind.to_owned(),
+            status: "intact".to_owned(),
+            solid: true,
+            body_mode: "fixed".to_owned(),
+            gameplay_relevant: true,
+            damage: 15,
+            health: 100,
+            max_health: 100,
+        },
+        Position(position),
+        Size(size),
+        Velocity(Vec2::ZERO),
+        KnockbackVelocity(Vec2::ZERO),
+    ));
+
+    true
+}
+
+fn is_buildable_weapon(weapon_kind: &str) -> bool {
+    matches!(weapon_kind, "wall" | "barrel")
+}
+
+fn buildable_arena_object(weapon_kind: &str) -> Option<(&'static str, Vec2)> {
+    match weapon_kind {
+        "wall" => Some(("wall", Vec2::from_array(BUILDABLE_WALL_SIZE))),
+        "barrel" => Some(("barrel", Vec2::from_array(BUILDABLE_BARREL_SIZE))),
+        _ => None,
+    }
 }
 
 fn fire_player_weapon(
@@ -2110,6 +2269,8 @@ fn weapon_cooldown_ticks(weapon_kind: &str) -> u16 {
     match weapon_kind {
         "shotgun" => SHOTGUN_COOLDOWN_TICKS,
         "grenade" => GRENADE_COOLDOWN_TICKS,
+        "wall" => BUILD_WALL_COOLDOWN_TICKS,
+        "barrel" => BUILD_BARREL_COOLDOWN_TICKS,
         _ => PISTOL_COOLDOWN_TICKS,
     }
 }
@@ -3450,16 +3611,38 @@ fn collect_solid_rects(
         .collect()
 }
 
+fn collect_placement_rects(
+    arena_objects: &Query<(&ArenaObject, &Position, &Size), impl QueryFilter>,
+) -> Vec<SolidRect> {
+    arena_objects
+        .iter()
+        .filter(|(arena_object, _, _)| arena_object.status == "intact")
+        .map(|(_, position, size)| rect_from_center_size(position.0, size.0))
+        .collect()
+}
+
 fn solid_rect(arena_object: &ArenaObject, position: &Position, size: &Size) -> Option<SolidRect> {
     if !arena_object.solid || arena_object.status != "intact" {
         return None;
     }
 
-    let half_size = Vec2::new(size.0.x.abs() * 0.5, size.0.y.abs() * 0.5);
-    Some(SolidRect {
-        min: position.0 - half_size,
-        max: position.0 + half_size,
-    })
+    Some(rect_from_center_size(position.0, size.0))
+}
+
+fn rect_from_center_size(position: Vec2, size: Vec2) -> SolidRect {
+    let half_size = Vec2::new(size.x.abs() * 0.5, size.y.abs() * 0.5);
+
+    SolidRect {
+        min: position - half_size,
+        max: position + half_size,
+    }
+}
+
+fn buildable_rect_in_arena(rect: SolidRect) -> bool {
+    rect.min.x >= -BUILDABLE_ARENA_HALF_EXTENT
+        && rect.max.x <= BUILDABLE_ARENA_HALF_EXTENT
+        && rect.min.y >= -BUILDABLE_ARENA_HALF_EXTENT
+        && rect.max.y <= BUILDABLE_ARENA_HALF_EXTENT
 }
 
 fn move_with_solid_rects(
@@ -3518,6 +3701,13 @@ fn circle_bounds_intersects_rect(position: Vec2, radius: f32, rect: SolidRect) -
         && position.x - radius < rect.max.x
         && position.y + radius > rect.min.y
         && position.y - radius < rect.max.y
+}
+
+fn rect_intersects_rect(left: SolidRect, right: SolidRect) -> bool {
+    left.max.x > right.min.x
+        && left.min.x < right.max.x
+        && left.max.y > right.min.y
+        && left.min.y < right.max.y
 }
 
 fn segment_rect_hit_fraction(start: Vec2, end: Vec2, rect: SolidRect) -> Option<f32> {
@@ -4872,6 +5062,150 @@ mod tests {
             snapshot.projectiles[0].lifetime_ticks,
             GRENADE_PROJECTILE_LIFETIME_TICKS
         );
+    }
+
+    #[test]
+    fn wall_fire_places_solid_buildable_and_consumes_one_use() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "wall",
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+                switch_weapon: "none".to_owned(),
+            },
+        );
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player = &snapshot.players[0];
+        let wall = snapshot
+            .arena_objects
+            .iter()
+            .find(|arena_object| arena_object.kind == "wall")
+            .expect("wall buildable was placed");
+
+        assert!(snapshot.projectiles.is_empty());
+        assert_eq!(player.current_weapon, "wall");
+        assert_eq!(player.weapons.wall.ammo, Some(BUILD_WALL_STARTING_USES - 1));
+        assert_eq!(
+            player.weapons.wall.cooldown_ticks_remaining,
+            BUILD_WALL_COOLDOWN_TICKS
+        );
+        assert_eq!(wall.id, "online-1-wall-build-1-1");
+        assert_eq!(wall.status, "intact");
+        assert!(wall.solid);
+        assert_eq!(wall.position, [BUILDABLE_PLACE_DISTANCE, 0.0]);
+        assert_eq!(wall.size, BUILDABLE_WALL_SIZE);
+    }
+
+    #[test]
+    fn blocked_buildable_placement_does_not_consume_use_or_cooldown() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "wall",
+        );
+        spawn_arena_object(
+            app.world_mut(),
+            ArenaObjectRegistration {
+                id: "existing-wall".to_owned(),
+                kind: "wall".to_owned(),
+                position: [BUILDABLE_PLACE_DISTANCE, 0.0],
+                size: BUILDABLE_WALL_SIZE,
+                solid: true,
+                body_mode: None,
+                damage: None,
+                health: None,
+                max_health: None,
+            },
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [1.0, 0.0],
+                firing: true,
+                switch_weapon: "none".to_owned(),
+            },
+        );
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player = &snapshot.players[0];
+
+        assert_eq!(snapshot.arena_objects.len(), 1);
+        assert_eq!(snapshot.arena_objects[0].id, "existing-wall");
+        assert_eq!(player.weapons.wall.ammo, Some(BUILD_WALL_STARTING_USES));
+        assert_eq!(player.weapons.wall.cooldown_ticks_remaining, 0);
+    }
+
+    #[test]
+    fn barrel_fire_places_explosive_buildable_and_consumes_one_use() {
+        let mut app = build_headless_gameplay_app();
+        spawn_player_with_weapon_state(
+            app.world_mut(),
+            "online-1",
+            PlayerSource::Guest,
+            [0.0, 0.0],
+            DEFAULT_PLAYER_HEALTH,
+            DEFAULT_PLAYER_HEALTH,
+            "barrel",
+        );
+
+        queue_player_input(
+            app.world_mut(),
+            PlayerInput {
+                player_id: "online-1".to_owned(),
+                input_seq: 1,
+                movement: [0.0, 0.0],
+                aim: [0.0, 1.0],
+                firing: true,
+                switch_weapon: "none".to_owned(),
+            },
+        );
+        app.update();
+        let snapshot = snapshot(app.world_mut());
+        let player = &snapshot.players[0];
+        let barrel = snapshot
+            .arena_objects
+            .iter()
+            .find(|arena_object| arena_object.kind == "barrel")
+            .expect("barrel buildable was placed");
+
+        assert!(snapshot.projectiles.is_empty());
+        assert_eq!(player.current_weapon, "barrel");
+        assert_eq!(
+            player.weapons.barrel.ammo,
+            Some(BUILD_BARREL_STARTING_USES - 1)
+        );
+        assert_eq!(
+            player.weapons.barrel.cooldown_ticks_remaining,
+            BUILD_BARREL_COOLDOWN_TICKS
+        );
+        assert_eq!(barrel.id, "online-1-barrel-build-1-1");
+        assert!(barrel.solid);
+        assert_eq!(barrel.position, [0.0, BUILDABLE_PLACE_DISTANCE]);
+        assert_eq!(barrel.size, BUILDABLE_BARREL_SIZE);
     }
 
     #[test]

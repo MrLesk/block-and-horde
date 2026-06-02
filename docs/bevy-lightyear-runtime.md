@@ -21,7 +21,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - Bevy-owned player health, alive/down status, and contact knockback state
 - weapon switching, per-weapon cooldown/ammo state, stable projectile identity,
   projectile travel, pistol fire, shotgun pellet creation, grenade projectile
-  bounce, and grenade fuse explosions against active zombies
+  bounce, grenade fuse explosions against active zombies, and player-placed
+  wall and barrel arena objects
 - reset plus player and zombie removal for lobby roster and restart flows
 - arena object registration, snapshot, inspection, removal, and reset
   through Bevy-owned ECS entities
@@ -77,13 +78,15 @@ for the renderer-facing simulation contract. Pistol projectiles carry stable ids
 and combat fields in snapshots, damage active zombies along the traveled
 segment, and update Bevy-owned enemy defeat count, score, and wave defeated
 count when a zombie is defeated. Shotgun and grenade firing create their
-projectile snapshots, consume finite ammo, and apply cooldowns. Grenades bounce
-off walls and active zombies before their fuse expires, then emit Bevy-owned
-explosion events, damage active zombies and alive players in the blast radius,
-and apply explosion knockback. Explosion damage can down players and emits the
-same `player-downed` event as contact attacks. Active zombies apply Bevy-owned
-contact attacks against alive players, and downed players stop moving, firing,
-and attracting enemy targets.
+projectile snapshots, consume finite ammo, and apply cooldowns. Wall and barrel
+firing validates placement in front of the player, consumes a finite use, and
+registers a Bevy-owned arena object when the target space is clear. Grenades
+bounce off walls and active zombies before their fuse expires, then emit
+Bevy-owned explosion events, damage active zombies and alive players in the
+blast radius, and apply explosion knockback. Explosion damage can down players
+and emits the same `player-downed` event as contact attacks. Active zombies
+apply Bevy-owned contact attacks against alive players, and downed players stop
+moving, firing, and attracting enemy targets.
 Downed-player snapshots expose revive progress, the current reviver, combat
 block radius, and any active enemy blocking the revive. An alive teammate inside
 the revive radius for the required hold restores the downed player to alive,

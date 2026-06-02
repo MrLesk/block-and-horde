@@ -1459,6 +1459,43 @@ describe('online guest presentation prediction', () => {
     })
   })
 
+  it('predicts buildable selection without creating guest-authored projectiles', () => {
+    const snapshot = simulationSnapshot({
+      matchId: 'prediction-match',
+      players: [
+        {
+          id: 'online-1',
+          seat: 'online-1',
+          position: { x: 0, y: 0 },
+          currentWeapon: 'pistol',
+        },
+      ],
+    }, {
+      lifecycle: 'running',
+    })
+
+    const predicted = applyOnlineGuestPresentationPrediction(snapshot, 'online-1', [
+      {
+        inputSeq: 1,
+        clientTick: 1,
+        move: { x: 0, y: 0 },
+        aim: { x: 1, y: 0 },
+        fire: true,
+        switchWeapon: 'wall',
+      },
+    ], 0)
+    const player = predicted.players[0]!
+
+    expect(player.currentWeapon).toBe('wall')
+    expect(player.weapons.wall).toEqual({
+      available: true,
+      ammo: 6,
+      cooldownTicksRemaining: 0,
+    })
+    expect(predicted.projectiles).toBe(snapshot.projectiles)
+    expect(predicted.arenaObjects).toBe(snapshot.arenaObjects)
+  })
+
   it('predicts grenade presentation metadata without creating authoritative projectiles', () => {
     const snapshot = simulationSnapshot({
       matchId: 'prediction-match',

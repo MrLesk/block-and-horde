@@ -44,7 +44,7 @@ export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'entrance'
 export type SimulationArenaObjectStatus = 'intact' | 'destroyed'
 export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'grenade'
 export type SimulationPickupKind = 'health' | 'ammo' | 'shotgun' | 'grenades'
-export type SimulationWeaponKind = 'pistol' | 'shotgun' | 'grenade'
+export type SimulationWeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'wall' | 'barrel'
 export type SimulationWeaponSwitchIntent =
   | 'none'
   | 'next'

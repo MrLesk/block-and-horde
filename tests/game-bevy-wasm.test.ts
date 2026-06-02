@@ -105,6 +105,75 @@ describe('Bevy/WASM gameplay bridge', () => {
     }
   })
 
+  it('places wall and barrel buildables from TypeScript inputs', async () => {
+    const gameplay = await createWasmBevyGameplay()
+
+    try {
+      gameplay.registerPlayer('online-1', 'guest', [0, 0], {
+        currentWeapon: 'wall',
+      })
+      gameplay.queuePlayerInput({
+        playerId: 'online-1',
+        inputSeq: 1,
+        movement: [0, 0],
+        aim: [1, 0],
+        firing: true,
+        switchWeapon: 'none',
+      })
+
+      const wallSnapshot = gameplay.stepTicks(1)
+      const playerAfterWall = wallSnapshot.players[0]!
+      const wall = wallSnapshot.arena_objects.find(arenaObject => arenaObject.kind === 'wall')
+
+      expect(wallSnapshot.projectiles).toEqual([])
+      expect(playerAfterWall.current_weapon).toBe('wall')
+      expect(playerAfterWall.weapons.wall).toEqual({
+        available: true,
+        ammo: 5,
+        cooldown_ticks_remaining: 24,
+      })
+      expect(wall).toEqual(expect.objectContaining({
+        id: 'online-1-wall-build-1-1',
+        solid: true,
+        status: 'intact',
+      }))
+      expect(wall?.position[0]).toBeCloseTo(1.15)
+      expect(wall?.position[1]).toBeCloseTo(0)
+
+      for (let tick = 0; tick < 24; tick += 1) {
+        gameplay.stepTicks(1)
+      }
+      gameplay.queuePlayerInput({
+        playerId: 'online-1',
+        inputSeq: 2,
+        movement: [0, 0],
+        aim: [0, 1],
+        firing: true,
+        switchWeapon: 'barrel',
+      })
+
+      const barrelSnapshot = gameplay.stepTicks(1)
+      const playerAfterBarrel = barrelSnapshot.players[0]!
+      const barrel = barrelSnapshot.arena_objects.find(arenaObject => arenaObject.kind === 'barrel')
+
+      expect(playerAfterBarrel.current_weapon).toBe('barrel')
+      expect(playerAfterBarrel.weapons.barrel).toEqual({
+        available: true,
+        ammo: 1,
+        cooldown_ticks_remaining: 60,
+      })
+      expect(barrel).toEqual(expect.objectContaining({
+        id: 'online-1-barrel-build-26-2',
+        solid: true,
+        status: 'intact',
+      }))
+      expect(barrel?.position[0]).toBeCloseTo(0)
+      expect(barrel?.position[1]).toBeCloseTo(1.15)
+    } finally {
+      gameplay.dispose()
+    }
+  })
+
   it('applies Bevy grenade explosions to players in WASM snapshots', async () => {
     const gameplay = await createWasmBevyGameplay()
 

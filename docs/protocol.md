@@ -262,9 +262,11 @@ fighter in roster order.
 Guest input is a Lightyear `PlayerInput` message carried inside binary
 `bh-state-v1` raw-link packets. Each input sample contains the guest `playerId`,
 an increasing input sequence, movement vector, aim vector, fire state, and
-weapon switch intent. The host applies only newer input sequences for that
-player. Because gameplay input traffic is unreliable and self-contained, lost
-input messages are skipped instead of retransmitted.
+weapon switch intent. Weapon switch intent is one of `none`, `next`,
+`previous`, `pistol`, `shotgun`, `grenade`, `wall`, or `barrel`. The host
+applies only newer input sequences for that player. Because gameplay input
+traffic is unreliable and self-contained, lost input messages are skipped
+instead of retransmitted.
 
 ### Host Snapshots
 
@@ -306,8 +308,10 @@ arena objects between the previous and current snapshot while waiting for the
 next update. A guest locally predicts the current guest's fighter by replaying
 a bounded window of unacknowledged inputs it has already sent. That
 presentation replay updates the local fighter's movement intent, aim, selected
-weapon, ammo, cooldown, firing state, and temporary predicted projectiles while
-waiting for host acknowledgement.
+weapon, projectile-weapon ammo, projectile-weapon cooldown, firing state, and
+temporary predicted projectiles while waiting for host acknowledgement.
+Wall and barrel placement remains host-authored because placement validity
+depends on authoritative arena occupancy.
 Interpolation and prediction are presentation-only; they do not create gameplay
 authority or let a guest author positions, health, pickups, projectiles,
 enemies, arena objects, or match state.
