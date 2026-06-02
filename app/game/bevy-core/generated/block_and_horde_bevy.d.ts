@@ -29,11 +29,22 @@ export class BevyGameplaySimulation {
     stepTicks(tick_count: number): string;
 }
 
+export class BevyPresentationProof {
+    free(): void;
+    [Symbol.dispose](): void;
+    destroy(): void;
+    constructor(width: number, height: number);
+    renderFrame(): string;
+    resize(width: number, height: number): void;
+    setFocused(focused: boolean): void;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_bevygameplaysimulation_free: (a: number, b: number) => void;
+    readonly __wbg_bevypresentationproof_free: (a: number, b: number) => void;
     readonly bevygameplaysimulation_createClientRawLink: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly bevygameplaysimulation_createServerPeerRawLink: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly bevygameplaysimulation_createServerRawLink: (a: number, b: number, c: number, d: number) => [number, number];
@@ -57,6 +68,11 @@ export interface InitOutput {
     readonly bevygameplaysimulation_reset: (a: number) => void;
     readonly bevygameplaysimulation_snapshot: (a: number) => [number, number, number, number];
     readonly bevygameplaysimulation_stepTicks: (a: number, b: number) => [number, number, number, number];
+    readonly bevypresentationproof_destroy: (a: number) => void;
+    readonly bevypresentationproof_new: (a: number, b: number) => number;
+    readonly bevypresentationproof_renderFrame: (a: number) => [number, number, number, number];
+    readonly bevypresentationproof_resize: (a: number, b: number, c: number) => void;
+    readonly bevypresentationproof_setFocused: (a: number, b: number) => void;
     readonly wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

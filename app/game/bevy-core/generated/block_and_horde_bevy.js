@@ -392,6 +392,67 @@ export class BevyGameplaySimulation {
     }
 }
 if (Symbol.dispose) BevyGameplaySimulation.prototype[Symbol.dispose] = BevyGameplaySimulation.prototype.free;
+
+export class BevyPresentationProof {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BevyPresentationProofFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_bevypresentationproof_free(ptr, 0);
+    }
+    destroy() {
+        wasm.bevypresentationproof_destroy(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} width
+     * @param {number} height
+     */
+    constructor(width, height) {
+        const ret = wasm.bevypresentationproof_new(width, height);
+        this.__wbg_ptr = ret;
+        BevyPresentationProofFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    renderFrame() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.bevypresentationproof_renderFrame(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * @param {number} width
+     * @param {number} height
+     */
+    resize(width, height) {
+        wasm.bevypresentationproof_resize(this.__wbg_ptr, width, height);
+    }
+    /**
+     * @param {boolean} focused
+     */
+    setFocused(focused) {
+        wasm.bevypresentationproof_setFocused(this.__wbg_ptr, focused);
+    }
+}
+if (Symbol.dispose) BevyPresentationProof.prototype[Symbol.dispose] = BevyPresentationProof.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -499,7 +560,7 @@ function __wbg_get_imports() {
             arg0.terminate();
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24505, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24527, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2);
             return ret;
         },
@@ -531,6 +592,9 @@ function wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2(arg0, arg
 const BevyGameplaySimulationFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_bevygameplaysimulation_free(ptr, 1));
+const BevyPresentationProofFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_bevypresentationproof_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();

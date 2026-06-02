@@ -528,8 +528,50 @@ pub struct RawLinkSnapshot {
     pub outbound_packet_count: usize,
 }
 
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct PresentationProofState {
+    pub width: u32,
+    pub height: u32,
+    pub focused: bool,
+    pub destroyed: bool,
+    pub frame: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PresentationProofFrame {
+    pub frame: u64,
+    pub canvas_width: u32,
+    pub canvas_height: u32,
+    pub focused: bool,
+    pub destroyed: bool,
+    pub background_color: String,
+    pub tile_size: u32,
+    pub assets: Vec<PresentationProofAsset>,
+    pub tiles: Vec<PresentationProofTile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PresentationProofAsset {
+    pub id: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PresentationProofTile {
+    pub x: u32,
+    pub y: u32,
+    pub size: u32,
+    pub asset_id: String,
+    pub alpha: f32,
+}
+
 #[wasm_bindgen]
 pub struct BevyGameplaySimulation {
+    app: App,
+}
+
+#[wasm_bindgen]
+pub struct BevyPresentationProof {
     app: App,
 }
 
@@ -574,9 +616,30 @@ impl Plugin for BevyGameplayPlugin {
     }
 }
 
+pub struct BevyPresentationProofPlugin;
+
+impl Plugin for BevyPresentationProofPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, advance_presentation_proof_frame);
+    }
+}
+
 pub fn build_headless_gameplay_app() -> App {
     let mut app = App::new();
     app.add_plugins(BevyGameplayPlugin);
+    app
+}
+
+pub fn build_presentation_proof_app(width: u32, height: u32) -> App {
+    let mut app = App::new();
+    app.insert_resource(PresentationProofState {
+        width: width.max(1),
+        height: height.max(1),
+        focused: true,
+        destroyed: false,
+        frame: 0,
+    })
+    .add_plugins(BevyPresentationProofPlugin);
     app
 }
 
@@ -1143,6 +1206,46 @@ impl BevyGameplaySimulation {
     }
 }
 
+#[wasm_bindgen]
+impl BevyPresentationProof {
+    #[wasm_bindgen(constructor)]
+    pub fn new(width: u32, height: u32) -> BevyPresentationProof {
+        BevyPresentationProof {
+            app: build_presentation_proof_app(width, height),
+        }
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let mut state = self
+            .app
+            .world_mut()
+            .resource_mut::<PresentationProofState>();
+        state.width = width.max(1);
+        state.height = height.max(1);
+    }
+
+    #[wasm_bindgen(js_name = setFocused)]
+    pub fn set_focused(&mut self, focused: bool) {
+        self.app
+            .world_mut()
+            .resource_mut::<PresentationProofState>()
+            .focused = focused;
+    }
+
+    #[wasm_bindgen(js_name = renderFrame)]
+    pub fn render_frame(&mut self) -> Result<String, JsValue> {
+        self.app.update();
+        to_json_string(&presentation_proof_frame(self.app.world_mut()))
+    }
+
+    pub fn destroy(&mut self) {
+        self.app
+            .world_mut()
+            .resource_mut::<PresentationProofState>()
+            .destroyed = true;
+    }
+}
+
 pub fn snapshot(world: &mut World) -> GameplaySnapshot {
     let tick = world.resource::<SimulationTick>().0;
     let match_progress = world.resource::<MatchProgress>().clone();
@@ -1362,6 +1465,66 @@ fn wave_snapshot(world: &mut World) -> WaveSnapshot {
             .into_iter()
             .map(|position| position.to_array())
             .collect(),
+    }
+}
+
+fn advance_presentation_proof_frame(mut state: ResMut<PresentationProofState>) {
+    if !state.destroyed {
+        state.frame += 1;
+    }
+}
+
+fn presentation_proof_frame(world: &World) -> PresentationProofFrame {
+    let state = world.resource::<PresentationProofState>();
+    let tile_size = 96;
+    let columns = ((state.width + tile_size - 1) / tile_size).clamp(1, 12);
+    let rows = ((state.height + tile_size - 1) / tile_size).clamp(1, 8);
+    let mut tiles = Vec::with_capacity((columns * rows) as usize);
+
+    for row in 0..rows {
+        for column in 0..columns {
+            let asset_id = match (column + row + state.frame as u32) % 3 {
+                0 => "floor",
+                1 => "floor-worn",
+                _ => "floor-scorched",
+            };
+            tiles.push(PresentationProofTile {
+                x: column * tile_size,
+                y: row * tile_size,
+                size: tile_size,
+                asset_id: asset_id.to_owned(),
+                alpha: if state.focused { 1.0 } else { 0.62 },
+            });
+        }
+    }
+
+    PresentationProofFrame {
+        frame: state.frame,
+        canvas_width: state.width,
+        canvas_height: state.height,
+        focused: state.focused,
+        destroyed: state.destroyed,
+        background_color: "#080a08".to_owned(),
+        tile_size,
+        assets: vec![
+            PresentationProofAsset {
+                id: "floor".to_owned(),
+                path: "/assets/game/v1/arena/floor-tile.png".to_owned(),
+            },
+            PresentationProofAsset {
+                id: "floor-worn".to_owned(),
+                path: "/assets/game/v1/arena/floor-tile-worn.png".to_owned(),
+            },
+            PresentationProofAsset {
+                id: "floor-scorched".to_owned(),
+                path: "/assets/game/v1/arena/floor-tile-scorched.png".to_owned(),
+            },
+            PresentationProofAsset {
+                id: "entrance".to_owned(),
+                path: "/assets/game/v1/arena/entrance-marker.png".to_owned(),
+            },
+        ],
+        tiles,
     }
 }
 

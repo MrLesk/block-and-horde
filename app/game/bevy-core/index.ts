@@ -1,4 +1,10 @@
 export {
+  createBevyPresentationProofRenderer,
+  type BevyPresentationProofRenderer,
+  type BevyPresentationProofRendererOptions,
+  type BevyPresentationProofViewport,
+} from './bevy-presentation-proof-renderer'
+export {
   bevyGameplaySnapshotToSimulationSnapshot,
   createBevyGameSimulation,
   createBevyLightyearGameSimulation,
@@ -24,6 +30,7 @@ export {
 export {
   WasmBevyGameplay,
   createWasmBevyGameplay,
+  loadBevyCoreWasm,
   type BevyGameplayActorSnapshot,
   type BevyGameplayInput,
   type BevyGameplayPlayerRegistrationOptions,
@@ -35,3 +42,10 @@ export {
   type BevyRawLinkSnapshot,
   type BevyRawPacket,
 } from './wasm-bevy-gameplay'
+export {
+  createWasmBevyPresentationProof,
+  WasmBevyPresentationProof,
+  type BevyPresentationProofAsset,
+  type BevyPresentationProofFrame,
+  type BevyPresentationProofTile,
+} from './wasm-bevy-presentation'

@@ -58,6 +58,9 @@ match and a browser-loadable WASM bridge for TypeScript integration:
 - room peer sessions use the Bevy Lightyear gameplay transport and feed guest
   render state from host-authored Bevy snapshots
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
+- an opt-in Bevy presentation bootstrap proof at `/game?bevyRendererProof=1`
+  that mounts through the Nuxt game shell, owns resize/focus/destroy state in
+  Bevy WASM, and references committed `/assets/game/v1` PNG arena assets
 - a TypeScript adapter that maps Bevy snapshots into the existing
   presentation-facing simulation snapshot contract
 - Bevy room health diagnostics for fixed-tick cost, host render frame rate,
@@ -120,11 +123,16 @@ projectiles, buildable walls, barrels, transient combat effects, camera
 framing, and in-world player state. These systems remain presentation-only
 unless a gameplay rule explicitly places data in the authoritative simulation.
 
+The current browser proof is a migration harness, not the player-facing arena
+renderer. The Nuxt game shell can mount the proof with `?bevyRendererProof=1`,
+append one canvas, load the committed arena PNG references emitted by Bevy WASM,
+respond to resize and focus changes, and destroy the canvas and Bevy proof
+state on unmount. Gameplay and Lightyear authority remain in the existing Bevy
+gameplay runtime; the proof does not create players, rooms, inputs, snapshots,
+or Cloudflare-hosted gameplay state.
+
 The implementation gaps are:
 
-- browser Bevy canvas mounting, resize, focus, and cleanup inside the Nuxt game
-  shell
-- loading committed PNG runtime assets into the Bevy presentation path
 - rendering the deterministic arena tile grid and static/dynamic arena props
 - rendering actors, projectiles, pickups, effects, and in-world HUD state
 - wiring Local Quick Play and browser-created online rooms to the Bevy

@@ -1803,10 +1803,14 @@ function hostSnapshotFromSimulation(snapshot: SimulationSnapshot): GuestHostSnap
 }
 
 describe('game route runtime mount', () => {
-  it('mounts the PixiJS scene renderer through the client-only runtime shell', async () => {
+  it('mounts the game scene renderer and Bevy proof harness through the client-only runtime shell', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
     const component = await readFile(
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
+      'utf8',
+    )
+    const bevyProofHarness = await readFile(
+      new URL('../app/components/game/runtime/BevyPresentationProofHarness.vue', import.meta.url),
       'utf8',
     )
     const touchControls = await readFile(
@@ -1825,6 +1829,10 @@ describe('game route runtime mount', () => {
     expect(page).toContain('<ClientOnly>')
     expect(page).toContain('<GameRuntimeShell />')
     expect(component).toContain("import('~/game/rendering')")
+    expect(component).toContain('BevyPresentationProofHarness')
+    expect(component).toContain("route.query.bevyRendererProof === '1'")
+    expect(component).toContain('bevyRendererProofVisible')
+    expect(component).toContain('v-if="bevyRendererProofVisible"')
     expect(component).toContain('ref="rendererHost"')
     expect(component).toContain('renderer?.destroy()')
     expect(component).toContain('createBevyGameSimulation')
@@ -1878,6 +1886,13 @@ describe('game route runtime mount', () => {
     expect(component).toContain("previousSnapshot?.lifecycle !== 'running'")
     expect(component).not.toContain('<canvas')
     expect(component).not.toContain('aria-label="Placeholder arena scene"')
+    expect(bevyProofHarness).toContain('createBevyPresentationProofRenderer')
+    expect(bevyProofHarness).toContain('new ResizeObserver')
+    expect(bevyProofHarness).toContain("window.addEventListener('focus', handleFocus)")
+    expect(bevyProofHarness).toContain("window.addEventListener('blur', handleBlur)")
+    expect(bevyProofHarness).toContain('window.cancelAnimationFrame(animationFrameId)')
+    expect(bevyProofHarness).toContain('renderer?.destroy()')
+    expect(bevyProofHarness).toContain('aria-label="Bevy arena proof"')
     expect(touchControls).toContain("import('nipplejs')")
     expect(touchControls).toContain('isTouchControlCapable(window)')
     expect(touchControls).toContain('touchIntentFromNippleVector(data?.vector)')

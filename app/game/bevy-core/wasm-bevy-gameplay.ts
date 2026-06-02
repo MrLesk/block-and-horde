@@ -216,7 +216,7 @@ export interface BevyRawLinkSnapshot {
 
 export type BevyRawPacket = Uint8Array | readonly number[]
 
-let bevyGameplayLoadPromise: Promise<unknown> | null = null
+let bevyCoreLoadPromise: Promise<unknown> | null = null
 
 export interface WasmBevyGameplayOptions {
   lightyear?: boolean
@@ -225,7 +225,7 @@ export interface WasmBevyGameplayOptions {
 export async function createWasmBevyGameplay(
   options: WasmBevyGameplayOptions = {},
 ): Promise<WasmBevyGameplay> {
-  await loadBevyGameplayWasm()
+  await loadBevyCoreWasm()
 
   const core = options.lightyear
     ? WasmBevyGameplaySimulation.newLightyear()
@@ -234,13 +234,13 @@ export async function createWasmBevyGameplay(
   return new WasmBevyGameplay(core)
 }
 
-async function loadBevyGameplayWasm(): Promise<unknown> {
-  bevyGameplayLoadPromise ??= initializeBevyGameplayWasm()
+export async function loadBevyCoreWasm(): Promise<unknown> {
+  bevyCoreLoadPromise ??= initializeBevyCoreWasm()
 
-  return bevyGameplayLoadPromise
+  return bevyCoreLoadPromise
 }
 
-async function initializeBevyGameplayWasm(): Promise<unknown> {
+async function initializeBevyCoreWasm(): Promise<unknown> {
   if (isNodeRuntime()) {
     const { readFile } = await import('node:fs/promises')
     const wasmBytes = await readFile(new URL('./generated/block_and_horde_bevy_bg.wasm', import.meta.url))

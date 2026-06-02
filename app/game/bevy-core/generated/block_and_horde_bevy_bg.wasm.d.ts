@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_bevygameplaysimulation_free: (a: number, b: number) => void;
+export const __wbg_bevypresentationproof_free: (a: number, b: number) => void;
 export const bevygameplaysimulation_createClientRawLink: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const bevygameplaysimulation_createServerPeerRawLink: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const bevygameplaysimulation_createServerRawLink: (a: number, b: number, c: number, d: number) => [number, number];
@@ -25,6 +26,11 @@ export const bevygameplaysimulation_removeZombie: (a: number, b: number, c: numb
 export const bevygameplaysimulation_reset: (a: number) => void;
 export const bevygameplaysimulation_snapshot: (a: number) => [number, number, number, number];
 export const bevygameplaysimulation_stepTicks: (a: number, b: number) => [number, number, number, number];
+export const bevypresentationproof_destroy: (a: number) => void;
+export const bevypresentationproof_new: (a: number, b: number) => number;
+export const bevypresentationproof_renderFrame: (a: number) => [number, number, number, number];
+export const bevypresentationproof_resize: (a: number, b: number, c: number) => void;
+export const bevypresentationproof_setFocused: (a: number, b: number) => void;
 export const wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
