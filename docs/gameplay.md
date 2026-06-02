@@ -242,6 +242,12 @@ about 35 by 35 world units of playable interior space so players have room to
 kite, revive, and use explosives without immediately pinning the horde at the
 spawn area.
 
+The Bevy arena presentation draws the playable interior from deterministic floor
+tiles, floor decals, visual corner blocks, and the authoritative arena object
+snapshots for walls, entrances, spawn marker, crates, barrels, player-placed
+walls, and player-placed barrels. Floor tiles, decals, and visual corner blocks
+are not gameplay objects.
+
 Players, enemies, projectiles, solid walls, breakables, and barrels participate
 in authoritative collision and physics. Purely visual particles, flashes, and
 gore effects do not affect gameplay state.

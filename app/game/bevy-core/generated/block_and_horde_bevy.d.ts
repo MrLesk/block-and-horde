@@ -36,6 +36,7 @@ export class BevyPresentationProof {
     constructor(width: number, height: number);
     renderFrame(): string;
     resize(width: number, height: number): void;
+    setArenaObjects(arena_objects_json: string): void;
     setFocused(focused: boolean): void;
 }
 
@@ -72,6 +73,7 @@ export interface InitOutput {
     readonly bevypresentationproof_new: (a: number, b: number) => number;
     readonly bevypresentationproof_renderFrame: (a: number) => [number, number, number, number];
     readonly bevypresentationproof_resize: (a: number, b: number, c: number) => void;
+    readonly bevypresentationproof_setArenaObjects: (a: number, b: number, c: number) => [number, number];
     readonly bevypresentationproof_setFocused: (a: number, b: number) => void;
     readonly wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

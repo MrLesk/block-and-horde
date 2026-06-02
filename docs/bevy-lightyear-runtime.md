@@ -61,6 +61,9 @@ match and a browser-loadable WASM bridge for TypeScript integration:
 - an opt-in Bevy presentation bootstrap proof at `/game?bevyRendererProof=1`
   that mounts through the Nuxt game shell, owns resize/focus/destroy state in
   Bevy WASM, and references committed `/assets/game/v1` PNG arena assets
+- Bevy-authored arena presentation frame data for deterministic floor tiles,
+  floor decals, visual wall corners, and snapshot-driven wall, entrance, spawn,
+  crate, barrel, buildable-wall, and placed-barrel sprites
 - a TypeScript adapter that maps Bevy snapshots into the existing
   presentation-facing simulation snapshot contract
 - Bevy room health diagnostics for fixed-tick cost, host render frame rate,
@@ -126,14 +129,15 @@ unless a gameplay rule explicitly places data in the authoritative simulation.
 The current browser proof is a migration harness, not the player-facing arena
 renderer. The Nuxt game shell can mount the proof with `?bevyRendererProof=1`,
 append one canvas, load the committed arena PNG references emitted by Bevy WASM,
-respond to resize and focus changes, and destroy the canvas and Bevy proof
-state on unmount. Gameplay and Lightyear authority remain in the existing Bevy
-gameplay runtime; the proof does not create players, rooms, inputs, snapshots,
-or Cloudflare-hosted gameplay state.
+render the deterministic tile grid, decals, visual corners, and arena object
+sprites, respond to resize and focus changes, and destroy the canvas and Bevy
+proof state on unmount. Gameplay and Lightyear authority remain in the existing
+Bevy gameplay runtime. Terrain, decals, and visual corners are presentation-only;
+walls, entrances, spawn marker, crates, barrels, and buildables come from
+authoritative arena object snapshots.
 
 The implementation gaps are:
 
-- rendering the deterministic arena tile grid and static/dynamic arena props
 - rendering actors, projectiles, pickups, effects, and in-world HUD state
 - wiring Local Quick Play and browser-created online rooms to the Bevy
   presentation path

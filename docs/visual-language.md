@@ -23,6 +23,13 @@ arena itself as the primary surface, with the global HUD kept minimal and
 compact overhead player indicators rendered from current simulation health,
 weapon, ammo, and local player state.
 
+The Bevy presentation frame emits the arena floor tile grid, floor decals, and
+visual wall-corner art as deterministic renderer data. Runtime wall segments,
+entrance markers, spawn marker, crates, barrels, player-placed barricades, and
+placed barrels are rendered from authoritative arena object snapshots. The
+visual floor, decals, and corner art do not add gameplay collision, cover,
+damage, movement cost, pickup state, or placement rules.
+
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
 branding.

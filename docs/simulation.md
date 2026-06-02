@@ -28,6 +28,11 @@ consumes snapshots/events through the browser authority bridge.
 Terrain floor tiles are presentation-only renderer objects. They are not
 simulation entities, do not appear in authoritative snapshots, and do not affect
 movement, collision, damage, pickups, wave spawning, or placement validation.
+Bevy presentation also emits deterministic floor decals and visual wall-corner
+sprites outside the simulation. Arena wall segments, entrances, spawn marker,
+crates, barrels, player-placed walls, and player-placed barrels are rendered
+from authoritative arena object snapshots, and presentation systems do not add,
+remove, or mutate those gameplay objects.
 
 ## Tick Model
 

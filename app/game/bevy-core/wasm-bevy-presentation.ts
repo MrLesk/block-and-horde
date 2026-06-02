@@ -9,11 +9,43 @@ export interface BevyPresentationProofAsset {
 }
 
 export interface BevyPresentationProofTile {
+  id: string
   x: number
   y: number
   size: number
   asset_id: string
+  rotation: number
   alpha: number
+  z_index: number
+}
+
+export interface BevyPresentationProofSprite {
+  id: string
+  kind: string
+  asset_id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  anchor_x: number
+  anchor_y: number
+  rotation: number
+  alpha: number
+  z_index: number
+}
+
+export interface BevyPresentationVector {
+  x: number
+  y: number
+}
+
+export interface BevyPresentationArenaObjectSnapshot {
+  id: string
+  kind: string
+  status?: string
+  position: BevyPresentationVector
+  size: BevyPresentationVector
+  solid: boolean
 }
 
 export interface BevyPresentationProofFrame {
@@ -23,9 +55,13 @@ export interface BevyPresentationProofFrame {
   focused: boolean
   destroyed: boolean
   background_color: string
+  world_half_extent: number
   tile_size: number
   assets: BevyPresentationProofAsset[]
   tiles: BevyPresentationProofTile[]
+  floor_decals: BevyPresentationProofSprite[]
+  static_props: BevyPresentationProofSprite[]
+  arena_objects: BevyPresentationProofSprite[]
 }
 
 export interface WasmBevyPresentationProofOptions {
@@ -62,6 +98,11 @@ export class WasmBevyPresentationProof {
     this.core.setFocused(focused)
   }
 
+  setArenaObjects(arenaObjects: readonly BevyPresentationArenaObjectSnapshot[]): void {
+    this.assertActive()
+    this.core.setArenaObjects(JSON.stringify(arenaObjects.map(wasmArenaObjectSnapshot)))
+  }
+
   renderFrame(): BevyPresentationProofFrame {
     this.assertActive()
 
@@ -87,6 +128,17 @@ export class WasmBevyPresentationProof {
 
 function normalizePresentationDimension(value: number): number {
   return Math.max(1, Math.floor(value))
+}
+
+function wasmArenaObjectSnapshot(arenaObject: BevyPresentationArenaObjectSnapshot) {
+  return {
+    id: arenaObject.id,
+    kind: arenaObject.kind,
+    status: arenaObject.status ?? 'intact',
+    position: [arenaObject.position.x, arenaObject.position.y],
+    size: [arenaObject.size.x, arenaObject.size.y],
+    solid: arenaObject.solid,
+  }
 }
 
 function parseJsonPayload<T>(payload: string): T {

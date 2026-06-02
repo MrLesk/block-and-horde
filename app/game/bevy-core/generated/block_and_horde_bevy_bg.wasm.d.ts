@@ -30,6 +30,7 @@ export const bevypresentationproof_destroy: (a: number) => void;
 export const bevypresentationproof_new: (a: number, b: number) => number;
 export const bevypresentationproof_renderFrame: (a: number) => [number, number, number, number];
 export const bevypresentationproof_resize: (a: number, b: number, c: number) => void;
+export const bevypresentationproof_setArenaObjects: (a: number, b: number, c: number) => [number, number];
 export const bevypresentationproof_setFocused: (a: number, b: number) => void;
 export const wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;

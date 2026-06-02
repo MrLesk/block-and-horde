@@ -45,7 +45,9 @@ export {
 export {
   createWasmBevyPresentationProof,
   WasmBevyPresentationProof,
+  type BevyPresentationArenaObjectSnapshot,
   type BevyPresentationProofAsset,
   type BevyPresentationProofFrame,
+  type BevyPresentationProofSprite,
   type BevyPresentationProofTile,
 } from './wasm-bevy-presentation'

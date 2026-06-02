@@ -1,7 +1,10 @@
 import {
   createWasmBevyPresentationProof,
+  type BevyPresentationArenaObjectSnapshot,
   type BevyPresentationProofAsset,
   type BevyPresentationProofFrame,
+  type BevyPresentationProofSprite,
+  type BevyPresentationProofTile,
   type WasmBevyPresentationProof,
 } from './wasm-bevy-presentation'
 
@@ -12,6 +15,7 @@ export interface BevyPresentationProofViewport {
 
 export interface BevyPresentationProofRendererOptions {
   viewport?: BevyPresentationProofViewport
+  arenaObjects?: readonly BevyPresentationArenaObjectSnapshot[]
   createCanvas?: () => HTMLCanvasElement
   loadImage?: (asset: BevyPresentationProofAsset) => Promise<CanvasImageSource>
 }
@@ -21,6 +25,7 @@ export interface BevyPresentationProofRenderer {
   renderFrame(): BevyPresentationProofFrame
   resize(viewport?: BevyPresentationProofViewport): BevyPresentationProofFrame
   setFocused(focused: boolean): BevyPresentationProofFrame
+  setArenaObjects(arenaObjects: readonly BevyPresentationArenaObjectSnapshot[]): BevyPresentationProofFrame
   destroy(): void
 }
 
@@ -43,6 +48,7 @@ export async function createBevyPresentationProofRenderer(
   container.appendChild(canvas)
 
   const proof = await createWasmBevyPresentationProof(viewport)
+  proof.setArenaObjects(options.arenaObjects ?? [])
   const firstFrame = proof.renderFrame()
   const imageByAssetId = await loadProofImages(
     firstFrame.assets,
@@ -99,6 +105,13 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     return this.renderFrame()
   }
 
+  setArenaObjects(arenaObjects: readonly BevyPresentationArenaObjectSnapshot[]): BevyPresentationProofFrame {
+    this.assertActive()
+    this.proof.setArenaObjects(arenaObjects)
+
+    return this.renderFrame()
+  }
+
   destroy(): void {
     if (this.destroyed) {
       return
@@ -115,19 +128,89 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     this.context.fillRect(0, 0, frame.canvas_width, frame.canvas_height)
 
     for (const tile of frame.tiles) {
-      const image = this.imageByAssetId.get(tile.asset_id)
-
-      if (!image) {
-        continue
-      }
-
-      this.context.globalAlpha = tile.alpha
-      this.context.drawImage(image, tile.x, tile.y, tile.size, tile.size)
+      this.drawTile(frame, tile)
     }
+
+    for (const sprite of [
+      ...frame.floor_decals,
+      ...frame.static_props,
+      ...frame.arena_objects,
+    ].sort((left, right) => left.z_index - right.z_index || left.id.localeCompare(right.id))) {
+      this.drawSprite(frame, sprite)
+    }
+
+    this.context.setTransform(1, 0, 0, 1, 0, 0)
 
     this.context.globalAlpha = 1
     this.context.fillStyle = frame.focused ? '#67d8ff' : '#f65b4a'
     this.context.fillRect(16, 16, Math.min(112, frame.canvas_width), 4)
+  }
+
+  private drawTile(frame: BevyPresentationProofFrame, tile: BevyPresentationProofTile): void {
+    const image = this.imageByAssetId.get(tile.asset_id)
+
+    if (!image) {
+      return
+    }
+
+    this.drawWorldImage(frame, image, {
+      x: tile.x,
+      y: tile.y,
+      width: tile.size,
+      height: tile.size,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      rotation: tile.rotation,
+      alpha: tile.alpha,
+    })
+  }
+
+  private drawSprite(frame: BevyPresentationProofFrame, sprite: BevyPresentationProofSprite): void {
+    const image = this.imageByAssetId.get(sprite.asset_id)
+
+    if (!image) {
+      return
+    }
+
+    this.drawWorldImage(frame, image, {
+      x: sprite.x,
+      y: sprite.y,
+      width: sprite.width,
+      height: sprite.height,
+      anchorX: sprite.anchor_x,
+      anchorY: sprite.anchor_y,
+      rotation: sprite.rotation,
+      alpha: sprite.alpha,
+    })
+  }
+
+  private drawWorldImage(frame: BevyPresentationProofFrame, image: CanvasImageSource, options: {
+    x: number
+    y: number
+    width: number
+    height: number
+    anchorX: number
+    anchorY: number
+    rotation: number
+    alpha: number
+  }): void {
+    const scale = worldToCanvasScale(frame)
+    const canvasX = frame.canvas_width / 2 + options.x * scale
+    const canvasY = frame.canvas_height / 2 + options.y * scale
+    const width = options.width * scale
+    const height = options.height * scale
+
+    this.context.setTransform(1, 0, 0, 1, 0, 0)
+    this.context.translate(canvasX, canvasY)
+    this.context.rotate(options.rotation)
+    this.context.globalAlpha = options.alpha
+    this.context.drawImage(
+      image,
+      -width * options.anchorX,
+      -height * options.anchorY,
+      width,
+      height,
+    )
   }
 
   private assertActive(): void {
@@ -135,6 +218,10 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
       throw new Error('Bevy presentation proof renderer is destroyed.')
     }
   }
+}
+
+function worldToCanvasScale(frame: BevyPresentationProofFrame): number {
+  return Math.min(frame.canvas_width, frame.canvas_height) / (frame.world_half_extent * 2)
 }
 
 async function loadProofImages(

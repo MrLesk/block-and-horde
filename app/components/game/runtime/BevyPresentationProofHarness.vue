@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 
-import { createBevyPresentationProofRenderer, type BevyPresentationProofRenderer } from '~/game/bevy-core'
+import {
+  createBevyPresentationProofRenderer,
+  type BevyPresentationArenaObjectSnapshot,
+  type BevyPresentationProofRenderer,
+} from '~/game/bevy-core'
+import { createLocalPlayableSimulationConfig } from '~/game/runtime'
 
 let animationFrameId: number | null = null
 let disposed = false
@@ -37,7 +42,9 @@ async function mountProofRenderer(): Promise<void> {
     throw new Error('Bevy presentation proof host is missing.')
   }
 
-  const proofRenderer = await createBevyPresentationProofRenderer(host)
+  const proofRenderer = await createBevyPresentationProofRenderer(host, {
+    arenaObjects: proofArenaObjects(),
+  })
 
   if (disposed) {
     proofRenderer.destroy()
@@ -69,6 +76,17 @@ function handleFocus(): void {
 
 function handleBlur(): void {
   renderer?.setFocused(false)
+}
+
+function proofArenaObjects(): BevyPresentationArenaObjectSnapshot[] {
+  return (createLocalPlayableSimulationConfig([]).arenaObjects ?? []).map(arenaObject => ({
+    id: arenaObject.id,
+    kind: arenaObject.kind,
+    status: 'intact',
+    position: arenaObject.position,
+    size: arenaObject.size,
+    solid: arenaObject.solid,
+  }))
 }
 </script>
 

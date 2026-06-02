@@ -537,6 +537,11 @@ pub struct PresentationProofState {
     pub frame: u64,
 }
 
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct PresentationArenaObjects {
+    pub objects: Vec<PresentationArenaObjectSnapshot>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PresentationProofFrame {
     pub frame: u64,
@@ -545,9 +550,13 @@ pub struct PresentationProofFrame {
     pub focused: bool,
     pub destroyed: bool,
     pub background_color: String,
-    pub tile_size: u32,
+    pub world_half_extent: f32,
+    pub tile_size: f32,
     pub assets: Vec<PresentationProofAsset>,
     pub tiles: Vec<PresentationProofTile>,
+    pub floor_decals: Vec<PresentationProofSprite>,
+    pub static_props: Vec<PresentationProofSprite>,
+    pub arena_objects: Vec<PresentationProofSprite>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -558,11 +567,40 @@ pub struct PresentationProofAsset {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PresentationProofTile {
-    pub x: u32,
-    pub y: u32,
-    pub size: u32,
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
     pub asset_id: String,
+    pub rotation: f32,
     pub alpha: f32,
+    pub z_index: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PresentationProofSprite {
+    pub id: String,
+    pub kind: String,
+    pub asset_id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub anchor_x: f32,
+    pub anchor_y: f32,
+    pub rotation: f32,
+    pub alpha: f32,
+    pub z_index: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresentationArenaObjectSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub position: [f32; 2],
+    pub size: [f32; 2],
+    pub solid: bool,
 }
 
 #[wasm_bindgen]
@@ -639,6 +677,7 @@ pub fn build_presentation_proof_app(width: u32, height: u32) -> App {
         destroyed: false,
         frame: 0,
     })
+    .init_resource::<PresentationArenaObjects>()
     .add_plugins(BevyPresentationProofPlugin);
     app
 }
@@ -1232,6 +1271,20 @@ impl BevyPresentationProof {
             .focused = focused;
     }
 
+    #[wasm_bindgen(js_name = setArenaObjects)]
+    pub fn set_arena_objects(&mut self, arena_objects_json: String) -> Result<(), JsValue> {
+        let objects: Vec<PresentationArenaObjectSnapshot> =
+            serde_json::from_str(&arena_objects_json)
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+
+        self.app
+            .world_mut()
+            .resource_mut::<PresentationArenaObjects>()
+            .objects = objects;
+
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = renderFrame)]
     pub fn render_frame(&mut self) -> Result<String, JsValue> {
         self.app.update();
@@ -1474,29 +1527,17 @@ fn advance_presentation_proof_frame(mut state: ResMut<PresentationProofState>) {
     }
 }
 
+const PRESENTATION_ARENA_HALF_EXTENT: f32 = 17.5;
+const PRESENTATION_WALL_CENTER: f32 = 18.0;
+const PRESENTATION_TERRAIN_TILE_SIZE: f32 = 2.5;
+const PRESENTATION_WORLD_DEPTH_BASE: f32 = 1000.0;
+const PRESENTATION_WORLD_DEPTH_STEP: f32 = 10.0;
+const PRESENTATION_CENTER_ANCHOR: [f32; 2] = [0.5, 0.5];
+const PRESENTATION_PROP_ANCHOR: [f32; 2] = [0.5, 0.76];
+
 fn presentation_proof_frame(world: &World) -> PresentationProofFrame {
     let state = world.resource::<PresentationProofState>();
-    let tile_size = 96;
-    let columns = ((state.width + tile_size - 1) / tile_size).clamp(1, 12);
-    let rows = ((state.height + tile_size - 1) / tile_size).clamp(1, 8);
-    let mut tiles = Vec::with_capacity((columns * rows) as usize);
-
-    for row in 0..rows {
-        for column in 0..columns {
-            let asset_id = match (column + row + state.frame as u32) % 3 {
-                0 => "floor",
-                1 => "floor-worn",
-                _ => "floor-scorched",
-            };
-            tiles.push(PresentationProofTile {
-                x: column * tile_size,
-                y: row * tile_size,
-                size: tile_size,
-                asset_id: asset_id.to_owned(),
-                alpha: if state.focused { 1.0 } else { 0.62 },
-            });
-        }
-    }
+    let arena_objects = world.resource::<PresentationArenaObjects>();
 
     PresentationProofFrame {
         frame: state.frame,
@@ -1505,27 +1546,283 @@ fn presentation_proof_frame(world: &World) -> PresentationProofFrame {
         focused: state.focused,
         destroyed: state.destroyed,
         background_color: "#080a08".to_owned(),
-        tile_size,
-        assets: vec![
-            PresentationProofAsset {
-                id: "floor".to_owned(),
-                path: "/assets/game/v1/arena/floor-tile.png".to_owned(),
-            },
-            PresentationProofAsset {
-                id: "floor-worn".to_owned(),
-                path: "/assets/game/v1/arena/floor-tile-worn.png".to_owned(),
-            },
-            PresentationProofAsset {
-                id: "floor-scorched".to_owned(),
-                path: "/assets/game/v1/arena/floor-tile-scorched.png".to_owned(),
-            },
-            PresentationProofAsset {
-                id: "entrance".to_owned(),
-                path: "/assets/game/v1/arena/entrance-marker.png".to_owned(),
-            },
-        ],
-        tiles,
+        world_half_extent: PRESENTATION_WALL_CENTER,
+        tile_size: PRESENTATION_TERRAIN_TILE_SIZE,
+        assets: presentation_proof_assets(),
+        tiles: presentation_terrain_tiles(state.focused),
+        floor_decals: presentation_floor_decals(state.focused),
+        static_props: presentation_static_props(state.focused),
+        arena_objects: presentation_arena_object_sprites(&arena_objects.objects, state.focused),
     }
+}
+
+fn presentation_proof_assets() -> Vec<PresentationProofAsset> {
+    [
+        ("floor", "/assets/game/v1/arena/floor-tile.png"),
+        (
+            "floor-cracked",
+            "/assets/game/v1/arena/floor-tile-cracked.png",
+        ),
+        (
+            "floor-scorched",
+            "/assets/game/v1/arena/floor-tile-scorched.png",
+        ),
+        ("floor-worn", "/assets/game/v1/arena/floor-tile-worn.png"),
+        ("wall-block", "/assets/game/v1/arena/wall-block.png"),
+        ("wall-corner", "/assets/game/v1/arena/wall-corner.png"),
+        (
+            "entrance-marker",
+            "/assets/game/v1/arena/entrance-marker.png",
+        ),
+        ("spawn-marker", "/assets/game/v1/arena/spawn-marker.png"),
+        ("buildable-wall", "/assets/game/v1/arena/buildable-wall.png"),
+        ("floor-crack", "/assets/game/v1/arena/floor-crack.png"),
+        ("scorch-mark", "/assets/game/v1/arena/scorch-mark.png"),
+        ("crate", "/assets/game/v1/breakables/crate.png"),
+        ("barrel", "/assets/game/v1/breakables/barrel.png"),
+        (
+            "placed-barrel",
+            "/assets/game/v1/breakables/placed-barrel.png",
+        ),
+    ]
+    .into_iter()
+    .map(|(id, path)| PresentationProofAsset {
+        id: id.to_owned(),
+        path: path.to_owned(),
+    })
+    .collect()
+}
+
+fn presentation_terrain_tiles(focused: bool) -> Vec<PresentationProofTile> {
+    let tile_count =
+        (PRESENTATION_ARENA_HALF_EXTENT * 2.0 / PRESENTATION_TERRAIN_TILE_SIZE).ceil() as u32;
+    let start = -PRESENTATION_ARENA_HALF_EXTENT + PRESENTATION_TERRAIN_TILE_SIZE / 2.0;
+    let mut tiles = Vec::with_capacity((tile_count * tile_count) as usize);
+
+    for y in 0..tile_count {
+        for x in 0..tile_count {
+            let hash = presentation_tile_hash(x, y);
+            tiles.push(PresentationProofTile {
+                id: format!("arena-floor:{x}:{y}"),
+                x: start + x as f32 * PRESENTATION_TERRAIN_TILE_SIZE,
+                y: start + y as f32 * PRESENTATION_TERRAIN_TILE_SIZE,
+                size: PRESENTATION_TERRAIN_TILE_SIZE,
+                asset_id: presentation_tile_asset_id(hash).to_owned(),
+                rotation: ((hash >> 3) % 4) as f32 * core::f32::consts::FRAC_PI_2,
+                alpha: if focused { 1.0 } else { 0.62 },
+                z_index: -1000,
+            });
+        }
+    }
+
+    tiles
+}
+
+fn presentation_floor_decals(focused: bool) -> Vec<PresentationProofSprite> {
+    vec![
+        presentation_sprite(
+            "floor-decal:crack-west",
+            "floor-decal",
+            "floor-crack",
+            [-7.5, -3.75],
+            [2.4, 2.4],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 0.58 } else { 0.36 },
+            -900,
+        ),
+        presentation_sprite(
+            "floor-decal:crack-south",
+            "floor-decal",
+            "floor-crack",
+            [4.25, 9.25],
+            [2.1, 2.1],
+            PRESENTATION_CENTER_ANCHOR,
+            core::f32::consts::FRAC_PI_2,
+            if focused { 0.52 } else { 0.32 },
+            -900,
+        ),
+        presentation_sprite(
+            "floor-decal:scorch-north",
+            "floor-decal",
+            "scorch-mark",
+            [8.5, -7.0],
+            [2.8, 2.8],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 0.64 } else { 0.4 },
+            -890,
+        ),
+        presentation_sprite(
+            "floor-decal:scorch-mid",
+            "floor-decal",
+            "scorch-mark",
+            [-2.75, 5.5],
+            [2.3, 2.3],
+            PRESENTATION_CENTER_ANCHOR,
+            core::f32::consts::PI,
+            if focused { 0.54 } else { 0.34 },
+            -890,
+        ),
+    ]
+}
+
+fn presentation_static_props(focused: bool) -> Vec<PresentationProofSprite> {
+    [
+        (
+            "arena-corner:north-west",
+            [-PRESENTATION_WALL_CENTER, -PRESENTATION_WALL_CENTER],
+            0.0,
+        ),
+        (
+            "arena-corner:north-east",
+            [PRESENTATION_WALL_CENTER, -PRESENTATION_WALL_CENTER],
+            core::f32::consts::FRAC_PI_2,
+        ),
+        (
+            "arena-corner:south-east",
+            [PRESENTATION_WALL_CENTER, PRESENTATION_WALL_CENTER],
+            core::f32::consts::PI,
+        ),
+        (
+            "arena-corner:south-west",
+            [-PRESENTATION_WALL_CENTER, PRESENTATION_WALL_CENTER],
+            core::f32::consts::PI + core::f32::consts::FRAC_PI_2,
+        ),
+    ]
+    .into_iter()
+    .map(|(id, position, rotation)| {
+        presentation_sprite(
+            id,
+            "arena-corner",
+            "wall-corner",
+            position,
+            [1.35, 1.35],
+            PRESENTATION_CENTER_ANCHOR,
+            rotation,
+            if focused { 1.0 } else { 0.62 },
+            presentation_world_depth(position[1], 5.0),
+        )
+    })
+    .collect()
+}
+
+fn presentation_arena_object_sprites(
+    arena_objects: &[PresentationArenaObjectSnapshot],
+    focused: bool,
+) -> Vec<PresentationProofSprite> {
+    let mut sprites: Vec<_> = arena_objects
+        .iter()
+        .filter(|arena_object| arena_object.status != "destroyed")
+        .map(|arena_object| presentation_arena_object_sprite(arena_object, focused))
+        .collect();
+
+    sprites.sort_by(|left, right| {
+        left.z_index
+            .cmp(&right.z_index)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    sprites
+}
+
+fn presentation_arena_object_sprite(
+    arena_object: &PresentationArenaObjectSnapshot,
+    focused: bool,
+) -> PresentationProofSprite {
+    let anchor = if matches!(arena_object.kind.as_str(), "entrance" | "spawn") {
+        PRESENTATION_CENTER_ANCHOR
+    } else {
+        PRESENTATION_PROP_ANCHOR
+    };
+    let z_index = if matches!(arena_object.kind.as_str(), "entrance" | "spawn") {
+        presentation_world_depth(arena_object.position[1], 1.0)
+    } else {
+        presentation_world_depth(arena_object.position[1] + arena_object.size[1] * 0.5, 8.0)
+    };
+
+    presentation_sprite(
+        &format!("arena-object:{}", arena_object.id),
+        &arena_object.kind,
+        presentation_arena_object_asset_id(arena_object),
+        arena_object.position,
+        arena_object.size,
+        anchor,
+        0.0,
+        if focused {
+            if arena_object.solid {
+                1.0
+            } else {
+                0.88
+            }
+        } else {
+            0.62
+        },
+        z_index,
+    )
+}
+
+fn presentation_sprite(
+    id: &str,
+    kind: &str,
+    asset_id: &str,
+    position: [f32; 2],
+    size: [f32; 2],
+    anchor: [f32; 2],
+    rotation: f32,
+    alpha: f32,
+    z_index: i32,
+) -> PresentationProofSprite {
+    PresentationProofSprite {
+        id: id.to_owned(),
+        kind: kind.to_owned(),
+        asset_id: asset_id.to_owned(),
+        x: position[0],
+        y: position[1],
+        width: size[0],
+        height: size[1],
+        anchor_x: anchor[0],
+        anchor_y: anchor[1],
+        rotation,
+        alpha,
+        z_index,
+    }
+}
+
+fn presentation_arena_object_asset_id(arena_object: &PresentationArenaObjectSnapshot) -> &str {
+    match arena_object.kind.as_str() {
+        "barrel" if arena_object.id.contains("-barrel-build-") => "placed-barrel",
+        "barrel" => "barrel",
+        "crate" => "crate",
+        "entrance" => "entrance-marker",
+        "spawn" => "spawn-marker",
+        "wall" if arena_object.id.contains("-wall-build-") => "buildable-wall",
+        "wall" => "wall-block",
+        _ => "wall-block",
+    }
+}
+
+fn presentation_tile_asset_id(hash: u32) -> &'static str {
+    match hash % 4 {
+        0 => "floor",
+        1 => "floor-cracked",
+        2 => "floor-scorched",
+        _ => "floor-worn",
+    }
+}
+
+fn presentation_tile_hash(x: u32, y: u32) -> u32 {
+    let mut hash = 2166136261u32;
+
+    hash ^= x + 0x9e3779b9;
+    hash = hash.wrapping_mul(16777619);
+    hash ^= y + 0x85ebca6b;
+    hash = hash.wrapping_mul(16777619);
+
+    hash
+}
+
+fn presentation_world_depth(y: f32, offset: f32) -> i32 {
+    (PRESENTATION_WORLD_DEPTH_BASE + y * PRESENTATION_WORLD_DEPTH_STEP + offset).round() as i32
 }
 
 fn to_json_string<T>(value: &T) -> Result<String, JsValue>

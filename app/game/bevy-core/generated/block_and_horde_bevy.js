@@ -446,6 +446,17 @@ export class BevyPresentationProof {
         wasm.bevypresentationproof_resize(this.__wbg_ptr, width, height);
     }
     /**
+     * @param {string} arena_objects_json
+     */
+    setArenaObjects(arena_objects_json) {
+        const ptr0 = passStringToWasm0(arena_objects_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.bevypresentationproof_setArenaObjects(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * @param {boolean} focused
      */
     setFocused(focused) {
@@ -560,7 +571,7 @@ function __wbg_get_imports() {
             arg0.terminate();
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24527, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 24501, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hdd04bba63e173fa2);
             return ret;
         },
