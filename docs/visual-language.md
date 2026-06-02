@@ -168,18 +168,18 @@ Every gameplay object must remain identifiable at combat scale.
   throws. It does not show tick counts, protocol fields, or networking details.
 
 Runtime characters, enemies, breakables, pickups, projectiles, and effects are
-PixiJS sprites or containers backed by generated source art, sprite sheets, and
-runtime atlases. Character and enemy sprite anchors align with the simulation
-position, preserve readable facing, and keep the weapon side visible. Player
-characters carry chunky, readable equipped-weapon silhouettes; pistols,
-shotguns, and held grenades may be oversized and simplified so the selected
-weapon reads at combat zoom. Props and pickups use shape-first silhouettes
-rather than flat labels or small decorative marks. Pickups and dropped weapon
-loot are intentionally oversized arcade objects so they stay readable at combat
-zoom; this presentation does not change pickup radius, pickup amounts, or
-inventory behavior. Sprite frame selection, tint, scale, layer ordering,
-particles, and transient effects are renderer presentation metadata and do not
-change simulation collision bodies, damage, pickup radius, or multiplayer state.
+2D sprite assets backed by generated source art, sprite sheets, and runtime
+atlases. Character and enemy sprite anchors align with the simulation position,
+preserve readable facing, and keep the weapon side visible. Player characters
+carry chunky, readable equipped-weapon silhouettes; pistols, shotguns, and held
+grenades may be oversized and simplified so the selected weapon reads at combat
+zoom. Props and pickups use shape-first silhouettes rather than flat labels or
+small decorative marks. Pickups and dropped weapon loot are intentionally
+oversized arcade objects so they stay readable at combat zoom; this presentation
+does not change pickup radius, pickup amounts, or inventory behavior. Sprite
+frame selection, tint, scale, layer ordering, particles, and transient effects
+are renderer presentation metadata and do not change simulation collision
+bodies, damage, pickup radius, or multiplayer state.
 Ammo pickups read as dark-cased ammo boxes with exposed brass rounds. Weapon
 pickups read from their weapon silhouettes, with shotguns using a long
 double-barrel profile and warm stock or pump accents. Grenade pickups, thrown
@@ -243,19 +243,19 @@ assets/source/game/v1/export-task-88-directional-actors.mjs
 ```
 
 That export writes transparent 64 by 64 PNG actor direction frames, keeps
-`player.host` and `player.guest` as explicit renderer-facing aliases, and
+`player.host` and `player.guest` as explicit runtime aliases, and
 generates contact-sheet plus combat-scale evidence for visual review.
 
 ## Asset Production Workflow
 
 Production gameplay assets are original Block & Horde artwork. Source concepts
 can be drawn directly or generated as reference images, but new or replaced
-sprites, visual mockups, sprite sheets, and runtime visual source art created
-for the PixiJS renderer pivot are generated with Codex image
-generation/imagegen. The task that creates or integrates each generated asset
-must verify it visually at the target screen size before accepting it. Committed
-runtime assets must have clear commercial-use rights, stable orientation,
-game-scale readability, and project-owned attribution records.
+sprites, visual mockups, sprite sheets, and runtime visual source art are
+generated with Codex image generation/imagegen. The task that creates or
+integrates each generated asset must verify it visually at the target screen
+size before accepting it. Committed runtime assets must have clear commercial-use
+rights, stable orientation, game-scale readability, and project-owned
+attribution records.
 
 Actor candidates start from clean original concept and sprite direction sheets:
 readable directional views, animation-state references where needed, transparent
@@ -263,10 +263,9 @@ backgrounds, consistent proportions, no baked floor effects, and no unrelated
 canvas artifacts.
 
 Runtime actors use eight committed directional frames per actor identity. Local
-players P1-P16, host, guest, zombie, brute, and runner keep explicit
-renderer-facing aliases. Host and guest aliases intentionally share the P1 and
-P2 directional source frames while remaining distinct names in the asset
-manifest.
+players P1-P16, host, guest, zombie, brute, and runner keep explicit runtime
+aliases. Host and guest aliases intentionally share the P1 and P2 directional
+source frames while remaining distinct names in the asset manifest.
 
 Generated images are not runtime assets by default. They become committed
 gameplay assets only after review, cleanup, atlas/sprite-sheet preparation,
@@ -286,7 +285,7 @@ rights, or protected third-party game identity are not used for production
 assets unless a separate compatible license is recorded in the attribution
 file.
 
-## Renderer Contract
+## Presentation Contract
 
 Enemy render facing is derived from simulation state. Enemies with a target face
 their target player even when bullet or explosion pushback moves them away.
@@ -299,13 +298,13 @@ selects the nearest committed directional actor frame. Projectiles, muzzle
 flashes, sparks, rings, markers, and other rotation-owned presentation may still
 rotate when their visual model requires it.
 
-PixiJS renderer code owns canvas setup, asset loading, layer containers, display
-object reuse, sprite animation, camera transforms, sorting, culling, dense-room
-quality tiers, transient effects, and cleanup. Renderer code uses committed
-image assets for gameplay sprites, world markers, HUD icons, and UI overlays,
-but it does not own gameplay-relevant state. Terrain tile selection, tile
-rotation, and floor variation are renderer-owned presentation and do not create
-terrain collision, movement cost, cover, damage, or pickup rules.
+The Bevy-rendered game scene owns canvas setup, asset loading, layer/sort order,
+sprite animation, camera transforms, culling, dense-room quality tiers,
+transient effects, and cleanup. Presentation code uses committed image assets
+for gameplay sprites, world markers, HUD icons, and UI overlays, but it does not
+own gameplay-relevant state. Terrain tile selection, tile rotation, and floor
+variation are renderer-owned presentation and do not create terrain collision,
+movement cost, cover, damage, or pickup rules.
 
 ## License And Attribution
 

@@ -19,16 +19,17 @@ server.
 - Vue 3
 - TypeScript
 - Rust compiled to WebAssembly for browser gameplay runtimes
-- Bevy for browser gameplay
+- Bevy for browser gameplay and game-scene presentation
 - Lightyear raw links for browser-created online room networking
 - Tailwind CSS 4 latest
 - Bun for package management and local scripts
 - Cloudflare Workers for hosting
 
 Nuxt owns the public website, lobby UI, invite links, game route, browser shell,
-and HTTP/WebSocket signaling endpoints. The game client runs inside a
-client-only Nuxt view. Nuxt and TypeScript do not own gameplay simulation or
-gameplay-relevant physics.
+input capture, browser mounting, cleanup, and HTTP/WebSocket signaling
+endpoints. The game client runs inside a client-only Nuxt view. Nuxt and
+TypeScript do not own gameplay simulation, gameplay-relevant physics, or
+game-scene presentation authority.
 
 Local development uses `bun run dev`. That command exposes the app through a
 local Wrangler Worker with the room Durable Object binding while Nuxt runs
@@ -39,23 +40,26 @@ them in the browser and talks to them through explicit authority bridges.
 
 ## Rendering
 
-- PixiJS v8
-- 2D top-down sprite rendering over Bevy-owned simulation snapshots and
-  gameplay events
+- Bevy browser presentation
+- 2D top-down sprite rendering from Bevy-owned simulation snapshots and gameplay
+  events
 - Asset-backed actors, props, projectiles, world markers, particles, and
   transient effects
 - Renderer-owned batching, object pooling, culling, particles, camera shake,
   interpolation, resize handling, and screen/world-space polish
 
-PixiJS is the game scene renderer. It presents host-authored simulation
-snapshots and gameplay events as top-down sprites, markers, particles, and
-transient effects. The arena floor is rendered as a deterministic presentation
-tile grid from committed terrain variants.
+Bevy is the canonical game-scene runtime and presentation owner for the active
+migration. It presents host-authored simulation snapshots and gameplay events as
+top-down sprites, markers, particles, and transient effects. The arena floor is
+rendered as a deterministic presentation tile grid from committed terrain
+variants. Remaining PixiJS game-scene code is migration residue to retire after
+Bevy presentation parity is proven; it is not the canonical player-facing
+renderer target.
 The active Rust/WASM authority owns gameplay positions, aim and facing vectors,
 physics/collision, damage, pickup collection, waves, and match state.
 
-Rendering reads simulation snapshots and gameplay events as data. PixiJS
-objects, camera transforms, interpolation buffers, material state, sorting,
+Rendering reads simulation snapshots and gameplay events as data. Presentation
+entities, camera transforms, interpolation buffers, material state, sorting,
 culling, transient effects, and resize state belong to the renderer and do not
 mutate authoritative simulation state. Orientation, scale, tint, screen-space
 markers, terrain variation, particles, and visual effects are presentation only
@@ -73,15 +77,15 @@ decisions back into the simulation, protocol, or Vue state.
 
 ### Rendering And Audio Helper Libraries
 
-The current game scene renderer is PixiJS. Extra rendering ecosystem
-libraries are allowed only when they remove concrete presentation complexity.
+The canonical game scene renderer is Bevy. Extra rendering ecosystem libraries
+are allowed only when they remove concrete presentation complexity.
 
-- PixiJS applications, containers, sprites, graphics, text, particle
-  containers, asset loading, and texture-backed atlases are the default
-  implementation for actors, props, pickups, projectiles, world markers, and
-  transient effects.
+- Bevy sprite, camera, asset, UI, and scheduling systems are the default
+  implementation surface for actors, props, pickups, projectiles, world markers,
+  and transient effects.
 - Native WebAudio `AudioBuffer` playback is the current implementation for
-  short committed WAV gameplay cues.
+  short committed WAV gameplay cues, bridged from browser user gestures where
+  needed.
 - Imported animation or post-processing libraries are not part of the supported
   stack unless a concrete game-scene requirement needs them.
 
@@ -100,16 +104,16 @@ Online rooms use the same Bevy gameplay path through Lightyear raw links over
 WebRTC. Bevy owns player, enemy, projectile, arena object, knockback, contact,
 and explosion collision state exposed in snapshots.
 
-TypeScript and the PixiJS renderer may run presentation-only local motion for
-particles, camera polish, break feedback, impact sparks, gore, flashes, and other
-renderer effects. Those effects are driven by snapshots and events as though
-they came from a remote authority. They do not decide collisions, damage,
-movement, pickup collection, wave progression, score, or match results.
+Presentation systems may run local motion for particles, camera polish, break
+feedback, impact sparks, gore, flashes, and other renderer effects. Those
+effects are driven by snapshots and events as though they came from a remote
+authority. They do not decide collisions, damage, movement, pickup collection,
+wave progression, score, or match results.
 
 ## Game Simulation
 
 - Rust/WASM fixed-tick gameplay runtimes
-- Simulation state kept separate from PixiJS display objects and Vue state
+- Simulation state kept separate from presentation entities and Vue state
 - Local and online play consume the same authority bridge
 - Host browser owns authoritative state for multiplayer
 - Guests send inputs and render host snapshots

@@ -2,8 +2,8 @@
 
 The active game authority owns the authoritative simulation. The authority is
 the Rust/WASM Bevy gameplay runtime loaded by the browser client. It keeps
-gameplay state separate from PixiJS display objects, Vue component state,
-WebRTC messages, and Cloudflare Worker room coordination.
+gameplay state separate from presentation entities, Vue component state, WebRTC
+messages, and Cloudflare Worker room coordination.
 
 Offline local play creates the authority in the local browser. Online play
 creates the authority in the host browser, and guests connect to it through the
@@ -19,8 +19,9 @@ The simulation owns canonical match state:
 - snapshots and gameplay events for renderers, presentation effects, and network
   publication
 
-The simulation does not mount UI, capture browser input, render PixiJS display
-objects, run WebRTC, coordinate signaling, or execute Cloudflare Worker logic.
+The simulation does not mount UI, capture browser input, render game-scene
+presentation entities, run WebRTC, coordinate signaling, or execute Cloudflare
+Worker logic.
 TypeScript does not reach into gameplay state directly; it submits commands and
 consumes snapshots/events through the browser authority bridge.
 
@@ -55,9 +56,9 @@ intermissions, authority-owned pickup spawning, cooperative revives, failure
 state, and entity registration/removal.
 
 Local UI and online host UI both use this bridge. Local play sends input to the
-local authority and renders the returned snapshots/events. Online hosts do the
+local authority and presents the returned snapshots/events. Online hosts do the
 same locally and publish the returned snapshots/events to guests. Guests send
-input commands and render host-authored snapshots/events; they do not run
+input commands and present host-authored snapshots/events; they do not run
 authoritative gameplay.
 
 ## Performance Budgets And Diagnostics
@@ -112,10 +113,10 @@ damage, knockback impulse, and affected entity ids so the host can publish and
 render the blast radius, impulse, and affected objects consistently. Knockback is
 stored on affected gameplay entities and decays during fixed ticks.
 
-TypeScript and the renderer may run local presentation motion for effects that
-do not affect gameplay. That motion reads authority snapshots/events in the same
-way it would read snapshots/events from a remote host. It does not decide
-collisions, damage, body state, pickups, waves, score, or match results.
+Presentation systems may run local motion for effects that do not affect
+gameplay. That motion reads authority snapshots/events in the same way it would
+read snapshots/events from a remote host. It does not decide collisions, damage,
+body state, pickups, waves, score, or match results.
 
 Weapon firing is authoritative simulation behavior. Player input commands carry
 movement, aim, fire state, and a weapon switch intent of `none`, `next`,

@@ -8,8 +8,8 @@ website and coordinates room signaling.
 
 ## Current Slice
 
-`game-bevy` contains a headless Bevy ECS gameplay loop for the host-owned part
-of a match and a browser-loadable WASM bridge for TypeScript integration:
+`game-bevy` contains the Bevy ECS gameplay loop for the host-owned part of a
+match and a browser-loadable WASM bridge for TypeScript integration:
 
 - fixed 60 Hz tick updates
 - browser-local Quick Play through the Bevy simulation adapter
@@ -27,7 +27,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - arena object registration, snapshot, inspection, removal, and reset
   through Bevy-owned ECS entities
 - solid arena object collision for player movement, zombie movement, and
-  projectile travel in the headless Bevy loop
+  projectile travel in the Bevy gameplay loop
 - wave 1 spawning from Bevy-owned entrance arena objects, including spawn
   warning state and activation into moving zombies
 - Bevy-owned wave clearing, clear score bonuses, intermission countdowns,
@@ -36,7 +36,7 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
 - Bevy-owned zombie health, knockback, defeat state, enemy defeat count, and
   score updates for pistol projectile defeats
 - Bevy-owned wave-started, wave-cleared, and enemy-defeated events mapped
-  through the renderer-facing event contract
+  through the presentation-facing event contract
 - active zombie contact attacks against alive players, including contact
   cooldowns, damage, knockback, and downing
 - Bevy-owned pickup registration, snapshots, collection, health rewards, ammo
@@ -59,22 +59,26 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   render state from host-authored Bevy snapshots
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
 - a TypeScript adapter that maps Bevy snapshots into the existing
-  renderer-facing simulation snapshot contract
+  presentation-facing simulation snapshot contract
 - Bevy room health diagnostics for fixed-tick cost, host render frame rate,
   connected peer count, binary outbound traffic cadence, last binary payload
   size, and entity pressure counts
 
-The Bevy runtime is intentionally headless. Browser mounting, PixiJS
-presentation, asset loading, audio, lobby handoff, and room restart are still
-owned by the TypeScript room shell and renderer. Arena objects are Bevy-owned
-and solid arena objects constrain actors and projectiles in the Bevy tick.
+The Bevy runtime is the canonical target for both gameplay authority and
+game-scene presentation. The current implemented gameplay slice already owns
+match state, physics, collision, waves, pickups, combat, revive, buildables, and
+Lightyear room traffic. Browser mounting, asset loading, audio gesture bridging,
+lobby handoff, room restart, and the remaining active presentation path are
+still owned by the TypeScript room shell while Bevy presentation systems are
+added. Arena objects are Bevy-owned and solid arena objects constrain actors and
+projectiles in the Bevy tick.
 Entrance objects start the first horde wave and spawn warning-state zombies
 that become active after the warning duration. The TypeScript adapter
 accumulates render-frame elapsed time into fixed 60 Hz ticks, so sub-frame
 display updates carry forward into host-owned Bevy motion. Player input carries
 weapon switch intent through direct Bevy calls and Lightyear raw-link messages.
 Bevy snapshots expose the selected weapon and per-weapon ammo/cooldown state
-for the renderer-facing simulation contract. Pistol projectiles carry stable ids
+for the presentation-facing simulation contract. Pistol projectiles carry stable ids
 and combat fields in snapshots, damage active zombies along the traveled
 segment, and update Bevy-owned enemy defeat count, score, and wave defeated
 count when a zombie is defeated. Shotgun and grenade firing create their
@@ -105,6 +109,32 @@ position, and each wave-clear intermission can drop one pickup at the spawn
 marker, cycling through shotgun shells, ammo, grenades, and health.
 Unsupported full-game operations remain explicit adapter errors instead of
 silent substitute behavior.
+
+## Bevy Presentation Migration
+
+The migration target is a browser Bevy game scene that renders the committed
+2D top-down asset family directly from Bevy-authored snapshots and gameplay
+events. Bevy presentation owns the arena tile grid, terrain variants, entrance
+markers, spawn marker, players, invited fighters, enemies, pickups,
+projectiles, buildable walls, barrels, transient combat effects, camera
+framing, and in-world player state. These systems remain presentation-only
+unless a gameplay rule explicitly places data in the authoritative simulation.
+
+The implementation gaps are:
+
+- browser Bevy canvas mounting, resize, focus, and cleanup inside the Nuxt game
+  shell
+- loading committed PNG runtime assets into the Bevy presentation path
+- rendering the deterministic arena tile grid and static/dynamic arena props
+- rendering actors, projectiles, pickups, effects, and in-world HUD state
+- wiring Local Quick Play and browser-created online rooms to the Bevy
+  presentation path
+- retiring PixiJS game-scene runtime code and dependencies after Bevy
+  presentation parity is proven
+
+These gaps do not change the authority model. The host browser remains the
+gameplay authority, guests send input, Cloudflare only hosts and coordinates
+signaling, and presentation systems never author gameplay state.
 
 The browser room environment supplies Bevy Lightyear factories by default:
 hosts create a Bevy Lightyear simulation, guests create a Bevy Lightyear
@@ -154,7 +184,7 @@ The raw-link slice also carries Bevy gameplay messages through Lightyear:
 
 Browser-created rooms send guest gameplay input over Lightyear into the
 host-owned Bevy world, flush host-authored Bevy snapshots back over the state
-DataChannel, and map those Bevy snapshots into the existing renderer-facing
+DataChannel, and map those Bevy snapshots into the existing presentation-facing
 host snapshot shape. Room sessions do not send JSON gameplay snapshots on the
 state channel. Room health diagnostics count recent Bevy fixed-tick cost, the
 binary Lightyear raw-link flushes, and byte sizes as outbound room traffic.
@@ -174,11 +204,11 @@ interpolation pass. Remote players, enemies, projectiles, and arena objects are
 drawn between the previous and current host snapshots, then the current guest's
 fighter receives local presentation prediction from unacknowledged inputs. This
 smooths movement without changing host authority and applies to the Bevy
-snapshots that enter the renderer-facing shape. Prediction replays a bounded
+snapshots that enter the presentation-facing shape. Prediction replays a bounded
 window of unacknowledged local inputs, so the current guest sees movement, aim,
 selected weapon, ammo, cooldown, and firing state react before the host snapshot
 round trip completes. Unacknowledged guest firing inputs can also append
-temporary renderer-facing projectiles with `prediction:` ids for the current
+temporary presentation-facing projectiles with `prediction:` ids for the current
 guest's selected weapon; those projectiles never enter the host simulation and
 disappear when the host snapshot acknowledges the input or supplies the
 authoritative projectile. Each guest render frame sends the latest local input,

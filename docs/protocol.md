@@ -178,10 +178,10 @@ connected peers in large rooms, so a single host frame does not queue every
 peer's full gameplay snapshot at once. Browser-side Bevy Lightyear host and
 guest session helpers bind those raw links to DataChannel-compatible
 transports, queue guest input, flush raw packets, and drain host-authored Bevy
-snapshots. Guests map drained Bevy snapshots into the renderer-facing snapshot
-shape used by the PixiJS presentation layer. JSON messages on `bh-state-v1` are
-invalid gameplay traffic. Host room diagnostics record binary raw-link flushes
-and byte sizes as outbound gameplay traffic.
+snapshots. Guests map drained Bevy snapshots into the presentation-facing
+snapshot shape used by the browser game scene. JSON messages on `bh-state-v1`
+are invalid gameplay traffic. Host room diagnostics record binary raw-link
+flushes and byte sizes as outbound gameplay traffic.
 
 ### Guest Lobby Control
 
@@ -272,8 +272,8 @@ instead of retransmitted.
 
 The host authority runs at 60 ticks per second. Browser-created rooms send
 host-authored Bevy `GameplaySnapshot` messages as binary Lightyear raw-link
-packets on the state channel; guests map them into the renderer-facing host
-snapshot shape. That renderer-facing shape is local TypeScript state, not a
+packets on the state channel; guests map them into the presentation-facing host
+snapshot shape. That presentation-facing shape is local TypeScript state, not a
 JSON DataChannel message. It contains fields like these, with
 `lastAppliedInputSeq` keyed by `playerId`:
 

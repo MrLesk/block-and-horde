@@ -1028,7 +1028,7 @@ describe('presentation runtime boundaries', () => {
     }
   })
 
-  it('keeps canonical docs on PixiJS presentation and Bevy authority', async () => {
+  it('keeps canonical docs on the Bevy presentation target and Bevy authority', async () => {
     const canonicalDocs = [
       'docs/stack.md',
       'docs/simulation.md',
@@ -1044,9 +1044,10 @@ describe('presentation runtime boundaries', () => {
       expect(content, file).not.toMatch(/\bThree\.js\b|\bRapier\b/)
     }
 
-    expect(stackDoc).toContain('PixiJS is the game scene renderer.')
+    expect(stackDoc).toContain('Bevy is the canonical game-scene runtime and presentation owner')
+    expect(stackDoc).toContain('Remaining PixiJS game-scene code is migration residue')
     expect(stackDoc).toContain('The active Rust/WASM authority owns gameplay')
-    expect(simulationDoc).toContain('gameplay state separate from PixiJS display objects')
+    expect(simulationDoc).toContain('gameplay state separate from presentation entities')
   })
 
   it('has no active runtime imports or package dependencies for Three.js', async () => {
