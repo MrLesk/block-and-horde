@@ -9,10 +9,24 @@ import {
   type WasmBevyPresentationProof,
 } from './wasm-bevy-presentation'
 import type { SimulationSnapshot } from '../simulation'
+import { GAME_RENDER_WORLD_UNIT_PX } from '../rendering/render-frame'
 
 export interface BevyPresentationProofViewport {
   width: number
   height: number
+}
+
+export interface BevyPresentationProofCamera {
+  position: {
+    x: number
+    y: number
+  }
+  scale: number
+  viewport: BevyPresentationProofViewport
+}
+
+export interface BevyPresentationSceneSnapshotOptions extends BevyPresentationCombatSnapshotOptions {
+  camera?: BevyPresentationProofCamera | null
 }
 
 export interface BevyPresentationProofRendererOptions {
@@ -31,6 +45,11 @@ export interface BevyPresentationProofRenderer {
   setCombatSnapshot(
     snapshot: SimulationSnapshot,
     options?: BevyPresentationCombatSnapshotOptions,
+  ): BevyPresentationProofFrame
+  setSceneSnapshot(
+    arenaObjects: readonly BevyPresentationArenaObjectSnapshot[],
+    snapshot: SimulationSnapshot,
+    options?: BevyPresentationSceneSnapshotOptions,
   ): BevyPresentationProofFrame
   destroy(): void
 }
@@ -74,6 +93,7 @@ export async function createBevyPresentationProofRenderer(
 }
 
 class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRenderer {
+  private camera: BevyPresentationProofCamera | null = null
   private destroyed = false
 
   constructor(
@@ -113,6 +133,7 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
 
   setArenaObjects(arenaObjects: readonly BevyPresentationArenaObjectSnapshot[]): BevyPresentationProofFrame {
     this.assertActive()
+    this.camera = null
     this.proof.setArenaObjects(arenaObjects)
 
     return this.renderFrame()
@@ -123,6 +144,20 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     options: BevyPresentationCombatSnapshotOptions = {},
   ): BevyPresentationProofFrame {
     this.assertActive()
+    this.camera = null
+    this.proof.setCombatSnapshot(snapshot, options)
+
+    return this.renderFrame()
+  }
+
+  setSceneSnapshot(
+    arenaObjects: readonly BevyPresentationArenaObjectSnapshot[],
+    snapshot: SimulationSnapshot,
+    options: BevyPresentationSceneSnapshotOptions = {},
+  ): BevyPresentationProofFrame {
+    this.assertActive()
+    this.camera = options.camera ?? null
+    this.proof.setArenaObjects(arenaObjects)
     this.proof.setCombatSnapshot(snapshot, options)
 
     return this.renderFrame()
@@ -179,6 +214,7 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
       anchorY: 0.5,
       rotation: tile.rotation,
       alpha: tile.alpha,
+      camera: this.camera,
     })
   }
 
@@ -198,16 +234,17 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
       anchorY: sprite.anchor_y,
       rotation: sprite.rotation,
       alpha: sprite.alpha,
+      camera: this.camera,
     })
 
     if (typeof sprite.progress === 'number') {
-      this.drawProgress(frame, sprite)
+      this.drawProgress(frame, sprite, this.camera)
     }
 
     const label = sprite.label
 
     if (label) {
-      this.drawLabel(frame, sprite, label)
+      this.drawLabel(frame, sprite, label, this.camera)
     }
   }
 
@@ -220,15 +257,15 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     anchorY: number
     rotation: number
     alpha: number
+    camera?: BevyPresentationProofCamera | null
   }): void {
-    const scale = worldToCanvasScale(frame)
-    const canvasX = frame.canvas_width / 2 + options.x * scale
-    const canvasY = frame.canvas_height / 2 + options.y * scale
+    const scale = worldToCanvasScale(frame, options.camera)
+    const point = worldToCanvasPoint(frame, options.x, options.y, options.camera)
     const width = options.width * scale
     const height = options.height * scale
 
     this.context.setTransform(1, 0, 0, 1, 0, 0)
-    this.context.translate(canvasX, canvasY)
+    this.context.translate(point.x, point.y)
     this.context.rotate(options.rotation)
     this.context.globalAlpha = options.alpha
     this.context.drawImage(
@@ -240,10 +277,14 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     )
   }
 
-  private drawProgress(frame: BevyPresentationProofFrame, sprite: BevyPresentationProofSprite): void {
-    const point = worldToCanvasPoint(frame, sprite.x, sprite.y)
-    const width = Math.max(14, sprite.width * worldToCanvasScale(frame) * 0.92)
-    const height = Math.max(3, Math.min(8, sprite.height * worldToCanvasScale(frame) * 0.26))
+  private drawProgress(
+    frame: BevyPresentationProofFrame,
+    sprite: BevyPresentationProofSprite,
+    camera: BevyPresentationProofCamera | null,
+  ): void {
+    const point = worldToCanvasPoint(frame, sprite.x, sprite.y, camera)
+    const width = Math.max(14, sprite.width * worldToCanvasScale(frame, camera) * 0.92)
+    const height = Math.max(3, Math.min(8, sprite.height * worldToCanvasScale(frame, camera) * 0.26))
     const progress = Math.max(0, Math.min(1, sprite.progress ?? 0))
 
     this.context.setTransform(1, 0, 0, 1, 0, 0)
@@ -254,8 +295,13 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
     this.context.fillRect(point.x - width / 2, point.y - height / 2, width * progress, height)
   }
 
-  private drawLabel(frame: BevyPresentationProofFrame, sprite: BevyPresentationProofSprite, label: string): void {
-    const point = worldToCanvasPoint(frame, sprite.x, sprite.y)
+  private drawLabel(
+    frame: BevyPresentationProofFrame,
+    sprite: BevyPresentationProofSprite,
+    label: string,
+    camera: BevyPresentationProofCamera | null,
+  ): void {
+    const point = worldToCanvasPoint(frame, sprite.x, sprite.y, camera)
 
     this.context.setTransform(1, 0, 0, 1, 0, 0)
     this.context.globalAlpha = Math.min(1, sprite.alpha + 0.1)
@@ -273,12 +319,31 @@ class CanvasBevyPresentationProofRenderer implements BevyPresentationProofRender
   }
 }
 
-function worldToCanvasScale(frame: BevyPresentationProofFrame): number {
+function worldToCanvasScale(
+  frame: BevyPresentationProofFrame,
+  camera: BevyPresentationProofCamera | null = null,
+): number {
+  if (camera) {
+    return Math.max(1, camera.scale * GAME_RENDER_WORLD_UNIT_PX)
+  }
+
   return Math.min(frame.canvas_width, frame.canvas_height) / (frame.world_half_extent * 2)
 }
 
-function worldToCanvasPoint(frame: BevyPresentationProofFrame, x: number, y: number): { x: number, y: number } {
-  const scale = worldToCanvasScale(frame)
+function worldToCanvasPoint(
+  frame: BevyPresentationProofFrame,
+  x: number,
+  y: number,
+  camera: BevyPresentationProofCamera | null = null,
+): { x: number, y: number } {
+  const scale = worldToCanvasScale(frame, camera)
+
+  if (camera) {
+    return {
+      x: frame.canvas_width / 2 + (x - camera.position.x) * scale,
+      y: frame.canvas_height / 2 + (y - camera.position.y) * scale,
+    }
+  }
 
   return {
     x: frame.canvas_width / 2 + x * scale,

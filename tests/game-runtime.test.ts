@@ -1803,14 +1803,10 @@ function hostSnapshotFromSimulation(snapshot: SimulationSnapshot): GuestHostSnap
 }
 
 describe('game route runtime mount', () => {
-  it('mounts the game scene renderer and Bevy proof harness through the client-only runtime shell', async () => {
+  it('mounts the Bevy game scene renderer through the client-only runtime shells', async () => {
     const page = await readFile(new URL('../app/pages/game.vue', import.meta.url), 'utf8')
     const component = await readFile(
       new URL('../app/components/game/runtime/GameRuntimeShell.vue', import.meta.url),
-      'utf8',
-    )
-    const bevyProofHarness = await readFile(
-      new URL('../app/components/game/runtime/BevyPresentationProofHarness.vue', import.meta.url),
       'utf8',
     )
     const touchControls = await readFile(
@@ -1828,11 +1824,11 @@ describe('game route runtime mount', () => {
 
     expect(page).toContain('<ClientOnly>')
     expect(page).toContain('<GameRuntimeShell />')
-    expect(component).toContain("import('~/game/rendering')")
-    expect(component).toContain('BevyPresentationProofHarness')
-    expect(component).toContain("route.query.bevyRendererProof === '1'")
-    expect(component).toContain('bevyRendererProofVisible')
-    expect(component).toContain('v-if="bevyRendererProofVisible"')
+    expect(component).toContain('createBevyGameSceneRenderer')
+    expect(component).not.toContain("import('~/game/rendering')")
+    expect(component).not.toContain('BevyPresentationProofHarness')
+    expect(component).not.toContain("route.query.bevyRendererProof === '1'")
+    expect(component).not.toContain('bevyRendererProofVisible')
     expect(component).toContain('ref="rendererHost"')
     expect(component).toContain('renderer?.destroy()')
     expect(component).toContain('createBevyGameSimulation')
@@ -1851,8 +1847,9 @@ describe('game route runtime mount', () => {
     expect(component).toContain('focusedPlayerId: focusedLocalPlayerId()')
     expect(component).toContain('playerLabels: rendererPlayerLabels()')
     expect(component).toContain('simulationPlayerIds')
-    expect(component).toContain('localCoopCameraTarget(nextSnapshot)')
-    expect(component).toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
+    expect(component).toContain('localCoopCameraTarget(nextSnapshot, activeLocalPlayerIds())')
+    expect(component).toContain('cameraSubjects: localCoopCameraSubjects(nextSnapshot, activeLocalPlayerIds())')
+    expect(component).not.toContain('cameraSubjects: nextSnapshot.players.map(player => player.position)')
     expect(component).toContain('syncReadyRoomPlayers')
     expect(component).toContain('runtimeState.input.devices')
     expect(component).toContain('canInputDeviceJoinLocalSeat(inputDevice)')
@@ -1886,13 +1883,6 @@ describe('game route runtime mount', () => {
     expect(component).toContain("previousSnapshot?.lifecycle !== 'running'")
     expect(component).not.toContain('<canvas')
     expect(component).not.toContain('aria-label="Placeholder arena scene"')
-    expect(bevyProofHarness).toContain('createBevyPresentationProofRenderer')
-    expect(bevyProofHarness).toContain('new ResizeObserver')
-    expect(bevyProofHarness).toContain("window.addEventListener('focus', handleFocus)")
-    expect(bevyProofHarness).toContain("window.addEventListener('blur', handleBlur)")
-    expect(bevyProofHarness).toContain('window.cancelAnimationFrame(animationFrameId)')
-    expect(bevyProofHarness).toContain('renderer?.destroy()')
-    expect(bevyProofHarness).toContain('aria-label="Bevy arena proof"')
     expect(touchControls).toContain("import('nipplejs')")
     expect(touchControls).toContain('isTouchControlCapable(window)')
     expect(touchControls).toContain('touchIntentFromNippleVector(data?.vector)')
@@ -1908,6 +1898,7 @@ describe('game route runtime mount', () => {
     expect(touchControls).not.toContain('authority')
     expect(touchControls).not.toContain('protocol')
     expect(onlineHostShell).toContain("player.inputDeviceId === 'touchscreen'")
+    expect(onlineHostShell).toContain('createBevyGameSceneRenderer')
     expect(onlineHostShell).toContain('applyOnlineHostPresentationSmoothing')
     expect(onlineHostShell).toContain('frame.accumulatorMs')
     expect(onlineHostShell).toContain('focusedPlayerId: focusedLocalPlayerId()')
@@ -1917,6 +1908,7 @@ describe('game route runtime mount', () => {
     expect(onlineHostShell).not.toContain('cameraSubjects: snapshot.players.map(player => player.position)')
     expect(onlineHostShell).toContain('v-if="touchPlayerId"')
     expect(onlineGuestShell).toContain('inputDeviceId: string')
+    expect(onlineGuestShell).toContain('createBevyGameSceneRenderer')
     expect(onlineGuestShell).toContain('buildOnlineGuestInputCommand')
     expect(onlineGuestShell).toContain('applyOnlineGuestPresentationPrediction')
     expect(onlineGuestShell).toContain('focusedPlayerId: peer.playerId')
@@ -1925,6 +1917,7 @@ describe('game route runtime mount', () => {
     expect(onlineGuestShell).toContain('cameraSubjects: localCoopCameraSubjects(renderSnapshot, cameraPlayerIds)')
     expect(onlineGuestShell).toContain('cameraTarget: localCoopCameraTarget(snapshot, cameraPlayerIds)')
     expect(onlineGuestShell).toContain('cameraSubjects: localCoopCameraSubjects(snapshot, cameraPlayerIds)')
+    expect(onlineGuestShell).toContain('seq: event.eventSeq')
     expect(onlineGuestShell).not.toContain('cameraSubjects: renderSnapshot.players.map(player => player.position)')
     expect(onlineGuestShell).not.toContain('cameraSubjects: snapshot.players.map(player => player.position)')
     expect(onlineGuestShell).not.toContain('runtimeState.input.players.player1')

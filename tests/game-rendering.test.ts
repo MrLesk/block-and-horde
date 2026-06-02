@@ -1001,7 +1001,7 @@ describe('PixiJS renderer lifecycle', () => {
 })
 
 describe('presentation runtime boundaries', () => {
-  it('keeps PixiJS renderer and presentation modules out of gameplay authority imports', async () => {
+  it('keeps presentation modules out of gameplay authority APIs', async () => {
     const files = [
       ...await projectFiles([
         join(repoRoot, 'app/game/rendering'),
@@ -1017,8 +1017,9 @@ describe('presentation runtime boundaries', () => {
     ]
     const contents = await Promise.all(files.map(async file => [file, await readFile(file, 'utf8')] as const))
     const forbiddenAuthorityImports = [
-      /from ['"][^'"]*(?:bevy-core|simulation-core|game-core|local-playable-match)[^'"]*['"]/,
-      /import\([^)]*(?:bevy-core|simulation-core|game-core|local-playable-match)/,
+      /from ['"][^'"]*(?:simulation-core|game-core|local-playable-match)[^'"]*['"]/,
+      /import\([^)]*(?:simulation-core|game-core|local-playable-match)/,
+      /import\s*\{[^}]*\b(?:createBevyGameSimulation|createBevyLightyearGameSimulation|createBevyLightyearHostPeerSession|createBevyLightyearGuestSession)\b[^}]*\}\s*from ['"][^'"]*bevy-core[^'"]*['"]/,
     ]
     const forbiddenAuthorityCalls = /\b(?:createBevyGameSimulation|createLocalPlayableSimulationConfig|queueCommand|stepTicks|registerPlayer|removeEntity)\b/
 

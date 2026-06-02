@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  createBevyGameSceneRenderer,
   createBevyGameSimulation,
   createBevyPresentationProofRenderer,
   createWasmBevyPresentationProof,
@@ -406,6 +407,97 @@ describe('Bevy presentation proof', () => {
       ]))
     } finally {
       proof.destroy()
+    }
+  })
+
+  it('adapts authoritative game snapshots into the live Bevy scene renderer contract', async () => {
+    const fillRect = vi.fn()
+    const drawImage = vi.fn()
+    const fillText = vi.fn()
+    const context = {
+      fillStyle: '',
+      font: '',
+      globalAlpha: 1,
+      textAlign: 'start',
+      textBaseline: 'alphabetic',
+      fillRect,
+      drawImage,
+      fillText,
+      rotate: vi.fn(),
+      setTransform: vi.fn(),
+      translate: vi.fn(),
+    } as unknown as CanvasRenderingContext2D
+    const canvas = {
+      className: '',
+      dataset: {},
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => context),
+      remove: vi.fn(),
+    } as unknown as HTMLCanvasElement
+    const appendChild = vi.fn()
+    const container = {
+      clientWidth: 640,
+      clientHeight: 360,
+      appendChild,
+    } as unknown as HTMLElement
+    const fakeImage = { width: 32, height: 32 } as unknown as CanvasImageSource
+    const smokeFrames: unknown[] = []
+    const previousSmokeHook = (globalThis as typeof globalThis & {
+      __blockAndHordeSmokeRenderFrame?: (sample: unknown) => void
+    }).__blockAndHordeSmokeRenderFrame
+
+    ;(globalThis as typeof globalThis & {
+      __blockAndHordeSmokeRenderFrame?: (sample: unknown) => void
+    }).__blockAndHordeSmokeRenderFrame = sample => smokeFrames.push(sample)
+
+    const renderer = await createBevyGameSceneRenderer(container, {
+      createCanvas: () => canvas,
+      loadImage: async () => fakeImage,
+      localPlayerIds: ['player1'],
+      focusedPlayerId: 'player1',
+      playerLabels: { player1: 'P1' },
+    })
+    const snapshot = combatPresentationSnapshot()
+
+    try {
+      const frame = renderer.renderSnapshot(snapshot, {
+        viewport: { width: 640, height: 360 },
+        localPlayerIds: ['player1'],
+        focusedPlayerId: 'player1',
+        playerLabels: { player1: 'P1' },
+        cameraTarget: snapshot.players.find(player => player.id === 'player1')?.position,
+        cameraSubjects: [snapshot.players.find(player => player.id === 'player1')!.position],
+        events: combatPresentationEvents().slice(0, 2),
+        nowMs: 250,
+      })
+
+      expect(appendChild).toHaveBeenCalledWith(canvas)
+      expect(canvas.dataset.bevyPresentationProof).toBe('true')
+      expect(frame.snapshotSeq).toBe(snapshot.snapshotSeq)
+      expect(frame.camera.viewport).toEqual({ width: 640, height: 360 })
+      expect(frame.camera.position).toEqual(snapshot.players.find(player => player.id === 'player1')?.position)
+      expect(frame.entities.some(entity => entity.id === 'player:player1')).toBe(true)
+      expect(drawImage).toHaveBeenCalled()
+      expect(fillText).toHaveBeenCalledWith('P1', expect.any(Number), expect.any(Number))
+      expect(smokeFrames).toContainEqual(expect.objectContaining({
+        snapshotSeq: snapshot.snapshotSeq,
+        focusedPlayerId: 'player1',
+        localPlayerIds: ['player1'],
+        projectileCount: 3,
+      }))
+
+      renderer.destroy()
+
+      expect(canvas.remove).toHaveBeenCalledTimes(1)
+      expect(() => renderer.renderSnapshot(snapshot, {
+        viewport: { width: 640, height: 360 },
+      })).toThrow('Bevy game scene renderer is destroyed.')
+    } finally {
+      renderer.destroy()
+      ;(globalThis as typeof globalThis & {
+        __blockAndHordeSmokeRenderFrame?: (sample: unknown) => void
+      }).__blockAndHordeSmokeRenderFrame = previousSmokeHook
     }
   })
 })

@@ -45,16 +45,15 @@ Worker origin defaults to `http://127.0.0.1:8787`. Set
 `BLOCK_AND_HORDE_NUXT_DEV_PORT` or `BLOCK_AND_HORDE_DEV_PORT` only when those
 ports are unavailable.
 
-## Bevy Presentation Proof
+## Bevy Presentation
 
-The game route includes an opt-in Bevy presentation bootstrap harness at
-`http://127.0.0.1:8787/game?bevyRendererProof=1`. The harness mounts inside the
-same client-only game shell as the playable runtime, appends one canvas, loads
-committed arena PNG references from `/assets/game/v1`, tracks resize and
-focus/blur state through Bevy WASM, and destroys its canvas and Bevy state on
-unmount.
+The game route mounts the Bevy presentation path for Local Quick Play and
+browser-created rooms. The runtime appends one Bevy presentation canvas, loads
+committed PNG references from `/assets/game/v1`, follows the same-computer
+fighters for camera framing, and destroys its canvas and Bevy presentation
+state on unmount.
 
-Run the focused proof checks with:
+Run the focused Bevy presentation checks with:
 
 ```bash
 bunx vitest run tests/bevy-presentation-proof.test.ts

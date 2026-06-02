@@ -9,9 +9,13 @@ import {
   type GameAudioRuntime,
 } from '~/game/audio'
 import { applyOnlineHostPresentationSmoothing } from '~/components/game/runtime/online-host-presentation'
+import {
+  createBevyGameSceneRenderer,
+  type BevyGameSceneRenderer,
+} from '~/game/bevy-core'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { HostRoomClient } from '~/game/multiplayer/room'
-import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
+import { buildGameRenderFrame, type GameRenderCamera } from '~/game/rendering'
 import {
   createGameRuntime,
   localCoopCameraSubjects,
@@ -46,7 +50,7 @@ let animationFrameId: number | null = null
 let disposed = false
 let lastFrameMs: number | null = null
 let audioRuntime: GameAudioRuntime | null = null
-let renderer: GameSceneRenderer | null = null
+let renderer: BevyGameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
@@ -136,8 +140,7 @@ async function mountArena(): Promise<void> {
     throw new Error('Online host renderer host is missing.')
   }
 
-  const { createGameSceneRenderer } = await import('~/game/rendering')
-  const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
+  const rendererInstance = await createBevyGameSceneRenderer(rendererHost.value, {
     localPlayerIds: localPlayerIds(),
     focusedPlayerId: focusedLocalPlayerId(),
     playerLabels: rendererPlayerLabels(),

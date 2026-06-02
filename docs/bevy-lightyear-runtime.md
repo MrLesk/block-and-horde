@@ -58,9 +58,8 @@ match and a browser-loadable WASM bridge for TypeScript integration:
 - room peer sessions use the Bevy Lightyear gameplay transport and feed guest
   render state from host-authored Bevy snapshots
 - generated `wasm-bindgen` browser module under `app/game/bevy-core/generated`
-- an opt-in Bevy presentation bootstrap proof at `/game?bevyRendererProof=1`
-  that mounts through the Nuxt game shell, owns resize/focus/destroy state in
-  Bevy WASM, and references committed `/assets/game/v1` PNG arena assets
+- a Bevy presentation canvas mounted by Local Quick Play, online host rooms, and
+  online guest rooms through the Nuxt game shell
 - Bevy-authored arena presentation frame data for deterministic floor tiles,
   floor decals, visual wall corners, and snapshot-driven wall, entrance, spawn,
   crate, barrel, buildable-wall, and placed-barrel sprites
@@ -77,10 +76,9 @@ The Bevy runtime is the canonical target for both gameplay authority and
 game-scene presentation. The current implemented gameplay slice already owns
 match state, physics, collision, waves, pickups, combat, revive, buildables, and
 Lightyear room traffic. Browser mounting, asset loading, audio gesture bridging,
-lobby handoff, room restart, and the player-facing active presentation mount are
-still owned by the TypeScript room shell while the Bevy proof is wired into the
-runtime. Arena objects are Bevy-owned and solid arena objects constrain actors
-and projectiles in the Bevy tick.
+lobby handoff, room restart, HUD overlays, touch controls, and teardown are
+still owned by the TypeScript room shell. Arena objects are Bevy-owned and solid
+arena objects constrain actors and projectiles in the Bevy tick.
 Entrance objects start the first horde wave and spawn warning-state zombies
 that become active after the warning duration. The TypeScript adapter
 accumulates render-frame elapsed time into fixed 60 Hz ticks, so sub-frame
@@ -129,22 +127,25 @@ projectiles, buildable walls, barrels, transient combat effects, camera
 framing, and in-world player state. These systems remain presentation-only
 unless a gameplay rule explicitly places data in the authoritative simulation.
 
-The current browser proof is a migration harness, not the player-facing arena
-renderer. The Nuxt game shell can mount the proof with `?bevyRendererProof=1`,
-append one canvas, load the committed arena PNG references emitted by Bevy WASM,
-render the deterministic tile grid, decals, visual corners, arena object
-sprites, directional actors, projectiles, pickups, event effects, and in-world
-player state, respond to resize and focus changes, and destroy the canvas and
-Bevy proof state on unmount. Gameplay and Lightyear authority remain in the
-existing Bevy gameplay runtime. Terrain, decals, visual corners, labels,
-progress bars, markers, and event effects are presentation-only; walls,
-entrances, spawn marker, crates, barrels, buildables, players, enemies,
-projectiles, and pickups come from authoritative snapshots and gameplay events.
+The Nuxt game shell mounts the Bevy presentation path for Local Quick Play,
+online hosts, and online guests. That path appends one canvas, loads committed
+PNG references emitted by Bevy WASM, renders the deterministic tile grid,
+decals, visual corners, arena object sprites, directional actors, projectiles,
+pickups, event effects, and in-world player state, responds to resize, and
+destroys the canvas and Bevy presentation state on unmount. Gameplay and
+Lightyear authority remain in the existing Bevy gameplay runtime. Terrain,
+decals, visual corners, labels, progress bars, markers, and event effects are
+presentation-only; walls, entrances, spawn marker, crates, barrels, buildables,
+players, enemies, projectiles, and pickups come from authoritative snapshots and
+gameplay events.
+
+Camera framing uses only fighters controlled by the current browser/computer.
+Online hosts frame host-local same-computer fighters, and online guests frame
+the guest's own fighter. Remote invited fighters still render in the arena, but
+they do not pull another computer's camera away from its local players.
 
 The implementation gaps are:
 
-- wiring Local Quick Play and browser-created online rooms to the Bevy
-  presentation path
 - retiring PixiJS game-scene runtime code and dependencies after Bevy
   presentation parity is proven
 

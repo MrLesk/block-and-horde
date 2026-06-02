@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
-import { useRoute } from 'vue-router'
 
 import GameHudOverlay from '~/components/game/hud/GameHudOverlay.vue'
-import BevyPresentationProofHarness from '~/components/game/runtime/BevyPresentationProofHarness.vue'
 import TouchControlsOverlay from '~/components/game/runtime/TouchControlsOverlay.vue'
-import { createBevyGameSimulation } from '~/game/bevy-core'
+import {
+  createBevyGameSceneRenderer,
+  createBevyGameSimulation,
+  type BevyGameSceneRenderer,
+} from '~/game/bevy-core'
 import type { GameSimulation } from '~/game/simulation-core'
 import {
   collectGameAudioCues,
@@ -14,11 +16,12 @@ import {
   type GameAudioRuntime,
 } from '~/game/audio'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
-import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
+import { buildGameRenderFrame, type GameRenderCamera } from '~/game/rendering'
 import {
   canInputDeviceJoinLocalSeat,
   createLocalPlayableSimulationConfig,
   createGameRuntime,
+  localCoopCameraSubjects,
   localCoopCameraTarget,
   readPointerAimDirection,
   readPointerMovementIntent,
@@ -40,7 +43,7 @@ let animationFrameId: number | null = null
 let disposed = false
 let lastFrameMs: number | null = null
 let audioRuntime: GameAudioRuntime | null = null
-let renderer: GameSceneRenderer | null = null
+let renderer: BevyGameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 let simulation: GameSimulation | null = null
 let enteringArena = false
@@ -49,7 +52,6 @@ const localPlayerIds = simulationPlayerIds satisfies readonly SimulationPlayerId
 type LocalPlayerId = typeof localPlayerIds[number]
 const inputSeqByPlayer = playerNumberRecord()
 
-const route = useRoute()
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
 const localFlowPhase = shallowRef<'ready-room' | 'arena'>('ready-room')
 const runtimeController = shallowRef<GameRuntimeController | null>(null)
@@ -71,7 +73,6 @@ const hudState = computed(() => {
 })
 const readyRoomVisible = computed(() => localFlowPhase.value === 'ready-room')
 const arenaVisible = computed(() => localFlowPhase.value === 'arena')
-const bevyRendererProofVisible = computed(() => route.query.bevyRendererProof === '1')
 const canEnterArena = computed(() => readyRoomVisible.value && activeLocalPlayerIds().length > 0)
 const touchPlayerId = computed(() =>
   activeLocalPlayerIds().find(playerId => localSeatState.value[playerId].inputDeviceId === 'touchscreen') ?? null,
@@ -108,10 +109,6 @@ const handleAudioGesture = () => {
 }
 
 onMounted(() => {
-  if (bevyRendererProofVisible.value) {
-    return
-  }
-
   audioRuntime = createGameAudioRuntime()
   window.addEventListener('keydown', handleGlobalKeyDown)
   window.addEventListener('keydown', handleAudioGesture)
@@ -193,8 +190,7 @@ async function mountRenderer(
     throw new Error('Game renderer host is missing.')
   }
 
-  const { createGameSceneRenderer } = await import('~/game/rendering')
-  const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
+  const rendererInstance = await createBevyGameSceneRenderer(rendererHost.value, {
     localPlayerIds: activeLocalPlayerIds(),
     focusedPlayerId: focusedLocalPlayerId(),
     playerLabels: rendererPlayerLabels(),
@@ -239,8 +235,8 @@ function renderFrame(
     localPlayerIds: activeLocalPlayerIds(),
     focusedPlayerId: focusedLocalPlayerId(),
     playerLabels: rendererPlayerLabels(),
-    cameraTarget: localCoopCameraTarget(nextSnapshot),
-    cameraSubjects: nextSnapshot.players.map(player => player.position),
+    cameraTarget: localCoopCameraTarget(nextSnapshot, activeLocalPlayerIds()),
+    cameraSubjects: localCoopCameraSubjects(nextSnapshot, activeLocalPlayerIds()),
     events: stepResult.events,
     nowMs,
   })
@@ -588,9 +584,8 @@ function requireSimulation(): GameSimulation {
     </h1>
     <div class="absolute inset-0 bg-[linear-gradient(rgba(244,240,223,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(244,240,223,0.03)_1px,transparent_1px)] bg-[size:42px_42px]" />
     <div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#1a2118] to-transparent" />
-    <BevyPresentationProofHarness v-if="bevyRendererProofVisible" />
     <section
-      v-else-if="readyRoomVisible"
+      v-if="readyRoomVisible"
       class="relative mx-auto flex min-h-screen w-full max-w-6xl flex-col justify-center gap-6 px-4 py-8 sm:px-6"
       aria-label="Local ready room"
     >

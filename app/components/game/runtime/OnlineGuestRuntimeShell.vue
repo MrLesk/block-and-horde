@@ -9,9 +9,13 @@ import {
   interpolateOnlineGuestPresentationSnapshot,
   resolveOnlineGuestPresentationSnapshots,
 } from '~/components/game/runtime/online-guest-prediction'
+import {
+  createBevyGameSceneRenderer,
+  type BevyGameSceneRenderer,
+} from '~/game/bevy-core'
 import { buildGameHudState, buildTouchWeaponState } from '~/game/hud'
 import type { GuestRoomClient } from '~/game/multiplayer/room'
-import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
+import { buildGameRenderFrame, type GameRenderCamera } from '~/game/rendering'
 import {
   createGameRuntime,
   localCoopCameraSubjects,
@@ -38,7 +42,7 @@ let disposed = false
 let lastHostSnapshotReceivedAtMs = 0
 let lastHostSnapshotSeq: number | null = null
 let lastRenderedEventSeq = 0
-let renderer: GameSceneRenderer | null = null
+let renderer: BevyGameSceneRenderer | null = null
 let runtime: GameRuntimeController | null = null
 
 const rendererHost = useTemplateRef<HTMLElement>('rendererHost')
@@ -95,8 +99,7 @@ async function mountArena(): Promise<void> {
     throw new Error('Online guest renderer host is missing.')
   }
 
-  const { createGameSceneRenderer } = await import('~/game/rendering')
-  const rendererInstance = await createGameSceneRenderer(rendererHost.value, {
+  const rendererInstance = await createBevyGameSceneRenderer(rendererHost.value, {
     focusedPlayerId: props.client.peerSnapshot()?.playerId ?? null,
     playerLabels: rendererPlayerLabels(),
   })
@@ -234,6 +237,7 @@ function unreadSimulationEvents(peer: GuestPeerSnapshot): SimulationEvent[] {
   }
 
   return events.map(event => ({
+    seq: event.eventSeq,
     tick: event.hostTick,
     kind: event.kind,
     ...event.data,

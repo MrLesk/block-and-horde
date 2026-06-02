@@ -1,7 +1,14 @@
 export {
+  BevyGameSceneRenderer,
+  createBevyGameSceneRenderer,
+  type BevyGameSceneRendererOptions,
+} from './bevy-game-scene-renderer'
+export {
   createBevyPresentationProofRenderer,
   type BevyPresentationProofRenderer,
+  type BevyPresentationProofCamera,
   type BevyPresentationProofRendererOptions,
+  type BevyPresentationSceneSnapshotOptions,
   type BevyPresentationProofViewport,
 } from './bevy-presentation-proof-renderer'
 export {
