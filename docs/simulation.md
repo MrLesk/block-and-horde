@@ -33,6 +33,11 @@ sprites outside the simulation. Arena wall segments, entrances, spawn marker,
 crates, barrels, player-placed walls, and player-placed barrels are rendered
 from authoritative arena object snapshots, and presentation systems do not add,
 remove, or mutate those gameplay objects.
+Directional actors, projectiles, pickups, in-world player indicators, and
+transient combat effects are also presentation output derived from
+authoritative snapshots and gameplay events. They do not create players,
+enemies, projectiles, pickups, arena objects, network messages, or simulation
+events.
 
 ## Tick Model
 
@@ -96,7 +101,7 @@ Cloudflare authoritative over gameplay.
 
 Defeated enemies and collected pickups are removed from authoritative snapshots
 after their gameplay event is emitted. Projectiles leave the simulation when
-they collide or reach their lifetime. Cosmetic particles, gore, flashes, and
+they collide or reach their lifetime. Cosmetic particles, flashes, pulses, and
 break feedback remain renderer-owned and are not part of simulation state or
 host snapshots.
 
@@ -167,9 +172,9 @@ and nearby enemies.
 Destroyed barrels emit authoritative explosion and destruction events but do not
 spawn persistent fragments. Barrel explosions defeat any active basic zombie
 caught inside the blast; brutes and runners receive the normal scaled explosion
-damage from the same event. Purely cosmetic particles, gore, and break feedback
-are renderer-owned effects and are not represented in simulation state or
-authoritative snapshots.
+damage from the same event. Purely cosmetic particles, flashes, pulses, and
+break feedback are renderer-owned effects and are not represented in simulation
+state or authoritative snapshots.
 
 Entrance and spawn markers are serializable arena objects for placement. They do
 not block movement or take combat damage.

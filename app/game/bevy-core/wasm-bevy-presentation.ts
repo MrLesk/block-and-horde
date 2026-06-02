@@ -2,6 +2,7 @@ import {
   BevyPresentationProof as WasmBevyPresentationProofCore,
 } from './generated/block_and_horde_bevy.js'
 import { loadBevyCoreWasm } from './wasm-bevy-gameplay'
+import type { SimulationEvent, SimulationPlayerId, SimulationSnapshot } from '../simulation'
 
 export interface BevyPresentationProofAsset {
   id: string
@@ -32,6 +33,9 @@ export interface BevyPresentationProofSprite {
   rotation: number
   alpha: number
   z_index: number
+  label?: string | null
+  progress?: number | null
+  tint?: number | null
 }
 
 export interface BevyPresentationVector {
@@ -62,6 +66,14 @@ export interface BevyPresentationProofFrame {
   floor_decals: BevyPresentationProofSprite[]
   static_props: BevyPresentationProofSprite[]
   arena_objects: BevyPresentationProofSprite[]
+  combat_sprites: BevyPresentationProofSprite[]
+}
+
+export interface BevyPresentationCombatSnapshotOptions {
+  events?: readonly SimulationEvent[]
+  localPlayerIds?: readonly SimulationPlayerId[]
+  nowMs?: number
+  playerLabels?: Readonly<Record<SimulationPlayerId, string>>
 }
 
 export interface WasmBevyPresentationProofOptions {
@@ -103,6 +115,14 @@ export class WasmBevyPresentationProof {
     this.core.setArenaObjects(JSON.stringify(arenaObjects.map(wasmArenaObjectSnapshot)))
   }
 
+  setCombatSnapshot(
+    snapshot: SimulationSnapshot,
+    options: BevyPresentationCombatSnapshotOptions = {},
+  ): void {
+    this.assertActive()
+    this.core.setCombatSnapshot(JSON.stringify(wasmCombatSnapshot(snapshot, options)))
+  }
+
   renderFrame(): BevyPresentationProofFrame {
     this.assertActive()
 
@@ -126,8 +146,86 @@ export class WasmBevyPresentationProof {
   }
 }
 
+function wasmCombatSnapshot(
+  snapshot: SimulationSnapshot,
+  options: BevyPresentationCombatSnapshotOptions,
+) {
+  const playersById = new Map(snapshot.players.map(player => [player.id, player]))
+
+  return {
+    tick: snapshot.tick,
+    now_ms: options.nowMs ?? 0,
+    local_player_ids: [...(options.localPlayerIds ?? [])],
+    player_labels: options.playerLabels ?? {},
+    players: snapshot.players.map(player => ({
+      id: player.id,
+      position: vectorTuple(player.position),
+      movement_intent: vectorTuple(player.movementIntent),
+      aim_direction: vectorTuple(player.aimDirection),
+      status: player.status,
+      current_weapon: player.currentWeapon,
+      health: player.health,
+      max_health: player.maxHealth,
+      weapons: Object.fromEntries(Object.entries(player.weapons).map(([kind, weapon]) => [kind, {
+        available: weapon.available,
+        ammo: weapon.ammo,
+        cooldown_ticks_remaining: weapon.cooldownTicksRemaining,
+      }])),
+      revive_progress: player.revive
+        ? player.revive.progressTicks / Math.max(1, player.revive.requiredTicks)
+        : null,
+      revive_blocked: Boolean(player.revive?.blockedByEnemyId),
+    })),
+    enemies: snapshot.enemies.map(enemy => ({
+      id: enemy.id,
+      kind: enemy.kind,
+      status: enemy.status,
+      position: vectorTuple(enemy.position),
+      velocity: vectorTuple(enemy.velocity),
+      knockback_velocity: vectorTuple(enemy.knockbackVelocity),
+      target_position: enemy.targetPlayerId
+        ? nullableVectorTuple(playersById.get(enemy.targetPlayerId)?.position)
+        : null,
+      spawn_started_tick: enemy.spawnStartedTick,
+      spawn_activation_tick: enemy.spawnActivationTick,
+    })),
+    projectiles: snapshot.projectiles.map(projectile => ({
+      id: projectile.id,
+      kind: projectile.kind,
+      position: vectorTuple(projectile.position),
+      velocity: vectorTuple(projectile.velocity),
+      blast_radius: projectile.blastRadius,
+      age_ticks: projectile.ageTicks,
+      lifetime_ticks: projectile.lifetimeTicks,
+    })),
+    pickups: snapshot.pickups.map(pickup => ({
+      id: pickup.id,
+      kind: pickup.kind,
+      position: vectorTuple(pickup.position),
+      available: pickup.available,
+    })),
+    events: (options.events ?? []).map(event => ({
+      seq: event.seq,
+      kind: event.kind,
+      entity_id: 'entityId' in event ? event.entityId : undefined,
+      player_id: 'playerId' in event ? event.playerId : undefined,
+      position: 'position' in event ? nullableVectorTuple(event.position) : null,
+      radius: 'radius' in event ? event.radius : undefined,
+      knockback_impulse: 'knockbackImpulse' in event ? event.knockbackImpulse : undefined,
+    })),
+  }
+}
+
+function nullableVectorTuple(vector: BevyPresentationVector | null | undefined): [number, number] | null {
+  return vector ? vectorTuple(vector) : null
+}
+
 function normalizePresentationDimension(value: number): number {
   return Math.max(1, Math.floor(value))
+}
+
+function vectorTuple(vector: BevyPresentationVector): [number, number] {
+  return [vector.x, vector.y]
 }
 
 function wasmArenaObjectSnapshot(arenaObject: BevyPresentationArenaObjectSnapshot) {

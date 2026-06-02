@@ -542,6 +542,28 @@ pub struct PresentationArenaObjects {
     pub objects: Vec<PresentationArenaObjectSnapshot>,
 }
 
+#[derive(Resource, Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct PresentationCombatState {
+    #[serde(default)]
+    pub tick: u64,
+    #[serde(default)]
+    pub now_ms: f32,
+    #[serde(default)]
+    pub local_player_ids: Vec<String>,
+    #[serde(default)]
+    pub player_labels: HashMap<String, String>,
+    #[serde(default)]
+    pub players: Vec<PresentationPlayerSnapshot>,
+    #[serde(default)]
+    pub enemies: Vec<PresentationEnemySnapshot>,
+    #[serde(default)]
+    pub projectiles: Vec<PresentationProjectileSnapshot>,
+    #[serde(default)]
+    pub pickups: Vec<PresentationPickupSnapshot>,
+    #[serde(default)]
+    pub events: Vec<PresentationEventSnapshot>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PresentationProofFrame {
     pub frame: u64,
@@ -557,6 +579,7 @@ pub struct PresentationProofFrame {
     pub floor_decals: Vec<PresentationProofSprite>,
     pub static_props: Vec<PresentationProofSprite>,
     pub arena_objects: Vec<PresentationProofSprite>,
+    pub combat_sprites: Vec<PresentationProofSprite>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -591,6 +614,9 @@ pub struct PresentationProofSprite {
     pub rotation: f32,
     pub alpha: f32,
     pub z_index: i32,
+    pub label: Option<String>,
+    pub progress: Option<f32>,
+    pub tint: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -601,6 +627,99 @@ pub struct PresentationArenaObjectSnapshot {
     pub position: [f32; 2],
     pub size: [f32; 2],
     pub solid: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct PresentationWeaponStateSnapshot {
+    #[serde(default)]
+    pub available: bool,
+    pub ammo: Option<u16>,
+    #[serde(default)]
+    pub cooldown_ticks_remaining: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PresentationPlayerSnapshot {
+    pub id: String,
+    pub position: [f32; 2],
+    #[serde(default)]
+    pub movement_intent: [f32; 2],
+    #[serde(default = "presentation_default_aim_direction")]
+    pub aim_direction: [f32; 2],
+    #[serde(default = "presentation_default_alive_status")]
+    pub status: String,
+    #[serde(default = "presentation_default_weapon")]
+    pub current_weapon: String,
+    #[serde(default)]
+    pub health: i32,
+    #[serde(default = "presentation_default_max_health")]
+    pub max_health: i32,
+    #[serde(default)]
+    pub weapons: HashMap<String, PresentationWeaponStateSnapshot>,
+    #[serde(default)]
+    pub revive_progress: Option<f32>,
+    #[serde(default)]
+    pub revive_blocked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PresentationEnemySnapshot {
+    pub id: String,
+    #[serde(default = "presentation_default_enemy_kind")]
+    pub kind: String,
+    #[serde(default = "presentation_default_enemy_status")]
+    pub status: String,
+    pub position: [f32; 2],
+    #[serde(default)]
+    pub velocity: [f32; 2],
+    #[serde(default)]
+    pub knockback_velocity: [f32; 2],
+    #[serde(default)]
+    pub target_position: Option<[f32; 2]>,
+    #[serde(default)]
+    pub spawn_started_tick: Option<u64>,
+    #[serde(default)]
+    pub spawn_activation_tick: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PresentationProjectileSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub position: [f32; 2],
+    #[serde(default)]
+    pub velocity: [f32; 2],
+    #[serde(default)]
+    pub blast_radius: Option<f32>,
+    #[serde(default)]
+    pub age_ticks: u16,
+    #[serde(default = "presentation_default_projectile_lifetime")]
+    pub lifetime_ticks: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PresentationPickupSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub position: [f32; 2],
+    #[serde(default = "presentation_default_true")]
+    pub available: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PresentationEventSnapshot {
+    pub seq: u64,
+    pub kind: String,
+    #[serde(default)]
+    pub entity_id: Option<String>,
+    #[serde(default)]
+    pub player_id: Option<String>,
+    #[serde(default)]
+    pub position: Option<[f32; 2]>,
+    #[serde(default)]
+    pub radius: Option<f32>,
+    #[serde(default)]
+    pub knockback_impulse: Option<f32>,
 }
 
 #[wasm_bindgen]
@@ -678,6 +797,7 @@ pub fn build_presentation_proof_app(width: u32, height: u32) -> App {
         frame: 0,
     })
     .init_resource::<PresentationArenaObjects>()
+    .init_resource::<PresentationCombatState>()
     .add_plugins(BevyPresentationProofPlugin);
     app
 }
@@ -1285,6 +1405,19 @@ impl BevyPresentationProof {
         Ok(())
     }
 
+    #[wasm_bindgen(js_name = setCombatSnapshot)]
+    pub fn set_combat_snapshot(&mut self, combat_json: String) -> Result<(), JsValue> {
+        let combat: PresentationCombatState = serde_json::from_str(&combat_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+
+        *self
+            .app
+            .world_mut()
+            .resource_mut::<PresentationCombatState>() = combat;
+
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = renderFrame)]
     pub fn render_frame(&mut self) -> Result<String, JsValue> {
         self.app.update();
@@ -1534,10 +1667,24 @@ const PRESENTATION_WORLD_DEPTH_BASE: f32 = 1000.0;
 const PRESENTATION_WORLD_DEPTH_STEP: f32 = 10.0;
 const PRESENTATION_CENTER_ANCHOR: [f32; 2] = [0.5, 0.5];
 const PRESENTATION_PROP_ANCHOR: [f32; 2] = [0.5, 0.76];
+const PRESENTATION_FOOT_ANCHOR: [f32; 2] = [0.5, 0.84];
+const PRESENTATION_PICKUP_ANCHOR: [f32; 2] = [0.5, 0.74];
+const PRESENTATION_EFFECT_LIMIT: usize = 48;
+const PRESENTATION_ACTOR_DIRECTIONS: [&str; 8] = [
+    "east",
+    "southeast",
+    "south",
+    "southwest",
+    "west",
+    "northwest",
+    "north",
+    "northeast",
+];
 
 fn presentation_proof_frame(world: &World) -> PresentationProofFrame {
     let state = world.resource::<PresentationProofState>();
     let arena_objects = world.resource::<PresentationArenaObjects>();
+    let combat = world.resource::<PresentationCombatState>();
 
     PresentationProofFrame {
         frame: state.frame,
@@ -1553,11 +1700,12 @@ fn presentation_proof_frame(world: &World) -> PresentationProofFrame {
         floor_decals: presentation_floor_decals(state.focused),
         static_props: presentation_static_props(state.focused),
         arena_objects: presentation_arena_object_sprites(&arena_objects.objects, state.focused),
+        combat_sprites: presentation_combat_sprites(combat, state.focused),
     }
 }
 
 fn presentation_proof_assets() -> Vec<PresentationProofAsset> {
-    [
+    let mut assets = [
         ("floor", "/assets/game/v1/arena/floor-tile.png"),
         (
             "floor-cracked",
@@ -1584,13 +1732,100 @@ fn presentation_proof_assets() -> Vec<PresentationProofAsset> {
             "placed-barrel",
             "/assets/game/v1/breakables/placed-barrel.png",
         ),
+        ("weapon.pistol", "/assets/game/v1/weapons/pistol.png"),
+        ("weapon.shotgun", "/assets/game/v1/weapons/shotgun.png"),
+        ("weapon.grenade", "/assets/game/v1/weapons/grenade.png"),
+        (
+            "projectile.pistol-round",
+            "/assets/game/v1/projectiles/pistol-round.png",
+        ),
+        (
+            "projectile.shotgun-pellet",
+            "/assets/game/v1/projectiles/shotgun-pellet.png",
+        ),
+        (
+            "projectile.grenade",
+            "/assets/game/v1/projectiles/grenade.png",
+        ),
+        ("pickup.health", "/assets/game/v1/pickups/health.png"),
+        ("pickup.ammo", "/assets/game/v1/pickups/ammo.png"),
+        ("pickup.shotgun", "/assets/game/v1/pickups/shotgun.png"),
+        ("pickup.grenades", "/assets/game/v1/pickups/grenades.png"),
+        (
+            "effect.explosion-core",
+            "/assets/game/v1/effects/explosion-core.png",
+        ),
+        (
+            "effect.ground-shadow",
+            "/assets/game/v1/effects/ground-shadow.png",
+        ),
+        ("effect.hit-spark", "/assets/game/v1/effects/hit-spark.png"),
+        (
+            "effect.muzzle-flash",
+            "/assets/game/v1/effects/muzzle-flash.png",
+        ),
+        (
+            "effect.blast-ring",
+            "/assets/game/v1/effects/blast-ring.png",
+        ),
+        (
+            "effect.revive-pulse",
+            "/assets/game/v1/effects/revive-pulse.png",
+        ),
+        ("ui.downed-marker", "/assets/game/v1/ui/downed-marker.png"),
+        ("ui.wave-marker", "/assets/game/v1/ui/wave-marker.png"),
+        (
+            "ui.local-player-marker",
+            "/assets/game/v1/ui/local-player-marker.png",
+        ),
+        (
+            "ui.remote-player-marker",
+            "/assets/game/v1/ui/remote-player-marker.png",
+        ),
+        (
+            "ui.player-nameplate",
+            "/assets/game/v1/ui/player-nameplate.png",
+        ),
+        ("ui.health-bar", "/assets/game/v1/ui/health-bar.png"),
+        ("ui.ammo-pips", "/assets/game/v1/ui/ammo-pips.png"),
+        ("ui.danger-marker", "/assets/game/v1/ui/danger-marker.png"),
+        ("ui.status-chevron", "/assets/game/v1/ui/status-chevron.png"),
     ]
     .into_iter()
     .map(|(id, path)| PresentationProofAsset {
         id: id.to_owned(),
         path: path.to_owned(),
     })
-    .collect()
+    .collect::<Vec<_>>();
+
+    for slot in 1..=16 {
+        for direction in PRESENTATION_ACTOR_DIRECTIONS {
+            assets.push(PresentationProofAsset {
+                id: format!("player.p{slot:02}.{direction}"),
+                path: format!("/assets/game/v1/characters/player-p{slot:02}-{direction}.png"),
+            });
+        }
+    }
+
+    for (alias, slot) in [("player.host", 1), ("player.guest", 2)] {
+        for direction in PRESENTATION_ACTOR_DIRECTIONS {
+            assets.push(PresentationProofAsset {
+                id: format!("{alias}.{direction}"),
+                path: format!("/assets/game/v1/characters/player-p{slot:02}-{direction}.png"),
+            });
+        }
+    }
+
+    for enemy_kind in ["zombie", "brute", "runner"] {
+        for direction in PRESENTATION_ACTOR_DIRECTIONS {
+            assets.push(PresentationProofAsset {
+                id: format!("enemy.{enemy_kind}.{direction}"),
+                path: format!("/assets/game/v1/characters/enemy-{enemy_kind}-{direction}.png"),
+            });
+        }
+    }
+
+    assets
 }
 
 fn presentation_terrain_tiles(focused: bool) -> Vec<PresentationProofTile> {
@@ -1725,6 +1960,152 @@ fn presentation_arena_object_sprites(
     sprites
 }
 
+fn presentation_combat_sprites(
+    combat: &PresentationCombatState,
+    focused: bool,
+) -> Vec<PresentationProofSprite> {
+    let mut sprites = Vec::new();
+
+    for pickup in combat.pickups.iter().filter(|pickup| pickup.available) {
+        let z_index = presentation_world_depth(pickup.position[1], 6.0);
+        sprites.push(presentation_sprite(
+            &format!("pickup:{}", pickup.id),
+            "pickup",
+            presentation_pickup_asset_id(&pickup.kind),
+            pickup.position,
+            [1.12, 1.12],
+            PRESENTATION_PICKUP_ANCHOR,
+            0.0,
+            if focused { 1.0 } else { 0.62 },
+            z_index,
+        ));
+    }
+
+    for projectile in &combat.projectiles {
+        let z_index = presentation_world_depth(projectile.position[1], 18.0);
+        sprites.push(presentation_sprite(
+            &format!("projectile:{}", projectile.id),
+            "projectile",
+            presentation_projectile_asset_id(&projectile.kind),
+            projectile.position,
+            presentation_projectile_size(projectile),
+            PRESENTATION_CENTER_ANCHOR,
+            presentation_vector_angle(projectile.velocity),
+            if focused { 1.0 } else { 0.62 },
+            z_index,
+        ));
+
+        if let Some(radius) = projectile.blast_radius {
+            let fuse_progress = presentation_ratio(
+                projectile.age_ticks as f32,
+                projectile.lifetime_ticks.max(1) as f32,
+            );
+            let mut blast = presentation_sprite(
+                &format!("ui:grenade-blast:{}", projectile.id),
+                "ui-marker",
+                "ui.wave-marker",
+                projectile.position,
+                [radius * 2.0, radius * 2.0],
+                PRESENTATION_CENTER_ANCHOR,
+                0.0,
+                0.16 + fuse_progress * 0.18,
+                presentation_ui_depth(projectile.position[1], 8.0),
+            );
+            blast.progress = Some(fuse_progress);
+            sprites.push(blast);
+        }
+    }
+
+    let player_positions = combat
+        .players
+        .iter()
+        .map(|player| (player.id.clone(), player.position))
+        .collect::<HashMap<_, _>>();
+
+    for enemy in combat
+        .enemies
+        .iter()
+        .filter(|enemy| enemy.status != "defeated")
+    {
+        let direction = presentation_actor_direction(presentation_enemy_facing(enemy));
+        let scale = match enemy.kind.as_str() {
+            "brute" => 1.5,
+            "runner" => 1.16,
+            _ => 1.28,
+        };
+        let mut enemy_sprite = presentation_sprite(
+            &format!("enemy:{}", enemy.id),
+            "enemy",
+            &format!(
+                "enemy.{}.{}",
+                presentation_enemy_kind(&enemy.kind),
+                direction
+            ),
+            enemy.position,
+            [scale, scale],
+            PRESENTATION_FOOT_ANCHOR,
+            0.0,
+            presentation_enemy_alpha(enemy, combat.tick, focused),
+            presentation_world_depth(enemy.position[1], 12.0),
+        );
+        enemy_sprite.label = Some(enemy.kind.clone());
+        sprites.push(enemy_sprite);
+
+        if enemy.status == "spawning" {
+            let mut warning = presentation_sprite(
+                &format!("effect:spawn-warning:{}", enemy.id),
+                "effect",
+                "ui.wave-marker",
+                enemy.position,
+                [1.4, 1.4],
+                PRESENTATION_CENTER_ANCHOR,
+                0.0,
+                if focused { 0.48 } else { 0.28 },
+                presentation_world_depth(enemy.position[1], 2.0),
+            );
+            warning.tint = Some(0xff6674);
+            sprites.push(warning);
+        }
+    }
+
+    for (index, player) in combat.players.iter().enumerate() {
+        let direction = presentation_actor_direction(player.aim_direction);
+        let player_asset_id = presentation_player_asset_id(&player.id, index, direction);
+        let alpha = if player.status == "down" { 0.62 } else { 1.0 };
+        sprites.push(presentation_sprite(
+            &format!("player:{}", player.id),
+            "player",
+            &player_asset_id,
+            player.position,
+            [1.46, 1.46],
+            PRESENTATION_FOOT_ANCHOR,
+            0.0,
+            if focused { alpha } else { alpha * 0.62 },
+            presentation_world_depth(player.position[1], 14.0),
+        ));
+
+        sprites.extend(presentation_player_hud_sprites(
+            player,
+            index,
+            combat,
+            player_positions
+                .get(&player.id)
+                .copied()
+                .unwrap_or(player.position),
+            focused,
+        ));
+    }
+
+    sprites.extend(presentation_event_effect_sprites(combat, focused));
+
+    sprites.sort_by(|left, right| {
+        left.z_index
+            .cmp(&right.z_index)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    sprites
+}
+
 fn presentation_arena_object_sprite(
     arena_object: &PresentationArenaObjectSnapshot,
     focused: bool,
@@ -1785,6 +2166,9 @@ fn presentation_sprite(
         rotation,
         alpha,
         z_index,
+        label: None,
+        progress: None,
+        tint: None,
     }
 }
 
@@ -1799,6 +2183,406 @@ fn presentation_arena_object_asset_id(arena_object: &PresentationArenaObjectSnap
         "wall" => "wall-block",
         _ => "wall-block",
     }
+}
+
+fn presentation_player_hud_sprites(
+    player: &PresentationPlayerSnapshot,
+    index: usize,
+    combat: &PresentationCombatState,
+    position: [f32; 2],
+    focused: bool,
+) -> Vec<PresentationProofSprite> {
+    let mut sprites = Vec::new();
+    let label = combat
+        .player_labels
+        .get(&player.id)
+        .cloned()
+        .unwrap_or_else(|| format!("P{}", index + 1));
+    let local = combat.local_player_ids.iter().any(|id| id == &player.id);
+
+    let mut nameplate = presentation_sprite(
+        &format!("ui:nameplate:{}", player.id),
+        "nameplate",
+        "ui.player-nameplate",
+        [position[0], position[1] - 1.42],
+        [1.55, 0.42],
+        PRESENTATION_CENTER_ANCHOR,
+        0.0,
+        if focused { 0.92 } else { 0.56 },
+        presentation_ui_depth(position[1], 36.0),
+    );
+    nameplate.label = Some(label);
+    sprites.push(nameplate);
+
+    let marker_asset = if local {
+        "ui.local-player-marker"
+    } else {
+        "ui.remote-player-marker"
+    };
+    sprites.push(presentation_sprite(
+        &format!("ui:marker:{}", player.id),
+        "ui-marker",
+        marker_asset,
+        [position[0] - 0.64, position[1] - 1.42],
+        [0.34, 0.34],
+        PRESENTATION_CENTER_ANCHOR,
+        0.0,
+        if focused { 0.96 } else { 0.58 },
+        presentation_ui_depth(position[1], 37.0),
+    ));
+
+    if player.status == "alive" {
+        let mut health = presentation_sprite(
+            &format!("ui:health:{}", player.id),
+            "ui-marker",
+            "ui.health-bar",
+            [position[0], position[1] - 1.86],
+            [1.18, 0.18],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 0.96 } else { 0.58 },
+            presentation_ui_depth(position[1], 34.0),
+        );
+        health.progress = Some(presentation_ratio(
+            player.health.max(0) as f32,
+            player.max_health.max(1) as f32,
+        ));
+        sprites.push(health);
+
+        let mut weapon = presentation_sprite(
+            &format!("ui:weapon:{}", player.id),
+            "ui-marker",
+            presentation_weapon_asset_id(&player.current_weapon),
+            [position[0] + 0.76, position[1] - 1.68],
+            [0.46, 0.46],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 0.98 } else { 0.58 },
+            presentation_ui_depth(position[1], 35.0),
+        );
+        weapon.progress = player.weapons.get(&player.current_weapon).map(|weapon| {
+            if weapon.cooldown_ticks_remaining > 0 {
+                0.0
+            } else {
+                1.0
+            }
+        });
+        sprites.push(weapon);
+
+        let mut ammo = presentation_sprite(
+            &format!("ui:ammo:{}", player.id),
+            "ui-marker",
+            "ui.ammo-pips",
+            [position[0] - 0.76, position[1] - 1.68],
+            [0.46, 0.46],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 0.98 } else { 0.58 },
+            presentation_ui_depth(position[1], 35.0),
+        );
+        ammo.progress = Some(presentation_ammo_ratio(player));
+        sprites.push(ammo);
+    } else {
+        sprites.push(presentation_sprite(
+            &format!("ui:downed:{}", player.id),
+            "ui-marker",
+            "ui.downed-marker",
+            [position[0], position[1] - 1.0],
+            [0.52, 0.52],
+            PRESENTATION_CENTER_ANCHOR,
+            0.0,
+            if focused { 1.0 } else { 0.62 },
+            presentation_ui_depth(position[1], 30.0),
+        ));
+
+        if let Some(progress) = player.revive_progress {
+            let mut revive = presentation_sprite(
+                &format!("ui:revive:{}", player.id),
+                "ui-marker",
+                "ui.wave-marker",
+                position,
+                [1.08 + progress * 0.7, 1.08 + progress * 0.7],
+                PRESENTATION_CENTER_ANCHOR,
+                0.0,
+                if player.revive_blocked {
+                    0.24
+                } else {
+                    0.18 + progress * 0.26
+                },
+                presentation_ui_depth(position[1], 26.0),
+            );
+            revive.progress = Some(progress);
+            revive.tint = Some(if player.revive_blocked {
+                0xff7a68
+            } else if progress > 0.0 {
+                0xf4c95d
+            } else {
+                0xb9c7a7
+            });
+            sprites.push(revive);
+        }
+    }
+
+    sprites
+}
+
+fn presentation_event_effect_sprites(
+    combat: &PresentationCombatState,
+    focused: bool,
+) -> Vec<PresentationProofSprite> {
+    combat
+        .events
+        .iter()
+        .filter_map(|event| presentation_event_effect_sprite(event, combat, focused))
+        .take(PRESENTATION_EFFECT_LIMIT)
+        .collect()
+}
+
+fn presentation_event_effect_sprite(
+    event: &PresentationEventSnapshot,
+    combat: &PresentationCombatState,
+    focused: bool,
+) -> Option<PresentationProofSprite> {
+    let position = presentation_event_position(event, combat)?;
+    let (asset_id, kind, size, alpha, tint) = match event.kind.as_str() {
+        "weapon-fired" => (
+            "effect.muzzle-flash",
+            "effect",
+            [0.54, 0.28],
+            if focused { 0.95 } else { 0.58 },
+            Some(0xfff2a8),
+        ),
+        "explosion" => (
+            "effect.explosion-core",
+            "effect",
+            [event.radius.unwrap_or(1.0).clamp(1.0, 3.2); 2],
+            if focused { 0.9 } else { 0.54 },
+            None,
+        ),
+        "pickup-collected" | "player-revived" => (
+            "effect.revive-pulse",
+            "effect",
+            [1.25, 1.25],
+            if focused { 0.74 } else { 0.46 },
+            Some(0x9fffd0),
+        ),
+        "player-downed" => (
+            "ui.downed-marker",
+            "effect",
+            [0.9, 0.9],
+            if focused { 0.88 } else { 0.52 },
+            Some(0xffebe6),
+        ),
+        "enemy-defeated" | "breakable-destroyed" => (
+            "effect.hit-spark",
+            "effect",
+            [0.82, 0.82],
+            if focused { 0.82 } else { 0.5 },
+            Some(0xfff0a4),
+        ),
+        _ => return None,
+    };
+    let mut sprite = presentation_sprite(
+        &format!("effect:{}:{}", event.seq, event.kind),
+        kind,
+        asset_id,
+        position,
+        size,
+        PRESENTATION_CENTER_ANCHOR,
+        presentation_event_rotation(event, combat),
+        alpha,
+        presentation_world_depth(position[1], 28.0),
+    );
+    sprite.tint = tint;
+    Some(sprite)
+}
+
+fn presentation_event_position(
+    event: &PresentationEventSnapshot,
+    combat: &PresentationCombatState,
+) -> Option<[f32; 2]> {
+    if let Some(position) = event.position {
+        return Some(position);
+    }
+    if let Some(player_id) = &event.player_id {
+        if let Some(player) = combat.players.iter().find(|player| &player.id == player_id) {
+            return Some(player.position);
+        }
+    }
+    if let Some(entity_id) = &event.entity_id {
+        if let Some(enemy) = combat.enemies.iter().find(|enemy| &enemy.id == entity_id) {
+            return Some(enemy.position);
+        }
+        if let Some(projectile) = combat
+            .projectiles
+            .iter()
+            .find(|projectile| &projectile.id == entity_id)
+        {
+            return Some(projectile.position);
+        }
+        if let Some(pickup) = combat.pickups.iter().find(|pickup| &pickup.id == entity_id) {
+            return Some(pickup.position);
+        }
+    }
+    Some([0.0, 0.0])
+}
+
+fn presentation_event_rotation(
+    event: &PresentationEventSnapshot,
+    combat: &PresentationCombatState,
+) -> f32 {
+    if event.kind != "weapon-fired" {
+        return 0.0;
+    }
+    event
+        .player_id
+        .as_ref()
+        .and_then(|player_id| combat.players.iter().find(|player| &player.id == player_id))
+        .map(|player| presentation_vector_angle(player.aim_direction))
+        .unwrap_or(0.0)
+}
+
+fn presentation_player_asset_id(player_id: &str, index: usize, direction: &str) -> String {
+    if player_id == "host" {
+        return format!("player.host.{direction}");
+    }
+    if player_id == "guest" {
+        return format!("player.guest.{direction}");
+    }
+    if let Some(slot) = presentation_local_player_slot(player_id) {
+        return format!("player.p{slot:02}.{direction}");
+    }
+    if index < 16 {
+        return format!("player.p{:02}.{direction}", index + 1);
+    }
+    format!("player.guest.{direction}")
+}
+
+fn presentation_local_player_slot(player_id: &str) -> Option<usize> {
+    let slot = player_id.strip_prefix("player")?.parse::<usize>().ok()?;
+    (1..=16).contains(&slot).then_some(slot)
+}
+
+fn presentation_enemy_facing(enemy: &PresentationEnemySnapshot) -> [f32; 2] {
+    if let Some(target_position) = enemy.target_position {
+        return [
+            target_position[0] - enemy.position[0],
+            target_position[1] - enemy.position[1],
+        ];
+    }
+    if presentation_vector_length(enemy.velocity) > 0.001 {
+        return enemy.velocity;
+    }
+    enemy.knockback_velocity
+}
+
+fn presentation_actor_direction(vector: [f32; 2]) -> &'static str {
+    if vector[0] == 0.0 && vector[1] == 0.0 {
+        return "east";
+    }
+    let degrees = (vector[1].atan2(vector[0]).to_degrees() + 360.0) % 360.0;
+    let index = (degrees / 45.0).round() as usize % PRESENTATION_ACTOR_DIRECTIONS.len();
+    PRESENTATION_ACTOR_DIRECTIONS[index]
+}
+
+fn presentation_vector_angle(vector: [f32; 2]) -> f32 {
+    if vector[0] == 0.0 && vector[1] == 0.0 {
+        0.0
+    } else {
+        vector[1].atan2(vector[0])
+    }
+}
+
+fn presentation_vector_length(vector: [f32; 2]) -> f32 {
+    (vector[0] * vector[0] + vector[1] * vector[1]).sqrt()
+}
+
+fn presentation_enemy_kind(kind: &str) -> &str {
+    match kind {
+        "brute" => "brute",
+        "runner" => "runner",
+        _ => "zombie",
+    }
+}
+
+fn presentation_enemy_alpha(enemy: &PresentationEnemySnapshot, tick: u64, focused: bool) -> f32 {
+    let base = if enemy.status == "spawning" {
+        if let (Some(start), Some(end)) = (enemy.spawn_started_tick, enemy.spawn_activation_tick) {
+            0.38 + presentation_ratio(
+                tick.saturating_sub(start) as f32,
+                end.saturating_sub(start).max(1) as f32,
+            ) * 0.42
+        } else {
+            0.48
+        }
+    } else {
+        1.0
+    };
+    if focused {
+        base
+    } else {
+        base * 0.62
+    }
+}
+
+fn presentation_projectile_asset_id(kind: &str) -> &str {
+    match kind {
+        "grenade" => "projectile.grenade",
+        "shotgun-pellet" => "projectile.shotgun-pellet",
+        _ => "projectile.pistol-round",
+    }
+}
+
+fn presentation_projectile_size(projectile: &PresentationProjectileSnapshot) -> [f32; 2] {
+    match projectile.kind.as_str() {
+        "grenade" => [0.72, 0.72],
+        "shotgun-pellet" => [0.46, 0.46],
+        _ => [0.42, 0.42],
+    }
+}
+
+fn presentation_pickup_asset_id(kind: &str) -> &str {
+    match kind {
+        "ammo" => "pickup.ammo",
+        "shotgun" => "pickup.shotgun",
+        "grenades" => "pickup.grenades",
+        _ => "pickup.health",
+    }
+}
+
+fn presentation_weapon_asset_id(kind: &str) -> &str {
+    match kind {
+        "shotgun" => "weapon.shotgun",
+        "grenade" => "weapon.grenade",
+        "wall" => "buildable-wall",
+        "barrel" => "placed-barrel",
+        _ => "weapon.pistol",
+    }
+}
+
+fn presentation_ammo_ratio(player: &PresentationPlayerSnapshot) -> f32 {
+    let Some(weapon) = player.weapons.get(&player.current_weapon) else {
+        return 1.0;
+    };
+    let Some(ammo) = weapon.ammo else {
+        return 1.0;
+    };
+    let full = match player.current_weapon.as_str() {
+        "shotgun" => 8.0,
+        "grenade" => 3.0,
+        "wall" => 6.0,
+        "barrel" => 2.0,
+        _ => 1.0,
+    };
+    presentation_ratio(ammo as f32, full)
+}
+
+fn presentation_ratio(value: f32, max: f32) -> f32 {
+    (value / max.max(1.0)).clamp(0.0, 1.0)
+}
+
+fn presentation_ui_depth(y: f32, offset: f32) -> i32 {
+    (3000.0 + y * PRESENTATION_WORLD_DEPTH_STEP + offset).round() as i32
 }
 
 fn presentation_tile_asset_id(hash: u32) -> &'static str {
@@ -1823,6 +2607,38 @@ fn presentation_tile_hash(x: u32, y: u32) -> u32 {
 
 fn presentation_world_depth(y: f32, offset: f32) -> i32 {
     (PRESENTATION_WORLD_DEPTH_BASE + y * PRESENTATION_WORLD_DEPTH_STEP + offset).round() as i32
+}
+
+fn presentation_default_aim_direction() -> [f32; 2] {
+    [1.0, 0.0]
+}
+
+fn presentation_default_alive_status() -> String {
+    "alive".to_owned()
+}
+
+fn presentation_default_weapon() -> String {
+    "pistol".to_owned()
+}
+
+fn presentation_default_max_health() -> i32 {
+    100
+}
+
+fn presentation_default_enemy_kind() -> String {
+    "zombie".to_owned()
+}
+
+fn presentation_default_enemy_status() -> String {
+    "active".to_owned()
+}
+
+fn presentation_default_projectile_lifetime() -> u16 {
+    1
+}
+
+fn presentation_default_true() -> bool {
+    true
 }
 
 fn to_json_string<T>(value: &T) -> Result<String, JsValue>

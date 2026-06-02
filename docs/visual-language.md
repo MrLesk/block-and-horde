@@ -29,6 +29,11 @@ entrance markers, spawn marker, crates, barrels, player-placed barricades, and
 placed barrels are rendered from authoritative arena object snapshots. The
 visual floor, decals, and corner art do not add gameplay collision, cover,
 damage, movement cost, pickup state, or placement rules.
+The Bevy combat presentation frame also emits directional actors, projectiles,
+pickups, event effects, local/remote player markers, nameplates, health bars,
+ammo/uses, weapon readiness, and down/revive state from authoritative snapshots
+and gameplay events. These sprites and labels are renderer-owned presentation
+metadata and do not add gameplay entities or network state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
@@ -70,8 +75,7 @@ simulation snapshots and gameplay events.
   brief warm damage flash on the affected object.
 - Enemy-defeated events create a stronger damage spark at the event source.
 - Breakable-destroyed events create a stronger damage spark and a short bounded
-  breakable burst at the destroyed object. Crate and barrel breakup fragments
-  are visual-only effects.
+  breakable burst at the destroyed object without leaving debris behind.
 - Pickup-collected events create a compact green pickup pulse at the collected
   pickup position.
 - Player-downed events create a pale impact pulse at the downed player and can
@@ -82,8 +86,8 @@ simulation snapshots and gameplay events.
 - Player-revived events create a short green recovery pulse at the revived
   player.
 - Explosion events create the explosion core effect, a visible blast-radius
-  ring, bounded spark fragments, short impulse streaks toward affected objects,
-  and bounded camera feedback scaled by the event radius.
+  ring, bounded spark bursts, short impulse streaks toward affected objects, and
+  bounded camera feedback scaled by the event radius.
 - Spawning enemies create entrance warning presentation directly from host
   snapshots: a hostile marker pulse at the entrance, a translucent enemy
   silhouette during the warning window, and a short emergence pulse when the
@@ -140,8 +144,8 @@ Every gameplay object must remain identifiable at combat scale.
 - Barrels must be visually distinct from crates because barrels explode. Crates,
   barrels, and walls use clear top and side cues in their sprite art.
 - Projectiles and hit effects use contrast, scale, animation, layer ordering,
-  and quick motion so bullets, shells, grenades, sparks, and fragments read above
-  the floor without becoming gameplay state.
+  and quick motion so bullets, shells, grenades, sparks, and burst effects read
+  above the floor without becoming gameplay state.
 - Projectiles and hit effects must not hide enemy contact or player health.
 - Explosion rings and impulse streaks must fade quickly enough that players can
   still read threats inside the blast area.

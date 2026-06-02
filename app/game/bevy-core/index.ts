@@ -46,6 +46,7 @@ export {
   createWasmBevyPresentationProof,
   WasmBevyPresentationProof,
   type BevyPresentationArenaObjectSnapshot,
+  type BevyPresentationCombatSnapshotOptions,
   type BevyPresentationProofAsset,
   type BevyPresentationProofFrame,
   type BevyPresentationProofSprite,

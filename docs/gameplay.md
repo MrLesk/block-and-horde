@@ -247,10 +247,13 @@ tiles, floor decals, visual corner blocks, and the authoritative arena object
 snapshots for walls, entrances, spawn marker, crates, barrels, player-placed
 walls, and player-placed barrels. Floor tiles, decals, and visual corner blocks
 are not gameplay objects.
+The Bevy combat presentation draws fighters, enemies, projectiles, pickups,
+event effects, and compact in-world player indicators from authoritative
+snapshots and gameplay events.
 
 Players, enemies, projectiles, solid walls, breakables, and barrels participate
-in authoritative collision and physics. Purely visual particles, flashes, and
-gore effects do not affect gameplay state.
+in authoritative collision and physics. Purely visual particles, flashes,
+pulses, and labels do not affect gameplay state.
 
 Enemy entrances are not safe zones. Players may move near them, but enemies
 continue to spawn from valid edge entrances during waves. Entrance and spawn
@@ -430,8 +433,8 @@ first eligible player to touch one consumes it.
 ### Breakables And Barrels
 
 Crates block movement and shots until destroyed. Destroying a crate spawns one
-pickup and emits short break feedback. Crate fragments are presentation effects
-only; they are not gameplay bodies and do not appear in authoritative snapshots.
+pickup and emits short break feedback. Break feedback is presentation-only; it
+does not create gameplay bodies and does not appear in authoritative snapshots.
 
 New crates and barrels can appear over time while the run is active. Spawned
 props use the same health, collision, destruction, pickup, and explosion rules
