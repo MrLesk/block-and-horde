@@ -114,6 +114,11 @@ players. It uses a wide close-range zoom when active players are close together
 and zooms out when they separate, so the group stays visible instead of
 following a single player.
 
+During invite matches, each browser camera follows only the fighters controlled
+from that computer. The host view follows host-computer fighters. Each invited
+player's view follows that invited player's fighter. If the host has no
+host-computer fighter, the host view stays on the arena overview.
+
 The local `/game` ready room starts with no active player. With no active player
 it shows one open player square. With one or more active players it shows every
 active player square plus the next open square, until all sixteen slots are

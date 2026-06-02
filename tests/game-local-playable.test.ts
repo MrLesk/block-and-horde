@@ -8,6 +8,7 @@ import { GAME_ASSET_ALIASES, gameDirectionalActorAssetAlias } from '../app/game/
 import {
   createGameRuntime,
   createLocalPlayableSimulationConfig,
+  localCoopCameraSubjects,
   localCoopCameraTarget,
   readPointerAimDirection,
   readPointerMovementIntent,
@@ -320,6 +321,29 @@ describe('local playable game flow', () => {
       }
 
       expectVectorClose(localCoopCameraTarget(spreadSnapshot), { x: -1, y: 1 })
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('can limit camera framing to same-computer players', async () => {
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig())
+
+    try {
+      const snapshot = simulation.snapshot()
+      const mixedSnapshot = {
+        ...snapshot,
+        players: [
+          { ...snapshot.players[0]!, position: { x: -6, y: -2 } },
+          { ...snapshot.players[1]!, id: 'online-1', position: { x: 18, y: 14 } },
+          { ...snapshot.players[1]!, id: 'online-2', position: { x: -18, y: 10 } },
+        ],
+      }
+
+      expectVectorClose(localCoopCameraTarget(mixedSnapshot, ['player1']), { x: -6, y: -2 })
+      expect(localCoopCameraSubjects(mixedSnapshot, ['player1'])).toEqual([{ x: -6, y: -2 }])
+      expectVectorClose(localCoopCameraTarget(mixedSnapshot, ['online-1']), { x: 18, y: 14 })
+      expect(localCoopCameraSubjects(mixedSnapshot, ['online-1'])).toEqual([{ x: 18, y: 14 }])
     } finally {
       simulation.dispose()
     }

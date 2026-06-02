@@ -14,6 +14,7 @@ import type { GuestRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   createGameRuntime,
+  localCoopCameraSubjects,
   localCoopCameraTarget,
   type GameRuntimeController,
   type GameRuntimeSnapshot,
@@ -153,14 +154,16 @@ function renderFrame(nowMs: number): void {
       nowMs - lastHostSnapshotReceivedAtMs,
     )
 
+    const cameraPlayerIds = [peer.playerId]
+
     simulationSnapshot.value = renderSnapshot
     renderer.renderSnapshot(renderSnapshot, {
       viewport: readRendererViewport(),
-      localPlayerIds: [peer.playerId],
+      localPlayerIds: cameraPlayerIds,
       focusedPlayerId: peer.playerId,
       playerLabels: rendererPlayerLabels(),
-      cameraTarget: localCoopCameraTarget(renderSnapshot),
-      cameraSubjects: renderSnapshot.players.map(player => player.position),
+      cameraTarget: localCoopCameraTarget(renderSnapshot, cameraPlayerIds),
+      cameraSubjects: localCoopCameraSubjects(renderSnapshot, cameraPlayerIds),
       events,
       nowMs,
     })
@@ -195,11 +198,13 @@ function buildRuntimeInputCamera(
   viewport: RuntimeViewport,
   playerId: SimulationSnapshot['players'][number]['id'],
 ): GameRenderCamera {
+  const cameraPlayerIds = [playerId]
+
   return buildGameRenderFrame(snapshot, {
     viewport,
-    localPlayerIds: [playerId],
-    cameraTarget: localCoopCameraTarget(snapshot),
-    cameraSubjects: snapshot.players.map(player => player.position),
+    localPlayerIds: cameraPlayerIds,
+    cameraTarget: localCoopCameraTarget(snapshot, cameraPlayerIds),
+    cameraSubjects: localCoopCameraSubjects(snapshot, cameraPlayerIds),
   }).camera
 }
 

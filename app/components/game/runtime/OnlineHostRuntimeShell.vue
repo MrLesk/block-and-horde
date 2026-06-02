@@ -14,6 +14,7 @@ import type { HostRoomClient } from '~/game/multiplayer/room'
 import { buildGameRenderFrame, type GameRenderCamera, type GameSceneRenderer } from '~/game/rendering'
 import {
   createGameRuntime,
+  localCoopCameraSubjects,
   localCoopCameraTarget,
   readPointerAimDirection,
   readPointerMovementIntent,
@@ -186,13 +187,15 @@ function renderSnapshot(snapshot: SimulationSnapshot, events: readonly Simulatio
     return
   }
 
+  const cameraPlayerIds = localPlayerIds()
+
   renderer.renderSnapshot(snapshot, {
     viewport: readRendererViewport(),
-    localPlayerIds: localPlayerIds(),
+    localPlayerIds: cameraPlayerIds,
     focusedPlayerId: focusedLocalPlayerId(),
     playerLabels: rendererPlayerLabels(),
-    cameraTarget: localCoopCameraTarget(snapshot),
-    cameraSubjects: snapshot.players.map(player => player.position),
+    cameraTarget: localCoopCameraTarget(snapshot, cameraPlayerIds),
+    cameraSubjects: localCoopCameraSubjects(snapshot, cameraPlayerIds),
     events: [...events],
     nowMs,
   })
@@ -245,11 +248,13 @@ function buildRuntimeInputCamera(
   snapshot: SimulationSnapshot,
   viewport: RuntimeViewport,
 ): GameRenderCamera {
+  const cameraPlayerIds = localPlayerIds()
+
   return buildGameRenderFrame(snapshot, {
     viewport,
-    localPlayerIds: localPlayerIds(),
-    cameraTarget: localCoopCameraTarget(snapshot),
-    cameraSubjects: snapshot.players.map(player => player.position),
+    localPlayerIds: cameraPlayerIds,
+    cameraTarget: localCoopCameraTarget(snapshot, cameraPlayerIds),
+    cameraSubjects: localCoopCameraSubjects(snapshot, cameraPlayerIds),
   }).camera
 }
 

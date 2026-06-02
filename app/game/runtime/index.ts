@@ -1,6 +1,11 @@
 export { createGameRuntime, GameRuntimeController } from './game-runtime'
 export { canInputDeviceJoinLocalSeat } from './input-device-join'
-export { createLocalPlayableSimulationConfig, createPlayablePlayerRegistration, localCoopCameraTarget } from './local-playable-match'
+export {
+  createLocalPlayableSimulationConfig,
+  createPlayablePlayerRegistration,
+  localCoopCameraSubjects,
+  localCoopCameraTarget,
+} from './local-playable-match'
 export { readPointerAimDirection, readPointerMovementIntent } from './pointer-input'
 export { isTouchControlCapable, touchIntentFromNippleVector } from './touch-input'
 export type {

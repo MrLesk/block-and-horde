@@ -234,12 +234,24 @@ export function createPlayablePlayerRegistration(
   }
 }
 
-export function localCoopCameraTarget(snapshot: Pick<SimulationSnapshot, 'players'>): SimulationVector {
-  if (snapshot.players.length === 0) {
+export function localCoopCameraSubjects(
+  snapshot: Pick<SimulationSnapshot, 'players'>,
+  playerIds?: readonly SimulationPlayerId[],
+): SimulationVector[] {
+  return localCoopCameraPlayers(snapshot, playerIds).map(player => player.position)
+}
+
+export function localCoopCameraTarget(
+  snapshot: Pick<SimulationSnapshot, 'players'>,
+  playerIds?: readonly SimulationPlayerId[],
+): SimulationVector {
+  const players = localCoopCameraPlayers(snapshot, playerIds)
+
+  if (players.length === 0) {
     return { x: 0, y: 0 }
   }
 
-  const total = snapshot.players.reduce<SimulationVector>(
+  const total = players.reduce<SimulationVector>(
     (sum, player) => ({
       x: sum.x + player.position.x,
       y: sum.y + player.position.y,
@@ -248,7 +260,20 @@ export function localCoopCameraTarget(snapshot: Pick<SimulationSnapshot, 'player
   )
 
   return {
-    x: total.x / snapshot.players.length,
-    y: total.y / snapshot.players.length,
+    x: total.x / players.length,
+    y: total.y / players.length,
   }
+}
+
+function localCoopCameraPlayers(
+  snapshot: Pick<SimulationSnapshot, 'players'>,
+  playerIds?: readonly SimulationPlayerId[],
+): SimulationSnapshot['players'] {
+  if (!playerIds) {
+    return snapshot.players
+  }
+
+  const playerIdSet = new Set(playerIds)
+
+  return snapshot.players.filter(player => playerIdSet.has(player.id))
 }
