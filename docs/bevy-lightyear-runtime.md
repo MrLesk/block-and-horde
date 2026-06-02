@@ -226,7 +226,8 @@ bun run validate:room-scale
 
 It creates many online guest fighters with fake signaling and fake peer
 connections, but still uses the real Bevy Lightyear gameplay sessions and binary
-room transport. The default target is 48 online fighters under a 100 ms maximum
-host-step budget. `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run
-validate:room-scale` is the current 100-fighter probe; it proves connection and
-host input application for all fighters, but exceeds the no-stutter budget.
+room transport. Fake DataChannel delivery is asynchronous, matching browser
+`RTCDataChannel.send()` timing where peer receive work is not part of the
+sender's call stack. The default target is 100 online fighters under a 100 ms
+maximum host-step budget. `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` can be used to
+probe other fighter counts.

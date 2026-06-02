@@ -116,13 +116,13 @@ For large-room transport work, run the in-process room scale harness:
 bun run validate:room-scale
 ```
 
-The default target is 48 online fighters, the highest locally validated count
-that stays under the 100 ms host-step ceiling. To probe the 100-fighter target,
-run `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run validate:room-scale`; that
-path currently connects all fighters and moves input through the host, but does
-not yet stay under the no-stutter frame budget. Failing scale runs print the
-fighter count, tick count, maximum host-step duration, and average host-step
-duration.
+The default target is 100 online fighters under a 100 ms maximum host-step
+budget. The harness uses fake signaling and fake peer connections, but real
+Bevy Lightyear gameplay sessions and binary room transport. Fake DataChannel
+delivery is asynchronous so host-step timing measures host work rather than
+guest receive processing. Use `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` to probe other
+counts. Failing scale runs print the fighter count, tick count, maximum
+host-step duration, and average host-step duration.
 
 If Chrome is not in a standard location, set `CHROME_PATH` or pass `--chrome`:
 

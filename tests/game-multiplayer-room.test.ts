@@ -223,7 +223,11 @@ class FakeDataChannel {
 
   send(data: string | Uint8Array): void {
     this.sent.push(data)
-    this.peer?.deliver(data)
+    const peer = this.peer
+
+    if (peer) {
+      queueMicrotask(() => peer.deliver(data))
+    }
   }
 
   close(): void {
@@ -505,6 +509,10 @@ async function waitFor(assertion: () => void): Promise<void> {
   }
 
   throw lastError
+}
+
+async function flushFakeDataChannelDelivery(): Promise<void> {
+  await new Promise<void>(resolve => queueMicrotask(resolve))
 }
 
 function installFakeWorker(): () => void {
@@ -1008,7 +1016,7 @@ describe('multiplayer room orchestration', () => {
     host.stepMatch(SIMULATION_FIXED_DELTA_MS)
 
     expect(host.matchSnapshot()?.lifecycle).toBe('running')
-    expect(guest.peerSnapshot()?.render.currentSnapshot).not.toBeNull()
+    await waitFor(() => expect(guest.peerSnapshot()?.render.currentSnapshot).not.toBeNull())
 
     host.restartMatch()
 
@@ -1066,6 +1074,8 @@ describe('multiplayer room orchestration', () => {
       switchWeapon: 'none',
     })).toBe(1)
 
+    await flushFakeDataChannelDelivery()
+
     const frame = host.stepMatch(1000 / 20)
     const movedPlayer = frame?.snapshot.players.find(player => player.id === 'online-1')
 
@@ -1088,11 +1098,12 @@ describe('multiplayer room orchestration', () => {
       }),
     ])
 
+    await waitFor(() => expect(guest.peerSnapshot()?.render.currentSnapshot).toEqual(expect.objectContaining({
+      hostTick: 3,
+    })))
+
     const guestAuthoritativeSnapshot = guest.peerSnapshot()?.render.currentSnapshot
 
-    expect(guestAuthoritativeSnapshot).toEqual(expect.objectContaining({
-      hostTick: 3,
-    }))
     expect(hostStateSnapshotMessages(network)).toEqual([])
     expect(guestAuthoritativeSnapshot?.lastAppliedInputSeq['online-1']).toBe(1)
     expect(guestAuthoritativeSnapshot?.entities.projectiles).toHaveLength(1)
@@ -1102,9 +1113,11 @@ describe('multiplayer room orchestration', () => {
 
     host.stepMatch(1000 / 20)
 
-    const nextProjectileX = guest.peerSnapshot()?.render.currentSnapshot?.entities.projectiles[0]?.position.x
+    await waitFor(() => {
+      const nextProjectileX = guest.peerSnapshot()?.render.currentSnapshot?.entities.projectiles[0]?.position.x
 
-    expect(nextProjectileX).toBeGreaterThan(firstProjectileX ?? -Infinity)
+      expect(nextProjectileX).toBeGreaterThan(firstProjectileX ?? -Infinity)
+    })
 
     host.restartMatch()
     await waitFor(() => expect(guest.snapshot()).toEqual(expect.objectContaining({
@@ -1485,7 +1498,7 @@ describe('multiplayer room orchestration', () => {
 
   it('scales Bevy Lightyear room transport under online fighter load', async () => {
     const restoreWorker = installFakeWorker()
-    const guestCount = Number(process.env.BLOCK_AND_HORDE_ROOM_SCALE_GUESTS ?? 48)
+    const guestCount = Number(process.env.BLOCK_AND_HORDE_ROOM_SCALE_GUESTS ?? 100)
     const tickCount = 20
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()

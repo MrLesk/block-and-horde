@@ -175,17 +175,18 @@ Run the stable scale target:
 bun run validate:room-scale
 ```
 
-The default target is 48 online fighters with a 100 ms maximum host-step budget.
-Use `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` to probe other counts:
+The default target is 100 online fighters with a 100 ms maximum host-step
+budget. Use `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` to probe other counts:
 
 ```bash
-BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run validate:room-scale
+BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=120 bun run validate:room-scale
 ```
 
-The 100-fighter probe currently connects all fighters and applies their input on
-the host, but exceeds the no-stutter host-step budget. Failing scale runs print
-the fighter count, tick count, maximum host-step duration, and average host-step
-duration so the current ceiling is visible.
+The harness uses fake signaling and fake peer connections with asynchronous
+DataChannel delivery, plus the real Bevy Lightyear gameplay sessions and binary
+room transport. Failing scale runs print the fighter count, tick count, maximum
+host-step duration, and average host-step duration so the current ceiling is
+visible. Real browser sessions still depend on the host machine and network.
 
 Set `CHROME_PATH` or pass `--chrome` if Chrome is not installed in a standard
 location:
