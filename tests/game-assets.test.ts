@@ -428,6 +428,20 @@ describe('game asset manifest', () => {
     await Promise.all(paths.map(path => access(publicPathToFile(path))))
   })
 
+  it('does not keep obsolete debris runtime assets', async () => {
+    const manifest = JSON.parse(
+      await readFile(publicPathToFile(GAME_ASSET_MANIFEST_PATH), 'utf8'),
+    ) as GameAssetManifest
+    const paths = manifest.bundles.flatMap(bundle => bundle.assets.map(asset => asset.src))
+    const obsoletePaths = [
+      '/assets/game/v1/breakables/debris.png',
+      '/assets/game/v1/breakables/debris.svg',
+    ]
+
+    expect(paths.some(path => path.includes('/debris.'))).toBe(false)
+    await Promise.all(obsoletePaths.map(async path => expect(access(publicPathToFile(path))).rejects.toThrow()))
+  })
+
   it('uses transparent 64px generated PNG sprites for gameplay art', async () => {
     const manifest = JSON.parse(
       await readFile(publicPathToFile(GAME_ASSET_MANIFEST_PATH), 'utf8'),

@@ -43,7 +43,6 @@ const assets = [
   runtime('pickups', 'grenades', box(237, 522, 61, 86), 'Grenade pickup'),
   runtime('breakables', 'crate', box(374, 501, 107, 128), 'Breakable crate'),
   runtime('breakables', 'barrel', box(551, 498, 80, 126), 'Explosive barrel'),
-  runtime('breakables', 'debris', box(35, 920, 125, 115), 'Debris chunks'),
   runtime('arena', 'wall-block', box(708, 514, 119, 100), 'Arena wall block'),
   runtime('arena', 'floor-tile', box(909, 509, 118, 114), 'Concrete floor tile'),
   runtime('arena', 'entrance-marker', box(1098, 509, 130, 112), 'Entrance marker'),

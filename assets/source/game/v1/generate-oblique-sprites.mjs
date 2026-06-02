@@ -76,16 +76,6 @@ function barrel() {
   `)
 }
 
-function debris() {
-  return svg('Oblique wood and metal debris', `
-    <ellipse cx="31" cy="51" rx="14" ry="4" fill="#020507" fill-opacity="0.16"/>
-    <path d="M15 36l13-7 7 5-12 8z" fill="#a86f3f" stroke="#4c2d18" stroke-width="3"/>
-    <path d="M36 26l12 6-3 9-13-5z" fill="#6e4a2e" stroke="#332012" stroke-width="3"/>
-    <path d="M22 43l22 4" stroke="#d29a5b" stroke-width="4"/>
-    <path d="M38 31l7-10" stroke="#262f33" stroke-width="4"/>
-  `)
-}
-
 function pickup(label, body, icon) {
   return svg(label, `
     <ellipse cx="32" cy="51" rx="12" ry="3.8" fill="#020507" fill-opacity="0.17"/>
@@ -126,7 +116,6 @@ const assets = [
   },
   { category: 'breakables', name: 'crate', svg: crate() },
   { category: 'breakables', name: 'barrel', svg: barrel() },
-  { category: 'breakables', name: 'debris', svg: debris() },
   {
     category: 'pickups',
     name: 'health',
