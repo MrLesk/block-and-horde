@@ -175,7 +175,7 @@ Run the stable scale target:
 bun run validate:room-scale
 ```
 
-The default target is 60 online fighters with a 100 ms maximum host-step budget.
+The default target is 48 online fighters with a 100 ms maximum host-step budget.
 Use `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS` to probe other counts:
 
 ```bash

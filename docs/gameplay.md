@@ -230,9 +230,9 @@ players, or close the room.
 
 ## Arena Rules
 
-The arena is a fixed top-down playfield with a square interior, solid outer
-walls, player spawn points near the center, enemy entrances centered on each
-edge, breakable crates, and explosive barrels. The canonical local arena has
+The arena is a fixed top-down playfield with a square interior, solid outer wall
+segments around open enemy entrances, player spawn points near the center,
+breakable crates, and explosive barrels. The canonical local arena has
 about 35 by 35 world units of playable interior space so players have room to
 kite, revive, and use explosives without immediately pinning the horde at the
 spawn area.

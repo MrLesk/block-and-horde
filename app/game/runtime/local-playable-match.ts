@@ -20,6 +20,9 @@ const localPlayerRegistrations = Object.fromEntries(
 const LOCAL_ARENA_WALL_CENTER = 18
 const LOCAL_ARENA_WALL_THICKNESS = 1
 const LOCAL_ARENA_WALL_SPAN = LOCAL_ARENA_WALL_CENTER * 2
+const LOCAL_ARENA_ENTRANCE_GAP = 4
+const LOCAL_ARENA_WALL_SEGMENT_SPAN = (LOCAL_ARENA_WALL_SPAN - LOCAL_ARENA_ENTRANCE_GAP) / 2
+const LOCAL_ARENA_WALL_SEGMENT_OFFSET = (LOCAL_ARENA_ENTRANCE_GAP + LOCAL_ARENA_WALL_SEGMENT_SPAN) / 2
 const LOCAL_ARENA_PLAYABLE_HALF_EXTENT = LOCAL_ARENA_WALL_CENTER - LOCAL_ARENA_WALL_THICKNESS / 2
 const LOCAL_ARENA_ENTRANCE_POSITION = LOCAL_ARENA_PLAYABLE_HALF_EXTENT - 0.15
 
@@ -38,31 +41,59 @@ export function createLocalPlayableSimulationConfig(
 function createLocalArenaObjects(): GameSimulationConfig['arenaObjects'] {
   return [
     {
-      id: 'wall-north',
+      id: 'wall-north-west',
       kind: 'wall',
-      position: { x: 0, y: -LOCAL_ARENA_WALL_CENTER },
-      size: { x: LOCAL_ARENA_WALL_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
+      position: { x: -LOCAL_ARENA_WALL_SEGMENT_OFFSET, y: -LOCAL_ARENA_WALL_CENTER },
+      size: { x: LOCAL_ARENA_WALL_SEGMENT_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
       solid: true,
     },
     {
-      id: 'wall-south',
+      id: 'wall-north-east',
       kind: 'wall',
-      position: { x: 0, y: LOCAL_ARENA_WALL_CENTER },
-      size: { x: LOCAL_ARENA_WALL_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
+      position: { x: LOCAL_ARENA_WALL_SEGMENT_OFFSET, y: -LOCAL_ARENA_WALL_CENTER },
+      size: { x: LOCAL_ARENA_WALL_SEGMENT_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
       solid: true,
     },
     {
-      id: 'wall-west',
+      id: 'wall-south-west',
       kind: 'wall',
-      position: { x: -LOCAL_ARENA_WALL_CENTER, y: 0 },
-      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SPAN },
+      position: { x: -LOCAL_ARENA_WALL_SEGMENT_OFFSET, y: LOCAL_ARENA_WALL_CENTER },
+      size: { x: LOCAL_ARENA_WALL_SEGMENT_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
       solid: true,
     },
     {
-      id: 'wall-east',
+      id: 'wall-south-east',
       kind: 'wall',
-      position: { x: LOCAL_ARENA_WALL_CENTER, y: 0 },
-      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SPAN },
+      position: { x: LOCAL_ARENA_WALL_SEGMENT_OFFSET, y: LOCAL_ARENA_WALL_CENTER },
+      size: { x: LOCAL_ARENA_WALL_SEGMENT_SPAN, y: LOCAL_ARENA_WALL_THICKNESS },
+      solid: true,
+    },
+    {
+      id: 'wall-west-north',
+      kind: 'wall',
+      position: { x: -LOCAL_ARENA_WALL_CENTER, y: -LOCAL_ARENA_WALL_SEGMENT_OFFSET },
+      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SEGMENT_SPAN },
+      solid: true,
+    },
+    {
+      id: 'wall-west-south',
+      kind: 'wall',
+      position: { x: -LOCAL_ARENA_WALL_CENTER, y: LOCAL_ARENA_WALL_SEGMENT_OFFSET },
+      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SEGMENT_SPAN },
+      solid: true,
+    },
+    {
+      id: 'wall-east-north',
+      kind: 'wall',
+      position: { x: LOCAL_ARENA_WALL_CENTER, y: -LOCAL_ARENA_WALL_SEGMENT_OFFSET },
+      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SEGMENT_SPAN },
+      solid: true,
+    },
+    {
+      id: 'wall-east-south',
+      kind: 'wall',
+      position: { x: LOCAL_ARENA_WALL_CENTER, y: LOCAL_ARENA_WALL_SEGMENT_OFFSET },
+      size: { x: LOCAL_ARENA_WALL_THICKNESS, y: LOCAL_ARENA_WALL_SEGMENT_SPAN },
       solid: true,
     },
     {

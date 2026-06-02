@@ -142,11 +142,11 @@ describe('local playable game flow', () => {
       const lobby = simulation.snapshot()
       const arenaKinds = lobby.arenaObjects.map(arenaObject => arenaObject.kind)
       const arenaObjects = new Map(lobby.arenaObjects.map(arenaObject => [arenaObject.id, arenaObject]))
-      const wallEast = arenaObjects.get('wall-east')
+      const wallEast = arenaObjects.get('wall-east-north')
       const hud = buildGameHudState(lobby)
 
       if (!wallEast) {
-        throw new Error('Expected east wall in local playable arena')
+        throw new Error('Expected east wall segment in local playable arena')
       }
 
       const playableHalfExtent = wallEast.position.x - wallEast.size.x / 2
@@ -159,17 +159,25 @@ describe('local playable game flow', () => {
       expect(lobby.lifecycle).toBe('lobby')
       expect(lobby.tick).toBe(0)
       expect(lobby.players.map(player => player.id)).toEqual(['player1', 'player2'])
-      expect(arenaKinds.filter(kind => kind === 'wall')).toHaveLength(4)
+      expect(arenaKinds.filter(kind => kind === 'wall')).toHaveLength(8)
       expect(arenaKinds.filter(kind => kind === 'entrance')).toHaveLength(4)
       expect(arenaKinds.filter(kind => kind === 'crate')).toHaveLength(4)
       expect(arenaKinds.filter(kind => kind === 'barrel')).toHaveLength(4)
-      expect(arenaObjects.get('wall-north')).toEqual(expect.objectContaining({
-        position: { x: 0, y: -18 },
-        size: { x: 36, y: 1 },
+      expect(arenaObjects.get('wall-north-west')).toEqual(expect.objectContaining({
+        position: { x: -10, y: -18 },
+        size: { x: 16, y: 1 },
       }))
       expect(wallEast).toEqual(expect.objectContaining({
-        position: { x: 18, y: 0 },
-        size: { x: 1, y: 36 },
+        position: { x: 18, y: -10 },
+        size: { x: 1, y: 16 },
+      }))
+      expect(arenaObjects.get('wall-south-east')).toEqual(expect.objectContaining({
+        position: { x: 10, y: 18 },
+        size: { x: 16, y: 1 },
+      }))
+      expect(arenaObjects.get('wall-west-south')).toEqual(expect.objectContaining({
+        position: { x: -18, y: 10 },
+        size: { x: 1, y: 16 },
       }))
       expectVectorClose(arenaObjects.get('entrance-west')?.position, { x: -17.35, y: 0 })
       expectVectorClose(arenaObjects.get('entrance-south')?.position, { x: 0, y: 17.35 })
@@ -205,6 +213,41 @@ describe('local playable game flow', () => {
       expect(lobby.projectiles).toHaveLength(0)
       expect(lobby.pickups).toHaveLength(0)
       expect(hud.flowPanel?.actions).toEqual([{ action: 'start', label: 'Enter Arena', tone: 'primary' }])
+    } finally {
+      simulation.dispose()
+    }
+  })
+
+  it('lets wave-spawned zombies enter through arena wall gaps', async () => {
+    const simulation = await createBevyGameSimulation(createLocalPlayableSimulationConfig(['player1']))
+
+    try {
+      simulation.start()
+
+      simulation.stepTicks(1)
+      const spawnedZombie = simulation.snapshot().enemies[0]
+
+      expect(spawnedZombie).toEqual(expect.objectContaining({
+        id: 'wave-1-zombie-1',
+        status: 'spawning',
+      }))
+
+      const spawnedDistance = Math.hypot(
+        spawnedZombie!.position.x,
+        spawnedZombie!.position.y,
+      )
+      simulation.stepTicks(90)
+      const activeSnapshot = simulation.snapshot()
+      const activeZombie = activeSnapshot.enemies.find(enemy => enemy.id === spawnedZombie!.id)
+
+      expect(activeZombie).toEqual(expect.objectContaining({
+        status: 'active',
+        targetPlayerId: 'player1',
+      }))
+      expect(Math.hypot(
+        activeZombie!.position.x,
+        activeZombie!.position.y,
+      )).toBeLessThan(spawnedDistance - 1)
     } finally {
       simulation.dispose()
     }

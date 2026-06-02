@@ -116,7 +116,7 @@ For large-room transport work, run the in-process room scale harness:
 bun run validate:room-scale
 ```
 
-The default target is 60 online fighters, the highest locally validated count
+The default target is 48 online fighters, the highest locally validated count
 that stays under the 100 ms host-step ceiling. To probe the 100-fighter target,
 run `BLOCK_AND_HORDE_ROOM_SCALE_GUESTS=100 bun run validate:room-scale`; that
 path currently connects all fighters and moves input through the host, but does

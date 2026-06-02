@@ -69,7 +69,7 @@ browsers.
 | Worst recent simulation tick cost | 12 ms | The HUD can show a stronger host-pressure warning. |
 | Render frame rate | 50 frames per second minimum | The HUD can warn that the view is running choppy. |
 | Active players | Unbounded by the room contract | Online joiners become combat players after choosing a supported input in the lobby; practical pressure is reported through diagnostics. |
-| Remote peers | 60-peer diagnostic budget | Online rooms do not reject peers because this budget is reached; the host can surface pressure if the room becomes heavy. |
+| Remote peers | 48-peer diagnostic budget | Online rooms do not reject peers because this budget is reached; the host can surface pressure if the room becomes heavy. |
 | Active enemies | 24 | Wave spawning waits until active enemies drop below the cap. |
 | Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |

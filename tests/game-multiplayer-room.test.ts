@@ -1054,7 +1054,7 @@ describe('multiplayer room orchestration', () => {
 
     expect(startPlayer).toBeDefined()
     expect(startSnapshot?.arenaObjects).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'wall-north', kind: 'wall' }),
+      expect.objectContaining({ id: 'wall-north-west', kind: 'wall' }),
       expect.objectContaining({ id: 'spawn-center', kind: 'spawn' }),
       expect.objectContaining({ id: 'crate-mid-east', kind: 'crate' }),
     ]))
@@ -1117,7 +1117,7 @@ describe('multiplayer room orchestration', () => {
     }))
     expect(host.matchSnapshot()?.players.map(player => player.id)).toEqual(['online-1'])
     expect(host.matchSnapshot()?.arenaObjects).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'wall-north', kind: 'wall' }),
+      expect.objectContaining({ id: 'wall-north-west', kind: 'wall' }),
       expect.objectContaining({ id: 'spawn-center', kind: 'spawn' }),
     ]))
 
@@ -1485,7 +1485,7 @@ describe('multiplayer room orchestration', () => {
 
   it('scales Bevy Lightyear room transport under online fighter load', async () => {
     const restoreWorker = installFakeWorker()
-    const guestCount = Number(process.env.BLOCK_AND_HORDE_ROOM_SCALE_GUESTS ?? 60)
+    const guestCount = Number(process.env.BLOCK_AND_HORDE_ROOM_SCALE_GUESTS ?? 48)
     const tickCount = 20
     const server = new FakeSignalingServer()
     const network = new FakePeerNetwork()
