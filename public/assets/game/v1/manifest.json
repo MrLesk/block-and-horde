@@ -922,6 +922,21 @@
           "parser": "texture"
         },
         {
+          "alias": "arena.floor-tile.cracked",
+          "src": "/assets/game/v1/arena/floor-tile-cracked.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "arena.floor-tile.scorched",
+          "src": "/assets/game/v1/arena/floor-tile-scorched.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "arena.floor-tile.worn",
+          "src": "/assets/game/v1/arena/floor-tile-worn.png",
+          "parser": "texture"
+        },
+        {
           "alias": "arena.wall-block",
           "src": "/assets/game/v1/arena/wall-block.png",
           "parser": "texture"

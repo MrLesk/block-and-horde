@@ -51,6 +51,14 @@ const DEFAULT_BOUNDS: GameRenderBounds = {
   min: { x: -10, y: -6 },
   max: { x: 10, y: 6 },
 }
+const PLAYABLE_ARENA_HALF_EXTENT = 17.5
+const TERRAIN_TILE_SIZE = 2.5
+const TERRAIN_TILE_ASSET_ALIASES: readonly GameAssetAlias[] = [
+  GAME_ASSET_ALIASES.arenaFloorTile,
+  GAME_ASSET_ALIASES.arenaFloorTileCracked,
+  GAME_ASSET_ALIASES.arenaFloorTileScorched,
+  GAME_ASSET_ALIASES.arenaFloorTileWorn,
+]
 
 const ENEMY_SPAWN_EMERGENCE_TICKS = 18
 const BREAKABLE_BURST_EFFECT_COUNT = 4
@@ -215,19 +223,7 @@ export function buildGameRenderFrame(
 
   const bounds = computeGameRenderBounds(snapshot)
 
-  entities.push({
-    id: 'arena-floor',
-    kind: 'arena-floor',
-    layer: 'ground',
-    assetAlias: GAME_ASSET_ALIASES.arenaFloorTile,
-    position: boundsCenter(bounds),
-    anchor: CENTER_ANCHOR,
-    rotation: 0,
-    scale: 1,
-    size: boundsSize(bounds),
-    alpha: 1,
-    zIndex: 0,
-  })
+  entities.push(...terrainTileEntities())
 
   for (const arenaObject of snapshot.arenaObjects) {
     if (arenaObject.status === 'destroyed' || arenaObject.kind === 'spawn') {
@@ -756,6 +752,11 @@ export function collectRenderEffectsFromSnapshots(
 export function computeGameRenderBounds(snapshot: SimulationSnapshot): GameRenderBounds {
   const bounds = cloneBounds(DEFAULT_BOUNDS)
 
+  includeSizedPoint(bounds, { x: 0, y: 0 }, {
+    x: PLAYABLE_ARENA_HALF_EXTENT * 2,
+    y: PLAYABLE_ARENA_HALF_EXTENT * 2,
+  })
+
   for (const arenaObject of snapshot.arenaObjects) {
     includeSizedPoint(bounds, arenaObject.position, arenaObject.size)
   }
@@ -887,6 +888,48 @@ function playerWeaponIndicatorAsset(weapon: SimulationWeaponKind): GameAssetAlia
     case 'barrel':
       return GAME_ASSET_ALIASES.breakableBarrel
   }
+}
+
+function terrainTileEntities(): GameRenderEntity[] {
+  const tileCount = Math.ceil(PLAYABLE_ARENA_HALF_EXTENT * 2 / TERRAIN_TILE_SIZE)
+  const start = -PLAYABLE_ARENA_HALF_EXTENT + TERRAIN_TILE_SIZE / 2
+  const entities: GameRenderEntity[] = []
+
+  for (let y = 0; y < tileCount; y += 1) {
+    for (let x = 0; x < tileCount; x += 1) {
+      const hash = terrainTileHash(x, y)
+
+      entities.push({
+        id: `arena-floor:${x}:${y}`,
+        kind: 'arena-floor',
+        layer: 'ground',
+        assetAlias: TERRAIN_TILE_ASSET_ALIASES[hash % TERRAIN_TILE_ASSET_ALIASES.length]!,
+        position: {
+          x: start + x * TERRAIN_TILE_SIZE,
+          y: start + y * TERRAIN_TILE_SIZE,
+        },
+        anchor: CENTER_ANCHOR,
+        rotation: ((hash >> 3) % 4) * Math.PI / 2,
+        scale: 1,
+        size: { x: TERRAIN_TILE_SIZE, y: TERRAIN_TILE_SIZE },
+        alpha: 1,
+        zIndex: -1000,
+      })
+    }
+  }
+
+  return entities
+}
+
+function terrainTileHash(x: number, y: number): number {
+  let hash = 2166136261
+
+  hash ^= x + 0x9e3779b9
+  hash = Math.imul(hash, 16777619)
+  hash ^= y + 0x85ebca6b
+  hash = Math.imul(hash, 16777619)
+
+  return hash >>> 0
 }
 
 function playerAssetAlias(playerId: SimulationPlayerId, facing: SimulationVector): GameAssetAlias {

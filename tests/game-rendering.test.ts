@@ -520,8 +520,19 @@ describe('game render frame mapping', () => {
       focusedPlayerId: 'player1',
     })
     const aliasesById = new Map(frame.entities.map(entity => [entity.id, entity.assetAlias]))
+    const terrainTiles = frame.entities.filter(entity => entity.kind === 'arena-floor')
+    const terrainAliases = new Set(terrainTiles.map(entity => entity.assetAlias))
 
-    expect(aliasesById.get('arena-floor')).toBe(GAME_ASSET_ALIASES.arenaFloorTile)
+    expect(terrainTiles).toHaveLength(196)
+    expect(terrainAliases).toEqual(new Set([
+      GAME_ASSET_ALIASES.arenaFloorTile,
+      GAME_ASSET_ALIASES.arenaFloorTileCracked,
+      GAME_ASSET_ALIASES.arenaFloorTileScorched,
+      GAME_ASSET_ALIASES.arenaFloorTileWorn,
+    ]))
+    expect(Math.max(...terrainTiles.map(entity => entity.zIndex))).toBeLessThan(
+      frame.entities.find(entity => entity.id === 'arena-object:wall-north')!.zIndex,
+    )
     expect(aliasesById.get('player:player1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP01, 'east'))
     expect(aliasesById.get('player:player2')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerP02, 'west'))
     expect(aliasesById.get('player:online-1')).toBe(gameDirectionalActorAssetAlias(GAME_ASSET_ALIASES.playerGuest, 'east'))
@@ -536,6 +547,32 @@ describe('game render frame mapping', () => {
     expect(aliasesById.get('ui:weapon:player2')).toBeUndefined()
     expect(aliasesById.get('arena-object:wall-north')).toBe(GAME_ASSET_ALIASES.arenaWallBlock)
     expect(aliasesById.get('arena-object:crate-1')).toBe(GAME_ASSET_ALIASES.breakableCrate)
+  })
+
+  it('keeps terrain tile variation deterministic across render frames', () => {
+    const snapshot = simulationSnapshot(renderConfig)
+    const frame = buildGameRenderFrame(snapshot, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      focusedPlayerId: 'player1',
+    })
+    const nextFrame = buildGameRenderFrame({
+      ...snapshot,
+      snapshotSeq: snapshot.snapshotSeq + 1,
+      tick: snapshot.tick + 1,
+    }, {
+      viewport: { width: 1280, height: 720 },
+      localPlayerIds: ['player1'],
+      focusedPlayerId: 'player1',
+    })
+    const terrainSignature = (entity: { id: string, assetAlias: string, rotation: number }) =>
+      `${entity.id}:${entity.assetAlias}:${entity.rotation}`
+
+    expect(frame.entities
+      .filter(entity => entity.kind === 'arena-floor')
+      .map(terrainSignature)).toEqual(nextFrame.entities
+        .filter(entity => entity.kind === 'arena-floor')
+        .map(terrainSignature))
   })
 
   it('selects all eight player directional frames from aim vectors without rotating actors', () => {
@@ -917,7 +954,7 @@ describe('PixiJS renderer lifecycle', () => {
         {
           id: 'near-boundary',
           kind: 'zombie',
-          position: { x: 18, y: 0 },
+          position: { x: 16, y: 0 },
         },
         {
           id: 'far-offscreen',

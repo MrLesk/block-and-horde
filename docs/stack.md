@@ -49,16 +49,17 @@ them in the browser and talks to them through explicit authority bridges.
 
 PixiJS is the game scene renderer. It presents host-authored simulation
 snapshots and gameplay events as top-down sprites, markers, particles, and
-transient effects. The active Rust/WASM authority owns gameplay positions, aim
-and facing vectors, physics/collision, damage, pickup collection, waves, and
-match state.
+transient effects. The arena floor is rendered as a deterministic presentation
+tile grid from committed terrain variants.
+The active Rust/WASM authority owns gameplay positions, aim and facing vectors,
+physics/collision, damage, pickup collection, waves, and match state.
 
 Rendering reads simulation snapshots and gameplay events as data. PixiJS
 objects, camera transforms, interpolation buffers, material state, sorting,
 culling, transient effects, and resize state belong to the renderer and do not
 mutate authoritative simulation state. Orientation, scale, tint, screen-space
-markers, particles, and visual effects are presentation only and do not change
-gameplay physics bodies or gameplay state.
+markers, terrain variation, particles, and visual effects are presentation only
+and do not change gameplay physics bodies or gameplay state.
 
 The renderer uses explicit presentation budgets for dense rooms. Players,
 zombies, projectiles, pickups, breakables, and transient effects are selected

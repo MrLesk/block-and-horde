@@ -44,7 +44,12 @@ interface RgbaPng {
 }
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
-const floorTilePath = '/assets/game/v1/arena/floor-tile.png'
+const floorTilePaths = new Set([
+  '/assets/game/v1/arena/floor-tile.png',
+  '/assets/game/v1/arena/floor-tile-cracked.png',
+  '/assets/game/v1/arena/floor-tile-scorched.png',
+  '/assets/game/v1/arena/floor-tile-worn.png',
+])
 
 function publicPathToFile(publicPath: string) {
   expect(publicPath.startsWith('/assets/game/v1/')).toBe(true)
@@ -435,10 +440,32 @@ describe('game asset manifest', () => {
       const png = await readPng(publicPathToFile(entry.src))
       expect({ width: png.width, height: png.height }).toEqual({ width: 64, height: 64 })
 
-      if (entry.src !== floorTilePath) {
+      if (!floorTilePaths.has(entry.src)) {
         expect(cornerAlphas(png.width, png.height, png.pixels)).toEqual([0, 0, 0, 0])
       }
     }))
+  })
+
+  it('exposes multiple terrain tile variants for the arena floor grid', async () => {
+    const manifest = JSON.parse(
+      await readFile(publicPathToFile(GAME_ASSET_MANIFEST_PATH), 'utf8'),
+    ) as GameAssetManifest
+    const aliases = manifestAliases(manifest)
+
+    expect(aliases).toEqual(expect.arrayContaining([
+      GAME_ASSET_ALIASES.arenaFloorTile,
+      GAME_ASSET_ALIASES.arenaFloorTileCracked,
+      GAME_ASSET_ALIASES.arenaFloorTileScorched,
+      GAME_ASSET_ALIASES.arenaFloorTileWorn,
+    ]))
+
+    for (const path of floorTilePaths) {
+      const png = await readPng(publicPathToFile(path))
+      const centerAlpha = png.pixels[((Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4) + 3]
+
+      expect({ width: png.width, height: png.height }).toEqual({ width: 64, height: 64 })
+      expect(centerAlpha).toBeGreaterThan(200)
+    }
   })
 
   it('keeps directional actor PNGs tightly cropped without detached alpha debris', async () => {

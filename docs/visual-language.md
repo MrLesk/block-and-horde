@@ -11,13 +11,14 @@ silhouettes, hard edges, and a small set of high-contrast team and threat
 colors. Characters, weapons, pickups, and arena objects read as compact arcade
 pieces in an arena rather than flat tactical tokens.
 
-The arena is dark neutral concrete with bright interactive objects. Players use
-cool cooperative colors, enemies use sick greens and deep reds, pickups use
-simple icon shapes and oversized prop silhouettes, and explosions use warm
-flashes with sharp spark edges. The playable room uses the arena itself as the
-primary surface, with the global HUD kept minimal and compact overhead player
-indicators rendered from current simulation health, weapon, ammo, and local
-player state.
+The arena is dark neutral concrete with bright interactive objects. Its floor is
+a deterministic tile grid made from multiple concrete variants so the playable
+space reads as a place instead of a single stretched texture. Players use cool
+cooperative colors, enemies use sick greens and deep reds, pickups use simple
+icon shapes and oversized prop silhouettes, and explosions use warm flashes with
+sharp spark edges. The playable room uses the arena itself as the primary
+surface, with the global HUD kept minimal and compact overhead player indicators
+rendered from current simulation health, weapon, ammo, and local player state.
 
 The style is original to Block & Horde. Do not use, trace, copy, or recolor
 original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
@@ -299,7 +300,9 @@ PixiJS renderer code owns canvas setup, asset loading, layer containers, display
 object reuse, sprite animation, camera transforms, sorting, culling, dense-room
 quality tiers, transient effects, and cleanup. Renderer code uses committed
 image assets for gameplay sprites, world markers, HUD icons, and UI overlays,
-but it does not own gameplay-relevant state.
+but it does not own gameplay-relevant state. Terrain tile selection, tile
+rotation, and floor variation are renderer-owned presentation and do not create
+terrain collision, movement cost, cover, damage, or pickup rules.
 
 ## License And Attribution
 

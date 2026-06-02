@@ -24,6 +24,10 @@ objects, run WebRTC, coordinate signaling, or execute Cloudflare Worker logic.
 TypeScript does not reach into gameplay state directly; it submits commands and
 consumes snapshots/events through the browser authority bridge.
 
+Terrain floor tiles are presentation-only renderer objects. They are not
+simulation entities, do not appear in authoritative snapshots, and do not affect
+movement, collision, damage, pickups, wave spawning, or placement validation.
+
 ## Tick Model
 
 The simulation runs at 60 fixed ticks per second. Runtime render frames provide
