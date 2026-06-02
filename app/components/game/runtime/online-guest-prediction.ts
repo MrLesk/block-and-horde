@@ -270,7 +270,6 @@ function emptyHealthSnapshot(): SimulationHealthSnapshot {
       dynamicBodyCount: 0,
       activeEnemyCount: 0,
       projectileCount: 0,
-      gameplayDebrisCount: 0,
       peerCount: 0,
       outboundSnapshotRate: 0,
       lastOutboundSnapshotBytes: 0,

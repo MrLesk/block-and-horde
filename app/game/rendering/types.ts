@@ -64,7 +64,6 @@ export interface GameRenderEntity {
 export type GameRenderEffectKind =
   | 'blast-ring'
   | 'damage-spark'
-  | 'debris-burst'
   | 'downed-pulse'
   | 'explosion'
   | 'impact-spark'
@@ -72,6 +71,7 @@ export type GameRenderEffectKind =
   | 'muzzle-flash'
   | 'pickup-pulse'
   | 'revive-pulse'
+  | 'spark-burst'
 
 export interface GameRenderEffect {
   id: string

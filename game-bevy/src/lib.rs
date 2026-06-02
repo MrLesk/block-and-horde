@@ -52,8 +52,6 @@ pub const GRENADE_KNOCKBACK_IMPULSE: f32 = 120.0;
 pub const GRENADE_BLAST_RADIUS: f32 = 3.0;
 pub const GRENADE_BOUNCE_DAMPING: f32 = 0.55;
 pub const GRENADE_STARTING_AMMO: u16 = 3;
-pub const CRATE_DEBRIS_PIECES: u32 = 3;
-pub const MAX_GAMEPLAY_DEBRIS: u32 = 12;
 pub const MAX_DYNAMIC_BODIES: u32 = 96;
 pub const WAVE_INITIAL_BUDGET: u32 = 6;
 pub const WAVE_BUDGET_INCREASE: u32 = 4;
@@ -2331,20 +2329,17 @@ fn add_weapon_ammo(weapon: &mut PlayerWeaponState, amount: u32) {
 fn move_projectiles(
     mut commands: Commands,
     tick: Res<SimulationTick>,
-    mut players: ParamSet<(
-        Query<&Player, Without<Projectile>>,
-        Query<
-            (
-                Entity,
-                &mut Player,
-                &Position,
-                &mut MovementIntent,
-                &mut FireIntent,
-                &mut KnockbackVelocity,
-            ),
-            (Without<Projectile>, Without<Zombie>, Without<ArenaObject>),
-        >,
-    )>,
+    mut players: Query<
+        (
+            Entity,
+            &mut Player,
+            &Position,
+            &mut MovementIntent,
+            &mut FireIntent,
+            &mut KnockbackVelocity,
+        ),
+        (Without<Projectile>, Without<Zombie>, Without<ArenaObject>),
+    >,
     mut arena_objects: Query<
         (
             Entity,
@@ -2375,16 +2370,6 @@ fn move_projectiles(
     >,
 ) {
     let wall_rects = collect_projectile_wall_rects(&mut arena_objects);
-    let existing_debris_count = active_debris_count(&mut arena_objects);
-    let player_count = players
-        .p0()
-        .iter()
-        .filter(|player| player.status == "alive")
-        .count() as u32;
-    let dynamic_body_count = dynamic_body_count(player_count, &mut zombies, &mut arena_objects)
-        + projectiles.iter().count() as u32;
-    let mut pending_debris_count = 0;
-    let mut player_query = players.p1();
 
     for (entity, mut projectile, mut position, mut velocity) in &mut projectiles {
         if projectile.age_ticks >= projectile.lifetime_ticks {
@@ -2396,14 +2381,11 @@ fn move_projectiles(
                     position.0,
                     tick.0,
                     &mut zombies,
-                    &mut player_query,
+                    &mut players,
                     &mut arena_objects,
                     &mut wave_state,
                     &mut match_progress,
                     &mut gameplay_events,
-                    existing_debris_count,
-                    dynamic_body_count,
-                    &mut pending_debris_count,
                 );
             } else {
                 commands.entity(entity).despawn();
@@ -2437,14 +2419,11 @@ fn move_projectiles(
                     position.0,
                     tick.0,
                     &mut zombies,
-                    &mut player_query,
+                    &mut players,
                     &mut arena_objects,
                     &mut wave_state,
                     &mut match_progress,
                     &mut gameplay_events,
-                    existing_debris_count,
-                    dynamic_body_count,
-                    &mut pending_debris_count,
                 );
             }
             continue;
@@ -2495,11 +2474,7 @@ fn move_projectiles(
                             &mut commands,
                             &destroyed_id,
                             destroyed_position,
-                            velocity.0,
                             tick.0,
-                            existing_debris_count,
-                            dynamic_body_count,
-                            &mut pending_debris_count,
                         );
                     } else if destroyed_kind == "barrel" {
                         apply_explosion(
@@ -2511,14 +2486,11 @@ fn move_projectiles(
                             projectile.knockback_impulse,
                             tick.0,
                             &mut zombies,
-                            &mut player_query,
+                            &mut players,
                             &mut arena_objects,
                             &mut wave_state,
                             &mut match_progress,
                             &mut gameplay_events,
-                            existing_debris_count,
-                            dynamic_body_count,
-                            &mut pending_debris_count,
                         );
                     }
                 }
@@ -3079,9 +3051,6 @@ fn explode_grenade(
     wave_state: &mut WaveState,
     match_progress: &mut MatchProgress,
     gameplay_events: &mut GameplayEvents,
-    existing_debris_count: u32,
-    dynamic_body_count: u32,
-    pending_debris_count: &mut u32,
 ) {
     let Some(radius) = projectile.blast_radius else {
         commands.entity(entity).despawn();
@@ -3101,9 +3070,6 @@ fn explode_grenade(
         wave_state,
         match_progress,
         gameplay_events,
-        existing_debris_count,
-        dynamic_body_count,
-        pending_debris_count,
     );
     commands.entity(entity).despawn();
 }
@@ -3152,9 +3118,6 @@ fn apply_explosion(
     wave_state: &mut WaveState,
     match_progress: &mut MatchProgress,
     gameplay_events: &mut GameplayEvents,
-    existing_debris_count: u32,
-    dynamic_body_count: u32,
-    pending_debris_count: &mut u32,
 ) {
     let mut affected_entity_ids = Vec::new();
     let mut spawned_entity_ids = Vec::new();
@@ -3245,24 +3208,14 @@ fn apply_explosion(
                 arena_object.id.clone(),
                 arena_object.kind.clone(),
                 arena_object_position.0,
-                breakable_impulse,
             ));
         }
     }
 
-    for (id, kind, breakable_position, breakable_impulse) in destroyed_breakables {
+    for (id, kind, breakable_position) in destroyed_breakables {
         push_breakable_destroyed_event(gameplay_events, tick, id.clone());
         if kind == "crate" {
-            spawned_entity_ids.extend(spawn_crate_rewards(
-                commands,
-                &id,
-                breakable_position,
-                breakable_impulse,
-                tick,
-                existing_debris_count,
-                dynamic_body_count,
-                pending_debris_count,
-            ));
+            spawned_entity_ids.extend(spawn_crate_rewards(commands, &id, breakable_position, tick));
         }
     }
 
@@ -3395,16 +3348,11 @@ fn damage_arena_object(
     true
 }
 
-#[allow(clippy::too_many_arguments)]
 fn spawn_crate_rewards(
     commands: &mut Commands,
     arena_object_id: &str,
     position: Vec2,
-    impulse: Vec2,
     tick: u64,
-    existing_debris_count: u32,
-    dynamic_body_count: u32,
-    pending_debris_count: &mut u32,
 ) -> Vec<String> {
     let (kind, amount) = crate_pickup_payload(arena_object_id, tick);
     commands.spawn((
@@ -3417,64 +3365,7 @@ fn spawn_crate_rewards(
         Position(position),
     ));
 
-    spawn_crate_debris(
-        commands,
-        arena_object_id,
-        position,
-        impulse,
-        tick,
-        existing_debris_count,
-        dynamic_body_count,
-        pending_debris_count,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn spawn_crate_debris(
-    commands: &mut Commands,
-    arena_object_id: &str,
-    position: Vec2,
-    impulse: Vec2,
-    tick: u64,
-    existing_debris_count: u32,
-    dynamic_body_count: u32,
-    pending_debris_count: &mut u32,
-) -> Vec<String> {
-    let available_debris =
-        MAX_GAMEPLAY_DEBRIS.saturating_sub(existing_debris_count + *pending_debris_count);
-    let available_dynamic_bodies =
-        MAX_DYNAMIC_BODIES.saturating_sub(dynamic_body_count + *pending_debris_count);
-    let debris_count = CRATE_DEBRIS_PIECES
-        .min(available_debris)
-        .min(available_dynamic_bodies);
-    let base_direction = non_zero_direction(impulse);
-    let mut spawned_ids = Vec::new();
-
-    for index in 0..debris_count {
-        let direction = rotate_by_quarter(base_direction, index);
-        let id = format!("{arena_object_id}-debris-{tick}-{}", index + 1);
-        spawned_ids.push(id.clone());
-        commands.spawn((
-            ArenaObject {
-                id,
-                kind: "debris".to_owned(),
-                status: "intact".to_owned(),
-                solid: true,
-                body_mode: "dynamic".to_owned(),
-                gameplay_relevant: true,
-                damage: 0,
-                health: 20,
-                max_health: 20,
-            },
-            Position(position + direction * 0.28),
-            Size(Vec2::splat(0.42)),
-            Velocity(direction * 3.4),
-            KnockbackVelocity(Vec2::ZERO),
-        ));
-    }
-
-    *pending_debris_count += debris_count;
-    spawned_ids
+    Vec::new()
 }
 
 fn crate_pickup_payload(arena_object_id: &str, tick: u64) -> (&'static str, u32) {
@@ -3487,15 +3378,6 @@ fn crate_pickup_payload(arena_object_id: &str, tick: u64) -> (&'static str, u32)
         1 => ("ammo", 12),
         2 => ("shotgun", 6),
         _ => ("grenades", 2),
-    }
-}
-
-fn rotate_by_quarter(vector: Vec2, index: u32) -> Vec2 {
-    match index % 4 {
-        1 => Vec2::new(-vector.y, vector.x),
-        2 => -vector,
-        3 => Vec2::new(vector.y, -vector.x),
-        _ => vector,
     }
 }
 
@@ -3526,65 +3408,6 @@ fn collect_projectile_wall_rects(
         .collect()
 }
 
-fn active_debris_count(
-    arena_objects: &mut Query<
-        (
-            Entity,
-            &mut ArenaObject,
-            &Position,
-            &Size,
-            &mut Velocity,
-            &mut KnockbackVelocity,
-        ),
-        (Without<Projectile>, Without<Zombie>, Without<Player>),
-    >,
-) -> u32 {
-    arena_objects
-        .iter_mut()
-        .filter(|(_, arena_object, _, _, _, _)| {
-            arena_object.kind == "debris" && arena_object.status != "destroyed"
-        })
-        .count() as u32
-}
-
-fn dynamic_body_count(
-    player_count: u32,
-    zombies: &mut Query<
-        (
-            Entity,
-            &mut Zombie,
-            &Position,
-            &mut Velocity,
-            &mut KnockbackVelocity,
-        ),
-        (Without<Projectile>, Without<Player>),
-    >,
-    arena_objects: &mut Query<
-        (
-            Entity,
-            &mut ArenaObject,
-            &Position,
-            &Size,
-            &mut Velocity,
-            &mut KnockbackVelocity,
-        ),
-        (Without<Projectile>, Without<Zombie>, Without<Player>),
-    >,
-) -> u32 {
-    let zombie_count = zombies
-        .iter_mut()
-        .filter(|(_, zombie, _, _, _)| zombie.status != "defeated")
-        .count();
-    let arena_object_count = arena_objects
-        .iter_mut()
-        .filter(|(_, arena_object, _, _, _, _)| {
-            arena_object.body_mode == "dynamic" && arena_object.status != "destroyed"
-        })
-        .count();
-
-    player_count + zombie_count as u32 + arena_object_count as u32
-}
-
 fn arena_object_blocks_projectiles(arena_object: &ArenaObject) -> bool {
     arena_object.solid && arena_object.kind == "wall" && arena_object.status == "intact"
 }
@@ -3592,7 +3415,7 @@ fn arena_object_blocks_projectiles(arena_object: &ArenaObject) -> bool {
 fn arena_object_takes_projectile_damage(arena_object: &ArenaObject) -> bool {
     arena_object.status == "intact"
         && arena_object.health > 0
-        && matches!(arena_object.kind.as_str(), "crate" | "barrel" | "debris")
+        && matches!(arena_object.kind.as_str(), "crate" | "barrel")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4380,7 +4203,7 @@ mod tests {
     }
 
     #[test]
-    fn projectiles_destroy_crates_and_spawn_pickup_and_debris() {
+    fn projectiles_destroy_crates_and_spawn_pickup_without_fragments() {
         let mut app = build_headless_gameplay_app();
         spawn_player(
             app.world_mut(),
@@ -4434,9 +4257,9 @@ mod tests {
             snapshot
                 .arena_objects
                 .iter()
-                .filter(|arena_object| arena_object.kind == "debris")
-                .count(),
-            CRATE_DEBRIS_PIECES as usize
+                .map(|arena_object| arena_object.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["crate-1"]
         );
         assert!(snapshot.events.iter().any(|event| {
             event.kind == "breakable-destroyed" && event.entity_id.as_deref() == Some("crate-1")
@@ -4574,7 +4397,7 @@ mod tests {
     }
 
     #[test]
-    fn grenade_explosions_damage_breakables_and_report_spawned_debris() {
+    fn grenade_explosions_damage_breakables_without_fragments() {
         let mut app = build_headless_gameplay_app();
         spawn_zombie(app.world_mut(), "zombie-1", [1.0, 0.0]);
         spawn_arena_object(
@@ -4635,10 +4458,7 @@ mod tests {
         assert_eq!(snapshot.pickups[0].id, "crate-1-loot");
         assert_eq!(explosion.entity_id.as_deref(), Some("grenade-1"));
         assert_eq!(explosion.affected_entity_ids, vec!["zombie-1", "crate-1"]);
-        assert_eq!(
-            explosion.spawned_entity_ids.len(),
-            CRATE_DEBRIS_PIECES as usize
-        );
+        assert!(explosion.spawned_entity_ids.is_empty());
     }
 
     #[test]
@@ -4740,7 +4560,7 @@ mod tests {
     }
 
     #[test]
-    fn destroyed_barrels_emit_explosions_without_persistent_debris() {
+    fn destroyed_barrels_emit_explosions_without_persistent_fragments() {
         let mut app = build_headless_gameplay_app();
         spawn_player_with_health(
             app.world_mut(),
@@ -4817,10 +4637,14 @@ mod tests {
         assert_eq!(explosion.entity_id.as_deref(), Some("barrel-1"));
         assert_eq!(explosion.affected_entity_ids, vec!["zombie-1", "player1"]);
         assert!(snapshot.pickups.is_empty());
-        assert!(snapshot
-            .arena_objects
-            .iter()
-            .all(|arena_object| arena_object.kind != "debris"));
+        assert_eq!(
+            snapshot
+                .arena_objects
+                .iter()
+                .map(|arena_object| arena_object.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["barrel-1"]
+        );
     }
 
     #[test]

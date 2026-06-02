@@ -719,9 +719,6 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
   const dynamicArenaObjectCount = arenaObjects.filter(arenaObject =>
     arenaObject.bodyMode === 'dynamic' && arenaObject.status !== 'destroyed',
   ).length
-  const gameplayDebrisCount = arenaObjects.filter(arenaObject =>
-    arenaObject.kind === 'debris' && arenaObject.status !== 'destroyed',
-  ).length
   const lifecycle = bevySnapshotLifecycle(snapshot, options.lifecycle)
   const match = bevyMatchState(
     options.matchId,
@@ -749,7 +746,6 @@ export function bevyGameplaySnapshotToSimulationSnapshot(
         dynamicBodyCount: players.length + enemies.length + projectiles.length + dynamicArenaObjectCount,
         activeEnemyCount,
         projectileCount: projectiles.length,
-        gameplayDebrisCount,
         peerCount: healthMetrics?.peerCount ?? 0,
         outboundSnapshotRate: healthMetrics?.outboundSnapshotRate ?? 0,
         lastOutboundSnapshotBytes: healthMetrics?.lastOutboundSnapshotBytes ?? 0,

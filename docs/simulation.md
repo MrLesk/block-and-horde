@@ -71,25 +71,24 @@ browsers.
 | Active players | Unbounded by the room contract | Online joiners become combat players after choosing a supported input in the lobby; practical pressure is reported through diagnostics. |
 | Remote peers | 100-peer diagnostic budget | Online rooms do not reject peers because this budget is reached; the host can surface pressure if the room becomes heavy. |
 | Active enemies | 24 | Wave spawning waits until active enemies drop below the cap. |
-| Dynamic gameplay bodies | 96 | Enemy, projectile, and debris spawning waits until body pressure drops. |
+| Dynamic gameplay bodies | 96 | Enemy and projectile spawning waits until body pressure drops. |
 | Active projectiles | 96 | Weapon fire that would exceed the projectile budget waits instead of consuming ammo or cooldown. |
-| Gameplay-relevant debris | 12 pieces | Destroyed crates stop adding debris once the debris or dynamic-body budget is full. |
 | Host room traffic cadence | Binary Lightyear raw-link flush cadence | Peer sessions track outbound gameplay publication pressure from host-authored gameplay packets. |
 | Encoded gameplay payload size | 65,536 bytes | Peer sessions report outbound gameplay payload pressure in diagnostics. |
 
 Simulation snapshots include a `health` object with recent tick duration,
 render frame rate, dynamic body count, active enemy count, projectile count,
-gameplay debris count, peer count, outbound gameplay traffic cadence, last
-outbound gameplay payload size, and current health issues. Browser-created Bevy
-Lightyear rooms report Bevy fixed-tick cost and binary raw-link traffic for the
-outbound gameplay traffic fields. These metrics are diagnostics only; they do
-not make guests or Cloudflare authoritative over gameplay.
+peer count, outbound gameplay traffic cadence, last outbound gameplay payload
+size, and current health issues. Browser-created Bevy Lightyear rooms report
+Bevy fixed-tick cost and binary raw-link traffic for the outbound gameplay
+traffic fields. These metrics are diagnostics only; they do not make guests or
+Cloudflare authoritative over gameplay.
 
 Defeated enemies and collected pickups are removed from authoritative snapshots
 after their gameplay event is emitted. Projectiles leave the simulation when
-they collide or reach their lifetime. Gameplay-relevant debris is capped by the
-room budget. Cosmetic particles, gore, flashes, and visual-only debris remain
-renderer-owned and are not part of simulation state or host snapshots.
+they collide or reach their lifetime. Cosmetic particles, gore, flashes, and
+break feedback remain renderer-owned and are not part of simulation state or
+host snapshots.
 
 ## Physics And Destruction
 
@@ -98,11 +97,11 @@ TypeScript authority bridge, so gameplay code is not initialized by server-side
 module evaluation.
 
 Bevy advances gameplay at the same 60 Hz fixed tick as the simulation. The game
-authority owns player, enemy, projectile, wall, crate, barrel, and
-gameplay-relevant debris movement and collision in ECS state, then exposes the
-result as serializable snapshots and gameplay events. Enemy projectile hitboxes
-cover the visible combat silhouette, including arms and shoulders, so
-projectiles that visually cross an enemy count as hits.
+authority owns player, enemy, projectile, wall, crate, and barrel movement and
+collision in ECS state, then exposes the result as serializable snapshots and
+gameplay events. Enemy projectile hitboxes cover the visible combat silhouette,
+including arms and shoulders, so projectiles that visually cross an enemy count
+as hits.
 
 Explosions are authoritative simulation events. They carry position, radius,
 damage, knockback impulse, and affected entity ids so the host can publish and
@@ -138,10 +137,8 @@ authority keeps wall-thrown grenades on the playable side of solid walls. The
 grenade explodes only when its fuse/lifetime expires.
 
 Crates and barrels transition from intact to destroyed in simulation state.
-Destroyed crates spawn one pickup and up to three deterministic
-gameplay-relevant dynamic debris pieces while the debris and dynamic-body budgets
-have room. The debris direction is derived from the projectile or explosion that
-destroyed the crate, remains in the simulation, and participates in physics.
+Destroyed crates spawn one pickup and emit destruction feedback, but they do not
+create persistent arena-object fragments.
 After the run has been active for 360 ticks, the authority evaluates timed
 breakable prop spawns every 480 ticks. The spawn choice and candidate position
 are deterministic from the match id and simulation tick. The authority registers
@@ -149,11 +146,11 @@ a new crate or barrel only when the active breakable prop cap has room and the
 chosen open arena position avoids walls, entrances, the spawn marker, players,
 and nearby enemies.
 Destroyed barrels emit authoritative explosion and destruction events but do not
-spawn persistent gameplay debris. Barrel explosions defeat any active basic
-zombie caught inside the blast; brutes and runners receive the normal scaled
-explosion damage from the same event. Purely cosmetic particles, gore, and
-visual-only debris are renderer-owned effects and are not represented in
-simulation state or authoritative snapshots.
+spawn persistent fragments. Barrel explosions defeat any active basic zombie
+caught inside the blast; brutes and runners receive the normal scaled explosion
+damage from the same event. Purely cosmetic particles, gore, and break feedback
+are renderer-owned effects and are not represented in simulation state or
+authoritative snapshots.
 
 Entrance and spawn markers are serializable arena objects for placement. They do
 not block movement or take combat damage.
@@ -182,12 +179,11 @@ separation vector is capped at 0.85 of direction weight, so target pursuit
 remains dominant even in dense groups.
 
 Enemy steering also uses a 0.9-unit local lookahead with 0.4-unit solid-object
-padding. When the chosen movement would clip an intact solid wall, crate,
-barrel, or gameplay-relevant debris body, the steering adds a tangent slide and
-clearance bias around that object. This is local collision-aware movement, not
-global pathfinding. The Bevy gameplay tick resolves authoritative collision
-against players, walls, crates, barrels, and gameplay-relevant debris, then
-publishes the resulting positions in serializable state.
+padding. When the chosen movement would clip an intact solid wall, crate, or
+barrel, the steering adds a tangent slide and clearance bias around that object.
+This is local collision-aware movement, not global pathfinding. The Bevy
+gameplay tick resolves authoritative collision against players, walls, crates,
+and barrels, then publishes the resulting positions in serializable state.
 
 Enemy contact attacks are resolved after physics sync. A zombie moves at 1.45
 units per second and deals 10 damage inside a 0.82-unit contact radius every 36
@@ -249,7 +245,7 @@ preview or a local Nuxt dev route:
    frames stay at or above 50 frames per second, and the HUD does not show a
    host-pressure warning during normal wave 1 and wave 2 play.
 3. Destroy crates and fire shotgun and grenades repeatedly; confirm active
-   projectiles, gameplay debris, and dynamic bodies stay within the budgets in
+   projectiles and dynamic bodies stay within the budgets in
    `snapshot().health.metrics`.
 4. For a hosted room with invited fighters, confirm the host peer sessions report
    the connected peer count, bounded round-robin gameplay publication rate,

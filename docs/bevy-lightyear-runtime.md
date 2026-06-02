@@ -42,8 +42,8 @@ of a match and a browser-loadable WASM bridge for TypeScript integration:
   rewards, shotgun shells, grenade uses, and pickup-collected events
 - Bevy-owned reward pickup drops from every fifth enemy defeat and from wave
   clear intermissions, including deterministic reward ids and reward payloads
-- Bevy-owned breakable damage for crates, barrels, and gameplay debris,
-  deterministic crate pickup/debris drops, barrel explosion events, and
+- Bevy-owned breakable damage for crates and barrels, deterministic crate
+  pickup drops, barrel explosion events, and
   grenade explosion damage against breakables and alive players
 - Bevy-owned cooperative revive state for downed players, including progress,
   combat blocking, restored health, and player-revived events
@@ -94,11 +94,10 @@ enemy result data. Bevy-owned pickups can grant health, refill already-held
 limited weapons, and grant shotgun shells or grenade uses. Bevy-owned waves now
 clear into intermission, then automatically start later waves with the
 canonical enemy budget, cap, cadence, and brute/runner mix. Bevy-owned weapon
-projectiles and grenade explosions can destroy crates, barrels, and gameplay
-debris. Destroyed crates spawn one pickup plus capped gameplay debris;
-destroyed barrels emit an explosion event, damage alive players in the blast,
-and do not create persistent debris. Every
-fifth enemy defeat drops one ammo or health pickup at the defeated enemy
+projectiles and grenade explosions can destroy crates and barrels. Destroyed
+crates spawn one pickup; destroyed barrels emit an explosion event, damage alive
+players in the blast, and do not create persistent arena objects. Every fifth
+enemy defeat drops one ammo or health pickup at the defeated enemy
 position, and each wave-clear intermission can drop one pickup at the spawn
 marker, cycling through shotgun shells, ammo, grenades, and health.
 Unsupported full-game operations remain explicit adapter errors instead of

@@ -951,8 +951,8 @@ describe('online host presentation smoothing', () => {
       ],
       arenaObjects: [
         {
-          id: 'debris-1',
-          kind: 'debris',
+          id: 'barrel-1',
+          kind: 'barrel',
           position: { x: 7, y: 8 },
           size: { x: 0.4, y: 0.4 },
           solid: false,

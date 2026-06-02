@@ -45,7 +45,6 @@ export const GAME_ASSET_ALIASES = {
   arenaScorchMark: 'arena.scorch-mark',
   breakableCrate: 'breakable.crate',
   breakableBarrel: 'breakable.barrel',
-  breakableDebris: 'breakable.debris',
   effectExplosionCore: 'effect.explosion-core',
   effectGroundShadow: 'effect.ground-shadow',
   effectHitSpark: 'effect.hit-spark',

@@ -127,11 +127,6 @@ function roomHealthCopy(kind: SimulationHealthIssueKind): Pick<GameHudRoomHealth
         title: 'Too much fire at once',
         detail: 'Shots will resume as soon as the arena catches up.',
       }
-    case 'debris-budget-full':
-      return {
-        title: 'Debris limit reached',
-        detail: 'Broken pieces are being kept in check so the fight stays playable.',
-      }
     case 'snapshot-budget-full':
       return {
         title: 'Room is overloaded',

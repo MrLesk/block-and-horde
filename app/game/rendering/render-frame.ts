@@ -53,8 +53,8 @@ const DEFAULT_BOUNDS: GameRenderBounds = {
 }
 
 const ENEMY_SPAWN_EMERGENCE_TICKS = 18
-const DEBRIS_BURST_EFFECT_COUNT = 4
-const EXPLOSION_DEBRIS_EFFECT_COUNT = 4
+const BREAKABLE_BURST_EFFECT_COUNT = 4
+const EXPLOSION_BURST_EFFECT_COUNT = 4
 const EXPLOSION_IMPULSE_EFFECT_LIMIT = 8
 const ENEMY_ATTACK_ANIMATION_TICKS = 16
 const WORLD_DEPTH_BASE = 1000
@@ -88,7 +88,6 @@ const WEAPON_BARREL_CENTER_HEIGHTS: Record<SimulationWeaponKind, number> = {
 const arenaObjectAssets: Record<SimulationArenaObjectKind, GameAssetAlias> = {
   barrel: GAME_ASSET_ALIASES.breakableBarrel,
   crate: GAME_ASSET_ALIASES.breakableCrate,
-  debris: GAME_ASSET_ALIASES.breakableDebris,
   entrance: GAME_ASSET_ALIASES.arenaEntranceMarker,
   spawn: GAME_ASSET_ALIASES.arenaSpawnMarker,
   wall: GAME_ASSET_ALIASES.arenaWallBlock,
@@ -111,13 +110,13 @@ const effectAssets: Record<GameRenderEffect['kind'], GameAssetAlias> = {
   'blast-ring': GAME_ASSET_ALIASES.effectBlastRing,
   explosion: GAME_ASSET_ALIASES.effectExplosionCore,
   'damage-spark': GAME_ASSET_ALIASES.effectHitSpark,
-  'debris-burst': GAME_ASSET_ALIASES.breakableDebris,
   'downed-pulse': GAME_ASSET_ALIASES.uiDownedMarker,
   'impact-spark': GAME_ASSET_ALIASES.effectHitSpark,
   'impulse-streak': GAME_ASSET_ALIASES.effectHitSpark,
   'muzzle-flash': GAME_ASSET_ALIASES.effectMuzzleFlash,
   'pickup-pulse': GAME_ASSET_ALIASES.effectHitSpark,
   'revive-pulse': GAME_ASSET_ALIASES.effectRevivePulse,
+  'spark-burst': GAME_ASSET_ALIASES.effectHitSpark,
 }
 
 const playerSlotAssets: readonly GameActorBaseAssetAlias[] = [
@@ -237,7 +236,7 @@ export function buildGameRenderFrame(
         `shadow:${entityId}`,
         objectPosition,
         arenaObjectShadowSize(arenaObject),
-        arenaObject.kind === 'debris' ? 0.18 : 0.28,
+        0.28,
         zIndex - 2,
       ))
     }
@@ -249,11 +248,11 @@ export function buildGameRenderFrame(
       assetAlias: arenaObjectAssets[arenaObject.kind],
       position: objectPosition,
       anchor: arenaObjectAnchor(arenaObject),
-      rotation: arenaObjectRotation(arenaObject),
+      rotation: 0,
       scale: 1,
       size: objectSize,
-      alpha: arenaObject.kind === 'debris' ? 0.92 : arenaObject.solid ? 1 : 0.88,
-      tint: damageFeedback > 0 ? 0xffef9f : arenaObject.kind === 'debris' ? 0xd9c097 : undefined,
+      alpha: arenaObject.solid ? 1 : 0.88,
+      tint: damageFeedback > 0 ? 0xffef9f : undefined,
       zIndex,
     })
   }
@@ -619,7 +618,7 @@ export function collectRenderEffectsFromEvents(
         scale: clamp(radius * 2, 1.2, 7),
         intensity: clamp((event.knockbackImpulse ?? 0) / 120, 0.45, 1.25),
       })
-      effects.push(...explosionDebrisEffects(event, position, radius, nowMs))
+      effects.push(...explosionBurstEffects(event, position, radius, nowMs))
       effects.push(...explosionImpulseEffects(event, snapshot, position, radius, nowMs))
     }
 
@@ -717,7 +716,7 @@ export function collectRenderEffectsFromEvents(
         intensity: 0.9,
         sourceEntityId: event.entityId ? `arena-object:${event.entityId}` : undefined,
       })
-      effects.push(...breakableDebrisBurstEffects(event, snapshot, position, nowMs))
+      effects.push(...breakableBurstEffects(event, position, nowMs))
     }
   }
 
@@ -1004,7 +1003,7 @@ function explosionImpulseEffects(
   return effects
 }
 
-function explosionDebrisEffects(
+function explosionBurstEffects(
   event: { seq: number },
   origin: SimulationVector,
   radius: number,
@@ -1012,13 +1011,13 @@ function explosionDebrisEffects(
 ): GameRenderEffect[] {
   const safeRadius = Math.max(0.1, radius)
 
-  return Array.from({ length: EXPLOSION_DEBRIS_EFFECT_COUNT }, (_, index) => {
-    const angle = stableEntityPhase(`${event.seq}:explosion-debris`) + index * Math.PI * 2 / EXPLOSION_DEBRIS_EFFECT_COUNT
+  return Array.from({ length: EXPLOSION_BURST_EFFECT_COUNT }, (_, index) => {
+    const angle = stableEntityPhase(`${event.seq}:explosion-burst`) + index * Math.PI * 2 / EXPLOSION_BURST_EFFECT_COUNT
     const direction = vectorFromAngle(angle)
 
     return {
-      id: `${event.seq}:explosion-debris:${index}`,
-      kind: 'debris-burst',
+      id: `${event.seq}:explosion-burst:${index}`,
+      kind: 'spark-burst',
       position: {
         x: origin.x + direction.x * safeRadius * 0.32,
         y: origin.y + direction.y * safeRadius * 0.32,
@@ -1032,37 +1031,19 @@ function explosionDebrisEffects(
   })
 }
 
-function breakableDebrisBurstEffects(
-  event: { seq: number, entityId?: string, spawnedEntityIds?: string[] },
-  snapshot: SimulationSnapshot,
+function breakableBurstEffects(
+  event: { seq: number, entityId?: string },
   origin: SimulationVector,
   nowMs: number,
 ): GameRenderEffect[] {
-  const debris = (event.spawnedEntityIds ?? [])
-    .map(entityId => snapshot.arenaObjects.find(arenaObject =>
-      arenaObject.id === entityId && arenaObject.kind === 'debris',
-    ))
-    .filter((arenaObject): arenaObject is SimulationArenaObjectState => Boolean(arenaObject))
-    .slice(0, DEBRIS_BURST_EFFECT_COUNT)
+  return Array.from({ length: BREAKABLE_BURST_EFFECT_COUNT }, (_, index) => {
+    const angle = stableEntityPhase(`${event.seq}:${event.entityId ?? 'breakable'}`) + index * Math.PI * 2 / BREAKABLE_BURST_EFFECT_COUNT
 
-  if (debris.length > 0) {
-    return debris.map((arenaObject, index) => {
-      const offset = subtractVectors(arenaObject.position, origin)
-      const fallback = vectorFromAngle(stableEntityPhase(`${event.seq}:${arenaObject.id}`))
-      const direction = nonZeroVector(offset) ? normalizeVector(offset) : fallback
-
-      return debrisBurstEffect(event.seq, index, origin, direction, nowMs)
-    })
-  }
-
-  return Array.from({ length: DEBRIS_BURST_EFFECT_COUNT }, (_, index) => {
-    const angle = stableEntityPhase(`${event.seq}:${event.entityId ?? 'breakable'}`) + index * Math.PI * 2 / DEBRIS_BURST_EFFECT_COUNT
-
-    return debrisBurstEffect(event.seq, index, origin, vectorFromAngle(angle), nowMs)
+    return breakableBurstEffect(event.seq, index, origin, vectorFromAngle(angle), nowMs)
   })
 }
 
-function debrisBurstEffect(
+function breakableBurstEffect(
   eventSeq: number,
   index: number,
   origin: SimulationVector,
@@ -1070,8 +1051,8 @@ function debrisBurstEffect(
   nowMs: number,
 ): GameRenderEffect {
   return {
-    id: `${eventSeq}:debris-burst:${index}`,
-    kind: 'debris-burst',
+    id: `${eventSeq}:spark-burst:${index}`,
+    kind: 'spark-burst',
     position: {
       x: origin.x + direction.x * (0.32 + index * 0.05),
       y: origin.y + direction.y * (0.32 + index * 0.05),
@@ -1150,7 +1131,7 @@ function effectAlpha(effect: GameRenderEffect, progress: number): number {
   switch (effect.kind) {
     case 'blast-ring':
       return 0.46 * fade
-    case 'debris-burst':
+    case 'spark-burst':
       return 0.82 * fade
     case 'impulse-streak':
       return 0.68 * fade
@@ -1175,7 +1156,7 @@ function effectScale(effect: GameRenderEffect, progress: number): number {
   switch (effect.kind) {
     case 'blast-ring':
       return baseScale * (0.92 + progress * 0.12)
-    case 'debris-burst':
+    case 'spark-burst':
       return baseScale * (1 - progress * 0.18)
     case 'explosion':
       return baseScale * (1 + progress * 0.28)
@@ -1200,7 +1181,7 @@ function effectTint(effect: GameRenderEffect): number | undefined {
     case 'damage-spark':
     case 'impact-spark':
       return 0xfff0a4
-    case 'debris-burst':
+    case 'spark-burst':
       return 0xe3c08e
     case 'downed-pulse':
       return 0xffebe6
@@ -1219,7 +1200,7 @@ function effectTint(effect: GameRenderEffect): number | undefined {
 
 function effectHeightOffset(effect: GameRenderEffect, progress: number): number {
   switch (effect.kind) {
-    case 'debris-burst':
+    case 'spark-burst':
       return 0.12 + Math.sin(progress * Math.PI) * 0.34
     case 'muzzle-flash':
       return effect.heightOffset ?? weaponMuzzleFlashHeightOffset(undefined, effect.scale ?? 1)
@@ -1243,7 +1224,7 @@ function effectZIndex(effect: GameRenderEffect, progress: number): number {
     case 'pickup-pulse':
     case 'revive-pulse':
       return uiDepth(effect.position, 8)
-    case 'debris-burst':
+    case 'spark-burst':
       return worldDepth(effect.position, 16 + progress)
     case 'explosion':
       return worldDepth(effect.position, 24)
@@ -1280,7 +1261,6 @@ function arenaObjectAnchor(arenaObject: SimulationArenaObjectState): SimulationV
 function arenaObjectCastsShadow(arenaObject: SimulationArenaObjectState): boolean {
   return arenaObject.kind === 'barrel'
     || arenaObject.kind === 'crate'
-    || arenaObject.kind === 'debris'
     || arenaObject.kind === 'wall'
 }
 
@@ -1289,13 +1269,6 @@ function arenaObjectShadowSize(arenaObject: SimulationArenaObjectState): Simulat
     return {
       x: Math.max(0.6, arenaObject.size.x * 0.94),
       y: Math.max(0.28, arenaObject.size.y * 0.46),
-    }
-  }
-
-  if (arenaObject.kind === 'debris') {
-    return {
-      x: Math.max(0.16, arenaObject.size.x * 0.9),
-      y: Math.max(0.1, arenaObject.size.y * 0.6),
     }
   }
 
@@ -1316,7 +1289,7 @@ function arenaObjectZIndex(
   return worldDepth({
     x: position.x,
     y: position.y + arenaObject.size.y * 0.5,
-  }, arenaObject.kind === 'debris' ? 4 : 8)
+  }, 8)
 }
 
 function enemyShadowSize(enemy: SimulationEnemyState, scale: number): SimulationVector {
@@ -1399,7 +1372,7 @@ function cameraFeedbackAmplitude(effect: GameRenderEffect): number {
       return 0.08 * (effect.intensity ?? 1)
     case 'damage-spark':
     case 'blast-ring':
-    case 'debris-burst':
+    case 'spark-burst':
     case 'impact-spark':
     case 'impulse-streak':
     case 'muzzle-flash':
@@ -1587,17 +1560,6 @@ function vectorAngle(vector: SimulationVector): number {
   }
 
   return Math.atan2(vector.y, vector.x)
-}
-
-function arenaObjectRotation(arenaObject: SimulationArenaObjectState): number {
-  if (arenaObject.kind !== 'debris') {
-    return 0
-  }
-
-  const velocity = nonZeroVector(arenaObject.velocity)
-
-  return (velocity ? vectorAngle(velocity) : stableEntityPhase(arenaObject.id))
-    + (arenaObject.position.x + arenaObject.position.y) * 0.12
 }
 
 function enemyFacingVector(

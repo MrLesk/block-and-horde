@@ -489,7 +489,7 @@ describe('PixiJS game renderer exports', () => {
     expect(eventEffects.map(effect => effect.kind)).toEqual(expect.arrayContaining([
       'explosion',
       'blast-ring',
-      'debris-burst',
+      'spark-burst',
       'impulse-streak',
       'muzzle-flash',
       'pickup-pulse',
@@ -505,7 +505,6 @@ describe('PixiJS game renderer exports', () => {
     expect(effectAliases).toEqual(expect.arrayContaining([
       GAME_ASSET_ALIASES.effectMuzzleFlash,
       GAME_ASSET_ALIASES.effectHitSpark,
-      GAME_ASSET_ALIASES.breakableDebris,
     ]))
     expect(JSON.stringify(previousSnapshot)).toBe(previousSerialized)
     expect(JSON.stringify(snapshot)).toBe(serialized)

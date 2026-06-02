@@ -242,9 +242,9 @@ about 35 by 35 world units of playable interior space so players have room to
 kite, revive, and use explosives without immediately pinning the horde at the
 spawn area.
 
-Players, enemies, projectiles, solid walls, breakables, barrels, and
-gameplay-relevant debris participate in authoritative collision and physics.
-Purely visual particles, flashes, and gore effects do not affect gameplay state.
+Players, enemies, projectiles, solid walls, breakables, and barrels participate
+in authoritative collision and physics. Purely visual particles, flashes, and
+gore effects do not affect gameplay state.
 
 Enemy entrances are not safe zones. Players may move near them, but enemies
 continue to spawn from valid edge entrances during waves. Entrance and spawn
@@ -341,15 +341,15 @@ The first playable enemy set contains basic zombies, brutes, and runners.
 Enemies choose targets from alive active players. When their target is downed,
 they retarget to another alive player. Intact solid arena objects do not make an
 alive player untargetable. Enemies can be damaged by weapons, grenades, barrel
-explosions, and gameplay-relevant debris.
+explosions.
 
 Enemy movement is horde steering, not single-file pursuit. Direct pursuit toward
 the selected target remains the primary movement input. Active enemies also keep
 spacing from nearby active enemies inside a 1.1-unit radius, with the spacing
 contribution capped below pursuit strength so they continue closing on players.
-When an enemy's projected movement would clip a solid wall, crate, barrel, or
-gameplay-relevant debris body, it adds a short local slide along that object
-while the game authority still resolves the authoritative collision.
+When an enemy's projected movement would clip a solid wall, crate, or barrel, it
+adds a short local slide along that object while the game authority still
+resolves the authoritative collision.
 
 ### Waves
 
@@ -401,7 +401,7 @@ Pickups are spawned by the host during wave intermissions, from selected enemy
 drops, and from broken crates. Clearing a wave spawns one intermission pickup
 near the player spawn area; intermission pickups cycle through shotgun ammo,
 ammo refills, grenades, and health. Every fifth defeated enemy drops an ammo or
-health pickup. Destroyed crates spawn one pickup in addition to debris.
+health pickup. Destroyed crates spawn one pickup.
 
 - Health pickups restore health up to the player's maximum.
 - Ammo pickups refill limited weapons already held. Shotguns receive the pickup
@@ -414,11 +414,9 @@ first eligible player to touch one consumes it.
 
 ### Breakables And Barrels
 
-Crates block movement and shots until destroyed. Destroying a crate spawns a
-pickup and can leave up to three deterministic gameplay-relevant debris pieces
-while the room debris and dynamic-body budgets have space. Crate debris is
-host-owned, collides with gameplay entities, and is thrown in the direction of
-the hit or blast that destroyed the crate.
+Crates block movement and shots until destroyed. Destroying a crate spawns one
+pickup and emits short break feedback. Crate fragments are presentation effects
+only; they are not gameplay bodies and do not appear in authoritative snapshots.
 
 New crates and barrels can appear over time while the run is active. Spawned
 props use the same health, collision, destruction, pickup, and explosion rules
@@ -429,8 +427,8 @@ the blast, damage players, stronger enemy variants, crates, and other barrels
 inside the blast radius, and apply knockback. Brutes and runners use their
 normal health and scaled explosion damage. Chain explosions are allowed when one
 barrel blast destroys another barrel. Destroyed barrels communicate physical
-breakup through renderer-owned visual debris and blast feedback; they do not add
-persistent gameplay debris.
+breakup through renderer-owned blast feedback; they do not add persistent arena
+objects.
 
 ## Scoring And Run Results
 

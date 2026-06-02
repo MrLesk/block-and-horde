@@ -306,7 +306,7 @@ describe('Bevy/WASM gameplay bridge', () => {
         id: 'crate-1-loot',
         available: true,
       }))
-      expect(snapshot.arena_objects.filter(arenaObject => arenaObject.kind === 'debris')).toHaveLength(3)
+      expect(snapshot.arena_objects.map(arenaObject => arenaObject.id)).toEqual(['crate-1'])
       expect(snapshot.events).toEqual(expect.arrayContaining([
         expect.objectContaining({
           kind: 'breakable-destroyed',

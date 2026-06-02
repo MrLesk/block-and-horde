@@ -18,7 +18,6 @@ const baseSnapshot = {
       dynamicBodyCount: 4,
       activeEnemyCount: 1,
       projectileCount: 0,
-      gameplayDebrisCount: 0,
       peerCount: 0,
       outboundSnapshotRate: 0,
       lastOutboundSnapshotBytes: 0,

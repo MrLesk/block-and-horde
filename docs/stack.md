@@ -100,7 +100,7 @@ WebRTC. Bevy owns player, enemy, projectile, arena object, knockback, contact,
 and explosion collision state exposed in snapshots.
 
 TypeScript and the PixiJS renderer may run presentation-only local motion for
-particles, camera polish, visual debris, impact sparks, gore, flashes, and other
+particles, camera polish, break feedback, impact sparks, gore, flashes, and other
 renderer effects. Those effects are driven by snapshots and events as though
 they came from a remote authority. They do not decide collisions, damage,
 movement, pickup collection, wave progression, score, or match results.

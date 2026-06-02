@@ -14,7 +14,7 @@ pieces in an arena rather than flat tactical tokens.
 The arena is dark neutral concrete with bright interactive objects. Players use
 cool cooperative colors, enemies use sick greens and deep reds, pickups use
 simple icon shapes and oversized prop silhouettes, and explosions use warm
-flashes with sharp debris edges. The playable room uses the arena itself as the
+flashes with sharp spark edges. The playable room uses the arena itself as the
 primary surface, with the global HUD kept minimal and compact overhead player
 indicators rendered from current simulation health, weapon, ammo, and local
 player state.
@@ -59,8 +59,8 @@ simulation snapshots and gameplay events.
   brief warm damage flash on the affected object.
 - Enemy-defeated events create a stronger damage spark at the event source.
 - Breakable-destroyed events create a stronger damage spark and a short bounded
-  debris burst at the destroyed object. Crate bursts can align with spawned
-  gameplay debris; barrel bursts are visual-only fragments.
+  breakable burst at the destroyed object. Crate and barrel breakup fragments
+  are visual-only effects.
 - Pickup-collected events create a compact green pickup pulse at the collected
   pickup position.
 - Player-downed events create a pale impact pulse at the downed player and can
@@ -71,7 +71,7 @@ simulation snapshots and gameplay events.
 - Player-revived events create a short green recovery pulse at the revived
   player.
 - Explosion events create the explosion core effect, a visible blast-radius
-  ring, bounded debris fragments, short impulse streaks toward affected objects,
+  ring, bounded spark fragments, short impulse streaks toward affected objects,
   and bounded camera feedback scaled by the event radius.
 - Spawning enemies create entrance warning presentation directly from host
   snapshots: a hostile marker pulse at the entrance, a translucent enemy
@@ -127,11 +127,9 @@ Every gameplay object must remain identifiable at combat scale.
 - Pickups must be identifiable by shape as well as color and must read as
   oversized arcade objects sitting on the floor.
 - Barrels must be visually distinct from crates because barrels explode. Crates,
-  barrels, walls, and debris use clear top and side cues in their sprite art.
-- Gameplay debris uses chunk rotation, warm neutral tint, and short motion so it
-  reads as physical debris without looking like a pickup or enemy.
+  barrels, and walls use clear top and side cues in their sprite art.
 - Projectiles and hit effects use contrast, scale, animation, layer ordering,
-  and quick motion so bullets, shells, grenades, sparks, and debris read above
+  and quick motion so bullets, shells, grenades, sparks, and fragments read above
   the floor without becoming gameplay state.
 - Projectiles and hit effects must not hide enemy contact or player health.
 - Explosion rings and impulse streaks must fade quickly enough that players can
@@ -183,8 +181,8 @@ pickups read from their weapon silhouettes, with shotguns using a long
 double-barrel profile and warm stock or pump accents. Grenade pickups, thrown
 grenades, held grenades, and grenade indicators use oversized round bodies,
 dark bands, pins, levers, fuses, or caps so they do not read as generic dark
-spheres. Breakable crates, explosive barrels, and debris use chunky top faces,
-side trim, and bright hazard accents where useful so each prop remains distinct
+spheres. Breakable crates and explosive barrels use chunky top faces, side trim,
+and bright hazard accents where useful so each prop remains distinct
 from pickups and enemies. Actors, enemy variants, props, and pickups use chunky
 silhouette changes, visible top faces, side trim, and bold icon shapes instead
 of small decorative detail that disappears at combat zoom.
@@ -294,7 +292,7 @@ progress; the renderer does not invent its own spawn schedule.
 
 Player and enemy actor sprites do not rotate to express facing. The renderer
 selects the nearest committed directional actor frame. Projectiles, muzzle
-flashes, debris, rings, markers, and other rotation-owned presentation may still
+flashes, sparks, rings, markers, and other rotation-owned presentation may still
 rotate when their visual model requires it.
 
 PixiJS renderer code owns canvas setup, asset loading, layer containers, display

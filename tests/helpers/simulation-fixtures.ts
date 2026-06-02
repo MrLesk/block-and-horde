@@ -47,7 +47,6 @@ export function simulationSnapshot(
         dynamicBodyCount: players.length + enemies.length + projectiles.length,
         activeEnemyCount: enemies.filter(enemy => enemy.status === 'active').length,
         projectileCount: projectiles.length,
-        gameplayDebrisCount: arenaObjects.filter(arenaObject => arenaObject.kind === 'debris').length,
         peerCount: 0,
         outboundSnapshotRate: 0,
         lastOutboundSnapshotBytes: 0,

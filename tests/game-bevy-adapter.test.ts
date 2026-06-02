@@ -123,8 +123,8 @@ describe('Bevy simulation adapter', () => {
       ],
       arenaObjects: [
         {
-          id: 'debris-1',
-          kind: 'debris',
+          id: 'crate-1',
+          kind: 'crate',
           position: { x: -3, y: 0 },
           size: { x: 0.4, y: 0.3 },
           solid: true,
@@ -174,7 +174,6 @@ describe('Bevy simulation adapter', () => {
         lastOutboundSnapshotBytes: 4096,
         activeEnemyCount: 1,
         projectileCount: 1,
-        gameplayDebrisCount: 1,
         dynamicBodyCount: 4,
       }))
 
@@ -198,7 +197,6 @@ describe('Bevy simulation adapter', () => {
         lastOutboundSnapshotBytes: 0,
         activeEnemyCount: 0,
         projectileCount: 0,
-        gameplayDebrisCount: 0,
         dynamicBodyCount: 1,
       }))
     } finally {
@@ -812,8 +810,8 @@ describe('Bevy simulation adapter', () => {
           solid: true,
         },
         {
-          id: 'debris-1',
-          kind: 'debris',
+          id: 'barrel-1',
+          kind: 'barrel',
           position: { x: 1, y: 1 },
           size: { x: 0.4, y: 0.3 },
           solid: true,
@@ -843,7 +841,7 @@ describe('Bevy simulation adapter', () => {
           maxHealth: 100,
         }),
         expect.objectContaining({
-          id: 'debris-1',
+          id: 'barrel-1',
           bodyMode: 'dynamic',
           damage: 4,
           health: 12,
@@ -851,7 +849,6 @@ describe('Bevy simulation adapter', () => {
         }),
       ]))
       expect(simulation.snapshot().health.metrics.dynamicBodyCount).toBe(1)
-      expect(simulation.snapshot().health.metrics.gameplayDebrisCount).toBe(1)
       expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toEqual(expect.objectContaining({
         id: 'wall-east',
       }))
@@ -869,16 +866,16 @@ describe('Bevy simulation adapter', () => {
         maxHealth: 100,
       }))
       expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id).sort()).toEqual([
+        'barrel-1',
         'crate-1',
-        'debris-1',
         'wall-east',
       ])
 
       simulation.removeEntity('arena-object', 'wall-east')
 
       expect(simulation.snapshot().arenaObjects.map(arenaObject => arenaObject.id).sort()).toEqual([
+        'barrel-1',
         'crate-1',
-        'debris-1',
       ])
       expect(simulation.inspect().state.entities.arenaObjects['wall-east']).toBeUndefined()
 
@@ -1083,7 +1080,7 @@ describe('Bevy simulation adapter', () => {
         id: 'crate-1-loot',
         available: true,
       }))
-      expect(snapshot.arenaObjects.filter(arenaObject => arenaObject.kind === 'debris')).toHaveLength(3)
+      expect(snapshot.arenaObjects.map(arenaObject => arenaObject.id)).toEqual(['crate-1'])
       expect(step.events).toEqual(expect.arrayContaining([
         expect.objectContaining({
           kind: 'breakable-destroyed',

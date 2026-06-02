@@ -8,7 +8,6 @@ export const FIRST_PLAYABLE_PERFORMANCE_BUDGETS = {
   maxDynamicBodies: 96,
   maxActiveEnemies: 24,
   maxProjectiles: 96,
-  maxGameplayDebris: 12,
   maxPeers: 100,
   maxOutboundSnapshotRate: 20,
   maxOutboundSnapshotBytes: 65_536,
@@ -41,7 +40,7 @@ export type SimulationPlayerStatus = 'alive' | 'down'
 export type SimulationEnemyKind = 'zombie' | 'brute' | 'runner'
 export type SimulationEnemyStatus = 'spawning' | 'active' | 'defeated'
 export type SimulationWavePhase = 'pending' | 'spawning' | 'intermission' | 'failed'
-export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'debris' | 'entrance' | 'spawn'
+export type SimulationArenaObjectKind = 'wall' | 'crate' | 'barrel' | 'entrance' | 'spawn'
 export type SimulationArenaObjectStatus = 'intact' | 'destroyed'
 export type SimulationProjectileKind = 'pistol-round' | 'shotgun-pellet' | 'grenade'
 export type SimulationPickupKind = 'health' | 'ammo' | 'shotgun' | 'grenades'
@@ -221,7 +220,6 @@ export type SimulationHealthIssueKind =
   | 'crowded-arena'
   | 'enemy-budget-full'
   | 'projectile-budget-full'
-  | 'debris-budget-full'
   | 'peer-budget-full'
   | 'snapshot-budget-full'
 
@@ -241,7 +239,6 @@ export interface SimulationHealthMetrics {
   dynamicBodyCount: number
   activeEnemyCount: number
   projectileCount: number
-  gameplayDebrisCount: number
   peerCount: number
   outboundSnapshotRate: number
   lastOutboundSnapshotBytes: number

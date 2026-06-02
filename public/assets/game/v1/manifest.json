@@ -962,11 +962,6 @@
           "parser": "texture"
         },
         {
-          "alias": "breakable.debris",
-          "src": "/assets/game/v1/breakables/debris.png",
-          "parser": "texture"
-        },
-        {
           "alias": "effect.explosion-core",
           "src": "/assets/game/v1/effects/explosion-core.png",
           "parser": "texture"
