@@ -31,7 +31,7 @@ game simulation and never relays gameplay traffic.
 | Browser application | Nuxt 4.4.2, Vue 3.5.33, TypeScript 6.0.3 |
 | Styling | Tailwind CSS 4.2.4 |
 | Deployment | Cloudflare Workers with static assets |
-| Gameplay language and target | Rust 2021, minimum Rust 1.86, `wasm32-unknown-unknown` |
+| Gameplay language and target | Rust 2021, minimum Rust 1.89, `wasm32-unknown-unknown` |
 | Game runtime | Bevy 0.18.0 ECS and 2D presentation |
 | Multiplayer runtime | Lightyear 0.26.4 raw connections |
 | Browser bridge | wasm-bindgen 0.2.121 |

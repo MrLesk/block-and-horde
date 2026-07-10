@@ -8,7 +8,9 @@ Bun runs project scripts and the game crate compiles to
 
 | Package | Version |
 | --- | ---: |
+| Node.js | >=22.12.0 |
 | Bun | 1.3.11 |
+| Rust | >=1.89 |
 | Nuxt | 4.4.2 |
 | Vue | 3.5.33 |
 | Vue Router | 5.0.6 |
@@ -27,6 +29,7 @@ The Cloudflare compatibility date is `2026-04-24`. Nitro uses the
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Development
@@ -70,8 +73,8 @@ Run the generated Worker locally:
 bun run smoke:worker
 ```
 
-The smoke covers `/`, `/game`, `/lobby/host`, `/invite/[roomCode]`, and the
-signaling placeholder.
+The smoke covers `/`, `/game`, `/lobby/host`, `/invite/[roomCode]`, delivery of
+the generated Nuxt client script and stylesheet, and the signaling placeholder.
 
 Deploy after authenticating Wrangler for the target Cloudflare account:
 

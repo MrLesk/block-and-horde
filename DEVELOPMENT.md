@@ -8,8 +8,9 @@ contracts live in `MANIFESTO.md` and `docs/`.
 
 - Node.js `>=22.12.0`
 - Bun `>=1.3.11`
-- Rust `>=1.86`
+- Rust `>=1.89`
 - Rust target `wasm32-unknown-unknown`
+- `wasm-bindgen-cli` `0.2.121`
 - Wrangler through the project dev dependency
 
 Install dependencies and the WASM target:
@@ -17,6 +18,7 @@ Install dependencies and the WASM target:
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Development
@@ -66,8 +68,9 @@ bun run smoke:worker
 `validate:cloudflare` builds the static Nuxt shell, checks the generated
 Cloudflare configuration, and runs a Wrangler deployment dry-run.
 `smoke:worker` starts the generated package locally, verifies static route
-fallback for `/`, `/game`, `/lobby/host`, and `/invite/[roomCode]`, and verifies
-the signaling placeholder response.
+fallback for `/`, `/game`, `/lobby/host`, and `/invite/[roomCode]`, fetches the
+generated Nuxt client script and stylesheet, and verifies the signaling
+placeholder response.
 
 Run the complete foundation validation chain:
 

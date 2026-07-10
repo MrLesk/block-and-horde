@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 22:50'
-updated_date: '2026-07-10 23:09'
+updated_date: '2026-07-10 23:21'
 labels: []
 dependencies: []
 parent_task_id: TASK-107
@@ -41,6 +41,10 @@ Update gameplay, stack, simulation, protocol, and visual documentation to the ap
 Rewrote the gameplay, stack, simulation, protocol, and visual contracts; removed the old browser runtime, generated WASM bridge, signaling implementation, and obsolete tests; added the minimal Nuxt route shell, four-module Rust/WASM Bevy crate, signaling placeholder, and foundation validation harness. Validation passed: bun run validate; bun run dev with HTTP checks for /, /game, and /api/signaling.
 
 Spec-review follow-up removed the tracked Pixi pivot evidence tree, obsolete AGENT-SPAWN-NOTES.md, and the complete repository-local PixiJS skill suite. skills-lock.json now retains only the Nuxt skill. A scoped search found no remaining Pixi/Three renderer guidance outside Backlog history and approved asset-source/runtime records. Validation passed: jq lockfile check, scoped renderer-reference audit, asset-tree preservation check, and bun run validate.
+
+Quality review reopened TASK-107.1 to align the Rust MSRV, correct operator-facing README deployment truth, and strengthen Worker smoke coverage for Nuxt client asset delivery.
+
+Quality-review follow-up raised the Rust crate MSRV to 1.89 and aligned README.md, DEVELOPMENT.md, docs/setup.md, and docs/stack.md. The foundation test now enforces the Cargo MSRV and all four documentation references. README.md now describes only the deployable static Nuxt shell, route entry points, signaling-unavailable 503 response, absent Durable Object binding, exact prerequisites, local setup, validation, and deployment commands. Worker smoke now parses the built shell for hashed Nuxt JavaScript and CSS assets, fetches both, and verifies 200 responses, expected content types, and non-empty bodies. Targeted Cargo metadata, Vitest, fresh Cloudflare build, and Worker smoke passed; bun run validate passed.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -49,6 +53,8 @@ Spec-review follow-up removed the tracked Pixi pivot evidence tree, obsolete AGE
 Canonicalized the approved rewrite contract and replaced the previous implementation with a compiling Nuxt, Rust/WASM Bevy, and Cloudflare foundation. Verified lint, strict typecheck, Rust check/format/tests/WASM build, Vitest, Cloudflare dry-run, production Worker smoke, local dev proxy routes, and diff whitespace.
 
 Follow-up review cleanup also removed noncanonical Pixi/Three evidence and tooling while preserving Nuxt skill metadata and approved game assets.
+
+Quality review also aligned the supported Rust MSRV, corrected operator deployment truth, and added real Nuxt client-asset delivery coverage to Worker smoke.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

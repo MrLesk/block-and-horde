@@ -11,6 +11,7 @@ describe('rewrite foundation', () => {
     const library = await projectFile('game-bevy/src/lib.rs')
 
     expect(manifest).toContain('name = "block-and-horde-game-bevy"')
+    expect(manifest).toContain('rust-version = "1.89"')
     expect(manifest).toContain('bevy_app = "=0.18.0"')
     expect(manifest).toContain('lightyear = { version = "=0.26.4"')
     expect(manifest).toContain('wasm-bindgen = "=0.2.121"')
@@ -20,6 +21,19 @@ describe('rewrite foundation', () => {
     expect(library).toContain('pub mod web;')
 
     await expect(access(resolve(root, 'game-core/Cargo.toml'))).rejects.toThrow()
+  })
+
+  it('keeps the Rust MSRV consistent across operator and contributor docs', async () => {
+    const references = await Promise.all([
+      projectFile('README.md'),
+      projectFile('DEVELOPMENT.md'),
+      projectFile('docs/setup.md'),
+      projectFile('docs/stack.md'),
+    ])
+
+    for (const reference of references) {
+      expect(reference).toContain('1.89')
+    }
   })
 
   it('retains only route stubs at the browser runtime boundary', async () => {

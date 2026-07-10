@@ -34,7 +34,8 @@ wrangler.stderr.on('data', chunk => wranglerOutput.push(chunk.toString()))
 
 try {
   await waitForWorker()
-  await expectStaticShell('/')
+  const shellHtml = await expectStaticShell('/')
+  await expectClientAssets(shellHtml)
   await expectStaticShell('/game')
   await expectStaticShell('/lobby/host')
   await expectStaticShell('/invite/foundation-room')
@@ -53,6 +54,38 @@ async function expectStaticShell(path) {
   assert(response.status === 200, `${path} returned ${response.status}; expected 200.`)
   const body = await response.text()
   assert(body.includes('Block &amp; Horde'), `${path} did not serve the Block & Horde shell.`)
+  return body
+}
+
+async function expectClientAssets(shellHtml) {
+  const assetPaths = [...new Set(
+    [...shellHtml.matchAll(/\b(?:href|src)="(\/_nuxt\/[^"?#]+(?:\?[^"#]*)?)"/g)]
+      .map(match => match[1]),
+  )]
+  const scriptPath = assetPaths.find(path => /\.js(?:\?|$)/.test(path))
+  const stylesheetPath = assetPaths.find(path => /\.css(?:\?|$)/.test(path))
+
+  assert(scriptPath, 'The built shell did not reference a generated Nuxt client script.')
+  assert(stylesheetPath, 'The built shell did not reference a generated Nuxt stylesheet.')
+
+  await Promise.all([
+    expectClientAsset(scriptPath, 'javascript'),
+    expectClientAsset(stylesheetPath, 'text/css'),
+  ])
+}
+
+async function expectClientAsset(path, expectedContentType) {
+  const response = await fetch(new URL(path, baseUrl))
+  assert(response.status === 200, `${path} returned ${response.status}; expected 200.`)
+
+  const contentType = response.headers.get('content-type') ?? ''
+  assert(
+    contentType.includes(expectedContentType),
+    `${path} returned content type ${contentType || '(missing)'}; expected ${expectedContentType}.`,
+  )
+
+  const content = await response.arrayBuffer()
+  assert(content.byteLength > 0, `${path} returned an empty client asset.`)
 }
 
 async function expectUnavailableSignaling() {
