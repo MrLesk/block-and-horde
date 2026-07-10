@@ -1,6 +1,6 @@
 ---
 id: TASK-57
-title: Align procedural zombie body blocks to Boxhead silhouette
+title: Align procedural zombie body blocks to stacked silhouette
 status: Done
 assignee:
   - '@Codex'
@@ -20,7 +20,7 @@ modified_files:
   - tests/game-rendering.test.ts
   - >-
     .backlog/tasks/task-57 -
-    Align-procedural-zombie-body-blocks-to-Boxhead-silhouette.md
+    Align-procedural-zombie-body-blocks-to-stacked-silhouette.md
 priority: medium
 ordinal: 25000
 ---
@@ -28,7 +28,7 @@ ordinal: 25000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Refine the standard procedural zombie toward a Boxhead-style inline block silhouette: make the zombie slightly taller, keep torso/legs/feet/hands aligned under the body, connect shoes directly to leg bottoms, and preserve only arms/head tilt as extensions beyond the main body. Keep the change scoped to lightweight procedural Three.js geometry and focused rendering tests.
+Refine the standard procedural zombie toward a stacked inline block silhouette: make the zombie slightly taller, keep torso/legs/feet/hands aligned under the body, connect shoes directly to leg bottoms, and preserve only arms/head tilt as extensions beyond the main body. Keep the change scoped to lightweight procedural Three.js geometry and focused rendering tests.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -43,7 +43,7 @@ Refine the standard procedural zombie toward a Boxhead-style inline block silhou
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Adjusted the standard procedural zombie toward a Boxhead-style stacked silhouette: raised the body/head for a slightly taller read, aligned legs and shoes directly under the torso, narrowed the shoe blocks so they do not exceed torso bounds, and simplified hand/claw blocks so they stay in line with the arm ends. Added focused rendering assertions for taller bounds, inline lower-body x/z limits, foot-leg connection, and hand/arm alignment. Verified with focused rendering tests, desktop and mobile browser screenshots, screenshot pixel checks, lint, typecheck, full test suite, and git diff whitespace check.
+Adjusted the standard procedural zombie toward a stacked silhouette: raised the body/head for a slightly taller read, aligned legs and shoes directly under the torso, narrowed the shoe blocks so they do not exceed torso bounds, and simplified hand/claw blocks so they stay in line with the arm ends. Added focused rendering assertions for taller bounds, inline lower-body x/z limits, foot-leg connection, and hand/arm alignment. Verified with focused rendering tests, desktop and mobile browser screenshots, screenshot pixel checks, lint, typecheck, full test suite, and git diff whitespace check.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

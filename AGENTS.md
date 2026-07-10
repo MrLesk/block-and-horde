@@ -1,6 +1,8 @@
 # AGENTS.md
 
-This repository is the canonical design and implementation workspace for **Block & Horde**, a browser-first cooperative arena game inspired by the classic two-player Boxhead Flash games.
+This repository is the canonical design and implementation workspace for
+**Block & Horde**, a browser-first cooperative arena game about surviving
+escalating hordes with weapons and improvised defenses.
 
 ## Project Context
 
@@ -8,6 +10,8 @@ This repository is the canonical design and implementation workspace for **Block
 - There is no authoritative game server: the host browser owns authoritative gameplay state, and guests connect to the host via WebRTC.
 - Cloudflare only hosts the website and coordinates WebRTC signaling.
 - The product is still being designed. Existing starter-template code is not authoritative for product or stack behavior.
+- The root `MANIFESTO.md` defines the durable product promise, principles,
+  boundaries, risks, and review questions.
 - The `docs/` directory is the source of truth for product rules, stack decisions, domain definitions, and architectural constraints.
 
 ## Stack Summary
@@ -16,10 +20,14 @@ Authoritative details live in [docs/stack.md](docs/stack.md). At a glance:
 
 - **Application:** Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, hosted on Cloudflare Workers.
 - **Tooling:** Bun for package management and local scripts; `bun run dev` is the local Worker + HMR development command.
-- **Rendering:** PixiJS v8, 2D top-down.
-- **Physics:** Rapier 2D WASM, fixed-step, owned by the host browser.
-- **Simulation:** Custom fixed-tick game core; state kept separate from PixiJS display objects.
-- **Multiplayer:** WebRTC DataChannels, host-browser-as-server topology, direct browser ICE candidates.
+- **Game runtime:** Rust/WASM with Bevy ECS for fixed-tick gameplay and Bevy for
+  2D top-down presentation.
+- **Simulation:** Host-owned fixed-tick gameplay state kept separate from Bevy
+  presentation entities and Vue state.
+- **Multiplayer:** Lightyear raw links over WebRTC DataChannels in a
+  host-browser-as-server topology.
+- **Connectivity:** Cloudflare STUN for direct candidate discovery; no TURN or
+  gameplay relay.
 - **Signaling:** WebSocket signaling on Cloudflare Workers, Durable Object per room.
 
 When stack decisions change, update `docs/stack.md` first and treat it as authoritative.
@@ -28,6 +36,10 @@ When stack decisions change, update `docs/stack.md` first and treat it as author
 
 Read these first before making product or architectural decisions:
 
+- [MANIFESTO.md](MANIFESTO.md): durable product purpose, principles, boundaries,
+  risks, and review questions.
+- [docs/gameplay.md](docs/gameplay.md): authoritative player model, room flow,
+  arena rules, combat, defenses, enemies, and waves.
 - [docs/stack.md](docs/stack.md): authoritative stack, rendering, physics, multiplayer, and signaling decisions.
 
 When adding new docs, place them in `docs/` and, if an index exists, link them from it.
@@ -57,6 +69,20 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 - Do not include optional alternatives in canonical docs unless those alternatives are themselves part of the supported product architecture.
 - Do not add sections such as "current position" or language such as "for the first version" unless the user explicitly asks for phased planning.
 
+## Product Identity (Strict)
+
+- Describe Block & Horde from its own player promise, world, rules, and product
+  language.
+- Do not name, cite, or allude to external game inspirations anywhere in the
+  repository, including documentation, code, comments, prompts, attribution
+  records, task files, commit messages, and generated artifacts.
+- Keep external research outside the repository. Translate useful findings into
+  original Block & Horde mechanics and terms before recording them.
+- Do not copy, trace, recolor, or imitate protected third-party art, audio,
+  characters, maps, interface, copy, branding, or exact progression structures.
+- Production assets must be project-owned or have an explicitly recorded,
+  compatible license.
+
 ## Compatibility Policy (Strict)
 
 - Do not add backward-compatibility behavior unless the user explicitly requests it.
@@ -69,9 +95,18 @@ When adding new docs, place them in `docs/` and, if an index exists, link them f
 
 - Gameplay-relevant state is authoritative on the host browser. Never move gameplay logic into Workers or Durable Objects.
 - Cloudflare Workers and Durable Objects only handle the website, WebRTC signaling, and room coordination. No game simulation runs there.
-- Keep simulation state separate from PixiJS display objects. Rendering should read from simulation state, not drive it.
-- Use Rapier for gameplay-relevant physics. Purely cosmetic debris and particles may live outside the fixed-tick simulation.
-- LAN and online play use the same WebRTC code path. Do not fork room logic by transport.
+- Keep gameplay state separate from Bevy presentation entities and Vue state.
+  Rendering reads host-authored simulation state and never drives it.
+- The Rust/WASM Bevy gameplay runtime owns gameplay-relevant physics and
+  collision. Purely cosmetic debris and particles may live outside the
+  fixed-tick simulation.
+- LAN and online play use the same WebRTC code path with STUN-discovered direct
+  candidates. Do not fork room logic by transport.
+- Do not add TURN, a gameplay relay, or an authoritative game server without an
+  explicit product and architecture decision.
+- When a direct connection cannot be established, present the canonical
+  player-facing unsupported-network outcome without exposing WebRTC, ICE, STUN,
+  signaling, or Durable Object terminology.
 
 ## Working Style
 

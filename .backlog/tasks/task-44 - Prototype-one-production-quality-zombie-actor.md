@@ -23,7 +23,7 @@ priority: medium
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Create a focused visual spike for one Block & Horde zombie actor using controlled Three.js geometry instead of raw image-to-3D mesh output. The goal is to test whether a hand-authored procedural mesh can approach the Boxhead-style readability target from the current oblique camera without committing to a full actor-kit rewrite.
+Create a focused visual spike for one Block & Horde zombie actor using controlled Three.js geometry instead of raw image-to-3D mesh output. The goal is to test whether a hand-authored procedural mesh can approach the chunky top-down readability target from the current oblique camera without committing to a full actor-kit rewrite.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -50,7 +50,7 @@ Create a focused visual spike for one Block & Horde zombie actor using controlle
 <!-- SECTION:NOTES:BEGIN -->
 Implemented a standard zombie-only procedural mesh pass. The new zombie group uses 22 cuboid parts with separate skin, dark skin, cloth, bone, and hostile glow materials. It keeps the existing enemy render entity and asset alias contract, and branches only for non-brute, non-runner enemies; brute and runner visual paths remain on the existing model path.
 
-Visual check captured from the local Worker app at `http://127.0.0.1:8787/game` after pressing Start run. Screenshot artifact: `tmp/task-44-zombie-browser.png`. Honest assessment: the new zombie is much more readable than the old placeholder and clearly has head/torso/arms/feet from the game camera, but it is not Boxhead-level final art by itself. It proves the procedural path can control silhouette and performance, while final polish still needs stronger concept/proportion/material direction.
+Visual check captured from the local Worker app at `http://127.0.0.1:8787/game` after pressing Start run. Screenshot artifact: `tmp/task-44-zombie-browser.png`. Honest assessment: the new zombie is much more readable than the old placeholder and clearly has head/torso/arms/feet from the game camera, but it is not production-level final art by itself. It proves the procedural path can control silhouette and performance, while final polish still needs stronger concept/proportion/material direction.
 
 Validation passed: `bun test tests/game-rendering.test.ts` (25 tests), `bun run lint`, `bun run typecheck`, `bun run test` (18 files / 133 tests), and `git diff --check`.
 <!-- SECTION:NOTES:END -->
@@ -58,7 +58,7 @@ Validation passed: `bun test tests/game-rendering.test.ts` (25 tests), `bun run 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Prototyped one standard zombie actor using hand-authored procedural Three.js geometry. The change is scoped to the standard zombie visual path: simulation, physics, AI, networking, brute, and runner gameplay behavior are unchanged. Added a focused renderer test that instantiates the zombie mesh group and checks for a grounded, directional, multi-part silhouette. Updated canonical visual-language docs to state the current conclusion: procedural Three.js is suitable for combat-scale readability and controlled silhouettes, but final Boxhead-level art quality still depends on authored concept sheets, proportion tuning, animation poses, and material identity. Browser visual evidence was captured at `tmp/task-44-zombie-browser.png`. Validation passed: focused rendering tests, lint, typecheck, full unit tests, and whitespace check.
+Prototyped one standard zombie actor using hand-authored procedural Three.js geometry. The change is scoped to the standard zombie visual path: simulation, physics, AI, networking, brute, and runner gameplay behavior are unchanged. Added a focused renderer test that instantiates the zombie mesh group and checks for a grounded, directional, multi-part silhouette. Updated canonical visual-language docs to state the current conclusion: procedural Three.js is suitable for combat-scale readability and controlled silhouettes, but final art quality still depends on authored concept sheets, proportion tuning, animation poses, and material identity. Browser visual evidence was captured at `tmp/task-44-zombie-browser.png`. Validation passed: focused rendering tests, lint, typecheck, full unit tests, and whitespace check.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

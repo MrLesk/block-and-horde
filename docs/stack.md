@@ -2,11 +2,11 @@
 
 ## Product Shape
 
-Block & Horde is a browser-first cooperative arena game inspired by the old
-two-player Boxhead Flash games. The downloaded browser client contains the
-complete playable game. After the client bundle and game assets are available
-locally, a player can start and play a local room without Cloudflare or any
-network service.
+Block & Horde is a browser-first cooperative arena game about surviving
+escalating hordes with weapons and improvised defenses. The downloaded browser
+client contains the complete playable game. After the client bundle and game
+assets are available locally, a player can start and play a local room without
+Cloudflare or any network service.
 
 Online and LAN play use the same browser-to-browser room model. A player browser
 hosts the authoritative match for connected peers, and guests send inputs to
@@ -157,11 +157,13 @@ HUD.
 - Lightyear raw-link packets for browser-created room gameplay state
 - Host-browser-as-server room topology
 - Guests connect only to the host
-- Direct browser ICE candidates
+- STUN-discovered direct browser ICE candidates
 
 The same WebRTC flow is used for LAN and online rooms. Signaling returns an
-empty `iceServers` array, so browsers gather direct ICE candidates and connect
-without a relay service.
+`iceServers` entry for `stun:stun.cloudflare.com:3478`, so browsers can discover
+public candidates and attempt a direct connection. No TURN server or gameplay
+relay is configured. If the browsers cannot establish a direct path, the room
+connection fails with the canonical unsupported-network outcome.
 
 Invited clients receive generated player ids from signaling. The room contract
 has no fixed gameplay seat cap; an accepted invite joiner becomes an active
@@ -190,6 +192,7 @@ No game simulation runs in Cloudflare Workers or Durable Objects.
 
 - Cloudflare Workers for the Nuxt application
 - Cloudflare Durable Objects for signaling room coordination
+- Cloudflare STUN for direct WebRTC candidate discovery
 
 Cloudflare does not run gameplay simulation and does not relay game traffic.
 

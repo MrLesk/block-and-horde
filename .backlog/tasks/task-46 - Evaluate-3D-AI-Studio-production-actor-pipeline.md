@@ -39,7 +39,7 @@ Selected cleaned source inputs under tmp/art-pipeline/: front, left side, back, 
 
 Inspected 3D AI Studio Image to 3D documentation and model picker before submission. Chosen first run: Tripo P1 - Game Ready (Multi-view), exactly 4 orthographic views, texturing enabled, Ultra texture quality, PBR material maps, face limit left on Auto because the UI warned to set desired face count after generation using remesh/conversion, default orientation, original-image texture alignment. UI showed 75 credits and 60-90 seconds. Submitted generation; visible task ID prefix 680e8ada.
 
-Downloaded first output to tmp/art-pipeline/3daistudio-tripo-p1-multiview-zombie-original.glb and rendered tmp/art-pipeline/3daistudio-tripo-p1-multiview-zombie-original-preview.png from the actual GLB. The raw output is 2.01 MB, one mesh, one primitive, 7,232 vertices, 4,770 triangles, one material, three embedded 4096x4096 JPEG texture images (Color, ORM, NormalGL), no skins, and no animations. Visual preview shows a recognizable blocky humanoid zombie with usable Boxhead-like silhouette and cleaner identity than the earlier chicken-like prototype.
+Downloaded first output to tmp/art-pipeline/3daistudio-tripo-p1-multiview-zombie-original.glb and rendered tmp/art-pipeline/3daistudio-tripo-p1-multiview-zombie-original-preview.png from the actual GLB. The raw output is 2.01 MB, one mesh, one primitive, 7,232 vertices, 4,770 triangles, one material, three embedded 4096x4096 JPEG texture images (Color, ORM, NormalGL), no skins, and no animations. Visual preview shows a recognizable blocky humanoid zombie with a usable chunky top-down silhouette and cleaner identity than the earlier chicken-like prototype.
 
 Retopology settings inspected from the generated model: Remesh Model modal, Prism Top selected, GLTF/GLB export selected, Quad Remeshing enabled, Pack UV enabled, Force Symmetry disabled, Flatten Bottom disabled, default 15,000 face limit, 3-credit cost. Submitted one Remesh Prism attempt from the dashboard; credits changed from 3,445 to 3,442 and dashboard showed the remesh task progressing from importing to remeshing.
 
@@ -53,7 +53,7 @@ Attempted the built-in Walk animation retarget from the rigged model. The UI ent
 
 Inspected Texture Painter after generation. The current page is the legacy texture painter and advertises Texture AI 2.0 through beta settings. No additional texture pass was submitted because the raw Image-to-3D output already includes Ultra PBR textures, while the remesh pass reduced texture resolution. For this test asset, texture generation quality should be judged from the original Tripo P1 PBR output first.
 
-Conclusion: 3D AI Studio Tripo P1 Game Ready Multi-view is a credible fast path for Boxhead-like blocky actors. The raw GLB is the best runtime candidate from this test because it is lighter and has higher-resolution PBR textures. Prism remesh is useful as a rigging pre-step but not obviously better for runtime rendering. Rigging works on the remeshed GLB. Built-in animation retargeting failed for the Walk clip.
+Conclusion: 3D AI Studio Tripo P1 Game Ready Multi-view is a credible fast path for chunky blocky actors. The raw GLB is the best runtime candidate from this test because it is lighter and has higher-resolution PBR textures. Prism remesh is useful as a rigging pre-step but not obviously better for runtime rendering. Rigging works on the remeshed GLB. Built-in animation retargeting failed for the Walk clip.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

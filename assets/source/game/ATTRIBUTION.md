@@ -7,7 +7,7 @@
   mockup output, then deterministic local crop and transparency cleanup
 - License: Project-owned generated artwork for this repository
 - Notes: Distressed beige/red Block & Horde logo direction accepted during the
-  2D visual mockup review. No original Boxhead assets, protected Boxhead
+  2D visual mockup review. No third-party game assets, protected third-party
   branding, third-party art, or copied logos are used.
 
 ## TASK-85.2 Generated 2D Runtime Sprite Pack
@@ -21,8 +21,8 @@
   export
 - License: Project-owned generated artwork for this repository
 - Notes: Original 2D top-down arcade sprite direction for the browser
-  presentation runtime. No original Boxhead assets, protected Boxhead branding,
-  third-party art, GLB/GLTF model assets, or copied sprites are used.
+  presentation runtime. No third-party game assets, protected third-party
+  branding, third-party art, GLB/GLTF model assets, or copied sprites are used.
 
 ## TASK-88 Generated Directional Actor Sprite Pack
 
@@ -36,9 +36,9 @@
 - License: Project-owned generated artwork for this repository
 - Notes: Original 2D top-down eight-direction actor art for players P1-P16,
   explicit host and guest runtime aliases, zombie, brute, and runner. Host and
-  guest aliases intentionally share P1/P2 directional source frames. No original
-  Boxhead assets, protected Boxhead branding, third-party art, GLB/GLTF model
-  assets, or copied sprites are used.
+  guest aliases intentionally share P1/P2 directional source frames. No
+  third-party game assets, protected third-party branding, third-party art,
+  GLB/GLTF model assets, or copied sprites are used.
 
 ## TASK-105.4 Generated Arena Sprite Pack
 
@@ -52,9 +52,9 @@
 - License: Project-owned generated artwork for this repository
 - Notes: Original polished top-down arena sprites for concrete terrain, arena
   walls, entrance gate, spawn marker, crates, explosive barrels, buildable wall,
-  floor decals, and compact arena markers. No original Boxhead assets, protected
-  Boxhead branding, third-party art, GLB/GLTF model assets, or copied sprites
-  are used.
+  floor decals, and compact arena markers. No third-party game assets, protected
+  third-party branding, third-party art, GLB/GLTF model assets, or copied
+  sprites are used.
 
 ## Oblique First Playable Gameplay Sprite Set
 
@@ -64,8 +64,8 @@
 - Creator: Block & Horde project using deterministic original vector source
 - License: Project-owned generated artwork for this repository
 - Notes: Original geometric source artwork retained for attribution and source
-  history. No original Boxhead assets, protected Boxhead branding, or third-party
-  art are used.
+  history. No third-party game assets, protected third-party branding, or
+  third-party art are used.
 
 ## Generated First Playable Audio Set
 
@@ -74,8 +74,8 @@
 - Creator: Block & Horde project using deterministic procedural source
 - License: Project-owned generated audio for this repository
 - Notes: Short original sound effects generated as committed PCM WAV assets. No
-  original Boxhead sounds, protected Boxhead branding, or third-party audio are
-  used.
+  third-party game sounds, protected third-party branding, or third-party audio
+  are used.
 
 ## First Playable Arena Placeholder Set
 
@@ -83,5 +83,5 @@
   under `public/assets/game/v1/arena/`
 - Creator: Block & Horde project
 - License: Project-owned geometric artwork for this repository
-- Notes: Original geometric SVG artwork. No original Boxhead assets, protected
-  Boxhead branding, or third-party art are used.
+- Notes: Original geometric SVG artwork. No third-party game assets, protected
+  third-party branding, or third-party art are used.

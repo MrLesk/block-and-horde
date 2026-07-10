@@ -28,8 +28,8 @@ They do not run simulation ticks, resolve physics, spawn enemies, apply damage,
 score points, pause gameplay, or decide match results.
 
 LAN and online rooms use the same WebRTC flow. LAN play is not a separate room
-mode; it is the same protocol using direct browser ICE candidates when the
-network allows them.
+mode; it is the same protocol using STUN-discovered direct browser ICE
+candidates when the network allows them.
 
 ## Identifiers
 
@@ -160,8 +160,19 @@ the host can remove that fighter from lobby and simulation state.
 ## WebRTC DataChannels
 
 The host creates one RTCPeerConnection and one pair of DataChannels per online
-guest. Guests connect only to the host. Signaling returns an empty `iceServers`
-array, so browsers gather direct ICE candidates without a relay service.
+guest. Guests connect only to the host. Signaling returns this STUN-only
+configuration so browsers can discover public candidates while keeping game
+traffic on a direct peer connection:
+
+```json
+[
+  {
+    "urls": "stun:stun.cloudflare.com:3478"
+  }
+]
+```
+
+No TURN server or gameplay relay is configured.
 
 | Label | Reliability | Message types |
 | --- | --- | --- |
@@ -182,6 +193,18 @@ snapshots. Guests map drained Bevy snapshots into the presentation-facing
 snapshot shape used by the browser game scene. JSON messages on `bh-state-v1`
 are invalid gameplay traffic. Host room diagnostics record binary raw-link
 flushes and byte sizes as outbound gameplay traffic.
+
+### Unsupported Networks
+
+If the connection reaches the failed state before the control and state
+DataChannels open, the guest client produces a local `network-not-supported`
+outcome. This is not a signaling rejection reason and does not add the guest to
+the active fighter roster. The client closes the pending peer connection before
+offering a fresh attempt.
+
+The player-facing copy and actions for this outcome are defined in
+[gameplay.md](gameplay.md). They describe what the player can try without
+exposing WebRTC, ICE, STUN, signaling, candidate, or relay terminology.
 
 ### Guest Lobby Control
 

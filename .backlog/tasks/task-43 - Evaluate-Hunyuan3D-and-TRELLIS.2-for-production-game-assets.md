@@ -25,7 +25,7 @@ priority: medium
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Run a focused art-pipeline spike for Block & Horde using the same Boxhead-style reference image as input to Hunyuan3D and TRELLIS.2. The goal is to determine whether either tool can produce usable commercial game assets for the current Three.js oblique camera style without requiring a Blender-heavy workflow. Record local hardware blockers, required cloud/GPU paths, licensing constraints, output formats, and the practical recommendation for the project.
+Run a focused art-pipeline spike for Block & Horde using the same original blocky zombie reference image as input to Hunyuan3D and TRELLIS.2. The goal is to determine whether either tool can produce usable commercial game assets for the current Three.js oblique camera style without requiring a Blender-heavy workflow. Record local hardware blockers, required cloud/GPU paths, licensing constraints, output formats, and the practical recommendation for the project.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -40,7 +40,7 @@ Run a focused art-pipeline spike for Block & Horde using the same Boxhead-style 
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Use a single local substitute image for both tools because the pasted Boxhead reference is not available as a filesystem image to command-line generators.
+1. Use a single local substitute image for both tools because the pasted visual reference is not available as a filesystem image to command-line generators.
 2. Prefer a clean isolated object input if present; otherwise derive a crop from the current local game screenshot and record the substitute explicitly.
 3. Run TRELLIS.2 through shivampkumar/trellis-mac using the official DINOv3-conditioned TRELLIS.2-4B path on MPS, starting with a low-step geometry-only run to confirm local viability.
 4. Run Hunyuan3D-2.1 shape generation on MPS with the same input image and export GLB when successful.

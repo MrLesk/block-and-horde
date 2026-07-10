@@ -71,7 +71,7 @@ Switched the canonical renderer boundary from PixiJS to Three.js: dependencies n
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Made Three.js the canonical game scene renderer boundary. package.json/bun.lock now use three and @types/three, pixi.js is removed, GameRuntimeShell mounts createGameSceneRenderer from ~/game/rendering, and renderer option types no longer expose Pixi-specific names. Canonical docs now describe Three.js orthographic 3D presentation over host-owned 2D Rapier simulation, and Pixi-specific doc language was removed from stack/simulation/protocol/setup/visual docs.
 
-Added a minimal Three.js renderer shell so the runtime compiles on the new renderer path; TASK-38.2 expands this into the full Boxhead-style arena presentation.
+Added a minimal Three.js renderer shell so the runtime compiles on the new renderer path; TASK-38.2 expands this into the full blocky arena presentation.
 
 Validation passed: bun test tests/bootstrap.test.ts tests/game-runtime.test.ts; bun run typecheck; bun run lint; bun run test; git diff --check.
 <!-- SECTION:FINAL_SUMMARY:END -->

@@ -34,7 +34,7 @@ priority: high
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Run a focused benchmark of current AI image-to-3D options for Block & Horde actor production. Use one clean original zombie concept as the shared input where possible, test locally runnable tools and API-backed services when credentials are available, and judge outputs against the actual browser-game needs: Boxhead-like readability from the oblique camera, commercial viability, GLB pipeline fit, polygon/texture practicality, and repeatability.
+Run a focused benchmark of current AI image-to-3D options for Block & Horde actor production. Use one clean original zombie concept as the shared input where possible, test locally runnable tools and API-backed services when credentials are available, and judge outputs against the actual browser-game needs: chunky top-down readability from the oblique camera, commercial viability, GLB pipeline fit, polygon/texture practicality, and repeatability.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -54,7 +54,7 @@ Generated a clean original zombie benchmark sheet and cropped front/side/back/ob
 
 Attempted TripoSR end-to-end from the same oblique source through the official open model. Output: tmp/art-pipeline/ai3d-triposr-oblique/mesh.glb, 24,599 vertices and 49,132 faces. Preview: tmp/art-pipeline/ai3d-triposr-oblique-preview.png. Finding: fast and locally accessible, but single-image reconstruction is not strong enough for production actors because orientation and invented backside details are unstable.
 
-Attempted TRELLIS.2 end-to-end on the local Mac fallback path with shape-only inference. Output: tmp/art-pipeline/ai3d-trellis-oblique-shape.glb, 851,191 vertices and 1,710,166 triangles. Preview: tmp/art-pipeline/ai3d-trellis-oblique-shape-preview-yup.png. Finding: better Boxhead-like silhouette fidelity than TripoSR, but raw output is too dense and the Mac fallback is not a production-quality proxy for the official Linux CUDA path.
+Attempted TRELLIS.2 end-to-end on the local Mac fallback path with shape-only inference. Output: tmp/art-pipeline/ai3d-trellis-oblique-shape.glb, 851,191 vertices and 1,710,166 triangles. Preview: tmp/art-pipeline/ai3d-trellis-oblique-shape-preview-yup.png. Finding: stronger blocky silhouette fidelity than TripoSR, but raw output is too dense and the Mac fallback is not a production-quality proxy for the official Linux CUDA path.
 
 Attempted Stable Fast 3D environment setup and model load. Blocker: Hugging Face gated repo 403 for stabilityai/stable-fast-3d; project account must request/receive access and accept Stability AI terms before local benchmark can run.
 

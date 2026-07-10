@@ -129,9 +129,11 @@ Signaling Durable Objects use Cloudflare's WebSocket hibernation API. Socket
 attachments hold peer identity for reconstruction after hibernation, and Durable
 Object storage holds only short-lived room metadata.
 
-Accepted host and guest peers receive `iceServers: []`. Browsers gather direct
-ICE candidates and attempt the WebRTC connection without a relay service. LAN,
-local, and online rooms use the same signaling and WebRTC code path.
+Accepted host and guest peers receive an `iceServers` entry for
+`stun:stun.cloudflare.com:3478`. Browsers use STUN to discover public candidates
+and attempt a direct WebRTC connection. No TURN server or gameplay relay is
+configured. LAN, local, and online rooms use the same signaling and WebRTC code
+path.
 
 ## Multi-client Validation
 
@@ -238,7 +240,9 @@ Limitations:
   and network permissions. Browser, OS, VPN, and firewall policies can block
   direct WebRTC candidates or the local dev server.
 - Deployed online play still uses direct WebRTC. Some network pairs cannot
-  establish a direct browser-to-browser connection.
+  establish a direct browser-to-browser connection. The joining player receives
+  the canonical unsupported-network message and may retry, change networks,
+  disable a VPN, or play on the same Wi-Fi as the host.
 
 Manual LAN smoke:
 

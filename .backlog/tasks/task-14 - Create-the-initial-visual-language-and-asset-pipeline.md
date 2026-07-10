@@ -24,7 +24,7 @@ ordinal: 6500
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Define and create the first coherent visual direction for Block & Horde and the asset workflow needed by the game renderer. The result should support a 2D top-down game with a modern blocky arena style without copying protected Boxhead assets.
+Define and create the first coherent visual direction for Block & Horde and the asset workflow needed by the game renderer. The result should support a 2D top-down game with a modern blocky arena style without copying protected third-party game assets.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -33,7 +33,7 @@ Define and create the first coherent visual direction for Block & Horde and the 
 - [x] #2 The repo has a clear location and naming convention for source assets, generated runtime assets, and attribution or license notes.
 - [x] #3 Initial placeholder or production-ready assets exist for the player, enemies, projectiles, pickups, arena objects, breakables, explosions, and UI markers needed by the first playable combat loop.
 - [x] #4 The asset workflow supports PixiJS-friendly runtime loading through atlases or another documented package format.
-- [x] #5 The visual direction avoids using original Boxhead assets or protected branding while preserving the intended top-down cooperative arena feel.
+- [x] #5 The visual direction avoids using protected third-party game assets or branding while preserving the intended top-down cooperative arena feel.
 - [x] #6 Renderer or game tasks can consume the assets without hard-coding file paths throughout the codebase.
 <!-- AC:END -->
 
@@ -44,7 +44,7 @@ Context Hunter classification: L1 (bounded documentation, static asset, and mani
 
 Plan:
 1. Create a canonical docs/visual-language.md covering first playable art style, camera/readability, asset constraints, source/runtime locations, naming, license notes, and PixiJS loading contract.
-2. Add owned source and runtime asset directories with original non-Boxhead SVG placeholder assets for players, enemies, projectiles, pickups, arena objects, breakables, explosions, and UI markers.
+2. Add owned source and runtime asset directories with original project-owned SVG placeholder assets for players, enemies, projectiles, pickups, arena objects, breakables, explosions, and UI markers.
 3. Add a PixiJS-friendly manifest under public/assets/game/ plus a small app/game/assets module that centralizes the manifest path and bundle names for renderer tasks.
 4. Add a focused Vitest check that validates manifest paths and asset coverage instead of relying on scattered hard-coded paths.
 5. Run pnpm lint, pnpm typecheck, pnpm test, and pnpm validate:cloudflare or pnpm validate, then check acceptance criteria/DoD and finalize TASK-14 if satisfied.
@@ -75,7 +75,7 @@ Validation:
 - pnpm validate:cloudflare
 
 Notes:
-- No original Boxhead assets, protected branding, or third-party art were used.
+- No protected third-party game assets, branding, or art were used.
 - No commit was created.
 <!-- SECTION:FINAL_SUMMARY:END -->
 

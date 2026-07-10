@@ -1,6 +1,6 @@
 ---
 id: TASK-38.2
-title: Build Boxhead-style Three.js arena presentation
+title: Build blocky Three.js arena presentation
 status: Done
 assignee:
   - Codex
@@ -27,7 +27,7 @@ priority: high
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Implement the playable game scene in Three.js with an orthographic camera and simple original low-poly/blocky meshes. Characters and enemies must rotate around a vertical axis from simulation aim/movement, while props, walls, pickups, projectiles, explosions, and shadows read as a cohesive Boxhead-inspired arena without copying protected Boxhead assets.
+Implement the playable game scene in Three.js with an orthographic camera and simple original low-poly/blocky meshes. Characters and enemies must rotate around a vertical axis from simulation aim/movement, while props, walls, pickups, projectiles, explosions, and shadows read as a cohesive original arena without copying protected third-party game assets.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

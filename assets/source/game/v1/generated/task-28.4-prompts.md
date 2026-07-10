@@ -7,7 +7,7 @@ Generated with the Codex built-in image generation path.
 ```text
 Use case: stylized-concept
 Asset type: production source board for a 2D top-down browser arena game sprite set
-Primary request: Create a cohesive original top-down sprite board for Block & Horde, a cooperative arena game inspired by classic blocky zombie survival games, without copying or referencing any existing Boxhead assets.
+Primary request: Create a cohesive original top-down sprite board for Block & Horde, a cooperative arena game with chunky zombie-survival action, without copying or referencing any existing game assets or protected identity.
 Scene/backdrop: perfectly flat solid #ff00ff chroma-key background for background removal. The background must be one uniform color with no shadows, gradients, texture, reflections, floor plane, or lighting variation. Do not use #ff00ff anywhere in the sprites.
 Subject: multiple isolated top-down game sprites arranged in a clean grid with generous padding: two player characters in tactical blocky outfits, a basic zombie, a heavier brute zombie, wooden crate, explosive barrel, debris chunks, health pickup, ammo pickup, shotgun pickup, grenade pickup, pistol round, shotgun pellet, grenade projectile, explosion core, hit spark, downed marker, interact marker, wave marker.
 Style: polished stylized 2D game art, orthographic top-down, chunky silhouettes, crisp edges, readable at small size, subtle internal detail, strong color language, modern tactical arcade look, original designs only.

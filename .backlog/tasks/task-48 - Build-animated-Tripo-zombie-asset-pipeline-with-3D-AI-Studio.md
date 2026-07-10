@@ -35,7 +35,7 @@ Use the Tripo P1 multi-view zombie from the art-pipeline investigation as the so
 - [x] #2 3D AI Studio remesh options are tried where available, with output stats and visual previews compared against the raw Tripo source.
 - [x] #3 3D AI Studio rigging is tried on the best remesh/source candidate and the resulting skeleton/joint count is inspected.
 - [x] #4 Simple zombie movement animation is attempted through 3D AI Studio or its available animation/rig tools, prioritizing idle, walk, attack, hit, and death if available.
-- [x] #5 Every generated output is stored under tmp/art-pipeline/, rendered into comparable previews, and evaluated for Boxhead-like readability from the game camera.
+- [x] #5 Every generated output is stored under tmp/art-pipeline/, rendered into comparable previews, and evaluated for combat-scale readability from the game camera.
 - [x] #6 The final recommendation identifies whether a 3D AI Studio-only pipeline is sufficient, which output should become the runtime candidate, and what manual cleanup remains before game integration.
 - [x] #7 No canonical docs are changed unless a durable production decision is explicitly made; validation notes explain why app lint/typecheck/tests are not applicable if only art-pipeline artifacts are generated.
 - [x] #8 A fresh Tripo P1 generation with adjusted settings is submitted and compared against the existing TASK-46 Tripo baseline before any runtime recommendation is made.
@@ -47,7 +47,7 @@ Use the Tripo P1 multi-view zombie from the art-pipeline investigation as the so
 1. Use the open 3D AI Studio dashboard to locate the Tripo P1 multi-view zombie source and any existing remesh/rigged variants from TASK-46.
 2. Export or download the best Tripo source into `tmp/art-pipeline/3daistudio-tripo-animation/` and record baseline stats.
 3. Try 3D AI Studio remesh settings on the Tripo source, then compare raw/remeshed outputs by preview, triangle count, vertices, materials, textures, skins, and animations.
-4. Try 3D AI Studio rigging on the best candidate and inspect whether the skeleton is usable for Boxhead-style movement.
+4. Try 3D AI Studio rigging on the best candidate and inspect whether the skeleton is usable for chunky arcade movement.
 5. Try available 3D AI Studio animation tools for simple zombie states: idle, walk, attack, hit, and death where the UI supports them.
 6. Render all successful outputs in a local comparable preview and summarize whether a 3D AI Studio-only pipeline is good enough for game integration.
 

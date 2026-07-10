@@ -26,7 +26,7 @@ ordinal: 26000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Refine the standard procedural zombie head placement so the head reads stacked with the torso in the Boxhead-style body column. Keep the face details on the front of the head, preserve the existing forward-arm silhouette, and keep the change scoped to lightweight procedural Three.js geometry and focused rendering tests.
+Refine the standard procedural zombie head placement so the head reads stacked with the torso in the same body column. Keep the face details on the front of the head, preserve the existing forward-arm silhouette, and keep the change scoped to lightweight procedural Three.js geometry and focused rendering tests.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -41,7 +41,7 @@ Refine the standard procedural zombie head placement so the head reads stacked w
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Aligned the standard procedural zombie head core with the torso core so the head reads as part of the same Boxhead-style body column at rest. Moved the jaw/front detail forward just enough to attach to the face without shifting the full head block, and kept the existing forward arms and inline lower-body constraints intact. Added focused rendering assertions for head-to-torso center alignment and jaw attachment. Verified with focused rendering tests, desktop and mobile browser screenshots, screenshot pixel checks, lint, typecheck, full test suite, and git diff whitespace check.
+Aligned the standard procedural zombie head core with the torso core so the head reads as part of the same body column at rest. Moved the jaw/front detail forward just enough to attach to the face without shifting the full head block, and kept the existing forward arms and inline lower-body constraints intact. Added focused rendering assertions for head-to-torso center alignment and jaw attachment. Verified with focused rendering tests, desktop and mobile browser screenshots, screenshot pixel checks, lint, typecheck, full test suite, and git diff whitespace check.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

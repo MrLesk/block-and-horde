@@ -166,6 +166,16 @@ Join attempts are rejected when:
 
 Rejected joins do not become spectators.
 
+If room signaling succeeds but the guest's browser cannot establish the direct
+connection required by the room, the guest does not enter the lobby and sees:
+
+- Heading: `This network can't connect to the room`
+- Message: `Try another network, turn off a VPN, or play together on the same Wi-Fi.`
+- Actions: `Try Again` and `Back Home`
+
+This outcome does not expose networking implementation terms. `Try Again`
+starts a fresh connection attempt to the same room.
+
 ### Start
 
 The lobby shows one room roster. Active fighters appear in roster order no

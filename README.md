@@ -53,6 +53,7 @@ The deployment path is Cloudflare Workers. Cloudflare Pages is not used.
 
 ## Documentation
 
+- [Product manifesto](MANIFESTO.md)
 - [Setup and deployment](docs/setup.md)
 - [Stack and architecture](docs/stack.md)
 - [Multiplayer protocol](docs/protocol.md)

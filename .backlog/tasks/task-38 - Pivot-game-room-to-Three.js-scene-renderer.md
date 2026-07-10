@@ -29,13 +29,13 @@ priority: high
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Parent initiative for replacing the PixiJS game scene with a Three.js orthographic 3D scene that preserves the existing host-owned 2D Rapier simulation and Vue HUD. The goal is a Boxhead-inspired presentation where characters, zombies, weapons, crates, barrels, and walls rotate around a vertical axis and read as simple 3D forms rather than flat rotated sprites.
+Parent initiative for replacing the PixiJS game scene with a Three.js orthographic 3D scene that preserves the existing host-owned 2D Rapier simulation and Vue HUD. The goal is a blocky cooperative-survival presentation where characters, zombies, weapons, crates, barrels, and walls rotate around a vertical axis and read as simple 3D forms rather than flat rotated sprites.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 The canonical stack and visual docs describe Three.js as the game scene renderer, with Vue owning HUD/UI and Rapier 2D remaining authoritative gameplay physics.
-- [x] #2 The playable /game route renders the arena with Three.js orthographic camera, real mesh rotation for actors/props, lighting, shadows, and readable Boxhead-like composition.
+- [x] #2 The playable /game route renders the arena with Three.js orthographic camera, real mesh rotation for actors/props, lighting, shadows, and readable screen-aligned composition.
 - [x] #3 PixiJS is removed from the gameplay renderer path instead of kept as a compatibility fallback.
 - [x] #4 Automated tests, linting, typechecking, documentation updates, and browser visual verification are completed in the child tasks before this parent is marked Done.
 <!-- AC:END -->

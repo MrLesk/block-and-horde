@@ -35,9 +35,9 @@ ammo/uses, weapon readiness, and down/revive state from authoritative snapshots
 and gameplay events. These sprites and labels are renderer-owned presentation
 metadata and do not add gameplay entities or network state.
 
-The style is original to Block & Horde. Do not use, trace, copy, or recolor
-original Boxhead assets, logos, names, UI, models, sprites, sounds, or protected
-branding.
+The style is original to Block & Horde. Do not use, trace, copy, recolor, or
+imitate protected third-party game assets, logos, names, UI, models, sprites,
+sounds, or branding.
 
 ## Camera And Motion Feel
 
@@ -320,6 +320,6 @@ movement cost, cover, damage, or pickup rules.
 ## License And Attribution
 
 Committed visual and audio assets are project-owned Block & Horde artwork. They
-do not include third-party art, original Boxhead assets, or protected branding.
-Attribution and license records for runtime game assets are kept under
+do not include third-party art or protected third-party branding. Attribution
+and license records for runtime game assets are kept under
 `assets/source/game/`.
