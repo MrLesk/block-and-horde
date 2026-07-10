@@ -18,7 +18,7 @@ Bun runs project scripts and the game crate compiles to
 | Tailwind CSS | 4.2.4 |
 | Bevy | 0.18.0 |
 | Lightyear | 0.26.4 |
-| wasm-bindgen | 0.2.121 |
+| wasm-bindgen Rust crate | 0.2.121 |
 | Wrangler | 4.85.0 |
 
 The Cloudflare compatibility date is `2026-04-24`. Nitro uses the
@@ -29,7 +29,6 @@ The Cloudflare compatibility date is `2026-04-24`. Nitro uses the
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Development

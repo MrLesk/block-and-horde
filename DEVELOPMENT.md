@@ -10,7 +10,6 @@ contracts live in `MANIFESTO.md` and `docs/`.
 - Bun `>=1.3.11`
 - Rust `>=1.89`
 - Rust target `wasm32-unknown-unknown`
-- `wasm-bindgen-cli` `0.2.121`
 - Wrangler through the project dev dependency
 
 Install dependencies and the WASM target:
@@ -18,7 +17,6 @@ Install dependencies and the WASM target:
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Development

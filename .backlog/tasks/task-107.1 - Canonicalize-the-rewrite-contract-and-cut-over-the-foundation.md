@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 22:50'
-updated_date: '2026-07-10 23:21'
+updated_date: '2026-07-10 23:24'
 labels: []
 dependencies: []
 parent_task_id: TASK-107
@@ -45,6 +45,8 @@ Spec-review follow-up removed the tracked Pixi pivot evidence tree, obsolete AGE
 Quality review reopened TASK-107.1 to align the Rust MSRV, correct operator-facing README deployment truth, and strengthen Worker smoke coverage for Nuxt client asset delivery.
 
 Quality-review follow-up raised the Rust crate MSRV to 1.89 and aligned README.md, DEVELOPMENT.md, docs/setup.md, and docs/stack.md. The foundation test now enforces the Cargo MSRV and all four documentation references. README.md now describes only the deployable static Nuxt shell, route entry points, signaling-unavailable 503 response, absent Durable Object binding, exact prerequisites, local setup, validation, and deployment commands. Worker smoke now parses the built shell for hashed Nuxt JavaScript and CSS assets, fetches both, and verifies 200 responses, expected content types, and non-empty bodies. Targeted Cargo metadata, Vitest, fresh Cloudflare build, and Worker smoke passed; bun run validate passed.
+
+Approved minor-review follow-up removed wasm-bindgen-cli from README.md, DEVELOPMENT.md, and docs/setup.md because the WASM build invokes cargo directly and does not run the CLI. docs/setup.md now labels 0.2.121 explicitly as the wasm-bindgen Rust crate; the Cargo dependency pin and stack contract remain unchanged. Targeted prerequisite search passed, bun run test:app passed with 4 tests, and bun run format:check passed.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -55,6 +57,8 @@ Canonicalized the approved rewrite contract and replaced the previous implementa
 Follow-up review cleanup also removed noncanonical Pixi/Three evidence and tooling while preserving Nuxt skill metadata and approved game assets.
 
 Quality review also aligned the supported Rust MSRV, corrected operator deployment truth, and added real Nuxt client-asset delivery coverage to Worker smoke.
+
+The final minor review removed the unused wasm-bindgen CLI prerequisite while retaining the pinned Rust crate contract.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

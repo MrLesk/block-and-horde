@@ -13,7 +13,6 @@ binding.
 - Bun `>=1.3.11`
 - Rust `>=1.89`
 - Rust target `wasm32-unknown-unknown`
-- `wasm-bindgen-cli` `0.2.121`
 - A Cloudflare account with Workers access
 - Wrangler authenticated for that account
 
@@ -24,7 +23,6 @@ Wrangler is installed through the project dependencies and runs through Bun.
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.121 --locked
 bun x wrangler login
 ```
 
