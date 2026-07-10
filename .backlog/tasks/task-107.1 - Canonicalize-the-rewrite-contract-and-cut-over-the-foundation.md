@@ -1,0 +1,58 @@
+---
+id: TASK-107.1
+title: Canonicalize the rewrite contract and cut over the foundation
+status: Done
+assignee:
+  - '@codex'
+created_date: '2026-07-10 22:50'
+updated_date: '2026-07-10 23:03'
+labels: []
+dependencies: []
+parent_task_id: TASK-107
+ordinal: 130000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Update gameplay, stack, simulation, protocol, and visual documentation to the approved rewrite contract. Then delete the old application and game runtime, generated bridge, signaling code, and obsolete tests, replacing them with a minimal compiling Nuxt shell, one focused Rust crate with simulation, presentation, network, and web modules, and empty test harnesses. Preserve approved assets and unrelated worktree edits.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [x] #1 Canonical docs define the approved arsenal, Momentum, defense, enemy, network, and Cloudflare rules without obsolete terminology
+- [x] #2 No legacy renderer, runtime adapter, generated bridge, compatibility path, or obsolete test remains
+- [x] #3 The new Nuxt shell and Rust workspace compile and the retained validation entrypoints run
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Rewrite the five canonical contract documents from the approved plan.
+2. Inventory user-owned dirty files and retained assets so the cutover does not overwrite unrelated work.
+3. Remove old runtime, bridge, signaling, and tests; create one Nuxt shell and one Rust crate with the four required modules.
+4. Restore minimal build, lint, typecheck, Rust, Cloudflare, and smoke harnesses.
+5. Validate, self-review, and commit the phase; leave pushing to the controller after independent review.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Rewrote the gameplay, stack, simulation, protocol, and visual contracts; removed the old browser runtime, generated WASM bridge, signaling implementation, and obsolete tests; added the minimal Nuxt route shell, four-module Rust/WASM Bevy crate, signaling placeholder, and foundation validation harness. Validation passed: bun run validate; bun run dev with HTTP checks for /, /game, and /api/signaling.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Canonicalized the approved rewrite contract and replaced the previous implementation with a compiling Nuxt, Rust/WASM Bevy, and Cloudflare foundation. Verified lint, strict typecheck, Rust check/format/tests/WASM build, Vitest, Cloudflare dry-run, production Worker smoke, local dev proxy routes, and diff whitespace.
+<!-- SECTION:FINAL_SUMMARY:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 Relevant docs updated
+- [x] #2 Lint passes or limitation documented
+- [x] #3 Typecheck passes or limitation documented
+- [x] #4 Tests pass or limitation documented
+- [x] #5 Whitespace/diff check passes or limitation documented
+- [x] #6 Task final summary captures changes and verification
+<!-- DOD:END -->

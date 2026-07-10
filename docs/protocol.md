@@ -1,357 +1,237 @@
-# Block & Horde Multiplayer Protocol
+# Block & Horde Protocol
 
-This document defines the canonical multiplayer protocol for Block & Horde.
-Gameplay rules remain authoritative in [docs/gameplay.md](gameplay.md), and
-stack boundaries remain authoritative in [docs/stack.md](stack.md).
+This document defines the public room, signaling, and gameplay transport
+contracts. The host browser is authoritative. Cloudflare coordinates direct
+connections but never receives gameplay traffic.
 
-## Authority Boundary
+## Naming And Validation
 
-The browser that owns the active game authority owns all gameplay-relevant
-state. For online rooms, that authority runs in the host browser. The authority
-is the Rust/WASM Bevy gameplay runtime: it runs the fixed-step simulation,
-applies player inputs, owns gameplay-relevant collision, enemy AI, waves,
-pickups, damage, scoring, match lifecycle, and emits snapshots and gameplay
-events.
+Wire fields use `camelCase`. Rust fields use `snake_case` with explicit serde
+renames. Every JSON schema denies unknown fields.
 
-Guests send input for their own player and render host state. A guest never sends
-authoritative position, health, score, pickup, enemy, projectile, wave, or match
-state.
+Before any mutation, receivers reject:
 
-Offline local play uses the same authority contract without WebRTC. The local UI
-sends input commands to the local authority and renders the returned snapshots
-and events. Online host UI uses that same local authority contract, then
-publishes host-authored snapshots and events to connected guests.
+- an unsupported protocol version or message type
+- a missing or unknown field
+- an invalid enum value, identifier, number, or vector
+- a payload larger than its declared limit
+- a stale input sequence
+- a sender that is not authorized for the claimed room, peer, or player
 
-Cloudflare Workers and Durable Objects host the website, coordinate WebSocket
-signaling, relay WebRTC setup messages, and track short-lived room membership.
-They do not run simulation ticks, resolve physics, spawn enemies, apply damage,
-score points, pause gameplay, or decide match results.
-
-LAN and online rooms use the same WebRTC flow. LAN play is not a separate room
-mode; it is the same protocol using STUN-discovered direct browser ICE
-candidates when the network allows them.
+There is no compatibility decoding, alternate envelope, or permissive fallback.
 
 ## Identifiers
 
-| Identifier | Owner | Format | Meaning |
-| --- | --- | --- | --- |
-| `roomId` | Signaling Durable Object | URL-safe random string, at least 16 characters | Public invite identifier while the lobby room is open. |
-| `browserSessionId` | Browser client | UUID stored for the browser storage partition | Detects duplicate joins from the same browser session. It is not authentication. |
-| `peerId` | Signaling Durable Object | UUID generated when a signaling socket is accepted | Identifies one active signaling peer in a room. |
-| `playerId` | Signaling Durable Object for invited fighters, host runtime for host-computer fighters | `online-N` for invited fighters; `player1` through `player16` for host-computer fighters | Identifies a fighter in simulation, input, snapshots, and lobby lists. |
-| `matchId` | Host browser | UUID generated for a run | Identifies one run inside a room. |
-| `messageId` | Sender | UUID per protocol message | Supports validation, diagnostics, and idempotent reliable-event handling. |
+- `roomId` is a cryptographically random public invite identifier. It maps to
+  exactly one room Durable Object.
+- `browserSessionId` identifies one browser storage partition for duplicate
+  detection and host recovery. It is not an account or authentication token.
+- `peerId` identifies one accepted signaling socket.
+- `playerId` identifies one fighter in inputs and gameplay state.
+- `matchId` identifies one run within a room.
+- `messageId` identifies one JSON control or signaling envelope.
+- Simulation entity IDs are stable host-issued values independent of Bevy
+  entity IDs.
 
-The host signaling peer may have `sender.playerId: null` because the host
-computer can open a room with zero fighters. Starting a match still requires at
-least one active fighter. Host-computer fighters use `player1` through
-`player16` ids and do not create signaling peers. Each invited client receives
-a generated `online-N` player id when signaling accepts the join. That id
-becomes an active fighter only after the client chooses a supported input in the
-lobby.
+## JSON Envelope
 
-## Room Model
-
-Rooms use one model across lobby, runtime snapshots, and tests:
-
-- A connected client is one browser connected to the room. There is one host
-  client and zero or more invited clients.
-- Available local inputs are supported keyboard, mouse, touchscreen, and
-  gamepad controls on a connected client. They are choices a client can make;
-  they are not fighters until selected.
-- Active fighters are the ordered roster for the room. Each fighter has a
-  `playerId`, a zero-based `rosterIndex`, and a player-facing P-number derived
-  from that roster index.
-- Host authority is the Bevy gameplay authority in the host browser. It owns
-  match state for every active fighter after start.
-
-Runtime-facing room snapshots expose active fighters as `fighters`. The array
-is ordered by roster admission. A fighter keeps the same `rosterIndex` while
-they remain in the room; when a fighter leaves, later fighters shift forward.
-
-## Envelope
-
-Signaling messages and control-channel DataChannel messages are JSON objects
-with this envelope. Browser room gameplay state uses binary Lightyear raw-link
-packets on the state channel.
+Signaling and reliable control messages use this exact top-level shape:
 
 ```json
 {
   "protocolVersion": 1,
-  "type": "namespace.message-name",
+  "type": "namespace.message",
   "messageId": "uuid",
-  "roomId": "room id or null before room assignment",
+  "roomId": "room-id-or-null",
   "sender": {
     "role": "host | guest | signaling",
-    "peerId": "peer id or null before peer assignment",
-    "playerId": "player id or null"
+    "peerId": "peer-id-or-null",
+    "playerId": "player-id-or-null"
   },
   "body": {}
 }
 ```
 
-Unknown message types, missing fields, unknown top-level fields, invalid enum
-values, and invalid body fields are rejected before side effects.
+An encoded signaling envelope may not exceed 64 KiB. Per-socket signaling rates
+are bounded; exceeding the configured window is rejected before relay or
+persistence.
 
-## Signaling
+## Signaling Endpoint
 
-Signaling runs over WebSockets to the Cloudflare Worker. Each active room is
-coordinated by one Durable Object. The Durable Object stores only room
-membership and room phase:
+`/api/signaling` is the only Worker route. It upgrades to WebSocket and routes
+the socket to the Durable Object named by `roomId`. Room creation generates the
+cryptographically random ID before selecting the object.
 
-- `roomId`
-- host peer id and browser session id
-- accepted guest peer ids, browser session ids, and generated player ids
-- next invited fighter number
-- room phase: `lobby`, `locked`, or `closing`
+Signaling messages cover:
 
-The Durable Object does not store snapshots, input commands, gameplay events,
-health, positions, waves, scores, random seeds, or match results.
+- room creation, join, host resume, intentional leave, room lock, and return to
+  lobby
+- room created, join accepted/rejected, peer joined/left, host promoted, host
+  changed, host lost, and room ended
+- SDP offer, SDP answer, and ICE candidate relay to one intended peer
+- protocol error
 
-### Signaling Messages
+Join rejection reasons are structural room outcomes such as room not found,
+room already running, duplicate browser session, or host recovery in progress.
+Unsupported direct networking is not a signaling rejection.
 
-| Type | Sender | Purpose |
-| --- | --- | --- |
-| `signaling.create-room` | Host | Request a new room. |
-| `signaling.room-created` | Signaling | Confirm room creation and return room and host peer identifiers. |
-| `signaling.join-room` | Guest | Request to join an open room. |
-| `signaling.join-accepted` | Signaling | Confirm guest membership and return the generated `playerId`. |
-| `signaling.peer-joined` | Signaling | Notify the host that a guest joined and can receive an offer. |
-| `signaling.join-rejected` | Signaling | Reject a join attempt with a canonical reason. |
-| `signaling.host-promoted` | Signaling | Tell the first guest that intentional host leave made their browser the new host. |
-| `signaling.host-changed` | Signaling | Tell remaining guests to reconnect to the promoted host peer. |
-| `signaling.room-locked` | Host | Close the invite because the host is starting the match. |
-| `signaling.room-opened` | Host | Return a completed room to the lobby. |
-| `signaling.sdp-offer` | Host | Relay a host-created WebRTC SDP offer to a guest. |
-| `signaling.sdp-answer` | Guest | Relay a guest-created WebRTC SDP answer to the host. |
-| `signaling.ice-candidate` | Host or guest | Relay WebRTC ICE candidates to the target peer. |
-| `signaling.leave-room` | Host or guest | Gracefully leave the room signaling session. |
-| `signaling.peer-left` | Signaling | Notify the host that a guest left or disconnected. |
-| `signaling.host-left` | Signaling | Notify guests that the host left and the room ended. |
-| `signaling.error` | Signaling | Report protocol validation failure. |
+## Durable Object State
 
-`signaling.join-rejected.reason` is one of:
+One SQLite Durable Object owns structural coordination for one room. It uses
+WebSocket hibernation and serialized socket attachments.
 
-- `room-not-found`
-- `match-started`
-- `duplicate-join`
-- `host-left`
+Persistent state is limited to:
 
-Rooms do not reject additional invited joiners because a gameplay seat is full.
-Duplicate joins are scoped to the same `browserSessionId`; the existing
-connection remains authoritative. Late joins after `signaling.room-locked` are
-rejected with `match-started`.
+- room ID and phase
+- host peer identity and browser session ID
+- accepted guest peer identities, browser session IDs, and player IDs
+- next player number
+- room expiry
 
-Host refresh and host handoff are explicit lobby states:
+SDP and ICE payloads are relayed but never persisted. Inputs, snapshots,
+gameplay events, positions, health, Momentum, waves, scores, match results, and
+DataChannel health pings are never stored by Cloudflare.
 
-- A host page refresh, tab close, or other non-intentional host disconnect puts
-  the room in `closing` phase without promoting a guest. Only the same
-  `browserSessionId` that owned the host role can resume that room as host.
-- A host `signaling.leave-room` with reason `left` during the lobby promotes the
-  first connected guest browser to host. The previous host's host-computer
-  fighters leave with that browser. Remaining guests reconnect to the promoted
-  host peer.
-- A host `signaling.leave-room` with reason `room-closed` closes the room.
+Open or idle signaling sockets keep a lobby room alive. A lobby host's
+accidental disconnect starts one 60-second alarm. The same
+`browserSessionId` can resume the host role before it fires. When it fires, the
+room is deleted. Intentional lobby host leave promotes the first accepted guest.
+Running host loss ends the room for all guests. Empty metadata is deleted
+immediately. A live room is never migrated between Durable Objects.
 
-`signaling.join-accepted` and `signaling.peer-joined` include the generated
-guest `playerId`. `signaling.peer-left` includes the leaving guest `playerId` so
-the host can remove that fighter from lobby and simulation state.
+## Direct Connection
 
-## WebRTC DataChannels
+The host creates one `RTCPeerConnection` per guest. Guests connect only to the
+host. LAN and internet rooms use the same WebRTC path and the same room
+protocol.
 
-The host creates one RTCPeerConnection and one pair of DataChannels per online
-guest. Guests connect only to the host. Signaling returns this STUN-only
-configuration so browsers can discover public candidates while keeping game
-traffic on a direct peer connection:
+The complete ICE server response is:
 
 ```json
 [
-  {
-    "urls": "stun:stun.cloudflare.com:3478"
-  }
+  { "urls": "stun:stun.cloudflare.com:3478" }
 ]
 ```
 
-No TURN server or gameplay relay is configured.
+No TURN server or gameplay relay exists.
 
-| Label | Reliability | Message types |
+The host creates exactly two DataChannels for each guest:
+
+| Label | Required configuration | Content |
 | --- | --- | --- |
-| `bh-control-v1` | Ordered, reliable | `lobby.state`, `guest.lobby-control`, `match.start`, `host.event`, `match.pause-request`, `match.pause-state`, `session.leave`, `session.ping`, `session.pong`, `match.end` |
-| `bh-state-v1` | Unordered, unreliable, `maxRetransmits: 0` | Binary Lightyear raw-link packets |
+| `bh-control-v1` | `ordered: true` with reliable delivery | JSON room lifecycle, pause, end, and reliable gameplay events. |
+| `bh-state-v1` | `ordered: false`, `maxRetransmits: 0` | Binary Lightyear raw-link packets only. |
 
-Browser-created rooms use the Bevy Lightyear path on the state channel.
-DataChannel `ArrayBuffer`, typed-array, and `Blob` payloads are pumped into
-Lightyear raw links, and outbound raw link packets are drained back to
-DataChannels. Guests send Bevy `PlayerInput` messages to the host, and the
-host sends Bevy `GameplaySnapshot` messages back to guests over the same
-raw-link packet pump. Snapshot publication is bounded and round-robin across
-connected peers in large rooms, so a single host frame does not queue every
-peer's full gameplay snapshot at once. Browser-side Bevy Lightyear host and
-guest session helpers bind those raw links to DataChannel-compatible
-transports, queue guest input, flush raw packets, and drain host-authored Bevy
-snapshots. Guests map drained Bevy snapshots into the presentation-facing
-snapshot shape used by the browser game scene. JSON messages on `bh-state-v1`
-are invalid gameplay traffic. Host room diagnostics record binary raw-link
-flushes and byte sizes as outbound gameplay traffic.
+JSON gameplay snapshots are invalid on `bh-state-v1`. Binary gameplay payloads
+are invalid on `bh-control-v1`.
 
-### Unsupported Networks
+## Connection Deadline And Outcome
 
-If the connection reaches the failed state before the control and state
-DataChannels open, the guest client produces a local `network-not-supported`
-outcome. This is not a signaling rejection reason and does not add the guest to
-the active fighter roster. The client closes the pending peer connection before
-offering a fresh attempt.
+After both peers have applied their remote descriptions, each side starts a
+20-second deadline. Both `bh-control-v1` and `bh-state-v1` must be open before
+the deadline. The attempt fails immediately if the peer connection reaches
+`failed` first.
 
-The player-facing copy and actions for this outcome are defined in
-[gameplay.md](gameplay.md). They describe what the player can try without
-exposing WebRTC, ICE, STUN, signaling, candidate, or relay terminology.
+Failure performs these actions in order:
 
-### Guest Lobby Control
+1. close the pending peer connection and channels
+2. remove pending room membership
+3. produce the local `ConnectionOutcome` value `network-not-supported`
 
-`guest.lobby-control` is sent by a guest after choosing a supported input in the
-lobby:
+`network-not-supported` is never sent as a signaling rejection. The guest sees
+the exact copy and actions in [gameplay.md](gameplay.md). `Try Again` creates a
+fresh signaling socket and a fresh `RTCPeerConnection` for the same room.
 
-```json
-{
-  "playerId": "online-1",
-  "controlKind": "wasd",
-  "deviceLabel": "WASD + L Shift"
-}
-```
+## Public Gameplay Contracts
 
-The `playerId` in the body must match `sender.playerId`. `controlKind` is one of
-`wasd`, `arrows`, `mouse`, or `joystick`. The host accepts this message only
-while the room is still in the lobby. After accepting it, the host registers that
-guest as an active fighter and includes the fighter in future lobby state.
+Lightyear serializes the Rust contracts into binary raw-link packets.
 
-### Lobby State
+### `PlayerInput`
 
-`lobby.state` is sent by the host:
+`PlayerInput` contains:
 
-```json
-{
-  "fighters": [
-    {
-      "playerId": "player1",
-      "role": "host",
-      "connected": true
-    },
-    {
-      "playerId": "online-1",
-      "role": "guest",
-      "connected": true
-    }
-  ]
-}
-```
+- `playerId`
+- monotonic `sequence`
+- movement vector
+- aim vector
+- fire state
+- weapon-switch intent
 
-The lobby has no guest ready state. `lobby.state.fighters` contains active
-fighters only: host-computer fighters and invited clients who have chosen an
-input. Connected clients who have not chosen an input are omitted. The fighter
-array is ordered by active fighter admission. Existing fighters keep their array
-position until they leave; after a fighter leaves, later fighters shift forward
-by one position. The host can start when the roster has at least one active
-fighter from any connected client. Zero host-computer fighters is valid when at
-least one invited fighter is active.
+Weapon-switch intent accepts `none`, `next`, `previous`, `sidearm`,
+`scattergun`, `grenade`, `repeater`, `barricade`, `volatileDrum`,
+`tripCharge`, `boltDriver`, `remoteCharge`, or `breachLauncher`.
 
-After start, the host browser advances its local game authority from render-loop
-time, publishes the resulting snapshots and gameplay events to every connected
-guest, and renders those same snapshots/events locally. Guests render host
-snapshots and send input commands for their own fighter; they do not run
-authoritative simulation.
-Guest input is read only from the input device the guest chose in the lobby.
-Other keyboard, mouse, and gamepad devices on that computer are ignored for that
-fighter.
+Guests send input only for their own player. The host rejects stale sequences
+and player/sender mismatch before queuing input.
 
-### Match Start
+### `GameplaySnapshot`
 
-`match.start` is sent by the host:
+`GameplaySnapshot` contains:
 
-```json
-{
-  "matchId": "uuid",
-  "startTick": 0,
-  "simulationTickRate": 60,
-  "snapshotRate": 20,
-  "activePlayerIds": ["player1", "online-1", "online-2"]
-}
-```
+- match ID, run seed, snapshot sequence, host tick, match phase, and last
+  applied input sequences
+- wave, score, and survival time
+- Team Momentum `RunProgress`
+- weapon definitions
+- players, enemies, projectiles, pickups, and arena objects
 
-`activePlayerIds` contains at least one player id. It contains every active
-fighter in roster order.
+The host simulates at 60 Hz and publishes snapshots at 20 Hz. Snapshot
+publication may be scheduled across peers to bound host-frame work, but every
+snapshot remains complete host-authored state for its sequence.
 
-### Guest Input
+### `GameplayEvent`
 
-Guest input is a Lightyear `PlayerInput` message carried inside binary
-`bh-state-v1` raw-link packets. Each input sample contains the guest `playerId`,
-an increasing input sequence, movement vector, aim vector, fire state, and
-weapon switch intent. Weapon switch intent is one of `none`, `next`,
-`previous`, `pistol`, `shotgun`, `grenade`, `wall`, or `barrel`. The host
-applies only newer input sequences for that player. Because gameplay input
-traffic is unreliable and self-contained, lost input messages are skipped
-instead of retransmitted.
+Event kinds are:
 
-### Host Snapshots
+- weapon fire
+- damage
+- explosion
+- pickup
+- placement rejection
+- structure destruction
+- enemy defeat
+- milestone unlock
+- wave transition
+- player down
+- player revive
+- match end
 
-The host authority runs at 60 ticks per second. Browser-created rooms send
-host-authored Bevy `GameplaySnapshot` messages as binary Lightyear raw-link
-packets on the state channel; guests map them into the presentation-facing host
-snapshot shape. That presentation-facing shape is local TypeScript state, not a
-JSON DataChannel message. It contains fields like these, with
-`lastAppliedInputSeq` keyed by `playerId`:
+Reliable events use `bh-control-v1` and carry stable IDs plus the host tick so
+each event is presented once.
 
-```json
-{
-  "matchId": "uuid",
-  "snapshotSeq": 1,
-  "hostTick": 3,
-  "lastAppliedInputSeq": {
-    "online-1": 1
-  },
-  "phase": "playing",
-  "wave": 1,
-  "score": 0,
-  "survivalTimeMs": 50,
-  "weaponDefinitions": {},
-  "entities": {
-    "players": [],
-    "enemies": [],
-    "projectiles": [],
-    "pickups": [],
-    "arenaObjects": []
-  }
-}
-```
+### Enums And Progress
 
-Snapshots are authoritative host state. Renderers may interpolate between
-snapshots. The host renderer may smooth host-owned Bevy snapshots between
-fixed ticks from authoritative velocity and accumulator timing. Online guest
-rendering presents remote host-authored players, enemies, projectiles, and
-arena objects between the previous and current snapshot while waiting for the
-next update. A guest locally predicts the current guest's fighter by replaying
-a bounded window of unacknowledged inputs it has already sent. That
-presentation replay updates the local fighter's movement intent, aim, selected
-weapon, projectile-weapon ammo, projectile-weapon cooldown, firing state, and
-temporary predicted projectiles while waiting for host acknowledgement.
-Wall and barrel placement remains host-authored because placement validity
-depends on authoritative arena occupancy.
-Interpolation and prediction are presentation-only; they do not create gameplay
-authority or let a guest author positions, health, pickups, projectiles,
-enemies, arena objects, or match state.
+- `EnemyKind`: `zombie`, `runner`, `brute`, `spitter`
+- `ArenaObjectKind`: `staticWall`, `entrance`, `spawnMarker`, `crate`,
+  `arenaDrum`, `barricade`, `volatileDrum`, `tripCharge`, `remoteCharge`
+- `PlacementRejectedReason`: `outOfBounds`, `overlap`, `spawnFootprint`,
+  `actorBlocked`, `buildLimit`
+- `ConnectionOutcome` includes local-only `network-not-supported`
+- `RunProgress` contains Momentum credits, chain count, last defeat tick, and
+  unlocked milestone IDs
 
-## Disconnects
+## Host And Guest Behavior
 
-If the lobby host disconnects or loses the page without pressing Leave Room,
-the room waits in `closing` phase for the same host browser session to resume.
-No guest is promoted automatically.
+The host applies input, advances fixed ticks, resolves physics and gameplay,
+emits events, and publishes snapshots. The host also presents those same
+snapshots locally.
 
-If the lobby host presses Leave Room, signaling promotes the first connected
-guest browser to host and asks remaining guests to reconnect to that promoted
-host. If no guest is connected, the room ends. If the running-match host leaves
-or closes the room, signaling sends connected guests `signaling.host-left` and
-the room ends.
+Guests interpolate host snapshots. A guest may predict only its own movement
+and immediate feedback for its own weapon action. Prediction never authors
+damage, ammo consumption, cooldown completion, projectiles, pickups,
+placements, enemies, structures, Momentum, score, waves, or match state.
+Host acknowledgement reconciles and replaces predicted presentation.
 
-If a guest leaves in the lobby, signaling sends the host `signaling.peer-left`
-and the host removes that fighter. If a guest leaves after the room is
-locked, the host continues the match with the remaining active fighters.
-Running-match rejoin is not supported.
+## Admission And Disconnects
+
+The signaling protocol has no online player cap. Eight real clients and one
+hundred synthetic peers are release validation targets, not rejection
+thresholds.
+
+Guests join only in the lobby. There are no spectators, running joins, or
+running rejoins. A lobby guest disconnect removes that guest. A running guest
+disconnect removes the fighter and the match continues. A running host loss
+ends the room.
+
+Gameplay liveness and latency checks use DataChannel pings. Signaling WebSockets
+do not carry gameplay health traffic.

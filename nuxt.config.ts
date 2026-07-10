@@ -6,37 +6,29 @@ const localDevPublicPort = Number(process.env.BLOCK_AND_HORDE_DEV_PORT ?? 8787)
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-24',
   devtools: { enabled: true },
+  ssr: false,
   modules: ['@nuxt/eslint'],
   css: ['~/assets/css/main.css'],
   sourcemap: {
     client: false,
     server: false,
   },
-  routeRules: {
-    '/game': { ssr: false },
-  },
   nitro: {
-    entry: isLocalNuxtDevOrigin ? undefined : 'cloudflare/signaling/worker-entry.ts',
     preset: 'cloudflare_module',
+    prerender: {
+      routes: ['/'],
+    },
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
       wrangler: {
         name: 'block-and-horde',
-        durable_objects: {
-          bindings: [
-            {
-              name: 'ROOM_SIGNALING',
-              class_name: 'RoomSignalingDurableObject',
-            },
-          ],
+        assets: {
+          binding: 'ASSETS',
+          directory: '../public',
+          not_found_handling: 'single-page-application',
+          run_worker_first: ['/api/signaling'],
         },
-        migrations: [
-          {
-            tag: 'v1_room_signaling',
-            new_sqlite_classes: ['RoomSignalingDurableObject'],
-          },
-        ],
         observability: {
           enabled: true,
         },
@@ -49,11 +41,11 @@ export default defineNuxtConfig({
   vite: {
     plugins: [tailwindcss()],
     server: {
-      hmr: {
+      hmr: isLocalNuxtDevOrigin ? {
         protocol: 'ws',
         host: '127.0.0.1',
         clientPort: localDevPublicPort,
-      },
+      } : undefined,
     },
   },
   app: {

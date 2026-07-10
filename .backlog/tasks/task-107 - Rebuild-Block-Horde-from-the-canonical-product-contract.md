@@ -1,0 +1,49 @@
+---
+id: TASK-107
+title: Rebuild Block & Horde from the canonical product contract
+status: In Progress
+assignee:
+  - '@codex'
+created_date: '2026-07-10 22:49'
+updated_date: '2026-07-10 22:50'
+labels: []
+dependencies: []
+ordinal: 129000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Replace the existing runtime with one clean browser-first implementation: Nuxt owns the website and room UX, Rust/WASM Bevy owns fixed-tick gameplay and game-scene presentation, Lightyear carries host-authored gameplay over direct WebRTC, and Cloudflare provides static hosting plus hibernating signaling only.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The legacy runtime, adapters, generated bridges, signaling implementation, and obsolete tests are removed instead of migrated
+- [ ] #2 Local and invite play use the same host-authority contract and the complete fight-build-survive loop is playable
+- [ ] #3 Online rooms use STUN-only direct WebRTC and show the canonical unsupported-network outcome when direct connection fails
+- [ ] #4 Cloudflare handles static delivery and signaling without simulating or relaying gameplay
+- [ ] #5 Canonical docs, tests, operator docs, and validation commands describe and prove the shipped implementation
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Canonicalize product, architecture, protocol, simulation, and visual contracts and cut over to a clean compiling foundation.
+2. Implement and test deterministic Rust gameplay plus serialized public contracts.
+3. Build the Bevy presentation and Nuxt player flows with all local control modes.
+4. Implement direct WebRTC gameplay rooms and hibernating Cloudflare signaling.
+5. Produce and integrate original missing assets, then audit all retained assets.
+6. Run the full local, browser, network, scale, Cloudflare, and operator validation suite.
+<!-- SECTION:PLAN:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Relevant docs updated
+- [ ] #2 Lint passes or limitation documented
+- [ ] #3 Typecheck passes or limitation documented
+- [ ] #4 Tests pass or limitation documented
+- [ ] #5 Whitespace/diff check passes or limitation documented
+- [ ] #6 Task final summary captures changes and verification
+- [ ] #7 Eight-browser smoke and 100-peer synthetic transport validation evidence is recorded
+<!-- DOD:END -->

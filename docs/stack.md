@@ -1,203 +1,179 @@
 # Block & Horde Stack
 
-## Product Shape
+This document defines the implementation and deployment architecture for Block
+& Horde. Gameplay rules are defined in [gameplay.md](gameplay.md), simulation
+boundaries in [simulation.md](simulation.md), and transport messages in
+[protocol.md](protocol.md).
 
-Block & Horde is a browser-first cooperative arena game about surviving
-escalating hordes with weapons and improvised defenses. The downloaded browser
-client contains the complete playable game. After the client bundle and game
-assets are available locally, a player can start and play a local room without
-Cloudflare or any network service.
+## Runtime Ownership
 
-Online and LAN play use the same browser-to-browser room model. A player browser
-hosts the authoritative match for connected peers, and guests send inputs to
-that host browser. Block & Horde does not use an authoritative backend gameplay
-server.
+Block & Horde runs as a website. The host browser owns authoritative gameplay
+state in local and online play. Guest browsers submit input and present
+host-authored state.
 
-## Application Platform
+```text
+Nuxt browser shell
+  -> Rust/WASM input boundary
+  -> host-owned 60 Hz simulation
+  -> immutable snapshots and events
+  -> Bevy presentation + Vue player interface
+  -> Lightyear raw links over direct WebRTC for online peers
+```
 
-- Nuxt 4
-- Vue 3
-- TypeScript
-- Rust compiled to WebAssembly for browser gameplay runtimes
-- Bevy for browser gameplay and game-scene presentation
-- Lightyear raw links for browser-created online room networking
-- Tailwind CSS 4 latest
-- Bun for package management and local scripts
-- Cloudflare Workers for hosting
+Cloudflare serves the site and coordinates connection setup. It never runs the
+game simulation and never relays gameplay traffic.
 
-Nuxt owns the public website, lobby UI, invite links, game route, browser shell,
-input capture, browser mounting, cleanup, and HTTP/WebSocket signaling
-endpoints. The game client runs inside a client-only Nuxt view. Nuxt and
-TypeScript do not own gameplay simulation, gameplay-relevant physics, or
-game-scene presentation authority.
+## Pinned Toolchain
 
-Local development uses `bun run dev`. That command exposes the app through a
-local Wrangler Worker with the room Durable Object binding while Nuxt runs
-behind it with HMR.
+| Area | Selection |
+| --- | --- |
+| Package manager and scripts | Bun 1.3.11 |
+| Browser application | Nuxt 4.4.2, Vue 3.5.33, TypeScript 6.0.3 |
+| Styling | Tailwind CSS 4.2.4 |
+| Deployment | Cloudflare Workers with static assets |
+| Gameplay language and target | Rust 2021, minimum Rust 1.86, `wasm32-unknown-unknown` |
+| Game runtime | Bevy 0.18.0 ECS and 2D presentation |
+| Multiplayer runtime | Lightyear 0.26.4 raw connections |
+| Browser bridge | wasm-bindgen 0.2.121 |
 
-The Rust/WASM gameplay runtimes are part of the client bundle. TypeScript loads
-them in the browser and talks to them through explicit authority bridges.
+The repository contains one Rust crate, `block-and-horde-game-bevy`. It builds
+as both `cdylib` and `rlib` and is divided into four public modules:
 
-## Rendering
+```text
+game-bevy/src/
+  simulation/   authoritative fixed-tick gameplay and public game state
+  presentation/ Bevy scene state derived from immutable snapshots and events
+  network/      Lightyear raw-link contracts and host/guest packet boundaries
+  web/          wasm-bindgen browser boundary
+```
 
-- Bevy browser presentation
-- 2D top-down sprite rendering from Bevy-owned simulation snapshots and gameplay
-  events
-- Asset-backed actors, props, projectiles, world markers, particles, and
-  transient effects
-- Renderer-owned batching, object pooling, culling, particles, camera shake,
-  interpolation, resize handling, and screen/world-space polish
+Gameplay state is not duplicated in TypeScript. The Nuxt application owns the
+website, routing, player-facing room flows, browser input collection, and DOM
+interface. The Rust/WASM crate owns gameplay behavior and the Bevy-rendered game
+scene.
 
-Bevy is the canonical game-scene runtime and presentation owner. It presents
-host-authored simulation snapshots and gameplay events as
-top-down sprites, markers, particles, and transient effects. The arena floor is
-rendered as a deterministic presentation tile grid from committed terrain
-variants.
-The active Rust/WASM authority owns gameplay positions, aim and facing vectors,
-physics/collision, damage, pickup collection, waves, and match state.
+## Simulation And Presentation
 
-Rendering reads simulation snapshots and gameplay events as data. Presentation
-entities, camera transforms, interpolation buffers, material state, sorting,
-culling, transient effects, and resize state belong to the renderer and do not
-mutate authoritative simulation state. Orientation, scale, tint, screen-space
-markers, terrain variation, particles, and visual effects are presentation only
-and do not change gameplay physics bodies or gameplay state.
+The authoritative simulation advances at 60 fixed ticks per second. The host
+publishes gameplay snapshots at 20 snapshots per second. Stable IDs, a
+host-authored run seed, and integer tick timers make gameplay behavior
+repeatable and testable.
 
-The renderer uses explicit presentation budgets for dense rooms. Players,
-zombies, projectiles, pickups, breakables, and transient effects are selected
-from the current camera and entity data, then rendered at the richest useful
-quality tier that fits the scene. Near and on-screen actors keep full sprite
-presentation. Distant overflow zombies use lightweight particle presentation,
-offscreen entities outside deterministic margins are culled, and stale display
-objects are returned to renderer-owned pools for reuse. These budgets never
-remove an entity from the authoritative snapshot and never feed gameplay
-decisions back into the simulation, protocol, or Vue state.
+Simulation entities and presentation entities are separate. Presentation reads
+immutable snapshots and events; it never mutates the simulation. Bevy owns the
+arena canvas, world sprites, camera, sorting, transient effects, and in-world
+combat indicators. Vue owns the home, local ready room, host lobby, invite
+lobby, arena chrome, pause, results, room-ended, and unsupported-network views.
 
-### Rendering And Audio Helper Libraries
+Guests interpolate host-authored state. A guest may predict only movement for
+its own fighter and immediate feedback for that fighter's weapon action. Enemy
+state, damage, projectiles, pickups, placement, structures, waves, Momentum,
+score, and match lifecycle remain host-authored.
 
-The canonical game scene renderer is Bevy. Extra rendering ecosystem libraries
-are allowed only when they remove concrete presentation complexity.
+## Browser Networking
 
-- Bevy sprite, camera, asset, UI, and scheduling systems are the default
-  implementation surface for actors, props, pickups, projectiles, world markers,
-  and transient effects.
-- Native WebAudio `AudioBuffer` playback is the current implementation for
-  short committed WAV gameplay cues, bridged from browser user gestures where
-  needed.
-- Imported animation or post-processing libraries are not part of the supported
-  stack unless a concrete game-scene requirement needs them.
+Each online guest has one direct `RTCPeerConnection` to the host. Lightyear raw
+links carry binary gameplay packets through WebRTC DataChannels. Local-network
+and internet play use the same room and WebRTC path.
 
-Helper libraries must remain presentation-only. They cannot own gameplay state,
-physics, collision, damage, input, wave rules, or multiplayer authority.
+The only ICE server configuration is:
 
-## Physics
+```json
+[
+  { "urls": "stun:stun.cloudflare.com:3478" }
+]
+```
 
-- Rust/WASM gameplay-owned collision and physics
-- Fixed-step gameplay physics
-- Gameplay-relevant physics owned by the active game authority
+There is no TURN server, gameplay relay, authoritative game server, or separate
+LAN transport.
 
-Local Quick Play and browser-created online rooms run host-owned Bevy gameplay.
-Local Quick Play uses a browser-local Bevy authority without network transport.
-Online rooms use the same Bevy gameplay path through Lightyear raw links over
-WebRTC. Bevy owns player, enemy, projectile, arena object, knockback, contact,
-and explosion collision state exposed in snapshots.
+Each host-to-guest connection has exactly two DataChannels:
 
-Presentation systems may run local motion for particles, camera polish, break
-feedback, impact sparks, flashes, pulses, and other renderer effects. Those
-effects are driven by snapshots and events as though they came from a remote
-authority. They do not decide collisions, damage, movement, pickup collection,
-wave progression, score, or match results.
+| Label | Configuration | Ownership |
+| --- | --- | --- |
+| `bh-control-v1` | ordered and reliable | room lifecycle and reliable events |
+| `bh-state-v1` | unordered with `maxRetransmits: 0` | binary Lightyear input and snapshot packets |
 
-## Game Simulation
+Connection setup has a 20-second deadline beginning after both peers apply
+their remote descriptions. The attempt also fails immediately if the peer
+connection reaches `failed` before both DataChannels are open. Failure closes
+the peer and produces the player-facing unsupported-network outcome defined in
+[gameplay.md](gameplay.md). Retry creates a fresh signaling socket and
+`RTCPeerConnection` for the same room.
 
-- Rust/WASM fixed-tick gameplay runtimes
-- Simulation state kept separate from presentation entities and Vue state
-- Local and online play consume the same authority bridge
-- Host browser owns authoritative state for multiplayer
-- Guests send inputs and render host snapshots
+## Cloudflare Boundary
 
-The active gameplay runtime owns enemy AI, waves, pickups, damage, breakables,
-scoring, match lifecycle, snapshots, gameplay events, and all gameplay-relevant
-physics/collision. The TypeScript browser shell sends input commands to the
-runtime and renders the snapshots and events it returns.
+The Cloudflare deployment has two surfaces:
 
-Local offline play uses a browser-local authority boundary: the local UI
-behaves like a client connected to a local authority. It sends player input
-commands and renders authoritative snapshots/events instead of reaching into
-simulation state directly.
+- Static assets serve the Nuxt browser shell and route fallback without Worker
+  invocation.
+- `/api/signaling` is the only path routed through Worker code.
 
-For browser-created online rooms, the host browser owns the Bevy gameplay
-instance and each guest connects through Lightyear raw links over WebRTC
-DataChannels. Guests may predict their own player movement and interpolate
-remote state for smoothness, but prediction never becomes gameplay authority.
+One cryptographically random room ID maps to one SQLite Durable Object. The
+Durable Object uses WebSocket hibernation and serialized socket attachments.
+It persists only structural room changes:
 
-Host rooms expose bounded health diagnostics for tick cost, render frame rate,
-entity pressure, peer count, snapshot cadence, and peer responsiveness. These
-diagnostics are observational; they do not move gameplay authority out of the
-host browser.
+- host identity
+- browser session IDs
+- accepted guests and their player IDs
+- next player number
+- room phase
+- expiry
 
-## Game Runtime Boundary
+SDP offers, SDP answers, and ICE candidates are relayed only to the intended
+socket and are never persisted. Gameplay input, snapshots, events, pings, and
+health data never enter signaling storage. Gameplay health pings travel on the
+direct DataChannel.
 
-The `/game` route mounts a client-only browser runtime shell. The runtime shell
-owns start, stop, resize, focus, blur, cleanup, and raw input capture.
+Signaling accepts only the exact protocol envelope, rejects invalid data before
+side effects, limits an envelope to 64 KiB, and applies bounded per-socket
+message rates. A lobby host's accidental disconnect starts one 60-second
+recovery alarm. The same browser session may resume before the alarm fires;
+otherwise the room is deleted. Intentional lobby host leave promotes the first
+accepted guest. Running host loss ends the room. Empty room metadata is deleted
+immediately. Live migration between room owners is not supported.
 
-UI shell state and input intent stay separate from game simulation state.
-Renderers and game authority adapters read explicit runtime data instead of
-using Vue component state as authoritative gameplay state.
+## Capacity And Support Targets
 
-The local `/game` flow creates a browser-local Bevy authoritative match with
-the canonical arena and local player slots. It does not require Cloudflare
-signaling after the client bundle and assets are available locally. The game
-authority starts the wave sequence only when the player starts the run from the
-HUD.
+Local play supports at most sixteen fighters. The online admission protocol is
+uncapped. Release validation must demonstrate:
 
-## Multiplayer
+- one through sixteen local fighters
+- host plus guest play
+- eight real browser clients in one room
+- one hundred synthetic transport peers
+- direct-connection failure and fresh retry
+- disconnect, pause, restart, touch, and gamepad flows
 
-- WebRTC DataChannels for browser-to-browser game traffic
-- Lightyear raw-link packets for browser-created room gameplay state
-- Host-browser-as-server room topology
-- Guests connect only to the host
-- STUN-discovered direct browser ICE candidates
+Capacity targets do not authorize moving simulation or gameplay traffic to
+Cloudflare.
 
-The same WebRTC flow is used for LAN and online rooms. Signaling returns an
-`iceServers` entry for `stun:stun.cloudflare.com:3478`, so browsers can discover
-public candidates and attempt a direct connection. No TURN server or gameplay
-relay is configured. If the browsers cannot establish a direct path, the room
-connection fails with the canonical unsupported-network outcome.
+## Validation
 
-Invited clients receive generated player ids from signaling. The room contract
-has no fixed gameplay seat cap; an accepted invite joiner becomes an active
-fighter owned by the host browser's game authority after choosing a supported
-input in the lobby.
+The foundation and completed runtime expose validation for:
 
-## Signaling
+- Nuxt lint and strict typecheck
+- Rust formatting, native check, WASM release build, and Rust tests
+- application tests
+- Cloudflare configuration and deployment dry-run
+- local Worker smoke
+- multi-client and network-impairment smoke
+- sixteen-player local coverage
+- eight-browser room coverage
+- one-hundred-peer synthetic transport coverage
+- diff whitespace checks
 
-- WebSocket signaling on Cloudflare Workers
-- Durable Object per room
+The multi-client, impairment, scale, and full player-flow checks validate the
+complete game runtime. Foundation checks keep the same ownership and deployment
+boundaries compiling before those experiences are attached.
 
-The Durable Object keeps short-lived room state and relays WebRTC signaling
-messages:
+## Non-Negotiable Boundaries
 
-- room id
-- host socket
-- guest sockets
-- SDP offers and answers
-- ICE candidates
-- room metadata
-- cleanup when the room empties
-
-No game simulation runs in Cloudflare Workers or Durable Objects.
-
-## Cloudflare Services
-
-- Cloudflare Workers for the Nuxt application
-- Cloudflare Durable Objects for signaling room coordination
-- Cloudflare STUN for direct WebRTC candidate discovery
-
-Cloudflare does not run gameplay simulation and does not relay game traffic.
-
-## Architecture Rule
-
-Gameplay-relevant state lives in the Rust/WASM gameplay runtime running in the
-browser that owns the active authority. Cloudflare only hosts the website and
-coordinates WebRTC setup.
+- The host browser is authoritative.
+- Cloudflare does not simulate or relay gameplay.
+- Vue and Bevy presentation do not author gameplay state.
+- LAN and online play do not fork into different transports.
+- Direct connections use STUN only.
+- There is one Rust/WASM Bevy crate and one gameplay contract.
+- No compatibility runtime, parallel renderer, alternate adapter, or generated
+  browser bridge exists alongside the canonical implementation.

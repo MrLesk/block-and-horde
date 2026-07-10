@@ -5,10 +5,7 @@ export default withNuxt({
     '.nuxt/**',
     '.output/**',
     '.wrangler/**',
-    'app/game/bevy-core/generated/**',
-    'app/game/core/generated/**',
     'game-bevy/target/**',
-    'game-core/target/**',
     'node_modules/**',
   ],
 })

@@ -25,10 +25,7 @@ const wrangler = spawn('bun', [
   '--show-interactive-dev-session=false',
 ], {
   cwd: new URL('../', import.meta.url),
-  env: {
-    ...process.env,
-    NO_COLOR: '1',
-  },
+  env: { ...process.env, NO_COLOR: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 
@@ -36,12 +33,13 @@ wrangler.stdout.on('data', chunk => wranglerOutput.push(chunk.toString()))
 wrangler.stderr.on('data', chunk => wranglerOutput.push(chunk.toString()))
 
 try {
-  await waitForWorker(baseUrl)
-  await expectPage('/', 'Block & Horde')
-  await expectPage('/lobby/host', 'Host Lobby')
-  await expectStatus('/api/signaling?intent=create', 426)
-  await expectRoomCreationPath(baseUrl)
-  console.log('Local Cloudflare Worker smoke passed.')
+  await waitForWorker()
+  await expectStaticShell('/')
+  await expectStaticShell('/game')
+  await expectStaticShell('/lobby/host')
+  await expectStaticShell('/invite/foundation-room')
+  await expectUnavailableSignaling()
+  console.log('Local Cloudflare Worker foundation smoke passed.')
 } finally {
   wrangler.kill('SIGTERM')
   await Promise.race([
@@ -50,83 +48,28 @@ try {
   ])
 }
 
-async function expectPage(path, expectedText) {
+async function expectStaticShell(path) {
   const response = await fetch(`${baseUrl}${path}`)
   assert(response.status === 200, `${path} returned ${response.status}; expected 200.`)
   const body = await response.text()
-  assert(body.includes(expectedText), `${path} did not include ${expectedText}.`)
+  assert(body.includes('Block &amp; Horde'), `${path} did not serve the Block & Horde shell.`)
 }
 
-async function expectStatus(path, status) {
-  const response = await fetch(`${baseUrl}${path}`)
-  assert(response.status === status, `${path} returned ${response.status}; expected ${status}.`)
+async function expectUnavailableSignaling() {
+  const response = await fetch(`${baseUrl}/api/signaling`)
+  assert(response.status === 503, `/api/signaling returned ${response.status}; expected 503.`)
+  const body = await response.json()
+  assert(body.outcome === 'signaling-unavailable', 'Signaling placeholder returned an unexpected body.')
 }
 
-async function expectRoomCreationPath(localBaseUrl) {
-  const url = new URL('/api/signaling?intent=create', localBaseUrl)
-  url.protocol = 'ws:'
-  const message = await openRoomCreationSocket(url.toString())
-
-  if (message.type === 'signaling.room-created') {
-    assert(typeof message.body?.roomId === 'string', 'Room creation response must include roomId.')
-    assert(Array.isArray(message.body?.iceServers), 'Room creation response must include iceServers.')
-    assert(message.body.iceServers.length === 0, 'Local room creation must use direct WebRTC ICE.')
-    return
-  }
-
-  throw new Error(`Unexpected room creation smoke response: ${JSON.stringify(message)}`)
-}
-
-function openRoomCreationSocket(url) {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url)
-    const timeout = setTimeout(() => {
-      socket.close()
-      reject(new Error('Timed out waiting for room creation smoke response.'))
-    }, 15_000)
-
-    socket.addEventListener('open', () => {
-      socket.send(JSON.stringify({
-        protocolVersion: 1,
-        type: 'signaling.create-room',
-        messageId: crypto.randomUUID(),
-        roomId: null,
-        sender: {
-          role: 'host',
-          peerId: null,
-          playerId: null,
-        },
-        body: {
-          browserSessionId: crypto.randomUUID(),
-        },
-      }))
-    })
-
-    socket.addEventListener('message', (event) => {
-      clearTimeout(timeout)
-      socket.close(1000, 'smoke-complete')
-      resolve(JSON.parse(String(event.data)))
-    })
-
-    socket.addEventListener('error', () => {
-      clearTimeout(timeout)
-      reject(new Error('Room creation smoke WebSocket failed.'))
-    })
-
-    socket.addEventListener('close', () => {
-      clearTimeout(timeout)
-    })
-  })
-}
-
-async function waitForWorker(localBaseUrl) {
+async function waitForWorker() {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (wrangler.exitCode !== null) {
       throw new Error(`Wrangler dev exited early.\n${wranglerOutput.join('')}`)
     }
 
     try {
-      const response = await fetch(localBaseUrl)
+      const response = await fetch(baseUrl)
       if (response.status < 500) {
         return
       }
@@ -139,9 +82,9 @@ async function waitForWorker(localBaseUrl) {
 }
 
 async function findOpenPort(start) {
-  for (let portCandidate = start; portCandidate < start + 100; portCandidate += 1) {
-    if (await canListen(portCandidate)) {
-      return portCandidate
+  for (let candidate = start; candidate < start + 100; candidate += 1) {
+    if (await canListen(candidate)) {
+      return candidate
     }
   }
   throw new Error('No open port found for Worker smoke.')
@@ -151,9 +94,7 @@ function canListen(portCandidate) {
   return new Promise((resolve) => {
     const server = createServer()
     server.once('error', () => resolve(false))
-    server.once('listening', () => {
-      server.close(() => resolve(true))
-    })
+    server.once('listening', () => server.close(() => resolve(true)))
     server.listen(portCandidate, host)
   })
 }
