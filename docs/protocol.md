@@ -9,6 +9,12 @@ connections but never receives gameplay traffic.
 Wire fields use `camelCase`. Rust fields use `snake_case` with explicit serde
 renames. Every JSON schema denies unknown fields.
 
+Public unsigned 64-bit values such as seeds, stable IDs, ticks, sequences, and
+scores serialize as canonical decimal strings in human-readable formats such
+as JSON. A canonical value is `0` or a nonzero decimal value without a leading
+zero. JSON numbers are invalid for these fields. Binary gameplay serialization
+carries native unsigned 64-bit integers.
+
 Before any mutation, receivers reject:
 
 - an unsupported protocol version or message type

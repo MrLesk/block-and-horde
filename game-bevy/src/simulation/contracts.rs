@@ -26,11 +26,11 @@ pub struct MatchId(pub String);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
-pub struct StableId(pub u64);
+pub struct StableId(#[serde(with = "super::wire_u64")] pub u64);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
-pub struct EventId(pub u64);
+pub struct EventId(#[serde(with = "super::wire_u64")] pub u64);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -137,6 +137,7 @@ impl WeaponSwitchIntent {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerInput {
     pub player_id: PlayerId,
+    #[serde(with = "super::wire_u64")]
     pub sequence: u64,
     pub movement: Vector2,
     pub aim: Vector2,
@@ -333,6 +334,7 @@ pub enum MatchEndReason {
 pub struct RunProgress {
     pub momentum_credits: u32,
     pub chain_count: u32,
+    #[serde(with = "super::wire_u64::option")]
     pub last_defeat_tick: Option<u64>,
     pub unlocked_milestone_ids: Vec<MilestoneId>,
 }
@@ -367,6 +369,7 @@ pub struct WeaponDefinition {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppliedInputSequence {
     pub player_id: PlayerId,
+    #[serde(with = "super::wire_u64")]
     pub sequence: u64,
 }
 
@@ -393,6 +396,7 @@ pub struct EnemySnapshot {
     pub health: u16,
     pub maximum_health: u16,
     pub status: EnemyStatus,
+    #[serde(with = "super::wire_u64")]
     pub activation_tick: u64,
     pub target_player_id: Option<PlayerId>,
 }
@@ -442,8 +446,10 @@ pub struct WaveSnapshot {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MatchResult {
     pub reason: MatchEndReason,
+    #[serde(with = "super::wire_u64")]
     pub score: u64,
     pub wave_reached: u32,
+    #[serde(with = "super::wire_u64")]
     pub survival_time_ticks: u64,
     pub enemy_defeats: u32,
 }
@@ -452,13 +458,18 @@ pub struct MatchResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GameplaySnapshot {
     pub match_id: MatchId,
+    #[serde(with = "super::wire_u64")]
     pub run_seed: u64,
+    #[serde(with = "super::wire_u64")]
     pub host_tick: u64,
+    #[serde(with = "super::wire_u64")]
     pub snapshot_sequence: u64,
     pub phase: MatchPhase,
     pub last_applied_inputs: Vec<AppliedInputSequence>,
     pub wave: WaveSnapshot,
+    #[serde(with = "super::wire_u64")]
     pub score: u64,
+    #[serde(with = "super::wire_u64")]
     pub survival_time_ticks: u64,
     pub run_progress: RunProgress,
     pub weapon_definitions: Vec<WeaponDefinition>,
@@ -526,6 +537,7 @@ pub struct StructureDestructionEvent {
 pub struct EnemyDefeatEvent {
     pub enemy_id: StableId,
     pub player_id: Option<PlayerId>,
+    #[serde(with = "super::wire_u64")]
     pub score_awarded: u64,
     pub momentum_credits_awarded: u32,
 }
@@ -596,6 +608,7 @@ pub enum GameplayEventKind {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GameplayEvent {
     pub event_id: EventId,
+    #[serde(with = "super::wire_u64")]
     pub host_tick: u64,
     pub kind: GameplayEventKind,
 }

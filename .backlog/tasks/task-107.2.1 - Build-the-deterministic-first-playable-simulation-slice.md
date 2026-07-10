@@ -5,10 +5,14 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-10 23:45'
+updated_date: '2026-07-10 23:57'
 labels: []
 dependencies: []
 modified_files:
+  - docs/protocol.md
+  - docs/simulation.md
+  - game-bevy/Cargo.lock
+  - game-bevy/Cargo.toml
   - game-bevy/src/lib.rs
   - game-bevy/src/presentation/mod.rs
   - game-bevy/src/simulation/mod.rs
@@ -20,6 +24,7 @@ modified_files:
   - game-bevy/src/simulation/state.rs
   - game-bevy/src/simulation/systems.rs
   - game-bevy/src/simulation/tests.rs
+  - game-bevy/src/simulation/wire_u64.rs
   - game-bevy/src/web/mod.rs
 parent_task_id: TASK-107.2
 ordinal: 136000
@@ -52,12 +57,14 @@ Define exact serde-backed public gameplay contracts and implement a seeded 60 Hz
 
 <!-- SECTION:NOTES:BEGIN -->
 Implemented strict serde gameplay contracts, centralized first-slice tuning, deterministic integer-coordinate Bevy ECS authority, source-bound monotonic input validation, Sidearm combat, Zombie wave-one behavior, failure/results/restart, exact 20 Hz publication, and a direct wasm-bindgen boundary. Canonical docs already define this behavior, so no documentation text change was required. Validation passed: cargo test (19 tests), cargo check --all-targets, cargo fmt --check, wasm32 release build, and full bun run validate including lint, Nuxt typecheck, app tests, Cloudflare build/config/dry-run, Worker smoke, and diff check. Implementation remains In Progress only for the requested independent spec and quality review gate before push.
+
+Independent spec review P1 fixed: every public unsigned 64-bit contract value now uses strict canonical decimal strings in human-readable formats and native u64 values in binary serializers. JSON numbers, signs, leading zeros, and out-of-range values are rejected. Added exact token and above-2^53 round-trip coverage, bincode native-representation coverage, and WASM-facing JSON assertions. Updated protocol and simulation docs. Validation passed with 22 Rust tests, all-targets check, rustfmt, wasm32 release build, and full bun run validate.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Built the deterministic first playable Rust/Bevy simulation slice with exact public contracts, stable seeded authority state, authorized inputs, Sidearm and Zombie gameplay, wave-one failure/restart flow, 3-tick snapshot cadence, direct WASM calls, and exact-tick replay coverage. Full repository validation passes; independent review and push remain pending.
+Built the deterministic first playable Rust/Bevy simulation slice with strict lossless public contracts, stable seeded authority state, authorized inputs, Sidearm and Zombie gameplay, wave-one failure/restart flow, 3-tick snapshot cadence, direct WASM calls, and exact-tick replay coverage. Human-readable 64-bit values are canonical decimal strings while binary serialization remains native u64. Full repository validation passes; independent review and push remain pending.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

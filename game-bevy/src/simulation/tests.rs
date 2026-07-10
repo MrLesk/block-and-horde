@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::*;
@@ -60,7 +60,7 @@ fn public_contracts_use_camel_case_and_deny_unknown_fields() {
         encoded,
         json!({
             "playerId": "player-1",
-            "sequence": 7,
+            "sequence": "7",
             "movement": { "x": 1.0, "y": 0.0 },
             "aim": { "x": 0.0, "y": -1.0 },
             "fire": true,
@@ -70,7 +70,7 @@ fn public_contracts_use_camel_case_and_deny_unknown_fields() {
 
     let with_unknown = json!({
         "playerId": "player-1",
-        "sequence": 7,
+        "sequence": "7",
         "movement": { "x": 1.0, "y": 0.0 },
         "aim": { "x": 0.0, "y": -1.0 },
         "fire": true,
@@ -81,7 +81,7 @@ fn public_contracts_use_camel_case_and_deny_unknown_fields() {
 
     let nested_unknown = json!({
         "playerId": "player-1",
-        "sequence": 7,
+        "sequence": "7",
         "movement": { "x": 1.0, "y": 0.0, "z": 0.0 },
         "aim": { "x": 0.0, "y": -1.0 },
         "fire": true,
@@ -105,6 +105,167 @@ fn public_contracts_use_camel_case_and_deny_unknown_fields() {
         .unwrap()
         .insert("legacyKind".to_owned(), Value::Bool(true));
     assert!(serde_json::from_value::<GameplayEvent>(event_with_unknown).is_err());
+}
+
+#[test]
+fn human_readable_u64_contract_is_lossless_canonical_and_rejects_numbers() {
+    const ABOVE_JAVASCRIPT_SAFE_INTEGER: u64 = 9_007_199_254_740_993;
+
+    let input = player_input(
+        "player-1",
+        ABOVE_JAVASCRIPT_SAFE_INTEGER,
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        false,
+    );
+    let encoded = serde_json::to_string(&input).unwrap();
+    assert!(encoded.contains(r#""sequence":"9007199254740993""#));
+    assert_eq!(
+        serde_json::from_str::<PlayerInput>(&encoded)
+            .unwrap()
+            .sequence,
+        ABOVE_JAVASCRIPT_SAFE_INTEGER
+    );
+
+    let numeric_sequence = json!({
+        "playerId": "player-1",
+        "sequence": ABOVE_JAVASCRIPT_SAFE_INTEGER,
+        "movement": { "x": 0.0, "y": 0.0 },
+        "aim": { "x": 1.0, "y": 0.0 },
+        "fire": false,
+        "weaponSwitch": "none"
+    });
+    assert!(serde_json::from_value::<PlayerInput>(numeric_sequence).is_err());
+
+    for invalid in ["", "00", "01", "+1", "-1", "18446744073709551616"] {
+        let input = json!({
+            "playerId": "player-1",
+            "sequence": invalid,
+            "movement": { "x": 0.0, "y": 0.0 },
+            "aim": { "x": 1.0, "y": 0.0 },
+            "fire": false,
+            "weaponSwitch": "none"
+        });
+        assert!(serde_json::from_value::<PlayerInput>(input).is_err());
+    }
+
+    assert_eq!(
+        serde_json::to_string(&StableId(ABOVE_JAVASCRIPT_SAFE_INTEGER)).unwrap(),
+        r#""9007199254740993""#
+    );
+    assert_eq!(
+        serde_json::to_string(&EventId(ABOVE_JAVASCRIPT_SAFE_INTEGER)).unwrap(),
+        r#""9007199254740993""#
+    );
+
+    let progress = RunProgress {
+        momentum_credits: 0,
+        chain_count: 0,
+        last_defeat_tick: Some(ABOVE_JAVASCRIPT_SAFE_INTEGER),
+        unlocked_milestone_ids: Vec::new(),
+    };
+    let progress_json = serde_json::to_string(&progress).unwrap();
+    assert!(progress_json.contains(r#""lastDefeatTick":"9007199254740993""#));
+    assert_eq!(
+        serde_json::from_str::<RunProgress>(&progress_json)
+            .unwrap()
+            .last_defeat_tick,
+        Some(ABOVE_JAVASCRIPT_SAFE_INTEGER)
+    );
+
+    let result = MatchResult {
+        reason: MatchEndReason::HostEnded,
+        score: u64::MAX,
+        wave_reached: 1,
+        survival_time_ticks: ABOVE_JAVASCRIPT_SAFE_INTEGER,
+        enemy_defeats: 1,
+    };
+    let result_json = serde_json::to_string(&result).unwrap();
+    assert!(result_json.contains(r#""score":"18446744073709551615""#));
+    assert!(result_json.contains(r#""survivalTimeTicks":"9007199254740993""#));
+    assert_eq!(
+        serde_json::from_str::<MatchResult>(&result_json).unwrap(),
+        result
+    );
+
+    let event = GameplayEvent {
+        event_id: EventId(ABOVE_JAVASCRIPT_SAFE_INTEGER),
+        host_tick: ABOVE_JAVASCRIPT_SAFE_INTEGER,
+        kind: GameplayEventKind::MatchEnd(MatchEndEvent {
+            result: result.clone(),
+        }),
+    };
+    let event_json = serde_json::to_string(&event).unwrap();
+    assert!(event_json.contains(r#""eventId":"9007199254740993""#));
+    assert!(event_json.contains(r#""hostTick":"9007199254740993""#));
+    assert_eq!(
+        serde_json::from_str::<GameplayEvent>(&event_json).unwrap(),
+        event
+    );
+}
+
+#[test]
+fn snapshots_and_events_emit_every_public_u64_as_json_strings() {
+    const ABOVE_JAVASCRIPT_SAFE_INTEGER: u64 = 9_007_199_254_740_993;
+
+    let mut authority = started_authority(501);
+    authority
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input(
+                "player-1",
+                ABOVE_JAVASCRIPT_SAFE_INTEGER,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                false,
+            ),
+        )
+        .unwrap();
+    let output = authority.step_ticks(3).unwrap();
+    let snapshot = &output.publications[0];
+    assert!(snapshot.run_seed > 9_007_199_254_740_992);
+    let snapshot_json = serde_json::to_value(snapshot).unwrap();
+    assert_eq!(snapshot_json["runSeed"], snapshot.run_seed.to_string());
+    assert_eq!(snapshot_json["hostTick"], "3");
+    assert_eq!(snapshot_json["snapshotSequence"], "1");
+    assert_eq!(snapshot_json["score"], "0");
+    assert_eq!(snapshot_json["survivalTimeTicks"], "3");
+    assert_eq!(snapshot_json["players"][0]["id"], "6");
+    assert_eq!(
+        snapshot_json["lastAppliedInputs"][0]["sequence"],
+        ABOVE_JAVASCRIPT_SAFE_INTEGER.to_string()
+    );
+    assert_eq!(snapshot_json["enemies"][0]["id"], "7");
+    assert_eq!(snapshot_json["enemies"][0]["activationTick"], "31");
+
+    let event_json = serde_json::to_value(&output.events[0]).unwrap();
+    assert_eq!(event_json["eventId"], "1");
+    assert_eq!(event_json["hostTick"], "0");
+}
+
+#[test]
+fn non_human_readable_serialization_keeps_native_u64_values() {
+    const VALUE: u64 = 9_007_199_254_740_993;
+
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    struct WireOption(#[serde(with = "super::wire_u64::option")] Option<u64>);
+
+    let config = bincode::config::standard();
+    let stable_id_bytes = bincode::serde::encode_to_vec(StableId(VALUE), config).unwrap();
+    let raw_u64_bytes = bincode::serde::encode_to_vec(VALUE, config).unwrap();
+    assert_eq!(stable_id_bytes, raw_u64_bytes);
+    let (stable_id, bytes_read): (StableId, usize) =
+        bincode::serde::decode_from_slice(&stable_id_bytes, config).unwrap();
+    assert_eq!(stable_id, StableId(VALUE));
+    assert_eq!(bytes_read, stable_id_bytes.len());
+
+    let wire_option_bytes = bincode::serde::encode_to_vec(WireOption(Some(VALUE)), config).unwrap();
+    let raw_option_bytes = bincode::serde::encode_to_vec(Some(VALUE), config).unwrap();
+    assert_eq!(wire_option_bytes, raw_option_bytes);
+    let (wire_option, bytes_read): (WireOption, usize) =
+        bincode::serde::decode_from_slice(&wire_option_bytes, config).unwrap();
+    assert_eq!(wire_option, WireOption(Some(VALUE)));
+    assert_eq!(bytes_read, wire_option_bytes.len());
 }
 
 #[test]
@@ -345,6 +506,14 @@ fn gameplay_event_contract_covers_every_canonical_event_kind() {
             "playerRevive",
             "matchEnd",
         ]
+    );
+    assert_eq!(
+        serde_json::to_value(&kinds[6]).unwrap()["data"]["scoreAwarded"],
+        "100"
+    );
+    assert_eq!(
+        serde_json::to_value(&kinds[11]).unwrap()["data"]["result"]["score"],
+        "10"
     );
 }
 

@@ -115,22 +115,40 @@ mod tests {
         let stable_id = authority
             .register_player(r#"{"playerId":"player-1","inputSourceId":"source-1"}"#)
             .unwrap();
-        assert_eq!(stable_id, "6");
+        assert_eq!(stable_id, r#""6""#);
         authority.start().unwrap();
         authority
             .queue_input(
                 "source-1",
-                r#"{"playerId":"player-1","sequence":1,"movement":{"x":0.0,"y":0.0},"aim":{"x":1.0,"y":0.0},"fire":false,"weaponSwitch":"none"}"#,
+                r#"{"playerId":"player-1","sequence":"1","movement":{"x":0.0,"y":0.0},"aim":{"x":1.0,"y":0.0},"fire":false,"weaponSwitch":"none"}"#,
             )
             .unwrap();
 
-        let step: StepPublications = serde_json::from_str(&authority.step(3).unwrap()).unwrap();
+        let step_json = authority.step(3).unwrap();
+        let step_value: serde_json::Value = serde_json::from_str(&step_json).unwrap();
+        assert_eq!(step_value["publications"][0]["hostTick"], "3");
+        assert_eq!(step_value["publications"][0]["snapshotSequence"], "1");
+        assert!(step_value["publications"][0]["runSeed"].is_string());
+        let step: StepPublications = serde_json::from_str(&step_json).unwrap();
         assert_eq!(step.publications.len(), 1);
         assert_eq!(step.publications[0].host_tick, 3);
-        let snapshot: GameplaySnapshot = serde_json::from_str(&authority.snapshot()).unwrap();
+        assert!(step.publications[0].run_seed > 9_007_199_254_740_992);
+        assert_eq!(
+            step_value["publications"][0]["runSeed"],
+            step.publications[0].run_seed.to_string()
+        );
+        let snapshot_json = authority.snapshot();
+        assert!(
+            snapshot_json.contains(&format!(r#""runSeed":"{}""#, step.publications[0].run_seed))
+        );
+        let snapshot: GameplaySnapshot = serde_json::from_str(&snapshot_json).unwrap();
         assert_eq!(snapshot.phase, MatchPhase::Running);
         assert_eq!(snapshot.last_applied_inputs[0].sequence, 1);
-        let events: Vec<GameplayEvent> = serde_json::from_str(&authority.events()).unwrap();
+        let events_json = authority.events();
+        let events_value: serde_json::Value = serde_json::from_str(&events_json).unwrap();
+        assert_eq!(events_value[0]["eventId"], "1");
+        assert_eq!(events_value[0]["hostTick"], "0");
+        let events: Vec<GameplayEvent> = serde_json::from_str(&events_json).unwrap();
         assert!(!events.is_empty());
 
         authority.step(1_000).unwrap();

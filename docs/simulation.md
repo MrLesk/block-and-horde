@@ -31,6 +31,10 @@ IDs are stable public values allocated by host-owned counters and never depend
 on Bevy entity values, hash-map order, render frames, wall-clock time, or ECS
 iteration order.
 
+Human-readable serialization represents public 64-bit seeds, IDs, ticks,
+sequences, and scores as canonical decimal strings. Binary gameplay
+serialization keeps them as native unsigned 64-bit integers.
+
 Input is applied in monotonic sequence order per player. Stale or unauthorized
 input is rejected before mutation. Tests can advance an exact number of ticks
 and compare complete public snapshots and event streams.

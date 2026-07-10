@@ -5,6 +5,7 @@ mod definitions;
 mod deterministic;
 mod state;
 mod systems;
+mod wire_u64;
 
 pub use authority::{MatchAuthority, SimulationError};
 pub use contracts::*;
