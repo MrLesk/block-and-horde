@@ -1,0 +1,196 @@
+use super::{
+    contracts::{MatchId, Vector2},
+    definitions::{
+        ARENA_HALF_EXTENT, INPUT_UNITS, MATCH_SEED_DOMAIN, PLAYER_SPAWN_COLUMNS,
+        PLAYER_SPAWN_ORIGIN, PLAYER_SPAWN_SLOTS, PLAYER_SPAWN_SPACING, RUN_SEED_DOMAIN,
+        WORLD_UNITS_PER_METER,
+    },
+};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Position {
+    pub const ZERO: Self = Self { x: 0, y: 0 };
+
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+
+    pub fn offset(self, direction: Direction, distance: i32) -> Self {
+        Self {
+            x: self.x + direction.x * distance / INPUT_UNITS,
+            y: self.y + direction.y * distance / INPUT_UNITS,
+        }
+    }
+
+    pub fn clamped_to_arena(self, radius: i32) -> Self {
+        let limit = ARENA_HALF_EXTENT - radius;
+        Self {
+            x: self.x.clamp(-limit, limit),
+            y: self.y.clamp(-limit, limit),
+        }
+    }
+
+    pub fn to_public(self) -> Vector2 {
+        Vector2 {
+            x: self.x as f32 / WORLD_UNITS_PER_METER as f32,
+            y: self.y as f32 / WORLD_UNITS_PER_METER as f32,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Direction {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Direction {
+    pub const RIGHT: Self = Self {
+        x: INPUT_UNITS,
+        y: 0,
+    };
+
+    pub fn from_input(vector: Vector2) -> Self {
+        let x = (vector.x * INPUT_UNITS as f32).round() as i32;
+        let y = (vector.y * INPUT_UNITS as f32).round() as i32;
+        normalize_components(x, y)
+    }
+
+    pub fn between(from: Position, to: Position) -> Self {
+        normalize_to_unit(to.x - from.x, to.y - from.y)
+    }
+
+    pub const fn is_zero(self) -> bool {
+        self.x == 0 && self.y == 0
+    }
+
+    pub fn to_public(self) -> Vector2 {
+        Vector2 {
+            x: self.x as f32 / INPUT_UNITS as f32,
+            y: self.y as f32 / INPUT_UNITS as f32,
+        }
+    }
+
+    pub fn velocity_per_second(self, distance_per_tick: i32, ticks_per_second: u16) -> Vector2 {
+        let units_per_second = distance_per_tick * i32::from(ticks_per_second);
+        Vector2 {
+            x: self.x as f32 * units_per_second as f32
+                / (INPUT_UNITS * WORLD_UNITS_PER_METER) as f32,
+            y: self.y as f32 * units_per_second as f32
+                / (INPUT_UNITS * WORLD_UNITS_PER_METER) as f32,
+        }
+    }
+}
+
+fn normalize_components(x: i32, y: i32) -> Direction {
+    if x == 0 && y == 0 {
+        return Direction::default();
+    }
+
+    let squared = (i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64;
+    let magnitude = integer_sqrt(squared).max(1) as i64;
+    if magnitude <= i64::from(INPUT_UNITS) {
+        return Direction { x, y };
+    }
+
+    Direction {
+        x: (i64::from(x) * i64::from(INPUT_UNITS) / magnitude) as i32,
+        y: (i64::from(y) * i64::from(INPUT_UNITS) / magnitude) as i32,
+    }
+}
+
+fn normalize_to_unit(x: i32, y: i32) -> Direction {
+    if x == 0 && y == 0 {
+        return Direction::default();
+    }
+
+    let squared = (i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64;
+    let magnitude = integer_sqrt(squared).max(1) as i64;
+    Direction {
+        x: (i64::from(x) * i64::from(INPUT_UNITS) / magnitude) as i32,
+        y: (i64::from(y) * i64::from(INPUT_UNITS) / magnitude) as i32,
+    }
+}
+
+fn integer_sqrt(value: u64) -> u64 {
+    if value < 2 {
+        return value;
+    }
+
+    let mut estimate = value;
+    let mut next = (estimate + value / estimate) / 2;
+    while next < estimate {
+        estimate = next;
+        next = (estimate + value / estimate) / 2;
+    }
+    estimate
+}
+
+pub(crate) fn squared_distance(left: Position, right: Position) -> u64 {
+    let x = i64::from(left.x) - i64::from(right.x);
+    let y = i64::from(left.y) - i64::from(right.y);
+    (x * x + y * y) as u64
+}
+
+pub(crate) fn overlaps(
+    left: Position,
+    left_radius: i32,
+    right: Position,
+    right_radius: i32,
+) -> bool {
+    let radius = i64::from(left_radius + right_radius);
+    squared_distance(left, right) <= (radius * radius) as u64
+}
+
+pub(crate) fn player_spawn_position(index: usize) -> Position {
+    let index = (index % PLAYER_SPAWN_SLOTS) as i32;
+    Position {
+        x: PLAYER_SPAWN_ORIGIN + (index % PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
+        y: PLAYER_SPAWN_ORIGIN + (index / PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
+    }
+}
+
+pub(crate) fn derive_run_seed(root_seed: u64, run_index: u64) -> u64 {
+    mix64(root_seed ^ RUN_SEED_DOMAIN ^ mix64(run_index))
+}
+
+pub(crate) fn derive_match_id(root_seed: u64, run_index: u64) -> MatchId {
+    MatchId(format!(
+        "match-{:016x}",
+        mix64(root_seed ^ MATCH_SEED_DOMAIN ^ mix64(run_index))
+    ))
+}
+
+pub(crate) fn deterministic_choice(seed: u64, domain: u64, counter: u64, count: usize) -> usize {
+    (mix64(seed ^ domain ^ mix64(counter)) % count as u64) as usize
+}
+
+pub(crate) fn mix64(mut value: u64) -> u64 {
+    value = value.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagonal_input_is_normalized_with_integer_math() {
+        let direction = Direction::from_input(Vector2 { x: 1.0, y: 1.0 });
+        assert_eq!(direction, Direction { x: 7_071, y: 7_071 });
+    }
+
+    #[test]
+    fn seed_derivation_is_repeatable_and_run_scoped() {
+        assert_eq!(derive_run_seed(17, 2), derive_run_seed(17, 2));
+        assert_ne!(derive_run_seed(17, 1), derive_run_seed(17, 2));
+        assert_ne!(derive_match_id(17, 1), derive_match_id(17, 2));
+    }
+}

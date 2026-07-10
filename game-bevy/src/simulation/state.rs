@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::{entity::Entity, prelude::Resource, world::World};
+
+use super::{
+    contracts::{
+        EventId, GameplayEvent, GameplayEventKind, InputSourceId, MatchId, MatchPhase, MatchResult,
+        PlayerId, RunProgress, StableId, WaveStatus,
+    },
+    definitions::{WAVE_ONE_FIRST_SPAWN_TICK, WAVE_ONE_ZOMBIES},
+    deterministic::{derive_match_id, derive_run_seed},
+};
+
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub(crate) struct MatchState {
+    pub root_seed: u64,
+    pub run_index: u64,
+    pub match_id: MatchId,
+    pub run_seed: u64,
+    pub host_tick: u64,
+    pub snapshot_sequence: u64,
+    pub phase: MatchPhase,
+    pub wave_number: u32,
+    pub wave_status: WaveStatus,
+    pub remaining_to_spawn: u16,
+    pub next_spawn_tick: u64,
+    pub spawn_counter: u64,
+    pub score: u64,
+    pub survival_time_ticks: u64,
+    pub run_progress: RunProgress,
+    pub enemy_defeats: u32,
+    pub result: Option<MatchResult>,
+}
+
+impl MatchState {
+    pub fn new(root_seed: u64, run_index: u64) -> Self {
+        Self {
+            root_seed,
+            run_index,
+            match_id: derive_match_id(root_seed, run_index),
+            run_seed: derive_run_seed(root_seed, run_index),
+            host_tick: 0,
+            snapshot_sequence: 0,
+            phase: MatchPhase::Lobby,
+            wave_number: 1,
+            wave_status: WaveStatus::Spawning,
+            remaining_to_spawn: WAVE_ONE_ZOMBIES,
+            next_spawn_tick: WAVE_ONE_FIRST_SPAWN_TICK,
+            spawn_counter: 0,
+            score: 0,
+            survival_time_ticks: 0,
+            run_progress: RunProgress::default(),
+            enemy_defeats: 0,
+            result: None,
+        }
+    }
+}
+
+#[derive(Resource, Clone, Debug, Eq, PartialEq)]
+pub(crate) struct StableCounters {
+    pub next_entity_id: u64,
+    pub next_event_id: u64,
+}
+
+impl Default for StableCounters {
+    fn default() -> Self {
+        Self {
+            next_entity_id: 1,
+            next_event_id: 1,
+        }
+    }
+}
+
+#[derive(Resource, Clone, Debug, Default)]
+pub(crate) struct EntityRegistry {
+    pub entities: BTreeMap<StableId, Entity>,
+    pub players: BTreeMap<PlayerId, Entity>,
+    pub input_sources: BTreeMap<InputSourceId, PlayerId>,
+    pub next_player_registration_index: usize,
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub(crate) struct EventBuffer {
+    pub events: Vec<GameplayEvent>,
+}
+
+pub(crate) fn allocate_stable_id(world: &mut World) -> StableId {
+    let mut counters = world.resource_mut::<StableCounters>();
+    let id = StableId(counters.next_entity_id);
+    counters.next_entity_id = counters.next_entity_id.wrapping_add(1);
+    id
+}
+
+pub(crate) fn register_stable_entity(world: &mut World, stable_id: StableId, entity: Entity) {
+    world
+        .resource_mut::<EntityRegistry>()
+        .entities
+        .insert(stable_id, entity);
+}
+
+pub(crate) fn despawn_stable_entity(world: &mut World, stable_id: StableId, entity: Entity) {
+    world
+        .resource_mut::<EntityRegistry>()
+        .entities
+        .remove(&stable_id);
+    let _ = world.despawn(entity);
+}
+
+pub(crate) fn emit_event(world: &mut World, kind: GameplayEventKind) {
+    let host_tick = world.resource::<MatchState>().host_tick;
+    let event_id = {
+        let mut counters = world.resource_mut::<StableCounters>();
+        let event_id = EventId(counters.next_event_id);
+        counters.next_event_id = counters.next_event_id.wrapping_add(1);
+        event_id
+    };
+    world
+        .resource_mut::<EventBuffer>()
+        .events
+        .push(GameplayEvent {
+            event_id,
+            host_tick,
+            kind,
+        });
+}
