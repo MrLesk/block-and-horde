@@ -382,6 +382,13 @@ impl MatchAuthority {
         state.next_wave_tick = next_wave_tick;
         state.wave_spawn_index = 0;
     }
+
+    pub(crate) fn set_spawn_counter_for_test(&mut self, spawn_counter: u64) {
+        self.app
+            .world_mut()
+            .resource_mut::<MatchState>()
+            .spawn_counter = spawn_counter;
+    }
 }
 
 fn to_position(position: Vector2) -> Position {

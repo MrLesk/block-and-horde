@@ -108,7 +108,10 @@ pub(super) fn projectile_system(world: &mut World) {
         );
         match projectile.kind {
             ProjectileKind::Grenade => {
-                if let Some(hit) = hits.iter().find(|hit| hit.solid) {
+                if let Some(hit) = hits
+                    .iter()
+                    .find(|hit| hit.kind == ProjectileHitKind::ArenaObject && hit.solid)
+                {
                     set_projectile_position(
                         world,
                         projectile_entity,

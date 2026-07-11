@@ -44,7 +44,7 @@ fn momentum_uses_exact_role_credits_window_boundaries_bonus_steps_cap_and_reset(
 
     let mut bonuses = started_authority(1_306);
     bonuses.disable_waves_for_test();
-    let awards = (1..=25)
+    let awards = (1..=30)
         .map(|tick| {
             bonuses
                 .record_enemy_defeat_for_test(EnemyKind::Zombie, tick)
@@ -56,14 +56,23 @@ fn momentum_uses_exact_role_credits_window_boundaries_bonus_steps_cap_and_reset(
     assert_eq!(&awards[10..15], &[3, 3, 3, 3, 3]);
     assert_eq!(&awards[15..20], &[4, 4, 4, 4, 4]);
     assert_eq!(&awards[20..25], &[5, 5, 5, 5, 5]);
-    assert_eq!(bonuses.snapshot().run_progress.momentum_credits, 75);
+    assert_eq!(&awards[25..30], &[5, 5, 5, 5, 5]);
+    assert_eq!(bonuses.snapshot().run_progress.momentum_credits, 100);
 }
 
 #[test]
 fn every_milestone_unlocks_in_order_fills_items_and_applies_all_team_effects() {
-    let mut authority = started_authority(1_307);
+    let mut authority = MatchAuthority::new(1_307);
+    authority.register_player(registration(1)).unwrap();
+    authority.register_player(registration(2)).unwrap();
+    authority.start().unwrap();
     authority.disable_waves_for_test();
     authority.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 5.0, y: 0.0 }, 100);
+    authority.set_player_for_test(
+        &PlayerId::from("player-2"),
+        Vector2 { x: -5.0, y: 0.0 },
+        100,
+    );
     let existing_barricade = authority.spawn_arena_object_for_test(
         ArenaObjectKind::Barricade,
         Vector2 { x: -5.0, y: 0.0 },
@@ -106,6 +115,13 @@ fn every_milestone_unlocks_in_order_fills_items_and_applies_all_team_effects() {
                 None,
                 12,
             );
+            authority.set_inventory_for_test(
+                &PlayerId::from("player-2"),
+                WeaponId::Sidearm,
+                true,
+                None,
+                10,
+            );
         }
         let (_, unlocked) =
             authority.record_enemy_defeat_for_test(EnemyKind::Zombie, 1_000 + index as u64 * 200);
@@ -116,14 +132,20 @@ fn every_milestone_unlocks_in_order_fills_items_and_applies_all_team_effects() {
             .unlocked_milestone_ids
             .contains(&milestone_id));
         if let Some(weapon_id) = weapon_id {
-            let item = inventory_item(&authority, weapon_id);
-            assert!(item.unlocked);
-            assert_eq!(item.ammo_or_uses, item.capacity);
+            for player_id in ["player-1", "player-2"] {
+                let item = inventory_item_for(&authority, player_id, weapon_id);
+                assert!(item.unlocked);
+                assert_eq!(item.ammo_or_uses, item.capacity);
+            }
         }
     }
     assert_eq!(
         inventory_item(&authority, WeaponId::Sidearm).cooldown_ticks_remaining,
         9
+    );
+    assert_eq!(
+        inventory_item_for(&authority, "player-2", WeaponId::Sidearm).cooldown_ticks_remaining,
+        8
     );
     authority.set_inventory_for_test(
         &PlayerId::from("player-1"),
@@ -178,6 +200,33 @@ fn every_milestone_unlocks_in_order_fills_items_and_applies_all_team_effects() {
     assert_eq!(
         inventory_item(&authority, WeaponId::Scattergun).ammo_or_uses,
         Some(12)
+    );
+    authority.set_inventory_for_test(
+        &PlayerId::from("player-1"),
+        WeaponId::Barricade,
+        true,
+        Some(0),
+        0,
+    );
+    authority.spawn_pickup_for_test(PickupKind::BuildUses, Vector2 { x: 5.0, y: 0.0 }, 2);
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(
+        inventory_item(&authority, WeaponId::Barricade).ammo_or_uses,
+        Some(3)
+    );
+
+    authority.set_player_for_test(&PlayerId::from("player-2"), Vector2 { x: -5.0, y: 0.0 }, 95);
+    authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: -5.0, y: 0.0 }, 35);
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(
+        authority
+            .snapshot()
+            .players
+            .iter()
+            .find(|player| player.player_id == PlayerId::from("player-2"))
+            .unwrap()
+            .health,
+        100
     );
 
     let grenade = authority
@@ -277,26 +326,21 @@ fn every_milestone_unlocks_in_order_fills_items_and_applies_all_team_effects() {
 
 #[test]
 fn waves_introduce_roles_scale_health_and_use_centralized_budget_and_spawn_caps() {
-    for (wave, budget, allowed, required) in [
-        (1, 4, vec![EnemyKind::Zombie], vec![EnemyKind::Zombie]),
+    for (wave, budget, allowed, required_first) in [
+        (1, 4, vec![EnemyKind::Zombie], EnemyKind::Zombie),
         (
             2,
             6,
             vec![EnemyKind::Zombie, EnemyKind::Runner],
-            vec![EnemyKind::Runner],
+            EnemyKind::Runner,
         ),
         (
             3,
             8,
             vec![EnemyKind::Zombie, EnemyKind::Runner, EnemyKind::Brute],
-            vec![EnemyKind::Runner, EnemyKind::Brute],
+            EnemyKind::Brute,
         ),
-        (
-            4,
-            10,
-            EnemyKind::ALL.to_vec(),
-            vec![EnemyKind::Runner, EnemyKind::Brute, EnemyKind::Spitter],
-        ),
+        (4, 10, EnemyKind::ALL.to_vec(), EnemyKind::Spitter),
     ] {
         let mut authority = started_authority(1_400 + wave as u64);
         authority.set_player_for_test(
@@ -315,12 +359,7 @@ fn waves_introduce_roles_scale_health_and_use_centralized_budget_and_spawn_caps(
             .enemies
             .iter()
             .all(|enemy| allowed.contains(&enemy.kind)));
-        for required_kind in required {
-            assert!(snapshot
-                .enemies
-                .iter()
-                .any(|enemy| enemy.kind == required_kind));
-        }
+        assert_eq!(snapshot.enemies[0].kind, required_first);
         if wave == 4 {
             let spitter = snapshot
                 .enemies
@@ -358,6 +397,60 @@ fn waves_introduce_roles_scale_health_and_use_centralized_budget_and_spawn_caps(
     capped.advance_ticks(1).unwrap();
     assert_eq!(capped.snapshot().enemies.len(), 128);
     assert_eq!(capped.snapshot().wave.remaining_to_spawn, 0);
+}
+
+#[test]
+fn wave_roles_use_only_the_run_seed_wave_and_wave_local_index() {
+    assert_eq!(
+        crate::simulation::systems::enemy_kind_for_spawn(17, 2, 0),
+        EnemyKind::Runner
+    );
+    assert_eq!(
+        crate::simulation::systems::enemy_kind_for_spawn(17, 3, 0),
+        EnemyKind::Brute
+    );
+    assert_eq!(
+        crate::simulation::systems::enemy_kind_for_spawn(17, 4, 0),
+        EnemyKind::Spitter
+    );
+    let wave_five_first_roles = (0..64)
+        .map(|seed| crate::simulation::systems::enemy_kind_for_spawn(seed, 5, 0))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert!(wave_five_first_roles.len() > 1);
+
+    let mut short_history = started_authority(1_408);
+    short_history.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 10.0, y: 10.0 },
+        60_000,
+    );
+    short_history.set_wave_for_test(5, WaveStatus::Spawning, 8, 1, None);
+    short_history.set_spawn_counter_for_test(0);
+
+    let mut long_history = started_authority(1_408);
+    long_history.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 10.0, y: 10.0 },
+        60_000,
+    );
+    long_history.set_wave_for_test(5, WaveStatus::Spawning, 8, 1, None);
+    long_history.set_spawn_counter_for_test(10_000);
+
+    let interval = crate::simulation::definitions::wave_spawn_interval(5);
+    for authority in [&mut short_history, &mut long_history] {
+        authority
+            .advance_ticks(1 + interval as u32 * 7 + 30)
+            .unwrap();
+    }
+    let roles = |authority: &MatchAuthority| {
+        authority
+            .snapshot()
+            .enemies
+            .into_iter()
+            .map(|enemy| enemy.kind)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(roles(&short_history), roles(&long_history));
 }
 
 #[test]
@@ -430,10 +523,22 @@ fn configured_replay_authority(seed: u64) -> MatchAuthority {
 }
 
 fn inventory_item(authority: &MatchAuthority, weapon_id: WeaponId) -> InventoryItemSnapshot {
-    authority.snapshot().players[0]
+    inventory_item_for(authority, "player-1", weapon_id)
+}
+
+fn inventory_item_for(
+    authority: &MatchAuthority,
+    player_id: &str,
+    weapon_id: WeaponId,
+) -> InventoryItemSnapshot {
+    authority
+        .snapshot()
+        .players
+        .into_iter()
+        .find(|player| player.player_id == PlayerId::from(player_id))
+        .unwrap()
         .inventory
-        .iter()
+        .into_iter()
         .find(|item| item.weapon_id == weapon_id)
         .unwrap()
-        .clone()
 }

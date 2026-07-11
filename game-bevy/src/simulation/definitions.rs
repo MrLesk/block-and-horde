@@ -84,7 +84,6 @@ pub const SPITTER_WEIGHT_BASE: u32 = 4;
 pub const SPITTER_WEIGHT_MAXIMUM: u32 = 20;
 pub const NAVIGATION_CELL_SIZE: i32 = 1_000;
 pub const NAVIGATION_GRID_WIDTH: usize = (ARENA_HALF_EXTENT * 2 / NAVIGATION_CELL_SIZE) as usize;
-pub const NAVIGATION_CLEARANCE: i32 = BRUTE_RADIUS;
 
 pub const PROJECTILE_RADIUS: i32 = 100;
 pub const PROJECTILE_LIFETIME_TICKS: u16 = 90;
@@ -291,7 +290,7 @@ pub struct ArenaDefinition {
     pub drop_kind: Option<PickupKind>,
 }
 
-pub const ARENA_OBJECTS: [ArenaDefinition; 9] = [
+pub const ARENA_OBJECTS: [ArenaDefinition; 10] = [
     ArenaDefinition {
         kind: ArenaObjectKind::Entrance,
         x: ENTRANCE_POSITIONS[0].0,
@@ -382,6 +381,19 @@ pub const ARENA_OBJECTS: [ArenaDefinition; 9] = [
         volatile: false,
         maximum_health: Some(CRATE_MAX_HEALTH),
         drop_kind: Some(PickupKind::BuildUses),
+    },
+    ArenaDefinition {
+        kind: ArenaObjectKind::Crate,
+        x: 0,
+        y: 7_500,
+        orientation_steps: 0,
+        half_normal: 600,
+        half_tangent: 600,
+        solid: true,
+        destructible: true,
+        volatile: false,
+        maximum_health: Some(CRATE_MAX_HEALTH),
+        drop_kind: Some(PickupKind::Ammunition),
     },
     ArenaDefinition {
         kind: ArenaObjectKind::ArenaDrum,

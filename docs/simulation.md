@@ -190,9 +190,9 @@ The budget is `min(24 × active fighters, 256)`. Placement does not perform a
 path-existence check. Build-limit rejection emits `buildLimit`; the player
 interface presents `Build limit reached`.
 
-Player-built Barricades and Volatile Drums count against the budget while
-active. Other object kinds do not. Destroyed objects leave collision and the
-active budget. Destroying a misplaced object does not refund a use.
+Every active player-built Barricade, Volatile Drum, Trip Charge, and Remote
+Charge counts against the same budget. Destroyed objects leave collision and
+the active budget. Destroying a misplaced object does not refund a use.
 
 ## Collision, Navigation, And Structures
 
@@ -209,12 +209,13 @@ damage them. The reinforced-barricade milestone increases their maximum health
 by 50%. Brutes apply twice normal structure damage; runners have no structure
 bonus.
 
-Enemy navigation uses an internal grid. The grid rebuilds only when blocking
-topology changes, such as placement or destruction of a blocking object. Each
-enemy pursues an alive player when a route exists. If no route exists, it
-attacks the first blocking structure. Runners favor open routes. Spitters keep
-ranged distance, attack visible players, and attack blocking structures when no
-player shot is available.
+Enemy navigation caches one clearance grid for each role's body radius. All
+role grids rebuild together only when blocking topology changes, such as
+placement or destruction of a blocking object. Each enemy pursues an alive
+player when its role-specific route exists. If no route exists, it attacks the
+first blocking structure. Runners favor open routes. Spitters keep ranged
+distance, attack visible players, and attack blocking structures when no player
+shot is available.
 
 The grid uses one-world-unit cells and four neighbors in north, east, south,
 west tie order. A topology revision increments only after an active solid is
@@ -255,12 +256,15 @@ on the exact clear tick. Spawn-warning intervals start at 45 ticks and decrease
 by two per wave to 15 ticks. Active and spawning enemies share a cap of 128;
 spawning waits without consuming budget while that cap is full. Enemy maximum
 health scales by `min(100 + 5 x (wave - 1), 300)` percent with integer floor.
-The first spawn guarantees Runner on wave 2, Brute on wave 3, and Spitter on
-wave 4. Remaining roles use the run seed, wave-local spawn index, and capped
-role weights.
+Only the first spawn guarantees Runner on wave 2, Brute on wave 3, and Spitter
+on wave 4. Every other spawn, including wave 5 and later, uses capped weights
+for roles introduced by that wave. Role selection uses only the run seed, wave
+number, and wave-local spawn index; the global spawn counter and earlier wave
+history cannot alter it.
 
-Spawn choice, entrance choice, target tie-breaking, navigation tie-breaking,
-and mixed-role selection all use the run seed, tick, and stable ordering.
+Entrance choice, target tie-breaking, and navigation tie-breaking use explicit
+deterministic counters and stable ordering. Mixed-role selection uses the
+wave-local inputs defined above.
 Spawning enemies cannot move, attack, or block revives until their activation
 tick.
 

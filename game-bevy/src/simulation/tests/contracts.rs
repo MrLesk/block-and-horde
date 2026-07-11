@@ -298,12 +298,12 @@ fn snapshots_and_events_emit_every_public_u64_as_json_strings() {
     assert_eq!(snapshot_json["snapshotSequence"], "1");
     assert_eq!(snapshot_json["score"], "0");
     assert_eq!(snapshot_json["survivalTimeTicks"], "3");
-    assert_eq!(snapshot_json["players"][0]["id"], "10");
+    assert_eq!(snapshot_json["players"][0]["id"], "11");
     assert_eq!(
         snapshot_json["lastAppliedInputs"][0]["sequence"],
         ABOVE_JAVASCRIPT_SAFE_INTEGER.to_string()
     );
-    assert_eq!(snapshot_json["enemies"][0]["id"], "11");
+    assert_eq!(snapshot_json["enemies"][0]["id"], "12");
     assert_eq!(snapshot_json["enemies"][0]["activationTick"], "31");
 
     let event_json = serde_json::to_value(&output.events[0]).unwrap();

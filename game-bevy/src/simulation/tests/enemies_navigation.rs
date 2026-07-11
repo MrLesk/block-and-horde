@@ -317,6 +317,90 @@ fn open_routes_are_used_while_a_sealed_layout_selects_and_attacks_the_first_bloc
     );
 }
 
+#[test]
+fn role_clearance_grids_route_a_runner_through_a_narrow_gap_while_a_brute_attacks_it() {
+    let mut runner_authority = narrow_gap_authority(1_211);
+    let runner = runner_authority.spawn_enemy_for_test(
+        EnemyKind::Runner,
+        Vector2 { x: -5.5, y: 0.5 },
+        EnemyStatus::Active,
+    );
+    runner_authority.advance_ticks(100).unwrap();
+    let runner_snapshot = runner_authority.snapshot();
+    let runner_position = runner_snapshot
+        .enemies
+        .iter()
+        .find(|enemy| enemy.id == runner)
+        .unwrap()
+        .position;
+    assert!(
+        runner_position.x > 0.5,
+        "runner position: {runner_position:?}"
+    );
+    assert!(runner_snapshot
+        .arena_objects
+        .iter()
+        .filter(|object| object.player_built)
+        .all(|object| object.health == Some(200)));
+
+    let mut brute_authority = narrow_gap_authority(1_212);
+    let initial_revision = brute_authority.navigation_revision_for_test();
+    brute_authority.spawn_enemy_for_test(
+        EnemyKind::Brute,
+        Vector2 { x: -5.5, y: 0.5 },
+        EnemyStatus::Active,
+    );
+    brute_authority.advance_ticks(400).unwrap();
+    assert!(brute_authority
+        .snapshot()
+        .arena_objects
+        .iter()
+        .filter(|object| object.player_built)
+        .any(|object| object.health.is_some_and(|health| health < 200)));
+    assert_eq!(
+        brute_authority.navigation_revision_for_test(),
+        initial_revision
+    );
+}
+
+fn narrow_gap_authority(seed: u64) -> MatchAuthority {
+    let mut authority = started_authority(seed);
+    authority.disable_waves_for_test();
+    authority.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 5.5, y: 0.5 },
+        60_000,
+    );
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 0.0, y: -6.0 },
+        0,
+        200,
+        6_000,
+        Some(200),
+        true,
+        false,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 0.0, y: 6.5 },
+        0,
+        200,
+        5_500,
+        Some(200),
+        true,
+        false,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+    authority.advance_ticks(1).unwrap();
+    authority
+}
+
 fn structure_health_after_first_attack(kind: EnemyKind, ticks: u32) -> u16 {
     let mut authority = started_authority(1_220 + kind as u64);
     authority.disable_waves_for_test();

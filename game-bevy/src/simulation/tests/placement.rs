@@ -211,23 +211,99 @@ fn build_budget_is_twenty_four_per_registered_fighter_capped_at_two_fifty_six() 
 }
 
 #[test]
-fn only_active_barricades_and_volatile_drums_use_the_build_budget() {
+fn every_active_player_built_kind_uses_the_shared_build_budget_and_destruction_releases_it() {
     let mut authority = builder_at(734, Vector2 { x: 5.0, y: 0.0 });
-    authority.spawn_arena_object_for_test(
-        ArenaObjectKind::TripCharge,
-        Vector2 { x: -5.0, y: 0.0 },
-        0,
-        200,
-        200,
-        Some(20),
-        false,
-        false,
-        true,
-        Some(PlayerId::from("player-1")),
-        None,
-    );
+    let mut ids = Vec::new();
+    for (index, (kind, solid, volatile)) in [
+        (ArenaObjectKind::Barricade, true, false),
+        (ArenaObjectKind::VolatileDrum, true, true),
+        (ArenaObjectKind::TripCharge, false, true),
+        (ArenaObjectKind::RemoteCharge, false, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ids.push(authority.spawn_arena_object_for_test(
+            kind,
+            Vector2 {
+                x: -10.0 + index as f32 * 3.0,
+                y: -8.0,
+            },
+            0,
+            200,
+            200,
+            Some(20),
+            solid,
+            volatile,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        ));
+    }
 
-    assert_eq!(authority.active_player_built_count_for_test(), 0);
+    assert_eq!(authority.active_player_built_count_for_test(), 4);
+    authority.spawn_projectile_for_test(
+        Vector2 { x: -4.8, y: -8.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        1_000,
+        25,
+    );
+    authority.advance_ticks(1).unwrap();
+
+    assert_eq!(authority.active_player_built_count_for_test(), 3);
+    assert_eq!(
+        authority
+            .snapshot()
+            .arena_objects
+            .iter()
+            .find(|object| object.id == ids[2])
+            .unwrap()
+            .status,
+        ArenaObjectStatus::Destroyed
+    );
+}
+
+#[test]
+fn all_four_build_tools_reject_at_the_shared_cap_without_spending_or_cooldown() {
+    for (index, (weapon_id, switch, milestone)) in [
+        (WeaponId::Barricade, WeaponSwitchIntent::Barricade, None),
+        (
+            WeaponId::VolatileDrum,
+            WeaponSwitchIntent::VolatileDrum,
+            None,
+        ),
+        (
+            WeaponId::TripCharge,
+            WeaponSwitchIntent::TripCharge,
+            Some(MilestoneId::TripCharge),
+        ),
+        (
+            WeaponId::RemoteCharge,
+            WeaponSwitchIntent::RemoteCharge,
+            Some(MilestoneId::RemoteCharge),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut authority = builder_at(750 + index as u64, Vector2 { x: 5.0, y: 0.0 });
+        if let Some(milestone) = milestone {
+            authority.grant_milestone_for_test(milestone);
+            authority.drain_events();
+        }
+        authority.fill_player_built_budget_for_test();
+        let before = inventory_item(&authority, weapon_id);
+        fire_tool(&mut authority, 1, Vector2 { x: 1.0, y: 0.0 }, switch);
+        let after = inventory_item(&authority, weapon_id);
+        assert_eq!(after.ammo_or_uses, before.ammo_or_uses);
+        assert_eq!(after.cooldown_ticks_remaining, 0);
+        assert!(authority.drain_events().iter().any(|event| matches!(
+            &event.kind,
+            GameplayEventKind::PlacementRejected(rejection)
+                if rejection.weapon_id == weapon_id
+                    && rejection.reason == PlacementRejectedReason::BuildLimit
+        )));
+    }
 }
 
 #[test]
@@ -419,4 +495,13 @@ fn newest_player_built(authority: &MatchAuthority) -> ArenaObjectSnapshot {
         .filter(|object| object.player_built)
         .max_by_key(|object| object.id)
         .unwrap()
+}
+
+fn inventory_item(authority: &MatchAuthority, weapon_id: WeaponId) -> InventoryItemSnapshot {
+    authority.snapshot().players[0]
+        .inventory
+        .iter()
+        .find(|item| item.weapon_id == weapon_id)
+        .unwrap()
+        .clone()
 }

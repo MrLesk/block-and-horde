@@ -76,27 +76,47 @@ fn update_melee_enemy(
         return;
     };
     let tuning = *enemy_tuning(enemy.kind);
-    let destination = has_line_of_sight(world, enemy_position, target_position, tuning.radius)
-        .then_some(target_position)
-        .or_else(|| next_waypoint(world, enemy_position, target_position))
-        .or_else(|| {
-            first_blocking_structure(world, enemy_position, target_position, tuning.radius)
-                .and_then(|(_, entity)| {
-                    world.get::<Spatial>(entity).map(|spatial| spatial.position)
-                })
-        });
-    let Some(destination) = destination else {
+    if has_line_of_sight(world, enemy_position, target_position, tuning.radius) {
+        move_or_attack(
+            world,
+            enemy_id,
+            enemy_entity,
+            enemy_position,
+            target_position,
+            tuning.speed_per_tick,
+            tuning.radius,
+        );
         return;
-    };
-    move_or_attack(
+    }
+    if let Some(waypoint) = next_waypoint(
         world,
-        enemy_id,
-        enemy_entity,
         enemy_position,
-        destination,
-        tuning.speed_per_tick,
+        target_position,
+        enemy.kind,
         tuning.radius,
-    );
+    ) {
+        let candidate = enemy_position.offset(
+            Direction::between(enemy_position, waypoint),
+            tuning.speed_per_tick,
+        );
+        try_move_enemy(world, enemy_entity, candidate, tuning.radius);
+        return;
+    }
+    if let Some((_, entity)) =
+        first_blocking_structure(world, enemy_position, target_position, tuning.radius)
+    {
+        if let Some(destination) = world.get::<Spatial>(entity).map(|spatial| spatial.position) {
+            move_or_attack(
+                world,
+                enemy_id,
+                enemy_entity,
+                enemy_position,
+                destination,
+                tuning.speed_per_tick,
+                tuning.radius,
+            );
+        }
+    }
 }
 
 fn update_spitter(
@@ -183,7 +203,13 @@ fn update_spitter(
     }
 
     let tuning = *enemy_tuning(EnemyKind::Spitter);
-    if let Some(destination) = next_waypoint(world, enemy_position, target_position) {
+    if let Some(destination) = next_waypoint(
+        world,
+        enemy_position,
+        target_position,
+        EnemyKind::Spitter,
+        tuning.radius,
+    ) {
         move_or_attack(
             world,
             enemy_id,

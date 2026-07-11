@@ -115,7 +115,7 @@ mod tests {
         let stable_id = authority
             .register_player(r#"{"playerId":"player-1","inputSourceId":"source-1"}"#)
             .unwrap();
-        assert_eq!(stable_id, r#""10""#);
+        assert_eq!(stable_id, r#""11""#);
         authority.start().unwrap();
         authority
             .queue_input(

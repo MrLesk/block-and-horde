@@ -5,10 +5,8 @@ use bevy_ecs::{entity::Entity, prelude::Resource, world::World};
 use super::{
     collision::arena_object_box,
     components::{ArenaObject, Spatial},
-    contracts::{ArenaObjectStatus, StableId},
-    definitions::{
-        ARENA_HALF_EXTENT, NAVIGATION_CELL_SIZE, NAVIGATION_CLEARANCE, NAVIGATION_GRID_WIDTH,
-    },
+    contracts::{ArenaObjectStatus, EnemyKind, StableId},
+    definitions::{enemy_tuning, ARENA_HALF_EXTENT, NAVIGATION_CELL_SIZE, NAVIGATION_GRID_WIDTH},
     deterministic::Position,
     geometry::{circle_materially_overlaps_box, swept_circle_against_box, SweepHitTime},
     state::sorted_entities_with,
@@ -18,6 +16,13 @@ use super::{
 pub(crate) struct NavigationGrid {
     pub revision: u64,
     pub dirty: bool,
+    clearances: [ClearanceGrid; 4],
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ClearanceGrid {
+    kind: EnemyKind,
+    radius: i32,
     blocked: Vec<bool>,
 }
 
@@ -26,7 +31,11 @@ impl Default for NavigationGrid {
         Self {
             revision: 0,
             dirty: true,
-            blocked: vec![false; NAVIGATION_GRID_WIDTH * NAVIGATION_GRID_WIDTH],
+            clearances: EnemyKind::ALL.map(|kind| ClearanceGrid {
+                kind,
+                radius: enemy_tuning(kind).radius,
+                blocked: vec![false; NAVIGATION_GRID_WIDTH * NAVIGATION_GRID_WIDTH],
+            }),
         }
     }
 }
@@ -39,38 +48,50 @@ pub(crate) fn rebuild_system(world: &mut World) {
     if !world.resource::<NavigationGrid>().dirty {
         return;
     }
-    let mut blocked = vec![false; NAVIGATION_GRID_WIDTH * NAVIGATION_GRID_WIDTH];
-    for y in 0..NAVIGATION_GRID_WIDTH {
-        for x in 0..NAVIGATION_GRID_WIDTH {
-            let center = cell_center(x, y);
-            blocked[cell_index(x, y)] =
-                sorted_entities_with::<ArenaObject>(world)
-                    .into_iter()
-                    .any(|(_, entity)| {
-                        let Some(object) = world.get::<ArenaObject>(entity) else {
-                            return false;
-                        };
-                        if object.status != ArenaObjectStatus::Active || !object.solid {
-                            return false;
-                        }
-                        world.get::<Spatial>(entity).is_some_and(|spatial| {
-                            circle_materially_overlaps_box(
-                                center,
-                                NAVIGATION_CLEARANCE,
-                                arena_object_box(spatial, object),
-                            )
-                        })
-                    });
+    let solids = sorted_entities_with::<ArenaObject>(world)
+        .into_iter()
+        .filter_map(|(_, entity)| {
+            let object = world.get::<ArenaObject>(entity)?;
+            let spatial = world.get::<Spatial>(entity)?;
+            (object.status == ArenaObjectStatus::Active && object.solid)
+                .then(|| arena_object_box(spatial, object))
+        })
+        .collect::<Vec<_>>();
+    let clearances = EnemyKind::ALL.map(|kind| {
+        let radius = enemy_tuning(kind).radius;
+        let mut blocked = vec![false; NAVIGATION_GRID_WIDTH * NAVIGATION_GRID_WIDTH];
+        for y in 0..NAVIGATION_GRID_WIDTH {
+            for x in 0..NAVIGATION_GRID_WIDTH {
+                let center = cell_center(x, y);
+                blocked[cell_index(x, y)] = solids
+                    .iter()
+                    .any(|solid| circle_materially_overlaps_box(center, radius, *solid));
+            }
         }
-    }
+        ClearanceGrid {
+            kind,
+            radius,
+            blocked,
+        }
+    });
     let mut navigation = world.resource_mut::<NavigationGrid>();
-    navigation.blocked = blocked;
+    navigation.clearances = clearances;
     navigation.revision = navigation.revision.wrapping_add(1);
     navigation.dirty = false;
 }
 
-pub(crate) fn next_waypoint(world: &World, from: Position, target: Position) -> Option<Position> {
+pub(crate) fn next_waypoint(
+    world: &World,
+    from: Position,
+    target: Position,
+    kind: EnemyKind,
+    radius: i32,
+) -> Option<Position> {
     let navigation = world.resource::<NavigationGrid>();
+    let clearance = navigation
+        .clearances
+        .iter()
+        .find(|clearance| clearance.kind == kind && clearance.radius == radius)?;
     let start = position_cell(from);
     let goal = position_cell(target);
     if start == goal {
@@ -79,8 +100,8 @@ pub(crate) fn next_waypoint(world: &World, from: Position, target: Position) -> 
 
     let start_index = cell_index(start.0, start.1);
     let goal_index = cell_index(goal.0, goal.1);
-    let mut visited = vec![false; navigation.blocked.len()];
-    let mut previous = vec![None; navigation.blocked.len()];
+    let mut visited = vec![false; clearance.blocked.len()];
+    let mut previous = vec![None; clearance.blocked.len()];
     let mut queue = VecDeque::from([start_index]);
     visited[start_index] = true;
 
@@ -89,7 +110,7 @@ pub(crate) fn next_waypoint(world: &World, from: Position, target: Position) -> 
             break;
         }
         for neighbor in neighbors(current) {
-            if visited[neighbor] || (navigation.blocked[neighbor] && neighbor != goal_index) {
+            if visited[neighbor] || (clearance.blocked[neighbor] && neighbor != goal_index) {
                 continue;
             }
             visited[neighbor] = true;

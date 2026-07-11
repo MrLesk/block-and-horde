@@ -98,6 +98,81 @@ fn grenade_moves_stops_at_a_solid_and_explodes_on_exactly_fuse_tick_forty_five()
 }
 
 #[test]
+fn grenade_crosses_an_enemy_without_impact_damage_or_shortening_its_fuse() {
+    let mut authority = started_authority(1_108);
+    authority.disable_waves_for_test();
+    authority.grant_milestone_for_test(MilestoneId::Grenade);
+    authority.drain_events();
+    authority.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 0.0, y: 0.0 }, 100);
+    let enemy = authority.spawn_zombie_for_test(Vector2 { x: 2.0, y: 0.0 }, EnemyStatus::Active);
+
+    fire_weapon(&mut authority, WeaponSwitchIntent::Grenade, 1);
+    authority.advance_ticks(10).unwrap();
+    let snapshot = authority.snapshot();
+    let grenade = snapshot
+        .projectiles
+        .iter()
+        .find(|projectile| projectile.projectile_kind == ProjectileKind::Grenade)
+        .unwrap();
+    assert!(!grenade.stopped);
+    assert_eq!(grenade.fuse_ticks_remaining, Some(34));
+    assert_eq!(
+        snapshot
+            .enemies
+            .iter()
+            .find(|candidate| candidate.id == enemy)
+            .unwrap()
+            .health,
+        50
+    );
+    assert!(authority.drain_events().iter().all(|event| !matches!(
+        &event.kind,
+        GameplayEventKind::Damage(damage) if damage.target_id == enemy
+    )));
+}
+
+#[test]
+fn scattergun_pellets_apply_the_centralized_definition_damage() {
+    let mut authority = started_authority(1_109);
+    authority.disable_waves_for_test();
+    authority.grant_milestone_for_test(MilestoneId::Scattergun);
+    authority.drain_events();
+    authority.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 0.0, y: 0.0 }, 100);
+    let enemy = authority.spawn_zombie_for_test(Vector2 { x: 3.0, y: 0.0 }, EnemyStatus::Active);
+    authority.set_enemy_health_for_test(enemy, 200);
+    let damage = authority
+        .snapshot()
+        .weapon_definitions
+        .into_iter()
+        .find(|definition| definition.id == WeaponId::Scattergun)
+        .unwrap()
+        .damage;
+
+    fire_weapon(&mut authority, WeaponSwitchIntent::Scattergun, 1);
+    authority.advance_ticks(10).unwrap();
+    let hits = authority
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event.kind {
+            GameplayEventKind::Damage(event) if event.target_id == enemy => Some(event),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(!hits.is_empty());
+    assert!(hits.iter().all(|hit| hit.amount == damage));
+    assert_eq!(
+        authority
+            .snapshot()
+            .enemies
+            .iter()
+            .find(|candidate| candidate.id == enemy)
+            .unwrap()
+            .health,
+        200 - u16::try_from(hits.len()).unwrap() * damage
+    );
+}
+
+#[test]
 fn repeater_hold_fire_uses_exact_six_tick_cooldown_and_one_round_per_action() {
     let mut authority = started_authority(1_102);
     authority.disable_waves_for_test();
@@ -290,6 +365,124 @@ fn remote_charge_uses_distinct_presses_and_detonation_spends_no_second_use() {
             if fire.weapon_id == WeaponId::RemoteCharge
                 && fire.spawned_entity_ids == vec![charge.id]
     )));
+}
+
+#[test]
+fn remote_detonation_uses_owner_and_stable_order_without_spending_another_use() {
+    let mut authority = MatchAuthority::new(1_110);
+    authority.register_player(registration(1)).unwrap();
+    authority.register_player(registration(2)).unwrap();
+    authority.start().unwrap();
+    authority.disable_waves_for_test();
+    authority.grant_milestone_for_test(MilestoneId::RemoteCharge);
+    authority.drain_events();
+    let first = authority.spawn_arena_object_for_test(
+        ArenaObjectKind::RemoteCharge,
+        Vector2 { x: -8.0, y: -8.0 },
+        0,
+        250,
+        250,
+        Some(20),
+        false,
+        true,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+    let other_player = authority.spawn_arena_object_for_test(
+        ArenaObjectKind::RemoteCharge,
+        Vector2 { x: 8.0, y: 8.0 },
+        0,
+        250,
+        250,
+        Some(20),
+        false,
+        true,
+        true,
+        Some(PlayerId::from("player-2")),
+        None,
+    );
+    let second = authority.spawn_arena_object_for_test(
+        ArenaObjectKind::RemoteCharge,
+        Vector2 { x: -8.0, y: 8.0 },
+        0,
+        250,
+        250,
+        Some(20),
+        false,
+        true,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+
+    authority
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input_with_switch(
+                "player-1",
+                1,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                true,
+                WeaponSwitchIntent::RemoteCharge,
+            ),
+        )
+        .unwrap();
+    authority.advance_ticks(1).unwrap();
+
+    let snapshot = authority.snapshot();
+    assert_eq!(
+        snapshot
+            .players
+            .iter()
+            .find(|player| player.player_id == PlayerId::from("player-1"))
+            .unwrap()
+            .inventory
+            .iter()
+            .find(|item| item.weapon_id == WeaponId::RemoteCharge)
+            .unwrap()
+            .ammo_or_uses,
+        Some(4)
+    );
+    assert_eq!(
+        snapshot
+            .players
+            .iter()
+            .find(|player| player.player_id == PlayerId::from("player-1"))
+            .unwrap()
+            .inventory
+            .iter()
+            .find(|item| item.weapon_id == WeaponId::RemoteCharge)
+            .unwrap()
+            .cooldown_ticks_remaining,
+        30
+    );
+    assert_eq!(
+        snapshot
+            .arena_objects
+            .iter()
+            .find(|object| object.id == other_player)
+            .unwrap()
+            .status,
+        ArenaObjectStatus::Active
+    );
+    let events = authority.drain_events();
+    let fire_ids = events.iter().find_map(|event| match &event.kind {
+        GameplayEventKind::WeaponFire(fire) if fire.weapon_id == WeaponId::RemoteCharge => {
+            Some(fire.spawned_entity_ids.clone())
+        }
+        _ => None,
+    });
+    assert_eq!(fire_ids, Some(vec![first, second]));
+    let explosion_ids = events
+        .iter()
+        .filter_map(|event| match &event.kind {
+            GameplayEventKind::Explosion(explosion) => Some(explosion.source_id),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(explosion_ids, vec![first, second]);
 }
 
 #[test]

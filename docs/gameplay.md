@@ -66,7 +66,8 @@ Restart returns connected players to the lobby for another run.
 ## Arena And Combat
 
 The game uses one top-down arena with solid boundaries, enemy entrances, a spawn
-footprint, fixed structures, breakable crates, and volatile arena objects.
+footprint, fixed structures, three breakable supply crates, and volatile arena
+objects. The fixed crates drop Health, Ammunition, and Build Uses respectively.
 Players move and aim freely; movement, projectiles, actors, defenses, hazards,
 and explosions use host-authored collision.
 
@@ -128,8 +129,8 @@ fighter. The authoritative item definitions use these actions:
 
 Grenades, Trip Charges, Remote Charges, and Breach Launcher rounds use the same
 ordered explosion and chain-reaction resolution as other volatile objects.
-Trip Charges and Remote Charges do not block movement and do not consume the
-Barricade and Volatile Drum build budget.
+Trip Charges and Remote Charges do not block movement. Every active
+player-built object consumes the same build budget.
 
 ## Live Construction
 
@@ -147,12 +148,12 @@ construction screen.
   material remains invalid. The arena never exposes a placement grid.
 - A placement is rejected only when it overlaps the arena boundary, overlaps a
   solid object, overlaps an active actor, overlaps the exact spawn footprint, or
-  exceeds the active Barricade and Volatile Drum budget.
+  exceeds the active player-built-object budget.
 - Placement never checks whether players or enemies still have a route.
 - A rejected placement consumes no use and starts no cooldown.
 - Build-cap rejection is shown to the player as `Build limit reached`.
 
-The active player-built Barricade and Volatile Drum budget is:
+The shared active player-built-object budget is:
 
 ```text
 min(24 × active fighters, 256)
@@ -164,10 +165,11 @@ Barricades block players, enemies, and projectiles. Players and enemies can
 damage them. Destroying a badly placed Barricade is the recovery action; no use
 is refunded.
 
-Enemy navigation uses an internal grid that is never shown to players. It is
-rebuilt only when blocking topology changes. Enemies pursue an alive player
-when a route exists. When no route exists, they attack the first blocking
-structure on their route.
+Enemy navigation uses internal role-clearance grids that are never shown to
+players. All role grids are rebuilt together only when blocking topology
+changes. Each role pursues an alive player through gaps wide enough for its
+body. When no route exists for that role, it attacks the first blocking
+structure on its route.
 
 ### Volatile Objects
 
@@ -211,9 +213,11 @@ Each cleared wave has a 120-tick intermission. Wave enemy budget is
 45 ticks by two ticks per wave to a minimum of 15, and no more than 128 enemies
 may be active or spawning at once. Each wave raises enemy maximum health by 5%
 of base health, using integer floor and capping at 300% of base health. The
-first spawn of waves two, three, and four guarantees the newly introduced role;
-the remaining mix is seeded and gives later waves increasing special-role
-density.
+first spawn of wave two, wave three, and wave four is guaranteed as Runner,
+Brute, and Spitter respectively. Every other spawn, including every spawn in
+wave five and later, is seeded among the roles introduced by that wave. The run
+seed, wave number, and wave-local spawn index determine the choice, so earlier
+spawn history cannot alter a wave's role sequence.
 
 ## Team Momentum
 

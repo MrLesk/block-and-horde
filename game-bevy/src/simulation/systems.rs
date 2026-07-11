@@ -9,6 +9,8 @@ mod revive;
 mod wave;
 
 pub(crate) use revive::reset_revives_for_removed_player;
+#[cfg(test)]
+pub(crate) use wave::enemy_kind_for_spawn;
 
 use bevy_app::{App, Update};
 use bevy_ecs::{prelude::World, schedule::IntoScheduleConfigs};

@@ -35,8 +35,7 @@ pub(crate) fn attempt_placement(
     weapon_id: WeaponId,
 ) -> Result<StableId, PlacementRejectedReason> {
     let candidate = placement_candidate(world, player_entity, weapon_id);
-    let counts_against_budget = matches!(weapon_id, WeaponId::Barricade | WeaponId::VolatileDrum);
-    validate_placement(world, candidate, counts_against_budget)?;
+    validate_placement(world, candidate)?;
     Ok(spawn_placement(world, player_entity, weapon_id, candidate))
 }
 
@@ -54,12 +53,7 @@ pub(crate) fn active_player_built_count(world: &World) -> usize {
         .into_iter()
         .filter(|(_, entity)| {
             world.get::<ArenaObject>(*entity).is_some_and(|object| {
-                object.player_built
-                    && object.status == ArenaObjectStatus::Active
-                    && matches!(
-                        object.kind,
-                        ArenaObjectKind::Barricade | ArenaObjectKind::VolatileDrum
-                    )
+                object.player_built && object.status == ArenaObjectStatus::Active
             })
         })
         .count()
@@ -158,7 +152,6 @@ fn nearest_snap_target(world: &World, proposed: OrientedBox) -> Option<(Position
 fn validate_placement(
     world: &World,
     candidate: PlacementCandidate,
-    counts_against_budget: bool,
 ) -> Result<(), PlacementRejectedReason> {
     if box_overlaps_arena_boundary(candidate.geometry) {
         return Err(PlacementRejectedReason::OutOfBounds);
@@ -209,7 +202,7 @@ fn validate_placement(
         return Err(PlacementRejectedReason::SpawnFootprint);
     }
 
-    if counts_against_budget && active_player_built_count(world) >= active_build_budget(world) {
+    if active_player_built_count(world) >= active_build_budget(world) {
         return Err(PlacementRejectedReason::BuildLimit);
     }
     Ok(())

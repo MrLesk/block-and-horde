@@ -65,7 +65,7 @@ pub(super) fn wave_spawn_system(world: &mut World) {
         return;
     }
 
-    let kind = enemy_kind_for_spawn(run_seed, wave, wave_spawn_index, spawn_counter);
+    let kind = enemy_kind_for_spawn(run_seed, wave, wave_spawn_index);
     let tuning = enemy_tuning(kind);
     let entrance_index = deterministic_choice(
         run_seed,
@@ -148,19 +148,21 @@ pub(super) fn wave_status_system(world: &mut World) {
     }
 }
 
-fn enemy_kind_for_spawn(seed: u64, wave: u32, index: u16, counter: u64) -> EnemyKind {
+pub(crate) fn enemy_kind_for_spawn(seed: u64, wave: u32, index: u16) -> EnemyKind {
     match (wave, index) {
         (1, _) => return EnemyKind::Zombie,
         (2, 0) => return EnemyKind::Runner,
         (3, 0) => return EnemyKind::Brute,
-        (3, 1) => return EnemyKind::Runner,
-        (4.., 0) => return EnemyKind::Spitter,
-        (4.., 1) => return EnemyKind::Brute,
-        (4.., 2) => return EnemyKind::Runner,
+        (4, 0) => return EnemyKind::Spitter,
         _ => {}
     }
-    let choice =
-        deterministic_choice(seed, ENEMY_KIND_SEED_DOMAIN, counter, ENEMY_MIX_ROLL_SIZE) as u32;
+    let wave_local_counter = (u64::from(wave) << 32) | u64::from(index);
+    let choice = deterministic_choice(
+        seed,
+        ENEMY_KIND_SEED_DOMAIN,
+        wave_local_counter,
+        ENEMY_MIX_ROLL_SIZE,
+    ) as u32;
     let runner_weight = (RUNNER_WEIGHT_BASE + wave).min(RUNNER_WEIGHT_MAXIMUM);
     let brute_weight = if wave >= 3 {
         (BRUTE_WEIGHT_BASE + wave).min(BRUTE_WEIGHT_MAXIMUM)
