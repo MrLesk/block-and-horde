@@ -70,17 +70,40 @@ and reopens admission before the host starts another run.
 
 ### Local Controls
 
-A local ready room always begins with one fighter using the computer's keyboard,
-mouse, or touchscreen. Up to fifteen additional fighters join by pressing any
-button on separate gamepads. A claimed gamepad keeps its player slot if it is
-temporarily disconnected; the ready room shows that slot as disconnected until
-the same gamepad index returns or the player removes the slot. A local match can
-start only while every claimed control is connected.
+A local ready room starts with no fighters. One computer seats up to sixteen
+fighters in any combination of these controls, and each claimed control drives
+exactly one fighter:
 
-- Keyboard and mouse: WASD moves, the mouse aims, and the primary mouse button
-  fires. Q and E or the mouse wheel select the previous and next unlocked item.
-  Number keys 1 through 0 directly select the ten canonical weapon and tool IDs
-  in arsenal order.
+- Four keyboard layouts share one keyboard. A layout joins when its fire key is
+  pressed or its slot is clicked.
+- One mouse fighter joins by clicking its slot.
+- One touch fighter joins by tapping its slot on a touchscreen.
+- Gamepad fighters join by pressing any button on an unclaimed gamepad.
+
+Any fighter can be removed from its slot. A claimed gamepad keeps its player
+slot if it is temporarily disconnected; the ready room shows that slot as
+disconnected until the same gamepad index returns or the player removes the
+slot. A local match can start only with at least one fighter and while every
+claimed control is connected.
+
+The keyboard layouts are fixed:
+
+| Layout | Move | Fire | Previous / Next item |
+| --- | --- | --- | --- |
+| Keyboard 1 | W A S D | Left Shift | Q / E |
+| Keyboard 2 | I J K L | H | U / O |
+| Keyboard 3 | Arrow keys | Right Shift | Comma / Period |
+| Keyboard 4 | Numpad 8 4 5 6 | Numpad 0 | Numpad 7 / Numpad 9 |
+
+- A keyboard fighter moves in the eight 45-degree directions produced by its
+  held movement keys and always aims where it moves. Releasing every movement
+  key keeps the last aim direction. Keyboard 1 may also select the ten
+  canonical weapon and tool IDs directly with number keys 1 through 0 in
+  arsenal order.
+- The mouse fighter aims at the cursor in any direction. Holding the right
+  button moves the fighter toward the cursor at full speed until it arrives,
+  the left button fires, and the wheel selects the previous and next unlocked
+  item.
 - Gamepad: the left stick moves, the right stick aims, the right trigger fires,
   and the left and right bumpers select the previous and next unlocked item.
   The Start button pauses or resumes the fight.
@@ -89,8 +112,13 @@ start only while every claimed control is connected.
   holds the fight.
 - Keyboard and mouse players pause or resume with Escape.
 
+An online guest browser drives its single fighter with that computer's own
+controls together: the Keyboard 1 movement and fire keys, the cursor for aim
+with left-button fire and right-button cursor movement, and the touch controls.
+
 Stick input uses a deadzone. Releasing an aim stick retains the fighter's last
-valid aim so firing and placement never fall back to a zero direction.
+valid aim so firing and placement never fall back to a zero direction. The same
+retention applies to keyboard and cursor aim.
 
 ### Pause And Results
 

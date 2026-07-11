@@ -1,5 +1,7 @@
 import {
+  keyboardControlIds,
   weaponIds,
+  type KeyboardControlId,
   type LocalFighter,
   type Vector2,
   type WeaponSwitchIntent,
@@ -9,6 +11,28 @@ import type { GamepadReading } from './local-roster'
 const stickDeadzone = 0.18
 const fireThreshold = 0.5
 const defaultAim: Vector2 = { x: 1, y: 0 }
+const cursorArriveWorldUnits = 0.25
+const cursorAimWorldUnits = 0.05
+
+export interface KeyboardLayout {
+  up: string
+  down: string
+  left: string
+  right: string
+  fire: string
+  previous: string
+  next: string
+}
+
+export const keyboardLayouts: Record<KeyboardControlId, KeyboardLayout> = {
+  'keyboard-1': { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', fire: 'ShiftLeft', previous: 'KeyQ', next: 'KeyE' },
+  'keyboard-2': { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', fire: 'KeyH', previous: 'KeyU', next: 'KeyO' },
+  'keyboard-3': { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', fire: 'ShiftRight', previous: 'Comma', next: 'Period' },
+  'keyboard-4': { up: 'Numpad8', down: 'Numpad5', left: 'Numpad4', right: 'Numpad6', fire: 'Numpad0', previous: 'Numpad7', next: 'Numpad9' },
+}
+
+const boundMovementAndFireCodes = new Set(Object.values(keyboardLayouts)
+  .flatMap(layout => [layout.up, layout.down, layout.left, layout.right, layout.fire]))
 
 export interface SampledControls {
   movement: Vector2
@@ -23,15 +47,22 @@ export interface TouchControlsState {
   aiming: boolean
 }
 
+export interface CursorContext {
+  cameraCenter: Vector2
+  cameraVerticalWorldSize: number
+  fighterPosition: Vector2 | undefined
+}
+
 export class BrowserInputHub {
   readonly #keys = new Set<string>()
   readonly #lastAim = new Map<string, Vector2>()
   readonly #previousGamepadButtons = new Map<number, boolean[]>()
   readonly #previousPauseButtons = new Map<number, boolean>()
-  #primarySwitch: WeaponSwitchIntent = 'none'
+  readonly #pendingSwitches = new Map<string, WeaponSwitchIntent>()
   #pauseRequested = false
-  #mouseAim?: Vector2
+  #cursor?: Vector2
   #mouseFire = false
+  #mouseFollow = false
   #touch: TouchControlsState = {
     movement: { x: 0, y: 0 },
     aim: defaultAim,
@@ -51,6 +82,7 @@ export class BrowserInputHub {
     document.addEventListener('visibilitychange', this.#onVisibilityChange)
     canvas.addEventListener('pointermove', this.#onPointerMove)
     canvas.addEventListener('pointerdown', this.#onPointerDown)
+    canvas.addEventListener('contextmenu', this.#onContextMenu)
     canvas.addEventListener('wheel', this.#onWheel, { passive: false })
   }
 
@@ -66,13 +98,13 @@ export class BrowserInputHub {
     document.removeEventListener('visibilitychange', this.#onVisibilityChange)
     canvas.removeEventListener('pointermove', this.#onPointerMove)
     canvas.removeEventListener('pointerdown', this.#onPointerDown)
+    canvas.removeEventListener('contextmenu', this.#onContextMenu)
     canvas.removeEventListener('wheel', this.#onWheel)
     this.#canvas = undefined
     this.#lastAim.clear()
     this.#previousGamepadButtons.clear()
     this.#previousPauseButtons.clear()
-    this.#pauseRequested = false
-    this.#mouseAim = undefined
+    this.#cursor = undefined
     this.releaseHeldControls()
   }
 
@@ -84,8 +116,8 @@ export class BrowserInputHub {
     }
   }
 
-  switchWeapon(intent: Exclude<WeaponSwitchIntent, 'none'>): void {
-    this.#primarySwitch = intent
+  switchTouchWeapon(intent: Exclude<WeaponSwitchIntent, 'none'>): void {
+    this.#pendingSwitches.set('touch', intent)
   }
 
   requestPause(): void {
@@ -117,9 +149,10 @@ export class BrowserInputHub {
 
   releaseHeldControls(): void {
     this.#keys.clear()
-    this.#primarySwitch = 'none'
+    this.#pendingSwitches.clear()
     this.#pauseRequested = false
     this.#mouseFire = false
+    this.#mouseFollow = false
     this.#touch = {
       movement: { x: 0, y: 0 },
       aim: this.#touch.aim,
@@ -127,7 +160,7 @@ export class BrowserInputHub {
     }
   }
 
-  sample(fighter: LocalFighter, gamepad?: GamepadReading): SampledControls {
+  sample(fighter: LocalFighter, gamepad?: GamepadReading, cursor?: CursorContext): SampledControls {
     if (fighter.controls === 'gamepad') {
       const sampled = sampleGamepadControls(
         gamepad,
@@ -137,26 +170,86 @@ export class BrowserInputHub {
       this.#lastAim.set(fighter.inputSourceId, sampled.aim)
       return sampled
     }
+    if (fighter.controls === 'mouse') {
+      return this.#sampleMouse(fighter.inputSourceId, cursor)
+    }
+    if (fighter.controls === 'touch') {
+      return this.#sampleTouch(fighter.inputSourceId)
+    }
+    if (fighter.controls === 'combined') {
+      return this.#sampleCombined(fighter.inputSourceId, cursor)
+    }
+    return this.#sampleKeyboard(fighter.controls, fighter.inputSourceId)
+  }
 
-    const keyboardMovement = normalizeVector({
-      x: Number(this.#keys.has('KeyD')) - Number(this.#keys.has('KeyA')),
-      y: Number(this.#keys.has('KeyW')) - Number(this.#keys.has('KeyS')),
-    })
-    const touchMovement = this.#touch.movement
-    const movement = vectorLength(touchMovement) > 0 ? touchMovement : keyboardMovement
-    const currentAim = this.#touch.aiming
-      ? this.#touch.aim
-      : (this.#mouseAim ?? { x: 0, y: 0 })
-    const aim = retainAim(currentAim, this.#lastAim.get(fighter.inputSourceId) ?? defaultAim)
-    this.#lastAim.set(fighter.inputSourceId, aim)
-    const weaponSwitch = this.#primarySwitch
-    this.#primarySwitch = 'none'
+  #sampleKeyboard(controls: KeyboardControlId, inputSourceId: string): SampledControls {
+    const movement = keyboardMovement(controls, this.#keys)
     return {
       movement,
-      aim,
-      fire: this.#touch.aiming || this.#mouseFire,
-      weaponSwitch,
+      aim: this.#retainAim(inputSourceId, movement),
+      fire: this.#keys.has(keyboardLayouts[controls].fire),
+      weaponSwitch: this.#takeSwitch(controls),
     }
+  }
+
+  #sampleMouse(inputSourceId: string, cursor?: CursorContext): SampledControls {
+    const offset = this.#cursorOffset(cursor)
+    const controls = cursorControls(offset, this.#mouseFollow)
+    return {
+      movement: controls.movement,
+      aim: this.#retainAim(inputSourceId, controls.aimCandidate),
+      fire: this.#mouseFire,
+      weaponSwitch: this.#takeSwitch('mouse'),
+    }
+  }
+
+  #sampleTouch(inputSourceId: string): SampledControls {
+    return {
+      movement: this.#touch.movement,
+      aim: this.#retainAim(inputSourceId, this.#touch.aiming ? this.#touch.aim : { x: 0, y: 0 }),
+      fire: this.#touch.aiming,
+      weaponSwitch: this.#takeSwitch('touch'),
+    }
+  }
+
+  #sampleCombined(inputSourceId: string, cursor?: CursorContext): SampledControls {
+    const offset = this.#cursorOffset(cursor)
+    const mouse = cursorControls(offset, this.#mouseFollow)
+    const keyboard = keyboardMovement('keyboard-1', this.#keys)
+    const movement = vectorLength(this.#touch.movement) > 0
+      ? this.#touch.movement
+      : vectorLength(keyboard) > 0 ? keyboard : mouse.movement
+    const aimCandidate = this.#touch.aiming ? this.#touch.aim : mouse.aimCandidate
+    return {
+      movement,
+      aim: this.#retainAim(inputSourceId, aimCandidate),
+      fire: this.#touch.aiming || this.#mouseFire || this.#keys.has(keyboardLayouts['keyboard-1'].fire),
+      weaponSwitch: this.#takeSwitch('touch', 'mouse', 'keyboard-1'),
+    }
+  }
+
+  #takeSwitch(...sources: string[]): WeaponSwitchIntent {
+    for (const source of sources) {
+      const intent = this.#pendingSwitches.get(source)
+      if (intent) {
+        this.#pendingSwitches.delete(source)
+        return intent
+      }
+    }
+    return 'none'
+  }
+
+  #retainAim(inputSourceId: string, candidate: Vector2): Vector2 {
+    const aim = retainAim(candidate, this.#lastAim.get(inputSourceId) ?? defaultAim)
+    this.#lastAim.set(inputSourceId, aim)
+    return aim
+  }
+
+  #cursorOffset(cursor?: CursorContext): Vector2 | undefined {
+    if (!cursor?.fighterPosition || !this.#cursor || !this.#canvas) {
+      return undefined
+    }
+    return cursorFighterOffset(this.#cursor, this.#canvas.getBoundingClientRect(), cursor)
   }
 
   readonly #onKeyDown = (event: KeyboardEvent): void => {
@@ -168,11 +261,15 @@ export class BrowserInputHub {
       this.#pauseRequested = true
       return
     }
-    this.#keys.add(event.code)
-    const switchIntent = keyboardWeaponIntent(event.code)
-    if (switchIntent !== 'none') {
+    if (boundMovementAndFireCodes.has(event.code)) {
       event.preventDefault()
-      this.#primarySwitch = switchIntent
+      this.#keys.add(event.code)
+      return
+    }
+    const switchIntent = keyboardSwitchIntent(event.code)
+    if (switchIntent) {
+      event.preventDefault()
+      this.#pendingSwitches.set(switchIntent[0], switchIntent[1])
     }
   }
 
@@ -181,31 +278,40 @@ export class BrowserInputHub {
   }
 
   readonly #onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerType === 'touch' || !this.#canvas) {
+    if (event.pointerType === 'touch') {
       return
     }
-    const bounds = this.#canvas.getBoundingClientRect()
-    this.#mouseAim = normalizeVector({
-      x: event.clientX - (bounds.left + bounds.width / 2),
-      y: (bounds.top + bounds.height / 2) - event.clientY,
-    })
+    this.#cursor = { x: event.clientX, y: event.clientY }
   }
 
   readonly #onPointerDown = (event: PointerEvent): void => {
-    if (event.pointerType !== 'touch' && event.button === 0) {
+    if (event.pointerType === 'touch') {
+      return
+    }
+    this.#cursor = { x: event.clientX, y: event.clientY }
+    if (event.button === 0) {
       this.#mouseFire = true
+    } else if (event.button === 2) {
+      event.preventDefault()
+      this.#mouseFollow = true
     }
   }
 
   readonly #onMouseUp = (event: MouseEvent): void => {
     if (event.button === 0) {
       this.#mouseFire = false
+    } else if (event.button === 2) {
+      this.#mouseFollow = false
     }
+  }
+
+  readonly #onContextMenu = (event: Event): void => {
+    event.preventDefault()
   }
 
   readonly #onWheel = (event: WheelEvent): void => {
     event.preventDefault()
-    this.#primarySwitch = event.deltaY < 0 ? 'previous' : 'next'
+    this.#pendingSwitches.set('mouse', event.deltaY < 0 ? 'previous' : 'next')
   }
 
   readonly #releaseHeldControls = (): void => this.releaseHeldControls()
@@ -214,6 +320,65 @@ export class BrowserInputHub {
     if (document.visibilityState === 'hidden') {
       this.releaseHeldControls()
     }
+  }
+}
+
+export function keyboardFireControl(code: string): KeyboardControlId | undefined {
+  return keyboardControlIds.find(controls => keyboardLayouts[controls].fire === code)
+}
+
+export function keyboardSwitchIntent(code: string): [KeyboardControlId, WeaponSwitchIntent] | undefined {
+  for (const controls of keyboardControlIds) {
+    const layout = keyboardLayouts[controls]
+    if (layout.previous === code) {
+      return [controls, 'previous']
+    }
+    if (layout.next === code) {
+      return [controls, 'next']
+    }
+  }
+  const digit = code === 'Digit0' ? 10 : Number(code.slice(5))
+  return code.startsWith('Digit') && digit >= 1 && digit <= 10
+    ? ['keyboard-1', weaponIds[digit - 1]!]
+    : undefined
+}
+
+export function keyboardMovement(controls: KeyboardControlId, keys: ReadonlySet<string>): Vector2 {
+  const layout = keyboardLayouts[controls]
+  return normalizeVector({
+    x: Number(keys.has(layout.right)) - Number(keys.has(layout.left)),
+    y: Number(keys.has(layout.up)) - Number(keys.has(layout.down)),
+  })
+}
+
+export function cursorFighterOffset(
+  cursor: Vector2,
+  bounds: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+  context: CursorContext,
+): Vector2 | undefined {
+  if (!context.fighterPosition || bounds.width <= 0 || bounds.height <= 0) {
+    return undefined
+  }
+  const worldPerPixel = context.cameraVerticalWorldSize / bounds.height
+  return {
+    x: context.cameraCenter.x + (cursor.x - bounds.left - bounds.width / 2) * worldPerPixel - context.fighterPosition.x,
+    y: context.cameraCenter.y + (bounds.top + bounds.height / 2 - cursor.y) * worldPerPixel - context.fighterPosition.y,
+  }
+}
+
+export function cursorControls(
+  offset: Vector2 | undefined,
+  follow: boolean,
+): { movement: Vector2, aimCandidate: Vector2 } {
+  if (!offset) {
+    return { movement: { x: 0, y: 0 }, aimCandidate: { x: 0, y: 0 } }
+  }
+  const distance = vectorLength(offset)
+  return {
+    movement: follow && distance > cursorArriveWorldUnits
+      ? { x: offset.x / distance, y: offset.y / distance }
+      : { x: 0, y: 0 },
+    aimCandidate: distance > cursorAimWorldUnits ? offset : { x: 0, y: 0 },
   }
 }
 
@@ -261,19 +426,6 @@ export function applyDeadzone(x: number, y: number): Vector2 {
     x: x / magnitude * normalizedMagnitude,
     y: y / magnitude * normalizedMagnitude,
   }
-}
-
-export function keyboardWeaponIntent(code: string): WeaponSwitchIntent {
-  if (code === 'KeyQ') {
-    return 'previous'
-  }
-  if (code === 'KeyE') {
-    return 'next'
-  }
-  const digit = code === 'Digit0' ? 10 : Number(code.slice(5))
-  return code.startsWith('Digit') && digit >= 1 && digit <= 10
-    ? weaponIds[digit - 1]!
-    : 'none'
 }
 
 function normalizeVector(vector: Vector2): Vector2 {

@@ -12,6 +12,7 @@ const {
   error,
   snapshot,
   allFightersConnected,
+  claimControls,
   removeFighter,
   startMatch,
   returnToReadyRoom,
@@ -22,6 +23,8 @@ const {
   switchWeapon,
   requestTouchPause,
 } = useLocalGame()
+
+const hasTouchFighter = computed(() => fighters.value.some(fighter => fighter.controls === 'touch'))
 </script>
 
 <template>
@@ -31,6 +34,7 @@ const {
     :starting="starting"
     :all-fighters-connected="allFightersConnected"
     :error="error"
+    @claim="claimControls"
     @remove="removeFighter"
     @start="startMatch"
   />
@@ -38,7 +42,8 @@ const {
   <main v-else class="pointer-events-none relative z-10 min-h-screen text-[#f4f0df]">
     <ArenaHud v-if="snapshot" :snapshot="snapshot" :fighters="fighters" />
     <TouchControls
-      v-if="phase === 'running'"
+      v-if="phase === 'running' && hasTouchFighter"
+      always
       @change="setTouchControls"
       @switch="switchWeapon"
       @pause="requestTouchPause"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowLeft, Copy, Gamepad2, Keyboard, Link2, LoaderCircle, Play, Radio, Users, X } from 'lucide-vue-next'
+import { ArrowLeft, Copy, Link2, LoaderCircle, Play, Radio, Users } from 'lucide-vue-next'
 
+import LocalFighterSlots from './LocalFighterSlots.vue'
 import type { PeerIdentity } from '~/game/online/contracts'
-import type { LocalFighter } from '~/game/runtime/contracts'
+import type { ClaimableControlId, LocalFighter } from '~/game/runtime/contracts'
 
 const props = defineProps<{
   role: 'host' | 'guest'
@@ -17,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   start: []
+  claim: [controls: ClaimableControlId]
   remove: [playerId: string]
   leave: []
 }>()
@@ -24,7 +26,7 @@ const emit = defineEmits<{
 const copied = ref(false)
 const title = computed(() => props.role === 'host' ? 'Gather your crew' : 'Joining the fight')
 const actorCopy = computed(() => props.role === 'host'
-  ? 'Share this room, add controllers from this computer, and start when everyone is ready.'
+  ? 'Share this room, claim controls for the fighters on this computer, and start when everyone is ready.'
   : 'Keep this page open while a direct connection to the host is prepared.')
 const guestReady = computed(() => props.peers.some(peer => peer.role === 'host' && props.readyPeerIds.includes(peer.peerId)))
 
@@ -62,19 +64,12 @@ async function copyInvite(): Promise<void> {
               </div>
             </div>
 
-            <div v-if="role === 'host'" class="grid gap-px bg-[#8d8064]/25 sm:grid-cols-2">
-              <article v-for="fighter in localFighters" :key="fighter.playerId" class="bg-[#0d100c] p-5">
-                <div class="flex items-start justify-between gap-3">
-                  <component :is="fighter.controls === 'gamepad' ? Gamepad2 : Keyboard" :size="22" class="text-[#f65b4a]" />
-                  <button v-if="fighter.controls === 'gamepad'" type="button" :aria-label="`Remove Player ${fighter.playerNumber}`" class="grid size-8 place-items-center border border-[#8d8064]/40 text-[#b9c7a7] hover:text-[#f65b4a]" @click="emit('remove', fighter.playerId)"><X :size="15" /></button>
-                </div>
-                <p class="mt-4 font-black uppercase tracking-[0.08em]">Player {{ fighter.playerNumber }} · This computer</p>
-                <p class="mt-2 text-sm font-bold" :class="fighter.connected ? 'text-[#9ccc82]' : 'text-[#ff9b72]'">{{ fighter.connected ? 'Ready' : 'Reconnect controller' }}</p>
-              </article>
-              <div class="grid min-h-36 place-items-center bg-[#0d100c] p-5 text-center text-[#8e9781]">
-                <div><Gamepad2 :size="24" class="mx-auto" /><p class="mt-3 text-xs font-black uppercase tracking-[0.14em]">Press any controller button to add a fighter</p></div>
-              </div>
-            </div>
+            <LocalFighterSlots
+              v-if="role === 'host'"
+              :fighters="localFighters"
+              @claim="emit('claim', $event)"
+              @remove="emit('remove', $event)"
+            />
 
             <footer class="flex flex-col gap-4 border-t border-[#8d8064]/30 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <p v-if="error" role="alert" class="text-sm font-bold text-[#ff9b72]">{{ error }}</p>

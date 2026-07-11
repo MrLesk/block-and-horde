@@ -18,6 +18,8 @@ const {
   switchWeapon,
   requestTouchPause,
 } = useOnlineGame()
+
+const hasTouchFighter = computed(() => fighters.value.some(fighter => fighter.controls === 'touch'))
 </script>
 
 <template>
@@ -27,7 +29,8 @@ const {
     </div>
     <ArenaHud v-if="snapshot" :snapshot="snapshot" :fighters="fighters" />
     <TouchControls
-      v-if="phase === 'running'"
+      v-if="phase === 'running' && (!isHost || hasTouchFighter)"
+      :always="hasTouchFighter"
       @change="setTouchControls"
       @switch="switchWeapon"
       @pause="requestTouchPause"

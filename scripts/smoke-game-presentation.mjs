@@ -70,9 +70,11 @@ try {
   })
   await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
   assert(
-    await page.locator('[data-player-id="local-player-1"]').count() === 1,
-    'The ready room did not start with the keyboard/touch fighter.',
+    await page.getByRole('button', { name: 'Start Fight' }).isDisabled(),
+    'The ready room allowed a match to start with no claimed fighters.',
   )
+  await page.keyboard.press('ShiftLeft')
+  await page.locator('[data-player-id="local-player-1"]').waitFor()
   await page.getByRole('button', { name: 'Start Fight' }).click()
   await page.getByRole('region', { name: 'Fight status' }).waitFor()
   assert(
@@ -89,8 +91,10 @@ try {
   await page.getByRole('button', { name: 'End Fight' }).click()
   await page.getByRole('button', { name: 'Ready Room' }).click()
   await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
+  await page.getByRole('button', { name: 'Add the Mouse fighter' }).click()
+  await page.locator('[data-player-id="local-player-2"]').waitFor()
   await page.evaluate(() => {
-    window.blockAndHordeTestGamepads = Array.from({ length: 15 }, (_, index) => ({
+    window.blockAndHordeTestGamepads = Array.from({ length: 14 }, (_, index) => ({
       index,
       id: `Smoke Controller ${index + 1}`,
       connected: true,
@@ -156,6 +160,17 @@ try {
       ?.getAttribute('data-position-x')) > startingX + 0.05
   ), { playerId: 'local-player-1', startingX: keyboardStart.positionX })
   await page.keyboard.up('KeyD')
+  await page.waitForFunction(() => (
+    Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-aim-x')) > 0.9
+  ))
+  const keyboardFireStart = await fighterState(page, 'local-player-1')
+  await page.keyboard.down('ShiftLeft')
+  await page.waitForFunction(({ startingCooldown }) => (
+    Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-cooldown-ticks')) > startingCooldown
+  ), { startingCooldown: keyboardFireStart.cooldownTicks })
+  await page.keyboard.up('ShiftLeft')
   await page.keyboard.press('KeyE')
   await page.waitForFunction(() => (
     document.querySelector('.fighter-card[data-player-id="local-player-1"]')
@@ -165,7 +180,7 @@ try {
     window.blockAndHordeTestGamepads[0].buttons[5] = { pressed: true, value: 1 }
   })
   await page.waitForFunction(() => (
-    document.querySelector('.fighter-card[data-player-id="local-player-2"]')
+    document.querySelector('.fighter-card[data-player-id="local-player-3"]')
       ?.getAttribute('data-selected-weapon') === 'barricade'
   ))
   await page.evaluate(() => {
@@ -176,13 +191,13 @@ try {
     window.blockAndHordeTestGamepads[0].buttons[4] = { pressed: true, value: 1 }
   })
   await page.waitForFunction(() => (
-    document.querySelector('.fighter-card[data-player-id="local-player-2"]')
+    document.querySelector('.fighter-card[data-player-id="local-player-3"]')
       ?.getAttribute('data-selected-weapon') === 'sidearm'
   ))
   await page.evaluate(() => {
     window.blockAndHordeTestGamepads[0].buttons[4] = { pressed: false, value: 0 }
   })
-  const gamepadStart = await fighterState(page, 'local-player-2')
+  const gamepadStart = await fighterState(page, 'local-player-3')
   await page.evaluate(() => {
     window.blockAndHordeTestGamepads[0].axes = [1, 0, 0, -1]
     window.blockAndHordeTestGamepads[0].buttons[7] = { pressed: true, value: 1 }
@@ -192,7 +207,7 @@ try {
     return Number(fighter?.getAttribute('data-position-x')) > startingX + 0.05
       && Number(fighter?.getAttribute('data-aim-y')) > 0.5
       && Number(fighter?.getAttribute('data-cooldown-ticks')) > 0
-  }, { playerId: 'local-player-2', startingX: gamepadStart.positionX })
+  }, { playerId: 'local-player-3', startingX: gamepadStart.positionX })
   await page.evaluate(() => {
     window.blockAndHordeTestGamepads[0].axes = [0, 0, 0, 0]
     window.blockAndHordeTestGamepads[0].buttons[7] = { pressed: false, value: 0 }
@@ -204,17 +219,51 @@ try {
   ))
   const canvasBounds = await canvas.boundingBox()
   assert(canvasBounds, 'The arena canvas did not have a rendered mouse target.')
-  await page.mouse.move(
-    canvasBounds.x + canvasBounds.width * 0.7,
-    canvasBounds.y + canvasBounds.height * 0.4,
+  const cursorX = canvasBounds.x + canvasBounds.width * 0.7
+  const cursorY = canvasBounds.y + canvasBounds.height * 0.35
+  await page.mouse.move(cursorX, cursorY)
+  const cursorWorld = await page.evaluate(({ x, y }) => {
+    const diagnostics = JSON.parse(window.blockAndHordePresentation.presentationDiagnostics())
+    const arena = document.querySelector('#block-and-horde-canvas').getBoundingClientRect()
+    const scale = diagnostics.cameraVerticalWorldSize / arena.height
+    return {
+      x: diagnostics.cameraCenter.x + (x - arena.left - arena.width / 2) * scale,
+      y: diagnostics.cameraCenter.y + (arena.top + arena.height / 2 - y) * scale,
+    }
+  }, { x: cursorX, y: cursorY })
+  await page.waitForFunction(({ playerId, target }) => {
+    const fighter = document.querySelector(`.fighter-card[data-player-id="${playerId}"]`)
+    if (!fighter) {
+      return false
+    }
+    const towardX = target.x - Number(fighter.getAttribute('data-position-x'))
+    const towardY = target.y - Number(fighter.getAttribute('data-position-y'))
+    const distance = Math.hypot(towardX, towardY)
+    if (distance < 0.5) {
+      return false
+    }
+    const alignment = (Number(fighter.getAttribute('data-aim-x')) * towardX
+      + Number(fighter.getAttribute('data-aim-y')) * towardY) / distance
+    return alignment > 0.9
+  }, { playerId: 'local-player-2', target: cursorWorld })
+  const mouseStart = await fighterState(page, 'local-player-2')
+  const mouseStartDistance = Math.hypot(
+    cursorWorld.x - mouseStart.positionX,
+    cursorWorld.y - mouseStart.positionY,
   )
-  await page.waitForFunction(() => (
-    Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
-      ?.getAttribute('data-aim-y')) > 0.1
-  ))
+  await page.mouse.down({ button: 'right' })
+  await page.waitForFunction(({ playerId, target, startingDistance }) => {
+    const fighter = document.querySelector(`.fighter-card[data-player-id="${playerId}"]`)
+    const distance = Math.hypot(
+      target.x - Number(fighter?.getAttribute('data-position-x')),
+      target.y - Number(fighter?.getAttribute('data-position-y')),
+    )
+    return distance < startingDistance - 0.15
+  }, { playerId: 'local-player-2', target: cursorWorld, startingDistance: mouseStartDistance })
+  await page.mouse.up({ button: 'right' })
   await page.mouse.down()
   await page.waitForFunction(() => {
-    const cooldown = Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+    const cooldown = Number(document.querySelector('.fighter-card[data-player-id="local-player-2"]')
       ?.getAttribute('data-cooldown-ticks'))
     return cooldown > 0
   })
@@ -331,6 +380,8 @@ try {
   mobile.on('pageerror', error => browserErrors.push(error.message))
   await mobile.goto(`${origin}/game`, { waitUntil: 'networkidle' })
   await mobile.getByRole('heading', { name: 'Ready Room' }).waitFor()
+  await mobile.getByRole('button', { name: 'Add the Touch fighter' }).click()
+  await mobile.locator('[data-player-id="local-player-1"]').waitFor()
   await mobile.getByRole('button', { name: 'Start Fight' }).click()
   await mobile.getByRole('button', { name: 'Pause fight' }).waitFor()
   await mobile.getByRole('button', { name: 'Next weapon' }).click()

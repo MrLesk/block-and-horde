@@ -1,6 +1,10 @@
 export const simulationTicksPerSecond = 60
 export const maximumLocalFighters = 16
-export const maximumGamepadFighters = maximumLocalFighters - 1
+
+export const keyboardControlIds = ['keyboard-1', 'keyboard-2', 'keyboard-3', 'keyboard-4'] as const
+export type KeyboardControlId = typeof keyboardControlIds[number]
+export type ClaimableControlId = KeyboardControlId | 'mouse' | 'touch'
+export type FighterControls = ClaimableControlId | 'gamepad' | 'combined'
 
 export const weaponIds = [
   'sidearm',
@@ -71,7 +75,7 @@ export interface LocalFighter {
   playerId: string
   inputSourceId: string
   playerNumber: number
-  controls: 'keyboard-touch' | 'gamepad'
+  controls: FighterControls
   gamepadIndex?: number
   connected: boolean
   gamepadName?: string

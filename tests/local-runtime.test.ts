@@ -9,12 +9,16 @@ import type {
   MatchAuthority,
   PlayerInput,
 } from '../app/game/runtime/contracts'
-import { maximumLocalFighters, weaponIds } from '../app/game/runtime/contracts'
+import { keyboardControlIds, maximumLocalFighters, weaponIds } from '../app/game/runtime/contracts'
 import { retryableAsync } from '../app/game/runtime/browser'
 import {
   applyDeadzone,
   BrowserInputHub,
-  keyboardWeaponIntent,
+  cursorControls,
+  cursorFighterOffset,
+  keyboardFireControl,
+  keyboardMovement,
+  keyboardSwitchIntent,
   sampleGamepadControls,
   type SampledControls,
 } from '../app/game/runtime/input'
@@ -33,27 +37,41 @@ import {
 } from '../app/game/runtime/hud'
 
 describe('local ready room roster', () => {
-  it('keeps one primary fighter and claims at most fifteen gamepads by button press', () => {
+  it('starts empty and claims each keyboard, mouse, and touch control once', () => {
     const roster = new LocalPlayerRoster()
-    const idlePad = gamepad(20)
-    roster.refresh([idlePad])
-    expect(roster.fighters()).toHaveLength(1)
+    expect(roster.fighters()).toHaveLength(0)
+
+    expect(roster.claim('keyboard-1')).toBe(true)
+    expect(roster.claim('keyboard-1')).toBe(false)
+    expect(roster.claim('mouse')).toBe(true)
+    expect(roster.claim('touch')).toBe(true)
+    expect(roster.claim('keyboard-4')).toBe(true)
+
+    expect(roster.fighters()).toMatchObject([
+      { playerId: 'local-player-1', controls: 'keyboard-1', connected: true },
+      { playerId: 'local-player-2', controls: 'mouse', connected: true },
+      { playerId: 'local-player-3', controls: 'touch', connected: true },
+      { playerId: 'local-player-4', controls: 'keyboard-4', connected: true },
+    ])
+  })
+
+  it('seats at most sixteen fighters across claims and gamepad button presses', () => {
+    const roster = new LocalPlayerRoster()
+    roster.claim('keyboard-1')
+    roster.claim('mouse')
 
     const joiningPads = Array.from({ length: 20 }, (_, index) => gamepad(index, { pressed: true }))
     expect(roster.refresh(joiningPads)).toBe(true)
 
     const fighters = roster.fighters()
     expect(fighters).toHaveLength(maximumLocalFighters)
-    expect(fighters[0]).toMatchObject({
-      playerId: 'local-player-1',
-      controls: 'keyboard-touch',
-      connected: true,
-    })
-    expect(fighters.slice(1).every(fighter => fighter.controls === 'gamepad')).toBe(true)
+    expect(fighters.filter(fighter => fighter.controls === 'gamepad')).toHaveLength(14)
+    expect(roster.claim('keyboard-2')).toBe(false)
   })
 
   it('retains a claimed slot through disconnect and reconnect', () => {
     const roster = new LocalPlayerRoster()
+    roster.claim('keyboard-1')
     roster.refresh([gamepad(4, { pressed: true, id: 'Workshop Pad' })])
     roster.refresh([])
     expect(roster.fighters()[1]).toMatchObject({
@@ -69,11 +87,15 @@ describe('local ready room roster', () => {
     })
   })
 
-  it('requires a released button before a removed controller can join again', () => {
+  it('renumbers remaining fighters and requires a released button before a removed controller can join again', () => {
     const roster = new LocalPlayerRoster()
     const held = gamepad(2, { pressed: true })
     roster.refresh([held])
-    expect(roster.removeGamepad('local-player-2')).toBe(true)
+    roster.claim('mouse')
+    expect(roster.remove('local-player-1')).toBe(true)
+    expect(roster.fighters()).toMatchObject([
+      { playerId: 'local-player-1', playerNumber: 1, controls: 'mouse' },
+    ])
     roster.refresh([held])
     expect(roster.fighters()).toHaveLength(1)
 
@@ -84,11 +106,64 @@ describe('local ready room roster', () => {
 })
 
 describe('local input sampling', () => {
-  it('maps direct weapon keys in canonical arsenal order', () => {
+  it('maps each keyboard layout to its own movement, fire, and switch keys', () => {
+    expect(keyboardFireControl('ShiftLeft')).toBe('keyboard-1')
+    expect(keyboardFireControl('KeyH')).toBe('keyboard-2')
+    expect(keyboardFireControl('ShiftRight')).toBe('keyboard-3')
+    expect(keyboardFireControl('Numpad0')).toBe('keyboard-4')
+    expect(keyboardFireControl('Space')).toBeUndefined()
+
     const codes = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']
-    expect(codes.map(keyboardWeaponIntent)).toEqual(weaponIds)
-    expect(keyboardWeaponIntent('KeyQ')).toBe('previous')
-    expect(keyboardWeaponIntent('KeyE')).toBe('next')
+    expect(codes.map(code => keyboardSwitchIntent(code))).toEqual(
+      weaponIds.map(weaponId => ['keyboard-1', weaponId]),
+    )
+    expect(keyboardSwitchIntent('KeyQ')).toEqual(['keyboard-1', 'previous'])
+    expect(keyboardSwitchIntent('KeyO')).toEqual(['keyboard-2', 'next'])
+    expect(keyboardSwitchIntent('Comma')).toEqual(['keyboard-3', 'previous'])
+    expect(keyboardSwitchIntent('Numpad9')).toEqual(['keyboard-4', 'next'])
+    expect(keyboardSwitchIntent('KeyZ')).toBeUndefined()
+  })
+
+  it('moves each keyboard layout on 45-degree key combinations', () => {
+    expect(keyboardMovement('keyboard-1', new Set(['KeyD']))).toEqual({ x: 1, y: 0 })
+    const diagonal = keyboardMovement('keyboard-1', new Set(['KeyW', 'KeyD']))
+    expect(diagonal.x).toBeCloseTo(Math.SQRT1_2)
+    expect(diagonal.y).toBeCloseTo(Math.SQRT1_2)
+    expect(keyboardMovement('keyboard-2', new Set(['KeyJ', 'KeyK'])).x).toBeCloseTo(-Math.SQRT1_2)
+    expect(keyboardMovement('keyboard-3', new Set(['ArrowUp']))).toEqual({ x: 0, y: 1 })
+    expect(keyboardMovement('keyboard-4', new Set(['Numpad5']))).toEqual({ x: 0, y: -1 })
+    for (const controls of keyboardControlIds) {
+      expect(keyboardMovement(controls, new Set())).toEqual({ x: 0, y: 0 })
+    }
+  })
+
+  it('resolves the cursor against the camera frame and follows it while the right button is held', () => {
+    const bounds = { left: 0, top: 0, width: 800, height: 600 }
+    const context = {
+      cameraCenter: { x: 3, y: 2 },
+      cameraVerticalWorldSize: 12,
+      fighterPosition: { x: 3, y: 2 },
+    }
+    expect(cursorFighterOffset({ x: 400, y: 300 }, bounds, context)).toEqual({ x: 0, y: 0 })
+    const offset = cursorFighterOffset({ x: 600, y: 150 }, bounds, context)!
+    expect(offset.x).toBeCloseTo(4)
+    expect(offset.y).toBeCloseTo(3)
+
+    const following = cursorControls(offset, true)
+    expect(following.movement.x).toBeCloseTo(0.8)
+    expect(following.movement.y).toBeCloseTo(0.6)
+    expect(following.aimCandidate).toEqual(offset)
+
+    const idle = cursorControls(offset, false)
+    expect(idle.movement).toEqual({ x: 0, y: 0 })
+
+    const arrived = cursorControls({ x: 0.1, y: 0 }, true)
+    expect(arrived.movement).toEqual({ x: 0, y: 0 })
+    expect(arrived.aimCandidate).toEqual({ x: 0.1, y: 0 })
+
+    const onTop = cursorControls({ x: 0.01, y: 0 }, true)
+    expect(onTop.aimCandidate).toEqual({ x: 0, y: 0 })
+    expect(cursorControls(undefined, true).movement).toEqual({ x: 0, y: 0 })
   })
 
   it('applies stick deadzones, retains aim, fires on trigger, and edges bumpers', () => {
@@ -111,13 +186,13 @@ describe('local input sampling', () => {
 
   it('samples twin-stick touch input and retains its aim after release', () => {
     const input = new BrowserInputHub()
-    const primary = fighter(1, 'keyboard-touch')
+    const touchFighter = fighter(1, 'touch')
     input.setTouch({
       movement: { x: -1, y: 0 },
       aim: { x: 0, y: 1 },
       aiming: true,
     })
-    expect(input.sample(primary)).toMatchObject({
+    expect(input.sample(touchFighter)).toMatchObject({
       movement: { x: -1, y: 0 },
       aim: { x: 0, y: 1 },
       fire: true,
@@ -128,7 +203,7 @@ describe('local input sampling', () => {
       aim: { x: 0, y: 1 },
       aiming: false,
     })
-    expect(input.sample(primary)).toMatchObject({
+    expect(input.sample(touchFighter)).toMatchObject({
       aim: { x: 0, y: 1 },
       fire: false,
     })
@@ -138,14 +213,24 @@ describe('local input sampling', () => {
       aim: { x: 0, y: 1 },
       aiming: true,
     })
-    input.switchWeapon('next')
+    input.switchTouchWeapon('next')
     input.releaseHeldControls()
-    expect(input.sample(primary)).toMatchObject({
+    expect(input.sample(touchFighter)).toMatchObject({
       movement: { x: 0, y: 0 },
       aim: { x: 0, y: 1 },
       fire: false,
       weaponSwitch: 'none',
     })
+  })
+
+  it('routes touch weapon switches to the touch fighter once', () => {
+    const input = new BrowserInputHub()
+    const touchFighter = fighter(1, 'touch')
+    const keyboardFighter = fighter(2, 'keyboard-1')
+    input.switchTouchWeapon('next')
+    expect(input.sample(keyboardFighter).weaponSwitch).toBe('none')
+    expect(input.sample(touchFighter).weaponSwitch).toBe('next')
+    expect(input.sample(touchFighter).weaponSwitch).toBe('none')
   })
 
   it('edges Escape and controller Start as pause requests', () => {
@@ -213,7 +298,7 @@ describe('local fixed-step authority', () => {
       setPresentationFocus: vi.fn(),
     } as unknown as BrowserGameRuntime
     const fighters: LocalFighter[] = [
-      fighter(1, 'keyboard-touch'),
+      fighter(1, 'keyboard-1'),
       { ...fighter(2, 'gamepad'), gamepadIndex: 3, gamepadName: 'Pad' },
     ]
     let samples = 0
@@ -286,7 +371,7 @@ describe('local fixed-step authority', () => {
     } as unknown as BrowserGameRuntime
     const session = new LocalMatchSession({
       runtime,
-      fighters: [fighter(1, 'keyboard-touch')],
+      fighters: [fighter(1, 'keyboard-1')],
       input: {
         sample: () => ({
           movement: { x: 0, y: 0 },
@@ -340,7 +425,7 @@ describe('local fixed-step authority', () => {
     } as unknown as BrowserGameRuntime
     const session = new LocalMatchSession({
       runtime,
-      fighters: [fighter(1, 'keyboard-touch')],
+      fighters: [fighter(1, 'keyboard-1')],
       input: {
         sample: () => ({
           movement: { x: 0, y: 0 },
@@ -460,14 +545,22 @@ describe('shared WASM loader', () => {
 
 describe('ready room player experience', () => {
   it('exposes join, reconnect, removal, and start states in player language', async () => {
-    const [source, lifecycle] = await Promise.all([
+    const [readyRoom, slots, lifecycle] = await Promise.all([
       readFile(resolve(import.meta.dirname, '../app/components/game/LocalReadyRoom.vue'), 'utf8'),
+      readFile(resolve(import.meta.dirname, '../app/components/game/LocalFighterSlots.vue'), 'utf8'),
       readFile(resolve(import.meta.dirname, '../app/composables/useLocalGame.ts'), 'utf8'),
     ])
-    expect(source).toContain('Press any button on another controller to add a fighter.')
-    expect(source).toContain('Reconnect controller')
-    expect(source).toContain('Start Fight')
-    expect(source).toContain('Remove Player')
+    expect(slots).toContain('Press Left Shift to join')
+    expect(slots).toContain('Press H to join')
+    expect(slots).toContain('Press Right Shift to join')
+    expect(slots).toContain('Press Numpad 0 to join')
+    expect(slots).toContain('Click to join')
+    expect(slots).toContain('Tap to join')
+    expect(slots).toContain('Press any button on a controller to join')
+    expect(slots).toContain('Reconnect controller')
+    expect(slots).toContain('Remove Player')
+    expect(readyRoom).toContain('Claim a control to add the first fighter.')
+    expect(readyRoom).toContain('Start Fight')
     expect(lifecycle).toContain('if (disposed)')
     expect(lifecycle).toContain('session?.dispose()')
   })

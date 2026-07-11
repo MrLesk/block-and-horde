@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 
 import { browserGamepads, LocalPlayerRoster } from '~/game/runtime/local-roster'
-import type { LocalFighter } from '~/game/runtime/contracts'
+import type { ClaimableControlId, LocalFighter } from '~/game/runtime/contracts'
 
 import {
   ProtocolViolation,
@@ -119,8 +119,12 @@ export const onlineRoom = {
     if (roster.refresh(browserGamepads())) localFighters.value = roster.fighters()
   },
 
+  claimLocalControls(controls: ClaimableControlId): void {
+    if (roster.claim(controls)) localFighters.value = roster.fighters()
+  },
+
   removeLocalFighter(playerId: string): void {
-    if (roster.removeGamepad(playerId)) localFighters.value = roster.fighters()
+    if (roster.remove(playerId)) localFighters.value = roster.fighters()
   },
 
   start(): void {

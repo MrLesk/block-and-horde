@@ -5,9 +5,10 @@ import type {
   MatchAuthority,
   PlayerInput,
   StepOutput,
+  Vector2,
 } from './contracts'
 import { simulationTicksPerSecond } from './contracts'
-import type { BrowserInputHub } from './input'
+import type { BrowserInputHub, CursorContext } from './input'
 import type { GamepadReading } from './local-roster'
 import { presentationAudio } from './audio'
 
@@ -51,6 +52,7 @@ export class LocalMatchSession {
   readonly #onSnapshot?: (snapshot: GameplaySnapshot) => void
   readonly #sequences = new Map<string, bigint>()
   readonly #clock = new FixedStepAccumulator()
+  #positions = new Map<string, Vector2>()
   #authority?: MatchAuthority
   #phase: GameplaySnapshot['phase'] = 'lobby'
 
@@ -89,6 +91,9 @@ export class LocalMatchSession {
       return 0
     }
     const ticks = this.#clock.advance(elapsedMilliseconds)
+    const camera = this.#fighters.some(fighter => fighter.controls === 'mouse')
+      ? cameraFrame(this.#runtime)
+      : undefined
     let advancedTicks = 0
     for (let tick = 0; tick < ticks; tick += 1) {
       const gamepads = new Map(this.#readGamepads().map(gamepad => [gamepad.index, gamepad]))
@@ -96,6 +101,9 @@ export class LocalMatchSession {
         const sampled = this.#input.sample(
           fighter,
           fighter.gamepadIndex === undefined ? undefined : gamepads.get(fighter.gamepadIndex),
+          camera && fighter.controls === 'mouse'
+            ? { ...camera, fighterPosition: this.#positions.get(fighter.playerId) }
+            : undefined,
         )
         const sequence = (this.#sequences.get(fighter.playerId) ?? 0n) + 1n
         this.#sequences.set(fighter.playerId, sequence)
@@ -217,7 +225,21 @@ export class LocalMatchSession {
 
   #acceptSnapshot(snapshot: GameplaySnapshot): void {
     this.#phase = snapshot.phase
+    this.#positions = new Map(snapshot.players.map(player => [player.playerId, player.position]))
     this.#onSnapshot?.(snapshot)
+  }
+}
+
+export function cameraFrame(
+  runtime: Pick<BrowserGameRuntime, 'presentationDiagnostics'>,
+): Omit<CursorContext, 'fighterPosition'> {
+  const diagnostics = JSON.parse(runtime.presentationDiagnostics()) as {
+    cameraCenter: Vector2
+    cameraVerticalWorldSize: number
+  }
+  return {
+    cameraCenter: diagnostics.cameraCenter,
+    cameraVerticalWorldSize: diagnostics.cameraVerticalWorldSize,
   }
 }
 

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Gamepad2, Keyboard, LogOut, Play, Unplug, X } from 'lucide-vue-next'
+import { LogOut, Play } from 'lucide-vue-next'
 
-import type { LocalFighter } from '~/game/runtime/contracts'
+import LocalFighterSlots from './LocalFighterSlots.vue'
+import type { ClaimableControlId, LocalFighter } from '~/game/runtime/contracts'
+import { maximumLocalFighters } from '~/game/runtime/contracts'
 
 const props = defineProps<{
   fighters: LocalFighter[]
@@ -11,11 +13,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  claim: [controls: ClaimableControlId]
   remove: [playerId: string]
   start: []
 }>()
 
-const controllerSlotsLeft = computed(() => 16 - props.fighters.length)
+const canStart = computed(() => props.fighters.length > 0 && props.allFightersConnected)
 </script>
 
 <template>
@@ -30,74 +33,34 @@ const controllerSlotsLeft = computed(() => 16 - props.fighters.length)
             Ready Room
           </h1>
           <p class="mt-3 max-w-2xl font-semibold leading-6 text-[#c9c0aa]">
-            Fight from this screen with a keyboard or touchscreen. Press any button on another controller to add a fighter.
+            Up to sixteen fighters share this computer. Press a keyboard layout's fire key,
+            click or tap an open slot, or press any button on a controller to join.
           </p>
         </header>
 
-        <div class="grid gap-px bg-[#8d8064]/25 sm:grid-cols-2 xl:grid-cols-3">
-          <article
-            v-for="fighter in fighters"
-            :key="fighter.playerId"
-            :data-player-id="fighter.playerId"
-            class="relative min-h-32 bg-[#10140f] p-5"
-          >
-            <div class="flex items-start justify-between gap-4">
-              <div class="flex size-11 items-center justify-center border border-[#8d8064]/50 bg-black/30 text-[#f65b4a]">
-                <Keyboard v-if="fighter.controls === 'keyboard-touch'" :size="22" />
-                <Gamepad2 v-else :size="24" />
-              </div>
-              <button
-                v-if="fighter.controls === 'gamepad'"
-                type="button"
-                class="grid size-8 place-items-center border border-[#8d8064]/40 text-[#b9c7a7] transition hover:border-[#f65b4a] hover:text-[#f65b4a]"
-                :aria-label="`Remove Player ${fighter.playerNumber}`"
-                @click="emit('remove', fighter.playerId)"
-              >
-                <X :size="16" />
-              </button>
-            </div>
-            <p class="mt-4 text-xl font-black uppercase tracking-[0.08em]">
-              Player {{ fighter.playerNumber }}
-            </p>
-            <div
-              class="mt-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em]"
-              :class="fighter.connected ? 'text-[#9ccc82]' : 'text-[#ff9b72]'"
-            >
-              <Unplug v-if="!fighter.connected" :size="14" />
-              {{ fighter.connected ? 'Ready' : 'Reconnect controller' }}
-            </div>
-            <p class="mt-2 truncate text-sm font-semibold text-[#a89f89]">
-              {{ fighter.controls === 'keyboard-touch' ? 'Keyboard, mouse, or touch' : fighter.gamepadName }}
-            </p>
-          </article>
-
-          <div
-            v-if="controllerSlotsLeft > 0"
-            class="grid min-h-32 place-items-center bg-[#0d100c] p-5 text-center text-[#8e9781]"
-          >
-            <div>
-              <Gamepad2 :size="24" class="mx-auto" />
-              <p class="mt-3 text-xs font-black uppercase tracking-[0.14em]">
-                {{ controllerSlotsLeft }} controller {{ controllerSlotsLeft === 1 ? 'slot' : 'slots' }} open
-              </p>
-            </div>
-          </div>
-        </div>
+        <LocalFighterSlots
+          :fighters="fighters"
+          @claim="emit('claim', $event)"
+          @remove="emit('remove', $event)"
+        />
 
         <footer class="flex flex-col gap-4 border-t border-[#8d8064]/40 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
           <p v-if="error" role="alert" class="max-w-xl text-sm font-bold text-[#ff9b72]">
             {{ error }}
           </p>
+          <p v-else-if="fighters.length === 0" class="max-w-xl text-sm font-bold text-[#b9c7a7]">
+            Claim a control to add the first fighter.
+          </p>
           <p v-else-if="!allFightersConnected" class="max-w-xl text-sm font-bold text-[#ff9b72]">
             Reconnect every joined controller before starting.
           </p>
           <p v-else class="text-sm font-bold text-[#b9c7a7]">
-            {{ fighters.length }} {{ fighters.length === 1 ? 'fighter' : 'fighters' }} ready
+            {{ fighters.length }} of {{ maximumLocalFighters }} {{ fighters.length === 1 ? 'fighter' : 'fighters' }} ready
           </p>
           <button
             type="button"
             class="inline-flex min-h-12 items-center justify-center gap-3 border border-[#f65b4a] bg-[#f65b4a] px-6 text-sm font-black uppercase tracking-[0.14em] text-[#160b09] transition enabled:hover:bg-[#ff725f] disabled:cursor-not-allowed disabled:border-[#65594b] disabled:bg-[#302d27] disabled:text-[#777164]"
-            :disabled="starting || !allFightersConnected"
+            :disabled="starting || !canStart"
             @click="emit('start')"
           >
             <Play :size="18" fill="currentColor" />
@@ -112,8 +75,21 @@ const controllerSlotsLeft = computed(() => 16 - props.fighters.length)
         </p>
         <dl class="mt-5 space-y-5 text-sm">
           <div>
-            <dt class="font-black uppercase tracking-[0.1em]">Keyboard + Mouse</dt>
-            <dd class="mt-1 font-semibold leading-6 text-[#b9c7a7]">WASD to move. Aim and fire with the mouse. Q/E or the wheel changes gear.</dd>
+            <dt class="font-black uppercase tracking-[0.1em]">Keyboards</dt>
+            <dd class="mt-1 font-semibold leading-6 text-[#b9c7a7]">
+              Each layout moves in eight directions and aims where it moves.
+              Keyboard 1: WASD, Left Shift fires, Q/E changes gear, 1–0 picks gear directly.
+              Keyboard 2: IJKL, H fires, U/O changes gear.
+              Keyboard 3: Arrows, Right Shift fires, Comma/Period changes gear.
+              Keyboard 4: Numpad 8456, Numpad 0 fires, Numpad 7/9 changes gear.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-black uppercase tracking-[0.1em]">Mouse</dt>
+            <dd class="mt-1 font-semibold leading-6 text-[#b9c7a7]">
+              Your fighter aims at the cursor in any direction. Hold the right button to move
+              toward the cursor, fire with the left button, and change gear with the wheel.
+            </dd>
           </div>
           <div>
             <dt class="font-black uppercase tracking-[0.1em]">Controller</dt>
@@ -122,6 +98,10 @@ const controllerSlotsLeft = computed(() => 16 - props.fighters.length)
           <div>
             <dt class="font-black uppercase tracking-[0.1em]">Touchscreen</dt>
             <dd class="mt-1 font-semibold leading-6 text-[#b9c7a7]">Use the left side to move and the right side to aim and fire.</dd>
+          </div>
+          <div>
+            <dt class="font-black uppercase tracking-[0.1em]">Pause</dt>
+            <dd class="mt-1 font-semibold leading-6 text-[#b9c7a7]">Escape or a controller's Start button pauses and resumes the fight.</dd>
           </div>
         </dl>
         <NuxtLink

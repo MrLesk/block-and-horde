@@ -27,6 +27,10 @@ pub use contracts::*;
 #[cfg(test)]
 pub(crate) use definitions::scaled_enemy_health;
 pub use definitions::{SIMULATION_HZ, SNAPSHOT_HZ};
+
+/// Arena width and height in world units, used by presentation ground dressing.
+pub const ARENA_WORLD_EXTENT: f32 =
+    2.0 * definitions::ARENA_HALF_EXTENT as f32 / definitions::WORLD_UNITS_PER_METER as f32;
 pub(crate) use validation::validate_snapshot_semantics;
 
 pub(crate) fn predict_unobstructed_player_position(

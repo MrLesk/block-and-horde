@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
 import { activateBrowserPresentation } from '~/game/runtime/browser'
 import type {
+  ClaimableControlId,
   GameplaySnapshot,
   LocalFighter,
   WeaponSwitchIntent,
@@ -39,14 +40,20 @@ export function useLocalGame() {
     }
   }
 
+  function claimControls(controls: ClaimableControlId): void {
+    if (phase.value === 'ready' && roster.claim(controls)) {
+      fighters.value = roster.fighters()
+    }
+  }
+
   function removeFighter(playerId: string): void {
-    if (roster.removeGamepad(playerId)) {
+    if (roster.remove(playerId)) {
       fighters.value = roster.fighters()
     }
   }
 
   async function startMatch(): Promise<void> {
-    if (starting.value || !allFightersConnected.value) {
+    if (starting.value || fighters.value.length === 0 || !allFightersConnected.value) {
       return
     }
     starting.value = true
@@ -133,7 +140,7 @@ export function useLocalGame() {
   }
 
   function switchWeapon(intent: Exclude<WeaponSwitchIntent, 'none'>): void {
-    input.switchWeapon(intent)
+    input.switchTouchWeapon(intent)
   }
 
   function requestTouchPause(): void {
@@ -176,6 +183,7 @@ export function useLocalGame() {
     error,
     snapshot,
     allFightersConnected,
+    claimControls,
     removeFighter,
     startMatch,
     returnToReadyRoom,

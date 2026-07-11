@@ -156,7 +156,7 @@ export function useOnlineGame() {
   }
 
   function switchWeapon(intent: Exclude<WeaponSwitchIntent, 'none'>): void {
-    input.switchWeapon(intent)
+    input.switchTouchWeapon(intent)
   }
 
   function requestTouchPause(): void {
@@ -197,7 +197,7 @@ function guestFighter(playerId: string): LocalFighter {
     playerId,
     inputSourceId: 'online-guest-input',
     playerNumber,
-    controls: 'keyboard-touch',
+    controls: 'combined',
     connected: true,
   }
 }

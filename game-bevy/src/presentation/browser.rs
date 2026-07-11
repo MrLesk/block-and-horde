@@ -12,7 +12,7 @@ use bevy::{
 };
 use wasm_bindgen::JsValue;
 
-use crate::simulation::{EventId, PlayerId, PlayerInput, StableId, StepOutput};
+use crate::simulation::{EventId, PlayerId, PlayerInput, StableId, StepOutput, ARENA_WORLD_EXTENT};
 
 use super::{
     model::{EffectKind, PresentationDiagnostics, PresentationModel, VisualEntity, VisualKind},
@@ -211,11 +211,48 @@ fn apply_activity(
     }
 }
 
-fn setup_scene(mut commands: Commands) {
+const FLOOR_TILE_WORLD_SIZE: f32 = 2.0;
+const FLOOR_TILE_PIXELS: f32 = 64.0;
+// Accent centers sit on the 2-unit floor grid (odd coordinates) outside the spawn footprint.
+const FLOOR_ACCENTS: [(&str, f32, f32); 8] = [
+    ("floor-tile-worn", -7.0, 3.0),
+    ("floor-tile-worn", 5.0, -5.0),
+    ("floor-tile-worn", 1.0, 9.0),
+    ("floor-tile-cracked", 9.0, 7.0),
+    ("floor-tile-cracked", -9.0, -7.0),
+    ("floor-tile-cracked", -11.0, 5.0),
+    ("floor-tile-scorched", 7.0, -9.0),
+    ("floor-tile-scorched", -3.0, -9.0),
+];
+
+fn setup_scene(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         Sprite::from_color(Color::srgb(0.075, 0.082, 0.086), Vec2::splat(160.0)),
         Transform::from_xyz(0.0, 0.0, -10.0),
     ));
+    commands.spawn((
+        Sprite {
+            image: asset_server.load("game/v1/arena/floor-tile.png"),
+            image_mode: SpriteImageMode::Tiled {
+                tile_x: true,
+                tile_y: true,
+                stretch_value: FLOOR_TILE_WORLD_SIZE / FLOOR_TILE_PIXELS,
+            },
+            custom_size: Some(Vec2::splat(ARENA_WORLD_EXTENT)),
+            ..Sprite::default()
+        },
+        Transform::from_xyz(0.0, 0.0, -9.0),
+    ));
+    for (name, x, y) in FLOOR_ACCENTS {
+        commands.spawn((
+            Sprite {
+                image: asset_server.load(format!("game/v1/arena/{name}.png")),
+                custom_size: Some(Vec2::splat(FLOOR_TILE_WORLD_SIZE)),
+                ..Sprite::default()
+            },
+            Transform::from_xyz(x, y, -8.5),
+        ));
+    }
     commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {

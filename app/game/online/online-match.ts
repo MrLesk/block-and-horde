@@ -7,9 +7,10 @@ import type {
   PlayerInput,
   RawGameplayLink,
   StepOutput,
+  Vector2,
 } from '../runtime/contracts'
 import type { BrowserInputHub } from '../runtime/input'
-import { FixedStepAccumulator } from '../runtime/local-match'
+import { cameraFrame, FixedStepAccumulator } from '../runtime/local-match'
 import type { GamepadReading } from '../runtime/local-roster'
 import { presentationAudio } from '../runtime/audio'
 
@@ -40,6 +41,7 @@ export class OnlineHostMatch {
   readonly #guestInputSequences = new Map<string, bigint>()
   readonly #links = new Map<string, RawGameplayLink>()
   readonly #clock = new FixedStepAccumulator()
+  #positions = new Map<string, Vector2>()
   #phase: GameplaySnapshot['phase'] = 'lobby'
 
   constructor(options: OnlineHostMatchOptions, seed: bigint) {
@@ -77,6 +79,9 @@ export class OnlineHostMatch {
   advanceBy(elapsedMilliseconds: number): number {
     if (!this.running()) return 0
     const ticks = this.#clock.advance(elapsedMilliseconds)
+    const camera = this.#localFighters.some(fighter => fighter.controls === 'mouse')
+      ? cameraFrame(this.#options.runtime)
+      : undefined
     let advanced = 0
     for (let index = 0; index < ticks; index += 1) {
       const gamepads = new Map(this.#options.readGamepads().map(gamepad => [gamepad.index, gamepad]))
@@ -84,6 +89,9 @@ export class OnlineHostMatch {
         const sampled = this.#options.input.sample(
           fighter,
           fighter.gamepadIndex === undefined ? undefined : gamepads.get(fighter.gamepadIndex),
+          camera && fighter.controls === 'mouse'
+            ? { ...camera, fighterPosition: this.#positions.get(fighter.playerId) }
+            : undefined,
         )
         this.#authority.queueInput(fighter.inputSourceId, JSON.stringify(this.#input(fighter.playerId, sampled)))
       }
@@ -231,6 +239,7 @@ export class OnlineHostMatch {
 
   #acceptSnapshot(snapshot: GameplaySnapshot): void {
     this.#phase = snapshot.phase
+    this.#positions = new Map(snapshot.players.map(player => [player.playerId, player.position]))
     this.#options.onSnapshot(snapshot)
   }
 }
@@ -274,11 +283,14 @@ export class OnlineGuestMatch {
     if ((this.#forcedPhase && this.#forcedPhase !== 'running')
       || (this.#snapshot && this.#snapshot.phase !== 'running')) return 0
     const ticks = this.#clock.advance(elapsedMilliseconds)
+    const camera = cameraFrame(this.#options.runtime)
+    const fighterPosition = this.#snapshot?.players
+      .find(player => player.playerId === this.#options.identity.playerId)?.position
     for (let index = 0; index < ticks; index += 1) {
       const gamepad = this.#options.fighter.gamepadIndex === undefined
         ? undefined
         : this.#options.readGamepads().find(candidate => candidate.index === this.#options.fighter.gamepadIndex)
-      const sampled = this.#options.input.sample(this.#options.fighter, gamepad)
+      const sampled = this.#options.input.sample(this.#options.fighter, gamepad, { ...camera, fighterPosition })
       this.#sequence += 1n
       const input: PlayerInput = {
         playerId: this.#options.identity.playerId,

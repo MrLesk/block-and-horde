@@ -4,6 +4,8 @@ import { ChevronLeft, ChevronRight, Pause } from 'lucide-vue-next'
 import type { Vector2, WeaponSwitchIntent } from '~/game/runtime/contracts'
 import type { TouchControlsState } from '~/game/runtime/input'
 
+withDefaults(defineProps<{ always?: boolean }>(), { always: false })
+
 const emit = defineEmits<{
   change: [state: TouchControlsState]
   switch: [intent: Exclude<WeaponSwitchIntent, 'none'>]
@@ -66,7 +68,10 @@ function publish(): void {
 </script>
 
 <template>
-  <div class="touch-controls pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden h-56 grid-cols-2">
+  <div
+    class="touch-controls pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden h-56 grid-cols-2"
+    :class="{ 'touch-controls-always': always }"
+  >
     <button
       type="button"
       class="pointer-events-auto absolute top-2 right-4 grid min-h-11 min-w-11 place-items-center border border-[#f4f0df]/30 bg-black/65"
@@ -121,6 +126,10 @@ function publish(): void {
 </template>
 
 <style scoped>
+.touch-controls-always {
+  display: grid;
+}
+
 @media (pointer: coarse) {
   .touch-controls {
     display: grid;

@@ -8,7 +8,8 @@ const canStart = computed(() => Boolean(
   onlineRoom.identity.value
   && onlineRoom.roomPhase.value === 'lobby'
   && onlineRoom.allPeersReady.value
-  && onlineRoom.allLocalFightersConnected.value,
+  && onlineRoom.allLocalFightersConnected.value
+  && onlineRoom.localFighters.value.length + onlineRoom.readyPeerIds.value.length > 0,
 ))
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -52,6 +53,7 @@ function leave(): void {
     :can-start="canStart"
     :error="onlineRoom.error.value"
     @start="onlineRoom.start"
+    @claim="onlineRoom.claimLocalControls"
     @remove="onlineRoom.removeLocalFighter"
     @leave="leave"
   />
