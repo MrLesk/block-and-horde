@@ -38,7 +38,7 @@ describe('online host authority', () => {
     const authority = new FakeAuthority()
     const runtime = fakeRuntime(authority)
     const states: Array<{ peerId: string, packet: ArrayBuffer }> = []
-    const controls: Array<{ peerId: string, message: string }> = []
+    const controls: Array<{ peerId: string, type: ControlEnvelope['type'], body?: Record<string, unknown> }> = []
     const match = new OnlineHostMatch({
       runtime,
       identity: hostIdentity,
@@ -47,7 +47,7 @@ describe('online host authority', () => {
       input: { sample: () => ({ movement: { x: 0, y: 0 }, aim: { x: 1, y: 0 }, fire: false, weaponSwitch: 'none' }) },
       readGamepads: () => [],
       sendState: (peerId, packet) => states.push({ peerId, packet }),
-      sendControl: (peerId, message) => controls.push({ peerId, message }),
+      sendControl: (peerId, type, body) => controls.push({ peerId, type, body }),
       onSnapshot: vi.fn(),
     }, 9n)
 
@@ -71,15 +71,15 @@ describe('online host authority', () => {
     expect(match.advanceBy(17)).toBe(1)
     expect(states).toHaveLength(1)
     expect(states[0]?.packet).toBeInstanceOf(ArrayBuffer)
-    const eventMessage = controls.map(item => JSON.parse(item.message)).find(message => message.type === 'control.gameplayEvents')
-    expect(eventMessage.body).toHaveProperty('events')
-    expect(eventMessage.body).not.toHaveProperty('publications')
-    expect(eventMessage.body).not.toHaveProperty('snapshot')
+    const eventMessage = controls.find(message => message.type === 'control.gameplayEvents')
+    expect(eventMessage?.body).toHaveProperty('events')
+    expect(eventMessage?.body).not.toHaveProperty('publications')
+    expect(eventMessage?.body).not.toHaveProperty('snapshot')
   })
 
   it('authors pause, results, restart, and guest removal on the same Rust authority', () => {
     const authority = new FakeAuthority()
-    const controls: string[] = []
+    const controls: Array<{ type: ControlEnvelope['type'], body?: Record<string, unknown> }> = []
     const match = new OnlineHostMatch({
       runtime: fakeRuntime(authority),
       identity: hostIdentity,
@@ -88,18 +88,18 @@ describe('online host authority', () => {
       input: { sample: () => ({ movement: { x: 0, y: 0 }, aim: { x: 1, y: 0 }, fire: false, weaponSwitch: 'none' }) },
       readGamepads: () => [],
       sendState: vi.fn(),
-      sendControl: (_peerId, message) => controls.push(message),
+      sendControl: (_peerId, type, body) => controls.push({ type, body }),
       onSnapshot: vi.fn(),
     }, 11n)
 
     match.pause()
     match.resume()
     match.finish()
-    expect(controls.map(message => JSON.parse(message).type)).toEqual(expect.arrayContaining([
+    expect(controls.map(message => message.type)).toEqual(expect.arrayContaining([
       'control.pause', 'control.resume', 'control.gameplayEvents', 'control.results',
     ]))
     match.restart()
-    expect(controls.map(message => JSON.parse(message)).find(message => message.type === 'control.restart')?.body.matchId).toBe('match-2')
+    expect(controls.find(message => message.type === 'control.restart')?.body?.matchId).toBe('match-2')
     match.peerLeft(guestPeer.peerId)
     expect(authority.removed).toContain('player-2')
     expect(authority.instanceCount).toBe(1)
@@ -158,6 +158,43 @@ describe('online host authority', () => {
 })
 
 describe('online guest projection', () => {
+  it('predicts owned movement and fire feedback without creating guest authority state', () => {
+    authorityCreations = 0
+    const runtime = fakeRuntime()
+    const match = new OnlineGuestMatch({
+      runtime,
+      identity: guestIdentity,
+      host: hostPeer,
+      fighter: { ...localFighter, playerId: 'player-2' },
+      input: { sample: () => ({ movement: { x: 1, y: 0 }, aim: { x: 0, y: 1 }, fire: true, weaponSwitch: 'none' }) },
+      readGamepads: () => [],
+      sendState: vi.fn(),
+      sendControl: vi.fn(),
+      onSnapshot: vi.fn(),
+    })
+    const prediction = runtime.presentLocalInputPrediction as ReturnType<typeof vi.fn>
+
+    match.advanceBy(17)
+    expect(JSON.parse(prediction.mock.calls[0]![0])).toMatchObject({ playerId: 'player-2', sequence: '1', fire: true })
+    const firstAck = snapshot('running', '1')
+    firstAck.lastAppliedInputs = [{ playerId: 'player-2', sequence: '1' }]
+    match.acceptSnapshot(buffer(JSON.stringify(firstAck)))
+    expect(prediction).toHaveBeenCalledTimes(1)
+
+    match.advanceBy(17)
+    const delayedAck = snapshot('running', '2')
+    delayedAck.lastAppliedInputs = [{ playerId: 'player-2', sequence: '1' }]
+    match.acceptSnapshot(buffer(JSON.stringify(delayedAck)))
+    expect(prediction).toHaveBeenCalledTimes(3)
+    expect(JSON.parse(prediction.mock.calls[2]![0]).sequence).toBe('2')
+
+    const caughtUp = snapshot('running', '3')
+    caughtUp.lastAppliedInputs = [{ playerId: 'player-2', sequence: '2' }]
+    match.acceptSnapshot(buffer(JSON.stringify(caughtUp)))
+    expect(prediction).toHaveBeenCalledTimes(3)
+    expect(authorityCreations).toBe(0)
+  })
+
   it('tolerates dropped and reordered state while keeping reliable lifecycle ahead of delayed snapshots', () => {
     authorityCreations = 0
     const runtime = fakeRuntime()
@@ -229,6 +266,7 @@ function fakeRuntime(authority?: FakeAuthority): BrowserGameRuntime {
     default: async () => {},
     presentSnapshot: vi.fn(),
     presentStepOutput: vi.fn(),
+    presentLocalInputPrediction: vi.fn(),
     presentationActive: () => true,
     presentationDiagnostics: () => '{}',
     setPresentationActive: vi.fn(),

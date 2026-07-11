@@ -5,7 +5,8 @@ use serde::Serialize;
 
 use crate::simulation::{
     ArenaObjectKind, ArenaObjectStatus, EnemyKind, EventId, GameplayEvent, GameplayEventKind,
-    GameplaySnapshot, MatchId, PickupKind, PlayerId, ProjectileKind, StableId, StepOutput, Vector2,
+    GameplaySnapshot, MatchId, PickupKind, PlayerId, PlayerInput, PlayerStatus, ProjectileKind,
+    StableId, StepOutput, Vector2,
 };
 
 use super::normalize_focus;
@@ -106,6 +107,9 @@ pub struct PresentationModel {
     moved_ids: BTreeSet<StableId>,
     retired_match_ids: BTreeSet<MatchId>,
     focus_player_ids: Vec<PlayerId>,
+    alive_player_ids: BTreeSet<PlayerId>,
+    prediction_fire_down: BTreeSet<PlayerId>,
+    prediction_effect_sequence: u64,
     match_id: Option<MatchId>,
     snapshot_sequence: Option<u64>,
     last_event_id: Option<EventId>,
@@ -198,6 +202,59 @@ impl PresentationModel {
         }
     }
 
+    pub fn apply_local_prediction(&mut self, input: &PlayerInput) {
+        if !self.alive_player_ids.contains(&input.player_id) {
+            self.prediction_fire_down.remove(&input.player_id);
+            return;
+        }
+        let Some(stable_id) = self.entities.iter().find_map(|(stable_id, entity)| {
+            (entity.kind == VisualKind::Player
+                && entity.player_id.as_ref() == Some(&input.player_id))
+            .then_some(*stable_id)
+        }) else {
+            return;
+        };
+        let Some(entity) = self.entities.get_mut(&stable_id) else {
+            return;
+        };
+        let base = self
+            .interpolation
+            .remove(&stable_id)
+            .map_or(entity.position, |(_, target)| target);
+        let position =
+            crate::simulation::predict_unobstructed_player_position(base, input.movement);
+        let rotation = aim_rotation(input.aim);
+        if entity.position != position || entity.rotation_radians != rotation {
+            entity.position = position;
+            entity.rotation_radians = rotation;
+            entity.depth = actor_depth(position.y);
+            self.moved_ids.insert(stable_id);
+            self.entity_revision = self.entity_revision.wrapping_add(1);
+            self.motion_revision = self.motion_revision.wrapping_add(1);
+            self.reframe_camera();
+        }
+
+        let fire_edge = input.fire && self.prediction_fire_down.insert(input.player_id.clone());
+        if !input.fire {
+            self.prediction_fire_down.remove(&input.player_id);
+        }
+        if fire_edge {
+            let event_id = EventId(u64::MAX - self.prediction_effect_sequence);
+            self.prediction_effect_sequence = self.prediction_effect_sequence.wrapping_add(1);
+            self.effects.insert(
+                event_id,
+                EffectCue {
+                    event_id,
+                    kind: EffectKind::WeaponFire,
+                    position,
+                    diameter: 0.8,
+                    expires_at_host_tick: self.host_tick.saturating_add(EFFECT_LIFETIME_TICKS),
+                },
+            );
+            self.effect_revision = self.effect_revision.wrapping_add(1);
+        }
+    }
+
     pub fn camera(&self) -> CameraFrame {
         self.camera
     }
@@ -269,7 +326,15 @@ impl PresentationModel {
             self.interpolation.clear();
             self.moved_ids.clear();
             self.interpolation_elapsed = 0.0;
+            self.prediction_fire_down.clear();
         }
+
+        self.alive_player_ids = snapshot
+            .players
+            .iter()
+            .filter(|player| player.status == PlayerStatus::Alive)
+            .map(|player| player.player_id.clone())
+            .collect();
 
         let targets = visual_entities(&snapshot);
         let mut presented = BTreeMap::new();
@@ -588,8 +653,8 @@ fn actor_depth(y: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use crate::simulation::{
-        GameplayEvent, GameplayEventKind, MatchAuthority, PlayerId, PlayerRegistration, WaveStatus,
-        WaveTransitionEvent,
+        GameplayEvent, GameplayEventKind, MatchAuthority, PlayerId, PlayerInput,
+        PlayerRegistration, WaveStatus, WaveTransitionEvent, WeaponSwitchIntent,
     };
 
     use super::*;
@@ -847,6 +912,67 @@ mod tests {
         });
         assert_eq!(model.entities[&moving_id].position.x, 8.0);
         assert!(model.interpolation.is_empty());
+    }
+
+    #[test]
+    fn local_prediction_moves_only_the_owned_alive_fighter_and_replays_from_the_host_target() {
+        let mut first = snapshot_with_players(&[(0.0, 0.0), (4.0, 0.0)]);
+        first.snapshot_sequence = 1;
+        let owned_id = first.players[0].id;
+        let other_id = first.players[1].id;
+        let input = PlayerInput {
+            player_id: PlayerId("player-1".into()),
+            sequence: 1,
+            movement: Vector2 { x: 1.0, y: 0.0 },
+            aim: Vector2 { x: 0.0, y: 1.0 },
+            fire: true,
+            weapon_switch: WeaponSwitchIntent::None,
+        };
+
+        let mut model = PresentationModel::default();
+        model.apply(StepOutput {
+            publications: vec![first.clone()],
+            events: Vec::new(),
+        });
+        model.apply_local_prediction(&input);
+        assert_eq!(
+            model.entities[&owned_id].position,
+            Vector2 { x: 0.09, y: 0.0 }
+        );
+        assert_eq!(
+            model.entities[&owned_id].rotation_radians,
+            std::f32::consts::FRAC_PI_2
+        );
+        assert_eq!(
+            model.entities[&other_id].position,
+            Vector2 { x: 4.0, y: 0.0 }
+        );
+        assert_eq!(model.effects.len(), 1);
+        model.apply_local_prediction(&input);
+        assert_eq!(model.effects.len(), 1);
+
+        let mut host = first;
+        host.snapshot_sequence = 2;
+        model.apply(StepOutput {
+            publications: vec![host],
+            events: Vec::new(),
+        });
+        model.apply_local_prediction(&input);
+        assert_eq!(
+            model.entities[&owned_id].position,
+            Vector2 { x: 0.09, y: 0.0 }
+        );
+
+        let release = PlayerInput {
+            fire: false,
+            ..input.clone()
+        };
+        model.apply_local_prediction(&release);
+        model.apply_local_prediction(&PlayerInput {
+            sequence: 2,
+            ..input
+        });
+        assert_eq!(model.effects.len(), 2);
     }
 
     #[test]

@@ -1,6 +1,8 @@
 export const protocolVersion = 1
 export const maximumJsonEnvelopeBytes = 64 * 1024
 export const connectionDeadlineMilliseconds = 20_000
+export const healthPingIntervalMilliseconds = 15_000
+export const healthTimeoutMilliseconds = 45_000
 export const controlChannelLabel = 'bh-control-v1'
 export const stateChannelLabel = 'bh-state-v1'
 export const directIceServers: RTCIceServer[] = [
@@ -81,6 +83,7 @@ const serverMessageTypes = new Set([
   'protocol.error',
   'signal.offer',
   'signal.answer',
+  'signal.ready',
   'signal.candidate',
 ])
 
@@ -420,6 +423,7 @@ export function createControlMessage(
   sequence: bigint,
   body: Record<string, unknown> = {},
 ): string {
+  if ('sequence' in body) throw new ProtocolViolation('Control sequence is session-owned.')
   const envelope = createClientEnvelope(type, identity.roomId, {
     role: identity.role,
     peerId: identity.peerId,
@@ -569,6 +573,11 @@ function validateServerBody(envelope: SignalingEnvelope): void {
     if (description.type !== expected || typeof description.sdp !== 'string' || description.sdp.length === 0) {
       throw new ProtocolViolation('Invalid session description.')
     }
+    return
+  }
+  if (envelope.type === 'signal.ready') {
+    exactKeys(body, ['targetPeerId'])
+    assertPeerId(body.targetPeerId)
     return
   }
   exactKeys(body, ['targetPeerId', 'candidate'])

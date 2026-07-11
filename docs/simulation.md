@@ -352,10 +352,10 @@ guests. Events describe discrete results that must be presented once. A
 snapshot never contains Bevy presentation entities, DOM state, connection
 objects, or Cloudflare state.
 
-Presentation may interpolate snapshots. A guest may layer local prediction on
-its own movement and immediate weapon feedback only. Prediction is discarded or
-reconciled when the corresponding host acknowledgement arrives and cannot add
-authoritative entities or outcomes.
+Presentation interpolates snapshots. A guest layers local prediction on its own
+movement, aim, and immediate fire-edge feedback only. It removes acknowledged
+input sequences and reapplies the bounded unacknowledged remainder from the
+newest host position. Prediction cannot add authoritative entities or outcomes.
 
 Unknown fields, unknown enum values, invalid numbers, stale input sequences,
 and sender/player mismatches are rejected before gameplay state changes.

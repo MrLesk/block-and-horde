@@ -4,7 +4,7 @@ title: Connect host authority gameplay to online room UX
 status: Done
 assignee: []
 created_date: '2026-07-11 13:07'
-updated_date: '2026-07-11 15:28'
+updated_date: '2026-07-11 16:50'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.4
@@ -27,13 +27,21 @@ Wire host and guest lobby flows to direct peer connections, carry binary Lightye
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-Expose the strict Rust binary codecs to the browser, add one persistent online-room controller across lobby and arena routes, run the existing match authority only on the host, send guest input and host snapshots only on the binary state channel, send lifecycle/events only on the reliable control channel, and cover lobby, pause, disconnect, results, restart, and host-loss flows.
+1. Keep host authority and binary Lightyear state as the only gameplay path. 2. Add bounded presentation-only guest movement, aim, and fire-edge prediction reconciled by host input acknowledgements. 3. Centralize reliable-control sequencing in the room session and carry health pings only on the direct control DataChannel. 4. Verify lifecycle, prediction boundaries, strict ordering, and no Cloudflare gameplay traffic.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Completion audit will add presentation-only guest prediction for owned movement and immediate weapon feedback, plus centralized reliable-control sequencing so DataChannel health pings cannot conflict with lifecycle messages.
+
+Implemented bounded guest presentation prediction, session-owned control sequencing, 15-second DataChannel pings with a 45-second inactivity timeout, and an exact signal.ready confirmation so the 20-second setup deadline begins only after both remote descriptions are applied. Full validation passes with 114 Rust, 43 application, and 10 Durable Object tests plus real browser smokes.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Connected the host-owned Rust authority to direct browser rooms. Guests now send authorized binary inputs through Lightyear raw links and receive host-authored binary snapshots, while reliable JSON control carries bounded gameplay events and room lifecycle. Added host/invite lobbies, online arena routing, pause/results/restart flows, unsupported-network retry, guest leave, lobby promotion, running host-loss handling, strict restart ordering, and browser smokes. Verified with the full validation suite: lint, Nuxt and Worker typechecks, 113 Rust tests, 35 application tests, 9 Durable Object tests, presentation smoke, Cloudflare dry-run and Worker smoke, real host-and-guest lifecycle smoke, Rust formatting, and clean diff checks.
+Completed direct host-authority gameplay with bounded guest-only presentation prediction and acknowledgement reconciliation. Centralized all reliable control sequencing in the room session, added lightweight DataChannel health checks, and added transient connection-ready signaling without storing or relaying gameplay. Verified lifecycle ordering, failure handling, and authority boundaries through unit, Durable Object, and Chromium coverage.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

@@ -4,7 +4,7 @@ title: Implement direct WebRTC rooms and hibernating Cloudflare signaling
 status: Done
 assignee: []
 created_date: '2026-07-10 22:50'
-updated_date: '2026-07-11 15:42'
+updated_date: '2026-07-11 16:50'
 labels: []
 dependencies: []
 parent_task_id: TASK-107
@@ -31,10 +31,16 @@ Implement one host RTCPeerConnection per guest with the canonical control and st
 Deliver online rooms in four validated slices: hibernating Cloudflare signaling, strict STUN-only peer connections, host-authored gameplay transport and room UX, then real-browser and synthetic scale validation.
 <!-- SECTION:PLAN:END -->
 
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Completion audit added the previously weak direct evidence: guest prediction, DataChannel health pings, exact post-description deadline confirmation, real browser STUN discovery, state impairment, failure cleanup, and fresh retry. Full validation passes.
+<!-- SECTION:NOTES:END -->
+
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Delivered the complete direct online room stack: hibernating SQLite Durable Object signaling, strict STUN-only peer setup, exact control/state DataChannels, host-owned Rust authority over Lightyear raw links, online lobby and match lifecycle, canonical unsupported-network retry, structural-only persistence, and real/synthetic scale validation. Cloudflare remains static hosting and signaling only; all gameplay stays on direct browser channels.
+Completed exact direct WebRTC rooms and hibernating signaling: binary host-authored Lightyear gameplay, session-ordered reliable control and health traffic, bounded guest presentation prediction, confirmed connection deadlines, canonical failure/retry, static-first Cloudflare delivery, and structural-only SQLite Durable Object coordination. All focused and full validation gates pass.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

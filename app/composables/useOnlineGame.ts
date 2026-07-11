@@ -40,7 +40,7 @@ export function useOnlineGame() {
           peers: onlineRoom.peers.value,
           input,
           readGamepads: browserGamepads,
-          sendControl: (peerId, message) => onlineRoom.sendControl(peerId, message),
+          sendControl: (peerId, type, body) => onlineRoom.sendControl(peerId, type, body),
           sendState: (peerId, packet) => onlineRoom.sendState(peerId, packet),
           onSnapshot: value => snapshot.value = value,
         }, randomSeed())
@@ -63,7 +63,7 @@ export function useOnlineGame() {
           fighter,
           input,
           readGamepads: browserGamepads,
-          sendControl: (peerId, message) => onlineRoom.sendControl(peerId, message),
+          sendControl: (peerId, type, body) => onlineRoom.sendControl(peerId, type, body),
           sendState: (peerId, packet) => onlineRoom.sendState(peerId, packet),
           onSnapshot: value => snapshot.value = value,
         })

@@ -13,10 +13,10 @@ import { FixedStepAccumulator } from '../runtime/local-match'
 import type { GamepadReading } from '../runtime/local-roster'
 import { presentationAudio } from '../runtime/audio'
 
-import { createControlMessage, type ControlEnvelope, type PeerIdentity, type RoomIdentity } from './contracts'
+import type { ControlEnvelope, ControlMessageType, PeerIdentity, RoomIdentity } from './contracts'
 
 interface MatchTransport {
-  sendControl: (peerId: string, message: string) => void
+  sendControl: (peerId: string, type: ControlMessageType, body?: Record<string, unknown>) => void
   sendState: (peerId: string, packet: ArrayBuffer) => void
 }
 
@@ -37,7 +37,6 @@ export class OnlineHostMatch {
   readonly #inputSources = new Map<string, string>()
   readonly #peerPlayers = new Map<string, string>()
   readonly #sequences = new Map<string, bigint>()
-  readonly #controlSequences = new Map<string, bigint>()
   readonly #guestInputSequences = new Map<string, bigint>()
   readonly #links = new Map<string, RawGameplayLink>()
   readonly #clock = new FixedStepAccumulator()
@@ -120,7 +119,6 @@ export class OnlineHostMatch {
     const playerId = this.#peerPlayers.get(peerId)
     if (!playerId) return
     this.#peerPlayers.delete(peerId)
-    this.#controlSequences.delete(peerId)
     this.#guestInputSequences.delete(peerId)
     this.#links.delete(peerId)
     this.#authority.removePlayer(playerId)
@@ -227,9 +225,7 @@ export class OnlineHostMatch {
 
   #broadcastControl(type: 'control.pause' | 'control.resume' | 'control.restart' | 'control.results' | 'control.gameplayEvents', body: Record<string, unknown> = {}): void {
     for (const peerId of this.#peerPlayers.keys()) {
-      const sequence = (this.#controlSequences.get(peerId) ?? 0n) + 1n
-      this.#controlSequences.set(peerId, sequence)
-      this.#options.sendControl(peerId, createControlMessage(this.#options.identity, type, sequence, body))
+      this.#options.sendControl(peerId, type, body)
     }
   }
 
@@ -261,6 +257,7 @@ export class OnlineGuestMatch {
   #expectedMatchId: string | null = null
   #pendingSnapshot: GameplaySnapshot | null = null
   #pendingResult: MatchResult | null = null
+  readonly #pendingInputs: PlayerInput[] = []
 
   constructor(options: OnlineGuestMatchOptions) {
     this.#options = options
@@ -291,6 +288,9 @@ export class OnlineGuestMatch {
       const bytes = this.#options.runtime.encodePlayerInput(JSON.stringify(input))
       this.#link.pushOutbound(bytes)
       this.#options.sendState(this.#options.host.peerId, ownedBuffer(this.#link.takeOutbound()))
+      this.#pendingInputs.push(input)
+      if (this.#pendingInputs.length > 64) this.#pendingInputs.shift()
+      this.#options.runtime.presentLocalInputPrediction(JSON.stringify(input))
     }
     return ticks
   }
@@ -334,6 +334,22 @@ export class OnlineGuestMatch {
     }
     this.#snapshot = snapshot
     this.#options.runtime.presentSnapshot(JSON.stringify(snapshot))
+    const acknowledged = snapshot.lastAppliedInputs.find(item => (
+      item.playerId === this.#options.identity.playerId
+    ))
+    if (acknowledged) {
+      const sequence = BigInt(acknowledged.sequence)
+      while (this.#pendingInputs[0] && BigInt(this.#pendingInputs[0].sequence) <= sequence) {
+        this.#pendingInputs.shift()
+      }
+    }
+    if (snapshot.phase === 'running') {
+      for (const input of this.#pendingInputs) {
+        this.#options.runtime.presentLocalInputPrediction(JSON.stringify(input))
+      }
+    } else {
+      this.#pendingInputs.length = 0
+    }
     this.#options.onSnapshot(snapshot)
   }
 
@@ -345,16 +361,19 @@ export class OnlineGuestMatch {
       return
     }
     if (message.type === 'control.results') {
+      this.#pendingInputs.length = 0
       this.#forcedPhase = 'results'
       this.#pendingResult = message.body.result as MatchResult
       if (this.#snapshot) this.#snapshot = { ...this.#snapshot, phase: 'results', result: this.#pendingResult }
     } else if (message.type === 'control.pause') {
+      this.#pendingInputs.length = 0
       this.#forcedPhase = 'paused'
       if (this.#snapshot) this.#snapshot = { ...this.#snapshot, phase: 'paused' }
     } else if (message.type === 'control.resume' || message.type === 'control.restart') {
       this.#forcedPhase = 'running'
       this.#pendingResult = null
       if (message.type === 'control.restart') {
+        this.#pendingInputs.length = 0
         const matchId = message.body.matchId as string
         if (this.#snapshot?.matchId !== matchId) {
           if (this.#snapshot) this.#retiredMatchIds.add(this.#snapshot.matchId)
@@ -388,6 +407,7 @@ export class OnlineGuestMatch {
     this.#expectedMatchId = null
     this.#pendingSnapshot = null
     this.#pendingResult = null
+    this.#pendingInputs.length = 0
     this.#lastSnapshotSequence = -1n
     this.#clock.reset()
   }

@@ -13,7 +13,9 @@ pub const OWNS_GAMEPLAY_STATE: bool = false;
 pub const GAME_CANVAS_SELECTOR: &str = "#block-and-horde-canvas";
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use browser::{active, diagnostics, enqueue_focus, enqueue_update, set_active, start};
+pub(crate) use browser::{
+    active, diagnostics, enqueue_focus, enqueue_prediction, enqueue_update, set_active, start,
+};
 
 pub const fn host_tick(snapshot: &GameplaySnapshot) -> u64 {
     snapshot.host_tick

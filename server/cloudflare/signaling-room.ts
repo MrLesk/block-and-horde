@@ -330,7 +330,7 @@ export class RoomSignalingDurableObject extends DurableObject<CloudflareEnv> {
     const room = this.room()
     if (!room) throw new SignalingProtocolError('room-not-found', 'The room no longer exists.')
     const senderIsHost = attachment.peerId === room.host_peer_id
-    if ((message.type === 'signal.offer' && !senderIsHost)
+    if (((message.type === 'signal.offer' || message.type === 'signal.ready') && !senderIsHost)
       || (message.type === 'signal.answer' && senderIsHost)
       || (senderIsHost && !this.member(targetPeerId))
       || (!senderIsHost && targetPeerId !== room.host_peer_id)) {

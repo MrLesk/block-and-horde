@@ -266,6 +266,7 @@ export interface BrowserGameRuntime {
   default: () => Promise<unknown>
   presentSnapshot: (snapshot: string) => void
   presentStepOutput: (output: string) => void
+  presentLocalInputPrediction: (input: string) => void
   presentationActive: () => boolean
   presentationDiagnostics: () => string
   setPresentationActive: (active: boolean) => void

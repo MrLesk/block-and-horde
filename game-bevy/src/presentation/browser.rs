@@ -12,7 +12,7 @@ use bevy::{
 };
 use wasm_bindgen::JsValue;
 
-use crate::simulation::{EventId, PlayerId, StableId, StepOutput};
+use crate::simulation::{EventId, PlayerId, PlayerInput, StableId, StepOutput};
 
 use super::{
     model::{EffectKind, PresentationDiagnostics, PresentationModel, VisualEntity, VisualKind},
@@ -22,6 +22,7 @@ use super::{
 thread_local! {
     static PENDING_UPDATES: RefCell<PresentationInbox> = RefCell::new(PresentationInbox::default());
     static PENDING_FOCUS: RefCell<Option<Vec<PlayerId>>> = const { RefCell::new(None) };
+    static PENDING_PREDICTIONS: RefCell<Vec<PlayerInput>> = const { RefCell::new(Vec::new()) };
     static STARTED: Cell<bool> = const { Cell::new(false) };
     static REQUESTED_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static APPLIED_ACTIVE: Cell<bool> = const { Cell::new(false) };
@@ -73,6 +74,16 @@ pub(crate) fn enqueue_update(update: StepOutput) {
 
 pub(crate) fn enqueue_focus(player_ids: Vec<PlayerId>) {
     PENDING_FOCUS.with(|pending| *pending.borrow_mut() = Some(player_ids));
+}
+
+pub(crate) fn enqueue_prediction(input: PlayerInput) {
+    PENDING_PREDICTIONS.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        pending.push(input);
+        if pending.len() > 128 {
+            pending.remove(0);
+        }
+    });
 }
 
 pub(crate) fn set_active(active: bool) {
@@ -240,6 +251,11 @@ fn consume_updates(
     PENDING_UPDATES.with(|pending| {
         for update in pending.borrow_mut().drain() {
             model.apply(update);
+        }
+    });
+    PENDING_PREDICTIONS.with(|pending| {
+        for input in pending.borrow_mut().drain(..) {
+            model.apply_local_prediction(&input);
         }
     });
 }

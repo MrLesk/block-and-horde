@@ -33,7 +33,9 @@ export class DirectPeer {
   #control: RTCDataChannel | null = null
   #state: RTCDataChannel | null = null
   #deadline: ReturnType<typeof setTimeout> | null = null
+  #localDescriptionApplied = false
   #remoteDescriptionApplied = false
+  #remotePeerDescriptionApplied = false
   #ready = false
   #closed = false
   readonly #pendingCandidates: RTCIceCandidateInit[] = []
@@ -73,6 +75,8 @@ export class DirectPeer {
     if (this.#options.role !== 'host') throw new ProtocolViolation('Only the host creates offers.')
     const description = await this.connection.createOffer()
     await this.connection.setLocalDescription(description)
+    this.#localDescriptionApplied = true
+    this.#startDeadlineIfDescriptionsApplied()
     return requireLocalDescription(this.connection)
   }
 
@@ -83,6 +87,8 @@ export class DirectPeer {
     await this.#applyRemoteDescription(description)
     const answer = await this.connection.createAnswer()
     await this.connection.setLocalDescription(answer)
+    this.#localDescriptionApplied = true
+    this.#startDeadlineIfDescriptionsApplied()
     return requireLocalDescription(this.connection)
   }
 
@@ -91,6 +97,15 @@ export class DirectPeer {
       throw new ProtocolViolation('Invalid answer direction.')
     }
     await this.#applyRemoteDescription(description)
+    this.#remotePeerDescriptionApplied = true
+    this.#startDeadlineIfDescriptionsApplied()
+  }
+
+  confirmRemotePeerDescriptionApplied(): void {
+    if (this.#options.role !== 'guest') throw new ProtocolViolation('Only a guest accepts connection confirmation.')
+    this.#remotePeerDescriptionApplied = true
+    this.#startDeadlineIfDescriptionsApplied()
+    this.#markReadyIfComplete()
   }
 
   async addCandidate(candidate: RTCIceCandidateInit): Promise<void> {
@@ -129,12 +144,18 @@ export class DirectPeer {
     for (const candidate of this.#pendingCandidates.splice(0)) {
       await this.connection.addIceCandidate(candidate)
     }
+    this.#startDeadlineIfDescriptionsApplied()
+    this.#markReadyIfComplete()
+  }
+
+  #startDeadlineIfDescriptionsApplied(): void {
+    if (this.#closed || this.#ready || this.#deadline !== null || !this.#localDescriptionApplied
+      || !this.#remoteDescriptionApplied || !this.#remotePeerDescriptionApplied) return
     const set = this.#options.setDeadline ?? setTimeout
     this.#deadline = set(
       () => this.#fail(new ProtocolViolation('Direct connection timed out.')),
       connectionDeadlineMilliseconds,
     )
-    this.#markReadyIfComplete()
   }
 
   #acceptGuestChannel(channel: RTCDataChannel): void {
@@ -194,7 +215,7 @@ export class DirectPeer {
   }
 
   #markReadyIfComplete(): void {
-    if (this.#closed || this.#ready || !this.#remoteDescriptionApplied
+    if (this.#closed || this.#ready || !this.#localDescriptionApplied || !this.#remoteDescriptionApplied
       || this.#control?.readyState !== 'open' || this.#state?.readyState !== 'open') return
     this.#ready = true
     this.#clearDeadline()

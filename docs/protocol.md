@@ -88,14 +88,17 @@ Signaling messages cover:
   lobby
 - room created, join accepted/rejected, peer joined/left, host promoted, host
   changed, host lost, and room ended
-- SDP offer, SDP answer, and ICE candidate relay to one intended peer
+- SDP offer, SDP answer, connection-ready confirmation, and ICE candidate relay
+  to one intended peer
 - protocol error
 
 Client message types are `room.create`, `room.join`, `room.resume`,
 `room.leave`, `room.lock`, `room.returnToLobby`, `signal.offer`,
-`signal.answer`, and `signal.candidate`. Offers travel only from host to guest;
-answers travel only from guest to host; candidates travel only between a guest
-and the host. Guest-to-guest relay and an unauthorized target are invalid.
+`signal.answer`, `signal.ready`, and `signal.candidate`. Offers travel only from
+host to guest; answers travel only from guest to host; `signal.ready` travels
+only from the host after it applies that answer; candidates travel only between
+a guest and the host. Guest-to-guest relay and an unauthorized target are
+invalid.
 
 Join rejection reasons are structural room outcomes such as room not found,
 room already running, duplicate browser session, or host recovery in progress.
@@ -153,7 +156,9 @@ are invalid on `bh-control-v1`.
 
 Reliable control types are `control.ping`, `control.pong`, `control.pause`,
 `control.resume`, `control.restart`, `control.disconnect`, `control.results`,
-and `control.gameplayEvents`. Every body carries a monotonic `sequence`.
+and `control.gameplayEvents`. Every body carries a monotonic `sequence`. The
+room session owns one outgoing control sequence per direct peer, including ping
+and pong, so health traffic cannot race lifecycle or gameplay events.
 `control.restart` also carries the new `matchId`, so guests admit the next
 run only after the reliable restart transition even when state packets arrive
 out of order. Input sequences remain monotonic across same-room restarts.
@@ -182,8 +187,10 @@ only the match ID named by the ordered control transition.
 ## Connection Deadline And Outcome
 
 After both peers have applied their remote descriptions, each side starts a
-20-second deadline. Both `bh-control-v1` and `bh-state-v1` must be open before
-the deadline. The attempt fails immediately if the peer connection reaches
+20-second deadline. The host knows this when it applies the guest answer and
+then relays `signal.ready`; the guest starts only after receiving that
+confirmation. Both `bh-control-v1` and `bh-state-v1` must be open before the
+deadline. The attempt fails immediately if the peer connection reaches
 `failed` first.
 
 Failure performs these actions in order:
@@ -333,11 +340,12 @@ The host applies input, advances fixed ticks, resolves physics and gameplay,
 emits events, and publishes snapshots. The host also presents those same
 snapshots locally.
 
-Guests interpolate host snapshots. A guest may predict only its own movement
-and immediate feedback for its own weapon action. Prediction never authors
+Guests interpolate host snapshots. A guest predicts its own movement, aim, and
+fire-edge feedback in Bevy presentation only. It retains at most 64
+unacknowledged inputs, removes sequences covered by the host snapshot, and
+replays the remainder from the newest host position. Prediction never authors
 damage, ammo consumption, cooldown completion, projectiles, pickups,
 placements, enemies, structures, Momentum, score, waves, or match state.
-Host acknowledgement reconciles and replaces predicted presentation.
 
 ## Admission And Disconnects
 
@@ -353,5 +361,6 @@ remains alive. Removing the final alive fighter ends the match with
 fighter ends the match with `noPlayersRemaining`. Both outcomes resolve
 immediately from running or paused state. A running host loss ends the room.
 
-Gameplay liveness and latency checks use DataChannel pings. Signaling WebSockets
-do not carry gameplay health traffic.
+Gameplay liveness and latency checks use reliable DataChannel pings every 15
+seconds. A peer with no inbound DataChannel activity for 45 seconds is retired.
+Signaling WebSockets do not carry gameplay health traffic.

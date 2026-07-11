@@ -30,6 +30,7 @@ export type ClientSignalingMessage =
   | SignalingEnvelope<{ browserSessionId: string }>
   | SignalingEnvelope<Record<string, never>>
   | SignalingEnvelope<{ targetPeerId: string, description: RTCSessionDescriptionInit }>
+  | SignalingEnvelope<{ targetPeerId: string }>
   | SignalingEnvelope<{ targetPeerId: string, candidate: RTCIceCandidateInit }>
 
 const identifierPattern = /^[A-Za-z0-9_-]{1,80}$/
@@ -47,6 +48,7 @@ const clientTypes = new Set([
   'room.returnToLobby',
   'signal.offer',
   'signal.answer',
+  'signal.ready',
   'signal.candidate',
 ])
 
@@ -172,6 +174,13 @@ function validateBody(type: string, value: unknown): void {
     const expected = type === 'signal.offer' ? 'offer' : 'answer'
     if (value.description.type !== expected || typeof value.description.sdp !== 'string' || value.description.sdp.length === 0) {
       throw new SignalingProtocolError('invalid-description', 'The session description is not valid.')
+    }
+    return
+  }
+  if (type === 'signal.ready') {
+    assertExactKeys(value, ['targetPeerId'])
+    if (!isPeerId(value.targetPeerId)) {
+      throw new SignalingProtocolError('invalid-target', 'The signaling target is not valid.')
     }
     return
   }

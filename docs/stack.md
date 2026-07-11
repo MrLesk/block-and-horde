@@ -108,9 +108,11 @@ validation: focused fighter count, presented fighter count, and the current
 camera frame. The diagnostics contain no authority handle and cannot change
 simulation or presentation state.
 
-Guests interpolate host-authored state. A guest may predict only movement for
-its own fighter and immediate feedback for that fighter's weapon action. Enemy
-state, damage, projectiles, pickups, placement, structures, waves, Momentum,
+Guests interpolate host-authored state. A guest retains at most 64
+unacknowledged owned inputs and applies them to presentation-only movement, aim,
+and a fire-edge cue. Each host acknowledgement removes completed inputs and
+replays the remainder from the newest host position. Enemy state, damage,
+projectiles, pickups, placement, ammo, cooldowns, structures, waves, Momentum,
 score, and match lifecycle remain host-authored.
 
 ## Browser Networking
@@ -143,7 +145,9 @@ the Rust codec validates packet direction and content before authority or
 presentation code receives it.
 
 Connection setup has a 20-second deadline beginning after both peers apply
-their remote descriptions. The attempt also fails immediately if the peer
+their remote descriptions. The host relays one transient `signal.ready`
+confirmation after applying the guest answer so the guest cannot start the
+deadline early. The attempt also fails immediately if the peer
 connection reaches `failed` before both DataChannels are open. Failure closes
 the peer and produces the player-facing unsupported-network outcome defined in
 [gameplay.md](gameplay.md). Retry creates a fresh signaling socket and
@@ -168,10 +172,14 @@ It persists only structural room changes:
 - room phase
 - expiry
 
-SDP offers, SDP answers, and ICE candidates are relayed only to the intended
-socket and are never persisted. Gameplay input, snapshots, events, pings, and
-health data never enter signaling storage. Gameplay health pings travel on the
-direct DataChannel.
+SDP offers, SDP answers, connection-ready confirmations, and ICE candidates are
+relayed only to the intended socket and are never persisted. Gameplay input,
+snapshots, events, pings, and
+health data never enter signaling storage. Gameplay health pings travel on
+`bh-control-v1`. Each browser sends one ping per ready peer every 15 seconds and
+retires a peer after 45 seconds without inbound DataChannel activity. Ping,
+pong, lifecycle, and event messages share one session-owned monotonic control
+sequence.
 
 Signaling accepts only the exact protocol envelope, rejects invalid data before
 side effects, limits an envelope to 64 KiB, and applies bounded per-socket

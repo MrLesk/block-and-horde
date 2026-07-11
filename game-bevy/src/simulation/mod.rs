@@ -29,5 +29,21 @@ pub(crate) use definitions::scaled_enemy_health;
 pub use definitions::{SIMULATION_HZ, SNAPSHOT_HZ};
 pub(crate) use validation::validate_snapshot_semantics;
 
+pub(crate) fn predict_unobstructed_player_position(
+    position: Vector2,
+    movement: Vector2,
+) -> Vector2 {
+    deterministic::Position::new(
+        (position.x * definitions::WORLD_UNITS_PER_METER as f32).round() as i32,
+        (position.y * definitions::WORLD_UNITS_PER_METER as f32).round() as i32,
+    )
+    .offset(
+        deterministic::Direction::from_input(movement),
+        definitions::PLAYER_SPEED_PER_TICK,
+    )
+    .clamped_to_arena(definitions::PLAYER_RADIUS)
+    .to_public()
+}
+
 #[cfg(test)]
 mod tests;

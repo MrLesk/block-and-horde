@@ -45,6 +45,8 @@ try {
   })
   const hostContext = await browser.newContext()
   const guestContext = await browser.newContext()
+  await installWebRtcProbe(hostContext, true)
+  await installWebRtcProbe(guestContext, false)
   const hostPage = await hostContext.newPage()
   const guestPage = await guestContext.newPage()
   watchErrors(hostPage, 'host')
@@ -53,6 +55,7 @@ try {
   await hostPage.goto(`${origin}/lobby/host`, { waitUntil: 'networkidle' })
   const roomCode = await hostPage.locator('p.font-mono').innerText()
   assert(/^[A-Za-z0-9_-]{22}$/.test(roomCode), 'The host did not receive a valid room code.')
+  await expectCloudflareStunCandidate(hostPage)
   await guestPage.goto(`${origin}/invite/${roomCode}`, { waitUntil: 'networkidle' })
   await guestPage.getByText('Ready to fight', { exact: true }).waitFor({ timeout: 15_000 })
   await hostPage.getByText('Player 2', { exact: true }).waitFor({ timeout: 15_000 })
@@ -75,6 +78,14 @@ try {
     Number(document.querySelector('.fighter-card[data-player-id="player-2"]')?.getAttribute('data-position-x')) > startingX + 0.05
   ), { startingX })
   await guestPage.keyboard.up('KeyD')
+  await hostPage.waitForFunction(() => (
+    (window.blockAndHordeWebRtcProbe?.droppedStatePackets ?? 0) > 0
+      && (window.blockAndHordeWebRtcProbe?.delayedStatePackets ?? 0) > 0
+  ))
+  await Promise.all([
+    hostPage.screenshot({ path: '/tmp/block-and-horde-online-host.png' }),
+    guestPage.screenshot({ path: '/tmp/block-and-horde-online-guest.png' }),
+  ])
 
   await hostPage.keyboard.press('Escape')
   await Promise.all([
@@ -96,6 +107,31 @@ try {
     const runtime = window.blockAndHordePresentation
     return runtime && JSON.parse(runtime.presentationDiagnostics()).presentedPlayerCount === 1
   }, null, { timeout: 10_000 })
+
+  const failureHostContext = await browser.newContext()
+  const failureGuestContext = await browser.newContext()
+  await installFailingPeer(failureGuestContext)
+  const failureHost = await failureHostContext.newPage()
+  const failureGuest = await failureGuestContext.newPage()
+  watchErrors(failureHost, 'failure host')
+  watchErrors(failureGuest, 'failure guest')
+  await failureHost.goto(`${origin}/lobby/host`, { waitUntil: 'networkidle' })
+  const failureRoom = await failureHost.locator('p.font-mono').innerText()
+  await failureGuest.goto(`${origin}/invite/${failureRoom}`, { waitUntil: 'networkidle' })
+  await failureGuest.waitForURL(`${origin}/network-not-supported?room=${failureRoom}`, { timeout: 15_000 })
+  await failureGuest.getByRole('heading', { name: "This network can't connect to the room" }).waitFor()
+  assert(
+    await failureGuest.evaluate(() => window.blockAndHordePeerAttempts) === 1,
+    'The failed guest did not create exactly one initial peer connection.',
+  )
+  await failureGuest.getByRole('link', { name: 'Try Again' }).click()
+  await failureGuest.waitForFunction(() => window.blockAndHordePeerAttempts >= 2)
+  await failureGuest.waitForURL(`${origin}/network-not-supported?room=${failureRoom}`, { timeout: 15_000 })
+  await failureGuest.getByRole('heading', { name: "This network can't connect to the room" }).waitFor()
+  await failureHost.getByText('Player 2', { exact: true }).waitFor({ state: 'hidden', timeout: 15_000 })
+  await failureGuest.screenshot({ path: '/tmp/block-and-horde-network-not-supported.png' })
+  await failureGuestContext.close()
+  await failureHostContext.close()
 
   const promotionHostContext = await browser.newContext()
   const promotionGuestContext = await browser.newContext()
@@ -152,6 +188,131 @@ function watchErrors(page, name) {
     if (message.type() === 'error') browserErrors.push(`${name}: ${message.text()}`)
   })
   page.on('pageerror', error => browserErrors.push(`${name}: ${error.message}`))
+}
+
+async function installWebRtcProbe(context, impairState) {
+  await context.addInitScript(({ impair }) => {
+    const NativePeerConnection = window.RTCPeerConnection
+    const nativeSend = RTCDataChannel.prototype.send
+    window.blockAndHordeWebRtcProbe = {
+      candidateTypes: [],
+      droppedStatePackets: 0,
+      delayedStatePackets: 0,
+    }
+    class ProbedPeerConnection extends NativePeerConnection {
+      constructor(configuration) {
+        super(configuration)
+        this.addEventListener('icecandidate', (event) => {
+          if (!event.candidate) return
+          const type = event.candidate.type
+            || / typ ([a-z]+)/.exec(event.candidate.candidate)?.[1]
+          if (type && !window.blockAndHordeWebRtcProbe.candidateTypes.includes(type)) {
+            window.blockAndHordeWebRtcProbe.candidateTypes.push(type)
+          }
+        })
+      }
+    }
+    Object.defineProperty(window, 'RTCPeerConnection', {
+      configurable: true,
+      writable: true,
+      value: ProbedPeerConnection,
+    })
+    if (!impair) return
+    let statePacket = 0
+    RTCDataChannel.prototype.send = function (data) {
+      if (this.label !== 'bh-state-v1' || !(data instanceof ArrayBuffer)) {
+        return nativeSend.call(this, data)
+      }
+      statePacket += 1
+      if (statePacket % 5 === 0) {
+        window.blockAndHordeWebRtcProbe.droppedStatePackets += 1
+        return
+      }
+      if (statePacket % 2 === 0) {
+        window.blockAndHordeWebRtcProbe.delayedStatePackets += 1
+        const packet = data.slice(0)
+        setTimeout(() => {
+          if (this.readyState === 'open') nativeSend.call(this, packet)
+        }, 75)
+        return
+      }
+      return nativeSend.call(this, data)
+    }
+  }, { impair: impairState })
+}
+
+async function expectCloudflareStunCandidate(page) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const types = await page.evaluate(async () => {
+      const connection = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
+      })
+      const found = []
+      connection.createDataChannel('stun-probe')
+      connection.addEventListener('icecandidate', (event) => {
+        if (event.candidate?.type && !found.includes(event.candidate.type)) {
+          found.push(event.candidate.type)
+        }
+      })
+      await connection.setLocalDescription(await connection.createOffer())
+      const gatheringComplete = connection.iceGatheringState === 'complete'
+        ? Promise.resolve()
+        : new Promise(resolve => connection.addEventListener('icegatheringstatechange', () => {
+            if (connection.iceGatheringState === 'complete') resolve()
+          }))
+      await Promise.race([
+        gatheringComplete,
+        new Promise(resolve => setTimeout(resolve, 6_000)),
+      ])
+      connection.close()
+      return found
+    })
+    if (types.includes('srflx')) return
+  }
+  throw new Error('Cloudflare STUN did not produce a server-reflexive browser candidate.')
+}
+
+async function installFailingPeer(context) {
+  await context.addInitScript(() => {
+    window.blockAndHordePeerAttempts = 0
+    class FailingPeerConnection {
+      constructor(configuration) {
+        this.configuration = configuration
+        this.connectionState = 'new'
+        this.localDescription = null
+        this.remoteDescription = null
+        this.onicecandidate = null
+        this.onconnectionstatechange = null
+        this.ondatachannel = null
+        window.blockAndHordePeerAttempts += 1
+      }
+
+      async setRemoteDescription(description) {
+        this.remoteDescription = description
+      }
+
+      async createAnswer() {
+        return { type: 'answer', sdp: 'v=0\r\n' }
+      }
+
+      async setLocalDescription(description) {
+        this.localDescription = description
+        this.connectionState = 'failed'
+        this.onconnectionstatechange?.(new Event('connectionstatechange'))
+      }
+
+      async addIceCandidate() {}
+
+      close() {
+        this.connectionState = 'closed'
+      }
+    }
+    Object.defineProperty(window, 'RTCPeerConnection', {
+      configurable: true,
+      writable: true,
+      value: FailingPeerConnection,
+    })
+  })
 }
 
 async function waitForWorker() {

@@ -209,6 +209,7 @@ describe('local fixed-step authority', () => {
       createMatchAuthority: vi.fn(() => authority),
       presentSnapshot: vi.fn(),
       presentStepOutput: (output: string) => presentedOutputs.push(output),
+      presentLocalInputPrediction: vi.fn(),
       setPresentationFocus: vi.fn(),
     } as unknown as BrowserGameRuntime
     const fighters: LocalFighter[] = [
@@ -280,6 +281,7 @@ describe('local fixed-step authority', () => {
       createMatchAuthority: () => authority,
       presentSnapshot: vi.fn(),
       presentStepOutput: vi.fn(),
+      presentLocalInputPrediction: vi.fn(),
       setPresentationFocus: vi.fn(),
     } as unknown as BrowserGameRuntime
     const session = new LocalMatchSession({
@@ -333,6 +335,7 @@ describe('local fixed-step authority', () => {
       createMatchAuthority: () => authority,
       presentSnapshot: vi.fn(),
       presentStepOutput: vi.fn(),
+      presentLocalInputPrediction: vi.fn(),
       setPresentationFocus: vi.fn(),
     } as unknown as BrowserGameRuntime
     const session = new LocalMatchSession({

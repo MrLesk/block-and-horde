@@ -95,6 +95,15 @@ pub fn present_step_output(output_json: &str) -> Result<(), JsValue> {
 }
 
 #[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = presentLocalInputPrediction)]
+pub fn present_local_input_prediction(input_json: &str) -> Result<(), JsValue> {
+    let input = parse_command::<PlayerInput>(input_json)?;
+    network::encode_player_input(&input).map_err(codec_error)?;
+    presentation::enqueue_prediction(input);
+    Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = setPresentationFocus)]
 pub fn set_presentation_focus(player_ids_json: &str) -> Result<(), JsValue> {
     let player_ids = parse_presentation::<Vec<PlayerId>>(player_ids_json)?;

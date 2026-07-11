@@ -4,7 +4,7 @@ title: Validate the complete rewrite and operator workflow
 status: Done
 assignee: []
 created_date: '2026-07-10 22:50'
-updated_date: '2026-07-11 16:19'
+updated_date: '2026-07-11 16:50'
 labels: []
 dependencies: []
 parent_task_id: TASK-107
@@ -25,10 +25,24 @@ Finish application, protocol, Durable Object, browser, scale, performance, Cloud
 - [x] #4 README documents self-hosting and DEVELOPMENT documents contributor setup and validation
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Run lint, browser and Worker typechecks, Rust check/format/tests, and application/DO suites. 2. Build release WASM and static Cloudflare output. 3. Run presentation, Worker, two-client impairment/failure/retry, and eight-client scale smokes. 4. Verify the diff, operator docs, and generated artifact limits.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Final validation must be rerun after the completion-audit hardening and must directly exercise failure/retry, STUN discovery, and state impairment in Chromium.
+
+Fresh completion-audit validation passes: 114 Rust tests, 43 application tests, 10 Durable Object tests, release WASM, production-asset presentation smoke, Cloudflare dry-run, static Worker smoke, STUN/loss/failure/retry two-client smoke, eight-client room smoke, formatting, and diff checks.
+<!-- SECTION:NOTES:END -->
+
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Completed the final operator and release audit. README now documents Cloudflare self-hosting, STUN-only connectivity, unsupported direct networks, static-first/free-plan behavior, and the real/synthetic validation gates; DEVELOPMENT records every focused and complete contributor command. The final clean run passes lint, browser and Worker typechecks, Rust check/format, 113 Rust tests, 40 application tests, 10 Durable Object tests, WASM release build, persistent production-asset presentation smoke, Cloudflare configuration and deployment dry-run, static/Worker signaling smoke, full two-client lifecycle smoke, eight-client direct room smoke, and diff checks.
+Completed the release and operator audit with direct browser evidence for STUN candidate discovery, state impairment, unsupported-network failure, fresh retry, lifecycle, sixteen-local-player controls, and eight-client scale. The full validation chain passes with 114 Rust, 43 application, and 10 Durable Object tests plus Cloudflare build and dry-run gates.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

@@ -7,6 +7,7 @@ import {
   ProtocolViolation,
   type ConnectionOutcome,
   type ControlEnvelope,
+  type ControlMessageType,
   type PeerIdentity,
   type RoomIdentity,
   type RoomRole,
@@ -130,8 +131,8 @@ export const onlineRoom = {
     requireSession().returnToLobby()
   },
 
-  sendControl(peerId: string, message: string): void {
-    requireSession().sendControl(peerId, message)
+  sendControl(peerId: string, type: ControlMessageType, body?: Record<string, unknown>): void {
+    requireSession().sendControl(peerId, type, body)
   },
 
   sendState(peerId: string, packet: ArrayBuffer): void {

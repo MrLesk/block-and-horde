@@ -1,7 +1,11 @@
 import {
+  createControlMessage,
+  healthPingIntervalMilliseconds,
+  healthTimeoutMilliseconds,
   ProtocolViolation,
   type ConnectionOutcome,
   type ControlEnvelope,
+  type ControlMessageType,
   type PeerIdentity,
   type RoomIdentity,
   type RoomRole,
@@ -19,6 +23,9 @@ export interface DirectRoomSessionOptions {
   createPeerConnection?: DirectPeerOptions['createPeerConnection']
   setDeadline?: DirectPeerOptions['setDeadline']
   clearDeadline?: DirectPeerOptions['clearDeadline']
+  setHeartbeat?: (callback: () => void, milliseconds: number) => ReturnType<typeof setInterval>
+  clearHeartbeat?: (timer: ReturnType<typeof setInterval>) => void
+  now?: () => number
   onRoom: (identity: RoomIdentity) => void
   onPeerAdded?: (peer: PeerIdentity) => void
   onPeerReady: (peer: PeerIdentity) => void
@@ -37,7 +44,12 @@ export class DirectRoomSession {
   readonly #connections = new Map<string, DirectPeer>()
   readonly #peerGenerations = new Map<string, number>()
   readonly #retiredPeers = new Set<string>()
+  readonly #readyPeerIds = new Set<string>()
+  readonly #controlSequences = new Map<string, bigint>()
+  readonly #lastPeerActivity = new Map<string, number>()
   #messageQueue: Promise<void> = Promise.resolve()
+  #heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  #lastHeartbeatAt: number | null = null
   #sessionGeneration = 0
   #outcomeProduced = false
   #closed = false
@@ -64,8 +76,10 @@ export class DirectRoomSession {
     this.#signaling.connect()
   }
 
-  sendControl(peerId: string, message: string): void {
-    this.#connection(peerId).sendControl(message)
+  sendControl(peerId: string, type: ControlMessageType, body: Record<string, unknown> = {}): void {
+    const sequence = (this.#controlSequences.get(peerId) ?? 0n) + 1n
+    this.#controlSequences.set(peerId, sequence)
+    this.#connection(peerId).sendControl(createControlMessage(this.#requireIdentity(), type, sequence, body))
   }
 
   sendState(peerId: string, packet: ArrayBuffer): void {
@@ -90,6 +104,7 @@ export class DirectRoomSession {
     if (this.#closed) return
     this.#closed = true
     this.#sessionGeneration += 1
+    this.#stopHeartbeat()
     if (intentional) this.#signaling.leave(() => this.#closeConnections())
     else {
       this.#closeConnections()
@@ -175,6 +190,12 @@ export class DirectRoomSession {
     if (message.type === 'signal.answer') {
       const sender = this.#authorizedSignalSender(message, 'guest')
       await this.#connection(sender.peerId).acceptAnswer(message.body.description as RTCSessionDescriptionInit)
+      this.#signal('signal.ready', sender.peerId, {})
+      return
+    }
+    if (message.type === 'signal.ready') {
+      const sender = this.#authorizedSignalSender(message, 'host')
+      this.#connection(sender.peerId).confirmRemotePeerDescriptionApplied()
       return
     }
     if (message.type === 'signal.candidate') {
@@ -215,14 +236,26 @@ export class DirectRoomSession {
         }
       },
       onReady: () => {
-        if (this.#connections.get(remote.peerId) === peer) this.#options.onPeerReady(remote)
+        if (this.#connections.get(remote.peerId) !== peer) return
+        this.#readyPeerIds.add(remote.peerId)
+        this.#markPeerActivity(remote.peerId)
+        this.#startHeartbeat()
+        this.#options.onPeerReady(remote)
       },
       onFailure: (error, established, kind) => this.#directFailure(remote, error, established, kind),
       onControl: envelope => {
-        if (this.#connections.get(remote.peerId) === peer) this.#options.onControl(remote, envelope)
+        if (this.#connections.get(remote.peerId) !== peer) return
+        this.#markPeerActivity(remote.peerId)
+        if (envelope.type === 'control.ping') {
+          this.sendControl(remote.peerId, 'control.pong')
+        } else if (envelope.type !== 'control.pong') {
+          this.#options.onControl(remote, envelope)
+        }
       },
       onState: packet => {
-        if (this.#connections.get(remote.peerId) === peer) this.#options.onState(remote, packet)
+        if (this.#connections.get(remote.peerId) !== peer) return
+        this.#markPeerActivity(remote.peerId)
+        this.#options.onState(remote, packet)
       },
     })
     this.#connections.set(remote.peerId, peer)
@@ -290,6 +323,10 @@ export class DirectRoomSession {
     this.#retiredPeers.add(peerId)
     this.#connections.get(peerId)?.close()
     this.#connections.delete(peerId)
+    this.#readyPeerIds.delete(peerId)
+    this.#controlSequences.delete(peerId)
+    this.#lastPeerActivity.delete(peerId)
+    if (this.#readyPeerIds.size === 0) this.#stopHeartbeat()
     if (this.#peers.delete(peerId)) this.#options.onPeerLeft(peerId)
   }
 
@@ -300,8 +337,56 @@ export class DirectRoomSession {
   }
 
   #closeConnections(): void {
+    this.#stopHeartbeat()
     for (const peer of this.#connections.values()) peer.close()
     this.#connections.clear()
+    this.#readyPeerIds.clear()
+    this.#controlSequences.clear()
+    this.#lastPeerActivity.clear()
+  }
+
+  #startHeartbeat(): void {
+    if (this.#heartbeatTimer !== null) return
+    this.#lastHeartbeatAt = this.#now()
+    const set = this.#options.setHeartbeat ?? setInterval
+    this.#heartbeatTimer = set(() => this.#heartbeat(), healthPingIntervalMilliseconds)
+  }
+
+  #stopHeartbeat(): void {
+    if (this.#heartbeatTimer === null) return
+    const clear = this.#options.clearHeartbeat ?? clearInterval
+    clear(this.#heartbeatTimer)
+    this.#heartbeatTimer = null
+    this.#lastHeartbeatAt = null
+  }
+
+  #heartbeat(): void {
+    if (this.#closed) return
+    const now = this.#now()
+    const delayed = this.#lastHeartbeatAt !== null
+      && now - this.#lastHeartbeatAt >= healthTimeoutMilliseconds
+    this.#lastHeartbeatAt = now
+    for (const peerId of [...this.#readyPeerIds]) {
+      const remote = this.#peers.get(peerId)
+      if (!remote) continue
+      if (!delayed && now - (this.#lastPeerActivity.get(peerId) ?? now) >= healthTimeoutMilliseconds) {
+        this.#directFailure(remote, new ProtocolViolation('Direct connection timed out.'), true, 'connection')
+        continue
+      }
+      try {
+        this.sendControl(peerId, 'control.ping')
+      } catch (error) {
+        this.#directFailure(remote, error instanceof ProtocolViolation ? error : new ProtocolViolation('Direct connection failed.'), true, 'connection')
+      }
+    }
+  }
+
+  #markPeerActivity(peerId: string): void {
+    this.#lastPeerActivity.set(peerId, this.#now())
+  }
+
+  #now(): number {
+    return (this.#options.now ?? Date.now)()
   }
 
   #requireIdentity(): RoomIdentity {

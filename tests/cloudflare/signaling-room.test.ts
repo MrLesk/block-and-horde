@@ -59,6 +59,11 @@ describe('Cloudflare signaling room', () => {
     })
     host.socket.send(JSON.stringify(candidate))
     expect(await nextEnvelope(guest.socket)).toEqual(candidate)
+    const ready = envelope('signal.ready', host.roomId, host, {
+      targetPeerId: guest.peerId,
+    })
+    host.socket.send(JSON.stringify(ready))
+    expect(await nextEnvelope(guest.socket)).toEqual(ready)
     expect(await revision(stub)).toBe(2)
   })
 

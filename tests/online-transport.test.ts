@@ -4,6 +4,8 @@ import {
   connectionDeadlineMilliseconds,
   ControlSequenceGuard,
   directIceServers,
+  healthPingIntervalMilliseconds,
+  healthTimeoutMilliseconds,
   maximumJsonEnvelopeBytes,
   MessageReplayGuard,
   parseControlEnvelope,
@@ -67,6 +69,7 @@ describe('direct browser peer', () => {
       },
     })
     await peer.addCandidate({ candidate: 'candidate-before-description' })
+    await peer.createOffer()
     await peer.acceptAnswer({ type: 'answer', sdp: 'answer' })
     expect(connection.candidates).toEqual([{ candidate: 'candidate-before-description' }])
     expire()
@@ -80,6 +83,22 @@ describe('direct browser peer', () => {
     failedConnection.onconnectionstatechange?.(new Event('connectionstatechange'))
     expect(failedImmediately).toHaveBeenCalledOnce()
     expect(failedConnection.closed).toBe(true)
+  })
+
+  it('starts the guest deadline only after both peers confirm their remote descriptions', async () => {
+    const connection = new FakePeerConnection()
+    let releaseLocalDescription = () => {}
+    connection.localDescriptionBarrier = new Promise<void>(resolve => { releaseLocalDescription = resolve })
+    const setDeadline = vi.fn(() => 1 as ReturnType<typeof setTimeout>)
+    const peer = directPeer(connection, { role: 'guest', remote: host, setDeadline })
+    const accepting = peer.acceptOffer({ type: 'offer', sdp: 'offer' })
+    await vi.waitFor(() => expect(connection.remoteDescription?.type).toBe('offer'))
+    expect(setDeadline).not.toHaveBeenCalled()
+    releaseLocalDescription()
+    await accepting
+    expect(setDeadline).not.toHaveBeenCalled()
+    peer.confirmRemotePeerDescriptionApplied()
+    expect(setDeadline).toHaveBeenCalledWith(expect.any(Function), connectionDeadlineMilliseconds)
   })
 
   it('accepts the exact guest channels and rejects any extra or incorrectly configured channel', () => {
@@ -105,6 +124,7 @@ describe('direct browser peer', () => {
     const connection = new FakePeerConnection()
     const failed = vi.fn()
     const peer = directPeer(connection, { onFailure: failed })
+    await peer.createOffer()
     await peer.acceptAnswer({ type: 'answer', sdp: 'answer' })
     connection.channels.forEach(channel => channel.open())
     connection.channels[1]!.failClose()
@@ -119,6 +139,7 @@ describe('direct browser peer', () => {
       onState: () => { throw new Error('decode failed') },
       onFailure: failed,
     })
+    await peer.createOffer()
     await peer.acceptAnswer({ type: 'answer', sdp: 'answer' })
     connection.channels.forEach(channel => channel.open())
     expect(() => connection.channels[1]!.message(new ArrayBuffer(1))).not.toThrow()
@@ -127,6 +148,82 @@ describe('direct browser peer', () => {
 })
 
 describe('strict room envelopes', () => {
+  it('keeps one control sequence across lifecycle and DataChannel health traffic', async () => {
+    const socket = new FakeSocket()
+    const connection = new FakePeerConnection()
+    const delivered = vi.fn()
+    const peerLeft = vi.fn()
+    const cleared = vi.fn()
+    let heartbeat = () => {}
+    let heartbeatInterval = 0
+    let now = 1_000
+    const session = new DirectRoomSession({
+      role: 'host',
+      roomId: null,
+      browserSessionId: crypto.randomUUID(),
+      createSocket: () => socket as unknown as WebSocket,
+      createPeerConnection: configuration => {
+        connection.configuration = configuration
+        return connection as unknown as RTCPeerConnection
+      },
+      setHeartbeat: (callback, milliseconds) => {
+        heartbeat = callback
+        heartbeatInterval = milliseconds
+        return 1 as ReturnType<typeof setInterval>
+      },
+      clearHeartbeat: cleared,
+      now: () => now,
+      onRoom: vi.fn(),
+      onPeerReady: vi.fn(),
+      onPeerLeft: peerLeft,
+      onControl: delivered,
+      onState: vi.fn(),
+      onOutcome: vi.fn(),
+      onFailure: vi.fn(),
+    })
+    session.connect()
+    socket.open()
+    socket.message(serverEnvelope('room.created', {
+      roomId,
+      peerId: host.peerId,
+      playerId: host.playerId,
+      phase: 'lobby',
+      iceServers: directIceServers,
+    }))
+    socket.message(serverEnvelope('room.peerJoined', guest))
+    await vi.waitFor(() => expect(socket.sent.some(message => JSON.parse(message).type === 'signal.offer')).toBe(true))
+    socket.message(relayedEnvelope('signal.answer', guest, {
+      targetPeerId: host.peerId,
+      description: { type: 'answer', sdp: 'answer' },
+    }))
+    await vi.waitFor(() => expect(connection.remoteDescription?.type).toBe('answer'))
+    connection.channels.forEach(channel => channel.open())
+    expect(heartbeatInterval).toBe(healthPingIntervalMilliseconds)
+
+    session.sendControl(guest.peerId, 'control.pause')
+    heartbeat()
+    const channel = connection.channels[0]!
+    expect(channel.sent.map(message => JSON.parse(message as string)).map(message => [message.type, message.body.sequence])).toEqual([
+      ['control.pause', '1'],
+      ['control.ping', '2'],
+    ])
+    channel.message(JSON.stringify(controlEnvelope('1')))
+    expect(JSON.parse(channel.sent[2] as string)).toMatchObject({
+      type: 'control.pong',
+      body: { sequence: '3' },
+    })
+    expect(delivered).not.toHaveBeenCalled()
+
+    now += healthTimeoutMilliseconds
+    heartbeat()
+    expect(connection.closed).toBe(false)
+    now += healthPingIntervalMilliseconds
+    heartbeat()
+    expect(connection.closed).toBe(true)
+    expect(peerLeft).toHaveBeenCalledWith(guest.peerId)
+    expect(cleared).toHaveBeenCalled()
+  })
+
   it('uses a fresh signaling socket for create, join, and host resume admissions', () => {
     const cases = [
       { role: 'host' as const, targetRoom: null, expected: 'room.create' },
@@ -286,6 +383,10 @@ describe('strict room envelopes', () => {
       description: { type: 'offer', sdp: 'offer' },
     }))
     await vi.waitFor(() => expect(socket.sent.some(message => JSON.parse(message).type === 'signal.answer')).toBe(true))
+    socket.message(relayedEnvelope('signal.ready', host, {
+      targetPeerId: guest.peerId,
+    }))
+    await Promise.resolve()
     expire()
     const sentTypes = socket.sent.map(message => JSON.parse(message).type)
     expect(sentTypes.at(-1)).toBe('room.leave')
@@ -545,6 +646,7 @@ class FakePeerConnection {
   connectionState: RTCPeerConnectionState = 'new'
   closed = false
   offerBarrier: Promise<void> | null = null
+  localDescriptionBarrier: Promise<void> | null = null
   onicecandidate: ((this: RTCPeerConnection, ev: RTCPeerConnectionIceEvent) => unknown) | null = null
   onconnectionstatechange: ((this: RTCPeerConnection, ev: Event) => unknown) | null = null
   ondatachannel: ((this: RTCPeerConnection, ev: RTCDataChannelEvent) => unknown) | null = null
@@ -565,6 +667,7 @@ class FakePeerConnection {
   }
 
   async setLocalDescription(description: RTCLocalSessionDescriptionInit): Promise<void> {
+    if (this.localDescriptionBarrier) await this.localDescriptionBarrier
     this.localDescription = description as RTCSessionDescription
   }
 
