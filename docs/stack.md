@@ -58,7 +58,10 @@ generated deployment artifacts, remain ignored by Git, and are never edited as
 application source. Bevy mounts its browser window into
 `#block-and-horde-canvas` and uses WebGL2 for broad browser support.
 The Nuxt app root creates that canvas once. Route changes hide or reveal it but
-never replace it, so the Bevy window and GPU context survive navigation.
+never replace it, so the Bevy window and GPU context survive navigation. Game
+routes activate continuous presentation updates. Other routes deactivate
+presentation work and switch the window loop to reactive low-power mode;
+returning to the game sends an explicit wake before continuous updates resume.
 
 ## Simulation And Presentation
 

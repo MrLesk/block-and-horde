@@ -79,6 +79,11 @@ binary, and verifies the signaling placeholder response.
 `smoke:presentation` uses the cached Playwright Chromium to mount Bevy, submit a
 host snapshot, and verify that home/game route changes reuse one persistent
 canvas. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is cached elsewhere.
+Install the matching browser on a clean machine with:
+
+```bash
+bun x playwright-core install chromium
+```
 
 Run the complete foundation validation chain:
 

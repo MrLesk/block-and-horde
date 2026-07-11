@@ -1,13 +1,14 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
+    time::Duration,
 };
 
 use bevy::{
     camera::{OrthographicProjection, Projection, ScalingMode},
     prelude::*,
-    window::{PrimaryWindow, WindowPlugin, WindowResolution},
-    winit::WinitSettings,
+    window::{PrimaryWindow, RequestRedraw, WindowPlugin, WindowResolution},
+    winit::{EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent},
 };
 use wasm_bindgen::JsValue;
 
@@ -22,6 +23,9 @@ thread_local! {
     static PENDING_UPDATES: RefCell<PresentationInbox> = RefCell::new(PresentationInbox::default());
     static PENDING_FOCUS: RefCell<Option<Vec<PlayerId>>> = const { RefCell::new(None) };
     static STARTED: Cell<bool> = const { Cell::new(false) };
+    static REQUESTED_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    static APPLIED_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    static WAKE_PRESENTATION: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
 }
 
 #[derive(Component)]
@@ -43,12 +47,34 @@ struct RenderedScene {
     effects: BTreeMap<EventId, Entity>,
 }
 
+#[derive(Resource)]
+struct PresentationActivity {
+    active: bool,
+}
+
 pub(crate) fn enqueue_update(update: StepOutput) {
     PENDING_UPDATES.with(|pending| pending.borrow_mut().push(update));
 }
 
 pub(crate) fn enqueue_focus(player_ids: Vec<PlayerId>) {
     PENDING_FOCUS.with(|pending| *pending.borrow_mut() = Some(player_ids));
+}
+
+pub(crate) fn set_active(active: bool) {
+    REQUESTED_ACTIVE.with(|requested| requested.set(active));
+    WAKE_PRESENTATION.with(|wake| {
+        if let Some(wake) = wake.borrow().as_ref() {
+            wake();
+        }
+    });
+}
+
+pub(crate) fn active() -> bool {
+    APPLIED_ACTIVE.with(Cell::get)
+}
+
+fn requested_active() -> bool {
+    REQUESTED_ACTIVE.with(Cell::get)
 }
 
 pub(crate) fn start() -> Result<(), JsValue> {
@@ -67,11 +93,14 @@ pub(crate) fn start() -> Result<(), JsValue> {
     }
     STARTED.with(|started| started.set(true));
 
+    let active = requested_active();
+    APPLIED_ACTIVE.with(|applied| applied.set(active));
     App::new()
         .insert_resource(ClearColor(Color::srgb(0.035, 0.039, 0.043)))
         .insert_resource(PresentationModel::default())
+        .insert_resource(PresentationActivity { active })
         .insert_resource(RenderedScene::default())
-        .insert_resource(WinitSettings::continuous())
+        .insert_resource(winit_settings(active))
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -100,8 +129,50 @@ pub(crate) fn start() -> Result<(), JsValue> {
             )
                 .chain(),
         )
+        .add_systems(PreUpdate, (capture_wake_proxy, apply_activity).chain())
         .run();
     Ok(())
+}
+
+fn winit_settings(active: bool) -> WinitSettings {
+    let mode = if active {
+        UpdateMode::Continuous
+    } else {
+        UpdateMode::reactive_low_power(Duration::from_secs(60))
+    };
+    WinitSettings {
+        focused_mode: mode,
+        unfocused_mode: mode,
+    }
+}
+
+fn capture_wake_proxy(proxy: Res<EventLoopProxyWrapper>) {
+    WAKE_PRESENTATION.with(|wake| {
+        let mut wake = wake.borrow_mut();
+        if wake.is_none() {
+            let proxy = (**proxy).clone();
+            *wake = Some(Box::new(move || {
+                let _ = proxy.send_event(WinitUserEvent::WakeUp);
+            }));
+        }
+    });
+}
+
+fn apply_activity(
+    mut activity: ResMut<PresentationActivity>,
+    mut settings: ResMut<WinitSettings>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    let requested = requested_active();
+    if activity.active == requested {
+        return;
+    }
+    activity.active = requested;
+    *settings = winit_settings(requested);
+    APPLIED_ACTIVE.with(|applied| applied.set(requested));
+    if requested {
+        redraw.write(RequestRedraw);
+    }
 }
 
 fn setup_scene(mut commands: Commands) {
@@ -122,9 +193,13 @@ fn setup_scene(mut commands: Commands) {
 }
 
 fn consume_updates(
+    activity: Res<PresentationActivity>,
     mut model: ResMut<PresentationModel>,
     windows: Query<&Window, With<PrimaryWindow>>,
 ) {
+    if !activity.active {
+        return;
+    }
     if let Ok(window) = windows.single() {
         let width = window.resolution.physical_width() as f32;
         let height = window.resolution.physical_height() as f32;
@@ -144,16 +219,27 @@ fn consume_updates(
     });
 }
 
-fn advance_interpolation(time: Res<Time>, mut model: ResMut<PresentationModel>) {
+fn advance_interpolation(
+    activity: Res<PresentationActivity>,
+    time: Res<Time>,
+    mut model: ResMut<PresentationModel>,
+) {
+    if !activity.active {
+        return;
+    }
     model.advance_interpolation(time.delta_secs());
 }
 
 fn reconcile_entities(
     mut commands: Commands,
+    activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
     mut rendered: Query<(&mut Sprite, &mut Transform), With<PresentedStableId>>,
 ) {
+    if !activity.active {
+        return;
+    }
     let (entity_revision, _, _, _) = model.revisions();
     if scene.entity_revision == entity_revision {
         return;
@@ -185,10 +271,14 @@ fn reconcile_entities(
 }
 
 fn apply_interpolation(
+    activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
     mut transforms: Query<&mut Transform, With<PresentedStableId>>,
 ) {
+    if !activity.active {
+        return;
+    }
     let (_, _, _, motion_revision) = model.revisions();
     if scene.motion_revision == motion_revision {
         return;
@@ -209,9 +299,13 @@ fn apply_interpolation(
 
 fn reconcile_effects(
     mut commands: Commands,
+    activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
 ) {
+    if !activity.active {
+        return;
+    }
     let (_, effect_revision, _, _) = model.revisions();
     if scene.effect_revision == effect_revision {
         return;
@@ -244,10 +338,14 @@ fn reconcile_effects(
 }
 
 fn apply_camera(
+    activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
     mut cameras: Query<(&mut Transform, &mut Projection), With<PresentationCamera>>,
 ) {
+    if !activity.active {
+        return;
+    }
     let (_, _, camera_revision, _) = model.revisions();
     if scene.camera_revision == camera_revision {
         return;

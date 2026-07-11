@@ -2,8 +2,6 @@
 
 import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -12,14 +10,17 @@ import { chromium } from 'playwright-core'
 const host = '127.0.0.1'
 const port = await findOpenPort(Number(process.env.BLOCK_AND_HORDE_PRESENTATION_SMOKE_PORT ?? 4190))
 const origin = `http://${host}:${port}`
-const browserExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? join(
-  homedir(),
-  'Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell',
-)
+const browserExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? chromium.executablePath()
 const serverOutput = []
 let browser
 
-await access(browserExecutable)
+try {
+  await access(browserExecutable)
+} catch {
+  throw new Error(
+    `Playwright Chromium is not available at ${browserExecutable}. Run "bun x playwright-core install chromium" or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.`,
+  )
+}
 const server = spawn('bun', ['x', 'nuxt', 'dev', '--host', host, '--port', String(port)], {
   cwd: new URL('../', import.meta.url),
   env: { ...process.env, NO_COLOR: '1' },
@@ -58,8 +59,10 @@ try {
   })
 
   const submittedMatch = await page.evaluate(async () => {
-    const runtime = await import('/game-runtime/block_and_horde_game.js')
-    await runtime.default()
+    const runtime = window.blockAndHordePresentation
+    if (!runtime) {
+      throw new Error('The application presentation runtime is unavailable.')
+    }
     const authority = runtime.createMatchAuthority(701n)
     authority.registerPlayer(JSON.stringify({ playerId: 'player-1', inputSourceId: 'source-1' }))
     const snapshot = authority.snapshot()
@@ -72,10 +75,23 @@ try {
   })
   assert(submittedMatch, 'The browser presentation did not accept a host snapshot.')
   assert(await canvas.isVisible(), 'The arena canvas was not visible in the game.')
+  const activeInGame = await page.evaluate(() => ({
+    active: window.blockAndHordePresentation?.presentationActive(),
+    dataset: document.querySelector('#block-and-horde-canvas')?.dataset.presentationActive,
+  }))
+  assert(
+    activeInGame.active,
+    `The presentation did not become active in the game (${JSON.stringify(activeInGame)}).`,
+  )
 
   await page.getByRole('link', { name: 'Back Home' }).click()
   await page.waitForURL(origin + '/')
+  await page.waitForFunction(() => window.blockAndHordePresentation?.presentationActive() === false)
   assert(!(await canvas.isVisible()), 'The persistent arena canvas did not hide on home.')
+  assert(
+    !(await page.evaluate(() => window.blockAndHordePresentation?.presentationActive())),
+    'The presentation stayed active after returning home.',
+  )
   assert(
     await canvas.getAttribute('data-persistence-token') === 'persistent-arena',
     'The arena canvas was remounted while returning home.',
@@ -83,7 +99,12 @@ try {
 
   await page.getByRole('link', { name: /Quick Play/i }).click()
   await page.waitForURL(`${origin}/game`)
+  await page.waitForFunction(() => window.blockAndHordePresentation?.presentationActive() === true)
   assert(await canvas.isVisible(), 'The persistent arena canvas did not show on the second game visit.')
+  assert(
+    await page.evaluate(() => window.blockAndHordePresentation?.presentationActive()),
+    'The presentation did not reactivate on the second game visit.',
+  )
   assert(await canvas.count() === 1, 'A second arena canvas was mounted.')
   assert(
     await canvas.getAttribute('data-persistence-token') === 'persistent-arena',

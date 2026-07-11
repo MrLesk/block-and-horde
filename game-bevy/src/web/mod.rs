@@ -57,6 +57,18 @@ pub fn start_presentation() -> Result<(), JsValue> {
 }
 
 #[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = setPresentationActive)]
+pub fn set_presentation_active(active: bool) {
+    presentation::set_active(active);
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = presentationActive)]
+pub fn presentation_active() -> bool {
+    presentation::active()
+}
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = presentSnapshot)]
 pub fn present_snapshot(snapshot_json: &str) -> Result<(), JsValue> {
     let snapshot = parse_presentation::<crate::simulation::GameplaySnapshot>(snapshot_json)?;
