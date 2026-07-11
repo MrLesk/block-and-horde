@@ -37,6 +37,36 @@ The proxy runs the project-owned Worker and the same SQLite Durable Object used
 in production. Signaling sockets hibernate while idle. No gameplay packet or
 health ping enters the Worker.
 
+### Scenario Sandbox
+
+Compose gameplay scenarios directly against the real host authority and Bevy
+presentation:
+
+```bash
+bun run test-env
+```
+
+The command builds the game runtime with the `dev-harness` cargo feature into
+the gitignored `tmp/test-env/game-runtime/` directory and serves the sandbox at
+`http://127.0.0.1:4280` (override with `BLOCK_AND_HORDE_TEST_ENV_PORT`;
+`?seed=<number>&players=<1-16>` configure the run). Rerun the command after
+changing Rust code.
+
+The sandbox starts a running match with wave spawning disabled and idle
+fighters. Page controls arm a click tool — spawn any enemy kind, place the four
+buildable objects (R rotates barricades), or move a fighter — plus pause,
+restart, credit grants, healing, and a wave toggle. The same commands are
+scriptable from the console or browser automation through `window.sandbox`
+(`spawnEnemy`, `place`, `movePlayer`, `grantCredits`, `heal`, `waves`, `pause`,
+`resume`, `restart`, `step`, `snapshot`, `focus`).
+
+Placements run the canonical placement validation, spawned enemies use normal
+navigation and combat, and defeats grant normal Momentum. The `dev-harness`
+feature compiles only for this sandbox; `bun run build:game` never enables it,
+so dev commands do not exist in the deployed runtime. Its Rust coverage runs
+with the second `test:game` invocation
+(`cargo test --features dev-harness dev_harness`).
+
 ## Build And Validation
 
 Build the Rust crate and generate its browser package:

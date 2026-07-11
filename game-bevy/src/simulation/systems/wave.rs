@@ -49,6 +49,10 @@ pub(super) fn wave_transition_system(world: &mut World) {
 }
 
 pub(super) fn wave_spawn_system(world: &mut World) {
+    #[cfg(feature = "dev-harness")]
+    if !super::super::dev_harness::wave_spawning_enabled(world) {
+        return;
+    }
     let active_count = active_enemy_count(world);
     let (host_tick, run_seed, spawn_counter, wave, wave_spawn_index, should_spawn) = {
         let state = world.resource::<MatchState>();

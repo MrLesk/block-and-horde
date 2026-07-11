@@ -253,6 +253,15 @@ impl WasmMatchAuthority {
     pub fn snapshot(&self) -> Result<String, JsValue> {
         encode_output(&self.authority.snapshot())
     }
+
+    #[cfg(feature = "dev-harness")]
+    #[wasm_bindgen(js_name = devCommand)]
+    pub fn dev_command(&mut self, command_json: &str) -> Result<String, JsValue> {
+        let command = parse_command::<crate::simulation::DevCommand>(command_json)?;
+        self.authority
+            .dev_command(command)
+            .map_err(simulation_error)
+    }
 }
 
 fn parse_command<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {

@@ -7,6 +7,11 @@ rust-version = "1.89"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Sandbox-only simulation commands for the local test environment
+# (bun run test-env). Never enabled in the deployed runtime build.
+dev-harness = []
+
 [dependencies]
 bevy_app = "=0.18.0"
 bevy_ecs = "=0.18.0"

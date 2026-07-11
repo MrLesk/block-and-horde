@@ -39,6 +39,27 @@ pub(crate) fn attempt_placement(
     Ok(spawn_placement(world, player_entity, weapon_id, candidate))
 }
 
+#[cfg(feature = "dev-harness")]
+pub(crate) fn attempt_placement_at(
+    world: &mut World,
+    player_entity: Entity,
+    weapon_id: WeaponId,
+    center: Position,
+    orientation_steps: u8,
+) -> Result<StableId, PlacementRejectedReason> {
+    let (_, half_normal, half_tangent) = placement_geometry(weapon_id);
+    let candidate = PlacementCandidate {
+        geometry: OrientedBox {
+            center,
+            orientation_steps,
+            half_normal,
+            half_tangent,
+        },
+    };
+    validate_placement(world, candidate)?;
+    Ok(spawn_placement(world, player_entity, weapon_id, candidate))
+}
+
 pub(crate) fn active_build_budget(world: &World) -> usize {
     world
         .resource::<EntityRegistry>()
@@ -73,7 +94,26 @@ fn placement_candidate(
         .position;
     let orientation_steps = quantize_orientation(player.aim);
     let normal = super::geometry::orientation_axis(orientation_steps);
-    let (distance, half_normal, half_tangent) = match weapon_id {
+    let (distance, half_normal, half_tangent) = placement_geometry(weapon_id);
+    let mut geometry = OrientedBox {
+        center: position.offset(normal, distance),
+        orientation_steps,
+        half_normal,
+        half_tangent,
+    };
+    if weapon_id == WeaponId::Barricade {
+        if let Some((target_endpoint, proposed_endpoint)) = nearest_snap_target(world, geometry) {
+            geometry = geometry.translated(
+                target_endpoint.x - proposed_endpoint.x,
+                target_endpoint.y - proposed_endpoint.y,
+            );
+        }
+    }
+    PlacementCandidate { geometry }
+}
+
+fn placement_geometry(weapon_id: WeaponId) -> (i32, i32, i32) {
+    match weapon_id {
         WeaponId::Barricade => (
             BARRICADE_PLACEMENT_DISTANCE,
             BARRICADE_HALF_THICKNESS,
@@ -90,22 +130,7 @@ fn placement_candidate(
             CHARGE_HALF_EXTENT,
         ),
         _ => unreachable!("only implemented placement tools reach placement"),
-    };
-    let mut geometry = OrientedBox {
-        center: position.offset(normal, distance),
-        orientation_steps,
-        half_normal,
-        half_tangent,
-    };
-    if weapon_id == WeaponId::Barricade {
-        if let Some((target_endpoint, proposed_endpoint)) = nearest_snap_target(world, geometry) {
-            geometry = geometry.translated(
-                target_endpoint.x - proposed_endpoint.x,
-                target_endpoint.y - proposed_endpoint.y,
-            );
-        }
     }
-    PlacementCandidate { geometry }
 }
 
 fn nearest_snap_target(world: &World, proposed: OrientedBox) -> Option<(Position, Position)> {

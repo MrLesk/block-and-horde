@@ -6,6 +6,8 @@ mod components;
 mod contracts;
 mod definitions;
 mod deterministic;
+#[cfg(feature = "dev-harness")]
+mod dev_harness;
 mod event_serde;
 mod geometry;
 mod inventory;
@@ -27,6 +29,8 @@ pub use contracts::*;
 #[cfg(test)]
 pub(crate) use definitions::scaled_enemy_health;
 pub use definitions::{SIMULATION_HZ, SNAPSHOT_HZ};
+#[cfg(feature = "dev-harness")]
+pub use dev_harness::DevCommand;
 
 /// Arena width and height in world units, used by presentation ground dressing.
 pub const ARENA_WORLD_EXTENT: f32 =

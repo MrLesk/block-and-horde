@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Block &amp; Horde Sandbox</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body {
+      display: flex;
+      background: #070907;
+      color: #f4f0df;
+      font: 600 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+    }
+    #arena {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+    }
+    #arena canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #rail {
+      width: 260px;
+      overflow-y: auto;
+      border-left: 1px solid #3a3527;
+      background: #0a0d0a;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #rail h1 { font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: #f65b4a; }
+    #rail section h2 {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #a89f89;
+      margin-bottom: 6px;
+    }
+    #status { font-family: ui-monospace, monospace; font-size: 12px; color: #b9c7a7; white-space: pre-line; }
+    .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    button {
+      min-height: 30px;
+      border: 1px solid #4c4536;
+      background: #10140f;
+      color: #f4f0df;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { border-color: #8d8064; }
+    button.armed { border-color: #f65b4a; color: #f65b4a; }
+    label { display: flex; align-items: center; gap: 6px; color: #b9c7a7; }
+    p.hint { color: #8e9781; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div id="arena"><canvas id="block-and-horde-canvas"></canvas></div>
+  <aside id="rail">
+    <h1>Sandbox</h1>
+    <section>
+      <h2>Match</h2>
+      <div id="status">loading…</div>
+    </section>
+    <section>
+      <h2>Click tool</h2>
+      <div class="tools" id="tools"></div>
+      <p class="hint" style="margin-top:6px">Click the arena to apply the armed tool. R rotates barricades.</p>
+    </section>
+    <section>
+      <h2>Actions</h2>
+      <div class="tools" id="actions"></div>
+      <label style="margin-top:6px"><input type="checkbox" id="auto-heal" checked> Auto-heal fighters</label>
+    </section>
+    <section>
+      <h2>Scripting</h2>
+      <p class="hint">
+        window.sandbox — spawnEnemy(kind, x, y), place(kind, x, y, steps),
+        movePlayer(id, x, y), grantCredits(n), heal(), waves(on), pause(),
+        resume(), restart(), step(ticks), snapshot()
+      </p>
+    </section>
+  </aside>
+  <script type="module" src="/sandbox.js"></script>
+</body>
+</html>
