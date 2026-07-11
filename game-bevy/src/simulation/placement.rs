@@ -3,11 +3,15 @@ use bevy_ecs::{entity::Entity, world::World};
 use super::{
     collision::{arena_object_box, box_overlaps_active_actor, solid_box_collisions},
     components::{ArenaObject, Player, Spatial, StableEntity},
-    contracts::{ArenaObjectKind, ArenaObjectStatus, PlacementRejectedReason, StableId, WeaponId},
+    contracts::{
+        ArenaObjectKind, ArenaObjectStatus, ChargeTrigger, MilestoneId, PlacementRejectedReason,
+        StableId, WeaponId,
+    },
     definitions::{
         ACTIVE_BUILD_OBJECTS_MAXIMUM, ACTIVE_BUILD_OBJECTS_PER_FIGHTER, BARRICADE_HALF_LENGTH,
         BARRICADE_HALF_THICKNESS, BARRICADE_MAX_HEALTH, BARRICADE_PLACEMENT_DISTANCE,
-        BARRICADE_SNAP_DISTANCE, VOLATILE_DRUM_HALF_EXTENT, VOLATILE_DRUM_MAX_HEALTH,
+        BARRICADE_SNAP_DISTANCE, CHARGE_HALF_EXTENT, CHARGE_MAX_HEALTH, CHARGE_PLACEMENT_DISTANCE,
+        TRIP_CHARGE_TRIGGER_RADIUS, VOLATILE_DRUM_HALF_EXTENT, VOLATILE_DRUM_MAX_HEALTH,
         VOLATILE_DRUM_PLACEMENT_DISTANCE,
     },
     deterministic::{squared_distance, Position},
@@ -15,6 +19,8 @@ use super::{
         box_overlaps_arena_boundary, boxes_materially_overlap,
         endpoint_connection_is_only_touching, quantize_orientation, OrientedBox,
     },
+    momentum::has_milestone,
+    navigation::mark_topology_dirty,
     state::{allocate_stable_id, register_stable_entity, sorted_entities_with, EntityRegistry},
 };
 
@@ -29,7 +35,8 @@ pub(crate) fn attempt_placement(
     weapon_id: WeaponId,
 ) -> Result<StableId, PlacementRejectedReason> {
     let candidate = placement_candidate(world, player_entity, weapon_id);
-    validate_placement(world, candidate)?;
+    let counts_against_budget = matches!(weapon_id, WeaponId::Barricade | WeaponId::VolatileDrum);
+    validate_placement(world, candidate, counts_against_budget)?;
     Ok(spawn_placement(world, player_entity, weapon_id, candidate))
 }
 
@@ -82,6 +89,11 @@ fn placement_candidate(
             VOLATILE_DRUM_PLACEMENT_DISTANCE,
             VOLATILE_DRUM_HALF_EXTENT,
             VOLATILE_DRUM_HALF_EXTENT,
+        ),
+        WeaponId::TripCharge | WeaponId::RemoteCharge => (
+            CHARGE_PLACEMENT_DISTANCE,
+            CHARGE_HALF_EXTENT,
+            CHARGE_HALF_EXTENT,
         ),
         _ => unreachable!("only implemented placement tools reach placement"),
     };
@@ -146,6 +158,7 @@ fn nearest_snap_target(world: &World, proposed: OrientedBox) -> Option<(Position
 fn validate_placement(
     world: &World,
     candidate: PlacementCandidate,
+    counts_against_budget: bool,
 ) -> Result<(), PlacementRejectedReason> {
     if box_overlaps_arena_boundary(candidate.geometry) {
         return Err(PlacementRejectedReason::OutOfBounds);
@@ -196,7 +209,7 @@ fn validate_placement(
         return Err(PlacementRejectedReason::SpawnFootprint);
     }
 
-    if active_player_built_count(world) >= active_build_budget(world) {
+    if counts_against_budget && active_player_built_count(world) >= active_build_budget(world) {
         return Err(PlacementRejectedReason::BuildLimit);
     }
     Ok(())
@@ -213,12 +226,44 @@ fn spawn_placement(
         .expect("placement player component exists")
         .player_id
         .clone();
-    let (kind, maximum_health, volatile) = match weapon_id {
-        WeaponId::Barricade => (ArenaObjectKind::Barricade, BARRICADE_MAX_HEALTH, false),
+    let reinforced = has_milestone(world, MilestoneId::ReinforcedBarricades);
+    let barricade_health = if reinforced {
+        BARRICADE_MAX_HEALTH.saturating_add(BARRICADE_MAX_HEALTH / 2)
+    } else {
+        BARRICADE_MAX_HEALTH
+    };
+    let (kind, maximum_health, solid, volatile, charge_trigger, trigger_radius) = match weapon_id {
+        WeaponId::Barricade => (
+            ArenaObjectKind::Barricade,
+            barricade_health,
+            true,
+            false,
+            None,
+            None,
+        ),
         WeaponId::VolatileDrum => (
             ArenaObjectKind::VolatileDrum,
             VOLATILE_DRUM_MAX_HEALTH,
             true,
+            true,
+            None,
+            None,
+        ),
+        WeaponId::TripCharge => (
+            ArenaObjectKind::TripCharge,
+            CHARGE_MAX_HEALTH,
+            false,
+            true,
+            Some(ChargeTrigger::EnemyProximity),
+            Some(TRIP_CHARGE_TRIGGER_RADIUS),
+        ),
+        WeaponId::RemoteCharge => (
+            ArenaObjectKind::RemoteCharge,
+            CHARGE_MAX_HEALTH,
+            false,
+            true,
+            Some(ChargeTrigger::Remote),
+            None,
         ),
         _ => unreachable!("only implemented placement tools reach placement"),
     };
@@ -235,18 +280,23 @@ fn spawn_placement(
                 orientation_steps: candidate.geometry.orientation_steps,
                 half_normal: candidate.geometry.half_normal,
                 half_tangent: candidate.geometry.half_tangent,
-                solid: true,
+                solid,
                 destructible: true,
                 volatile,
                 health: Some(maximum_health),
                 maximum_health: Some(maximum_health),
                 player_built: true,
                 owner_player_id: Some(player_id),
+                charge_trigger,
+                trigger_radius,
                 drop_kind: None,
                 status: ArenaObjectStatus::Active,
             },
         ))
         .id();
     register_stable_entity(world, stable_id, entity);
+    if solid {
+        mark_topology_dirty(world);
+    }
     stable_id
 }

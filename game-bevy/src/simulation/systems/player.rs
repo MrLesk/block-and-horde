@@ -1,16 +1,20 @@
-use bevy_ecs::world::World;
+use bevy_ecs::{entity::Entity, world::World};
 
 use super::super::{
     collision::{first_active_actor_circle_collision, first_solid_circle_collision},
-    components::{Player, Projectile, Spatial, StableEntity},
+    combat::{queue_explosion, DamageSource},
+    components::{ArenaObject, Player, Projectile, Spatial, StableEntity},
     contracts::{
-        GameplayEventKind, PlacementRejectedEvent, PlayerStatus, WeaponFireEvent, WeaponId,
+        ArenaObjectKind, ArenaObjectStatus, GameplayEventKind, MilestoneId, PlacementRejectedEvent,
+        PlayerId, PlayerStatus, StableId, WeaponFireEvent, WeaponId,
     },
     definitions::{
-        PLAYER_RADIUS, PLAYER_SPEED_PER_TICK, PROJECTILE_LIFETIME_TICKS, PROJECTILE_RADIUS,
-        SIDEARM_MUZZLE_OFFSET,
+        weapon_tuning, PLAYER_RADIUS, PLAYER_SPEED_PER_TICK, PROJECTILE_RADIUS,
+        SCATTERGUN_SPREAD_DENOMINATOR, SCATTERGUN_SPREAD_OFFSETS, SIDEARM_MUZZLE_OFFSET,
     },
+    deterministic::Direction,
     inventory,
+    momentum::has_milestone,
     placement::attempt_placement,
     state::{allocate_stable_id, emit_event, register_stable_entity, sorted_entities_with},
 };
@@ -18,6 +22,7 @@ use super::super::{
 pub(super) fn player_system(world: &mut World) {
     move_players(world);
     perform_actions(world);
+    remember_fire_state(world);
 }
 
 fn move_players(world: &mut World) {
@@ -48,66 +53,52 @@ fn move_players(world: &mut World) {
 }
 
 fn perform_actions(world: &mut World) {
-    for (_, entity) in sorted_entities_with::<Player>(world) {
-        let action = world.get::<Player>(entity).and_then(|player| {
-            (player.status == PlayerStatus::Alive
-                && player.fire
-                && inventory::can_use(&player.inventory, player.selected_weapon_id))
-            .then(|| {
+    for (_, player_entity) in sorted_entities_with::<Player>(world) {
+        let action = world.get::<Player>(player_entity).and_then(|player| {
+            let fire_pressed = player.fire && !player.fire_was_down;
+            (player.status == PlayerStatus::Alive && player.fire).then(|| {
                 (
                     player.player_id.clone(),
                     player.selected_weapon_id,
                     player.aim,
+                    fire_pressed,
                 )
             })
         });
-        let Some((player_id, weapon_id, aim)) = action else {
+        let Some((player_id, weapon_id, aim, fire_pressed)) = action else {
             continue;
         };
-        match weapon_id {
-            WeaponId::Sidearm => {
-                let tuning = super::super::definitions::weapon_tuning(WeaponId::Sidearm);
-                let position = world
-                    .get::<Spatial>(entity)
-                    .map(|spatial| spatial.position)
-                    .expect("player spatial exists");
-                let projectile_id = allocate_stable_id(world);
-                let projectile_entity = world
-                    .spawn((
-                        StableEntity(projectile_id),
-                        Spatial {
-                            position: position.offset(aim, SIDEARM_MUZZLE_OFFSET),
-                            radius: PROJECTILE_RADIUS,
-                        },
-                        Projectile {
-                            owner_player_id: player_id.clone(),
-                            weapon_id,
-                            direction: aim,
-                            speed_per_tick: tuning.projectile_speed_per_tick,
-                            damage: tuning.damage,
-                            lifetime_ticks_remaining: PROJECTILE_LIFETIME_TICKS,
-                        },
-                    ))
-                    .id();
-                register_stable_entity(world, projectile_id, projectile_entity);
-                if let Some(mut player) = world.get_mut::<Player>(entity) {
-                    inventory::spend_and_start_cooldown(&mut player.inventory, weapon_id);
-                }
-                emit_event(
-                    world,
-                    GameplayEventKind::WeaponFire(WeaponFireEvent {
-                        player_id,
-                        weapon_id,
-                        projectile_ids: vec![projectile_id],
-                    }),
-                );
+
+        if weapon_id == WeaponId::RemoteCharge {
+            if fire_pressed {
+                perform_remote_charge_action(world, player_entity, player_id);
             }
-            WeaponId::Barricade | WeaponId::VolatileDrum => {
-                match attempt_placement(world, entity, weapon_id) {
-                    Ok(_) => {
-                        if let Some(mut player) = world.get_mut::<Player>(entity) {
-                            inventory::spend_and_start_cooldown(&mut player.inventory, weapon_id);
-                        }
+            continue;
+        }
+        let can_use = world
+            .get::<Player>(player_entity)
+            .is_some_and(|player| inventory::can_use(&player.inventory, weapon_id));
+        if !can_use {
+            continue;
+        }
+
+        match weapon_id {
+            WeaponId::Sidearm
+            | WeaponId::Scattergun
+            | WeaponId::Grenade
+            | WeaponId::Repeater
+            | WeaponId::BoltDriver
+            | WeaponId::BreachLauncher => {
+                let projectile_ids =
+                    fire_projectiles(world, player_entity, player_id.clone(), weapon_id, aim);
+                spend_action(world, player_entity, weapon_id);
+                emit_weapon_fire(world, player_id, weapon_id, projectile_ids);
+            }
+            WeaponId::Barricade | WeaponId::VolatileDrum | WeaponId::TripCharge => {
+                match attempt_placement(world, player_entity, weapon_id) {
+                    Ok(object_id) => {
+                        spend_action(world, player_entity, weapon_id);
+                        emit_weapon_fire(world, player_id, weapon_id, vec![object_id]);
                     }
                     Err(reason) => emit_event(
                         world,
@@ -119,7 +110,164 @@ fn perform_actions(world: &mut World) {
                     ),
                 }
             }
-            _ => {}
+            WeaponId::RemoteCharge => unreachable!("remote charge handled before match"),
+        }
+    }
+}
+
+fn perform_remote_charge_action(world: &mut World, player_entity: Entity, player_id: PlayerId) {
+    let ready = world
+        .get::<Player>(player_entity)
+        .is_some_and(|player| inventory::ready(&player.inventory, WeaponId::RemoteCharge));
+    if !ready {
+        return;
+    }
+    let active_charges = sorted_entities_with::<ArenaObject>(world)
+        .into_iter()
+        .filter(|(_, entity)| {
+            world.get::<ArenaObject>(*entity).is_some_and(|object| {
+                object.kind == ArenaObjectKind::RemoteCharge
+                    && object.status == ArenaObjectStatus::Active
+                    && object.owner_player_id.as_ref() == Some(&player_id)
+            })
+        })
+        .collect::<Vec<_>>();
+    if active_charges.is_empty() {
+        let can_place = world
+            .get::<Player>(player_entity)
+            .is_some_and(|player| inventory::can_use(&player.inventory, WeaponId::RemoteCharge));
+        if !can_place {
+            return;
+        }
+        match attempt_placement(world, player_entity, WeaponId::RemoteCharge) {
+            Ok(object_id) => {
+                spend_action(world, player_entity, WeaponId::RemoteCharge);
+                emit_weapon_fire(world, player_id, WeaponId::RemoteCharge, vec![object_id]);
+            }
+            Err(reason) => emit_event(
+                world,
+                GameplayEventKind::PlacementRejected(PlacementRejectedEvent {
+                    player_id,
+                    weapon_id: WeaponId::RemoteCharge,
+                    reason,
+                }),
+            ),
+        }
+        return;
+    }
+
+    let ids = active_charges
+        .iter()
+        .map(|(stable_id, _)| *stable_id)
+        .collect::<Vec<_>>();
+    let damage = weapon_tuning(WeaponId::RemoteCharge).damage;
+    for (stable_id, _) in active_charges {
+        queue_explosion(
+            world,
+            stable_id,
+            damage,
+            DamageSource {
+                stable_id,
+                player_id: Some(player_id.clone()),
+            },
+        );
+    }
+    let rapid_handling = has_milestone(world, MilestoneId::RapidHandling);
+    if let Some(mut player) = world.get_mut::<Player>(player_entity) {
+        inventory::start_cooldown(
+            &mut player.inventory,
+            WeaponId::RemoteCharge,
+            rapid_handling,
+        );
+    }
+    emit_weapon_fire(world, player_id, WeaponId::RemoteCharge, ids);
+}
+
+fn fire_projectiles(
+    world: &mut World,
+    player_entity: Entity,
+    player_id: PlayerId,
+    weapon_id: WeaponId,
+    aim: Direction,
+) -> Vec<StableId> {
+    let tuning = weapon_tuning(weapon_id);
+    let position = world
+        .get::<Spatial>(player_entity)
+        .map(|spatial| spatial.position)
+        .expect("player spatial exists");
+    let directions = if weapon_id == WeaponId::Scattergun {
+        SCATTERGUN_SPREAD_OFFSETS
+            .into_iter()
+            .map(|offset| aim.spread(offset, SCATTERGUN_SPREAD_DENOMINATOR))
+            .collect::<Vec<_>>()
+    } else {
+        vec![aim]
+    };
+    directions
+        .into_iter()
+        .map(|direction| {
+            let projectile_id = allocate_stable_id(world);
+            let projectile_entity = world
+                .spawn((
+                    StableEntity(projectile_id),
+                    Spatial {
+                        position: position.offset(direction, SIDEARM_MUZZLE_OFFSET),
+                        radius: PROJECTILE_RADIUS,
+                    },
+                    Projectile {
+                        kind: tuning
+                            .projectile_kind
+                            .expect("projectile action defines kind"),
+                        owner_player_id: Some(player_id.clone()),
+                        owner_enemy_id: None,
+                        weapon_id: Some(weapon_id),
+                        direction,
+                        speed_per_tick: tuning.projectile_speed_per_tick,
+                        damage: tuning.damage,
+                        lifetime_ticks_remaining: tuning
+                            .projectile_lifetime_ticks
+                            .expect("projectile action defines lifetime"),
+                        fuse_ticks_remaining: (weapon_id == WeaponId::Grenade)
+                            .then_some(tuning.projectile_lifetime_ticks.expect("grenade fuse")),
+                        penetrates_enemies: tuning.penetrates_enemies,
+                        hit_enemy_ids: Vec::new(),
+                        stopped: false,
+                    },
+                ))
+                .id();
+            register_stable_entity(world, projectile_id, projectile_entity);
+            projectile_id
+        })
+        .collect()
+}
+
+fn spend_action(world: &mut World, player_entity: Entity, weapon_id: WeaponId) {
+    let rapid_handling = has_milestone(world, MilestoneId::RapidHandling);
+    if let Some(mut player) = world.get_mut::<Player>(player_entity) {
+        inventory::spend_and_start_cooldown(&mut player.inventory, weapon_id, rapid_handling);
+    }
+}
+
+fn emit_weapon_fire(
+    world: &mut World,
+    player_id: PlayerId,
+    weapon_id: WeaponId,
+    spawned_entity_ids: Vec<StableId>,
+) {
+    emit_event(
+        world,
+        GameplayEventKind::WeaponFire(WeaponFireEvent {
+            player_id,
+            weapon_id,
+            spawned_entity_ids,
+        }),
+    );
+}
+
+fn remember_fire_state(world: &mut World) {
+    for (_, entity) in sorted_entities_with::<Player>(world) {
+        if let Some(mut player) = world.get_mut::<Player>(entity) {
+            player.fire_was_down = player.fire;
         }
     }
 }

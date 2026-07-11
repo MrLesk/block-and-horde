@@ -12,6 +12,7 @@ use super::{
         weapon_definitions, REVIVE_REQUIRED_TICKS, SIMULATION_HZ, WORLD_UNITS_PER_METER,
     },
     inventory,
+    momentum::has_milestone,
     state::{sorted_entities_with, EntityRegistry, MatchState},
 };
 
@@ -67,7 +68,9 @@ pub(crate) fn build_snapshot(world: &World) -> GameplaySnapshot {
         } else if let Some(projectile) = world.get::<Projectile>(entity) {
             projectiles.push(ProjectileSnapshot {
                 id: stable_id,
+                projectile_kind: projectile.kind,
                 owner_player_id: projectile.owner_player_id.clone(),
+                owner_enemy_id: projectile.owner_enemy_id,
                 weapon_id: projectile.weapon_id,
                 position: spatial.position.to_public(),
                 velocity: projectile
@@ -75,6 +78,9 @@ pub(crate) fn build_snapshot(world: &World) -> GameplaySnapshot {
                     .velocity_per_second(projectile.speed_per_tick, SIMULATION_HZ),
                 damage: projectile.damage,
                 lifetime_ticks_remaining: projectile.lifetime_ticks_remaining,
+                fuse_ticks_remaining: projectile.fuse_ticks_remaining,
+                penetrates_enemies: projectile.penetrates_enemies,
+                stopped: projectile.stopped,
             });
         } else if let Some(pickup) = world.get::<Pickup>(entity) {
             pickups.push(PickupSnapshot {
@@ -102,6 +108,10 @@ pub(crate) fn build_snapshot(world: &World) -> GameplaySnapshot {
                 maximum_health: object.maximum_health,
                 player_built: object.player_built,
                 owner_player_id: object.owner_player_id.clone(),
+                charge_trigger: object.charge_trigger,
+                trigger_radius: object
+                    .trigger_radius
+                    .map(|radius| radius as f32 / WORLD_UNITS_PER_METER as f32),
                 status: object.status,
             });
         }
@@ -138,7 +148,10 @@ pub(crate) fn build_snapshot(world: &World) -> GameplaySnapshot {
         score: state.score,
         survival_time_ticks: state.survival_time_ticks,
         run_progress: state.run_progress.clone(),
-        weapon_definitions: weapon_definitions(),
+        weapon_definitions: weapon_definitions(
+            has_milestone(world, super::contracts::MilestoneId::RapidHandling),
+            has_milestone(world, super::contracts::MilestoneId::Overpressure),
+        ),
         players,
         enemies,
         projectiles,

@@ -52,6 +52,16 @@ pub(crate) struct OrientedBox {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct SweepHitTime(u64);
 
+impl SweepHitTime {
+    pub fn position_between(self, start: Position, end: Position) -> Position {
+        let x = i128::from(start.x)
+            + (i128::from(end.x) - i128::from(start.x)) * i128::from(self.0) / SWEEP_TIME_UNITS;
+        let y = i128::from(start.y)
+            + (i128::from(end.y) - i128::from(start.y)) * i128::from(self.0) / SWEEP_TIME_UNITS;
+        Position::new(x as i32, y as i32)
+    }
+}
+
 impl OrientedBox {
     pub fn normal(self) -> Direction {
         orientation_axis(self.orientation_steps)

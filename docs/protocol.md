@@ -191,6 +191,14 @@ Every arena object contains `orientationSteps`, local `halfExtents`, optional
 Barricade `endpoints`, `solid`, `destructible`, current and maximum health,
 `playerBuilt`, `ownerPlayerId`, and active or destroyed status. Orientation step
 `0` faces east and each following step rotates 45 degrees counterclockwise.
+Trip and Remote Charges additionally expose `chargeTrigger` and
+`triggerRadius`; unrelated arena objects use `null`.
+
+Every projectile contains `projectileKind`, optional `ownerPlayerId`, optional
+`ownerEnemyId`, optional `weaponId`, position, velocity, damage, remaining
+lifetime, optional remaining fuse, `penetratesEnemies`, and `stopped`. Player projectiles
+have exactly one player owner and weapon. Spitter projectiles have exactly one
+enemy owner and no weapon ID.
 
 The host simulates at 60 Hz and publishes snapshots at 20 Hz. Snapshot
 publication may be scheduled across peers to bound host-frame work, but every
@@ -221,6 +229,11 @@ immediate source stable ID. Explosion events include the source object's stable
 ID, optional owner player ID, and sorted affected stable IDs. Pickup events name
 the refilled weapon or tool when applicable. Player-revive events include the
 35 restored health.
+
+Weapon-fire events contain the firing player, equipment ID, and ordered stable
+IDs spawned by the action. A successful placement reports its object ID; a
+Remote Charge detonation reports the detonated charge IDs. An action that
+creates no entity uses an empty list.
 
 ### Enums And Progress
 

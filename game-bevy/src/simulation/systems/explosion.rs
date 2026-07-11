@@ -10,10 +10,7 @@ use super::super::{
         ArenaObjectStatus, DamageEvent, EnemyStatus, ExplosionEvent, GameplayEventKind,
         PlayerStatus, StableId,
     },
-    definitions::{
-        EXPLOSION_DAMAGE, EXPLOSION_KNOCKBACK_PER_TICK, EXPLOSION_RADIUS, KNOCKBACK_DURATION_TICKS,
-        MAX_KNOCKBACK_PER_TICK, WORLD_UNITS_PER_METER,
-    },
+    definitions::{KNOCKBACK_DURATION_TICKS, MAX_KNOCKBACK_PER_TICK, WORLD_UNITS_PER_METER},
     deterministic::{Direction, Position},
     geometry::{circle_materially_overlaps_box, circles_materially_overlap},
     state::{emit_event, EntityRegistry, ExplosionQueue, ExplosionRequest},
@@ -30,50 +27,49 @@ pub(super) fn explosion_system(world: &mut World) {
 }
 
 fn process_explosion(world: &mut World, source_id: StableId, request: ExplosionRequest) {
-    let Some(source_entity) = world
-        .resource::<EntityRegistry>()
-        .entities
-        .get(&source_id)
-        .copied()
-    else {
-        return;
-    };
-    let valid_source = world
-        .get::<ArenaObject>(source_entity)
-        .is_some_and(|object| {
-            object.status == ArenaObjectStatus::Active && object.volatile && object.destructible
-        });
-    if !valid_source {
-        return;
+    if request.destroy_source_object {
+        let Some(source_entity) = world
+            .resource::<EntityRegistry>()
+            .entities
+            .get(&source_id)
+            .copied()
+        else {
+            return;
+        };
+        let valid_source = world
+            .get::<ArenaObject>(source_entity)
+            .is_some_and(|object| {
+                object.status == ArenaObjectStatus::Active && object.volatile && object.destructible
+            });
+        if !valid_source {
+            return;
+        }
+        if let Some(trigger_damage) = request.trigger_damage {
+            emit_event(
+                world,
+                GameplayEventKind::Damage(DamageEvent {
+                    source_id: request.trigger_source_id,
+                    source_player_id: request.owner_player_id.clone(),
+                    target_id: source_id,
+                    amount: trigger_damage,
+                    remaining_health: 0,
+                }),
+            );
+        }
+        destroy_arena_object(world, source_id, source_entity, request.trigger_source_id);
     }
-    let Some(position) = world
-        .get::<Spatial>(source_entity)
-        .map(|spatial| spatial.position)
-    else {
-        return;
-    };
 
-    let affected = affected_entities(world, source_id, position);
-    emit_event(
-        world,
-        GameplayEventKind::Damage(DamageEvent {
-            source_id: request.trigger_source_id,
-            source_player_id: request.owner_player_id.clone(),
-            target_id: source_id,
-            amount: request.trigger_damage,
-            remaining_health: 0,
-        }),
-    );
-    destroy_arena_object(world, source_id, source_entity, request.trigger_source_id);
+    let position = request.position;
+    let affected = affected_entities(world, source_id, position, request.radius);
     emit_event(
         world,
         GameplayEventKind::Explosion(ExplosionEvent {
             source_id,
             owner_player_id: request.owner_player_id.clone(),
             position: position.to_public(),
-            radius: EXPLOSION_RADIUS as f32 / WORLD_UNITS_PER_METER as f32,
-            damage: EXPLOSION_DAMAGE,
-            knockback: (EXPLOSION_KNOCKBACK_PER_TICK * i32::from(KNOCKBACK_DURATION_TICKS)) as f32
+            radius: request.radius as f32 / WORLD_UNITS_PER_METER as f32,
+            damage: request.damage,
+            knockback: (request.knockback_per_tick * i32::from(KNOCKBACK_DURATION_TICKS)) as f32
                 / WORLD_UNITS_PER_METER as f32,
             affected_ids: affected.iter().map(|(stable_id, _)| *stable_id).collect(),
         }),
@@ -89,16 +85,28 @@ fn process_explosion(world: &mut World, source_id: StableId, request: ExplosionR
             .map(|spatial| spatial.position);
         if world.get::<Player>(target_entity).is_some() {
             if let Some(target_position) = target_position {
-                apply_knockback(world, target_entity, position, target_position);
+                apply_knockback(
+                    world,
+                    target_entity,
+                    position,
+                    target_position,
+                    request.knockback_per_tick,
+                );
             }
-            damage_player(world, target_id, target_entity, EXPLOSION_DAMAGE, &source);
+            damage_player(world, target_id, target_entity, request.damage, &source);
         } else if world.get::<Enemy>(target_entity).is_some() {
             if let Some(target_position) = target_position {
-                apply_knockback(world, target_entity, position, target_position);
+                apply_knockback(
+                    world,
+                    target_entity,
+                    position,
+                    target_position,
+                    request.knockback_per_tick,
+                );
             }
-            damage_enemy(world, target_id, target_entity, EXPLOSION_DAMAGE, &source);
+            damage_enemy(world, target_id, target_entity, request.damage, &source);
         } else if world.get::<ArenaObject>(target_entity).is_some() {
-            damage_arena_object(world, target_id, target_entity, EXPLOSION_DAMAGE, &source);
+            damage_arena_object(world, target_id, target_entity, request.damage, &source);
         }
     }
 }
@@ -107,6 +115,7 @@ fn affected_entities(
     world: &World,
     source_id: StableId,
     position: Position,
+    radius: i32,
 ) -> Vec<(StableId, Entity)> {
     world
         .resource::<EntityRegistry>()
@@ -121,7 +130,7 @@ fn affected_entities(
                 return (player.status == PlayerStatus::Alive
                     && circles_materially_overlap(
                         position,
-                        EXPLOSION_RADIUS,
+                        radius,
                         spatial.position,
                         spatial.radius,
                     ))
@@ -131,7 +140,7 @@ fn affected_entities(
                 return (enemy.status == EnemyStatus::Active
                     && circles_materially_overlap(
                         position,
-                        EXPLOSION_RADIUS,
+                        radius,
                         spatial.position,
                         spatial.radius,
                     ))
@@ -142,7 +151,7 @@ fn affected_entities(
                 && object.destructible
                 && circle_materially_overlaps_box(
                     position,
-                    EXPLOSION_RADIUS,
+                    radius,
                     arena_object_box(spatial, object),
                 ))
             .then_some((*stable_id, *entity))
@@ -155,14 +164,15 @@ fn apply_knockback(
     entity: Entity,
     explosion_position: Position,
     target_position: Position,
+    knockback_per_tick: i32,
 ) {
     let direction = if explosion_position == target_position {
         Direction::RIGHT
     } else {
         Direction::between(explosion_position, target_position)
     };
-    let x = direction.x * EXPLOSION_KNOCKBACK_PER_TICK / super::super::definitions::INPUT_UNITS;
-    let y = direction.y * EXPLOSION_KNOCKBACK_PER_TICK / super::super::definitions::INPUT_UNITS;
+    let x = direction.x * knockback_per_tick / super::super::definitions::INPUT_UNITS;
+    let y = direction.y * knockback_per_tick / super::super::definitions::INPUT_UNITS;
     if let Some(mut knockback) = world.get_mut::<Knockback>(entity) {
         knockback.x_per_tick =
             (knockback.x_per_tick + x).clamp(-MAX_KNOCKBACK_PER_TICK, MAX_KNOCKBACK_PER_TICK);

@@ -16,6 +16,7 @@ use super::{
     },
     deterministic::{player_spawn_position, Direction},
     inventory::starting_inventory,
+    navigation::NavigationGrid,
     snapshot::build_snapshot,
     state::{
         allocate_stable_id, despawn_stable_entity, emit_event, register_stable_entity,
@@ -170,6 +171,7 @@ impl MatchAuthority {
                     movement: Direction::default(),
                     aim: Direction::RIGHT,
                     fire: false,
+                    fire_was_down: false,
                     selected_weapon_id: WeaponId::Sidearm,
                     inventory: starting_inventory(),
                     last_received_sequence: None,
@@ -210,10 +212,11 @@ impl MatchAuthority {
                 .ok_or_else(|| SimulationError::PlayerNotRegistered(player_id.clone()))?;
             (stable_id, entity, source_id)
         };
-        let mut registry = self.app.world_mut().resource_mut::<EntityRegistry>();
-        registry.players.remove(player_id);
-        registry.input_sources.remove(&source_id);
-        drop(registry);
+        {
+            let mut registry = self.app.world_mut().resource_mut::<EntityRegistry>();
+            registry.players.remove(player_id);
+            registry.input_sources.remove(&source_id);
+        }
         despawn_stable_entity(self.app.world_mut(), stable_id, entity);
         reset_revives_for_removed_player(self.app.world_mut(), player_id);
 
@@ -277,6 +280,7 @@ impl MatchAuthority {
                 player.movement = Direction::default();
                 player.aim = Direction::RIGHT;
                 player.fire = false;
+                player.fire_was_down = false;
                 player.selected_weapon_id = WeaponId::Sidearm;
                 player.inventory = starting_inventory();
                 player.last_received_sequence = None;
@@ -426,7 +430,7 @@ impl MatchAuthority {
             self.app.update();
             let publish = {
                 let state = self.app.world().resource::<MatchState>();
-                state.host_tick > 0 && state.host_tick % SNAPSHOT_INTERVAL_TICKS == 0
+                state.host_tick > 0 && state.host_tick.is_multiple_of(SNAPSHOT_INTERVAL_TICKS)
             };
             if publish {
                 self.app
@@ -471,6 +475,7 @@ fn build_app(root_seed: u64, run_index: u64) -> App {
     app.insert_resource(EntityRegistry::default());
     app.insert_resource(EventBuffer::default());
     app.insert_resource(ExplosionQueue::default());
+    app.insert_resource(NavigationGrid::default());
     configure_app(&mut app);
     spawn_canonical_arena(app.world_mut());
     app

@@ -1,6 +1,6 @@
 use super::{
     contracts::{InventoryItemSnapshot, PickupKind, WeaponId, WeaponSwitchIntent},
-    definitions::{weapon_tuning, weapon_tunings},
+    definitions::{effective_cooldown_ticks, weapon_tuning, weapon_tunings},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,18 +61,39 @@ pub(crate) fn apply_switch(
 
 pub(crate) fn can_use(items: &[InventoryItemState], weapon_id: WeaponId) -> bool {
     let item = item(items, weapon_id);
-    item.unlocked
-        && item.cooldown_ticks_remaining == 0
-        && item.ammo_or_uses.is_none_or(|remaining| remaining > 0)
+    ready(items, weapon_id) && item.ammo_or_uses.is_none_or(|remaining| remaining > 0)
 }
 
-pub(crate) fn spend_and_start_cooldown(items: &mut [InventoryItemState], weapon_id: WeaponId) {
-    let tuning = weapon_tuning(weapon_id);
+pub(crate) fn ready(items: &[InventoryItemState], weapon_id: WeaponId) -> bool {
+    let item = item(items, weapon_id);
+    item.unlocked && item.cooldown_ticks_remaining == 0
+}
+
+pub(crate) fn spend_and_start_cooldown(
+    items: &mut [InventoryItemState],
+    weapon_id: WeaponId,
+    rapid_handling: bool,
+) {
     let item = item_mut(items, weapon_id);
     if let Some(remaining) = &mut item.ammo_or_uses {
         *remaining = remaining.saturating_sub(1);
     }
-    item.cooldown_ticks_remaining = tuning.cooldown_ticks;
+    start_cooldown(items, weapon_id, rapid_handling);
+}
+
+pub(crate) fn start_cooldown(
+    items: &mut [InventoryItemState],
+    weapon_id: WeaponId,
+    rapid_handling: bool,
+) {
+    item_mut(items, weapon_id).cooldown_ticks_remaining =
+        effective_cooldown_ticks(weapon_tuning(weapon_id).cooldown_ticks, rapid_handling);
+}
+
+pub(crate) fn unlock_full(items: &mut [InventoryItemState], weapon_id: WeaponId) {
+    let item = item_mut(items, weapon_id);
+    item.unlocked = true;
+    item.ammo_or_uses = item.capacity;
 }
 
 pub(crate) fn refill(

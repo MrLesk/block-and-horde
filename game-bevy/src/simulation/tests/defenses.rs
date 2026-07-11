@@ -150,7 +150,7 @@ fn solid_objects_block_players_enemies_and_projectiles_and_alive_players_block_e
             .find(|object| object.id == barricade_id)
             .unwrap()
             .health,
-        Some(80)
+        Some(100)
     );
 }
 
@@ -418,7 +418,7 @@ fn volatile_drums_block_movement_and_any_enemy_attack_detonates_them() {
         Vector2 { x: 1.0, y: 0.0 },
         0,
         450,
-        450,
+        12_000,
         Some(40),
         true,
         true,

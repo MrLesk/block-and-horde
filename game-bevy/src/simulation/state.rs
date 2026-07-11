@@ -7,8 +7,8 @@ use super::{
         EventId, GameplayEvent, GameplayEventKind, InputSourceId, MatchId, MatchPhase, MatchResult,
         PlayerId, RunProgress, StableId, WaveStatus,
     },
-    definitions::{WAVE_ONE_FIRST_SPAWN_TICK, WAVE_ONE_ZOMBIES},
-    deterministic::{derive_match_id, derive_run_seed},
+    definitions::{wave_budget, WAVE_ONE_FIRST_SPAWN_TICK},
+    deterministic::{derive_match_id, derive_run_seed, Position},
 };
 
 #[derive(Resource, Clone, Debug, PartialEq)]
@@ -24,7 +24,9 @@ pub(crate) struct MatchState {
     pub wave_status: WaveStatus,
     pub remaining_to_spawn: u16,
     pub next_spawn_tick: u64,
+    pub next_wave_tick: Option<u64>,
     pub spawn_counter: u64,
+    pub wave_spawn_index: u16,
     pub score: u64,
     pub survival_time_ticks: u64,
     pub run_progress: RunProgress,
@@ -44,9 +46,11 @@ impl MatchState {
             phase: MatchPhase::Lobby,
             wave_number: 1,
             wave_status: WaveStatus::Spawning,
-            remaining_to_spawn: WAVE_ONE_ZOMBIES,
+            remaining_to_spawn: wave_budget(1),
             next_spawn_tick: WAVE_ONE_FIRST_SPAWN_TICK,
+            next_wave_tick: None,
             spawn_counter: 0,
+            wave_spawn_index: 0,
             score: 0,
             survival_time_ticks: 0,
             run_progress: RunProgress::default(),
@@ -88,7 +92,12 @@ pub(crate) struct EventBuffer {
 pub(crate) struct ExplosionRequest {
     pub trigger_source_id: Option<StableId>,
     pub owner_player_id: Option<PlayerId>,
-    pub trigger_damage: u16,
+    pub position: Position,
+    pub damage: u16,
+    pub radius: i32,
+    pub knockback_per_tick: i32,
+    pub trigger_damage: Option<u16>,
+    pub destroy_source_object: bool,
 }
 
 #[derive(Resource, Clone, Debug, Default, Eq, PartialEq)]

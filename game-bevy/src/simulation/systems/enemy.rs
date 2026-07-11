@@ -3,15 +3,17 @@ use bevy_ecs::{entity::Entity, world::World};
 use super::super::{
     collision::first_solid_circle_collision,
     combat::{damage_arena_object, damage_player, DamageSource},
-    components::{ArenaObject, Enemy, Player, Spatial},
-    contracts::{EnemyStatus, PlayerId, PlayerStatus, StableId},
+    components::{ArenaObject, Enemy, Player, Projectile, Spatial, StableEntity},
+    contracts::{EnemyKind, EnemyStatus, PlayerId, PlayerStatus, ProjectileKind, StableId},
     definitions::{
-        PLAYER_RADIUS, ZOMBIE_CONTACT_COOLDOWN_TICKS, ZOMBIE_CONTACT_DAMAGE, ZOMBIE_RADIUS,
-        ZOMBIE_SPEED_PER_TICK, ZOMBIE_STRUCTURE_DAMAGE,
+        enemy_tuning, PLAYER_RADIUS, SPITTER_MAXIMUM_RANGE, SPITTER_MINIMUM_RANGE,
+        SPITTER_PROJECTILE_DAMAGE, SPITTER_PROJECTILE_LIFETIME_TICKS, SPITTER_PROJECTILE_RADIUS,
+        SPITTER_PROJECTILE_SPEED_PER_TICK,
     },
     deterministic::{squared_distance, Direction, Position},
     geometry::circles_materially_overlap,
-    state::{sorted_entities_with, MatchState},
+    navigation::{first_blocking_structure, has_line_of_sight, next_waypoint},
+    state::{allocate_stable_id, register_stable_entity, sorted_entities_with, MatchState},
 };
 
 pub(super) fn enemy_system(world: &mut World) {
@@ -24,6 +26,7 @@ pub(super) fn enemy_system(world: &mut World) {
         if enemy.status != EnemyStatus::Active {
             continue;
         }
+        let kind = enemy.kind;
         let Some(enemy_position) = world
             .get::<Spatial>(enemy_entity)
             .map(|spatial| spatial.position)
@@ -42,27 +45,242 @@ pub(super) fn enemy_system(world: &mut World) {
             enemy.target_player_id = Some(target_player_id);
         }
 
-        let candidate = enemy_position
-            .offset(
-                Direction::between(enemy_position, target_position),
-                ZOMBIE_SPEED_PER_TICK,
-            )
-            .clamped_to_arena(ZOMBIE_RADIUS);
-        if let Some((object_id, object_entity)) =
-            first_solid_circle_collision(world, candidate, ZOMBIE_RADIUS)
-        {
-            attack_blocking_object(world, enemy_id, enemy_entity, object_id, object_entity);
-            continue;
+        if kind == EnemyKind::Spitter {
+            update_spitter(
+                world,
+                enemy_id,
+                enemy_entity,
+                enemy_position,
+                target_position,
+            );
+        } else {
+            update_melee_enemy(
+                world,
+                enemy_id,
+                enemy_entity,
+                enemy_position,
+                target_position,
+            );
         }
-        if let Some((player_id, player_entity)) =
-            first_alive_player_collision(world, candidate, ZOMBIE_RADIUS)
-        {
-            attack_player(world, enemy_id, enemy_entity, player_id, player_entity);
-            continue;
+    }
+}
+
+fn update_melee_enemy(
+    world: &mut World,
+    enemy_id: StableId,
+    enemy_entity: Entity,
+    enemy_position: Position,
+    target_position: Position,
+) {
+    let Some(enemy) = world.get::<Enemy>(enemy_entity) else {
+        return;
+    };
+    let tuning = *enemy_tuning(enemy.kind);
+    let destination = has_line_of_sight(world, enemy_position, target_position, tuning.radius)
+        .then_some(target_position)
+        .or_else(|| next_waypoint(world, enemy_position, target_position))
+        .or_else(|| {
+            first_blocking_structure(world, enemy_position, target_position, tuning.radius)
+                .and_then(|(_, entity)| {
+                    world.get::<Spatial>(entity).map(|spatial| spatial.position)
+                })
+        });
+    let Some(destination) = destination else {
+        return;
+    };
+    move_or_attack(
+        world,
+        enemy_id,
+        enemy_entity,
+        enemy_position,
+        destination,
+        tuning.speed_per_tick,
+        tuning.radius,
+    );
+}
+
+fn update_spitter(
+    world: &mut World,
+    enemy_id: StableId,
+    enemy_entity: Entity,
+    enemy_position: Position,
+    target_position: Position,
+) {
+    let visible = has_line_of_sight(
+        world,
+        enemy_position,
+        target_position,
+        SPITTER_PROJECTILE_RADIUS,
+    );
+    let distance = squared_distance(enemy_position, target_position);
+    let minimum_squared = i64::from(SPITTER_MINIMUM_RANGE).pow(2) as u64;
+    let maximum_squared = i64::from(SPITTER_MAXIMUM_RANGE).pow(2) as u64;
+
+    if visible && (minimum_squared..=maximum_squared).contains(&distance) {
+        fire_spit(
+            world,
+            enemy_id,
+            enemy_entity,
+            enemy_position,
+            target_position,
+        );
+        return;
+    }
+    if visible && distance < minimum_squared {
+        let tuning = *enemy_tuning(EnemyKind::Spitter);
+        let retreat = enemy_position.offset(
+            Direction::between(target_position, enemy_position),
+            tuning.speed_per_tick,
+        );
+        try_move_enemy(world, enemy_entity, retreat, tuning.radius);
+        return;
+    }
+    if !visible {
+        if let Some((_, blocker_entity)) = first_blocking_structure(
+            world,
+            enemy_position,
+            target_position,
+            SPITTER_PROJECTILE_RADIUS,
+        ) {
+            if let Some(blocker_position) = world
+                .get::<Spatial>(blocker_entity)
+                .map(|spatial| spatial.position)
+            {
+                let blocker_distance = squared_distance(enemy_position, blocker_position);
+                if blocker_distance <= maximum_squared {
+                    fire_spit(
+                        world,
+                        enemy_id,
+                        enemy_entity,
+                        enemy_position,
+                        blocker_position,
+                    );
+                } else {
+                    let tuning = *enemy_tuning(EnemyKind::Spitter);
+                    move_or_attack(
+                        world,
+                        enemy_id,
+                        enemy_entity,
+                        enemy_position,
+                        blocker_position,
+                        tuning.speed_per_tick,
+                        tuning.radius,
+                    );
+                }
+                return;
+            }
         }
-        if let Some(mut spatial) = world.get_mut::<Spatial>(enemy_entity) {
-            spatial.position = candidate;
-        }
+    }
+
+    if visible && distance > maximum_squared {
+        let tuning = *enemy_tuning(EnemyKind::Spitter);
+        let candidate = enemy_position.offset(
+            Direction::between(enemy_position, target_position),
+            tuning.speed_per_tick,
+        );
+        try_move_enemy(world, enemy_entity, candidate, tuning.radius);
+        return;
+    }
+
+    let tuning = *enemy_tuning(EnemyKind::Spitter);
+    if let Some(destination) = next_waypoint(world, enemy_position, target_position) {
+        move_or_attack(
+            world,
+            enemy_id,
+            enemy_entity,
+            enemy_position,
+            destination,
+            tuning.speed_per_tick,
+            tuning.radius,
+        );
+    }
+}
+
+fn move_or_attack(
+    world: &mut World,
+    enemy_id: StableId,
+    enemy_entity: Entity,
+    enemy_position: Position,
+    destination: Position,
+    speed_per_tick: i32,
+    radius: i32,
+) {
+    let candidate = enemy_position
+        .offset(
+            Direction::between(enemy_position, destination),
+            speed_per_tick,
+        )
+        .clamped_to_arena(radius);
+    if let Some((object_id, object_entity)) = first_solid_circle_collision(world, candidate, radius)
+    {
+        attack_blocking_object(world, enemy_id, enemy_entity, object_id, object_entity);
+        return;
+    }
+    if let Some((player_id, player_entity)) = first_alive_player_collision(world, candidate, radius)
+    {
+        attack_player(world, enemy_id, enemy_entity, player_id, player_entity);
+        return;
+    }
+    try_move_enemy(world, enemy_entity, candidate, radius);
+}
+
+fn try_move_enemy(world: &mut World, enemy_entity: Entity, candidate: Position, radius: i32) {
+    let candidate = candidate.clamped_to_arena(radius);
+    if first_solid_circle_collision(world, candidate, radius).is_some()
+        || first_alive_player_collision(world, candidate, radius).is_some()
+    {
+        return;
+    }
+    if let Some(mut spatial) = world.get_mut::<Spatial>(enemy_entity) {
+        spatial.position = candidate;
+    }
+}
+
+fn fire_spit(
+    world: &mut World,
+    enemy_id: StableId,
+    enemy_entity: Entity,
+    position: Position,
+    target_position: Position,
+) {
+    let can_attack = world
+        .get::<Enemy>(enemy_entity)
+        .is_some_and(|enemy| enemy.contact_cooldown_ticks_remaining == 0);
+    if !can_attack {
+        return;
+    }
+    let direction = Direction::between(position, target_position);
+    let projectile_id = allocate_stable_id(world);
+    let projectile_entity = world
+        .spawn((
+            StableEntity(projectile_id),
+            Spatial {
+                position: position.offset(
+                    direction,
+                    enemy_tuning(EnemyKind::Spitter).radius + SPITTER_PROJECTILE_RADIUS,
+                ),
+                radius: SPITTER_PROJECTILE_RADIUS,
+            },
+            Projectile {
+                kind: ProjectileKind::Spit,
+                owner_player_id: None,
+                owner_enemy_id: Some(enemy_id),
+                weapon_id: None,
+                direction,
+                speed_per_tick: SPITTER_PROJECTILE_SPEED_PER_TICK,
+                damage: SPITTER_PROJECTILE_DAMAGE,
+                lifetime_ticks_remaining: SPITTER_PROJECTILE_LIFETIME_TICKS,
+                fuse_ticks_remaining: None,
+                penetrates_enemies: false,
+                hit_enemy_ids: Vec::new(),
+                stopped: false,
+            },
+        ))
+        .id();
+    register_stable_entity(world, projectile_id, projectile_entity);
+    if let Some(mut enemy) = world.get_mut::<Enemy>(enemy_entity) {
+        enemy.contact_cooldown_ticks_remaining =
+            enemy_tuning(EnemyKind::Spitter).attack_cooldown_ticks;
     }
 }
 
@@ -126,9 +344,11 @@ fn attack_blocking_object(
     object_id: StableId,
     object_entity: Entity,
 ) {
-    let can_attack = world
-        .get::<Enemy>(enemy_entity)
-        .is_some_and(|enemy| enemy.contact_cooldown_ticks_remaining == 0);
+    let Some(enemy) = world.get::<Enemy>(enemy_entity) else {
+        return;
+    };
+    let tuning = *enemy_tuning(enemy.kind);
+    let can_attack = enemy.contact_cooldown_ticks_remaining == 0;
     let destructible = world
         .get::<ArenaObject>(object_entity)
         .is_some_and(|object| object.destructible);
@@ -139,14 +359,14 @@ fn attack_blocking_object(
         world,
         object_id,
         object_entity,
-        ZOMBIE_STRUCTURE_DAMAGE,
+        tuning.structure_damage,
         &DamageSource {
             stable_id: enemy_id,
             player_id: None,
         },
     );
     if let Some(mut enemy) = world.get_mut::<Enemy>(enemy_entity) {
-        enemy.contact_cooldown_ticks_remaining = ZOMBIE_CONTACT_COOLDOWN_TICKS;
+        enemy.contact_cooldown_ticks_remaining = tuning.attack_cooldown_ticks;
     }
 }
 
@@ -157,23 +377,24 @@ fn attack_player(
     player_id: StableId,
     player_entity: Entity,
 ) {
-    let can_attack = world
-        .get::<Enemy>(enemy_entity)
-        .is_some_and(|enemy| enemy.contact_cooldown_ticks_remaining == 0);
-    if !can_attack {
+    let Some(enemy) = world.get::<Enemy>(enemy_entity) else {
+        return;
+    };
+    let tuning = *enemy_tuning(enemy.kind);
+    if enemy.contact_cooldown_ticks_remaining != 0 {
         return;
     }
     damage_player(
         world,
         player_id,
         player_entity,
-        ZOMBIE_CONTACT_DAMAGE,
+        tuning.contact_damage,
         &DamageSource {
             stable_id: enemy_id,
             player_id: None,
         },
     );
     if let Some(mut enemy) = world.get_mut::<Enemy>(enemy_entity) {
-        enemy.contact_cooldown_ticks_remaining = ZOMBIE_CONTACT_COOLDOWN_TICKS;
+        enemy.contact_cooldown_ticks_remaining = tuning.attack_cooldown_ticks;
     }
 }

@@ -88,6 +88,7 @@ fn advance_revive(world: &mut World, downed_entity: Entity) {
         player.health = REVIVE_HEALTH.min(player.maximum_health);
         player.movement = Default::default();
         player.fire = false;
+        player.fire_was_down = false;
         player.player_id.clone()
     };
     reset_revive(world, downed_entity);

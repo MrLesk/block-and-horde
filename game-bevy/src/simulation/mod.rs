@@ -9,6 +9,8 @@ mod deterministic;
 mod event_serde;
 mod geometry;
 mod inventory;
+mod momentum;
+mod navigation;
 mod placement;
 mod snapshot;
 mod state;

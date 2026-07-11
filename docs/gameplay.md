@@ -105,6 +105,32 @@ team through Team Momentum. Automated turrets are not part of the arsenal.
 Next and previous selection cycle through unlocked equipment only. Selecting a
 locked item directly does not select or unlock it.
 
+An equipment milestone unlocks that item at its full capacity for every active
+fighter. The authoritative item definitions use these actions:
+
+- The Scattergun fires five deterministic pellets in a fixed close-range fan.
+- The Grenade travels until its 45-tick fuse expires. It stops at the first
+  solid surface, remains there, and then explodes; touching an enemy does not
+  shorten the fuse.
+- The Repeater fires one fast precision round per action.
+- The Trip Charge is a non-solid hazard that arms immediately and explodes when
+  an active enemy comes within 1.25 world units.
+- The Bolt Driver penetrates every enemy it crosses once and stops at the first
+  solid object.
+- The Remote Charge uses distinct presses of the normal fire action. A press
+  with no owned active Remote Charge places one and spends one use. After the
+  item cooldown, a later press while an owned charge is active detonates all of
+  that fighter's active Remote Charges in stable object order, starts the item
+  cooldown, and spends no additional use. Holding fire is one press; the player
+  must release it before another action.
+- The Breach Launcher round explodes on its first enemy or solid-object impact,
+  or when its 30-tick lifetime ends.
+
+Grenades, Trip Charges, Remote Charges, and Breach Launcher rounds use the same
+ordered explosion and chain-reaction resolution as other volatile objects.
+Trip Charges and Remote Charges do not block movement and do not consume the
+Barricade and Volatile Drum build budget.
+
 ## Live Construction
 
 Build tools use the normal weapon selection and fire actions. There is no
@@ -163,6 +189,11 @@ The enemy identifiers are `zombie`, `runner`, `brute`, and `spitter`.
   player shot is available, they attack blocking structures. Their attacks can
   detonate volatile objects.
 
+The Spitter's preferred ranged band is 4 through 7.5 world units. It backs away
+inside the minimum, approaches beyond the maximum, and fires within the band
+when it has an unobstructed shot. Its projectile is authoritative and may
+damage or detonate the first structure or volatile object it reaches.
+
 Wave introductions are fixed:
 
 | Wave | Enemy mix change |
@@ -175,6 +206,14 @@ Wave introductions are fixed:
 
 Enemies enter through readable warnings, choose living players as targets, and
 interact with the structures players place. Waves continue without bosses.
+Each cleared wave has a 120-tick intermission. Wave enemy budget is
+`min(4 + 2 x (wave - 1), 96)`, the interval between spawn warnings falls from
+45 ticks by two ticks per wave to a minimum of 15, and no more than 128 enemies
+may be active or spawning at once. Each wave raises enemy maximum health by 5%
+of base health, using integer floor and capping at 300% of base health. The
+first spawn of waves two, three, and four guarantees the newly introduced role;
+the remaining mix is seeded and gives later waves increasing special-role
+density.
 
 ## Team Momentum
 
@@ -212,6 +251,16 @@ Milestones unlock automatically for the whole team:
 Pickups never unlock weapons, tools, or milestones. They restore health, ammo,
 or build uses only for items the team has already unlocked. The run remains
 endless after the 620-credit milestone.
+
+Reinforced Barricades add half of base Barricade health to both maximum and
+current health for every active Barricade, preserving damage already taken;
+new Barricades use the reinforced maximum. Expanded Supplies multiplies pickup
+refill amounts by three and divides by two using integer floor. Overpressure
+applies the same integer rule to the radius and knockback of player-attributable
+explosions and never changes damage. Rapid Handling multiplies base cooldowns
+by four and divides by five using integer floor, with a one-tick minimum.
+Cooldowns already in progress receive the same reduction when the milestone
+unlocks.
 
 ## Unsupported Networks
 

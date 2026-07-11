@@ -4,8 +4,8 @@ use bevy_ecs::prelude::Component;
 
 use super::{
     contracts::{
-        ArenaObjectKind, ArenaObjectStatus, EnemyKind, EnemyStatus, InputSourceId, PickupKind,
-        PlayerId, PlayerStatus, StableId, WeaponId, WeaponSwitchIntent,
+        ArenaObjectKind, ArenaObjectStatus, ChargeTrigger, EnemyKind, EnemyStatus, InputSourceId,
+        PickupKind, PlayerId, PlayerStatus, ProjectileKind, StableId, WeaponId, WeaponSwitchIntent,
     },
     deterministic::{Direction, Position},
     inventory::InventoryItemState,
@@ -40,6 +40,7 @@ pub(crate) struct Player {
     pub movement: Direction,
     pub aim: Direction,
     pub fire: bool,
+    pub fire_was_down: bool,
     pub selected_weapon_id: WeaponId,
     pub inventory: Vec<InventoryItemState>,
     pub last_received_sequence: Option<u64>,
@@ -73,12 +74,18 @@ pub(crate) struct Enemy {
 
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Projectile {
-    pub owner_player_id: PlayerId,
-    pub weapon_id: WeaponId,
+    pub kind: ProjectileKind,
+    pub owner_player_id: Option<PlayerId>,
+    pub owner_enemy_id: Option<StableId>,
+    pub weapon_id: Option<WeaponId>,
     pub direction: Direction,
     pub speed_per_tick: i32,
     pub damage: u16,
     pub lifetime_ticks_remaining: u16,
+    pub fuse_ticks_remaining: Option<u16>,
+    pub penetrates_enemies: bool,
+    pub hit_enemy_ids: Vec<StableId>,
+    pub stopped: bool,
 }
 
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
@@ -94,6 +101,8 @@ pub(crate) struct ArenaObject {
     pub maximum_health: Option<u16>,
     pub player_built: bool,
     pub owner_player_id: Option<PlayerId>,
+    pub charge_trigger: Option<ChargeTrigger>,
+    pub trigger_radius: Option<i32>,
     pub drop_kind: Option<PickupKind>,
     pub status: ArenaObjectStatus,
 }

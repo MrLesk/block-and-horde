@@ -62,6 +62,15 @@ impl Direction {
         normalize_to_unit(to.x - from.x, to.y - from.y)
     }
 
+    pub fn spread(self, tangent_offset: i32, denominator: i32) -> Self {
+        let tangent_x = -self.y;
+        let tangent_y = self.x;
+        normalize_to_unit(
+            self.x.saturating_mul(denominator) + tangent_x.saturating_mul(tangent_offset),
+            self.y.saturating_mul(denominator) + tangent_y.saturating_mul(tangent_offset),
+        )
+    }
+
     pub const fn is_zero(self) -> bool {
         self.x == 0 && self.y == 0
     }

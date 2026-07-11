@@ -30,6 +30,8 @@ pub(crate) fn spawn_canonical_arena(world: &mut World) {
                     maximum_health: definition.maximum_health,
                     player_built: false,
                     owner_player_id: None,
+                    charge_trigger: None,
+                    trigger_radius: None,
                     drop_kind: definition.drop_kind,
                     status: ArenaObjectStatus::Active,
                 },

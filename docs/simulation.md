@@ -88,6 +88,15 @@ directly exposes `unlocked`, `ammoOrUses`, `capacity`, and
 `cooldownTicksRemaining`; unlimited values use `null`. Cooldowns remain attached
 to their items when selection changes.
 
+Projectile snapshots identify their direct projectile kind, optional owning
+player and enemy, optional weapon ID, remaining lifetime, optional remaining
+fuse, and whether they penetrate enemies. Trip and Remote Charge arena objects
+expose their trigger kind and optional proximity radius directly.
+
+Published weapon definitions include current effective cooldown, damage,
+projectile count, speed and lifetime, explosion radius and knockback, trigger
+radius, and enemy penetration wherever those values apply.
+
 Arena objects directly expose their position, local half extents, orientation
 step, optional Barricade endpoints, solid and destructible flags, current and
 maximum health, player-built flag, owner player ID, and active or destroyed
@@ -139,6 +148,16 @@ match ends immediately with `allPlayersDown`, including while paused.
 Players start with unlimited Sidearm ammo, six Barricade uses, and three
 Volatile Drum uses. Equipment that has not reached its Team Momentum milestone
 cannot be selected or refilled.
+
+When a weapon or tool unlocks, every active fighter receives its full defined
+capacity. Scattergun spread uses a fixed ordered five-direction fan. Grenades
+stop at the first solid and explode on tick 45. Bolt Driver projectiles damage
+each crossed enemy at most once and stop at solids. Trip Charges arm on
+placement and test active enemies in stable-ID order against a 1.25-unit
+trigger radius. Remote Charge placement and detonation use rising fire edges;
+detonation visits every active charge owned by the firing player in stable-ID
+order, spends no use, and starts the normal cooldown. Breach Launcher rounds
+explode on the first enemy or solid hit or at their 30-tick lifetime boundary.
 
 Weapon and tool actions are tick-driven. A valid action spends ammo or a use and
 starts its cooldown on the authoritative tick. A rejected placement spends
@@ -197,6 +216,13 @@ attacks the first blocking structure. Runners favor open routes. Spitters keep
 ranged distance, attack visible players, and attack blocking structures when no
 player shot is available.
 
+The grid uses one-world-unit cells and four neighbors in north, east, south,
+west tie order. A topology revision increments only after an active solid is
+placed or destroyed. Target selection uses distance then stable player ID.
+Route search uses stable cell order. When no player route exists, the attempted
+straight route selects the nearest destructible solid by hit distance and then
+stable object ID; an enemy approaches and attacks that blocker.
+
 Entrance and spawn-marker objects define spawning and placement exclusion but
 do not become destructible defenses.
 
@@ -224,6 +250,15 @@ Spitters on wave 4. Later waves increase enemy budget, health pressure, and
 mixed-role density within authoritative enemy and body caps. The run has no boss
 wave and never reaches a victory phase.
 
+The wave budget is `min(4 + 2 x (wave - 1), 96)`. A 120-tick intermission begins
+on the exact clear tick. Spawn-warning intervals start at 45 ticks and decrease
+by two per wave to 15 ticks. Active and spawning enemies share a cap of 128;
+spawning waits without consuming budget while that cap is full. Enemy maximum
+health scales by `min(100 + 5 x (wave - 1), 300)` percent with integer floor.
+The first spawn guarantees Runner on wave 2, Brute on wave 3, and Spitter on
+wave 4. Remaining roles use the run seed, wave-local spawn index, and capped
+role weights.
+
 Spawn choice, entrance choice, target tie-breaking, navigation tie-breaking,
 and mixed-role selection all use the run seed, tick, and stable ordering.
 Spawning enemies cannot move, attack, or block revives until their activation
@@ -240,6 +275,16 @@ The simulation unlocks milestones at 12, 30, 55, 85, 125, 175, 240, 320, 400,
 500, and 620 credits using the exact milestone table in
 [gameplay.md](gameplay.md). Rapid Handling reduces cooldowns by 20% with a
 minimum of one tick. Progress continues after the final milestone.
+
+The chain bonus is `(chainCount - 1) / 5`, capped at four, so defeats one
+through five have no bonus and defeat six receives one. An item unlock fills
+that item to capacity. Reinforcement adds 50 base health to current and maximum
+health on active Barricades and gives new Barricades 150 health. Expanded
+Supplies uses integer floor for `amount x 3 / 2`. Overpressure uses integer
+floor for player-attributable radius and knockback `x 6 / 5` and does not alter
+damage. Rapid Handling uses integer floor for `baseCooldown x 4 / 5`, then
+clamps to at least one tick. Remaining nonzero cooldowns receive the same
+integer reduction on the unlock tick.
 
 ## Snapshot And Event Rules
 

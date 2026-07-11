@@ -52,7 +52,7 @@ fn canonical_event_kinds() -> Vec<GameplayEventKind> {
         GameplayEventKind::WeaponFire(WeaponFireEvent {
             player_id: PlayerId::from("player-1"),
             weapon_id: WeaponId::Sidearm,
-            projectile_ids: vec![StableId(2)],
+            spawned_entity_ids: vec![StableId(2)],
         }),
         GameplayEventKind::Damage(DamageEvent {
             source_id: Some(StableId(2)),
@@ -474,6 +474,22 @@ fn every_canonical_enum_value_has_its_exact_wire_spelling() {
         ["projectile", "thrown", "placement", "triggered"]
     );
     assert_eq!(
+        serialized_values(&ProjectileKind::ALL),
+        [
+            "sidearmRound",
+            "scattergunPellet",
+            "grenade",
+            "repeaterRound",
+            "bolt",
+            "breachRound",
+            "spit",
+        ]
+    );
+    assert_eq!(
+        serialized_values(&ChargeTrigger::ALL),
+        ["enemyProximity", "remote"]
+    );
+    assert_eq!(
         serialized_values(&[
             MilestoneId::Scattergun,
             MilestoneId::Grenade,
@@ -514,6 +530,73 @@ fn every_canonical_enum_value_has_its_exact_wire_spelling() {
         "\"network-not-supported\""
     );
     assert!(serde_json::from_str::<WeaponId>("\"laser\"").is_err());
+    assert!(serde_json::from_str::<ProjectileKind>("\"legacyRound\"").is_err());
+}
+
+#[test]
+fn projectile_and_charge_state_are_direct_strict_and_round_trip_in_json_and_binary() {
+    let mut authority = started_authority(1_090);
+    authority.disable_waves_for_test();
+    authority.grant_milestone_for_test(MilestoneId::TripCharge);
+    authority.grant_milestone_for_test(MilestoneId::Grenade);
+    authority.drain_events();
+    authority.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 5.0, y: 0.0 }, 100);
+    authority
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input_with_switch(
+                "player-1",
+                1,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                true,
+                WeaponSwitchIntent::TripCharge,
+            ),
+        )
+        .unwrap();
+    authority.advance_ticks(1).unwrap();
+    authority
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input_with_switch(
+                "player-1",
+                2,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                true,
+                WeaponSwitchIntent::Grenade,
+            ),
+        )
+        .unwrap();
+    authority.advance_ticks(1).unwrap();
+    let snapshot = authority.snapshot();
+    let encoded = serde_json::to_value(&snapshot).unwrap();
+    let grenade = encoded["projectiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|projectile| projectile["projectileKind"] == "grenade")
+        .unwrap();
+    assert_eq!(grenade["ownerPlayerId"], "player-1");
+    assert!(grenade["ownerEnemyId"].is_null());
+    assert_eq!(grenade["weaponId"], "grenade");
+    assert_eq!(grenade["fuseTicksRemaining"], 44);
+    assert_eq!(grenade["penetratesEnemies"], false);
+    assert_eq!(grenade["stopped"], false);
+    let charge = encoded["arenaObjects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|object| object["kind"] == "tripCharge")
+        .unwrap();
+    assert_eq!(charge["chargeTrigger"], "enemyProximity");
+    assert_eq!(charge["triggerRadius"], 1.25);
+    assert_json_round_trip(&snapshot);
+    assert_bincode_round_trip(&snapshot);
+
+    let mut unknown_projectile = encoded;
+    unknown_projectile["projectiles"][0]["projectileKind"] = json!("legacyRound");
+    assert!(serde_json::from_value::<GameplaySnapshot>(unknown_projectile).is_err());
 }
 
 #[test]

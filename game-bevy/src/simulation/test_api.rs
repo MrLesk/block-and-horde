@@ -4,15 +4,18 @@ use super::{
         StableEntity,
     },
     contracts::{
-        ArenaObjectKind, ArenaObjectStatus, EnemyKind, EnemyStatus, PickupKind, PlayerId,
-        PlayerStatus, StableId, Vector2, WaveStatus, WeaponId,
+        ArenaObjectKind, ArenaObjectStatus, ChargeTrigger, EnemyKind, EnemyStatus, MilestoneId,
+        PickupKind, PlayerId, PlayerStatus, ProjectileKind, StableId, Vector2, WaveStatus,
+        WeaponId,
     },
     definitions::{
-        PICKUP_RADIUS, PROJECTILE_LIFETIME_TICKS, PROJECTILE_RADIUS, WORLD_UNITS_PER_METER,
-        ZOMBIE_MAX_HEALTH, ZOMBIE_RADIUS,
+        enemy_tuning, PICKUP_RADIUS, PROJECTILE_LIFETIME_TICKS, PROJECTILE_RADIUS,
+        TRIP_CHARGE_TRIGGER_RADIUS, WORLD_UNITS_PER_METER,
     },
     deterministic::{Direction, Position},
     inventory,
+    momentum::{apply_milestone_unlocks, record_enemy_defeat},
+    navigation::{mark_topology_dirty, NavigationGrid},
     placement::{active_build_budget, active_player_built_count},
     state::{
         allocate_stable_id, despawn_stable_entity, register_stable_entity, sorted_entities_with,
@@ -27,6 +30,16 @@ impl MatchAuthority {
         position: Vector2,
         status: EnemyStatus,
     ) -> StableId {
+        self.spawn_enemy_for_test(EnemyKind::Zombie, position, status)
+    }
+
+    pub(crate) fn spawn_enemy_for_test(
+        &mut self,
+        kind: EnemyKind,
+        position: Vector2,
+        status: EnemyStatus,
+    ) -> StableId {
+        let tuning = enemy_tuning(kind);
         let stable_id = allocate_stable_id(self.app.world_mut());
         let host_tick = self.app.world().resource::<MatchState>().host_tick;
         let entity = self
@@ -36,12 +49,12 @@ impl MatchAuthority {
                 StableEntity(stable_id),
                 Spatial {
                     position: to_position(position),
-                    radius: ZOMBIE_RADIUS,
+                    radius: tuning.radius,
                 },
                 Enemy {
-                    kind: EnemyKind::Zombie,
-                    health: ZOMBIE_MAX_HEALTH,
-                    maximum_health: ZOMBIE_MAX_HEALTH,
+                    kind,
+                    health: tuning.maximum_health,
+                    maximum_health: tuning.maximum_health,
                     status,
                     activation_tick: host_tick,
                     target_player_id: None,
@@ -78,6 +91,11 @@ impl MatchAuthority {
         let mut enemy = self.app.world_mut().get_mut::<Enemy>(entity).unwrap();
         enemy.health = health;
         enemy.maximum_health = health;
+    }
+
+    pub(crate) fn remove_enemy_for_test(&mut self, stable_id: StableId) {
+        let entity = self.app.world().resource::<EntityRegistry>().entities[&stable_id];
+        despawn_stable_entity(self.app.world_mut(), stable_id, entity);
     }
 
     pub(crate) fn set_player_for_test(
@@ -169,12 +187,22 @@ impl MatchAuthority {
                     maximum_health,
                     player_built,
                     owner_player_id,
+                    charge_trigger: match kind {
+                        ArenaObjectKind::TripCharge => Some(ChargeTrigger::EnemyProximity),
+                        ArenaObjectKind::RemoteCharge => Some(ChargeTrigger::Remote),
+                        _ => None,
+                    },
+                    trigger_radius: (kind == ArenaObjectKind::TripCharge)
+                        .then_some(TRIP_CHARGE_TRIGGER_RADIUS),
                     drop_kind,
                     status: ArenaObjectStatus::Active,
                 },
             ))
             .id();
         register_stable_entity(self.app.world_mut(), stable_id, entity);
+        if solid {
+            mark_topology_dirty(self.app.world_mut());
+        }
         stable_id
     }
 
@@ -201,6 +229,15 @@ impl MatchAuthority {
         stable_id
     }
 
+    pub(crate) fn set_arena_object_health_for_test(&mut self, stable_id: StableId, health: u16) {
+        let entity = self.app.world().resource::<EntityRegistry>().entities[&stable_id];
+        self.app
+            .world_mut()
+            .get_mut::<ArenaObject>(entity)
+            .unwrap()
+            .health = Some(health);
+    }
+
     pub(crate) fn spawn_projectile_for_test(
         &mut self,
         position: Vector2,
@@ -219,12 +256,18 @@ impl MatchAuthority {
                     radius: PROJECTILE_RADIUS,
                 },
                 Projectile {
-                    owner_player_id: PlayerId::from("player-1"),
-                    weapon_id: WeaponId::Sidearm,
+                    kind: ProjectileKind::SidearmRound,
+                    owner_player_id: Some(PlayerId::from("player-1")),
+                    owner_enemy_id: None,
+                    weapon_id: Some(WeaponId::Sidearm),
                     direction: Direction::from_input(direction),
                     speed_per_tick,
                     damage,
                     lifetime_ticks_remaining: PROJECTILE_LIFETIME_TICKS,
+                    fuse_ticks_remaining: None,
+                    penetrates_enemies: false,
+                    hit_enemy_ids: Vec::new(),
+                    stopped: false,
                 },
             ))
             .id();
@@ -265,9 +308,79 @@ impl MatchAuthority {
             despawn_stable_entity(self.app.world_mut(), stable_id, entity);
         }
         let mut state = self.app.world_mut().resource_mut::<MatchState>();
-        state.remaining_to_spawn = 0;
+        state.remaining_to_spawn = u16::MAX;
         state.next_spawn_tick = u64::MAX;
+        state.next_wave_tick = None;
         state.wave_status = WaveStatus::Cleared;
+    }
+
+    pub(crate) fn navigation_revision_for_test(&self) -> u64 {
+        self.app.world().resource::<NavigationGrid>().revision
+    }
+
+    pub(crate) fn grant_milestone_for_test(&mut self, milestone_id: MilestoneId) {
+        let newly_added = !self
+            .app
+            .world()
+            .resource::<MatchState>()
+            .run_progress
+            .unlocked_milestone_ids
+            .contains(&milestone_id);
+        if newly_added {
+            self.app
+                .world_mut()
+                .resource_mut::<MatchState>()
+                .run_progress
+                .unlocked_milestone_ids
+                .push(milestone_id);
+            apply_milestone_unlocks(self.app.world_mut(), &[milestone_id]);
+        }
+    }
+
+    pub(crate) fn record_enemy_defeat_for_test(
+        &mut self,
+        kind: EnemyKind,
+        host_tick: u64,
+    ) -> (u32, Vec<MilestoneId>) {
+        self.app.world_mut().resource_mut::<MatchState>().host_tick = host_tick;
+        let progress = record_enemy_defeat(self.app.world_mut(), kind);
+        apply_milestone_unlocks(self.app.world_mut(), &progress.unlocked_milestones);
+        (
+            progress.momentum_credits_awarded,
+            progress.unlocked_milestones,
+        )
+    }
+
+    pub(crate) fn set_run_progress_for_test(
+        &mut self,
+        momentum_credits: u32,
+        chain_count: u32,
+        last_defeat_tick: Option<u64>,
+    ) {
+        let mut state = self.app.world_mut().resource_mut::<MatchState>();
+        state.run_progress.momentum_credits = momentum_credits;
+        state.run_progress.chain_count = chain_count;
+        state.run_progress.last_defeat_tick = last_defeat_tick;
+    }
+
+    pub(crate) fn set_wave_for_test(
+        &mut self,
+        wave: u32,
+        status: WaveStatus,
+        remaining_to_spawn: u16,
+        next_spawn_tick: u64,
+        next_wave_tick: Option<u64>,
+    ) {
+        for (stable_id, entity) in sorted_entities_with::<Enemy>(self.app.world()) {
+            despawn_stable_entity(self.app.world_mut(), stable_id, entity);
+        }
+        let mut state = self.app.world_mut().resource_mut::<MatchState>();
+        state.wave_number = wave;
+        state.wave_status = status;
+        state.remaining_to_spawn = remaining_to_spawn;
+        state.next_spawn_tick = next_spawn_tick;
+        state.next_wave_tick = next_wave_tick;
+        state.wave_spawn_index = 0;
     }
 }
 

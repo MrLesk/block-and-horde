@@ -2,10 +2,12 @@ use bevy_ecs::{entity::Entity, world::World};
 
 use super::super::{
     components::{Pickup, Player, Spatial},
-    contracts::{GameplayEventKind, PickupEvent, PickupKind, PlayerStatus, WeaponId},
+    contracts::{GameplayEventKind, MilestoneId, PickupEvent, PickupKind, PlayerStatus, WeaponId},
+    definitions::effective_pickup_amount,
     deterministic::squared_distance,
     geometry::circles_materially_overlap,
     inventory,
+    momentum::has_milestone,
     state::{despawn_stable_entity, emit_event, sorted_entities_with},
 };
 
@@ -64,6 +66,10 @@ fn apply_pickup(
     player_entity: Entity,
     pickup: Pickup,
 ) -> Option<(super::super::contracts::PlayerId, Option<WeaponId>, u16)> {
+    let amount = effective_pickup_amount(
+        pickup.amount,
+        has_milestone(world, MilestoneId::ExpandedSupplies),
+    );
     let mut player = world.get_mut::<Player>(player_entity)?;
     if player.status != PlayerStatus::Alive {
         return None;
@@ -74,13 +80,13 @@ fn apply_pickup(
             if player.health >= player.maximum_health {
                 return None;
             }
-            let amount = pickup.amount.min(player.maximum_health - player.health);
+            let amount = amount.min(player.maximum_health - player.health);
             player.health += amount;
             Some((player_id, None, amount))
         }
         PickupKind::Ammunition | PickupKind::BuildUses => {
             let (weapon_id, amount) =
-                inventory::refill(&mut player.inventory, pickup.kind, pickup.amount)?;
+                inventory::refill(&mut player.inventory, pickup.kind, amount)?;
             Some((player_id, Some(weapon_id), amount))
         }
     }

@@ -305,6 +305,48 @@ pub enum WeaponActionKind {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum ProjectileKind {
+    #[serde(rename = "sidearmRound")]
+    SidearmRound,
+    #[serde(rename = "scattergunPellet")]
+    ScattergunPellet,
+    #[serde(rename = "grenade")]
+    Grenade,
+    #[serde(rename = "repeaterRound")]
+    RepeaterRound,
+    #[serde(rename = "bolt")]
+    Bolt,
+    #[serde(rename = "breachRound")]
+    BreachRound,
+    #[serde(rename = "spit")]
+    Spit,
+}
+
+impl ProjectileKind {
+    pub const ALL: [Self; 7] = [
+        Self::SidearmRound,
+        Self::ScattergunPellet,
+        Self::Grenade,
+        Self::RepeaterRound,
+        Self::Bolt,
+        Self::BreachRound,
+        Self::Spit,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum ChargeTrigger {
+    #[serde(rename = "enemyProximity")]
+    EnemyProximity,
+    #[serde(rename = "remote")]
+    Remote,
+}
+
+impl ChargeTrigger {
+    pub const ALL: [Self; 2] = [Self::EnemyProximity, Self::Remote];
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum MilestoneId {
     #[serde(rename = "scattergun")]
     Scattergun,
@@ -346,7 +388,7 @@ pub enum MatchEndReason {
     HostEnded,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunProgress {
     pub momentum_credits: u32,
@@ -354,17 +396,6 @@ pub struct RunProgress {
     #[serde(with = "super::wire_u64::option")]
     pub last_defeat_tick: Option<u64>,
     pub unlocked_milestone_ids: Vec<MilestoneId>,
-}
-
-impl Default for RunProgress {
-    fn default() -> Self {
-        Self {
-            momentum_credits: 0,
-            chain_count: 0,
-            last_defeat_tick: None,
-            unlocked_milestone_ids: Vec::new(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -380,6 +411,12 @@ pub struct WeaponDefinition {
     pub cooldown_ticks: u16,
     pub damage: u16,
     pub projectile_speed_per_second: f32,
+    pub projectiles_per_action: u8,
+    pub projectile_lifetime_ticks: Option<u16>,
+    pub explosion_radius: Option<f32>,
+    pub explosion_knockback: Option<f32>,
+    pub trigger_radius: Option<f32>,
+    pub penetrates_enemies: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -441,12 +478,17 @@ pub struct EnemySnapshot {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectileSnapshot {
     pub id: StableId,
-    pub owner_player_id: PlayerId,
-    pub weapon_id: WeaponId,
+    pub projectile_kind: ProjectileKind,
+    pub owner_player_id: Option<PlayerId>,
+    pub owner_enemy_id: Option<StableId>,
+    pub weapon_id: Option<WeaponId>,
     pub position: Vector2,
     pub velocity: Vector2,
     pub damage: u16,
     pub lifetime_ticks_remaining: u16,
+    pub fuse_ticks_remaining: Option<u16>,
+    pub penetrates_enemies: bool,
+    pub stopped: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -473,6 +515,8 @@ pub struct ArenaObjectSnapshot {
     pub maximum_health: Option<u16>,
     pub player_built: bool,
     pub owner_player_id: Option<PlayerId>,
+    pub charge_trigger: Option<ChargeTrigger>,
+    pub trigger_radius: Option<f32>,
     pub status: ArenaObjectStatus,
 }
 
@@ -529,7 +573,7 @@ pub struct GameplaySnapshot {
 pub struct WeaponFireEvent {
     pub player_id: PlayerId,
     pub weapon_id: WeaponId,
-    pub projectile_ids: Vec<StableId>,
+    pub spawned_entity_ids: Vec<StableId>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
