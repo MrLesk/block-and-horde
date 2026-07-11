@@ -4,7 +4,7 @@ title: Implement strict STUN-only browser peer connections
 status: Done
 assignee: []
 created_date: '2026-07-11 13:07'
-updated_date: '2026-07-11 14:33'
+updated_date: '2026-07-11 14:36'
 labels: []
 dependencies: []
 modified_files:
@@ -44,6 +44,8 @@ Add strict browser signaling contracts, a tested WebSocket client, one direct pe
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Implemented strict STUN-only browser signaling and direct peer sessions with one host-owned connection per guest, the exact reliable control and unreliable binary state channels, 20-second setup deadlines, fresh create/join/resume sockets, guest membership cleanup before unsupported-network outcomes, direction-aware exact control validation, per-peer negotiation cancellation, channel failure detection, and host-side peer isolation. Verified lint, app and Worker typechecks, Rust check, 113 Rust tests, 31 app tests, 9 Cloudflare tests, formatting, diff checks, and independent review approval.
+
+Follow-up review hardened retired-peer signaling isolation and exact Rust u64, u32, u16, and f32 wire bounds; the full test suite and final review pass.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

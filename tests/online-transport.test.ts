@@ -206,6 +206,11 @@ describe('strict room envelopes', () => {
     expect(() => parseControlEnvelope(JSON.stringify({
       ...hostResult,
       messageId: crypto.randomUUID(),
+      body: { ...hostResult.body, result: { ...hostResult.body.result, score: '18446744073709551616' } },
+    }), roomId, host, new MessageReplayGuard(), new ControlSequenceGuard())).toThrow('Invalid integer string.')
+    expect(() => parseControlEnvelope(JSON.stringify({
+      ...hostResult,
+      messageId: crypto.randomUUID(),
       type: 'control.gameplayEvents',
       body: {
         sequence: '2',
@@ -292,7 +297,8 @@ describe('strict room envelopes', () => {
     let releaseOffer = () => {}
     connection.offerBarrier = new Promise<void>(resolve => { releaseOffer = resolve })
     const peerLeft = vi.fn()
-    const session = roomSession('host', socket, connection, { onPeerLeft: peerLeft })
+    const failure = vi.fn()
+    const session = roomSession('host', socket, connection, { onPeerLeft: peerLeft, onFailure: failure })
     session.connect()
     socket.open()
     socket.message(serverEnvelope('room.created', {
@@ -309,6 +315,13 @@ describe('strict room envelopes', () => {
     releaseOffer()
     await vi.waitFor(() => expect(peerLeft).toHaveBeenCalledWith(guest.peerId))
     expect(socket.sent.map(message => JSON.parse(message).type)).not.toContain('signal.offer')
+    expect(socket.closed).toBe(false)
+    socket.message(relayedEnvelope('signal.candidate', guest, {
+      targetPeerId: host.peerId,
+      candidate: { candidate: '', sdpMid: null, sdpMLineIndex: null, usernameFragment: null },
+    }))
+    await Promise.resolve()
+    expect(failure).not.toHaveBeenCalled()
     expect(socket.closed).toBe(false)
   })
 

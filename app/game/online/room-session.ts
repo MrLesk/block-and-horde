@@ -34,6 +34,7 @@ export class DirectRoomSession {
   readonly #peers = new Map<string, PeerIdentity>()
   readonly #connections = new Map<string, DirectPeer>()
   readonly #peerGenerations = new Map<string, number>()
+  readonly #retiredPeers = new Set<string>()
   #messageQueue: Promise<void> = Promise.resolve()
   #sessionGeneration = 0
   #outcomeProduced = false
@@ -90,6 +91,7 @@ export class DirectRoomSession {
       this.#sessionGeneration += 1
     } else if (message.type.startsWith('signal.') && message.sender.peerId) {
       peerId = message.sender.peerId
+      if (this.#retiredPeers.has(peerId)) return
     }
     const sessionGeneration = this.#sessionGeneration
     const peerGeneration = peerId ? this.#peerGeneration(peerId) : null
@@ -258,6 +260,7 @@ export class DirectRoomSession {
 
   #removePeer(peerId: string): void {
     this.#bumpPeer(peerId)
+    this.#retiredPeers.add(peerId)
     this.#connections.get(peerId)?.close()
     this.#connections.delete(peerId)
     if (this.#peers.delete(peerId)) this.#options.onPeerLeft(peerId)

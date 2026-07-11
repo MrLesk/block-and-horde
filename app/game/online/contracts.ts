@@ -59,6 +59,10 @@ const peerIdPattern = /^peer-[A-Za-z0-9_-]{16}$/
 const playerIdPattern = /^player-[1-9][0-9]*$/
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const unsignedIntegerPattern = /^(0|[1-9][0-9]*)$/
+const maximumU64 = 18_446_744_073_709_551_615n
+const maximumU32 = 4_294_967_295
+const maximumU16 = 65_535
+const maximumF32 = 3.4028234663852886e38
 
 const serverMessageTypes = new Set([
   'room.created',
@@ -140,9 +144,7 @@ export function parseControlEnvelope(
       || (expectedSender.role === 'host' && envelope.body.reason === 'guest-left'))) {
     throw new ProtocolViolation('Unauthorized disconnect reason.')
   }
-  if (typeof envelope.body.sequence !== 'string' || !unsignedIntegerPattern.test(envelope.body.sequence)) {
-    throw new ProtocolViolation('Invalid control sequence.')
-  }
+  unsignedU64String(envelope.body.sequence)
   replay.accept(envelope.messageId)
   sequences.accept(envelope.body.sequence)
   return envelope as ControlEnvelope
@@ -179,10 +181,8 @@ function validateControlBody(type: string, body: Record<string, unknown>): void 
     for (const value of body.events) {
       const event = record(value)
       exactKeys(event, ['eventId', 'hostTick', 'kind'])
-      if (typeof event.eventId !== 'string' || !unsignedIntegerPattern.test(event.eventId)
-        || typeof event.hostTick !== 'string' || !unsignedIntegerPattern.test(event.hostTick)) {
-        throw new ProtocolViolation('Invalid gameplay event.')
-      }
+      positiveU64String(event.eventId)
+      unsignedU64String(event.hostTick)
       const kind = record(event.kind)
       exactKeys(kind, ['type', 'data'])
       if (typeof kind.type !== 'string' || !gameplayEventTypes.has(kind.type)) {
@@ -223,8 +223,8 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
     nullableStableId(data.sourceId)
     nullablePlayerId(data.sourcePlayerId)
     assertStableId(data.targetId)
-    nonnegativeInteger(data.amount)
-    nonnegativeInteger(data.remainingHealth)
+    unsignedInteger(data.amount, maximumU16)
+    unsignedInteger(data.remainingHealth, maximumU16)
     return
   }
   if (type === 'explosion') {
@@ -233,7 +233,7 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
     nullablePlayerId(data.ownerPlayerId)
     vector(data.position)
     positiveFinite(data.radius)
-    nonnegativeInteger(data.damage)
+    unsignedInteger(data.damage, maximumU16)
     nonnegativeFinite(data.knockback)
     stableIdList(data.affectedIds)
     return
@@ -243,7 +243,7 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
     assertPlayerId(data.playerId)
     assertStableId(data.pickupId)
     if (data.weaponId !== null) assertWeaponId(data.weaponId)
-    nonnegativeInteger(data.amount)
+    unsignedInteger(data.amount, maximumU16)
     return
   }
   if (type === 'placementRejected') {
@@ -265,8 +265,8 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
     exactKeys(data, ['enemyId', 'playerId', 'scoreAwarded', 'momentumCreditsAwarded'])
     assertStableId(data.enemyId)
     nullablePlayerId(data.playerId)
-    unsignedString(data.scoreAwarded)
-    nonnegativeInteger(data.momentumCreditsAwarded)
+    unsignedU64String(data.scoreAwarded)
+    unsignedInteger(data.momentumCreditsAwarded, maximumU32)
     return
   }
   if (type === 'milestoneUnlock') {
@@ -278,7 +278,7 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
   }
   if (type === 'waveTransition') {
     exactKeys(data, ['wave', 'status'])
-    positiveInteger(data.wave)
+    positiveInteger(data.wave, maximumU32)
     if (data.status !== 'spawning' && data.status !== 'active' && data.status !== 'cleared') {
       throw new ProtocolViolation('Invalid wave transition.')
     }
@@ -294,7 +294,7 @@ function validateGameplayEventData(type: string, data: Record<string, unknown>):
     exactKeys(data, ['playerId', 'reviverPlayerId', 'restoredHealth'])
     assertPlayerId(data.playerId)
     assertPlayerId(data.reviverPlayerId)
-    nonnegativeInteger(data.restoredHealth)
+    unsignedInteger(data.restoredHealth, maximumU16)
     return
   }
   exactKeys(data, ['result'])
@@ -306,10 +306,10 @@ function validateMatchResult(result: Record<string, unknown>): void {
   if (result.reason !== 'allPlayersDown' && result.reason !== 'noPlayersRemaining' && result.reason !== 'hostEnded') {
     throw new ProtocolViolation('Invalid match result.')
   }
-  unsignedString(result.score)
-  unsignedString(result.survivalTimeTicks)
-  positiveInteger(result.waveReached)
-  nonnegativeInteger(result.enemyDefeats)
+  unsignedU64String(result.score)
+  unsignedU64String(result.survivalTimeTicks)
+  positiveInteger(result.waveReached, maximumU32)
+  unsignedInteger(result.enemyDefeats, maximumU32)
 }
 
 const weaponIds = new Set([
@@ -327,7 +327,7 @@ function assertWeaponId(value: unknown): asserts value is string {
 }
 
 function assertStableId(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) throw new ProtocolViolation('Invalid entity ID.')
+  positiveU64String(value)
 }
 
 function nullableStableId(value: unknown): void {
@@ -351,30 +351,44 @@ function stableIdList(value: unknown): void {
 function vector(value: unknown): void {
   const point = record(value)
   exactKeys(point, ['x', 'y'])
-  if (typeof point.x !== 'number' || !Number.isFinite(point.x)
-    || typeof point.y !== 'number' || !Number.isFinite(point.y)) {
+  if (!finiteF32(point.x) || !finiteF32(point.y)) {
     throw new ProtocolViolation('Invalid position.')
   }
 }
 
 function positiveFinite(value: unknown): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new ProtocolViolation('Invalid number.')
+  if (!finiteF32(value) || value <= 0) throw new ProtocolViolation('Invalid number.')
 }
 
 function nonnegativeFinite(value: unknown): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new ProtocolViolation('Invalid number.')
+  if (!finiteF32(value) || value < 0) throw new ProtocolViolation('Invalid number.')
 }
 
-function positiveInteger(value: unknown): void {
-  if (!Number.isSafeInteger(value) || (value as number) < 1) throw new ProtocolViolation('Invalid integer.')
+function positiveInteger(value: unknown, maximum: number): void {
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > maximum) {
+    throw new ProtocolViolation('Invalid integer.')
+  }
 }
 
-function nonnegativeInteger(value: unknown): void {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new ProtocolViolation('Invalid integer.')
+function unsignedInteger(value: unknown, maximum: number): void {
+  if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > maximum) {
+    throw new ProtocolViolation('Invalid integer.')
+  }
 }
 
-function unsignedString(value: unknown): void {
-  if (typeof value !== 'string' || !unsignedIntegerPattern.test(value)) throw new ProtocolViolation('Invalid integer string.')
+function unsignedU64String(value: unknown): asserts value is string {
+  if (typeof value !== 'string' || !unsignedIntegerPattern.test(value) || BigInt(value) > maximumU64) {
+    throw new ProtocolViolation('Invalid integer string.')
+  }
+}
+
+function positiveU64String(value: unknown): asserts value is string {
+  unsignedU64String(value)
+  if (value === '0') throw new ProtocolViolation('Invalid entity ID.')
+}
+
+function finiteF32(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= maximumF32
 }
 
 export function createClientEnvelope(
