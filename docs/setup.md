@@ -73,6 +73,7 @@ Run the generated Worker locally:
 ```bash
 bun run smoke:worker
 bun run smoke:online
+bun run smoke:scale
 ```
 
 The smoke covers `/`, `/game`, `/lobby/host`, `/invite/[roomCode]`, generated
@@ -83,6 +84,10 @@ The online smoke opens isolated host and guest browsers against the local
 Worker, establishes the direct room, and verifies binary guest input,
 host-authored state, pause, results, restart, and guest departure.
 
+The scale smoke opens one host and seven guests in isolated Chromium contexts.
+Every browser must establish its own direct channel pair and present all eight
+host-authored fighters.
+
 Deploy after authenticating Wrangler for the target Cloudflare account:
 
 ```bash
@@ -92,6 +97,33 @@ bun run deploy:cloudflare
 The deployed signaling room is the hibernating SQLite Durable Object defined in
 [protocol.md](protocol.md). Cloudflare hosts static assets and signaling only;
 it never simulates or relays gameplay.
+
+### Workers Free Boundaries
+
+The generated package is checked against the current Workers Free static limits:
+
+| Resource | Validated boundary |
+| --- | ---: |
+| Worker requests | 100,000 per day |
+| Worker bundle | 3 MB |
+| Static asset files | 20,000 per version |
+| Individual static asset | 25 MiB |
+| SQLite Durable Object requests | 100,000 per day |
+| SQLite rows written | 100,000 per day |
+| SQLite stored data | 5 GB total |
+
+Static asset requests are free and unlimited and do not invoke the Worker. An
+idle room uses the WebSocket Hibernation API, has no active timer or outbound
+connection, and incurs no idle duration work. Incoming signaling messages count
+toward Durable Object request usage at Cloudflare's 20-to-1 WebSocket message
+billing ratio; outgoing WebSocket messages are not counted as requests. The
+room keeps signaling idle after direct channels open, so gameplay duration and
+packet rate do not consume those limits.
+
+These values come from Cloudflare's current
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+[static asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/),
+and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 ## Game Crate
 

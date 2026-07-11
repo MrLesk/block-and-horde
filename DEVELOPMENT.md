@@ -61,6 +61,7 @@ bun run test:app
 bun run test:cloudflare
 bun run smoke:presentation
 bun run smoke:online
+bun run smoke:scale
 bun run format:check
 ```
 
@@ -72,6 +73,7 @@ bun run validate:cloudflare-config
 bun run validate:cloudflare
 bun run smoke:worker
 bun run smoke:online
+bun run smoke:scale
 ```
 
 `validate:cloudflare` builds the static Nuxt shell, checks the root Wrangler
@@ -87,6 +89,8 @@ canvas. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is cached elsewhere.
 `smoke:online` opens isolated host and guest browser contexts, establishes the
 direct channel pair, moves the guest through host-authored input, and verifies
 pause, results, restart, and guest-leave behavior without a gameplay relay.
+`smoke:scale` opens one host and seven guests in isolated browser contexts and
+requires all eight clients to present the same host-authored fighter set.
 Install the matching browser on a clean machine with:
 
 ```bash

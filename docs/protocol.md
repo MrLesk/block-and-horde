@@ -174,6 +174,11 @@ adapter pushes received bytes into that link and drains outbound bytes from it;
 only the Rust codec encodes or decodes the packet contract. TypeScript never
 interprets a binary gameplay payload and never advances gameplay state.
 
+State delivery may be delayed, reordered, or lost. Guests keep the newest
+snapshot sequence for the admitted match and discard older arrivals. Reliable
+lifecycle messages remain authoritative over delayed state, and restart admits
+only the match ID named by the ordered control transition.
+
 ## Connection Deadline And Outcome
 
 After both peers have applied their remote descriptions, each side starts a

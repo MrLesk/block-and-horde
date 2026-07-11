@@ -106,7 +106,12 @@ export class OnlineHostMatch {
     if (input.playerId !== playerId) throw new Error('Guest input is not authorized.')
     const sequence = BigInt(input.sequence)
     if (sequence <= (this.#guestInputSequences.get(peer.peerId) ?? 0n)) return
-    this.#authority.queueInput(this.#inputSources.get(playerId)!, inputJson)
+    try {
+      this.#authority.queueInput(this.#inputSources.get(playerId)!, inputJson)
+    } catch (error) {
+      if (runtimeErrorCode(error) === 'input-queue-full') return
+      throw error
+    }
     this.#guestInputSequences.set(peer.peerId, sequence)
   }
 
@@ -446,4 +451,15 @@ function onlineLocalFighters(
 
 function ownedBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+}
+
+function runtimeErrorCode(error: unknown): string | null {
+  const encoded = typeof error === 'string' ? error : error instanceof Error ? error.message : null
+  if (!encoded) return null
+  try {
+    const payload = JSON.parse(encoded) as Record<string, unknown>
+    return typeof payload.code === 'string' ? payload.code : null
+  } catch {
+    return null
+  }
 }

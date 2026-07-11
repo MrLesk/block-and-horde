@@ -101,6 +101,18 @@ describe('Cloudflare signaling room', () => {
     expect(await revision(stub)).toBe(startingRevision)
   })
 
+  it('rejects gameplay traffic before relay, storage, or room lifecycle mutation', async () => {
+    const host = await createRoom()
+    await joinRoom(host.roomId)
+    const stub = env.SIGNALING_ROOMS.getByName(host.roomId)
+    const startingRevision = await revision(stub)
+
+    host.socket.send(JSON.stringify(envelope('control.pause', host.roomId, host, { sequence: '1' })))
+    expect((await nextEnvelope(host.socket)).body).toMatchObject({ code: 'unknown-message' })
+    expect(await revision(stub)).toBe(startingRevision)
+    expect(await roomPhase(stub)).toBe('lobby')
+  })
+
   it('counts malformed, binary, and oversized frames and closes a flooding socket at the rate boundary', async () => {
     const host = await createRoom()
     const closed = socketClosed(host.socket)
@@ -282,6 +294,12 @@ async function waitForType(socket: WebSocket, type: string): Promise<SignalingEn
 function revision(stub: DurableObjectStub): Promise<number | undefined> {
   return runInDurableObject(stub, (_instance, state) => (
     state.storage.sql.exec('SELECT revision FROM room').toArray()[0]?.revision as number | undefined
+  ))
+}
+
+function roomPhase(stub: DurableObjectStub): Promise<string | undefined> {
+  return runInDurableObject(stub, (_instance, state) => (
+    state.storage.sql.exec('SELECT phase FROM room').toArray()[0]?.phase as string | undefined
   ))
 }
 

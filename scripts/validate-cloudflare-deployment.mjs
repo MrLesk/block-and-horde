@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { access, readFile } from 'node:fs/promises'
+import { access, readFile, readdir, stat } from 'node:fs/promises'
 
 const root = new URL('../', import.meta.url)
 const wranglerConfig = JSON.parse(await readFile(new URL('wrangler.jsonc', root), 'utf8'))
@@ -39,10 +39,33 @@ assert(nuxtConfig.includes("preset: 'static'"), 'Nuxt must emit a static browser
 assert(worker.includes("url.pathname !== signalingPath"), 'The Worker must isolate the signaling route.')
 assert(signalingRoom.includes('this.ctx.acceptWebSocket(server)'), 'Signaling must use WebSocket hibernation.')
 assert(!signalingRoom.includes('setInterval('), 'Signaling must not run an active interval.')
+assert(!signalingRoom.includes('setTimeout('), 'Signaling must not keep idle rooms active with timers.')
+assert(!signalingRoom.includes('control.'), 'Signaling must reject gameplay control traffic.')
+assert(!signalingRoom.includes('bh-state-v1'), 'Signaling must not receive binary gameplay traffic.')
+assert(!signalingRoom.includes('GameplaySnapshot'), 'Signaling must not know gameplay snapshot contracts.')
+assert(!signalingRoom.includes('PlayerInput'), 'Signaling must not know gameplay input contracts.')
 
-await access(new URL('.output/public/index.html', root))
+const publicRoot = new URL('.output/public/', root)
+await access(new URL('index.html', publicRoot))
+const assets = await filesWithin(publicRoot)
+assert(assets.length <= 20_000, `Static package contains ${assets.length} files; Workers Free allows 20,000.`)
+for (const asset of assets) {
+  const details = await stat(asset)
+  assert(details.size <= 25 * 1024 * 1024, `${asset.pathname} exceeds the 25 MiB static asset limit.`)
+}
 
-console.log('Cloudflare static-first signaling deployment config verified.')
+console.log(`Cloudflare static-first signaling package verified (${assets.length} assets).`)
+
+async function filesWithin(directory) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const files = []
+  for (const entry of entries) {
+    const child = new URL(entry.name, directory)
+    if (entry.isDirectory()) files.push(...await filesWithin(new URL(`${entry.name}/`, directory)))
+    else if (entry.isFile()) files.push(child)
+  }
+  return files
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message)

@@ -181,6 +181,10 @@ immediately. Live migration between room owners is not supported.
 Each accepted signaling frame is handled as one bounded event. Signaling uses
 no intervals, timeouts, outbound sockets, or health pings, so an idle room is
 eligible for hibernation. The only alarm is the lobby host recovery deadline.
+Generated-package validation enforces the Workers Free limits of 20,000 static
+files and 25 MiB per static file. Wrangler's deployment dry-run enforces the
+3 MB Worker bundle limit. Runtime tests reject gameplay-shaped traffic before
+relay, storage, or room lifecycle mutation.
 
 ## Capacity And Support Targets
 
@@ -214,9 +218,10 @@ The foundation and completed runtime expose validation for:
 - one-hundred-peer synthetic transport coverage
 - diff whitespace checks
 
-The multi-client, impairment, scale, and full player-flow checks validate the
-complete game runtime. Foundation checks keep the same ownership and deployment
-boundaries compiling before those experiences are attached.
+The automated browser scale smoke runs one host and seven guests. Application
+tests route one hundred fighters through the same binary codec and Lightyear
+raw-link boundary, and impairment tests drop and reorder state while preserving
+reliable lifecycle order.
 
 ## Non-Negotiable Boundaries
 

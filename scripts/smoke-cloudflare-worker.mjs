@@ -131,6 +131,16 @@ async function expectSignalingRoom() {
   const joined = await nextEnvelope(guest)
   assert(joined.type === 'room.joinAccepted', 'The guest did not join the signaling room.')
 
+  const gameplayControl = admittedEnvelope('control.pause', created.body.roomId, created.body, {
+    sequence: '1',
+  })
+  host.send(JSON.stringify(gameplayControl))
+  const rejectedGameplay = await waitForType(host, 'protocol.error')
+  assert(
+    rejectedGameplay.type === 'protocol.error' && rejectedGameplay.body.code === 'unknown-message',
+    'Signaling accepted gameplay traffic.',
+  )
+
   const offer = admittedEnvelope('signal.offer', created.body.roomId, created.body, {
     targetPeerId: joined.body.peerId,
     description: { type: 'offer', sdp: 'v=0\r\n' },
@@ -170,6 +180,14 @@ function nextEnvelope(socket) {
       resolve(JSON.parse(String(event.data)))
     }, { once: true })
   })
+}
+
+async function waitForType(socket, type) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const message = await nextEnvelope(socket)
+    if (message.type === type) return message
+  }
+  throw new Error(`Timed out waiting for ${type}.`)
 }
 
 function pendingEnvelope(type, roomId, role, body) {

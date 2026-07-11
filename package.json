@@ -27,9 +27,10 @@
     "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --config wrangler.jsonc --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
     "smoke:online": "bun run build:cloudflare && bun scripts/smoke-online-room.mjs",
+    "smoke:scale": "bun run build:cloudflare && bun scripts/smoke-online-scale.mjs",
     "smoke:presentation": "bun run build:cloudflare && bun scripts/smoke-game-presentation.mjs",
     "format:check": "cargo fmt --manifest-path game-bevy/Cargo.toml -- --check && git diff --check",
-    "validate:full": "bun run lint && bun run typecheck && bun run typecheck:worker && bun run check:game && bun run test && bun run smoke:presentation && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun scripts/smoke-online-room.mjs && bun run format:check",
+    "validate:full": "bun run lint && bun run typecheck && bun run typecheck:worker && bun run check:game && bun run test && bun run smoke:presentation && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun scripts/smoke-online-room.mjs && bun scripts/smoke-online-scale.mjs && bun run format:check",
     "validate": "bun run validate:full"
   },
   "dependencies": {
