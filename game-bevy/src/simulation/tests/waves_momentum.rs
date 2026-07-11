@@ -370,7 +370,7 @@ fn waves_introduce_roles_scale_health_and_use_centralized_budget_and_spawn_caps(
         }
     }
 
-    assert_eq!(crate::simulation::definitions::wave_budget(100), 96);
+    assert_eq!(crate::simulation::definitions::wave_budget(100), 128);
     assert_eq!(crate::simulation::definitions::wave_spawn_interval(100), 15);
 
     let mut capped = started_authority(1_405);
@@ -468,7 +468,10 @@ fn cleared_waves_wait_exactly_one_hundred_twenty_ticks_then_continue_endlessly()
     let snapshot = authority.snapshot();
     assert_eq!(snapshot.wave.number, 101);
     assert_eq!(snapshot.wave.status, WaveStatus::Spawning);
-    assert_eq!(snapshot.wave.remaining_to_spawn, 95);
+    assert_eq!(
+        snapshot.wave.remaining_to_spawn,
+        crate::simulation::definitions::wave_budget(101) - 1
+    );
     assert_eq!(snapshot.phase, MatchPhase::Running);
 }
 

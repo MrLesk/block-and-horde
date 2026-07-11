@@ -562,6 +562,10 @@ mod tests {
         invalid.wave.remaining_to_spawn = u16::MAX;
         assert_snapshot_rejected(invalid);
         let mut invalid = baseline.clone();
+        invalid.wave.status = WaveStatus::Spawning;
+        invalid.wave.remaining_to_spawn = 4;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
         invalid.wave.status = WaveStatus::Cleared;
         assert_snapshot_rejected(invalid);
         let mut invalid = baseline.clone();
@@ -584,6 +588,19 @@ mod tests {
         invalid.enemies[0].activation_tick = invalid.host_tick;
         invalid.wave.status = WaveStatus::Spawning;
         assert_snapshot_rejected(invalid);
+        for (wave, kind) in [
+            (1, EnemyKind::Runner),
+            (2, EnemyKind::Brute),
+            (3, EnemyKind::Spitter),
+        ] {
+            let mut invalid = baseline.clone();
+            invalid.wave.number = wave;
+            invalid.enemies[0].kind = kind;
+            let maximum = crate::simulation::scaled_enemy_health(kind, wave);
+            invalid.enemies[0].maximum_health = maximum;
+            invalid.enemies[0].health = maximum;
+            assert_snapshot_rejected(invalid);
+        }
 
         let mut invalid = baseline.clone();
         invalid.projectiles[0].weapon_id = Some(WeaponId::Repeater);

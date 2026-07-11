@@ -24,6 +24,8 @@ mod wire_u64;
 pub(crate) use authority::{validate_identifier, validate_vector};
 pub use authority::{MatchAuthority, SimulationError};
 pub use contracts::*;
+#[cfg(test)]
+pub(crate) use definitions::scaled_enemy_health;
 pub use definitions::{SIMULATION_HZ, SNAPSHOT_HZ};
 pub(crate) use validation::validate_snapshot_semantics;
 

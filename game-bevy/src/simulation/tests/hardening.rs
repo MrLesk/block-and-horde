@@ -187,7 +187,7 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
     }
     authority.start().unwrap();
     authority.disable_waves_for_test();
-    authority.set_wave_for_test(1, WaveStatus::Active, 0, u64::MAX, None);
+    authority.set_wave_for_test(100, WaveStatus::Active, 0, u64::MAX, None);
     for index in 0..128 {
         authority.spawn_enemy_for_test(
             EnemyKind::Zombie,
@@ -214,6 +214,12 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
     let snapshot = authority.snapshot();
     assert_eq!(snapshot.players.len(), 100);
     assert_eq!(snapshot.enemies.len(), 128);
+    assert_eq!(snapshot.wave.number, 100);
+    assert_eq!(snapshot.wave.active_enemies, 128);
+    assert!(snapshot
+        .enemies
+        .iter()
+        .all(|enemy| enemy.maximum_health == 150 && enemy.health == 150));
     assert_eq!(snapshot.projectiles.len(), MAX_ACTIVE_PROJECTILES);
     assert_eq!(snapshot.pickups.len(), MAX_ACTIVE_PICKUPS);
     assert_eq!(authority.active_player_built_count_for_test(), 256);

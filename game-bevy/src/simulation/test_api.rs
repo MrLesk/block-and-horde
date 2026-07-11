@@ -10,8 +10,8 @@ use super::{
         WeaponId,
     },
     definitions::{
-        enemy_tuning, PICKUP_RADIUS, PROJECTILE_LIFETIME_TICKS, PROJECTILE_RADIUS,
-        TRIP_CHARGE_TRIGGER_RADIUS, WORLD_UNITS_PER_METER,
+        enemy_tuning, scaled_enemy_health, PICKUP_RADIUS, PROJECTILE_LIFETIME_TICKS,
+        PROJECTILE_RADIUS, TRIP_CHARGE_TRIGGER_RADIUS, WORLD_UNITS_PER_METER,
     },
     deterministic::{Direction, Position},
     inventory,
@@ -43,6 +43,8 @@ impl MatchAuthority {
         let tuning = enemy_tuning(kind);
         let stable_id = allocate_stable_id(self.app.world_mut());
         let host_tick = self.app.world().resource::<MatchState>().host_tick;
+        let wave = self.app.world().resource::<MatchState>().wave_number;
+        let maximum_health = scaled_enemy_health(kind, wave);
         let entity = self
             .app
             .world_mut()
@@ -54,8 +56,8 @@ impl MatchAuthority {
                 },
                 Enemy {
                     kind,
-                    health: tuning.maximum_health,
-                    maximum_health: tuning.maximum_health,
+                    health: maximum_health,
+                    maximum_health,
                     status,
                     activation_tick: host_tick,
                     target_player_id: None,

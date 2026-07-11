@@ -176,9 +176,11 @@ and charge shapes. Projectile and built-object attribution may outlive a removed
 owner and remains valid.
 
 Wave validation requires a positive wave number, a remaining budget within that
-wave's definition, exact active/spawning counts, and a status consistent with
-those counts. Enemy maximum health and activation timing must match its role,
-wave, and status. Pickup snapshots carry the exact stored base amount for their
+wave's definition, current enemies plus remaining spawns within that budget,
+exact active/spawning counts, and a status consistent with those counts. Enemy
+roles must have been introduced by the current wave; maximum health and
+activation timing must match the role, wave, and status. Pickup snapshots carry
+the exact stored base amount for their
 kind; Expanded Supplies applies only when collected. Fixed-shape arena objects
 use their canonical half extents, and Trip Charges use the exact 1.25-unit
 trigger radius. Results keep their score, wave, and time aligned with the

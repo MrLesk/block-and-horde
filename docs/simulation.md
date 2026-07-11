@@ -305,7 +305,7 @@ Spitters on wave 4. Later waves increase enemy budget, health pressure, and
 mixed-role density within authoritative enemy and body caps. The run has no boss
 wave and never reaches a victory phase.
 
-The wave budget is `min(4 + 2 x (wave - 1), 96)`. A 120-tick intermission begins
+The wave budget is `min(4 + 2 x (wave - 1), 128)`. A 120-tick intermission begins
 on the exact clear tick. Spawn-warning intervals start at 45 ticks and decrease
 by two per wave to 15 ticks. Active and spawning enemies share a cap of 128;
 spawning waits without consuming budget while that cap is full. Enemy maximum

@@ -100,6 +100,14 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
         .iter()
         .filter(|enemy| enemy.status == EnemyStatus::Spawning)
         .count();
+    if snapshot
+        .enemies
+        .len()
+        .saturating_add(usize::from(snapshot.wave.remaining_to_spawn))
+        > usize::from(wave_budget(snapshot.wave.number))
+    {
+        return Err(());
+    }
     let wave_shape_valid = match snapshot.wave.status {
         WaveStatus::Cleared => snapshot.wave.remaining_to_spawn == 0 && snapshot.enemies.is_empty(),
         WaveStatus::Active => {
@@ -122,6 +130,7 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
                 .target_player_id
                 .as_ref()
                 .is_some_and(|target| !players.contains_key(target))
+            || !enemy_kind_is_introduced(enemy.kind, snapshot.wave.number)
         {
             return Err(());
         }
@@ -168,6 +177,15 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
         _ => return Err(()),
     }
     Ok(())
+}
+
+fn enemy_kind_is_introduced(kind: super::contracts::EnemyKind, wave: u32) -> bool {
+    match kind {
+        super::contracts::EnemyKind::Zombie => true,
+        super::contracts::EnemyKind::Runner => wave >= 2,
+        super::contracts::EnemyKind::Brute => wave >= 3,
+        super::contracts::EnemyKind::Spitter => wave >= 4,
+    }
 }
 
 fn validate_player(

@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 10:23'
+updated_date: '2026-07-11 10:31'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -59,12 +59,16 @@ Final semantic-validation review reopened the task for exact result/roster, wave
 Final semantic-validation correction completed. Results now enforce no-player/all-down roster shapes while HostEnded accepts any roster. Waves enforce positive number, budget, exact active count, and status/count consistency; enemies enforce wave-scaled maximum health and activation timing. Pickups use exact stored base amounts, Trip Charge uses exact 1.25 trigger radius, and every fixed-shape arena object uses centralized extents. Production Lobby, Spawning, Active, Cleared, and all three Results shapes round-trip without over-rejection.
 
 Validation passed: cargo fmt/check/test (100 tests), strict clippy with warnings denied, release wasm32 build, full bun validation including lint, Nuxt typecheck, 4 app tests, Cloudflare production build/config/dry-run, local Worker smoke, and diff checks. The corrected supported 100-peer fixture encodes to 69,798 bytes under 2 MiB; it remains a validation target, not an admission maximum.
+
+Final wave semantic review reopened the task to align the endless-wave budget ceiling with the 128-enemy operational cap, validate remaining-plus-existing budget and role introductions, and make the supported 100-peer fixture a reachable late-wave state.
+
+Final wave correction completed: the wave-budget ceiling is directly bound to the 128-active-enemy authority cap; snapshot validation rejects waves where existing enemies plus remaining spawns exceed the wave budget and rejects enemy roles before their introduction wave. The supported 100-peer fixture now uses a reachable wave-100 active state with exactly 128 scaled enemies and encodes to 69,798 bytes. Validation passed with 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run, Worker smoke, formatting, lint, and typecheck.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Hardened host publication and acceptance with atomic StepOutput stepping, lossless `drainOutput()` lifecycle retrieval across restart, strict direction-aware binary Input/Snapshot codecs with exact phase, result, wave, enemy, pickup, projectile, inventory, milestone, and arena-object semantics, and deterministic budgets without a player seat cap or finite local-output cap. Verified by 100 Rust tests, 4 app tests, a supported 100-peer fixture whose complete binary snapshot is 69,798 bytes under 2 MiB, strict native/WASM checks, and the full repository/Cloudflare validation suite.
+Hardened authoritative simulation publication and strict snapshot acceptance, including atomic capacity handling, canonical semantic validation, production lifecycle/result coverage, and a reachable 100-peer late-wave fixture. The wave ceiling is tied directly to the 128-active-enemy cap, and accepted snapshots enforce wave budgets and role introductions. Verified by 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run and Worker smoke; the supported fixture encodes to 69,798 bytes.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
