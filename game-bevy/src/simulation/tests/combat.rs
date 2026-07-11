@@ -165,8 +165,10 @@ fn zombie_contact_downs_the_last_player_and_ends_the_match() {
 fn wave_one_spawning_is_seeded_readable_and_zombies_only() {
     let mut first = started_authority(500);
     let mut second = started_authority(500);
-    let first_output = first.step_ticks(166).unwrap();
-    let second_output = second.step_ticks(166).unwrap();
+    first.advance_ticks(166).unwrap();
+    second.advance_ticks(166).unwrap();
+    let first_output = first.drain_output();
+    let second_output = second.drain_output();
     assert_eq!(first_output, second_output);
     assert_eq!(first.snapshot(), second.snapshot());
 

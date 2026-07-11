@@ -131,6 +131,12 @@ The host creates exactly two DataChannels for each guest:
 JSON gameplay snapshots are invalid on `bh-state-v1`. Binary gameplay payloads
 are invalid on `bh-control-v1`.
 
+`bh-state-v1` accepts exactly two tagged binary packet kinds: guest-to-host
+`PlayerInput` and host-to-guest `GameplaySnapshot`. A packet decoded in the
+wrong direction is rejected. `StepOutput` is the local browser authority return
+and is never a state-channel packet because it also contains reliable gameplay
+events.
+
 ## Connection Deadline And Outcome
 
 After both peers have applied their remote descriptions, each side starts a
@@ -152,6 +158,13 @@ fresh signaling socket and a fresh `RTCPeerConnection` for the same room.
 
 Lightyear serializes the Rust contracts into binary raw-link packets.
 
+Binary input packets may not exceed 4 KiB and binary snapshot packets may not
+exceed 2 MiB. Size is checked before decode. Decode rejects trailing bytes,
+unknown packet or enum tags, wrong packet direction, invalid identifiers,
+non-finite or out-of-range vectors, zero or duplicate entity IDs, and state
+above authoritative entity budgets. These failures do not queue input or mutate
+authority state.
+
 ### `PlayerInput`
 
 `PlayerInput` contains:
@@ -168,7 +181,9 @@ Weapon-switch intent accepts `none`, `next`, `previous`, `sidearm`,
 `tripCharge`, `boltDriver`, `remoteCharge`, or `breachLauncher`.
 
 Guests send input only for their own player. The host rejects stale sequences
-and player/sender mismatch before queuing input.
+and player/sender mismatch before queuing input. Each fighter may have at most
+64 queued inputs; a full queue rejects the new sequence before updating the
+last-received sequence.
 
 ### `GameplaySnapshot`
 

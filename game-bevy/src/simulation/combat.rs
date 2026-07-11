@@ -11,11 +11,12 @@ use super::{
         weapon_tuning, AMMUNITION_PICKUP_AMOUNT, BUILD_USES_PICKUP_AMOUNT, EXPLOSION_DAMAGE,
         EXPLOSION_KNOCKBACK_PER_TICK, EXPLOSION_RADIUS, HEALTH_PICKUP_AMOUNT, PICKUP_RADIUS,
     },
+    limits::MAX_ACTIVE_PICKUPS,
     momentum::{apply_milestone_unlocks, has_milestone, record_enemy_defeat},
     navigation::mark_topology_dirty,
     state::{
         allocate_stable_id, despawn_stable_entity, emit_event, register_stable_entity,
-        ExplosionQueue, ExplosionRequest,
+        sorted_entities_with, ExplosionQueue, ExplosionRequest,
     },
 };
 
@@ -294,6 +295,9 @@ fn emit_damage(
 }
 
 fn spawn_pickup(world: &mut World, kind: PickupKind, position: super::deterministic::Position) {
+    if sorted_entities_with::<Pickup>(world).len() >= MAX_ACTIVE_PICKUPS {
+        return;
+    }
     let amount = match kind {
         PickupKind::Health => HEALTH_PICKUP_AMOUNT,
         PickupKind::Ammunition => AMMUNITION_PICKUP_AMOUNT,

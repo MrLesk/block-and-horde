@@ -9,6 +9,7 @@ mod deterministic;
 mod event_serde;
 mod geometry;
 mod inventory;
+pub mod limits;
 mod momentum;
 mod navigation;
 mod placement;
@@ -19,6 +20,7 @@ mod systems;
 mod test_api;
 mod wire_u64;
 
+pub(crate) use authority::{validate_identifier, validate_vector};
 pub use authority::{MatchAuthority, SimulationError};
 pub use contracts::*;
 pub use definitions::{SIMULATION_HZ, SNAPSHOT_HZ};

@@ -6,11 +6,12 @@ use super::super::{
     definitions::{
         enemy_tuning, scaled_enemy_health, wave_budget, wave_spawn_interval, ARENA_HALF_EXTENT,
         BRUTE_WEIGHT_BASE, BRUTE_WEIGHT_MAXIMUM, ENEMY_KIND_SEED_DOMAIN, ENEMY_MIX_ROLL_SIZE,
-        ENEMY_SPAWN_WARNING_TICKS, ENTRANCE_POSITIONS, ENTRANCE_SEED_DOMAIN, MAX_ACTIVE_ENEMIES,
-        RUNNER_WEIGHT_BASE, RUNNER_WEIGHT_MAXIMUM, SPITTER_WEIGHT_BASE, SPITTER_WEIGHT_MAXIMUM,
+        ENEMY_SPAWN_WARNING_TICKS, ENTRANCE_POSITIONS, ENTRANCE_SEED_DOMAIN, RUNNER_WEIGHT_BASE,
+        RUNNER_WEIGHT_MAXIMUM, SPITTER_WEIGHT_BASE, SPITTER_WEIGHT_MAXIMUM,
         WAVE_INTERMISSION_TICKS,
     },
     deterministic::{deterministic_choice, Position},
+    limits::MAX_ACTIVE_ENEMIES,
     state::{
         allocate_stable_id, emit_event, register_stable_entity, sorted_entities_with, MatchState,
     },

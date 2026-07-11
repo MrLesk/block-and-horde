@@ -31,6 +31,9 @@ the match, and every view presents host-authored snapshots and events.
   protocol has no admission cap.
 - Release support targets are eight real browser clients and one hundred
   synthetic transport peers. These are validation targets, not room limits.
+- Runtime entity and payload budgets protect host work without becoming room
+  seat limits. Existing authored entities are never removed to admit a new
+  projectile or pickup.
 - Each online guest controls one fighter. The host may also contribute local
   fighters from the host computer.
 - Accounts, matchmaking, spectators, running-match joins, and running-match

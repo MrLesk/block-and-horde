@@ -4,6 +4,7 @@ mod combat;
 mod contracts;
 mod defenses;
 mod enemies_navigation;
+mod hardening;
 mod inventory;
 mod pickups;
 mod placement;

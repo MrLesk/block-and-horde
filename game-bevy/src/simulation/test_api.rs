@@ -1,4 +1,5 @@
 use super::{
+    combat::destroy_arena_object,
     components::{
         ArenaObject, Enemy, Knockback, Pickup, Player, Projectile, ReviveState, Spatial,
         StableEntity,
@@ -227,6 +228,38 @@ impl MatchAuthority {
             .id();
         register_stable_entity(self.app.world_mut(), stable_id, entity);
         stable_id
+    }
+
+    pub(crate) fn remove_pickup_for_test(&mut self, stable_id: StableId) {
+        let entity = self.app.world().resource::<EntityRegistry>().entities[&stable_id];
+        despawn_stable_entity(self.app.world_mut(), stable_id, entity);
+    }
+
+    pub(crate) fn destroy_arena_object_for_test(&mut self, stable_id: StableId) {
+        let entity = self.app.world().resource::<EntityRegistry>().entities[&stable_id];
+        destroy_arena_object(self.app.world_mut(), stable_id, entity, None);
+    }
+
+    pub(crate) fn active_projectile_count_for_test(&self) -> usize {
+        sorted_entities_with::<Projectile>(self.app.world()).len()
+    }
+
+    pub(crate) fn remove_first_projectile_for_test(&mut self) {
+        let (stable_id, entity) = sorted_entities_with::<Projectile>(self.app.world())[0];
+        despawn_stable_entity(self.app.world_mut(), stable_id, entity);
+    }
+
+    pub(crate) fn active_pickup_count_for_test(&self) -> usize {
+        sorted_entities_with::<Pickup>(self.app.world()).len()
+    }
+
+    pub(crate) fn enemy_cooldown_for_test(&self, stable_id: StableId) -> u16 {
+        let entity = self.app.world().resource::<EntityRegistry>().entities[&stable_id];
+        self.app
+            .world()
+            .get::<Enemy>(entity)
+            .unwrap()
+            .contact_cooldown_ticks_remaining
     }
 
     pub(crate) fn set_arena_object_health_for_test(&mut self, stable_id: StableId, health: u16) {

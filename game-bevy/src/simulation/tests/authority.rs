@@ -333,24 +333,34 @@ fn snapshots_publish_exactly_every_three_ticks_and_inspection_is_pure() {
     assert_eq!(inspected.host_tick, 7);
     assert_eq!(inspected.snapshot_sequence, 2);
     assert_eq!(authority.snapshot().snapshot_sequence, 2);
+
+    let next = authority.step_ticks(2).unwrap();
+    assert_eq!(
+        next.publications
+            .iter()
+            .map(|snapshot| (snapshot.host_tick, snapshot.snapshot_sequence))
+            .collect::<Vec<_>>(),
+        [(9, 3)]
+    );
+    assert!(authority.step_ticks(0).unwrap().publications.is_empty());
 }
 
 #[test]
-fn authority_has_no_online_fighter_admission_cap_at_sixteen() {
+fn authority_has_no_player_admission_cap_beyond_one_hundred() {
     let mut authority = MatchAuthority::new(33);
-    for index in 1..=17 {
+    for index in 1..=101 {
         authority.register_player(registration(index)).unwrap();
     }
-    assert_eq!(authority.snapshot().players.len(), 17);
+    assert_eq!(authority.snapshot().players.len(), 101);
     authority.start().unwrap();
     let snapshot = authority.snapshot();
-    assert_eq!(snapshot.players.len(), 17);
-    assert_ne!(snapshot.players[0].position, snapshot.players[16].position);
+    assert_eq!(snapshot.players.len(), 101);
+    assert_ne!(snapshot.players[0].position, snapshot.players[100].position);
     authority
         .queue_input(
-            &InputSourceId::from("source-17"),
+            &InputSourceId::from("source-101"),
             player_input(
-                "player-17",
+                "player-101",
                 1,
                 Vector2 { x: 1.0, y: 0.0 },
                 Vector2 { x: 1.0, y: 0.0 },
@@ -360,9 +370,61 @@ fn authority_has_no_online_fighter_admission_cap_at_sixteen() {
         .unwrap();
     authority.advance_ticks(1).unwrap();
     assert_ne!(
-        authority.snapshot().players[16].position,
-        snapshot.players[16].position
+        authority.snapshot().players[100].position,
+        snapshot.players[100].position
     );
+}
+
+#[test]
+fn full_input_queue_rejects_before_sequence_mutation() {
+    use crate::simulation::limits::MAX_QUEUED_INPUTS_PER_PLAYER;
+
+    let mut authority = started_authority(331);
+    for sequence in 1..=MAX_QUEUED_INPUTS_PER_PLAYER as u64 {
+        authority
+            .queue_input(
+                &InputSourceId::from("source-1"),
+                player_input(
+                    "player-1",
+                    sequence,
+                    Vector2 { x: 0.0, y: 0.0 },
+                    Vector2 { x: 1.0, y: 0.0 },
+                    false,
+                ),
+            )
+            .unwrap();
+    }
+    let rejected_sequence = MAX_QUEUED_INPUTS_PER_PLAYER as u64 + 1;
+    assert_eq!(
+        authority.queue_input(
+            &InputSourceId::from("source-1"),
+            player_input(
+                "player-1",
+                rejected_sequence,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                false,
+            ),
+        ),
+        Err(SimulationError::InputQueueFull(PlayerId::from("player-1")))
+    );
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(
+        authority.snapshot().last_applied_inputs[0].sequence,
+        MAX_QUEUED_INPUTS_PER_PLAYER as u64
+    );
+    authority
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input(
+                "player-1",
+                rejected_sequence,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                false,
+            ),
+        )
+        .unwrap();
 }
 
 #[test]

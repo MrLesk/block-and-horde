@@ -12,6 +12,7 @@ use super::super::{
     },
     deterministic::{squared_distance, Direction, Position},
     geometry::circles_materially_overlap,
+    limits::MAX_ACTIVE_PROJECTILES,
     navigation::{first_blocking_structure, has_line_of_sight, next_waypoint},
     state::{allocate_stable_id, register_stable_entity, sorted_entities_with, MatchState},
 };
@@ -300,6 +301,9 @@ fn fire_spit(
     position: Position,
     target_position: Position,
 ) {
+    if sorted_entities_with::<Projectile>(world).len() >= MAX_ACTIVE_PROJECTILES {
+        return;
+    }
     let can_attack = world
         .get::<Enemy>(enemy_entity)
         .is_some_and(|enemy| enemy.contact_cooldown_ticks_remaining == 0);

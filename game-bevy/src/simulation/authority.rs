@@ -11,11 +11,10 @@ use super::{
         MatchPhase, PlayerId, PlayerInput, PlayerRegistration, PlayerStatus, StableId, StepOutput,
         Vector2, WaveStatus, WaveTransitionEvent, WeaponId,
     },
-    definitions::{
-        MAX_ID_LENGTH, MAX_STEP_TICKS, PLAYER_MAX_HEALTH, PLAYER_RADIUS, SNAPSHOT_INTERVAL_TICKS,
-    },
+    definitions::{MAX_ID_LENGTH, PLAYER_MAX_HEALTH, PLAYER_RADIUS, SNAPSHOT_INTERVAL_TICKS},
     deterministic::{player_spawn_position, Direction},
     inventory::starting_inventory,
+    limits::{MAX_QUEUED_INPUTS_PER_PLAYER, MAX_WEB_STEP_TICKS},
     navigation::NavigationGrid,
     snapshot::build_snapshot,
     state::{
@@ -47,6 +46,7 @@ pub enum SimulationError {
         last_received: u64,
     },
     InvalidVector(&'static str),
+    InputQueueFull(PlayerId),
     StepLimitExceeded(u32),
 }
 
@@ -99,9 +99,12 @@ impl fmt::Display for SimulationError {
                 formatter,
                 "{field} must contain finite values from -1 through 1"
             ),
+            Self::InputQueueFull(player_id) => {
+                write!(formatter, "input queue is full for player {}", player_id.0)
+            }
             Self::StepLimitExceeded(ticks) => write!(
                 formatter,
-                "cannot advance {ticks} ticks in one call; maximum is {MAX_STEP_TICKS}"
+                "cannot advance {ticks} ticks in one call; maximum is {MAX_WEB_STEP_TICKS}"
             ),
         }
     }
@@ -193,6 +196,7 @@ impl MatchAuthority {
     }
 
     pub fn remove_player(&mut self, player_id: &PlayerId) -> Result<(), SimulationError> {
+        validate_identifier(&player_id.0, "playerId")?;
         let (stable_id, entity, source_id) = {
             let registry = self.app.world().resource::<EntityRegistry>();
             let Some(entity) = registry.players.get(player_id).copied() else {
@@ -399,6 +403,9 @@ impl MatchAuthority {
                 last_received: player.last_received_sequence.expect("checked above"),
             });
         }
+        if player.queued_inputs.len() >= MAX_QUEUED_INPUTS_PER_PLAYER {
+            return Err(SimulationError::InputQueueFull(input.player_id));
+        }
 
         let queued = QueuedInput {
             sequence: input.sequence,
@@ -417,12 +424,8 @@ impl MatchAuthority {
         Ok(())
     }
 
-    pub fn advance_ticks(&mut self, ticks: u32) -> Result<(), SimulationError> {
+    pub(crate) fn advance_ticks(&mut self, ticks: u32) -> Result<(), SimulationError> {
         ensure_phase(self.app.world(), "advance ticks", MatchPhase::Running)?;
-        if ticks > MAX_STEP_TICKS {
-            return Err(SimulationError::StepLimitExceeded(ticks));
-        }
-
         for _ in 0..ticks {
             if self.app.world().resource::<MatchState>().phase != MatchPhase::Running {
                 break;
@@ -444,6 +447,9 @@ impl MatchAuthority {
     }
 
     pub fn step_ticks(&mut self, ticks: u32) -> Result<StepOutput, SimulationError> {
+        if ticks > MAX_WEB_STEP_TICKS {
+            return Err(SimulationError::StepLimitExceeded(ticks));
+        }
         self.advance_ticks(ticks)?;
         Ok(self.drain_output())
     }
@@ -459,11 +465,11 @@ impl MatchAuthority {
         }
     }
 
-    pub fn drain_publications(&mut self) -> Vec<GameplaySnapshot> {
+    pub(crate) fn drain_publications(&mut self) -> Vec<GameplaySnapshot> {
         mem::take(&mut self.publications)
     }
 
-    pub fn drain_events(&mut self) -> Vec<GameplayEvent> {
+    pub(crate) fn drain_events(&mut self) -> Vec<GameplayEvent> {
         mem::take(&mut self.app.world_mut().resource_mut::<EventBuffer>().events)
     }
 }
@@ -494,7 +500,7 @@ fn ensure_phase(
     }
 }
 
-fn validate_identifier(value: &str, field: &'static str) -> Result<(), SimulationError> {
+pub(crate) fn validate_identifier(value: &str, field: &'static str) -> Result<(), SimulationError> {
     if value.is_empty()
         || value.len() > MAX_ID_LENGTH
         || !value.bytes().all(|character| {
@@ -507,7 +513,7 @@ fn validate_identifier(value: &str, field: &'static str) -> Result<(), Simulatio
     }
 }
 
-fn validate_vector(vector: Vector2, field: &'static str) -> Result<(), SimulationError> {
+pub(crate) fn validate_vector(vector: Vector2, field: &'static str) -> Result<(), SimulationError> {
     if vector.x.is_finite()
         && vector.y.is_finite()
         && (-1.0..=1.0).contains(&vector.x)

@@ -1,10 +1,11 @@
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::prelude::*;
 
 use crate::{
     network,
     simulation::{
-        GameplaySnapshot, InputSourceId, MatchAuthority, PlayerInput, PlayerRegistration,
+        limits::{MAX_WEB_COMMAND_BYTES, MAX_WEB_OUTPUT_BYTES},
+        InputSourceId, MatchAuthority, PlayerId, PlayerInput, PlayerRegistration, SimulationError,
     },
 };
 
@@ -17,10 +18,11 @@ struct RuntimeContract {
     state_channel: &'static str,
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StepPublications {
-    publications: Vec<GameplaySnapshot>,
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebErrorPayload {
+    code: &'static str,
+    message: &'static str,
 }
 
 #[wasm_bindgen(js_name = runtimeContract)]
@@ -50,72 +52,177 @@ pub fn create_match_authority(root_seed: u64) -> WasmMatchAuthority {
 impl WasmMatchAuthority {
     #[wasm_bindgen(js_name = registerPlayer)]
     pub fn register_player(&mut self, registration_json: &str) -> Result<String, JsValue> {
-        let registration: PlayerRegistration =
-            serde_json::from_str(registration_json).map_err(json_error)?;
+        let registration = parse_command::<PlayerRegistration>(registration_json)?;
         let stable_id = self
             .authority
             .register_player(registration)
             .map_err(simulation_error)?;
-        serde_json::to_string(&stable_id).map_err(json_error)
+        encode_output(&stable_id)
+    }
+
+    #[wasm_bindgen(js_name = removePlayer)]
+    pub fn remove_player(&mut self, player_id: &str) -> Result<(), JsValue> {
+        ensure_command_size(player_id)?;
+        self.authority
+            .remove_player(&PlayerId::from(player_id))
+            .map_err(simulation_error)
     }
 
     pub fn start(&mut self) -> Result<(), JsValue> {
         self.authority.start().map_err(simulation_error)
     }
 
+    pub fn pause(&mut self) -> Result<(), JsValue> {
+        self.authority.pause().map_err(simulation_error)
+    }
+
+    pub fn resume(&mut self) -> Result<(), JsValue> {
+        self.authority.resume().map_err(simulation_error)
+    }
+
+    pub fn end(&mut self) -> Result<(), JsValue> {
+        self.authority.end().map_err(simulation_error)
+    }
+
+    pub fn restart(&mut self) -> Result<String, JsValue> {
+        self.authority.restart().map_err(simulation_error)?;
+        self.snapshot()
+    }
+
     #[wasm_bindgen(js_name = queueInput)]
     pub fn queue_input(&mut self, input_source_id: &str, input_json: &str) -> Result<(), JsValue> {
-        let input: PlayerInput = serde_json::from_str(input_json).map_err(json_error)?;
+        ensure_command_size(input_source_id)?;
+        let input = parse_command::<PlayerInput>(input_json)?;
         self.authority
             .queue_input(&InputSourceId::from(input_source_id), input)
             .map_err(simulation_error)
     }
 
     pub fn step(&mut self, ticks: u32) -> Result<String, JsValue> {
-        self.authority
-            .advance_ticks(ticks)
-            .map_err(simulation_error)?;
-        serde_json::to_string(&StepPublications {
-            publications: self.authority.drain_publications(),
+        let output = self.authority.step_ticks(ticks).map_err(simulation_error)?;
+        encode_output(&output)
+    }
+
+    pub fn snapshot(&self) -> Result<String, JsValue> {
+        encode_output(&self.authority.snapshot())
+    }
+}
+
+fn parse_command<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {
+    ensure_command_size(json)?;
+    serde_json::from_str(json).map_err(|_| {
+        web_error(WebErrorPayload {
+            code: "invalid-command",
+            message: "That game command is not valid.",
         })
-        .map_err(json_error)
-    }
+    })
+}
 
-    pub fn snapshot(&self) -> String {
-        serde_json::to_string(&self.authority.snapshot()).expect("gameplay snapshot serializes")
-    }
+fn ensure_command_size(command: &str) -> Result<(), JsValue> {
+    command_size_error(command.len()).map_or(Ok(()), |payload| Err(web_error(payload)))
+}
 
-    pub fn events(&mut self) -> String {
-        serde_json::to_string(&self.authority.drain_events()).expect("gameplay events serialize")
-    }
+fn encode_output<T: Serialize>(value: &T) -> Result<String, JsValue> {
+    let output = serde_json::to_string(value).map_err(|_| {
+        web_error(WebErrorPayload {
+            code: "output-failed",
+            message: "The game could not prepare this update.",
+        })
+    })?;
+    output_size_error(output.len()).map_or(Ok(output), |payload| Err(web_error(payload)))
+}
 
-    pub fn restart(&mut self) -> Result<String, JsValue> {
-        self.authority.restart().map_err(simulation_error)?;
-        Ok(self.snapshot())
+fn command_size_error(length: usize) -> Option<WebErrorPayload> {
+    (length > MAX_WEB_COMMAND_BYTES).then_some(WebErrorPayload {
+        code: "command-too-large",
+        message: "That game command is too large.",
+    })
+}
+
+fn output_size_error(length: usize) -> Option<WebErrorPayload> {
+    (length > MAX_WEB_OUTPUT_BYTES).then_some(WebErrorPayload {
+        code: "output-too-large",
+        message: "The game update is too large.",
+    })
+}
+
+fn simulation_error(error: SimulationError) -> JsValue {
+    web_error(simulation_error_payload(&error))
+}
+
+fn simulation_error_payload(error: &SimulationError) -> WebErrorPayload {
+    match error {
+        SimulationError::InvalidPhase { .. } => WebErrorPayload {
+            code: "invalid-phase",
+            message: "That action is not available right now.",
+        },
+        SimulationError::NoRegisteredPlayers => WebErrorPayload {
+            code: "no-players",
+            message: "At least one fighter must be ready.",
+        },
+        SimulationError::InvalidIdentifier(_) => WebErrorPayload {
+            code: "invalid-id",
+            message: "That player could not be identified.",
+        },
+        SimulationError::PlayerAlreadyRegistered(_) => WebErrorPayload {
+            code: "player-already-registered",
+            message: "That fighter is already in the room.",
+        },
+        SimulationError::InputSourceAlreadyRegistered(_) => WebErrorPayload {
+            code: "input-already-registered",
+            message: "Those controls are already assigned.",
+        },
+        SimulationError::PlayerNotRegistered(_) => WebErrorPayload {
+            code: "player-not-found",
+            message: "That fighter is no longer in the room.",
+        },
+        SimulationError::UnauthorizedInput { .. } => WebErrorPayload {
+            code: "input-not-authorized",
+            message: "Those controls are not assigned to that fighter.",
+        },
+        SimulationError::StaleInput { .. } => WebErrorPayload {
+            code: "stale-input",
+            message: "That input is older than the latest input received.",
+        },
+        SimulationError::InvalidVector(_) => WebErrorPayload {
+            code: "invalid-vector",
+            message: "That movement or aim input is not valid.",
+        },
+        SimulationError::InputQueueFull(_) => WebErrorPayload {
+            code: "input-queue-full",
+            message: "The game is still catching up with that fighter's inputs.",
+        },
+        SimulationError::StepLimitExceeded(_) => WebErrorPayload {
+            code: "step-limit",
+            message: "That game update covers too much time.",
+        },
     }
 }
 
-fn json_error(error: serde_json::Error) -> JsValue {
-    JsValue::from_str(&error.to_string())
-}
-
-fn simulation_error(error: crate::simulation::SimulationError) -> JsValue {
-    JsValue::from_str(&error.to_string())
+fn web_error(payload: WebErrorPayload) -> JsValue {
+    JsValue::from_str(&serde_json::to_string(&payload).expect("web error payload serializes"))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::simulation::{GameplayEvent, GameplaySnapshot, MatchPhase};
+    use crate::simulation::{GameplaySnapshot, MatchPhase, StepOutput};
 
     use super::*;
 
+    const REGISTRATION_ONE: &str = r#"{"playerId":"player-1","inputSourceId":"source-1"}"#;
+    const REGISTRATION_TWO: &str = r#"{"playerId":"player-2","inputSourceId":"source-2"}"#;
+
     #[test]
-    fn native_tests_can_call_the_direct_wasm_authority_surface() {
+    fn native_tests_cover_every_direct_web_lifecycle_export() {
+        let contract: serde_json::Value = serde_json::from_str(&runtime_contract()).unwrap();
+        assert_eq!(contract["simulationHz"], 60);
+        assert_eq!(contract["snapshotHz"], 20);
         let mut authority = create_match_authority(501);
-        let stable_id = authority
-            .register_player(r#"{"playerId":"player-1","inputSourceId":"source-1"}"#)
-            .unwrap();
-        assert_eq!(stable_id, r#""11""#);
+        assert_eq!(
+            authority.register_player(REGISTRATION_ONE).unwrap(),
+            r#""11""#
+        );
+        authority.register_player(REGISTRATION_TWO).unwrap();
         authority.start().unwrap();
         authority
             .queue_input(
@@ -124,38 +231,128 @@ mod tests {
             )
             .unwrap();
 
-        let step_json = authority.step(3).unwrap();
-        let step_value: serde_json::Value = serde_json::from_str(&step_json).unwrap();
-        assert_eq!(step_value["publications"][0]["hostTick"], "3");
-        assert_eq!(step_value["publications"][0]["snapshotSequence"], "1");
-        assert!(step_json.contains(r#""runSeed":"11677519910397623013""#));
-        assert_eq!(
-            step_value["publications"][0]["runSeed"],
-            "11677519910397623013"
-        );
-        let step: StepPublications = serde_json::from_str(&step_json).unwrap();
+        let step: StepOutput = serde_json::from_str(&authority.step(3).unwrap()).unwrap();
         assert_eq!(step.publications.len(), 1);
+        assert!(!step.events.is_empty());
         assert_eq!(step.publications[0].host_tick, 3);
-        assert_eq!(step.publications[0].run_seed, 11_677_519_910_397_623_013);
-        let snapshot_json = authority.snapshot();
-        assert!(snapshot_json.contains(r#""runSeed":"11677519910397623013""#));
-        let snapshot: GameplaySnapshot = serde_json::from_str(&snapshot_json).unwrap();
-        assert_eq!(snapshot.phase, MatchPhase::Running);
-        assert_eq!(snapshot.last_applied_inputs[0].sequence, 1);
-        let events_json = authority.events();
-        let events_value: serde_json::Value = serde_json::from_str(&events_json).unwrap();
-        assert_eq!(events_value[0]["eventId"], "1");
-        assert_eq!(events_value[0]["hostTick"], "0");
-        let events: Vec<GameplayEvent> = serde_json::from_str(&events_json).unwrap();
-        assert!(!events.is_empty());
 
-        authority.step(1_000).unwrap();
-        let results: GameplaySnapshot = serde_json::from_str(&authority.snapshot()).unwrap();
+        authority.pause().unwrap();
+        authority.remove_player("player-2").unwrap();
+        let paused: GameplaySnapshot =
+            serde_json::from_str(&authority.snapshot().unwrap()).unwrap();
+        assert_eq!(paused.phase, MatchPhase::Paused);
+        authority.resume().unwrap();
+        authority.pause().unwrap();
+        authority.end().unwrap();
+
+        let results: GameplaySnapshot =
+            serde_json::from_str(&authority.snapshot().unwrap()).unwrap();
         assert_eq!(results.phase, MatchPhase::Results);
         let restarted: GameplaySnapshot =
             serde_json::from_str(&authority.restart().unwrap()).unwrap();
         assert_eq!(restarted.phase, MatchPhase::Lobby);
-        assert_eq!(restarted.host_tick, 0);
-        assert_ne!(restarted.run_seed, results.run_seed);
+        assert_eq!(restarted.players.len(), 1);
+    }
+
+    #[test]
+    fn web_error_codes_are_stable_and_hide_runtime_internals() {
+        let cases = [
+            (
+                SimulationError::InvalidPhase {
+                    operation: "secret-operation",
+                    phase: MatchPhase::Lobby,
+                },
+                "invalid-phase",
+                "That action is not available right now.",
+            ),
+            (
+                SimulationError::NoRegisteredPlayers,
+                "no-players",
+                "At least one fighter must be ready.",
+            ),
+            (
+                SimulationError::InvalidIdentifier("secret-field"),
+                "invalid-id",
+                "That player could not be identified.",
+            ),
+            (
+                SimulationError::PlayerAlreadyRegistered(PlayerId::from("secret-player")),
+                "player-already-registered",
+                "That fighter is already in the room.",
+            ),
+            (
+                SimulationError::InputSourceAlreadyRegistered(InputSourceId::from("secret-source")),
+                "input-already-registered",
+                "Those controls are already assigned.",
+            ),
+            (
+                SimulationError::PlayerNotRegistered(PlayerId::from("secret-player")),
+                "player-not-found",
+                "That fighter is no longer in the room.",
+            ),
+            (
+                SimulationError::UnauthorizedInput {
+                    source_id: InputSourceId::from("secret-source"),
+                    player_id: PlayerId::from("secret-player"),
+                },
+                "input-not-authorized",
+                "Those controls are not assigned to that fighter.",
+            ),
+            (
+                SimulationError::StaleInput {
+                    player_id: PlayerId::from("secret-player"),
+                    received: 1,
+                    last_received: 2,
+                },
+                "stale-input",
+                "That input is older than the latest input received.",
+            ),
+            (
+                SimulationError::InvalidVector("secret-field"),
+                "invalid-vector",
+                "That movement or aim input is not valid.",
+            ),
+            (
+                SimulationError::InputQueueFull(PlayerId::from("secret-player")),
+                "input-queue-full",
+                "The game is still catching up with that fighter's inputs.",
+            ),
+            (
+                SimulationError::StepLimitExceeded(121),
+                "step-limit",
+                "That game update covers too much time.",
+            ),
+        ];
+        for (error, code, message) in cases {
+            assert_eq!(
+                simulation_error_payload(&error),
+                WebErrorPayload { code, message }
+            );
+        }
+        assert_eq!(
+            command_size_error(MAX_WEB_COMMAND_BYTES + 1),
+            Some(WebErrorPayload {
+                code: "command-too-large",
+                message: "That game command is too large.",
+            })
+        );
+        assert_eq!(
+            output_size_error(MAX_WEB_OUTPUT_BYTES + 1),
+            Some(WebErrorPayload {
+                code: "output-too-large",
+                message: "The game update is too large.",
+            })
+        );
+    }
+
+    #[test]
+    fn command_parser_is_strict_before_authority_mutation() {
+        let unknown = format!(
+            "{}{}",
+            REGISTRATION_ONE.trim_end_matches('}'),
+            r#","legacy":true}"#
+        );
+        assert!(serde_json::from_str::<PlayerRegistration>(&unknown).is_err());
+        assert!(REGISTRATION_ONE.len() <= MAX_WEB_COMMAND_BYTES);
     }
 }

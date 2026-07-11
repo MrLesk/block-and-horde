@@ -14,6 +14,7 @@ use super::super::{
     },
     deterministic::Direction,
     inventory,
+    limits::MAX_ACTIVE_PROJECTILES,
     momentum::has_milestone,
     placement::attempt_placement,
     state::{allocate_stable_id, emit_event, register_stable_entity, sorted_entities_with},
@@ -89,6 +90,11 @@ fn perform_actions(world: &mut World) {
             | WeaponId::Repeater
             | WeaponId::BoltDriver
             | WeaponId::BreachLauncher => {
+                let requested = usize::from(weapon_tuning(weapon_id).projectiles_per_action);
+                let active = sorted_entities_with::<Projectile>(world).len();
+                if active.saturating_add(requested) > MAX_ACTIVE_PROJECTILES {
+                    continue;
+                }
                 let projectile_ids =
                     fire_projectiles(world, player_entity, player_id.clone(), weapon_id, aim);
                 spend_action(world, player_entity, weapon_id);

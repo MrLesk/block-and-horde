@@ -39,6 +39,14 @@ Input is applied in monotonic sequence order per player. Stale or unauthorized
 input is rejected before mutation. Tests can advance an exact number of ticks
 and compare complete public snapshots and event streams.
 
+`MatchAuthority` directly registers and removes fighters, starts, pauses,
+resumes, ends, and restarts runs, queues authorized input, returns the current
+snapshot, and drains pending output. `step_ticks` is the canonical clock API. A
+call advances at most 120 exact ticks and atomically returns one `StepOutput`
+containing every complete 20 Hz publication and every ordered gameplay event
+produced by those ticks. Reading a snapshot does not advance publication
+sequence or drain output.
+
 ## Authoritative State
 
 The simulation owns:
@@ -55,6 +63,34 @@ The simulation owns:
 
 Browser input devices, DOM state, cameras, sprites, audio, particles, WebRTC,
 signaling, and Cloudflare storage are outside this state.
+
+## Operational Budgets
+
+The host enforces these deterministic work and payload budgets:
+
+- 128 active or spawning enemies
+- 1,024 active projectiles
+- 256 active pickups
+- 256 active player-built objects, still further limited by
+  `min(24 × active fighters, 256)`
+- 64 queued inputs per fighter
+- 4 KiB per binary input packet and 2 MiB per binary snapshot packet
+- 16 KiB per browser command and 32 MiB per browser output
+- 120 ticks per browser step call
+
+These are operational budgets, not player admission limits. Registered players
+are uncapped by the simulation protocol. A projectile action reserves its full
+projectile count before firing; Scattergun therefore requires five free slots.
+If capacity is insufficient, the action creates no projectile or event, spends
+no ammunition, and starts no cooldown. A Spitter at projectile capacity also
+creates nothing and starts no cooldown. A full pickup budget suppresses a new
+drop without removing an existing pickup.
+
+The 32 MiB browser-output budget is sized from the canonical 120-tick maximum:
+40 complete publications containing 100 validation fighters, 128 enemies,
+1,024 projectiles, 256 pickups, and 256 player-built objects encode to
+21,483,630 bytes of JSON. The equivalent single binary snapshot encodes to
+69,800 bytes under the separate 2 MiB state-packet limit.
 
 ## Public Gameplay Contracts
 
