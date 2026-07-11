@@ -1,13 +1,25 @@
-use bevy_app::App;
+mod model;
 
-use crate::simulation::GameplaySnapshot;
+#[cfg(target_arch = "wasm32")]
+mod browser;
+
+pub use model::{CameraFrame, PresentationModel};
+
+use crate::simulation::{GameplaySnapshot, PlayerId};
 
 pub const OWNS_GAMEPLAY_STATE: bool = false;
+pub const GAME_CANVAS_SELECTOR: &str = "#block-and-horde-canvas";
 
-pub fn foundation_app() -> App {
-    App::new()
-}
+#[cfg(target_arch = "wasm32")]
+pub(crate) use browser::{enqueue_focus, enqueue_update, start};
 
 pub const fn host_tick(snapshot: &GameplaySnapshot) -> u64 {
     snapshot.host_tick
+}
+
+pub(crate) fn normalize_focus(player_ids: Vec<PlayerId>) -> Vec<PlayerId> {
+    let mut player_ids = player_ids;
+    player_ids.sort();
+    player_ids.dedup();
+    player_ids
 }

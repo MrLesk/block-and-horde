@@ -2,7 +2,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::prelude::*;
 
 use crate::{
-    network,
+    network, presentation,
     simulation::{
         limits::MAX_WEB_COMMAND_BYTES, InputSourceId, MatchAuthority, PlayerId, PlayerInput,
         PlayerRegistration, SimulationError,
@@ -16,6 +16,12 @@ struct RuntimeContract {
     snapshot_hz: u16,
     control_channel: &'static str,
     state_channel: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PresentationContract {
+    canvas_selector: &'static str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -34,6 +40,47 @@ pub fn runtime_contract() -> String {
         state_channel: network::STATE_CHANNEL_LABEL,
     })
     .expect("static runtime contract serializes")
+}
+
+#[wasm_bindgen(js_name = presentationContract)]
+pub fn presentation_contract() -> String {
+    serde_json::to_string(&PresentationContract {
+        canvas_selector: presentation::GAME_CANVAS_SELECTOR,
+    })
+    .expect("static presentation contract serializes")
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = startPresentation)]
+pub fn start_presentation() -> Result<(), JsValue> {
+    presentation::start()
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = presentSnapshot)]
+pub fn present_snapshot(snapshot_json: &str) -> Result<(), JsValue> {
+    let snapshot = parse_presentation::<crate::simulation::GameplaySnapshot>(snapshot_json)?;
+    presentation::enqueue_update(crate::simulation::StepOutput {
+        publications: vec![snapshot],
+        events: Vec::new(),
+    });
+    Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = presentStepOutput)]
+pub fn present_step_output(output_json: &str) -> Result<(), JsValue> {
+    let output = parse_presentation::<crate::simulation::StepOutput>(output_json)?;
+    presentation::enqueue_update(output);
+    Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = setPresentationFocus)]
+pub fn set_presentation_focus(player_ids_json: &str) -> Result<(), JsValue> {
+    let player_ids = parse_presentation::<Vec<PlayerId>>(player_ids_json)?;
+    presentation::enqueue_focus(presentation::normalize_focus(player_ids));
+    Ok(())
 }
 
 #[wasm_bindgen]
@@ -119,6 +166,16 @@ fn parse_command<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {
         web_error(WebErrorPayload {
             code: "invalid-command",
             message: "That game command is not valid.",
+        })
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn parse_presentation<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {
+    serde_json::from_str(json).map_err(|_| {
+        web_error(WebErrorPayload {
+            code: "invalid-presentation-update",
+            message: "The game could not display this update.",
         })
     })
 }
@@ -214,6 +271,9 @@ mod tests {
         let contract: serde_json::Value = serde_json::from_str(&runtime_contract()).unwrap();
         assert_eq!(contract["simulationHz"], 60);
         assert_eq!(contract["snapshotHz"], 20);
+        let presentation: serde_json::Value =
+            serde_json::from_str(&presentation_contract()).unwrap();
+        assert_eq!(presentation["canvasSelector"], "#block-and-horde-canvas");
         let mut authority = create_match_authority(501);
         assert_eq!(
             authority.register_player(REGISTRATION_ONE).unwrap(),
@@ -254,6 +314,18 @@ mod tests {
             serde_json::from_str(&authority.restart().unwrap()).unwrap();
         assert_eq!(restarted.phase, MatchPhase::Lobby);
         assert_eq!(restarted.players.len(), 1);
+    }
+
+    #[test]
+    fn presentation_input_is_strict_without_reapplying_command_size_limits() {
+        let mut authority = create_match_authority(505);
+        authority.register_player(REGISTRATION_ONE).unwrap();
+        let snapshot_json = authority.snapshot().unwrap();
+        assert!(serde_json::from_str::<GameplaySnapshot>(&snapshot_json).is_ok());
+        assert!(serde_json::from_str::<GameplaySnapshot>(
+            r#"{"matchId":"match-1","unknown":true}"#
+        )
+        .is_err());
     }
 
     #[test]

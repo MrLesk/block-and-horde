@@ -10,6 +10,7 @@ contracts live in `MANIFESTO.md` and `docs/`.
 - Bun `>=1.3.11`
 - Rust `>=1.89`
 - Rust target `wasm32-unknown-unknown`
+- `wasm-bindgen-cli` 0.2.121
 - Wrangler through the project dev dependency
 
 Install dependencies and the WASM target:
@@ -17,6 +18,7 @@ Install dependencies and the WASM target:
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
 ```
 
 ## Local Development
@@ -37,11 +39,15 @@ fallback.
 
 ## Build And Validation
 
-Build the Rust crate for WebAssembly:
+Build the Rust crate and generate its browser package:
 
 ```bash
 bun run build:game
 ```
+
+The generated JavaScript loader and optimized release WASM are written to
+`public/game-runtime/`. They are ignored build artifacts and must not be edited
+or committed.
 
 Run focused checks:
 
@@ -67,8 +73,8 @@ bun run smoke:worker
 Cloudflare configuration, and runs a Wrangler deployment dry-run.
 `smoke:worker` starts the generated package locally, verifies static route
 fallback for `/`, `/game`, `/lobby/host`, and `/invite/[roomCode]`, fetches the
-generated Nuxt client script and stylesheet, and verifies the signaling
-placeholder response.
+generated Nuxt client script, stylesheet, JavaScript game loader, and WASM
+binary, and verifies the signaling placeholder response.
 
 Run the complete foundation validation chain:
 

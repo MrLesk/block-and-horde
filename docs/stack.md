@@ -52,6 +52,12 @@ website, routing, player-facing room flows, browser input collection, and DOM
 interface. The Rust/WASM crate owns gameplay behavior and the Bevy-rendered game
 scene.
 
+The game build runs `wasm-bindgen` after the Rust release build and writes the
+browser loader and WASM binary to `public/game-runtime/`. These files are
+generated deployment artifacts, remain ignored by Git, and are never edited as
+application source. Bevy mounts its browser window into
+`#block-and-horde-canvas` and uses WebGL2 for broad browser support.
+
 ## Simulation And Presentation
 
 The authoritative simulation advances at 60 fixed ticks per second. The host
@@ -175,5 +181,5 @@ boundaries compiling before those experiences are attached.
 - LAN and online play do not fork into different transports.
 - Direct connections use STUN only.
 - There is one Rust/WASM Bevy crate and one gameplay contract.
-- No compatibility runtime, parallel renderer, alternate adapter, or generated
-  browser bridge exists alongside the canonical implementation.
+- No compatibility runtime, parallel renderer, alternate adapter, or
+  hand-maintained browser bridge exists alongside the canonical implementation.

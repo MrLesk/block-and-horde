@@ -36,6 +36,7 @@ try {
   await waitForWorker()
   const shellHtml = await expectStaticShell('/')
   await expectClientAssets(shellHtml)
+  await expectGameRuntime()
   await expectStaticShell('/game')
   await expectStaticShell('/lobby/host')
   await expectStaticShell('/invite/foundation-room')
@@ -46,6 +47,13 @@ try {
   await Promise.race([
     onceExit(wrangler),
     delay(2_000).then(() => wrangler.kill('SIGKILL')),
+  ])
+}
+
+async function expectGameRuntime() {
+  await Promise.all([
+    expectClientAsset('/game-runtime/block_and_horde_game.js', 'javascript'),
+    expectClientAsset('/game-runtime/block_and_horde_game_bg.wasm', 'application/wasm'),
   ])
 }
 

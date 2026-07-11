@@ -15,6 +15,7 @@ coverage
 tmp/
 game-core/target
 game-bevy/target
+public/game-runtime
 *.log
 .DS_Store
 **/.idea
