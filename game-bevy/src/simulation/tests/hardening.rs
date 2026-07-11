@@ -6,6 +6,65 @@ use crate::{
 use super::support::*;
 
 #[test]
+fn entity_registry_counts_follow_spawn_despawn_and_restart_exactly() {
+    let mut authority = started_authority(900);
+    authority.disable_waves_for_test();
+    assert_eq!(authority.active_enemy_count_for_test(), 0);
+    assert_eq!(authority.active_projectile_count_for_test(), 0);
+    assert_eq!(authority.active_pickup_count_for_test(), 0);
+
+    let enemy = authority.spawn_zombie_for_test(Vector2 { x: 5.0, y: 5.0 }, EnemyStatus::Active);
+    authority.spawn_projectile_for_test(
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        400,
+        25,
+    );
+    let pickup =
+        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 35);
+    assert_eq!(authority.active_enemy_count_for_test(), 1);
+    assert_eq!(authority.active_projectile_count_for_test(), 1);
+    assert_eq!(authority.active_pickup_count_for_test(), 1);
+    let snapshot = authority.snapshot();
+    assert_eq!(
+        snapshot.enemies.len(),
+        authority.active_enemy_count_for_test()
+    );
+    assert_eq!(
+        snapshot.projectiles.len(),
+        authority.active_projectile_count_for_test()
+    );
+    assert_eq!(
+        snapshot.pickups.len(),
+        authority.active_pickup_count_for_test()
+    );
+
+    authority.remove_enemy_for_test(enemy);
+    authority.remove_first_projectile_for_test();
+    authority.remove_pickup_for_test(pickup);
+    assert_eq!(authority.active_enemy_count_for_test(), 0);
+    assert_eq!(authority.active_projectile_count_for_test(), 0);
+    assert_eq!(authority.active_pickup_count_for_test(), 0);
+
+    authority.spawn_zombie_for_test(Vector2 { x: 5.0, y: 5.0 }, EnemyStatus::Active);
+    authority.spawn_projectile_for_test(
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        400,
+        25,
+    );
+    authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 35);
+    authority.end().unwrap();
+    authority.restart().unwrap();
+    assert_eq!(authority.active_enemy_count_for_test(), 0);
+    assert_eq!(authority.active_projectile_count_for_test(), 0);
+    assert_eq!(authority.active_pickup_count_for_test(), 0);
+    assert!(authority.snapshot().enemies.is_empty());
+    assert!(authority.snapshot().projectiles.is_empty());
+    assert!(authority.snapshot().pickups.is_empty());
+}
+
+#[test]
 fn player_projectile_capacity_reserves_the_entire_action_atomically() {
     let mut authority = started_authority(901);
     authority.disable_waves_for_test();

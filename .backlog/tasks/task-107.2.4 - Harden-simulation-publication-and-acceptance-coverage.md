@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 10:33'
+updated_date: '2026-07-11 10:45'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -67,12 +67,16 @@ Final wave correction completed: the wave-budget ceiling is directly bound to th
 Final specification review reopened the task: preserve the canonical 96-enemy per-wave budget independently from the 128-enemy operational spawn guard, while retaining strict snapshot wave-budget and role-introduction validation. Rebuild and remeasure the supported 100-peer late-wave fixture with 96 production-valid enemies.
 
 Final specification correction completed. The canonical endless-wave budget ceiling remains 96 and is deliberately independent from the 128-enemy operational spawn safety cap. Strict snapshot validation still rejects existing-plus-remaining counts above the wave budget and roles before their introduction wave. The supported 100-peer wave-100 Active fixture now contains exactly 96 enemies at exact scaled health and encodes to 69,254 bytes. Validation passed with 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run, Worker smoke, formatting, lint, and typecheck.
+
+Final quality review reopened the task: replace repeated projectile, pickup, and enemy scans with authoritative O(1) live counts maintained only at the stable-entity registry boundary; prove exact spawn, despawn, restart, and cap behavior; and enforce the exact coupling between revive progress and reviver identity on snapshot encode and decode.
+
+Final quality correction completed. EntityRegistry now owns exact O(1) live counts for enemies, projectiles, and pickups; only central stable-entity registration and despawn update them after inspecting components, and invalid duplicate, missing, underflow, or failed-despawn mutations cannot silently drift counts. Player fire, Spitter fire, pickup drops, wave spawning, and TestApi count access use the counters. Tests prove exact spawn, despawn, restart, capacity, and snapshot-count agreement. Revive validation now accepts only null reviver with zero progress or a different alive reviver with progress 1 through 179; encode and decode regressions cover both invalid pairings and both valid boundary shapes. Validation passed with 101 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run, Worker smoke, formatting, lint, and typecheck.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Hardened authoritative simulation publication and strict snapshot acceptance, including atomic capacity handling, canonical semantic validation, production lifecycle/result coverage, and a reachable 100-peer late-wave fixture. Accepted snapshots enforce the canonical 96-enemy wave budget and enemy role introductions, while the independent 128-enemy limit remains an operational spawn safety guard. Verified by 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run and Worker smoke; the supported fixture encodes to 69,254 bytes.
+Hardened authoritative simulation publication and snapshot acceptance with strict canonical semantics, O(1) centralized enemy/projectile/pickup counts, atomic capacity behavior, exact revive-state coupling, production lifecycle/result coverage, and a reachable 100-peer late-wave fixture. Verified by 101 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run and Worker smoke; the supported fixture encodes to 69,254 bytes.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

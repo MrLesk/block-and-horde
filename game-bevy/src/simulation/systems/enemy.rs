@@ -14,7 +14,10 @@ use super::super::{
     geometry::circles_materially_overlap,
     limits::MAX_ACTIVE_PROJECTILES,
     navigation::{first_blocking_structure, has_line_of_sight, next_waypoint},
-    state::{allocate_stable_id, register_stable_entity, sorted_entities_with, MatchState},
+    state::{
+        active_projectile_count, allocate_stable_id, register_stable_entity, sorted_entities_with,
+        MatchState,
+    },
 };
 
 pub(super) fn enemy_system(world: &mut World) {
@@ -301,13 +304,10 @@ fn fire_spit(
     position: Position,
     target_position: Position,
 ) {
-    if sorted_entities_with::<Projectile>(world).len() >= MAX_ACTIVE_PROJECTILES {
-        return;
-    }
     let can_attack = world
         .get::<Enemy>(enemy_entity)
         .is_some_and(|enemy| enemy.contact_cooldown_ticks_remaining == 0);
-    if !can_attack {
+    if !can_attack || active_projectile_count(world) >= MAX_ACTIVE_PROJECTILES {
         return;
     }
     let direction = Direction::between(position, target_position);

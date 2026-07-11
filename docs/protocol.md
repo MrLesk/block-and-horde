@@ -222,7 +222,8 @@ Every player contains all ten inventory entries in canonical weapon/tool order.
 An entry contains `weaponId`, `unlocked`, `ammoOrUses`, `capacity`, and
 `cooldownTicksRemaining`; unlimited values are `null`. A downed player also
 contains revive progress, the selected reviver player ID when present, and the
-required tick count.
+required tick count. Zero progress has no selected reviver; progress from one
+through 179 requires the ID of another currently alive fighter.
 
 Every arena object contains `orientationSteps`, local `halfExtents`, optional
 Barricade `endpoints`, `solid`, `destructible`, current and maximum health,

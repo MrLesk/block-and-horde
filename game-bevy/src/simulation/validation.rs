@@ -74,14 +74,14 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
         let Some(revive) = &player.revive else {
             return Err(());
         };
-        if let Some(reviver) = &revive.reviver_player_id {
-            if reviver == &player.player_id
-                || players
-                    .get(reviver)
-                    .is_none_or(|candidate| candidate.status != PlayerStatus::Alive)
-            {
-                return Err(());
-            }
+        match (&revive.reviver_player_id, revive.progress_ticks) {
+            (None, 0) => {}
+            (Some(reviver), 1..REVIVE_REQUIRED_TICKS)
+                if reviver != &player.player_id
+                    && players
+                        .get(reviver)
+                        .is_some_and(|candidate| candidate.status == PlayerStatus::Alive) => {}
+            _ => return Err(()),
         }
     }
 

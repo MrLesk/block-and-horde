@@ -15,8 +15,8 @@ use super::{
     momentum::{apply_milestone_unlocks, has_milestone, record_enemy_defeat},
     navigation::mark_topology_dirty,
     state::{
-        allocate_stable_id, despawn_stable_entity, emit_event, register_stable_entity,
-        sorted_entities_with, ExplosionQueue, ExplosionRequest,
+        active_pickup_count, allocate_stable_id, despawn_stable_entity, emit_event,
+        register_stable_entity, ExplosionQueue, ExplosionRequest,
     },
 };
 
@@ -295,7 +295,7 @@ fn emit_damage(
 }
 
 fn spawn_pickup(world: &mut World, kind: PickupKind, position: super::deterministic::Position) {
-    if sorted_entities_with::<Pickup>(world).len() >= MAX_ACTIVE_PICKUPS {
+    if active_pickup_count(world) >= MAX_ACTIVE_PICKUPS {
         return;
     }
     let amount = match kind {

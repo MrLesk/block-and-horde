@@ -542,6 +542,39 @@ mod tests {
         invalid.players[0].status = PlayerStatus::Downed;
         invalid.players[0].health = 0;
         assert_snapshot_rejected(invalid);
+
+        let mut default_progress = baseline.clone();
+        default_progress.players[0].status = PlayerStatus::Downed;
+        default_progress.players[0].health = 0;
+        default_progress.players[0].revive = Some(ReviveSnapshot {
+            reviver_player_id: None,
+            progress_ticks: 0,
+            required_ticks: 180,
+        });
+        let encoded = encode_gameplay_snapshot(&default_progress).unwrap();
+        assert_eq!(
+            decode_gameplay_snapshot(&encoded).unwrap(),
+            default_progress
+        );
+
+        let mut active_progress = baseline.clone();
+        active_progress.players[0].status = PlayerStatus::Downed;
+        active_progress.players[0].health = 0;
+        active_progress.players[0].revive = Some(ReviveSnapshot {
+            reviver_player_id: Some(PlayerId::from("player-2")),
+            progress_ticks: 1,
+            required_ticks: 180,
+        });
+        let encoded = encode_gameplay_snapshot(&active_progress).unwrap();
+        assert_eq!(decode_gameplay_snapshot(&encoded).unwrap(), active_progress);
+
+        let mut invalid = default_progress.clone();
+        invalid.players[0].revive.as_mut().unwrap().progress_ticks = 1;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = active_progress.clone();
+        invalid.players[0].revive.as_mut().unwrap().progress_ticks = 0;
+        assert_snapshot_rejected(invalid);
+
         let mut invalid = baseline.clone();
         invalid.players[0].status = PlayerStatus::Downed;
         invalid.players[0].health = 0;

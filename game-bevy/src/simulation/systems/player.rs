@@ -17,7 +17,10 @@ use super::super::{
     limits::MAX_ACTIVE_PROJECTILES,
     momentum::has_milestone,
     placement::attempt_placement,
-    state::{allocate_stable_id, emit_event, register_stable_entity, sorted_entities_with},
+    state::{
+        active_projectile_count, allocate_stable_id, emit_event, register_stable_entity,
+        sorted_entities_with,
+    },
 };
 
 pub(super) fn player_system(world: &mut World) {
@@ -91,7 +94,7 @@ fn perform_actions(world: &mut World) {
             | WeaponId::BoltDriver
             | WeaponId::BreachLauncher => {
                 let requested = usize::from(weapon_tuning(weapon_id).projectiles_per_action);
-                let active = sorted_entities_with::<Projectile>(world).len();
+                let active = active_projectile_count(world);
                 if active.saturating_add(requested) > MAX_ACTIVE_PROJECTILES {
                     continue;
                 }

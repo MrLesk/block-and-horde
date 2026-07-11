@@ -13,7 +13,8 @@ use super::super::{
     deterministic::{deterministic_choice, Position},
     limits::MAX_ACTIVE_ENEMIES,
     state::{
-        allocate_stable_id, emit_event, register_stable_entity, sorted_entities_with, MatchState,
+        active_enemy_count, allocate_stable_id, emit_event, register_stable_entity,
+        sorted_entities_with, MatchState,
     },
 };
 
@@ -48,7 +49,7 @@ pub(super) fn wave_transition_system(world: &mut World) {
 }
 
 pub(super) fn wave_spawn_system(world: &mut World) {
-    let active_count = sorted_entities_with::<Enemy>(world).len();
+    let active_count = active_enemy_count(world);
     let (host_tick, run_seed, spawn_counter, wave, wave_spawn_index, should_spawn) = {
         let state = world.resource::<MatchState>();
         (

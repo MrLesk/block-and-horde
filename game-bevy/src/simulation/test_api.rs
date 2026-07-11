@@ -19,8 +19,9 @@ use super::{
     navigation::{mark_topology_dirty, NavigationGrid, FLOW_SEED_CANDIDATE_MAXIMUM},
     placement::{active_build_budget, active_player_built_count},
     state::{
-        allocate_stable_id, despawn_stable_entity, register_stable_entity, sorted_entities_with,
-        EntityRegistry, MatchState,
+        active_enemy_count, active_pickup_count, active_projectile_count, allocate_stable_id,
+        despawn_stable_entity, register_stable_entity, sorted_entities_with, EntityRegistry,
+        MatchState,
     },
     MatchAuthority,
 };
@@ -243,7 +244,7 @@ impl MatchAuthority {
     }
 
     pub(crate) fn active_projectile_count_for_test(&self) -> usize {
-        sorted_entities_with::<Projectile>(self.app.world()).len()
+        active_projectile_count(self.app.world())
     }
 
     pub(crate) fn remove_first_projectile_for_test(&mut self) {
@@ -252,7 +253,11 @@ impl MatchAuthority {
     }
 
     pub(crate) fn active_pickup_count_for_test(&self) -> usize {
-        sorted_entities_with::<Pickup>(self.app.world()).len()
+        active_pickup_count(self.app.world())
+    }
+
+    pub(crate) fn active_enemy_count_for_test(&self) -> usize {
+        active_enemy_count(self.app.world())
     }
 
     pub(crate) fn enemy_cooldown_for_test(&self, stable_id: StableId) -> u16 {

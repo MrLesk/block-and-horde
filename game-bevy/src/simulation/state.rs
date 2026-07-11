@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use bevy_ecs::{entity::Entity, prelude::Resource, world::World};
 
 use super::{
+    components::{Enemy, Pickup, Projectile},
     contracts::{
         EventId, GameplayEvent, GameplayEventKind, InputSourceId, MatchId, MatchPhase, MatchResult,
         PlayerId, RunProgress, StableId, WaveStatus,
@@ -81,6 +82,9 @@ pub(crate) struct EntityRegistry {
     pub players: BTreeMap<PlayerId, Entity>,
     pub input_sources: BTreeMap<InputSourceId, PlayerId>,
     pub next_player_registration_index: usize,
+    enemy_count: usize,
+    projectile_count: usize,
+    pickup_count: usize,
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -113,18 +117,49 @@ pub(crate) fn allocate_stable_id(world: &mut World) -> StableId {
 }
 
 pub(crate) fn register_stable_entity(world: &mut World, stable_id: StableId, entity: Entity) {
-    world
-        .resource_mut::<EntityRegistry>()
-        .entities
-        .insert(stable_id, entity);
+    let is_enemy = world.get::<Enemy>(entity).is_some();
+    let is_projectile = world.get::<Projectile>(entity).is_some();
+    let is_pickup = world.get::<Pickup>(entity).is_some();
+    let mut registry = world.resource_mut::<EntityRegistry>();
+    assert!(registry.entities.insert(stable_id, entity).is_none());
+    registry.enemy_count += usize::from(is_enemy);
+    registry.projectile_count += usize::from(is_projectile);
+    registry.pickup_count += usize::from(is_pickup);
 }
 
 pub(crate) fn despawn_stable_entity(world: &mut World, stable_id: StableId, entity: Entity) {
-    world
-        .resource_mut::<EntityRegistry>()
-        .entities
-        .remove(&stable_id);
-    let _ = world.despawn(entity);
+    let is_enemy = world.get::<Enemy>(entity).is_some();
+    let is_projectile = world.get::<Projectile>(entity).is_some();
+    let is_pickup = world.get::<Pickup>(entity).is_some();
+    {
+        let mut registry = world.resource_mut::<EntityRegistry>();
+        assert_eq!(registry.entities.remove(&stable_id), Some(entity));
+        registry.enemy_count = registry
+            .enemy_count
+            .checked_sub(usize::from(is_enemy))
+            .unwrap();
+        registry.projectile_count = registry
+            .projectile_count
+            .checked_sub(usize::from(is_projectile))
+            .unwrap();
+        registry.pickup_count = registry
+            .pickup_count
+            .checked_sub(usize::from(is_pickup))
+            .unwrap();
+    }
+    assert!(world.despawn(entity));
+}
+
+pub(crate) fn active_enemy_count(world: &World) -> usize {
+    world.resource::<EntityRegistry>().enemy_count
+}
+
+pub(crate) fn active_projectile_count(world: &World) -> usize {
+    world.resource::<EntityRegistry>().projectile_count
+}
+
+pub(crate) fn active_pickup_count(world: &World) -> usize {
+    world.resource::<EntityRegistry>().pickup_count
 }
 
 pub(crate) fn emit_event(world: &mut World, kind: GameplayEventKind) {
