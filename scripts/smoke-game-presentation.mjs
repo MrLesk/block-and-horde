@@ -37,6 +37,13 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=swiftshader'],
   })
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  await page.addInitScript(() => {
+    window.blockAndHordeTestGamepads = []
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => window.blockAndHordeTestGamepads,
+    })
+  })
   const browserErrors = []
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -57,6 +64,47 @@ try {
     const arena = document.querySelector('#block-and-horde-canvas')
     return arena instanceof HTMLCanvasElement && arena.dataset.presentation === 'mounted'
   })
+  await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
+  assert(
+    await page.locator('[data-player-id="local-player-1"]').count() === 1,
+    'The ready room did not start with the keyboard/touch fighter.',
+  )
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads = Array.from({ length: 15 }, (_, index) => ({
+      index,
+      id: `Smoke Controller ${index + 1}`,
+      connected: true,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, buttonIndex) => ({
+        pressed: buttonIndex === 0,
+        value: buttonIndex === 0 ? 1 : 0,
+      })),
+    }))
+  })
+  await page.locator('[data-player-id="local-player-16"]').waitFor()
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].connected = false
+  })
+  await page.getByText('Reconnect controller', { exact: true }).waitFor()
+  assert(
+    await page.getByRole('button', { name: 'Start Fight' }).isDisabled(),
+    'The ready room allowed a match to start with a disconnected fighter.',
+  )
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].connected = true
+    for (const gamepad of window.blockAndHordeTestGamepads) {
+      gamepad.buttons[0] = { pressed: false, value: 0 }
+    }
+  })
+  await page.getByRole('button', { name: 'Start Fight' }).click()
+  await page.getByRole('button', { name: 'Leave Fight' }).waitFor()
+  await page.waitForFunction(() => {
+    const runtime = window.blockAndHordePresentation
+    const canvas = document.querySelector('#block-and-horde-canvas')
+    return runtime?.presentationActive() === true && canvas?.dataset.presentation === 'mounted'
+  })
+  await page.getByRole('button', { name: 'Leave Fight' }).click()
+  await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
 
   const submittedMatch = await page.evaluate(async () => {
     const runtime = window.blockAndHordePresentation

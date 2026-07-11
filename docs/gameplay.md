@@ -66,6 +66,27 @@ run ends immediately and the results record that no players remained.
 
 Restart returns connected players to the lobby for another run.
 
+### Local Controls
+
+A local ready room always begins with one fighter using the computer's keyboard,
+mouse, or touchscreen. Up to fifteen additional fighters join by pressing any
+button on separate gamepads. A claimed gamepad keeps its player slot if it is
+temporarily disconnected; the ready room shows that slot as disconnected until
+the same gamepad index returns or the player removes the slot. A local match can
+start only while every claimed control is connected.
+
+- Keyboard and mouse: WASD moves, the mouse aims, and the primary mouse button
+  fires. Q and E or the mouse wheel select the previous and next unlocked item.
+  Number keys 1 through 0 directly select the ten canonical weapon and tool IDs
+  in arsenal order.
+- Gamepad: the left stick moves, the right stick aims, the right trigger fires,
+  and the left and right bumpers select the previous and next unlocked item.
+- Touchscreen: the left control moves and the right control aims and fires.
+  Previous and next controls change the selected item.
+
+Stick input uses a deadzone. Releasing an aim stick retains the fighter's last
+valid aim so firing and placement never fall back to a zero direction.
+
 ## Arena And Combat
 
 The game uses one top-down arena with solid boundaries, enemy entrances, a spawn

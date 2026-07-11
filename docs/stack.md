@@ -52,6 +52,13 @@ website, routing, player-facing room flows, browser input collection, and DOM
 interface. The Rust/WASM crate owns gameplay behavior and the Bevy-rendered game
 scene.
 
+The browser loads one shared WASM module for the persistent Bevy presentation
+and every host authority instance. Local input is serialized through the same
+`PlayerInput` and input-source boundary used by online hosts. A bounded browser
+accumulator advances authority at 60 fixed ticks per second. It discards elapsed
+wall-clock backlog after a hidden tab resumes, rather than fast-forwarding a
+run, and forwards every produced immutable step output to presentation.
+
 The game build runs `wasm-bindgen` after the Rust release build and writes the
 browser loader and WASM binary to `public/game-runtime/`. These files are
 generated deployment artifacts, remain ignored by Git, and are never edited as
