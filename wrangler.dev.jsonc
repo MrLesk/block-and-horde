@@ -10,6 +10,22 @@
   "vars": {
     "BLOCK_AND_HORDE_NUXT_DEV_ORIGIN": "http://127.0.0.1:3000"
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SIGNALING_ROOMS",
+        "class_name": "RoomSignalingDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RoomSignalingDurableObject"
+      ]
+    }
+  ],
   "observability": {
     "enabled": true
   }

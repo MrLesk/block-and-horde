@@ -7,6 +7,9 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-04-24',
   devtools: { enabled: true },
   ssr: false,
+  experimental: {
+    payloadExtraction: 'client',
+  },
   modules: ['@nuxt/eslint'],
   css: ['~/assets/css/main.css'],
   sourcemap: {
@@ -14,25 +17,9 @@ export default defineNuxtConfig({
     server: false,
   },
   nitro: {
-    preset: 'cloudflare_module',
+    preset: 'static',
     prerender: {
       routes: ['/'],
-    },
-    cloudflare: {
-      deployConfig: true,
-      nodeCompat: true,
-      wrangler: {
-        name: 'block-and-horde',
-        assets: {
-          binding: 'ASSETS',
-          directory: '../public',
-          not_found_handling: 'single-page-application',
-          run_worker_first: ['/api/signaling'],
-        },
-        observability: {
-          enabled: true,
-        },
-      },
     },
   },
   typescript: {

@@ -11,22 +11,24 @@
     "dev": "bun run build:game && bun scripts/dev-local-worker.mjs",
     "build": "bun run build:game && nuxt build",
     "build:game": "bun scripts/build-game.mjs",
-    "build:cloudflare": "bun run build:game && nuxt build --preset=cloudflare_module",
-    "preview:cloudflare": "bun run build:cloudflare && wrangler dev --cwd .output",
-    "deploy:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output",
+    "build:cloudflare": "bun run build:game && nuxt generate",
+    "preview:cloudflare": "bun run build:cloudflare && wrangler dev --config wrangler.jsonc",
+    "deploy:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --config wrangler.jsonc",
     "prepare": "nuxt prepare",
     "lint": "nuxt prepare && eslint .",
     "typecheck": "nuxt typecheck",
     "check:game": "cargo check --manifest-path game-bevy/Cargo.toml --all-targets",
-    "test": "bun run test:game && bun run test:app",
+    "test": "bun run test:game && bun run test:app && bun run test:cloudflare",
     "test:app": "vitest run",
+    "test:cloudflare": "vitest run --config vitest.cloudflare.config.ts",
     "test:game": "cargo test --manifest-path game-bevy/Cargo.toml",
     "validate:cloudflare-config": "bun scripts/validate-cloudflare-deployment.mjs",
-    "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
+    "typecheck:worker": "tsc -p tsconfig.worker.json",
+    "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --config wrangler.jsonc --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
-    "smoke:presentation": "bun run build:game && bun scripts/smoke-game-presentation.mjs",
+    "smoke:presentation": "bun run build:cloudflare && bun scripts/smoke-game-presentation.mjs",
     "format:check": "cargo fmt --manifest-path game-bevy/Cargo.toml -- --check && git diff --check",
-    "validate:full": "bun run lint && bun run typecheck && bun run check:game && bun run test && bun run smoke:presentation && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun run format:check",
+    "validate:full": "bun run lint && bun run typecheck && bun run typecheck:worker && bun run check:game && bun run test && bun run smoke:presentation && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun run format:check",
     "validate": "bun run validate:full"
   },
   "dependencies": {
@@ -37,7 +39,8 @@
     "vue-router": "5.0.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "4.20260424.1",
+    "@cloudflare/vitest-pool-workers": "^0.16.20",
+    "@cloudflare/workers-types": "4.20260625.1",
     "@nuxt/eslint": "1.15.2",
     "@tailwindcss/vite": "4.2.4",
     "@types/node": "24.12.2",
@@ -48,6 +51,6 @@
     "typescript": "6.0.3",
     "vitest": "4.1.5",
     "vue-tsc": "3.2.7",
-    "wrangler": "4.85.0"
+    "wrangler": "4.105.0"
   }
 }

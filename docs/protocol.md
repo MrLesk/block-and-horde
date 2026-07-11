@@ -58,15 +58,22 @@ Signaling and reliable control messages use this exact top-level shape:
 }
 ```
 
-An encoded signaling envelope may not exceed 64 KiB. Per-socket signaling rates
-are bounded; exceeding the configured window is rejected before relay or
-persistence.
+An encoded signaling envelope may not exceed 64 KiB. A socket accepts at most
+32 signaling messages in a 10-second window and retains its newest 32 message
+IDs for replay rejection. Rate and replay state live in the serialized
+hibernation attachment; exceeding either boundary is rejected before relay or
+room persistence.
 
 ## Signaling Endpoint
 
 `/api/signaling` is the only Worker route. It upgrades to WebSocket and routes
 the socket to the Durable Object named by `roomId`. Room creation generates the
 cryptographically random ID before selecting the object.
+
+A connection without a `roomId` query is routed to a fresh room and must first
+send `room.create`. A connection with one exact, valid `roomId` query must first
+send `room.join` or `room.resume`. Until admission succeeds the socket has no
+peer or player identity.
 
 Signaling messages cover:
 
@@ -76,6 +83,12 @@ Signaling messages cover:
   changed, host lost, and room ended
 - SDP offer, SDP answer, and ICE candidate relay to one intended peer
 - protocol error
+
+Client message types are `room.create`, `room.join`, `room.resume`,
+`room.leave`, `room.lock`, `room.returnToLobby`, `signal.offer`,
+`signal.answer`, and `signal.candidate`. Offers travel only from host to guest;
+answers travel only from guest to host; candidates travel only between a guest
+and the host. Guest-to-guest relay and an unauthorized target are invalid.
 
 Join rejection reasons are structural room outcomes such as room not found,
 room already running, duplicate browser session, or host recovery in progress.

@@ -70,6 +70,11 @@ routes activate continuous presentation updates. Other routes deactivate
 presentation work and switch the window loop to reactive low-power mode;
 returning to the game sends an explicit wake before continuous updates resume.
 
+Nuxt generates `.output/public` as static SPA output. The project-owned module
+Worker in `server/cloudflare/worker.ts` is the only deployed Worker entry; root
+`wrangler.jsonc` binds the static directory and signaling Durable Object.
+Generated Nitro Worker output is not a deployment interface.
+
 ## Simulation And Presentation
 
 The authoritative simulation advances at 60 fixed ticks per second. The host
@@ -167,6 +172,10 @@ recovery alarm. The same browser session may resume before the alarm fires;
 otherwise the room is deleted. Intentional lobby host leave promotes the first
 accepted guest. Running host loss ends the room. Empty room metadata is deleted
 immediately. Live migration between room owners is not supported.
+
+Each accepted signaling frame is handled as one bounded event. Signaling uses
+no intervals, timeouts, outbound sockets, or health pings, so an idle room is
+eligible for hibernation. The only alarm is the lobby host recovery deadline.
 
 ## Capacity And Support Targets
 

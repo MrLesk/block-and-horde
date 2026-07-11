@@ -1,9 +1,10 @@
 ---
 id: TASK-107.4
 title: Implement direct WebRTC rooms and hibernating Cloudflare signaling
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-07-10 22:50'
+updated_date: '2026-07-11 13:07'
 labels: []
 dependencies: []
 parent_task_id: TASK-107
@@ -23,6 +24,12 @@ Implement one host RTCPeerConnection per guest with the canonical control and st
 - [ ] #3 Durable Object tests cover hibernation, structural persistence, recovery, promotion, cleanup, size limits, and rates
 - [ ] #4 Normal pages and assets are served without Worker invocation while only the signaling API runs Worker code
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Deliver online rooms in four validated slices: hibernating Cloudflare signaling, strict STUN-only peer connections, host-authored gameplay transport and room UX, then real-browser and synthetic scale validation.
+<!-- SECTION:PLAN:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

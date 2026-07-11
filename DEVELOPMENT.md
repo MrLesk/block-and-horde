@@ -33,9 +33,9 @@ The public local URL is `http://127.0.0.1:8787`. Nuxt defaults to the internal
 origin `http://127.0.0.1:3000`. Override the ports with
 `BLOCK_AND_HORDE_DEV_PORT` and `BLOCK_AND_HORDE_NUXT_DEV_PORT` when necessary.
 
-The foundation signaling route returns `503` with
-`{"outcome":"signaling-unavailable"}`. It contains no room or gameplay
-fallback.
+The proxy runs the project-owned Worker and the same SQLite Durable Object used
+in production. Signaling sockets hibernate while idle. No gameplay packet or
+health ping enters the Worker.
 
 ## Build And Validation
 
@@ -54,9 +54,11 @@ Run focused checks:
 ```bash
 bun run lint
 bun run typecheck
+bun run typecheck:worker
 bun run check:game
 bun run test:game
 bun run test:app
+bun run test:cloudflare
 bun run smoke:presentation
 bun run format:check
 ```
@@ -70,12 +72,13 @@ bun run validate:cloudflare
 bun run smoke:worker
 ```
 
-`validate:cloudflare` builds the static Nuxt shell, checks the generated
-Cloudflare configuration, and runs a Wrangler deployment dry-run.
-`smoke:worker` starts the generated package locally, verifies static route
+`validate:cloudflare` builds the static Nuxt shell, checks the root Wrangler
+configuration, and runs a deployment dry-run for the project-owned Worker.
+`smoke:worker` starts that package locally, verifies static route
 fallback for `/`, `/game`, `/lobby/host`, and `/invite/[roomCode]`, fetches the
 generated Nuxt client script, stylesheet, JavaScript game loader, and WASM
-binary, and verifies the signaling placeholder response.
+binary, proves those requests bypass Worker code, and creates, joins, and
+relays an SDP offer through a real hibernating signaling room.
 `smoke:presentation` uses the cached Playwright Chromium to mount Bevy, submit a
 host snapshot, and verify that home/game route changes reuse one persistent
 canvas. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is cached elsewhere.

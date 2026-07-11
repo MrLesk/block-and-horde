@@ -1,11 +1,9 @@
 # Block & Horde
 
-This repository deploys a static Nuxt browser shell for Block & Horde to
-Cloudflare Workers. The shell serves the home page and route entry points for
-local play, hosting, and invites. Gameplay and room coordination are not
-operational: `/api/signaling` returns `503` with the
-`signaling-unavailable` outcome, and the generated Worker has no Durable Object
-binding.
+This repository deploys Block & Horde as a static Nuxt browser game with a
+small Cloudflare signaling control plane. The host browser owns gameplay;
+Cloudflare serves the site and coordinates direct room connections without
+simulating or relaying a match.
 
 ## Requirements
 
@@ -13,6 +11,7 @@ binding.
 - Bun `>=1.3.11`
 - Rust `>=1.89`
 - Rust target `wasm32-unknown-unknown`
+- `wasm-bindgen-cli` 0.2.121
 - A Cloudflare account with Workers access
 - Wrangler authenticated for that account
 
@@ -23,6 +22,7 @@ Wrangler is installed through the project dependencies and runs through Bun.
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
 bun x wrangler login
 ```
 
@@ -32,10 +32,9 @@ bun x wrangler login
 bun run dev
 ```
 
-The public local URL is `http://127.0.0.1:8787`. It serves the Nuxt shell through
-a local Wrangler Worker proxy. The routes `/`, `/game`, `/lobby/host`, and
-`/invite/<roomCode>` load the browser shell. `/api/signaling` reports that room
-signaling is unavailable.
+The public local URL is `http://127.0.0.1:8787`. It serves Nuxt HMR through a
+local Wrangler proxy and runs the same SQLite Durable Object signaling room as
+the deployed Worker.
 
 ## Validate
 
@@ -43,10 +42,10 @@ signaling is unavailable.
 bun run validate
 ```
 
-Validation covers lint, strict typecheck, the Rust checks and tests, the WASM
-build, application tests, Cloudflare configuration, a deployment dry-run,
-static route and Nuxt client-asset delivery, the signaling response, Rust
-formatting, and diff whitespace.
+Validation covers lint, strict browser and Worker typechecks, Rust and
+application tests, Durable Object eviction/alarm tests, the WASM build, a
+deployment dry-run, static-route bypass, real WebSocket signaling, rendered
+browser play, formatting, and diff whitespace.
 
 ## Deploy To Cloudflare Workers
 
@@ -63,10 +62,10 @@ Deploy after Wrangler is authenticated:
 bun run deploy:cloudflare
 ```
 
-The deployment serves static assets with single-page-application route fallback.
-Only `/api/signaling` invokes Worker code before static asset lookup, and that
-endpoint returns the unavailable response. The deployment does not provide a
-playable local match or online multiplayer room.
+The deployment serves generated Nuxt and game assets with single-page-
+application route fallback. Only `/api/signaling` invokes Worker code before
+static asset lookup. Every room maps to one hibernating SQLite Durable Object;
+SDP and ICE are relayed transiently and gameplay never enters Cloudflare.
 
 Cloudflare Pages is not used.
 

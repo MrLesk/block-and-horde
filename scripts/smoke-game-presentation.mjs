@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 
-import { spawn } from 'node:child_process'
-import { access } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { access, readFile, stat } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
+import { extname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 
 import { chromium } from 'playwright-core'
 
@@ -11,7 +13,7 @@ const host = '127.0.0.1'
 const port = await findOpenPort(Number(process.env.BLOCK_AND_HORDE_PRESENTATION_SMOKE_PORT ?? 4190))
 const origin = `http://${host}:${port}`
 const browserExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? chromium.executablePath()
-const serverOutput = []
+const publicRoot = fileURLToPath(new URL('../.output/public/', import.meta.url))
 let browser
 
 try {
@@ -21,16 +23,15 @@ try {
     `Playwright Chromium is not available at ${browserExecutable}. Run "bun x playwright-core install chromium" or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.`,
   )
 }
-const server = spawn('bun', ['x', 'nuxt', 'dev', '--host', host, '--port', String(port)], {
-  cwd: new URL('../', import.meta.url),
-  env: { ...process.env, NO_COLOR: '1' },
-  stdio: ['ignore', 'pipe', 'pipe'],
+await access(resolve(publicRoot, 'index.html'))
+const server = createStaticServer()
+await new Promise((resolveListening, reject) => {
+  server.once('error', reject)
+  server.listen(port, host, resolveListening)
 })
-server.stdout.on('data', chunk => serverOutput.push(chunk.toString()))
-server.stderr.on('data', chunk => serverOutput.push(chunk.toString()))
 
 try {
-  await waitForServer(server)
+  await waitForServer()
   browser = await chromium.launch({
     executablePath: browserExecutable,
     headless: true,
@@ -53,12 +54,15 @@ try {
   page.on('pageerror', error => browserErrors.push(error.message))
 
   await page.goto(origin, { waitUntil: 'networkidle' })
+  await delay(1_000)
   assert(await page.title() === 'Block & Horde', 'Home did not have the expected title.')
   const canvas = page.locator('#block-and-horde-canvas')
   assert(await canvas.count() === 1, 'The app root did not contain exactly one arena canvas.')
   assert(!(await canvas.isVisible()), 'The arena canvas should be hidden on home.')
 
-  await page.getByRole('link', { name: /Quick Play/i }).click()
+  const quickPlay = page.getByRole('link', { name: /Quick Play/i })
+  assert(await quickPlay.getAttribute('href') === '/game', 'Quick Play did not target local play.')
+  await quickPlay.click()
   await page.waitForURL(`${origin}/game`)
   await page.waitForFunction(() => {
     const arena = document.querySelector('#block-and-horde-canvas')
@@ -422,18 +426,11 @@ try {
   console.log('Persistent Bevy presentation and player lifecycle smoke passed.')
 } finally {
   await browser?.close()
-  server.kill('SIGTERM')
-  await Promise.race([
-    new Promise(resolve => server.once('exit', resolve)),
-    delay(2_000).then(() => server.kill('SIGKILL')),
-  ])
+  await new Promise(resolveClose => server.close(resolveClose))
 }
 
-async function waitForServer(server) {
-  for (let attempt = 0; attempt < 240; attempt += 1) {
-    if (server.exitCode !== null) {
-      throw new Error(`Nuxt exited before the smoke test started.\n${serverOutput.join('')}`)
-    }
+async function waitForServer() {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
     try {
       const response = await fetch(origin)
       if (response.ok) {
@@ -443,7 +440,7 @@ async function waitForServer(server) {
       await delay(250)
     }
   }
-  throw new Error(`Timed out waiting for Nuxt.\n${serverOutput.join('')}`)
+  throw new Error('Timed out waiting for the production static server.')
 }
 
 async function findOpenPort(start) {
@@ -457,11 +454,48 @@ async function findOpenPort(start) {
 
 function canListen(portCandidate) {
   return new Promise((resolve) => {
-    const server = createServer()
+    const server = createNetServer()
     server.once('error', () => resolve(false))
     server.once('listening', () => server.close(() => resolve(true)))
     server.listen(portCandidate, host)
   })
+}
+
+function createStaticServer() {
+  return createHttpServer(async (request, response) => {
+    try {
+      const pathname = decodeURIComponent(new URL(request.url ?? '/', origin).pathname)
+      const requested = pathname === '/' ? 'index.html' : pathname.slice(1)
+      let filePath = resolve(publicRoot, requested)
+      if (!filePath.startsWith(publicRoot)) {
+        response.writeHead(400).end('Invalid path.')
+        return
+      }
+      try {
+        const file = await stat(filePath)
+        if (file.isDirectory()) filePath = resolve(filePath, 'index.html')
+      } catch {
+        filePath = resolve(publicRoot, 'index.html')
+      }
+      const content = await readFile(filePath)
+      response.writeHead(200, { 'content-type': contentType(filePath) })
+      response.end(content)
+    } catch (error) {
+      response.writeHead(500).end(error instanceof Error ? error.message : 'Static server failed.')
+    }
+  })
+}
+
+function contentType(filePath) {
+  return ({
+    '.css': 'text/css; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.wasm': 'application/wasm',
+  })[extname(filePath)] ?? 'application/octet-stream'
 }
 
 function assert(condition, message) {

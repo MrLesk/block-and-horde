@@ -13,8 +13,8 @@ const wrangler = spawn('bun', [
   'x',
   'wrangler',
   'dev',
-  '--cwd',
-  '.output',
+  '--config',
+  'wrangler.jsonc',
   '--local',
   '--ip',
   host,
@@ -40,8 +40,8 @@ try {
   await expectStaticShell('/game')
   await expectStaticShell('/lobby/host')
   await expectStaticShell('/invite/foundation-room')
-  await expectUnavailableSignaling()
-  console.log('Local Cloudflare Worker foundation smoke passed.')
+  await expectSignalingRoom()
+  console.log('Local Cloudflare static-first signaling smoke passed.')
 } finally {
   wrangler.kill('SIGTERM')
   await Promise.race([
@@ -60,6 +60,10 @@ async function expectGameRuntime() {
 async function expectStaticShell(path) {
   const response = await fetch(`${baseUrl}${path}`)
   assert(response.status === 200, `${path} returned ${response.status}; expected 200.`)
+  assert(
+    response.headers.get('x-block-and-horde-worker') === null,
+    `${path} invoked Worker code instead of static asset delivery.`,
+  )
   const body = await response.text()
   assert(body.includes('Block &amp; Horde'), `${path} did not serve the Block & Horde shell.`)
   return body
@@ -85,6 +89,10 @@ async function expectClientAssets(shellHtml) {
 async function expectClientAsset(path, expectedContentType) {
   const response = await fetch(new URL(path, baseUrl))
   assert(response.status === 200, `${path} returned ${response.status}; expected 200.`)
+  assert(
+    response.headers.get('x-block-and-horde-worker') === null,
+    `${path} invoked Worker code instead of static asset delivery.`,
+  )
 
   const contentType = response.headers.get('content-type') ?? ''
   assert(
@@ -96,11 +104,98 @@ async function expectClientAsset(path, expectedContentType) {
   assert(content.byteLength > 0, `${path} returned an empty client asset.`)
 }
 
-async function expectUnavailableSignaling() {
+async function expectSignalingRoom() {
   const response = await fetch(`${baseUrl}/api/signaling`)
-  assert(response.status === 503, `/api/signaling returned ${response.status}; expected 503.`)
+  assert(response.status === 426, `/api/signaling returned ${response.status}; expected 426.`)
   const body = await response.json()
-  assert(body.outcome === 'signaling-unavailable', 'Signaling placeholder returned an unexpected body.')
+  assert(body.outcome === 'websocket-required', 'Signaling upgrade guard returned an unexpected body.')
+
+  const hostSessionId = crypto.randomUUID()
+  const host = await connectSignaling()
+  host.send(JSON.stringify(pendingEnvelope('room.create', null, 'host', {
+    browserSessionId: hostSessionId,
+  })))
+  const created = await nextEnvelope(host)
+  assert(created.type === 'room.created', 'The host did not create a signaling room.')
+  assert(
+    JSON.stringify(created.body.iceServers) === JSON.stringify([
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ]),
+    'Signaling returned an unexpected ICE server configuration.',
+  )
+
+  const guest = await connectSignaling(created.body.roomId)
+  guest.send(JSON.stringify(pendingEnvelope('room.join', created.body.roomId, 'guest', {
+    browserSessionId: crypto.randomUUID(),
+  })))
+  const joined = await nextEnvelope(guest)
+  assert(joined.type === 'room.joinAccepted', 'The guest did not join the signaling room.')
+
+  const offer = admittedEnvelope('signal.offer', created.body.roomId, created.body, {
+    targetPeerId: joined.body.peerId,
+    description: { type: 'offer', sdp: 'v=0\r\n' },
+  })
+  host.send(JSON.stringify(offer))
+  assert(
+    JSON.stringify(await nextEnvelope(guest)) === JSON.stringify(offer),
+    'SDP did not relay transiently to the intended guest.',
+  )
+  host.close(1000, 'Smoke complete')
+  guest.close(1000, 'Smoke complete')
+}
+
+function connectSignaling(roomId) {
+  const url = new URL('/api/signaling', baseUrl)
+  url.protocol = 'ws:'
+  if (roomId) url.searchParams.set('roomId', roomId)
+  const socket = new WebSocket(url)
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Timed out opening signaling socket.')), 5_000)
+    socket.addEventListener('open', () => {
+      clearTimeout(timeout)
+      resolve(socket)
+    }, { once: true })
+    socket.addEventListener('error', () => {
+      clearTimeout(timeout)
+      reject(new Error('The signaling socket failed to open.'))
+    }, { once: true })
+  })
+}
+
+function nextEnvelope(socket) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Timed out waiting for signaling response.')), 5_000)
+    socket.addEventListener('message', (event) => {
+      clearTimeout(timeout)
+      resolve(JSON.parse(String(event.data)))
+    }, { once: true })
+  })
+}
+
+function pendingEnvelope(type, roomId, role, body) {
+  return {
+    protocolVersion: 1,
+    type,
+    messageId: crypto.randomUUID(),
+    roomId,
+    sender: { role, peerId: null, playerId: null },
+    body,
+  }
+}
+
+function admittedEnvelope(type, roomId, peer, body) {
+  return {
+    protocolVersion: 1,
+    type,
+    messageId: crypto.randomUUID(),
+    roomId,
+    sender: {
+      role: peer.playerId === 'player-1' ? 'host' : 'guest',
+      peerId: peer.peerId,
+      playerId: peer.playerId,
+    },
+    body,
+  }
 }
 
 async function waitForWorker() {

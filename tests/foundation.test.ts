@@ -36,14 +36,16 @@ describe('rewrite foundation', () => {
     }
   })
 
-  it('retains only route stubs at the browser runtime boundary', async () => {
+  it('keeps one browser runtime and one signaling Worker boundary', async () => {
     await expect(access(resolve(root, 'app/pages/game.vue'))).resolves.toBeUndefined()
     await expect(access(resolve(root, 'app/pages/lobby/host.vue'))).resolves.toBeUndefined()
     await expect(access(resolve(root, 'app/pages/invite/[roomCode].vue'))).resolves.toBeUndefined()
 
     await expect(access(resolve(root, 'app/game/runtime/game-runtime.ts'))).rejects.toThrow()
     await expect(access(resolve(root, 'app/game/bevy-core/generated/block_and_horde_bevy_bg.wasm'))).rejects.toThrow()
-    await expect(access(resolve(root, 'server/cloudflare/signaling/room-durable-object.ts'))).rejects.toThrow()
+    await expect(access(resolve(root, 'server/cloudflare/worker.ts'))).resolves.toBeUndefined()
+    await expect(access(resolve(root, 'server/cloudflare/signaling-room.ts'))).resolves.toBeUndefined()
+    await expect(access(resolve(root, 'server/api/signaling.get.ts'))).rejects.toThrow()
     await expect(access(resolve(root, 'scripts/multi-client-smoke.mjs'))).rejects.toThrow()
   })
 
