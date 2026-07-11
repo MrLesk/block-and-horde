@@ -308,8 +308,64 @@ fn pause_end_and_restart_preserve_players_but_create_a_new_run() {
 
     authority.start().unwrap();
     let output = authority.step_ticks(3).unwrap();
-    assert_eq!(output.publications.len(), 1);
-    assert_eq!(output.publications[0].snapshot_sequence, 1);
+    assert_eq!(output.publications.len(), 2);
+    assert_eq!(output.publications[0].match_id, first_run.match_id);
+    assert_eq!(output.publications[1].match_id, restarted.match_id);
+    assert_eq!(output.publications[1].snapshot_sequence, 1);
+    assert!(output
+        .events
+        .windows(2)
+        .all(|events| events[0].event_id < events[1].event_id));
+    assert!(matches!(
+        output.events.as_slice(),
+        [
+            GameplayEvent {
+                event_id: EventId(1),
+                kind: GameplayEventKind::WaveTransition(_),
+                ..
+            },
+            GameplayEvent {
+                event_id: EventId(2),
+                kind: GameplayEventKind::MatchEnd(_),
+                ..
+            },
+            GameplayEvent {
+                event_id: EventId(3),
+                kind: GameplayEventKind::WaveTransition(_),
+                ..
+            }
+        ]
+    ));
+}
+
+#[test]
+fn rejected_public_commands_preserve_pending_output_and_authority_state() {
+    use crate::simulation::limits::MAX_WEB_STEP_TICKS;
+
+    let mut authority = started_authority(9_010);
+    let before = authority.snapshot();
+    assert!(matches!(
+        authority.start(),
+        Err(SimulationError::InvalidPhase { .. })
+    ));
+    assert_eq!(authority.snapshot(), before);
+    let output = authority.drain_output();
+    assert!(matches!(
+        output.events.as_slice(),
+        [GameplayEvent {
+            event_id: EventId(1),
+            kind: GameplayEventKind::WaveTransition(_),
+            ..
+        }]
+    ));
+    assert_eq!(authority.drain_output(), StepOutput::default());
+
+    assert_eq!(
+        authority.step_ticks(MAX_WEB_STEP_TICKS + 1),
+        Err(SimulationError::StepLimitExceeded(MAX_WEB_STEP_TICKS + 1))
+    );
+    assert_eq!(authority.snapshot(), before);
+    assert_eq!(authority.drain_output(), StepOutput::default());
 }
 
 #[test]

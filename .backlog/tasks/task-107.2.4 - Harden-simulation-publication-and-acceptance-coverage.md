@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 09:55'
+updated_date: '2026-07-11 10:13'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -45,12 +45,20 @@ Implemented the direct lifecycle and atomic StepOutput authority surface, strict
 The requested 8 MiB browser-output budget was adjusted to 32 MiB from an encoded-size proof: a canonical 120-tick/40-publication fixture with 100 fighters, 128 enemies, 1,024 projectiles, 256 pickups, and 256 player-built objects is 21,483,630 JSON bytes. Its single binary snapshot is 69,800 bytes, under the unchanged 2 MiB state limit.
 
 Validation passed: cargo fmt/check/test (94 tests), strict clippy with warnings denied, release wasm32 build, full bun validation including lint, Nuxt typecheck, 4 app tests, Cloudflare production build/config/dry-run, local Worker smoke, and git diff checks. Existing Nuxt/Tailwind sourcemap notices, Nitro Wrangler assets override notice, and Wrangler update notice remain informational.
+
+Independent specification review reopened the task: add lossless Web drainOutput lifecycle output, remove the impossible finite Web-output cap, enforce direct snapshot semantic invariants in the binary codec, and replace the false maximum-output fixture with a named supported 100-peer snapshot fixture.
+
+Specification correction completed. `drainOutput()` now returns full pending StepOutput without advancing; lifecycle events and publications survive restart with continuous event IDs and drain exactly once. The finite Web-output byte cap and post-mutation rejection were removed because StepOutput is a complete local return and player admission is uncapped. Snapshot encode/decode now validates centralized milestone, weapon, inventory, player, acknowledgement, enemy, projectile, pickup, object, wave, revive, and result invariants while allowing legitimate orphan attribution.
+
+This correction supersedes the earlier 32 MiB/21,483,630-byte Web-output note and final-summary claim. No Web-output maximum exists. The supported 100-peer entity fixture proves one complete binary snapshot is 69,800 bytes under the unchanged 2 MiB packet cap; it is not a player maximum.
+
+Correction validation passed: cargo fmt/check/test (99 tests), strict clippy with warnings denied, release wasm32 build, full bun validation including lint, Nuxt typecheck, 4 app tests, Cloudflare production build/config/dry-run, local Worker smoke, and diff checks. Existing Nuxt/Tailwind sourcemap and Nitro Wrangler assets override notices remain informational.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Hardened the host authority into one direct lifecycle with atomic 20 Hz StepOutput publication, strict direction-aware binary Input/Snapshot codecs, complete browser exports and stable errors, and deterministic projectile, pickup, input, entity, and payload budgets without a player seat cap. Verified by 94 Rust tests, a 69,800-byte canonical max binary snapshot, a 21,483,630-byte canonical maximum web step fixture under the documented 32 MiB budget, strict native/WASM checks, and the full repository/Cloudflare validation suite.
+Hardened host publication and acceptance with atomic StepOutput stepping, lossless `drainOutput()` lifecycle retrieval across restart, strict direction-aware binary Input/Snapshot codecs and semantic snapshot validation, and deterministic entity/input/payload budgets without a player seat cap or finite local-output cap. Verified by 99 Rust tests, 4 app tests, a supported 100-peer fixture whose complete binary snapshot is 69,800 bytes under 2 MiB, strict native/WASM checks, and the full repository/Cloudflare validation suite.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

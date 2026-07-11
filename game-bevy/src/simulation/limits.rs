@@ -8,5 +8,4 @@ pub const MAX_QUEUED_INPUTS_PER_PLAYER: usize = 64;
 pub const MAX_BINARY_INPUT_BYTES: usize = 4 * 1_024;
 pub const MAX_BINARY_STATE_BYTES: usize = 2 * 1_024 * 1_024;
 pub const MAX_WEB_COMMAND_BYTES: usize = 16 * 1_024;
-pub const MAX_WEB_OUTPUT_BYTES: usize = 32 * 1_024 * 1_024;
 pub const MAX_WEB_STEP_TICKS: u32 = 120;

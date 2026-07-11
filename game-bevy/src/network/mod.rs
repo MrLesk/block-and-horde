@@ -235,7 +235,7 @@ fn validate_snapshot(snapshot: &GameplaySnapshot) -> Result<(), CodecError> {
             validate_public_id(&owner.0)?;
         }
     }
-    Ok(())
+    crate::simulation::validate_snapshot_semantics(snapshot).map_err(|_| CodecError::InvalidPayload)
 }
 
 fn validate_public_id(value: &str) -> Result<(), CodecError> {
@@ -273,7 +273,10 @@ fn validate_optional_nonnegative_finite(value: Option<f32>) -> Result<(), CodecE
 #[cfg(test)]
 mod tests {
     use crate::simulation::{
-        InputSourceId, MatchAuthority, PlayerId, PlayerRegistration, WeaponSwitchIntent,
+        AppliedInputSequence, ArenaObjectKind, ChargeTrigger, EnemyKind, EnemyStatus,
+        InputSourceId, MatchAuthority, MatchPhase, MilestoneId, PickupKind, PlayerId,
+        PlayerRegistration, PlayerStatus, ProjectileKind, ReviveSnapshot, WeaponId,
+        WeaponSwitchIntent,
     };
 
     use super::*;
@@ -299,6 +302,62 @@ mod tests {
             .unwrap();
         authority.start().unwrap();
         authority
+    }
+
+    fn rich_snapshot() -> GameplaySnapshot {
+        let mut authority = MatchAuthority::new(81);
+        for index in 1..=2 {
+            authority
+                .register_player(PlayerRegistration {
+                    player_id: PlayerId(format!("player-{index}")),
+                    input_source_id: InputSourceId(format!("source-{index}")),
+                })
+                .unwrap();
+        }
+        authority.start().unwrap();
+        authority.disable_waves_for_test();
+        authority.spawn_enemy_for_test(
+            EnemyKind::Zombie,
+            Vector2 { x: 4.0, y: 4.0 },
+            EnemyStatus::Active,
+        );
+        authority.spawn_projectile_for_test(
+            Vector2 { x: 1.0, y: 1.0 },
+            Vector2 { x: 1.0, y: 0.0 },
+            400,
+            25,
+        );
+        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 1);
+        authority.spawn_arena_object_for_test(
+            ArenaObjectKind::Barricade,
+            Vector2 { x: 6.0, y: 6.0 },
+            0,
+            200,
+            1_250,
+            Some(100),
+            true,
+            false,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+        authority.snapshot()
+    }
+
+    fn assert_snapshot_rejected(snapshot: GameplaySnapshot) {
+        assert_eq!(
+            encode_gameplay_snapshot(&snapshot),
+            Err(CodecError::InvalidPayload)
+        );
+        let bytes = bincode::serde::encode_to_vec(
+            StatePacket::Snapshot(Box::new(snapshot)),
+            bincode::config::standard(),
+        )
+        .unwrap();
+        assert_eq!(
+            decode_gameplay_snapshot(&bytes),
+            Err(CodecError::InvalidPayload)
+        );
     }
 
     #[test]
@@ -365,5 +424,199 @@ mod tests {
             decode_gameplay_snapshot(&bytes),
             Err(CodecError::InvalidPayload)
         );
+    }
+
+    #[test]
+    fn snapshot_semantics_reject_every_redundant_or_impossible_shape() {
+        let baseline = rich_snapshot();
+        encode_gameplay_snapshot(&baseline).unwrap();
+
+        let mut invalid = baseline.clone();
+        invalid.weapon_definitions.pop();
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.weapon_definitions.swap(0, 1);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.weapon_definitions[0].damage += 1;
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.players[1].player_id = invalid.players[0].player_id.clone();
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.last_applied_inputs = vec![
+            AppliedInputSequence {
+                player_id: PlayerId::from("player-1"),
+                sequence: 1,
+            },
+            AppliedInputSequence {
+                player_id: PlayerId::from("player-1"),
+                sequence: 2,
+            },
+        ];
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.last_applied_inputs.push(AppliedInputSequence {
+            player_id: PlayerId::from("missing-player"),
+            sequence: 1,
+        });
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory.pop();
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory.swap(0, 1);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory[1].unlocked = true;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory[4].ammo_or_uses = Some(7);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory[0].capacity = Some(1);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].inventory[0].cooldown_ticks_remaining = 13;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].selected_weapon_id = WeaponId::Scattergun;
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.run_progress.momentum_credits = 12;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.run_progress.momentum_credits = 12;
+        invalid.run_progress.chain_count = 1;
+        invalid.run_progress.last_defeat_tick = Some(0);
+        invalid.run_progress.unlocked_milestone_ids =
+            vec![MilestoneId::Scattergun, MilestoneId::Scattergun];
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.players[0].status = PlayerStatus::Downed;
+        invalid.players[0].health = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.players[0].status = PlayerStatus::Downed;
+        invalid.players[0].health = 0;
+        invalid.players[0].revive = Some(ReviveSnapshot {
+            reviver_player_id: Some(PlayerId::from("missing-player")),
+            progress_ticks: 1,
+            required_ticks: 180,
+        });
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.wave.active_enemies = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.enemies[0].target_player_id = Some(PlayerId::from("missing-player"));
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.enemies[0].health = 0;
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].weapon_id = Some(WeaponId::Repeater);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].owner_enemy_id = Some(StableId(99));
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].fuse_ticks_remaining = Some(1);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].penetrates_enemies = true;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].stopped = true;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].damage = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].velocity = Vector2 { x: 1_000.0, y: 0.0 };
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.projectiles[0].projectile_kind = ProjectileKind::Spit;
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.pickups[0].amount = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        let barricade = invalid
+            .arena_objects
+            .iter_mut()
+            .find(|object| object.kind == ArenaObjectKind::Barricade)
+            .unwrap();
+        barricade.health = Some(0);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        let barricade = invalid
+            .arena_objects
+            .iter_mut()
+            .find(|object| object.kind == ArenaObjectKind::Barricade)
+            .unwrap();
+        barricade.endpoints = None;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.arena_objects[0].charge_trigger = Some(ChargeTrigger::Remote);
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.arena_objects[0].destructible = true;
+        assert_snapshot_rejected(invalid);
+
+        let mut invalid = baseline.clone();
+        invalid.phase = MatchPhase::Results;
+        assert_snapshot_rejected(invalid);
+    }
+
+    #[test]
+    fn milestone_results_and_orphan_attribution_remain_valid() {
+        let mut authority = authority();
+        authority.disable_waves_for_test();
+        let mut tick = 1;
+        while authority.snapshot().run_progress.momentum_credits < 620 {
+            authority.record_enemy_defeat_for_test(EnemyKind::Brute, tick);
+            tick += 1;
+        }
+        authority.end().unwrap();
+        let results = authority.snapshot();
+        assert_eq!(results.phase, MatchPhase::Results);
+        assert_eq!(
+            decode_gameplay_snapshot(&encode_gameplay_snapshot(&results).unwrap()).unwrap(),
+            results
+        );
+        let mut invalid_results = results.clone();
+        invalid_results.result.as_mut().unwrap().score += 1;
+        assert_snapshot_rejected(invalid_results);
+        authority
+            .remove_player(&PlayerId::from("player-1"))
+            .unwrap();
+        encode_gameplay_snapshot(&authority.snapshot()).unwrap();
+
+        let mut orphan = rich_snapshot();
+        orphan.projectiles[0].owner_player_id = Some(PlayerId::from("departed-player"));
+        let barricade = orphan
+            .arena_objects
+            .iter_mut()
+            .find(|object| object.kind == ArenaObjectKind::Barricade)
+            .unwrap();
+        barricade.owner_player_id = Some(PlayerId::from("departed-player"));
+        encode_gameplay_snapshot(&orphan).unwrap();
+
+        orphan.projectiles[0].projectile_kind = ProjectileKind::Spit;
+        orphan.projectiles[0].owner_player_id = None;
+        orphan.projectiles[0].owner_enemy_id = Some(StableId(999_999));
+        orphan.projectiles[0].weapon_id = None;
+        orphan.projectiles[0].damage = 15;
+        orphan.projectiles[0].lifetime_ticks_remaining = 90;
+        orphan.projectiles[0].velocity = Vector2 { x: 14.4, y: 0.0 };
+        encode_gameplay_snapshot(&orphan).unwrap();
     }
 }

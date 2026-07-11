@@ -180,7 +180,7 @@ fn pickup_capacity_suppresses_new_drops_without_culling_existing_pickups() {
 }
 
 #[test]
-fn canonical_cap_snapshot_fits_the_binary_state_budget() {
+fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
     let mut authority = MatchAuthority::new(904);
     for index in 1..=100 {
         authority.register_player(registration(index)).unwrap();
@@ -201,8 +201,8 @@ fn canonical_cap_snapshot_fits_the_binary_state_budget() {
         authority.spawn_projectile_for_test(
             Vector2 { x: 0.0, y: 0.0 },
             Vector2 { x: 1.0, y: 0.0 },
-            0,
-            1,
+            400,
+            25,
         );
     }
     for _ in 0..MAX_ACTIVE_PICKUPS {
@@ -217,18 +217,10 @@ fn canonical_cap_snapshot_fits_the_binary_state_budget() {
     assert_eq!(snapshot.pickups.len(), MAX_ACTIVE_PICKUPS);
     assert_eq!(authority.active_player_built_count_for_test(), 256);
     let encoded = encode_gameplay_snapshot(&snapshot).unwrap();
-    eprintln!("canonical max snapshot encoded bytes: {}", encoded.len());
+    eprintln!(
+        "supported 100-peer snapshot encoded bytes: {}",
+        encoded.len()
+    );
     assert!(encoded.len() <= MAX_BINARY_STATE_BYTES);
     assert_eq!(decode_gameplay_snapshot(&encoded).unwrap(), snapshot);
-
-    let maximum_step_json = serde_json::to_vec(&StepOutput {
-        publications: vec![snapshot; 40],
-        events: Vec::new(),
-    })
-    .unwrap();
-    eprintln!(
-        "canonical max 120-tick web output bytes: {}",
-        maximum_step_json.len()
-    );
-    assert!(maximum_step_json.len() <= MAX_WEB_OUTPUT_BYTES);
 }

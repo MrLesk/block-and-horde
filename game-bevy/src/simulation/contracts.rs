@@ -709,7 +709,7 @@ pub struct GameplayEvent {
     pub kind: GameplayEventKind,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StepOutput {
     pub publications: Vec<GameplaySnapshot>,

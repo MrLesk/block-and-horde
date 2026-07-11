@@ -4,8 +4,8 @@ use wasm_bindgen::prelude::*;
 use crate::{
     network,
     simulation::{
-        limits::{MAX_WEB_COMMAND_BYTES, MAX_WEB_OUTPUT_BYTES},
-        InputSourceId, MatchAuthority, PlayerId, PlayerInput, PlayerRegistration, SimulationError,
+        limits::MAX_WEB_COMMAND_BYTES, InputSourceId, MatchAuthority, PlayerId, PlayerInput,
+        PlayerRegistration, SimulationError,
     },
 };
 
@@ -103,6 +103,11 @@ impl WasmMatchAuthority {
         encode_output(&output)
     }
 
+    #[wasm_bindgen(js_name = drainOutput)]
+    pub fn drain_output(&mut self) -> Result<String, JsValue> {
+        encode_output(&self.authority.drain_output())
+    }
+
     pub fn snapshot(&self) -> Result<String, JsValue> {
         encode_output(&self.authority.snapshot())
     }
@@ -123,26 +128,18 @@ fn ensure_command_size(command: &str) -> Result<(), JsValue> {
 }
 
 fn encode_output<T: Serialize>(value: &T) -> Result<String, JsValue> {
-    let output = serde_json::to_string(value).map_err(|_| {
+    serde_json::to_string(value).map_err(|_| {
         web_error(WebErrorPayload {
             code: "output-failed",
             message: "The game could not prepare this update.",
         })
-    })?;
-    output_size_error(output.len()).map_or(Ok(output), |payload| Err(web_error(payload)))
+    })
 }
 
 fn command_size_error(length: usize) -> Option<WebErrorPayload> {
     (length > MAX_WEB_COMMAND_BYTES).then_some(WebErrorPayload {
         code: "command-too-large",
         message: "That game command is too large.",
-    })
-}
-
-fn output_size_error(length: usize) -> Option<WebErrorPayload> {
-    (length > MAX_WEB_OUTPUT_BYTES).then_some(WebErrorPayload {
-        code: "output-too-large",
-        message: "The game update is too large.",
     })
 }
 
@@ -224,6 +221,12 @@ mod tests {
         );
         authority.register_player(REGISTRATION_TWO).unwrap();
         authority.start().unwrap();
+        let started: StepOutput = serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+        assert_eq!(started.events.len(), 1);
+        assert!(matches!(
+            started.events[0].kind,
+            crate::simulation::GameplayEventKind::WaveTransition(_)
+        ));
         authority
             .queue_input(
                 "source-1",
@@ -233,7 +236,6 @@ mod tests {
 
         let step: StepOutput = serde_json::from_str(&authority.step(3).unwrap()).unwrap();
         assert_eq!(step.publications.len(), 1);
-        assert!(!step.events.is_empty());
         assert_eq!(step.publications[0].host_tick, 3);
 
         authority.pause().unwrap();
@@ -252,6 +254,70 @@ mod tests {
             serde_json::from_str(&authority.restart().unwrap()).unwrap();
         assert_eq!(restarted.phase, MatchPhase::Lobby);
         assert_eq!(restarted.players.len(), 1);
+    }
+
+    #[test]
+    fn lifecycle_events_are_drained_once_in_order_and_survive_restart() {
+        let mut authority = create_match_authority(502);
+        authority.register_player(REGISTRATION_ONE).unwrap();
+        authority.start().unwrap();
+        let started: StepOutput = serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+        assert!(matches!(
+            started.events.as_slice(),
+            [crate::simulation::GameplayEvent {
+                kind: crate::simulation::GameplayEventKind::WaveTransition(_),
+                ..
+            }]
+        ));
+        let empty: StepOutput = serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+        assert_eq!(empty, StepOutput::default());
+
+        authority.end().unwrap();
+        let results: GameplaySnapshot =
+            serde_json::from_str(&authority.snapshot().unwrap()).unwrap();
+        assert_eq!(results.phase, MatchPhase::Results);
+        authority.restart().unwrap();
+        let preserved: StepOutput =
+            serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+        assert!(matches!(
+            preserved.events.as_slice(),
+            [crate::simulation::GameplayEvent {
+                kind: crate::simulation::GameplayEventKind::MatchEnd(_),
+                ..
+            }]
+        ));
+        let empty: StepOutput = serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+        assert_eq!(empty, StepOutput::default());
+    }
+
+    #[test]
+    fn final_remove_exposes_match_end_from_running_and_paused() {
+        for paused in [false, true] {
+            let mut authority = create_match_authority(if paused { 504 } else { 503 });
+            authority.register_player(REGISTRATION_ONE).unwrap();
+            authority.start().unwrap();
+            authority.drain_output().unwrap();
+            if paused {
+                authority.pause().unwrap();
+            }
+            authority.remove_player("player-1").unwrap();
+            let snapshot: GameplaySnapshot =
+                serde_json::from_str(&authority.snapshot().unwrap()).unwrap();
+            assert_eq!(snapshot.phase, MatchPhase::Results);
+            let output: StepOutput =
+                serde_json::from_str(&authority.drain_output().unwrap()).unwrap();
+            assert!(matches!(
+                output.events.as_slice(),
+                [crate::simulation::GameplayEvent {
+                    kind: crate::simulation::GameplayEventKind::MatchEnd(_),
+                    ..
+                }]
+            ));
+            assert_eq!(
+                serde_json::from_str::<StepOutput>(&authority.drain_output().unwrap()).unwrap(),
+                StepOutput::default()
+            );
+        }
     }
 
     #[test]
@@ -334,13 +400,6 @@ mod tests {
             Some(WebErrorPayload {
                 code: "command-too-large",
                 message: "That game command is too large.",
-            })
-        );
-        assert_eq!(
-            output_size_error(MAX_WEB_OUTPUT_BYTES + 1),
-            Some(WebErrorPayload {
-                code: "output-too-large",
-                message: "The game update is too large.",
             })
         );
     }

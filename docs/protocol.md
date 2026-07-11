@@ -135,7 +135,9 @@ are invalid on `bh-control-v1`.
 `PlayerInput` and host-to-guest `GameplaySnapshot`. A packet decoded in the
 wrong direction is rejected. `StepOutput` is the local browser authority return
 and is never a state-channel packet because it also contains reliable gameplay
-events.
+events. It has no transport byte limit. `step()` returns it atomically after
+advancing, while `drainOutput()` returns pending lifecycle output without
+advancing.
 
 ## Connection Deadline And Outcome
 
@@ -164,6 +166,14 @@ unknown packet or enum tags, wrong packet direction, invalid identifiers,
 non-finite or out-of-range vectors, zero or duplicate entity IDs, and state
 above authoritative entity budgets. These failures do not queue input or mutate
 authority state.
+
+Snapshot validation also enforces the redundant direct contract: canonical
+milestone and weapon-definition order, team-wide inventory unlocks and limits,
+unique player acknowledgements, valid player and enemy references, exact
+projectile ownership and weapon shapes, wave counts, phase/result consistency,
+revive and health states, positive pickups, and arena-object health, endpoint,
+and charge shapes. Projectile and built-object attribution may outlive a removed
+owner and remains valid.
 
 ### `PlayerInput`
 

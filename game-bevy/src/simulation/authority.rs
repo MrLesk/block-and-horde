@@ -338,6 +338,9 @@ impl MatchAuthority {
 
     pub fn restart(&mut self) -> Result<(), SimulationError> {
         ensure_phase(self.app.world(), "restart", MatchPhase::Results)?;
+        let pending_events =
+            mem::take(&mut self.app.world_mut().resource_mut::<EventBuffer>().events);
+        let next_event_id = self.app.world().resource::<StableCounters>().next_event_id;
         let mut registrations = sorted_entities_with::<Player>(self.app.world())
             .into_iter()
             .filter_map(|(_, entity)| {
@@ -356,7 +359,11 @@ impl MatchAuthority {
         let root_seed = state.root_seed;
         let run_index = state.run_index.wrapping_add(1);
         self.app = build_app(root_seed, run_index);
-        self.publications.clear();
+        self.app
+            .world_mut()
+            .resource_mut::<StableCounters>()
+            .next_event_id = next_event_id;
+        self.app.world_mut().resource_mut::<EventBuffer>().events = pending_events;
         for (_, registration) in registrations {
             self.register_player(registration)?;
         }
