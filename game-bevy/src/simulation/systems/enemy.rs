@@ -194,11 +194,42 @@ fn update_spitter(
 
     if visible && distance > maximum_squared {
         let tuning = *enemy_tuning(EnemyKind::Spitter);
-        let candidate = enemy_position.offset(
-            Direction::between(enemy_position, target_position),
-            tuning.speed_per_tick,
-        );
-        try_move_enemy(world, enemy_entity, candidate, tuning.radius);
+        if has_line_of_sight(world, enemy_position, target_position, tuning.radius) {
+            let candidate = enemy_position.offset(
+                Direction::between(enemy_position, target_position),
+                tuning.speed_per_tick,
+            );
+            try_move_enemy(world, enemy_entity, candidate, tuning.radius);
+        } else if let Some(waypoint) = next_waypoint(
+            world,
+            enemy_position,
+            target_position,
+            EnemyKind::Spitter,
+            tuning.radius,
+        ) {
+            let candidate = enemy_position.offset(
+                Direction::between(enemy_position, waypoint),
+                tuning.speed_per_tick,
+            );
+            try_move_enemy(world, enemy_entity, candidate, tuning.radius);
+        } else if let Some((_, blocker_entity)) =
+            first_blocking_structure(world, enemy_position, target_position, tuning.radius)
+        {
+            if let Some(blocker_position) = world
+                .get::<Spatial>(blocker_entity)
+                .map(|spatial| spatial.position)
+            {
+                move_or_attack(
+                    world,
+                    enemy_id,
+                    enemy_entity,
+                    enemy_position,
+                    blocker_position,
+                    tuning.speed_per_tick,
+                    tuning.radius,
+                );
+            }
+        }
         return;
     }
 

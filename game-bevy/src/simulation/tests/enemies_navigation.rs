@@ -363,6 +363,89 @@ fn role_clearance_grids_route_a_runner_through_a_narrow_gap_while_a_brute_attack
     );
 }
 
+#[test]
+fn distant_spitter_routes_by_body_clearance_or_attacks_a_sealed_gap_blocker() {
+    let mut open = spitter_gap_authority(1_213, false);
+    let open_spitter = open.spawn_enemy_for_test(
+        EnemyKind::Spitter,
+        Vector2 { x: -5.5, y: 0.5 },
+        EnemyStatus::Active,
+    );
+    open.advance_ticks(240).unwrap();
+    let open_snapshot = open.snapshot();
+    let open_position = open_snapshot
+        .enemies
+        .iter()
+        .find(|enemy| enemy.id == open_spitter)
+        .unwrap()
+        .position;
+    assert!(
+        open_position.x > 0.5,
+        "open Spitter position: {open_position:?}"
+    );
+    assert!(open_snapshot
+        .arena_objects
+        .iter()
+        .filter(|object| object.player_built)
+        .all(|object| object.health == Some(200)));
+
+    let mut sealed = spitter_gap_authority(1_214, true);
+    let first_blocker = sealed
+        .snapshot()
+        .arena_objects
+        .into_iter()
+        .filter(|object| object.player_built)
+        .min_by_key(|object| object.id)
+        .unwrap()
+        .id;
+    sealed.spawn_enemy_for_test(
+        EnemyKind::Spitter,
+        Vector2 { x: -5.5, y: 0.5 },
+        EnemyStatus::Active,
+    );
+    sealed.advance_ticks(500).unwrap();
+    let sealed_snapshot = sealed.snapshot();
+    assert!(sealed_snapshot
+        .arena_objects
+        .iter()
+        .find(|object| object.id == first_blocker)
+        .unwrap()
+        .health
+        .is_some_and(|health| health < 200));
+}
+
+fn spitter_gap_authority(seed: u64, sealed: bool) -> MatchAuthority {
+    let mut authority = started_authority(seed);
+    authority.disable_waves_for_test();
+    authority.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 8.5, y: 0.5 },
+        60_000,
+    );
+    let (bottom_y, bottom_half, top_y, top_half) = if sealed {
+        (-5.875, 6_125, 6.375, 5_625)
+    } else {
+        (-2.875, 2_625, 3.375, 2_625)
+    };
+    for (y, half_tangent) in [(bottom_y, bottom_half), (top_y, top_half)] {
+        authority.spawn_arena_object_for_test(
+            ArenaObjectKind::Barricade,
+            Vector2 { x: 0.0, y },
+            0,
+            200,
+            half_tangent,
+            Some(200),
+            true,
+            false,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+    }
+    authority.advance_ticks(1).unwrap();
+    authority
+}
+
 fn narrow_gap_authority(seed: u64) -> MatchAuthority {
     let mut authority = started_authority(seed);
     authority.disable_waves_for_test();

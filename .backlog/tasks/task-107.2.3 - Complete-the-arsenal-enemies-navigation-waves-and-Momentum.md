@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 08:56'
+updated_date: '2026-07-11 09:04'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -46,12 +46,16 @@ Implemented centralized direct definitions for all ten items, every enemy role, 
 Independent specification review reopened the task with required corrections to shared build-budget scope, per-role navigation clearance, wave-local composition seeding, production ammunition availability, remote/grenade/scattergun behavior coverage, and multi-fighter milestone/effect coverage.
 
 Correction pass completed all six specification findings. Every active player-built object now consumes one shared cap; all four tools reject without spending at the limit; destroyed objects release capacity. Navigation caches role/radius clearance grids together on topology changes and preserves open-route movement while proving a Runner-only narrow gap and Brute blocker attack. Wave role choices now depend only on run seed, wave number, and wave-local index, with only wave 2/3/4 index zero guaranteed. The canonical arena has a production Ammunition crate. Grenade, Scattergun, Remote Charge ownership/order, two-fighter unlocks, all Expanded Supplies refill kinds/caps, and the Momentum bonus after chain 25 have direct coverage. Validation passed: strict clippy, release wasm32 build, 81 Rust tests, 4 app tests, lint, Nuxt typecheck, Cloudflare build/config/dry-run, local Worker smoke, formatting, and diff checks.
+
+Final specification follow-up: Spitter beyond-range movement must use body-clear routing when projectile line of sight passes through a gap too narrow for its body, and must attack the first blocker when no body route exists.
+
+Final Spitter follow-up completed. Beyond 7.5 world units, projectile visibility no longer authorizes body movement: direct approach requires body line of sight, otherwise the Spitter follows its role-clearance grid, and a sealed body route falls back to the first blocking destructible structure. Regression coverage proves routing around an open narrow gap without structure damage and stable first-blocker damage when the same projectile-clear gap is sealed. Validation passed with 82 Rust tests, strict clippy, release WASM, 4 app tests, and the full repository/Cloudflare validation suite.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Completed and corrected the deterministic arsenal, four enemy roles, role-clearance navigation, endless seeded waves, canonical supply drops, and team-wide Momentum progression. All active player-built defenses and charges share the canonical cap, role selection is history-independent, and the full gameplay matrix is covered by 81 passing Rust tests plus the repository and Cloudflare validation suite.
+Completed and corrected the deterministic arsenal, four enemy roles, role-clearance navigation, endless seeded waves, canonical supply drops, and team-wide Momentum progression. All active player-built defenses and charges share the canonical cap, role selection is history-independent, and Spitters distinguish projectile sight from body-clear routes. Verified by 82 Rust tests plus strict release and repository/Cloudflare validation.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
