@@ -84,6 +84,18 @@ pub(crate) struct EventBuffer {
     pub events: Vec<GameplayEvent>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ExplosionRequest {
+    pub trigger_source_id: Option<StableId>,
+    pub owner_player_id: Option<PlayerId>,
+    pub trigger_damage: u16,
+}
+
+#[derive(Resource, Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ExplosionQueue {
+    pub requests: BTreeMap<StableId, ExplosionRequest>,
+}
+
 pub(crate) fn allocate_stable_id(world: &mut World) -> StableId {
     let mut counters = world.resource_mut::<StableCounters>();
     let id = StableId(counters.next_entity_id);
@@ -122,4 +134,15 @@ pub(crate) fn emit_event(world: &mut World, kind: GameplayEventKind) {
             host_tick,
             kind,
         });
+}
+
+pub(crate) fn sorted_entities_with<T: bevy_ecs::component::Component>(
+    world: &World,
+) -> Vec<(StableId, Entity)> {
+    world
+        .resource::<EntityRegistry>()
+        .entities
+        .iter()
+        .filter_map(|(stable_id, entity)| world.get::<T>(*entity).map(|_| (*stable_id, *entity)))
+        .collect()
 }

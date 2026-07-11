@@ -83,6 +83,17 @@ The canonical IDs are `sidearm`, `scattergun`, `grenade`, `repeater`,
 - Team Momentum state and weapon definitions
 - players, enemies, projectiles, pickups, and arena objects
 
+Each player inventory contains all ten items in canonical ID order. Every item
+directly exposes `unlocked`, `ammoOrUses`, `capacity`, and
+`cooldownTicksRemaining`; unlimited values use `null`. Cooldowns remain attached
+to their items when selection changes.
+
+Arena objects directly expose their position, local half extents, orientation
+step, optional Barricade endpoints, solid and destructible flags, current and
+maximum health, player-built flag, owner player ID, and active or destroyed
+status. Orientation step `0` faces east and each following step rotates 45
+degrees counterclockwise.
+
 ### `GameplayEvent`
 
 Event kinds cover weapon fire, damage, explosion, pickup, placement rejection,
@@ -94,8 +105,8 @@ down, player revive, and match end.
 - `EnemyKind`: `zombie`, `runner`, `brute`, `spitter`
 - `ArenaObjectKind`: `staticWall`, `entrance`, `spawnMarker`, `crate`,
   `arenaDrum`, `barricade`, `volatileDrum`, `tripCharge`, `remoteCharge`
-- `PlacementRejectedReason`: `outOfBounds`, `overlap`, `spawnFootprint`,
-  `actorBlocked`, `buildLimit`
+- `PlacementRejectedReason`: `outOfBounds`, `overlap`, `actorBlocked`,
+  `spawnFootprint`, `buildLimit`
 
 `RunProgress` contains Momentum credits, chain count, last defeat tick, and
 unlocked milestone IDs.
@@ -109,8 +120,9 @@ environmental explosions may damage players and enemies.
 A downed player cannot move, fire, collect, or block enemies. An alive teammate
 within 1.25 world units advances revive progress for 180 consecutive ticks.
 An active enemy within 2.25 world units blocks the revive. Losing proximity,
-losing the reviver, or becoming blocked resets progress. Completion restores 35
-health and clears movement, fire, and knockback state.
+removing or downing the reviver, changing the stable-ID-selected reviver, or
+becoming blocked resets progress. Completion restores 35 health and clears
+movement, fire, and knockback state. Spawning enemies do not block revives.
 
 The match ends when every active player is down and no revive can complete.
 The run result records score, wave reached, survival time, and enemy defeats.
@@ -136,9 +148,14 @@ unlocked by the team. Expanded Supplies increases eligible refill amounts by
 
 ## Placement And Build Budget
 
-Barricades project ahead of the player, quantize orientation in 45-degree
-increments from aim, and snap an endpoint within 0.25 world units of another
-endpoint. Snapping does not expose a gameplay grid.
+Barricades project ahead of the player. Quantized aim is the wall face normal;
+the long edge spans perpendicular across aim. Orientation step `0` faces east
+and the eight exact steps rotate counterclockwise. A projected endpoint snaps to
+the nearest existing Barricade endpoint within 0.25 world units. Equal-distance
+candidates use stable object ID, existing endpoint order, then projected
+endpoint order. Connected snapped endpoints may touch without counting as
+solid overlap, while material overlap remains invalid. Snapping does not expose
+a gameplay grid.
 
 Placement is rejected only for:
 
@@ -179,8 +196,9 @@ do not become destructible defenses.
 ## Explosions And Destruction
 
 An authoritative explosion records its source, tick, position, radius, damage,
-knockback, and affected stable IDs. Overpressure increases radius and knockback
-by 20% without changing damage.
+knockback, owner player ID when attributable, and sorted affected stable IDs.
+Damage events carry both the immediate source stable ID and attributable player
+ID. Overpressure increases radius and knockback by 20% without changing damage.
 
 Volatile Drums and arena drums block movement and can be detonated by any
 attack. Explosions can damage players, enemies, structures, crates, and other

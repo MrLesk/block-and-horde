@@ -1,4 +1,4 @@
-use super::contracts::{WeaponActionKind, WeaponDefinition, WeaponId};
+use super::contracts::{ArenaObjectKind, PickupKind, WeaponActionKind, WeaponDefinition, WeaponId};
 
 pub const SIMULATION_HZ: u16 = 60;
 pub const SNAPSHOT_HZ: u16 = 20;
@@ -15,9 +15,12 @@ pub const PLAYER_MAX_HEALTH: u16 = 100;
 pub const PLAYER_RADIUS: i32 = 450;
 pub const PLAYER_SPEED_PER_TICK: i32 = 90;
 pub const PLAYER_SPAWN_COLUMNS: i32 = 4;
-pub const PLAYER_SPAWN_SLOTS: usize = 16;
 pub const PLAYER_SPAWN_SPACING: i32 = 1_250;
 pub const PLAYER_SPAWN_ORIGIN: i32 = -1_875;
+pub const REVIVE_RADIUS: i32 = 1_250;
+pub const REVIVE_BLOCK_RADIUS: i32 = 2_250;
+pub const REVIVE_REQUIRED_TICKS: u16 = 180;
+pub const REVIVE_HEALTH: u16 = 35;
 
 pub const ZOMBIE_MAX_HEALTH: u16 = 50;
 pub const ZOMBIE_RADIUS: i32 = 450;
@@ -25,6 +28,7 @@ pub const ZOMBIE_SPEED_PER_TICK: i32 = 42;
 pub const ZOMBIE_CONTACT_DAMAGE: u16 = 20;
 pub const ZOMBIE_CONTACT_COOLDOWN_TICKS: u16 = 60;
 pub const ZOMBIE_SCORE: u64 = 100;
+pub const ZOMBIE_STRUCTURE_DAMAGE: u16 = 20;
 
 pub const WAVE_ONE_ZOMBIES: u16 = 4;
 pub const WAVE_ONE_FIRST_SPAWN_TICK: u64 = 1;
@@ -37,6 +41,30 @@ pub const SIDEARM_COOLDOWN_TICKS: u16 = 12;
 pub const SIDEARM_DAMAGE: u16 = 25;
 pub const SIDEARM_PROJECTILE_SPEED_PER_TICK: i32 = 400;
 pub const SIDEARM_MUZZLE_OFFSET: i32 = PLAYER_RADIUS + PROJECTILE_RADIUS;
+
+pub const BARRICADE_HALF_THICKNESS: i32 = 200;
+pub const BARRICADE_HALF_LENGTH: i32 = 1_250;
+pub const BARRICADE_PLACEMENT_DISTANCE: i32 = 1_800;
+pub const BARRICADE_MAX_HEALTH: u16 = 100;
+pub const BARRICADE_SNAP_DISTANCE: i32 = 250;
+pub const VOLATILE_DRUM_HALF_EXTENT: i32 = 450;
+pub const VOLATILE_DRUM_PLACEMENT_DISTANCE: i32 = 1_400;
+pub const VOLATILE_DRUM_MAX_HEALTH: u16 = 40;
+pub const ACTIVE_BUILD_OBJECTS_PER_FIGHTER: usize = 24;
+pub const ACTIVE_BUILD_OBJECTS_MAXIMUM: usize = 256;
+
+pub const CRATE_MAX_HEALTH: u16 = 50;
+pub const ARENA_DRUM_MAX_HEALTH: u16 = 40;
+pub const PICKUP_RADIUS: i32 = 300;
+pub const HEALTH_PICKUP_AMOUNT: u16 = 35;
+pub const AMMUNITION_PICKUP_AMOUNT: u16 = 8;
+pub const BUILD_USES_PICKUP_AMOUNT: u16 = 2;
+
+pub const EXPLOSION_RADIUS: i32 = 2_500;
+pub const EXPLOSION_DAMAGE: u16 = 70;
+pub const EXPLOSION_KNOCKBACK_PER_TICK: i32 = 180;
+pub const KNOCKBACK_DURATION_TICKS: u16 = 6;
+pub const MAX_KNOCKBACK_PER_TICK: i32 = 300;
 
 pub const MATCH_SEED_DOMAIN: u64 = 0x4248_2d4d_4154_4348;
 pub const RUN_SEED_DOMAIN: u64 = 0x4248_2d52_554e_5345;
@@ -51,63 +79,151 @@ pub const ENTRANCE_POSITIONS: [(i32, i32); 4] = [
 
 #[derive(Clone, Copy)]
 pub struct ArenaDefinition {
-    pub kind: super::contracts::ArenaObjectKind,
+    pub kind: ArenaObjectKind,
     pub x: i32,
     pub y: i32,
-    pub half_width: i32,
-    pub half_height: i32,
+    pub orientation_steps: u8,
+    pub half_normal: i32,
+    pub half_tangent: i32,
+    pub solid: bool,
+    pub destructible: bool,
+    pub volatile: bool,
+    pub maximum_health: Option<u16>,
+    pub drop_kind: Option<PickupKind>,
 }
 
-pub const ARENA_OBJECTS: [ArenaDefinition; 5] = [
+pub const ARENA_OBJECTS: [ArenaDefinition; 9] = [
     ArenaDefinition {
-        kind: super::contracts::ArenaObjectKind::Entrance,
+        kind: ArenaObjectKind::Entrance,
         x: ENTRANCE_POSITIONS[0].0,
         y: ENTRANCE_POSITIONS[0].1,
-        half_width: 900,
-        half_height: 450,
+        orientation_steps: 0,
+        half_normal: 900,
+        half_tangent: 450,
+        solid: false,
+        destructible: false,
+        volatile: false,
+        maximum_health: None,
+        drop_kind: None,
     },
     ArenaDefinition {
-        kind: super::contracts::ArenaObjectKind::Entrance,
+        kind: ArenaObjectKind::Entrance,
         x: ENTRANCE_POSITIONS[1].0,
         y: ENTRANCE_POSITIONS[1].1,
-        half_width: 450,
-        half_height: 900,
+        orientation_steps: 0,
+        half_normal: 450,
+        half_tangent: 900,
+        solid: false,
+        destructible: false,
+        volatile: false,
+        maximum_health: None,
+        drop_kind: None,
     },
     ArenaDefinition {
-        kind: super::contracts::ArenaObjectKind::Entrance,
+        kind: ArenaObjectKind::Entrance,
         x: ENTRANCE_POSITIONS[2].0,
         y: ENTRANCE_POSITIONS[2].1,
-        half_width: 900,
-        half_height: 450,
+        orientation_steps: 0,
+        half_normal: 900,
+        half_tangent: 450,
+        solid: false,
+        destructible: false,
+        volatile: false,
+        maximum_health: None,
+        drop_kind: None,
     },
     ArenaDefinition {
-        kind: super::contracts::ArenaObjectKind::Entrance,
+        kind: ArenaObjectKind::Entrance,
         x: ENTRANCE_POSITIONS[3].0,
         y: ENTRANCE_POSITIONS[3].1,
-        half_width: 450,
-        half_height: 900,
+        orientation_steps: 0,
+        half_normal: 450,
+        half_tangent: 900,
+        solid: false,
+        destructible: false,
+        volatile: false,
+        maximum_health: None,
+        drop_kind: None,
     },
     ArenaDefinition {
-        kind: super::contracts::ArenaObjectKind::SpawnMarker,
+        kind: ArenaObjectKind::SpawnMarker,
         x: 0,
         y: 0,
-        half_width: 2_500,
-        half_height: 2_500,
+        orientation_steps: 0,
+        half_normal: 2_500,
+        half_tangent: 2_500,
+        solid: false,
+        destructible: false,
+        volatile: false,
+        maximum_health: None,
+        drop_kind: None,
+    },
+    ArenaDefinition {
+        kind: ArenaObjectKind::Crate,
+        x: -7_000,
+        y: -5_000,
+        orientation_steps: 0,
+        half_normal: 600,
+        half_tangent: 600,
+        solid: true,
+        destructible: true,
+        volatile: false,
+        maximum_health: Some(CRATE_MAX_HEALTH),
+        drop_kind: Some(PickupKind::Health),
+    },
+    ArenaDefinition {
+        kind: ArenaObjectKind::Crate,
+        x: 7_000,
+        y: 5_000,
+        orientation_steps: 0,
+        half_normal: 600,
+        half_tangent: 600,
+        solid: true,
+        destructible: true,
+        volatile: false,
+        maximum_health: Some(CRATE_MAX_HEALTH),
+        drop_kind: Some(PickupKind::BuildUses),
+    },
+    ArenaDefinition {
+        kind: ArenaObjectKind::ArenaDrum,
+        x: -7_000,
+        y: 5_000,
+        orientation_steps: 0,
+        half_normal: 450,
+        half_tangent: 450,
+        solid: true,
+        destructible: true,
+        volatile: true,
+        maximum_health: Some(ARENA_DRUM_MAX_HEALTH),
+        drop_kind: None,
+    },
+    ArenaDefinition {
+        kind: ArenaObjectKind::ArenaDrum,
+        x: 7_000,
+        y: -5_000,
+        orientation_steps: 0,
+        half_normal: 450,
+        half_tangent: 450,
+        solid: true,
+        destructible: true,
+        volatile: true,
+        maximum_health: Some(ARENA_DRUM_MAX_HEALTH),
+        drop_kind: None,
     },
 ];
 
 #[derive(Clone, Copy)]
-struct WeaponTuning {
-    id: WeaponId,
-    player_name: &'static str,
-    action_kind: WeaponActionKind,
-    starting_unlocked: bool,
-    unlimited_ammo: bool,
-    starting_ammo_or_uses: Option<u16>,
-    capacity: Option<u16>,
-    cooldown_ticks: u16,
-    damage: u16,
-    projectile_speed_per_tick: i32,
+pub(crate) struct WeaponTuning {
+    pub id: WeaponId,
+    pub player_name: &'static str,
+    pub action_kind: WeaponActionKind,
+    pub starting_unlocked: bool,
+    pub unlimited_ammo: bool,
+    pub starting_ammo_or_uses: Option<u16>,
+    pub capacity: Option<u16>,
+    pub cooldown_ticks: u16,
+    pub damage: u16,
+    pub projectile_speed_per_tick: i32,
 }
 
 const WEAPON_TUNING: [WeaponTuning; 10] = [
@@ -232,6 +348,14 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         projectile_speed_per_tick: 300,
     },
 ];
+
+pub(crate) fn weapon_tunings() -> &'static [WeaponTuning; 10] {
+    &WEAPON_TUNING
+}
+
+pub(crate) fn weapon_tuning(id: WeaponId) -> &'static WeaponTuning {
+    &WEAPON_TUNING[id.index()]
+}
 
 pub fn weapon_definitions() -> Vec<WeaponDefinition> {
     WEAPON_TUNING

@@ -1,4 +1,9 @@
 mod authority;
 mod combat;
 mod contracts;
+mod defenses;
+mod inventory;
+mod pickups;
+mod placement;
 mod support;
+mod survival;

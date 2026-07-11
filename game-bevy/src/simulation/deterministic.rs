@@ -2,8 +2,7 @@ use super::{
     contracts::{MatchId, Vector2},
     definitions::{
         ARENA_HALF_EXTENT, INPUT_UNITS, MATCH_SEED_DOMAIN, PLAYER_SPAWN_COLUMNS,
-        PLAYER_SPAWN_ORIGIN, PLAYER_SPAWN_SLOTS, PLAYER_SPAWN_SPACING, RUN_SEED_DOMAIN,
-        WORLD_UNITS_PER_METER,
+        PLAYER_SPAWN_ORIGIN, PLAYER_SPAWN_SPACING, RUN_SEED_DOMAIN, WORLD_UNITS_PER_METER,
     },
 };
 
@@ -14,8 +13,6 @@ pub(crate) struct Position {
 }
 
 impl Position {
-    pub const ZERO: Self = Self { x: 0, y: 0 };
-
     pub const fn new(x: i32, y: i32) -> Self {
         Self { x, y }
     }
@@ -147,22 +144,45 @@ pub(crate) fn squared_distance(left: Position, right: Position) -> u64 {
     (x * x + y * y) as u64
 }
 
-pub(crate) fn overlaps(
-    left: Position,
-    left_radius: i32,
-    right: Position,
-    right_radius: i32,
-) -> bool {
-    let radius = i64::from(left_radius + right_radius);
-    squared_distance(left, right) <= (radius * radius) as u64
+pub(crate) fn player_spawn_position(index: usize) -> Position {
+    let initial_slots = (PLAYER_SPAWN_COLUMNS * PLAYER_SPAWN_COLUMNS) as usize;
+    if index < initial_slots {
+        let index = index as i32;
+        return Position {
+            x: PLAYER_SPAWN_ORIGIN + (index % PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
+            y: PLAYER_SPAWN_ORIGIN + (index / PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
+        };
+    }
+
+    let mut remaining = index - initial_slots;
+    let mut side_cells = PLAYER_SPAWN_COLUMNS + 2;
+    loop {
+        let perimeter_cells = (4 * side_cells - 4) as usize;
+        if remaining < perimeter_cells {
+            return spawn_ring_position(side_cells, remaining as i32);
+        }
+        remaining -= perimeter_cells;
+        side_cells = side_cells.saturating_add(2);
+    }
 }
 
-pub(crate) fn player_spawn_position(index: usize) -> Position {
-    let index = (index % PLAYER_SPAWN_SLOTS) as i32;
-    Position {
-        x: PLAYER_SPAWN_ORIGIN + (index % PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
-        y: PLAYER_SPAWN_ORIGIN + (index / PLAYER_SPAWN_COLUMNS) * PLAYER_SPAWN_SPACING,
+fn spawn_ring_position(side_cells: i32, offset: i32) -> Position {
+    let half_span = (side_cells - 1) * PLAYER_SPAWN_SPACING / 2;
+    let minimum = -half_span;
+    let maximum = half_span;
+    if offset < side_cells {
+        return Position::new(minimum + offset * PLAYER_SPAWN_SPACING, minimum);
     }
+    let offset = offset - side_cells;
+    if offset < side_cells - 1 {
+        return Position::new(maximum, minimum + (offset + 1) * PLAYER_SPAWN_SPACING);
+    }
+    let offset = offset - (side_cells - 1);
+    if offset < side_cells - 1 {
+        return Position::new(maximum - (offset + 1) * PLAYER_SPAWN_SPACING, maximum);
+    }
+    let offset = offset - (side_cells - 1);
+    Position::new(minimum, maximum - (offset + 1) * PLAYER_SPAWN_SPACING)
 }
 
 pub(crate) fn derive_run_seed(root_seed: u64, run_index: u64) -> u64 {

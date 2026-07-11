@@ -8,6 +8,7 @@ use super::{
         PlayerId, PlayerStatus, StableId, WeaponId, WeaponSwitchIntent,
     },
     deterministic::{Direction, Position},
+    inventory::InventoryItemState,
 };
 
 #[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,10 +41,23 @@ pub(crate) struct Player {
     pub aim: Direction,
     pub fire: bool,
     pub selected_weapon_id: WeaponId,
-    pub cooldown_ticks_remaining: u16,
+    pub inventory: Vec<InventoryItemState>,
     pub last_received_sequence: Option<u64>,
     pub last_applied_sequence: Option<u64>,
     pub queued_inputs: VecDeque<QueuedInput>,
+}
+
+#[derive(Component, Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ReviveState {
+    pub reviver_player_id: Option<PlayerId>,
+    pub progress_ticks: u16,
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Knockback {
+    pub x_per_tick: i32,
+    pub y_per_tick: i32,
+    pub ticks_remaining: u16,
 }
 
 #[derive(Component, Clone, Debug, Eq, PartialEq)]
@@ -67,12 +81,20 @@ pub(crate) struct Projectile {
     pub lifetime_ticks_remaining: u16,
 }
 
-#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Component, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ArenaObject {
     pub kind: ArenaObjectKind,
-    pub half_width: i32,
-    pub half_height: i32,
+    pub orientation_steps: u8,
+    pub half_normal: i32,
+    pub half_tangent: i32,
+    pub solid: bool,
+    pub destructible: bool,
+    pub volatile: bool,
     pub health: Option<u16>,
+    pub maximum_health: Option<u16>,
+    pub player_built: bool,
+    pub owner_player_id: Option<PlayerId>,
+    pub drop_kind: Option<PickupKind>,
     pub status: ArenaObjectStatus,
 }
 

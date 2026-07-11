@@ -1,11 +1,20 @@
+mod arena;
 mod authority;
+mod collision;
+mod combat;
 mod components;
 mod contracts;
 mod definitions;
 mod deterministic;
 mod event_serde;
+mod geometry;
+mod inventory;
+mod placement;
+mod snapshot;
 mod state;
 mod systems;
+#[cfg(test)]
+mod test_api;
 mod wire_u64;
 
 pub use authority::{MatchAuthority, SimulationError};

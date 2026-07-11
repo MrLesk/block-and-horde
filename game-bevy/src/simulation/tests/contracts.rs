@@ -218,12 +218,12 @@ fn snapshots_and_events_emit_every_public_u64_as_json_strings() {
     assert_eq!(snapshot_json["snapshotSequence"], "1");
     assert_eq!(snapshot_json["score"], "0");
     assert_eq!(snapshot_json["survivalTimeTicks"], "3");
-    assert_eq!(snapshot_json["players"][0]["id"], "6");
+    assert_eq!(snapshot_json["players"][0]["id"], "10");
     assert_eq!(
         snapshot_json["lastAppliedInputs"][0]["sequence"],
         ABOVE_JAVASCRIPT_SAFE_INTEGER.to_string()
     );
-    assert_eq!(snapshot_json["enemies"][0]["id"], "7");
+    assert_eq!(snapshot_json["enemies"][0]["id"], "11");
     assert_eq!(snapshot_json["enemies"][0]["activationTick"], "31");
 
     let event_json = serde_json::to_value(&output.events[0]).unwrap();
@@ -342,8 +342,8 @@ fn every_canonical_enum_value_has_its_exact_wire_spelling() {
         [
             "outOfBounds",
             "overlap",
-            "spawnFootprint",
             "actorBlocked",
+            "spawnFootprint",
             "buildLimit",
         ]
     );
@@ -453,12 +453,14 @@ fn gameplay_event_contract_covers_every_canonical_event_kind() {
         }),
         GameplayEventKind::Damage(DamageEvent {
             source_id: Some(StableId(2)),
+            source_player_id: Some(PlayerId::from("player-1")),
             target_id: StableId(3),
             amount: 25,
             remaining_health: 25,
         }),
         GameplayEventKind::Explosion(ExplosionEvent {
             source_id: StableId(4),
+            owner_player_id: Some(PlayerId::from("player-1")),
             position: Vector2 { x: 0.0, y: 0.0 },
             radius: 2.0,
             damage: 70,
@@ -468,6 +470,7 @@ fn gameplay_event_contract_covers_every_canonical_event_kind() {
         GameplayEventKind::Pickup(PickupEvent {
             player_id: PlayerId::from("player-1"),
             pickup_id: StableId(5),
+            weapon_id: None,
             amount: 1,
         }),
         GameplayEventKind::PlacementRejected(PlacementRejectedEvent {
@@ -499,6 +502,7 @@ fn gameplay_event_contract_covers_every_canonical_event_kind() {
         GameplayEventKind::PlayerRevive(PlayerReviveEvent {
             player_id: PlayerId::from("player-1"),
             reviver_player_id: PlayerId::from("player-2"),
+            restored_health: 35,
         }),
         GameplayEventKind::MatchEnd(MatchEndEvent { result }),
     ];

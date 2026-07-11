@@ -4,26 +4,25 @@ use bevy_app::App;
 use bevy_ecs::world::World;
 
 use super::{
-    components::{
-        ArenaObject, Enemy, Pickup, Player, Projectile, QueuedInput, Spatial, StableEntity,
-    },
+    arena::spawn_canonical_arena,
+    components::{Enemy, Knockback, Player, QueuedInput, ReviveState, Spatial, StableEntity},
     contracts::{
-        AppliedInputSequence, ArenaObjectSnapshot, ArenaObjectStatus, EnemySnapshot, EnemyStatus,
         GameplayEvent, GameplayEventKind, GameplaySnapshot, InputSourceId, MatchEndReason,
-        MatchPhase, PickupSnapshot, PlayerId, PlayerInput, PlayerRegistration, PlayerSnapshot,
-        PlayerStatus, ProjectileSnapshot, StableId, StepOutput, Vector2, WaveSnapshot, WaveStatus,
-        WaveTransitionEvent, WeaponId,
+        MatchPhase, PlayerId, PlayerInput, PlayerRegistration, PlayerStatus, StableId, StepOutput,
+        Vector2, WaveStatus, WaveTransitionEvent, WeaponId,
     },
     definitions::{
-        weapon_definitions, ARENA_OBJECTS, MAX_ID_LENGTH, MAX_STEP_TICKS, PLAYER_MAX_HEALTH,
-        PLAYER_RADIUS, SIMULATION_HZ, SNAPSHOT_INTERVAL_TICKS, WORLD_UNITS_PER_METER,
+        MAX_ID_LENGTH, MAX_STEP_TICKS, PLAYER_MAX_HEALTH, PLAYER_RADIUS, SNAPSHOT_INTERVAL_TICKS,
     },
-    deterministic::{player_spawn_position, Direction, Position},
+    deterministic::{player_spawn_position, Direction},
+    inventory::starting_inventory,
+    snapshot::build_snapshot,
     state::{
         allocate_stable_id, despawn_stable_entity, emit_event, register_stable_entity,
-        EntityRegistry, EventBuffer, MatchState, StableCounters,
+        sorted_entities_with, EntityRegistry, EventBuffer, ExplosionQueue, MatchState,
+        StableCounters,
     },
-    systems::{configure_app, finish_match, sorted_entities_with},
+    systems::{configure_app, finish_match, reset_revives_for_removed_player},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -110,7 +109,7 @@ impl fmt::Display for SimulationError {
 impl std::error::Error for SimulationError {}
 
 pub struct MatchAuthority {
-    app: App,
+    pub(crate) app: App,
     publications: Vec<GameplaySnapshot>,
 }
 
@@ -172,11 +171,13 @@ impl MatchAuthority {
                     aim: Direction::RIGHT,
                     fire: false,
                     selected_weapon_id: WeaponId::Sidearm,
-                    cooldown_ticks_remaining: 0,
+                    inventory: starting_inventory(),
                     last_received_sequence: None,
                     last_applied_sequence: None,
                     queued_inputs: Default::default(),
                 },
+                ReviveState::default(),
+                Knockback::default(),
             ))
             .id();
         register_stable_entity(self.app.world_mut(), stable_id, entity);
@@ -214,6 +215,7 @@ impl MatchAuthority {
         registry.input_sources.remove(&source_id);
         drop(registry);
         despawn_stable_entity(self.app.world_mut(), stable_id, entity);
+        reset_revives_for_removed_player(self.app.world_mut(), player_id);
 
         for (_, enemy_entity) in sorted_entities_with::<Enemy>(self.app.world()) {
             let Some(mut enemy) = self.app.world_mut().get_mut::<Enemy>(enemy_entity) else {
@@ -267,13 +269,19 @@ impl MatchAuthority {
                 player.aim = Direction::RIGHT;
                 player.fire = false;
                 player.selected_weapon_id = WeaponId::Sidearm;
-                player.cooldown_ticks_remaining = 0;
+                player.inventory = starting_inventory();
                 player.last_received_sequence = None;
                 player.last_applied_sequence = None;
                 player.queued_inputs.clear();
             }
             if let Some(mut spatial) = self.app.world_mut().get_mut::<Spatial>(entity) {
                 spatial.position = player_spawn_position(registration_index);
+            }
+            if let Some(mut revive) = self.app.world_mut().get_mut::<ReviveState>(entity) {
+                *revive = ReviveState::default();
+            }
+            if let Some(mut knockback) = self.app.world_mut().get_mut::<Knockback>(entity) {
+                *knockback = Knockback::default();
             }
         }
         self.app.world_mut().resource_mut::<MatchState>().phase = MatchPhase::Running;
@@ -428,122 +436,7 @@ impl MatchAuthority {
     }
 
     pub fn snapshot(&self) -> GameplaySnapshot {
-        let world = self.app.world();
-        let state = world.resource::<MatchState>();
-        let mut players = Vec::new();
-        let mut enemies = Vec::new();
-        let mut projectiles = Vec::new();
-        let mut pickups = Vec::new();
-        let mut arena_objects = Vec::new();
-
-        for (stable_id, entity) in &world.resource::<EntityRegistry>().entities {
-            let stable_id = *stable_id;
-            let entity = *entity;
-            let Some(spatial) = world.get::<Spatial>(entity) else {
-                continue;
-            };
-            if let Some(player) = world.get::<Player>(entity) {
-                players.push(PlayerSnapshot {
-                    id: stable_id,
-                    player_id: player.player_id.clone(),
-                    position: spatial.position.to_public(),
-                    aim: player.aim.to_public(),
-                    health: player.health,
-                    maximum_health: player.maximum_health,
-                    status: player.status,
-                    selected_weapon_id: player.selected_weapon_id,
-                    cooldown_ticks_remaining: player.cooldown_ticks_remaining,
-                });
-            } else if let Some(enemy) = world.get::<Enemy>(entity) {
-                enemies.push(EnemySnapshot {
-                    id: stable_id,
-                    kind: enemy.kind,
-                    position: spatial.position.to_public(),
-                    health: enemy.health,
-                    maximum_health: enemy.maximum_health,
-                    status: enemy.status,
-                    activation_tick: enemy.activation_tick,
-                    target_player_id: enemy.target_player_id.clone(),
-                });
-            } else if let Some(projectile) = world.get::<Projectile>(entity) {
-                projectiles.push(ProjectileSnapshot {
-                    id: stable_id,
-                    owner_player_id: projectile.owner_player_id.clone(),
-                    weapon_id: projectile.weapon_id,
-                    position: spatial.position.to_public(),
-                    velocity: projectile
-                        .direction
-                        .velocity_per_second(projectile.speed_per_tick, SIMULATION_HZ),
-                    damage: projectile.damage,
-                    lifetime_ticks_remaining: projectile.lifetime_ticks_remaining,
-                });
-            } else if let Some(pickup) = world.get::<Pickup>(entity) {
-                pickups.push(PickupSnapshot {
-                    id: stable_id,
-                    kind: pickup.kind,
-                    position: spatial.position.to_public(),
-                    amount: pickup.amount,
-                });
-            } else if let Some(arena_object) = world.get::<ArenaObject>(entity) {
-                arena_objects.push(ArenaObjectSnapshot {
-                    id: stable_id,
-                    kind: arena_object.kind,
-                    position: spatial.position.to_public(),
-                    half_extents: Vector2 {
-                        x: arena_object.half_width as f32 / WORLD_UNITS_PER_METER as f32,
-                        y: arena_object.half_height as f32 / WORLD_UNITS_PER_METER as f32,
-                    },
-                    health: arena_object.health,
-                    status: arena_object.status,
-                });
-            }
-        }
-
-        players.sort_unstable_by_key(|player| player.id);
-        enemies.sort_unstable_by_key(|enemy| enemy.id);
-        projectiles.sort_unstable_by_key(|projectile| projectile.id);
-        pickups.sort_unstable_by_key(|pickup| pickup.id);
-        arena_objects.sort_unstable_by_key(|arena_object| arena_object.id);
-        let mut last_applied_inputs = sorted_entities_with::<Player>(world)
-            .into_iter()
-            .filter_map(|(_, entity)| {
-                let player = world.get::<Player>(entity)?;
-                Some(AppliedInputSequence {
-                    player_id: player.player_id.clone(),
-                    sequence: player.last_applied_sequence?,
-                })
-            })
-            .collect::<Vec<_>>();
-        last_applied_inputs.sort_unstable_by(|left, right| left.player_id.cmp(&right.player_id));
-        let active_enemies = enemies
-            .iter()
-            .filter(|enemy| enemy.status == EnemyStatus::Active)
-            .count() as u16;
-
-        GameplaySnapshot {
-            match_id: state.match_id.clone(),
-            run_seed: state.run_seed,
-            host_tick: state.host_tick,
-            snapshot_sequence: state.snapshot_sequence,
-            phase: state.phase,
-            last_applied_inputs,
-            wave: WaveSnapshot {
-                number: state.wave_number,
-                status: state.wave_status,
-                remaining_to_spawn: state.remaining_to_spawn,
-                active_enemies,
-            },
-            score: state.score,
-            survival_time_ticks: state.survival_time_ticks,
-            run_progress: state.run_progress.clone(),
-            weapon_definitions: weapon_definitions(),
-            players,
-            enemies,
-            projectiles,
-            pickups,
-            arena_objects,
-            result: state.result.clone(),
-        }
+        build_snapshot(self.app.world())
     }
 
     pub fn drain_output(&mut self) -> StepOutput {
@@ -560,62 +453,6 @@ impl MatchAuthority {
     pub fn drain_events(&mut self) -> Vec<GameplayEvent> {
         mem::take(&mut self.app.world_mut().resource_mut::<EventBuffer>().events)
     }
-
-    #[cfg(test)]
-    pub(crate) fn spawn_zombie_for_test(
-        &mut self,
-        position: Vector2,
-        status: EnemyStatus,
-    ) -> StableId {
-        let stable_id = allocate_stable_id(self.app.world_mut());
-        let host_tick = self.app.world().resource::<MatchState>().host_tick;
-        let entity = self
-            .app
-            .world_mut()
-            .spawn((
-                StableEntity(stable_id),
-                Spatial {
-                    position: Position::new(
-                        (position.x * WORLD_UNITS_PER_METER as f32).round() as i32,
-                        (position.y * WORLD_UNITS_PER_METER as f32).round() as i32,
-                    ),
-                    radius: super::definitions::ZOMBIE_RADIUS,
-                },
-                Enemy {
-                    kind: super::contracts::EnemyKind::Zombie,
-                    health: super::definitions::ZOMBIE_MAX_HEALTH,
-                    maximum_health: super::definitions::ZOMBIE_MAX_HEALTH,
-                    status,
-                    activation_tick: host_tick,
-                    target_player_id: None,
-                    contact_cooldown_ticks_remaining: 0,
-                },
-            ))
-            .id();
-        register_stable_entity(self.app.world_mut(), stable_id, entity);
-        stable_id
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_player_for_test(
-        &mut self,
-        player_id: &PlayerId,
-        position: Vector2,
-        health: u16,
-    ) {
-        let entity = self.app.world().resource::<EntityRegistry>().players[player_id];
-        self.app
-            .world_mut()
-            .get_mut::<Spatial>(entity)
-            .unwrap()
-            .position = Position::new(
-            (position.x * WORLD_UNITS_PER_METER as f32).round() as i32,
-            (position.y * WORLD_UNITS_PER_METER as f32).round() as i32,
-        );
-        let mut player = self.app.world_mut().get_mut::<Player>(entity).unwrap();
-        player.health = health;
-        player.status = PlayerStatus::Alive;
-    }
 }
 
 fn build_app(root_seed: u64, run_index: u64) -> App {
@@ -624,28 +461,9 @@ fn build_app(root_seed: u64, run_index: u64) -> App {
     app.insert_resource(StableCounters::default());
     app.insert_resource(EntityRegistry::default());
     app.insert_resource(EventBuffer::default());
+    app.insert_resource(ExplosionQueue::default());
     configure_app(&mut app);
-    for definition in ARENA_OBJECTS {
-        let stable_id = allocate_stable_id(app.world_mut());
-        let entity = app
-            .world_mut()
-            .spawn((
-                StableEntity(stable_id),
-                Spatial {
-                    position: Position::new(definition.x, definition.y),
-                    radius: 0,
-                },
-                ArenaObject {
-                    kind: definition.kind,
-                    half_width: definition.half_width,
-                    half_height: definition.half_height,
-                    health: None,
-                    status: ArenaObjectStatus::Active,
-                },
-            ))
-            .id();
-        register_stable_entity(app.world_mut(), stable_id, entity);
-    }
+    spawn_canonical_arena(app.world_mut());
     app
 }
 

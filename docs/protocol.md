@@ -181,6 +181,17 @@ and player/sender mismatch before queuing input.
 - weapon definitions
 - players, enemies, projectiles, pickups, and arena objects
 
+Every player contains all ten inventory entries in canonical weapon/tool order.
+An entry contains `weaponId`, `unlocked`, `ammoOrUses`, `capacity`, and
+`cooldownTicksRemaining`; unlimited values are `null`. A downed player also
+contains revive progress, the selected reviver player ID when present, and the
+required tick count.
+
+Every arena object contains `orientationSteps`, local `halfExtents`, optional
+Barricade `endpoints`, `solid`, `destructible`, current and maximum health,
+`playerBuilt`, `ownerPlayerId`, and active or destroyed status. Orientation step
+`0` faces east and each following step rotates 45 degrees counterclockwise.
+
 The host simulates at 60 Hz and publishes snapshots at 20 Hz. Snapshot
 publication may be scheduled across peers to bound host-frame work, but every
 snapshot remains complete host-authored state for its sequence.
@@ -205,13 +216,19 @@ Event kinds are:
 Reliable events use `bh-control-v1` and carry stable IDs plus the host tick so
 each event is presented once.
 
+Damage events include an optional attributable player ID in addition to their
+immediate source stable ID. Explosion events include the source object's stable
+ID, optional owner player ID, and sorted affected stable IDs. Pickup events name
+the refilled weapon or tool when applicable. Player-revive events include the
+35 restored health.
+
 ### Enums And Progress
 
 - `EnemyKind`: `zombie`, `runner`, `brute`, `spitter`
 - `ArenaObjectKind`: `staticWall`, `entrance`, `spawnMarker`, `crate`,
   `arenaDrum`, `barricade`, `volatileDrum`, `tripCharge`, `remoteCharge`
-- `PlacementRejectedReason`: `outOfBounds`, `overlap`, `spawnFootprint`,
-  `actorBlocked`, `buildLimit`
+- `PlacementRejectedReason`: `outOfBounds`, `overlap`, `actorBlocked`,
+  `spawnFootprint`, `buildLimit`
 - `ConnectionOutcome` includes local-only `network-not-supported`
 - `RunProgress` contains Momentum credits, chain count, last defeat tick, and
   unlocked milestone IDs

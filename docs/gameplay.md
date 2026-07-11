@@ -75,8 +75,11 @@ damage players, enemies, structures, crates, and volatile objects.
 
 An alive player revives a downed teammate by remaining within 1.25 world units
 for 180 consecutive simulation ticks. An active enemy within 2.25 world units
-of the downed player blocks the revive. A completed revive restores 35 health
-and clears movement, firing, and knockback intent.
+of the downed player blocks and resets the revive. Leaving the revive radius,
+removing or downing the reviver, or changing which teammate is reviving also
+resets progress. When several teammates are in range, the stable fighter order
+chooses one reviver. A completed revive restores 35 health and clears movement,
+firing, and knockback intent.
 
 ## Arsenal
 
@@ -99,6 +102,8 @@ values:
 Every run starts with the Sidearm unlocked with unlimited ammo, six Barricade
 uses, and three Volatile Drum uses. Other weapons and tools unlock for the whole
 team through Team Momentum. Automated turrets are not part of the arsenal.
+Next and previous selection cycle through unlocked equipment only. Selecting a
+locked item directly does not select or unlock it.
 
 ## Live Construction
 
@@ -107,10 +112,13 @@ construction screen.
 
 ### Placement
 
-- A Barricade is projected ahead of the player and rotates in 45-degree
-  increments from the player's aim.
-- A projected Barricade endpoint snaps to an existing endpoint when it is within
-  0.25 world units. The arena never exposes a placement grid.
+- A Barricade is projected ahead of the player. Aim defines the Barricade's
+  outward face normal, quantized to the nearest 45-degree direction; the long
+  edge spans perpendicular across that aim direction.
+- A projected Barricade endpoint snaps to the nearest existing Barricade
+  endpoint within 0.25 world units. Equal-distance candidates use stable object
+  ID and endpoint order. Connected endpoints may touch, but overlapping wall
+  material remains invalid. The arena never exposes a placement grid.
 - A placement is rejected only when it overlaps the arena boundary, overlaps a
   solid object, overlaps an active actor, overlaps the exact spawn footprint, or
   exceeds the active player-built-object budget.

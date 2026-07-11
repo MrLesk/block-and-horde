@@ -83,6 +83,21 @@ impl WeaponId {
         Self::RemoteCharge,
         Self::BreachLauncher,
     ];
+
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::Sidearm => 0,
+            Self::Scattergun => 1,
+            Self::Grenade => 2,
+            Self::Repeater => 3,
+            Self::Barricade => 4,
+            Self::VolatileDrum => 5,
+            Self::TripCharge => 6,
+            Self::BoltDriver => 7,
+            Self::RemoteCharge => 8,
+            Self::BreachLauncher => 9,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -203,10 +218,10 @@ pub enum PlacementRejectedReason {
     OutOfBounds,
     #[serde(rename = "overlap")]
     Overlap,
-    #[serde(rename = "spawnFootprint")]
-    SpawnFootprint,
     #[serde(rename = "actorBlocked")]
     ActorBlocked,
+    #[serde(rename = "spawnFootprint")]
+    SpawnFootprint,
     #[serde(rename = "buildLimit")]
     BuildLimit,
 }
@@ -215,8 +230,8 @@ impl PlacementRejectedReason {
     pub const ALL: [Self; 5] = [
         Self::OutOfBounds,
         Self::Overlap,
-        Self::SpawnFootprint,
         Self::ActorBlocked,
+        Self::SpawnFootprint,
         Self::BuildLimit,
     ];
 }
@@ -375,6 +390,24 @@ pub struct AppliedInputSequence {
     pub sequence: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InventoryItemSnapshot {
+    pub weapon_id: WeaponId,
+    pub unlocked: bool,
+    pub ammo_or_uses: Option<u16>,
+    pub capacity: Option<u16>,
+    pub cooldown_ticks_remaining: u16,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviveSnapshot {
+    pub reviver_player_id: Option<PlayerId>,
+    pub progress_ticks: u16,
+    pub required_ticks: u16,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerSnapshot {
@@ -386,7 +419,8 @@ pub struct PlayerSnapshot {
     pub maximum_health: u16,
     pub status: PlayerStatus,
     pub selected_weapon_id: WeaponId,
-    pub cooldown_ticks_remaining: u16,
+    pub inventory: Vec<InventoryItemSnapshot>,
+    pub revive: Option<ReviveSnapshot>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -430,8 +464,15 @@ pub struct ArenaObjectSnapshot {
     pub id: StableId,
     pub kind: ArenaObjectKind,
     pub position: Vector2,
+    pub orientation_steps: u8,
     pub half_extents: Vector2,
+    pub endpoints: Option<[Vector2; 2]>,
+    pub solid: bool,
+    pub destructible: bool,
     pub health: Option<u16>,
+    pub maximum_health: Option<u16>,
+    pub player_built: bool,
+    pub owner_player_id: Option<PlayerId>,
     pub status: ArenaObjectStatus,
 }
 
@@ -495,6 +536,7 @@ pub struct WeaponFireEvent {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DamageEvent {
     pub source_id: Option<StableId>,
+    pub source_player_id: Option<PlayerId>,
     pub target_id: StableId,
     pub amount: u16,
     pub remaining_health: u16,
@@ -504,6 +546,7 @@ pub struct DamageEvent {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExplosionEvent {
     pub source_id: StableId,
+    pub owner_player_id: Option<PlayerId>,
     pub position: Vector2,
     pub radius: f32,
     pub damage: u16,
@@ -516,6 +559,7 @@ pub struct ExplosionEvent {
 pub struct PickupEvent {
     pub player_id: PlayerId,
     pub pickup_id: StableId,
+    pub weapon_id: Option<WeaponId>,
     pub amount: u16,
 }
 
@@ -569,6 +613,7 @@ pub struct PlayerDownEvent {
 pub struct PlayerReviveEvent {
     pub player_id: PlayerId,
     pub reviver_player_id: PlayerId,
+    pub restored_health: u16,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

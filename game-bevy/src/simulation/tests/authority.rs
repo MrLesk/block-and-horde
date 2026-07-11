@@ -343,7 +343,26 @@ fn authority_has_no_online_fighter_admission_cap_at_sixteen() {
     }
     assert_eq!(authority.snapshot().players.len(), 17);
     authority.start().unwrap();
-    assert_eq!(authority.snapshot().players.len(), 17);
+    let snapshot = authority.snapshot();
+    assert_eq!(snapshot.players.len(), 17);
+    assert_ne!(snapshot.players[0].position, snapshot.players[16].position);
+    authority
+        .queue_input(
+            &InputSourceId::from("source-17"),
+            player_input(
+                "player-17",
+                1,
+                Vector2 { x: 1.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                false,
+            ),
+        )
+        .unwrap();
+    authority.advance_ticks(1).unwrap();
+    assert_ne!(
+        authority.snapshot().players[16].position,
+        snapshot.players[16].position
+    );
 }
 
 #[test]
