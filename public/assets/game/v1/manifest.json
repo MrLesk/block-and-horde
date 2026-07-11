@@ -867,31 +867,6 @@
           "parser": "texture"
         },
         {
-          "alias": "weapon.pistol",
-          "src": "/assets/game/v1/weapons/pistol.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "weapon.shotgun",
-          "src": "/assets/game/v1/weapons/shotgun.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "weapon.grenade",
-          "src": "/assets/game/v1/weapons/grenade.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "projectile.pistol-round",
-          "src": "/assets/game/v1/projectiles/pistol-round.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "projectile.shotgun-pellet",
-          "src": "/assets/game/v1/projectiles/shotgun-pellet.png",
-          "parser": "texture"
-        },
-        {
           "alias": "projectile.grenade",
           "src": "/assets/game/v1/projectiles/grenade.png",
           "parser": "texture"
@@ -899,21 +874,6 @@
         {
           "alias": "pickup.health",
           "src": "/assets/game/v1/pickups/health.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "pickup.ammo",
-          "src": "/assets/game/v1/pickups/ammo.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "pickup.shotgun",
-          "src": "/assets/game/v1/pickups/shotgun.png",
-          "parser": "texture"
-        },
-        {
-          "alias": "pickup.grenades",
-          "src": "/assets/game/v1/pickups/grenades.png",
           "parser": "texture"
         },
         {
@@ -1070,6 +1030,194 @@
           "alias": "ui.status-chevron",
           "src": "/assets/game/v1/ui/status-chevron.png",
           "parser": "texture"
+        },
+        {
+          "alias": [
+            "enemy.spitter",
+            "enemy.spitter.east"
+          ],
+          "src": "/assets/game/v1/characters/enemy-spitter-east.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.southeast",
+          "src": "/assets/game/v1/characters/enemy-spitter-southeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.south",
+          "src": "/assets/game/v1/characters/enemy-spitter-south.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.southwest",
+          "src": "/assets/game/v1/characters/enemy-spitter-southwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.west",
+          "src": "/assets/game/v1/characters/enemy-spitter-west.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.northwest",
+          "src": "/assets/game/v1/characters/enemy-spitter-northwest.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.north",
+          "src": "/assets/game/v1/characters/enemy-spitter-north.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "enemy.spitter.northeast",
+          "src": "/assets/game/v1/characters/enemy-spitter-northeast.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.sidearm",
+          "src": "/assets/game/v1/weapons/sidearm.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.scattergun",
+          "src": "/assets/game/v1/weapons/scattergun.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.grenade",
+          "src": "/assets/game/v1/weapons/grenade-tool.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.repeater",
+          "src": "/assets/game/v1/weapons/repeater.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.barricade",
+          "src": "/assets/game/v1/weapons/barricade.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.volatile-drum",
+          "src": "/assets/game/v1/weapons/volatile-drum.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.trip-charge",
+          "src": "/assets/game/v1/weapons/trip-charge.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.bolt-driver",
+          "src": "/assets/game/v1/weapons/bolt-driver.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.remote-charge",
+          "src": "/assets/game/v1/weapons/remote-charge.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "weapon.breach-launcher",
+          "src": "/assets/game/v1/weapons/breach-launcher.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.repeater-round",
+          "src": "/assets/game/v1/projectiles/repeater-round.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.bolt",
+          "src": "/assets/game/v1/projectiles/bolt.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.breach-round",
+          "src": "/assets/game/v1/projectiles/breach-round.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.spit",
+          "src": "/assets/game/v1/projectiles/spit.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.sidearm-round",
+          "src": "/assets/game/v1/projectiles/sidearm-round.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "projectile.scattergun-pellet",
+          "src": "/assets/game/v1/projectiles/scattergun-pellet.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "pickup.ammunition",
+          "src": "/assets/game/v1/pickups/ammo.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "pickup.build-uses",
+          "src": "/assets/game/v1/pickups/grenades.png",
+          "parser": "texture"
+        },
+        {
+          "alias": "audio.explosion",
+          "src": "/assets/game/v1/audio/explosion.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.hit",
+          "src": "/assets/game/v1/audio/hit.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.impact",
+          "src": "/assets/game/v1/audio/impact.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.pickup",
+          "src": "/assets/game/v1/audio/pickup.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.player-downed",
+          "src": "/assets/game/v1/audio/player-downed.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.revive",
+          "src": "/assets/game/v1/audio/revive.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.wave-clear",
+          "src": "/assets/game/v1/audio/wave-clear.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.wave-start",
+          "src": "/assets/game/v1/audio/wave-start.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.weapon-grenade",
+          "src": "/assets/game/v1/audio/weapon-grenade.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.weapon-sidearm",
+          "src": "/assets/game/v1/audio/weapon-sidearm.wav",
+          "parser": "audio"
+        },
+        {
+          "alias": "audio.weapon-scattergun",
+          "src": "/assets/game/v1/audio/weapon-scattergun.wav",
+          "parser": "audio"
         }
       ]
     }

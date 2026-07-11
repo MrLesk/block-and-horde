@@ -9,6 +9,7 @@ import {
   percentage,
   selectedItem,
   supplyLabel,
+  weaponIcon,
 } from '~/game/runtime/hud'
 
 const props = defineProps<{
@@ -27,6 +28,7 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
     inventory: item.inventory,
     player,
     weaponName: item.definition.playerName,
+    weaponIcon: weaponIcon(item.definition.id),
     supplies: supplyLabel(item.definition, item.inventory),
     cooldown: cooldownLabel(item.inventory),
     healthPercent: percentage(player.health, player.maximumHealth),
@@ -115,6 +117,7 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
             </div>
           </div>
           <div class="flex items-end justify-between gap-3">
+            <img :src="card.weaponIcon" alt="" class="size-9 shrink-0 object-contain [image-rendering:auto]" aria-hidden="true">
             <div class="min-w-0">
               <span class="block truncate text-xs font-black uppercase tracking-[0.05em]">{{ card.weaponName }}</span>
               <span class="mt-0.5 block text-[0.62rem] font-bold text-[#b9c7a7]">{{ card.supplies }}</span>

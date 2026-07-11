@@ -9,6 +9,7 @@ import type {
 import { simulationTicksPerSecond } from './contracts'
 import type { BrowserInputHub } from './input'
 import type { GamepadReading } from './local-roster'
+import { presentationAudio } from './audio'
 
 const millisecondsPerTick = 1000 / simulationTicksPerSecond
 const maximumCatchUpTicks = 5
@@ -208,6 +209,7 @@ export class LocalMatchSession {
       }
     }
     this.#runtime.presentStepOutput(outputJson)
+    presentationAudio.present(outputJson)
     if (snapshot) {
       this.#acceptSnapshot(snapshot)
     }

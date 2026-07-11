@@ -53,6 +53,20 @@ struct PresentationActivity {
     active: bool,
 }
 
+#[derive(Default, Resource)]
+struct PresentationTextures {
+    handles: BTreeMap<String, Handle<Image>>,
+}
+
+impl PresentationTextures {
+    fn get(&mut self, asset_server: &AssetServer, path: String) -> Handle<Image> {
+        self.handles
+            .entry(path.clone())
+            .or_insert_with(|| asset_server.load(path))
+            .clone()
+    }
+}
+
 pub(crate) fn enqueue_update(update: StepOutput) {
     PENDING_UPDATES.with(|pending| pending.borrow_mut().push(update));
 }
@@ -105,9 +119,14 @@ pub(crate) fn start() -> Result<(), JsValue> {
         .insert_resource(PresentationModel::default())
         .insert_resource(PresentationActivity { active })
         .insert_resource(RenderedScene::default())
+        .insert_resource(PresentationTextures::default())
         .insert_resource(winit_settings(active))
         .add_plugins(
             DefaultPlugins
+                .set(bevy::asset::AssetPlugin {
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Block & Horde".into(),
@@ -241,6 +260,8 @@ fn reconcile_entities(
     activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
+    asset_server: Res<AssetServer>,
+    mut textures: ResMut<PresentationTextures>,
     mut rendered: Query<(&mut Sprite, &mut Transform), With<PresentedStableId>>,
 ) {
     if !activity.active {
@@ -260,13 +281,14 @@ fn reconcile_entities(
     }
 
     for visual in model.entities().values() {
+        let image = textures.get(&asset_server, visual_texture_path(visual));
         if let Some(entity) = scene.entities.get(&visual.stable_id) {
             let Ok((mut sprite, mut transform)) = rendered.get_mut(*entity) else {
                 continue;
             };
-            apply_visual(&mut sprite, &mut transform, visual);
+            apply_visual(&mut sprite, &mut transform, visual, image);
         } else {
-            let (sprite, transform) = visual_components(visual);
+            let (sprite, transform) = visual_components(visual, image);
             let entity = commands
                 .spawn((PresentedStableId(visual.stable_id), sprite, transform))
                 .id();
@@ -377,59 +399,102 @@ fn publish_diagnostics(activity: Res<PresentationActivity>, model: Res<Presentat
     DIAGNOSTICS.with(|diagnostics| *diagnostics.borrow_mut() = model.diagnostics());
 }
 
-fn visual_components(visual: &VisualEntity) -> (Sprite, Transform) {
-    let mut sprite = Sprite::from_color(
-        visual_color(visual.kind),
-        Vec2::new(visual.size.x.max(0.1), visual.size.y.max(0.1)),
-    );
+fn visual_components(visual: &VisualEntity, image: Handle<Image>) -> (Sprite, Transform) {
+    let mut sprite = Sprite::from_image(image.clone());
     let mut transform = Transform::default();
-    apply_visual(&mut sprite, &mut transform, visual);
+    apply_visual(&mut sprite, &mut transform, visual, image);
     (sprite, transform)
 }
 
-fn apply_visual(sprite: &mut Sprite, transform: &mut Transform, visual: &VisualEntity) {
-    sprite.color = visual_color(visual.kind);
+fn apply_visual(
+    sprite: &mut Sprite,
+    transform: &mut Transform,
+    visual: &VisualEntity,
+    image: Handle<Image>,
+) {
+    sprite.image = image;
+    sprite.color = Color::WHITE;
     sprite.custom_size = Some(Vec2::new(visual.size.x.max(0.1), visual.size.y.max(0.1)));
     transform.translation = Vec3::new(visual.position.x, visual.position.y, visual.depth);
-    transform.rotation = Quat::from_rotation_z(visual.rotation_radians);
+    transform.rotation = if matches!(visual.kind, VisualKind::Player | VisualKind::Enemy(_)) {
+        Quat::IDENTITY
+    } else {
+        Quat::from_rotation_z(visual.rotation_radians)
+    };
 }
 
-fn visual_color(kind: VisualKind) -> Color {
-    match kind {
-        VisualKind::Player => Color::srgb(0.13, 0.72, 0.86),
-        VisualKind::Enemy(crate::simulation::EnemyKind::Zombie) => Color::srgb(0.50, 0.64, 0.31),
-        VisualKind::Enemy(crate::simulation::EnemyKind::Runner) => Color::srgb(0.72, 0.76, 0.28),
-        VisualKind::Enemy(crate::simulation::EnemyKind::Brute) => Color::srgb(0.52, 0.24, 0.20),
-        VisualKind::Enemy(crate::simulation::EnemyKind::Spitter) => Color::srgb(0.52, 0.30, 0.69),
-        VisualKind::Projectile(crate::simulation::ProjectileKind::Spit) => {
-            Color::srgb(0.67, 0.93, 0.25)
+fn visual_texture_path(visual: &VisualEntity) -> String {
+    let path = match visual.kind {
+        VisualKind::Player => return player_texture_path(visual),
+        VisualKind::Enemy(kind) => {
+            let enemy = match kind {
+                crate::simulation::EnemyKind::Zombie => "zombie",
+                crate::simulation::EnemyKind::Runner => "runner",
+                crate::simulation::EnemyKind::Brute => "brute",
+                crate::simulation::EnemyKind::Spitter => "spitter",
+            };
+            return format!(
+                "game/v1/characters/enemy-{enemy}-{}.png",
+                direction_name(visual.rotation_radians)
+            );
         }
-        VisualKind::Projectile(_) => Color::srgb(1.0, 0.66, 0.18),
-        VisualKind::Pickup(crate::simulation::PickupKind::Health) => Color::srgb(0.90, 0.22, 0.25),
-        VisualKind::Pickup(crate::simulation::PickupKind::Ammunition) => {
-            Color::srgb(0.96, 0.76, 0.24)
-        }
-        VisualKind::Pickup(crate::simulation::PickupKind::BuildUses) => {
-            Color::srgb(0.25, 0.70, 0.91)
-        }
-        VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::Barricade) => {
-            Color::srgb(0.56, 0.42, 0.25)
-        }
-        VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::VolatileDrum)
-        | VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::ArenaDrum) => {
-            Color::srgb(0.88, 0.35, 0.12)
-        }
-        VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::TripCharge)
-        | VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::RemoteCharge) => {
-            Color::srgb(0.97, 0.65, 0.14)
-        }
-        VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::Entrance) => {
-            Color::srgba(0.83, 0.19, 0.14, 0.55)
-        }
-        VisualKind::ArenaObject(crate::simulation::ArenaObjectKind::SpawnMarker) => {
-            Color::srgba(0.84, 0.50, 0.14, 0.45)
-        }
-        VisualKind::ArenaObject(_) => Color::srgb(0.30, 0.32, 0.33),
+        VisualKind::Projectile(kind) => match kind {
+            crate::simulation::ProjectileKind::SidearmRound => "projectiles/sidearm-round.png",
+            crate::simulation::ProjectileKind::ScattergunPellet => {
+                "projectiles/scattergun-pellet.png"
+            }
+            crate::simulation::ProjectileKind::Grenade => "projectiles/grenade.png",
+            crate::simulation::ProjectileKind::RepeaterRound => "projectiles/repeater-round.png",
+            crate::simulation::ProjectileKind::Bolt => "projectiles/bolt.png",
+            crate::simulation::ProjectileKind::BreachRound => "projectiles/breach-round.png",
+            crate::simulation::ProjectileKind::Spit => "projectiles/spit.png",
+        },
+        VisualKind::Pickup(kind) => match kind {
+            crate::simulation::PickupKind::Health => "pickups/health.png",
+            crate::simulation::PickupKind::Ammunition => "pickups/ammo.png",
+            crate::simulation::PickupKind::BuildUses => "pickups/grenades.png",
+        },
+        VisualKind::ArenaObject(kind) => match kind {
+            crate::simulation::ArenaObjectKind::StaticWall => "arena/wall-block.png",
+            crate::simulation::ArenaObjectKind::Entrance => "arena/entrance-marker.png",
+            crate::simulation::ArenaObjectKind::SpawnMarker => "arena/spawn-marker.png",
+            crate::simulation::ArenaObjectKind::Crate => "breakables/crate.png",
+            crate::simulation::ArenaObjectKind::ArenaDrum => "breakables/barrel.png",
+            crate::simulation::ArenaObjectKind::Barricade => "arena/buildable-wall.png",
+            crate::simulation::ArenaObjectKind::VolatileDrum => "weapons/volatile-drum.png",
+            crate::simulation::ArenaObjectKind::TripCharge => "weapons/trip-charge.png",
+            crate::simulation::ArenaObjectKind::RemoteCharge => "weapons/remote-charge.png",
+        },
+    };
+    format!("game/v1/{path}")
+}
+
+fn player_texture_path(visual: &VisualEntity) -> String {
+    let number = visual
+        .player_id
+        .as_ref()
+        .and_then(|player_id| player_id.0.rsplit('-').next())
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|number| *number > 0)
+        .unwrap_or(1);
+    let palette = (number - 1) % 16 + 1;
+    format!(
+        "game/v1/characters/player-p{palette:02}-{}.png",
+        direction_name(visual.rotation_radians)
+    )
+}
+
+fn direction_name(rotation_radians: f32) -> &'static str {
+    let octant = (rotation_radians / std::f32::consts::FRAC_PI_4).round() as i32;
+    match octant.rem_euclid(8) {
+        0 => "east",
+        1 => "northeast",
+        2 => "north",
+        3 => "northwest",
+        4 => "west",
+        5 => "southwest",
+        6 => "south",
+        _ => "southeast",
     }
 }
 

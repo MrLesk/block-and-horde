@@ -4,6 +4,7 @@ import type {
   MatchEndReason,
   PlayerSnapshot,
   WeaponDefinition,
+  WeaponId,
 } from './contracts'
 import { simulationTicksPerSecond } from './contracts'
 
@@ -68,6 +69,23 @@ export function cooldownLabel(inventory: InventoryItemSnapshot): string {
   return ticks === 0
     ? 'Ready'
     : `${Math.max(0.1, ticks / simulationTicksPerSecond).toFixed(1)}s`
+}
+
+const weaponIcons: Record<WeaponId, string> = {
+  sidearm: 'sidearm',
+  scattergun: 'scattergun',
+  grenade: 'grenade-tool',
+  repeater: 'repeater',
+  barricade: 'barricade',
+  volatileDrum: 'volatile-drum',
+  tripCharge: 'trip-charge',
+  boltDriver: 'bolt-driver',
+  remoteCharge: 'remote-charge',
+  breachLauncher: 'breach-launcher',
+}
+
+export function weaponIcon(weaponId: WeaponId): string {
+  return `/assets/game/v1/weapons/${weaponIcons[weaponId]}.png`
 }
 
 export function percentage(value: number, maximum: number): number {

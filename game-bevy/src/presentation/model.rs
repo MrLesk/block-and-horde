@@ -442,7 +442,21 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                 kind: VisualKind::Enemy(enemy.kind),
                 position: enemy.position,
                 size: Vector2 { x: size, y: size },
-                rotation_radians: 0.0,
+                rotation_radians: enemy
+                    .target_player_id
+                    .as_ref()
+                    .and_then(|target| {
+                        snapshot
+                            .players
+                            .iter()
+                            .find(|player| &player.player_id == target)
+                    })
+                    .map_or(0.0, |target| {
+                        aim_rotation(Vector2 {
+                            x: target.position.x - enemy.position.x,
+                            y: target.position.y - enemy.position.y,
+                        })
+                    }),
                 depth: actor_depth(enemy.position.y),
             },
         );

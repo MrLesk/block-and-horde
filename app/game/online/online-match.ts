@@ -11,6 +11,7 @@ import type {
 import type { BrowserInputHub } from '../runtime/input'
 import { FixedStepAccumulator } from '../runtime/local-match'
 import type { GamepadReading } from '../runtime/local-roster'
+import { presentationAudio } from '../runtime/audio'
 
 import { createControlMessage, type ControlEnvelope, type PeerIdentity, type RoomIdentity } from './contracts'
 
@@ -193,6 +194,7 @@ export class OnlineHostMatch {
   #forwardOutput(json: string): void {
     const output = JSON.parse(json) as StepOutput
     this.#options.runtime.presentStepOutput(json)
+    presentationAudio.present(json)
     let snapshot = output.publications.at(-1)
     let snapshotJson = snapshot ? JSON.stringify(snapshot) : ''
     if (!snapshot && output.events.some(event => event.kind.type === 'matchEnd')) {
@@ -337,7 +339,9 @@ export class OnlineGuestMatch {
 
   acceptControl(message: ControlEnvelope): void {
     if (message.type === 'control.gameplayEvents') {
-      this.#options.runtime.presentStepOutput(JSON.stringify({ publications: [], events: message.body.events }))
+      const output = JSON.stringify({ publications: [], events: message.body.events })
+      this.#options.runtime.presentStepOutput(output)
+      presentationAudio.present(output)
       return
     }
     if (message.type === 'control.results') {

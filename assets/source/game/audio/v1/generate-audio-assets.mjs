@@ -14,8 +14,8 @@ const assets = {
   'wave-clear': { duration: 0.48, base: 280, end: 690, noise: 0.08, tone: 0.64 },
   'wave-start': { duration: 0.4, base: 240, end: 118, noise: 0.22, tone: 0.58 },
   'weapon-grenade': { duration: 0.2, base: 118, end: 64, noise: 0.5, tone: 0.58 },
-  'weapon-pistol': { duration: 0.1, base: 540, end: 210, noise: 0.52, tone: 0.46 },
-  'weapon-shotgun': { duration: 0.18, base: 260, end: 94, noise: 0.78, tone: 0.58 },
+  'weapon-sidearm': { duration: 0.1, base: 540, end: 210, noise: 0.52, tone: 0.46 },
+  'weapon-scattergun': { duration: 0.18, base: 260, end: 94, noise: 0.78, tone: 0.58 },
 }
 
 await mkdir(outputDir, { recursive: true })

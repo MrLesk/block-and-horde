@@ -170,6 +170,8 @@ Audio is presentation-only and initializes after a player gesture permits
 browser playback. Weapons, impacts, explosions, pickups, wave changes, downed
 players, revives, placement rejection, and milestone unlocks use short,
 distinct cues. Audio timing never controls simulation or network behavior.
+The browser does not construct or play an audio clip before the first pointer
+or keyboard gesture. Gameplay events select sounds only after that permission.
 
 ## Asset Contract
 
@@ -196,6 +198,14 @@ compatible license. Runtime assets must have transparent edges where needed,
 stable orientation, readable combat-scale previews, and a manifest entry.
 Generated source art is not a runtime asset until it has been reviewed, cleaned,
 exported, registered, and recorded in attribution.
+
+The runtime manifest registers the complete directional actor set, all ten
+canonical weapon/tool icons, every projectile silhouette, arena objects,
+effects, interface textures, and presentation sounds. Bevy loads actor,
+projectile, pickup, and arena-object textures from the same runtime asset tree;
+Vue uses the canonical tool icons in fighter status cards. The TASK-107.5 source
+record beside its generated sheets records the built-in generation prompts,
+project ownership, export process, contact sheet, and combat-scale preview.
 
 Do not copy, trace, recolor, or imitate third-party game art, characters,
 interfaces, logos, audio, maps, or branding. Production assets must express

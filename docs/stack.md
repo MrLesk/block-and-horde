@@ -87,6 +87,9 @@ immutable snapshots and events; it never mutates the simulation. Bevy owns the
 arena canvas, world sprites, camera, sorting, transient effects, and in-world
 combat indicators. Vue owns the home, local ready room, host lobby, invite
 lobby, arena chrome, pause, results, room-ended, and unsupported-network views.
+Bevy resolves production entity textures from `public/assets/game/v1`, while
+Vue uses the same canonical tool exports for the fighter HUD. Presentation-only
+browser audio is event-driven and remains disabled until the first user gesture.
 
 Presentation admits snapshots by match ID and monotonic snapshot sequence. A
 new match retires the prior match ID and clears run-scoped scene and effect
