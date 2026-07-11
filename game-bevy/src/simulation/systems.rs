@@ -485,13 +485,15 @@ fn match_failure_system(world: &mut World) {
     }
 
     let players = sorted_entities_with::<Player>(world);
-    if players.is_empty()
-        || players.iter().any(|(_, entity)| {
-            world
-                .get::<Player>(*entity)
-                .is_some_and(|player| player.status == PlayerStatus::Alive)
-        })
-    {
+    if players.is_empty() {
+        finish_match(world, MatchEndReason::NoPlayersRemaining);
+        return;
+    }
+    if players.iter().any(|(_, entity)| {
+        world
+            .get::<Player>(*entity)
+            .is_some_and(|player| player.status == PlayerStatus::Alive)
+    }) {
         return;
     }
     finish_match(world, MatchEndReason::AllPlayersDown);

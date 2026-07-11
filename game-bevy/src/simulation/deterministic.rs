@@ -93,10 +93,11 @@ fn normalize_components(x: i32, y: i32) -> Direction {
     }
 
     let squared = (i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64;
-    let magnitude = integer_sqrt(squared).max(1) as i64;
-    if magnitude <= i64::from(INPUT_UNITS) {
+    let input_limit_squared = (i64::from(INPUT_UNITS) * i64::from(INPUT_UNITS)) as u64;
+    if squared <= input_limit_squared {
         return Direction { x, y };
     }
+    let magnitude = integer_sqrt_ceil(squared).max(1) as i64;
 
     Direction {
         x: (i64::from(x) * i64::from(INPUT_UNITS) / magnitude) as i32,
@@ -110,7 +111,7 @@ fn normalize_to_unit(x: i32, y: i32) -> Direction {
     }
 
     let squared = (i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64;
-    let magnitude = integer_sqrt(squared).max(1) as i64;
+    let magnitude = integer_sqrt_ceil(squared).max(1) as i64;
     Direction {
         x: (i64::from(x) * i64::from(INPUT_UNITS) / magnitude) as i32,
         y: (i64::from(y) * i64::from(INPUT_UNITS) / magnitude) as i32,
@@ -129,6 +130,15 @@ fn integer_sqrt(value: u64) -> u64 {
         next = (estimate + value / estimate) / 2;
     }
     estimate
+}
+
+fn integer_sqrt_ceil(value: u64) -> u64 {
+    let floor = integer_sqrt(value);
+    if floor * floor == value {
+        floor
+    } else {
+        floor + 1
+    }
 }
 
 pub(crate) fn squared_distance(left: Position, right: Position) -> u64 {
@@ -184,7 +194,18 @@ mod tests {
     #[test]
     fn diagonal_input_is_normalized_with_integer_math() {
         let direction = Direction::from_input(Vector2 { x: 1.0, y: 1.0 });
-        assert_eq!(direction, Direction { x: 7_071, y: 7_071 });
+        assert_eq!(direction, Direction { x: 7_070, y: 7_070 });
+    }
+
+    #[test]
+    fn near_axis_input_never_exceeds_configured_movement_magnitude() {
+        let direction = Direction::from_input(Vector2 { x: 0.0112, y: 1.0 });
+        assert_eq!(direction, Direction { x: 111, y: 9_999 });
+        assert!(
+            i64::from(direction.x) * i64::from(direction.x)
+                + i64::from(direction.y) * i64::from(direction.y)
+                <= i64::from(INPUT_UNITS) * i64::from(INPUT_UNITS)
+        );
     }
 
     #[test]

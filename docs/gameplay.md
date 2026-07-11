@@ -58,7 +58,8 @@ If a lobby host disconnects accidentally, the room waits for the same browser
 session for 60 seconds. Guests remain guests during that recovery window. If the
 host intentionally leaves the lobby, the first accepted guest becomes host. If
 the host is lost during a running match, the room ends. Guest disconnects remove
-that fighter and the remaining fighters continue.
+that fighter and the remaining fighters continue. If no fighters remain, the
+run ends immediately and the results record that no players remained.
 
 Restart returns connected players to the lobby for another run.
 

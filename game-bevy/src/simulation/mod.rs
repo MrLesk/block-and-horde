@@ -3,6 +3,7 @@ mod components;
 mod contracts;
 mod definitions;
 mod deterministic;
+mod event_serde;
 mod state;
 mod systems;
 mod wire_u64;

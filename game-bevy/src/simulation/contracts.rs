@@ -325,6 +325,8 @@ pub enum ConnectionOutcome {
 pub enum MatchEndReason {
     #[serde(rename = "allPlayersDown")]
     AllPlayersDown,
+    #[serde(rename = "noPlayersRemaining")]
+    NoPlayersRemaining,
     #[serde(rename = "hostEnded")]
     HostEnded,
 }
@@ -575,33 +577,38 @@ pub struct MatchEndEvent {
     pub result: MatchResult,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(tag = "type", content = "data", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum GameplayEventKind {
-    #[serde(rename = "weaponFire")]
     WeaponFire(WeaponFireEvent),
-    #[serde(rename = "damage")]
     Damage(DamageEvent),
-    #[serde(rename = "explosion")]
     Explosion(ExplosionEvent),
-    #[serde(rename = "pickup")]
     Pickup(PickupEvent),
-    #[serde(rename = "placementRejected")]
     PlacementRejected(PlacementRejectedEvent),
-    #[serde(rename = "structureDestruction")]
     StructureDestruction(StructureDestructionEvent),
-    #[serde(rename = "enemyDefeat")]
     EnemyDefeat(EnemyDefeatEvent),
-    #[serde(rename = "milestoneUnlock")]
     MilestoneUnlock(MilestoneUnlockEvent),
-    #[serde(rename = "waveTransition")]
     WaveTransition(WaveTransitionEvent),
-    #[serde(rename = "playerDown")]
     PlayerDown(PlayerDownEvent),
-    #[serde(rename = "playerRevive")]
     PlayerRevive(PlayerReviveEvent),
-    #[serde(rename = "matchEnd")]
     MatchEnd(MatchEndEvent),
+}
+
+impl Serialize for GameplayEventKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        super::event_serde::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for GameplayEventKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        super::event_serde::deserialize(deserializer)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

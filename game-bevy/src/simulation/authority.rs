@@ -214,6 +214,26 @@ impl MatchAuthority {
         registry.input_sources.remove(&source_id);
         drop(registry);
         despawn_stable_entity(self.app.world_mut(), stable_id, entity);
+
+        for (_, enemy_entity) in sorted_entities_with::<Enemy>(self.app.world()) {
+            let Some(mut enemy) = self.app.world_mut().get_mut::<Enemy>(enemy_entity) else {
+                continue;
+            };
+            if enemy.target_player_id.as_ref() == Some(player_id) {
+                enemy.target_player_id = None;
+            }
+        }
+
+        let phase = self.app.world().resource::<MatchState>().phase;
+        let no_players_remaining = self
+            .app
+            .world()
+            .resource::<EntityRegistry>()
+            .players
+            .is_empty();
+        if no_players_remaining && matches!(phase, MatchPhase::Running | MatchPhase::Paused) {
+            finish_match(self.app.world_mut(), MatchEndReason::NoPlayersRemaining);
+        }
         Ok(())
     }
 

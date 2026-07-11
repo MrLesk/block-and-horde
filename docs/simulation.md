@@ -116,6 +116,10 @@ The match ends when every active player is down and no revive can complete.
 The run result records score, wave reached, survival time, and enemy defeats.
 Restart creates a new run seed and resets all run progress.
 
+Removing a fighter clears every enemy target that references that player. If a
+running or paused match has no registered fighters afterward, it ends
+immediately with the `noPlayersRemaining` result.
+
 ## Weapons, Tools, And Pickups
 
 Players start with unlimited Sidearm ammo, six Barricade uses, and three

@@ -236,8 +236,9 @@ thresholds.
 
 Guests join only in the lobby. There are no spectators, running joins, or
 running rejoins. A lobby guest disconnect removes that guest. A running guest
-disconnect removes the fighter and the match continues. A running host loss
-ends the room.
+disconnect removes the fighter and the match continues while another fighter
+remains. Removing the final fighter ends the match with `noPlayersRemaining`.
+A running host loss ends the room.
 
 Gameplay liveness and latency checks use DataChannel pings. Signaling WebSockets
 do not carry gameplay health traffic.

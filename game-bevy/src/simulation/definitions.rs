@@ -107,7 +107,7 @@ struct WeaponTuning {
     capacity: Option<u16>,
     cooldown_ticks: u16,
     damage: u16,
-    projectile_speed_per_second: f32,
+    projectile_speed_per_tick: i32,
 }
 
 const WEAPON_TUNING: [WeaponTuning; 10] = [
@@ -121,7 +121,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: None,
         cooldown_ticks: SIDEARM_COOLDOWN_TICKS,
         damage: SIDEARM_DAMAGE,
-        projectile_speed_per_second: 24.0,
+        projectile_speed_per_tick: SIDEARM_PROJECTILE_SPEED_PER_TICK,
     },
     WeaponTuning {
         id: WeaponId::Scattergun,
@@ -133,7 +133,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(24),
         cooldown_ticks: 42,
         damage: 12,
-        projectile_speed_per_second: 20.0,
+        projectile_speed_per_tick: 333,
     },
     WeaponTuning {
         id: WeaponId::Grenade,
@@ -145,7 +145,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(6),
         cooldown_ticks: 72,
         damage: 70,
-        projectile_speed_per_second: 9.0,
+        projectile_speed_per_tick: 150,
     },
     WeaponTuning {
         id: WeaponId::Repeater,
@@ -157,7 +157,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(120),
         cooldown_ticks: 6,
         damage: 14,
-        projectile_speed_per_second: 30.0,
+        projectile_speed_per_tick: 500,
     },
     WeaponTuning {
         id: WeaponId::Barricade,
@@ -169,7 +169,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(6),
         cooldown_ticks: 30,
         damage: 0,
-        projectile_speed_per_second: 0.0,
+        projectile_speed_per_tick: 0,
     },
     WeaponTuning {
         id: WeaponId::VolatileDrum,
@@ -181,7 +181,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(3),
         cooldown_ticks: 45,
         damage: 70,
-        projectile_speed_per_second: 0.0,
+        projectile_speed_per_tick: 0,
     },
     WeaponTuning {
         id: WeaponId::TripCharge,
@@ -193,7 +193,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(4),
         cooldown_ticks: 30,
         damage: 80,
-        projectile_speed_per_second: 0.0,
+        projectile_speed_per_tick: 0,
     },
     WeaponTuning {
         id: WeaponId::BoltDriver,
@@ -205,7 +205,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(10),
         cooldown_ticks: 60,
         damage: 100,
-        projectile_speed_per_second: 32.0,
+        projectile_speed_per_tick: 533,
     },
     WeaponTuning {
         id: WeaponId::RemoteCharge,
@@ -217,7 +217,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(4),
         cooldown_ticks: 30,
         damage: 90,
-        projectile_speed_per_second: 0.0,
+        projectile_speed_per_tick: 0,
     },
     WeaponTuning {
         id: WeaponId::BreachLauncher,
@@ -229,7 +229,7 @@ const WEAPON_TUNING: [WeaponTuning; 10] = [
         capacity: Some(8),
         cooldown_ticks: 54,
         damage: 85,
-        projectile_speed_per_second: 18.0,
+        projectile_speed_per_tick: 300,
     },
 ];
 
@@ -246,7 +246,13 @@ pub fn weapon_definitions() -> Vec<WeaponDefinition> {
             capacity: definition.capacity,
             cooldown_ticks: definition.cooldown_ticks,
             damage: definition.damage,
-            projectile_speed_per_second: definition.projectile_speed_per_second,
+            projectile_speed_per_second: projectile_speed_per_second(
+                definition.projectile_speed_per_tick,
+            ),
         })
         .collect()
+}
+
+fn projectile_speed_per_second(speed_per_tick: i32) -> f32 {
+    speed_per_tick as f32 * f32::from(SIMULATION_HZ) / WORLD_UNITS_PER_METER as f32
 }
