@@ -188,7 +188,7 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
     authority.start().unwrap();
     authority.disable_waves_for_test();
     authority.set_wave_for_test(100, WaveStatus::Active, 0, u64::MAX, None);
-    for index in 0..128 {
+    for index in 0..96 {
         authority.spawn_enemy_for_test(
             EnemyKind::Zombie,
             Vector2 {
@@ -213,9 +213,9 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
 
     let snapshot = authority.snapshot();
     assert_eq!(snapshot.players.len(), 100);
-    assert_eq!(snapshot.enemies.len(), 128);
+    assert_eq!(snapshot.enemies.len(), 96);
     assert_eq!(snapshot.wave.number, 100);
-    assert_eq!(snapshot.wave.active_enemies, 128);
+    assert_eq!(snapshot.wave.active_enemies, 96);
     assert!(snapshot
         .enemies
         .iter()

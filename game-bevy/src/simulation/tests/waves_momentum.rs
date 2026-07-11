@@ -370,7 +370,7 @@ fn waves_introduce_roles_scale_health_and_use_centralized_budget_and_spawn_caps(
         }
     }
 
-    assert_eq!(crate::simulation::definitions::wave_budget(100), 128);
+    assert_eq!(crate::simulation::definitions::wave_budget(100), 96);
     assert_eq!(crate::simulation::definitions::wave_spawn_interval(100), 15);
 
     let mut capped = started_authority(1_405);

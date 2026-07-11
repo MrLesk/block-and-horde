@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 10:31'
+updated_date: '2026-07-11 10:33'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -63,12 +63,16 @@ Validation passed: cargo fmt/check/test (100 tests), strict clippy with warnings
 Final wave semantic review reopened the task to align the endless-wave budget ceiling with the 128-enemy operational cap, validate remaining-plus-existing budget and role introductions, and make the supported 100-peer fixture a reachable late-wave state.
 
 Final wave correction completed: the wave-budget ceiling is directly bound to the 128-active-enemy authority cap; snapshot validation rejects waves where existing enemies plus remaining spawns exceed the wave budget and rejects enemy roles before their introduction wave. The supported 100-peer fixture now uses a reachable wave-100 active state with exactly 128 scaled enemies and encodes to 69,798 bytes. Validation passed with 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run, Worker smoke, formatting, lint, and typecheck.
+
+Final specification review reopened the task: preserve the canonical 96-enemy per-wave budget independently from the 128-enemy operational spawn guard, while retaining strict snapshot wave-budget and role-introduction validation. Rebuild and remeasure the supported 100-peer late-wave fixture with 96 production-valid enemies.
+
+Final specification correction completed. The canonical endless-wave budget ceiling remains 96 and is deliberately independent from the 128-enemy operational spawn safety cap. Strict snapshot validation still rejects existing-plus-remaining counts above the wave budget and roles before their introduction wave. The supported 100-peer wave-100 Active fixture now contains exactly 96 enemies at exact scaled health and encodes to 69,254 bytes. Validation passed with 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run, Worker smoke, formatting, lint, and typecheck.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Hardened authoritative simulation publication and strict snapshot acceptance, including atomic capacity handling, canonical semantic validation, production lifecycle/result coverage, and a reachable 100-peer late-wave fixture. The wave ceiling is tied directly to the 128-active-enemy cap, and accepted snapshots enforce wave budgets and role introductions. Verified by 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run and Worker smoke; the supported fixture encodes to 69,798 bytes.
+Hardened authoritative simulation publication and strict snapshot acceptance, including atomic capacity handling, canonical semantic validation, production lifecycle/result coverage, and a reachable 100-peer late-wave fixture. Accepted snapshots enforce the canonical 96-enemy wave budget and enemy role introductions, while the independent 128-enemy limit remains an operational spawn safety guard. Verified by 100 Rust tests, 4 app tests, warning-free Clippy, release WASM, Cloudflare dry-run and Worker smoke; the supported fixture encodes to 69,254 bytes.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

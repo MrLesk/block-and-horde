@@ -94,9 +94,9 @@ no ammunition, and starts no cooldown. A Spitter at projectile capacity also
 creates nothing and starts no cooldown. A full pickup budget suppresses a new
 drop without removing an existing pickup.
 
-The supported 100-peer fixture with 100 fighters, 128 enemies, 1,024
+The supported 100-peer fixture with 100 fighters, 96 enemies, 1,024
 projectiles, 256 pickups, and 256 player-built objects encodes one binary
-snapshot to 69,798 bytes under the 2 MiB state-packet limit. This fixture is a
+snapshot to 69,254 bytes under the 2 MiB state-packet limit. This fixture is a
 release validation target, not a player maximum. Admission remains uncapped;
 larger rooms are best-effort and must still fit each complete snapshot inside
 the packet limit.
@@ -305,10 +305,11 @@ Spitters on wave 4. Later waves increase enemy budget, health pressure, and
 mixed-role density within authoritative enemy and body caps. The run has no boss
 wave and never reaches a victory phase.
 
-The wave budget is `min(4 + 2 x (wave - 1), 128)`. A 120-tick intermission begins
+The wave budget is `min(4 + 2 x (wave - 1), 96)`. A 120-tick intermission begins
 on the exact clear tick. Spawn-warning intervals start at 45 ticks and decrease
-by two per wave to 15 ticks. Active and spawning enemies share a cap of 128;
-spawning waits without consuming budget while that cap is full. Enemy maximum
+by two per wave to 15 ticks. Active and spawning enemies share an independent
+operational safety cap of 128; spawning waits without consuming budget while
+that cap is full. Enemy maximum
 health scales by `min(100 + 5 x (wave - 1), 300)` percent with integer floor.
 Only the first spawn guarantees Runner on wave 2, Brute on wave 3, and Spitter
 on wave 4. Every other spawn, including wave 5 and later, uses capped weights

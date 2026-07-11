@@ -2,8 +2,6 @@ use super::contracts::{
     ArenaObjectKind, EnemyKind, MilestoneId, PickupKind, ProjectileKind, WeaponActionKind,
     WeaponDefinition, WeaponId,
 };
-use super::limits::MAX_ACTIVE_ENEMIES;
-
 pub const SIMULATION_HZ: u16 = 60;
 pub const SNAPSHOT_HZ: u16 = 20;
 pub const SNAPSHOT_INTERVAL_TICKS: u64 = (SIMULATION_HZ / SNAPSHOT_HZ) as u64;
@@ -68,7 +66,7 @@ pub const ENEMY_SPAWN_WARNING_TICKS: u64 = 30;
 pub const WAVE_INTERMISSION_TICKS: u64 = 120;
 pub const WAVE_BASE_BUDGET: u16 = 4;
 pub const WAVE_BUDGET_INCREASE: u16 = 2;
-pub const WAVE_BUDGET_MAXIMUM: u16 = MAX_ACTIVE_ENEMIES as u16;
+pub const WAVE_BUDGET_MAXIMUM: u16 = 96;
 pub const WAVE_SPAWN_INTERVAL_DECREASE_TICKS: u64 = 2;
 pub const WAVE_SPAWN_INTERVAL_MINIMUM_TICKS: u64 = 15;
 pub const ENEMY_HEALTH_INCREASE_PERCENT_PER_WAVE: u32 = 5;

@@ -212,9 +212,10 @@ Wave introductions are fixed:
 Enemies enter through readable warnings, choose living players as targets, and
 interact with the structures players place. Waves continue without bosses.
 Each cleared wave has a 120-tick intermission. Wave enemy budget is
-`min(4 + 2 x (wave - 1), 128)`, the interval between spawn warnings falls from
-45 ticks by two ticks per wave to a minimum of 15, and no more than 128 enemies
-may be active or spawning at once. Each wave raises enemy maximum health by 5%
+`min(4 + 2 x (wave - 1), 96)`, the interval between spawn warnings falls from
+45 ticks by two ticks per wave to a minimum of 15. An independent operational
+safety cap allows no more than 128 enemies to be active or spawning at once.
+Each wave raises enemy maximum health by 5%
 of base health, using integer floor and capping at 300% of base health. The
 first spawn of wave two, wave three, and wave four is guaranteed as Runner,
 Brute, and Spitter respectively. Every other spawn, including every spawn in
