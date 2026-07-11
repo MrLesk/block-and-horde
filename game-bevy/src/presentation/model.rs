@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::prelude::Resource;
+use serde::Serialize;
 
 use crate::simulation::{
     ArenaObjectKind, ArenaObjectStatus, EnemyKind, EventId, GameplayEvent, GameplayEventKind,
@@ -20,6 +21,27 @@ const LARGE_CORRECTION_DISTANCE: f32 = 3.0;
 pub struct CameraFrame {
     pub center: Vector2,
     pub vertical_world_size: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationDiagnostics {
+    pub focused_player_count: usize,
+    pub presented_player_count: usize,
+    pub camera_center: Vector2,
+    pub camera_vertical_world_size: f32,
+}
+
+impl Default for PresentationDiagnostics {
+    fn default() -> Self {
+        let camera = CameraFrame::default();
+        Self {
+            focused_player_count: 0,
+            presented_player_count: 0,
+            camera_center: camera.center,
+            camera_vertical_world_size: camera.vertical_world_size,
+        }
+    }
 }
 
 impl Default for CameraFrame {
@@ -182,6 +204,19 @@ impl PresentationModel {
 
     pub fn match_id(&self) -> Option<&MatchId> {
         self.match_id.as_ref()
+    }
+
+    pub fn diagnostics(&self) -> PresentationDiagnostics {
+        PresentationDiagnostics {
+            focused_player_count: self.focus_player_ids.len(),
+            presented_player_count: self
+                .entities
+                .values()
+                .filter(|entity| entity.kind == VisualKind::Player)
+                .count(),
+            camera_center: self.camera.center,
+            camera_vertical_world_size: self.camera.vertical_world_size,
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -617,6 +652,35 @@ mod tests {
 
         assert_eq!(model.camera.center, Vector2 { x: 0.0, y: 2.0 });
         assert_eq!(model.camera.vertical_world_size, 14.5);
+    }
+
+    #[test]
+    fn diagnostics_cover_all_sixteen_focused_presented_fighters_and_camera() {
+        let positions = (0..16)
+            .map(|index| ((index % 4) as f32 * 4.0, (index / 4) as f32 * 4.0))
+            .collect::<Vec<_>>();
+        let snapshot = snapshot_with_players(&positions);
+        let mut model = PresentationModel::default();
+        model.set_viewport_aspect(16.0 / 9.0);
+        model.set_focus(
+            (1..=16)
+                .map(|index| PlayerId(format!("player-{index}")))
+                .collect(),
+        );
+        model.apply(StepOutput {
+            publications: vec![snapshot],
+            events: Vec::new(),
+        });
+
+        assert_eq!(
+            model.diagnostics(),
+            PresentationDiagnostics {
+                focused_player_count: 16,
+                presented_player_count: 16,
+                camera_center: Vector2 { x: 6.0, y: 6.0 },
+                camera_vertical_world_size: 17.0,
+            }
+        );
     }
 
     #[test]

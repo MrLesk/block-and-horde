@@ -95,6 +95,10 @@ Accepted 20 Hz snapshots interpolate moving entities over 50 milliseconds.
 Spawns and destruction appear immediately, and corrections beyond three world
 units snap to the host position. Scene, effect, camera, and moving-entity
 revisions prevent unchanged presentation systems from reconciling every frame.
+The browser package also exposes read-only presentation diagnostics for release
+validation: focused fighter count, presented fighter count, and the current
+camera frame. The diagnostics contain no authority handle and cannot change
+simulation or presentation state.
 
 Guests interpolate host-authored state. A guest may predict only movement for
 its own fighter and immediate feedback for that fighter's weapon action. Enemy

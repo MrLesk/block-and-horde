@@ -15,7 +15,7 @@ use wasm_bindgen::JsValue;
 use crate::simulation::{EventId, PlayerId, StableId, StepOutput};
 
 use super::{
-    model::{EffectKind, PresentationModel, VisualEntity, VisualKind},
+    model::{EffectKind, PresentationDiagnostics, PresentationModel, VisualEntity, VisualKind},
     PresentationInbox, GAME_CANVAS_SELECTOR,
 };
 
@@ -26,6 +26,7 @@ thread_local! {
     static REQUESTED_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static APPLIED_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static WAKE_PRESENTATION: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
+    static DIAGNOSTICS: RefCell<PresentationDiagnostics> = RefCell::new(PresentationDiagnostics::default());
 }
 
 #[derive(Component)]
@@ -71,6 +72,10 @@ pub(crate) fn set_active(active: bool) {
 
 pub(crate) fn active() -> bool {
     APPLIED_ACTIVE.with(Cell::get)
+}
+
+pub(crate) fn diagnostics() -> PresentationDiagnostics {
+    DIAGNOSTICS.with(|diagnostics| diagnostics.borrow().clone())
 }
 
 fn requested_active() -> bool {
@@ -126,6 +131,7 @@ pub(crate) fn start() -> Result<(), JsValue> {
                 apply_interpolation,
                 reconcile_effects,
                 apply_camera,
+                publish_diagnostics,
             )
                 .chain(),
         )
@@ -362,6 +368,13 @@ fn apply_camera(
         };
     }
     scene.camera_revision = camera_revision;
+}
+
+fn publish_diagnostics(activity: Res<PresentationActivity>, model: Res<PresentationModel>) {
+    if !activity.active {
+        return;
+    }
+    DIAGNOSTICS.with(|diagnostics| *diagnostics.borrow_mut() = model.diagnostics());
 }
 
 fn visual_components(visual: &VisualEntity) -> (Sprite, Transform) {

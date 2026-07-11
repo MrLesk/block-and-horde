@@ -24,6 +24,7 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
   const item = selectedItem(props.snapshot, player)
   return {
     fighter,
+    inventory: item.inventory,
     player,
     weaponName: item.definition.playerName,
     supplies: supplyLabel(item.definition, item.inventory),
@@ -72,6 +73,13 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
       <article
         v-for="card in fighterCards"
         :key="card.fighter.playerId"
+        :data-aim-x="card.player.aim.x"
+        :data-aim-y="card.player.aim.y"
+        :data-cooldown-ticks="card.inventory.cooldownTicksRemaining"
+        :data-player-id="card.fighter.playerId"
+        :data-position-x="card.player.position.x"
+        :data-position-y="card.player.position.y"
+        :data-selected-weapon="card.player.selectedWeaponId"
         class="fighter-card min-w-44 flex-1 basis-44 border bg-[#080a08]/92 shadow-lg shadow-black/40"
         :class="card.player.status === 'downed' ? 'border-[#ff6f65]' : 'border-[#8d8064]/55'"
         :aria-label="`Player ${card.fighter.playerNumber} status`"
@@ -93,7 +101,7 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
               <span class="flex items-center gap-1"><Activity :size="12" /> Health</span>
               <span>{{ card.player.health }}/{{ card.player.maximumHealth }}</span>
             </div>
-            <div class="h-1.5 bg-black/60" role="progressbar" :aria-valuenow="card.player.health" aria-valuemin="0" :aria-valuemax="card.player.maximumHealth">
+            <div class="h-1.5 bg-black/60" role="progressbar" :aria-label="`Player ${card.fighter.playerNumber} health`" :aria-valuenow="card.player.health" aria-valuemin="0" :aria-valuemax="card.player.maximumHealth">
               <div class="h-full bg-[#7fbd72]" :style="{ width: `${card.healthPercent}%` }" />
             </div>
           </div>
@@ -102,7 +110,7 @@ const fighterCards = computed(() => props.fighters.map((fighter) => {
               <span class="flex items-center gap-1"><Cross :size="12" /> Revive</span>
               <span>{{ Math.round(card.revivePercent) }}%</span>
             </div>
-            <div class="mt-1 h-1.5 bg-black/60">
+            <div class="mt-1 h-1.5 bg-black/60" role="progressbar" :aria-label="`Player ${card.fighter.playerNumber} revive progress`" :aria-valuenow="card.player.revive?.progressTicks ?? 0" aria-valuemin="0" :aria-valuemax="card.player.revive?.requiredTicks ?? 0">
               <div class="h-full bg-[#ff806f]" :style="{ width: `${card.revivePercent}%` }" />
             </div>
           </div>

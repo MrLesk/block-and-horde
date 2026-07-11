@@ -255,6 +255,7 @@ export interface BrowserGameRuntime {
   presentSnapshot: (snapshot: string) => void
   presentStepOutput: (output: string) => void
   presentationActive: () => boolean
+  presentationDiagnostics: () => string
   setPresentationActive: (active: boolean) => void
   setPresentationFocus: (playerIds: string) => void
   startPresentation: () => void

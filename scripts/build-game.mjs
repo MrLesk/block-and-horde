@@ -51,6 +51,10 @@ const presentation = JSON.parse(generated.presentationContract())
 if (presentation.canvasSelector !== '#block-and-horde-canvas') {
   throw new Error('The generated game package has an unexpected canvas contract.')
 }
+const diagnostics = JSON.parse(generated.presentationDiagnostics())
+if (diagnostics.focusedPlayerCount !== 0 || diagnostics.presentedPlayerCount !== 0) {
+  throw new Error('The generated game package has unexpected initial presentation state.')
+}
 const wasmBytes = statSync(browserWasm).size
 if (wasmBytes >= cloudflareAssetLimitBytes) {
   throw new Error(`The generated WASM is ${wasmBytes} bytes; Cloudflare assets must stay below ${cloudflareAssetLimitBytes} bytes.`)

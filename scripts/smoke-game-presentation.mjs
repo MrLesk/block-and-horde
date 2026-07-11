@@ -69,6 +69,22 @@ try {
     await page.locator('[data-player-id="local-player-1"]').count() === 1,
     'The ready room did not start with the keyboard/touch fighter.',
   )
+  await page.getByRole('button', { name: 'Start Fight' }).click()
+  await page.getByRole('region', { name: 'Fight status' }).waitFor()
+  assert(
+    await page.locator('.fighter-card').count() === 1,
+    'The solo fight did not retain its fighter in the arena HUD.',
+  )
+  await page.keyboard.press('Escape')
+  await page.getByRole('heading', { name: 'Catch your breath' }).waitFor()
+  await page.getByRole('button', { name: 'Resume Fight' }).click()
+  await page.getByRole('heading', { name: 'The horde broke through' }).waitFor({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Fight Again' }).click()
+  await page.getByRole('region', { name: 'Fight status' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'End Fight' }).click()
+  await page.getByRole('button', { name: 'Ready Room' }).click()
+  await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
   await page.evaluate(() => {
     window.blockAndHordeTestGamepads = Array.from({ length: 15 }, (_, index) => ({
       index,
@@ -82,6 +98,10 @@ try {
     }))
   })
   await page.locator('[data-player-id="local-player-16"]').waitFor()
+  assert(
+    await page.locator('[data-player-id^="local-player-"]').count() === 16,
+    'The ready room did not retain all sixteen local fighter slots.',
+  )
   await page.evaluate(() => {
     window.blockAndHordeTestGamepads[0].connected = false
   })
@@ -99,11 +119,103 @@ try {
   await page.getByRole('button', { name: 'Start Fight' }).click()
   await page.getByRole('region', { name: 'Fight status' }).waitFor()
   await page.getByText('Momentum', { exact: true }).waitFor()
+  assert(
+    await page.locator('.fighter-card').count() === 16,
+    'The arena HUD did not retain all sixteen local fighters.',
+  )
+  await page.locator('.fighter-card[data-player-id="local-player-16"]').scrollIntoViewIfNeeded()
+  assert(
+    await page.locator('.fighter-card[data-player-id="local-player-16"]').isVisible(),
+    'Player 16 was not reachable in the arena HUD.',
+  )
   await page.waitForFunction(() => {
     const runtime = window.blockAndHordePresentation
     const canvas = document.querySelector('#block-and-horde-canvas')
     return runtime?.presentationActive() === true && canvas?.dataset.presentation === 'mounted'
   })
+  await page.waitForFunction(() => {
+    const runtime = window.blockAndHordePresentation
+    if (!runtime) {
+      return false
+    }
+    const diagnostics = JSON.parse(runtime.presentationDiagnostics())
+    return diagnostics.focusedPlayerCount === 16
+      && diagnostics.presentedPlayerCount === 16
+      && Number.isFinite(diagnostics.cameraCenter.x)
+      && Number.isFinite(diagnostics.cameraCenter.y)
+      && diagnostics.cameraVerticalWorldSize > 0
+  })
+  const keyboardStart = await fighterState(page, 'local-player-1')
+  await page.keyboard.down('KeyD')
+  await page.waitForFunction(({ playerId, startingX }) => (
+    Number(document.querySelector(`.fighter-card[data-player-id="${playerId}"]`)
+      ?.getAttribute('data-position-x')) > startingX + 0.05
+  ), { playerId: 'local-player-1', startingX: keyboardStart.positionX })
+  await page.keyboard.up('KeyD')
+  await page.keyboard.press('KeyE')
+  await page.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-selected-weapon') === 'barricade'
+  ))
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[5] = { pressed: true, value: 1 }
+  })
+  await page.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-2"]')
+      ?.getAttribute('data-selected-weapon') === 'barricade'
+  ))
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[5] = { pressed: false, value: 0 }
+  })
+  await page.waitForTimeout(100)
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[4] = { pressed: true, value: 1 }
+  })
+  await page.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-2"]')
+      ?.getAttribute('data-selected-weapon') === 'sidearm'
+  ))
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[4] = { pressed: false, value: 0 }
+  })
+  const gamepadStart = await fighterState(page, 'local-player-2')
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].axes = [1, 0, 0, -1]
+    window.blockAndHordeTestGamepads[0].buttons[7] = { pressed: true, value: 1 }
+  })
+  await page.waitForFunction(({ playerId, startingX }) => {
+    const fighter = document.querySelector(`.fighter-card[data-player-id="${playerId}"]`)
+    return Number(fighter?.getAttribute('data-position-x')) > startingX + 0.05
+      && Number(fighter?.getAttribute('data-aim-y')) > 0.5
+      && Number(fighter?.getAttribute('data-cooldown-ticks')) > 0
+  }, { playerId: 'local-player-2', startingX: gamepadStart.positionX })
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].axes = [0, 0, 0, 0]
+    window.blockAndHordeTestGamepads[0].buttons[7] = { pressed: false, value: 0 }
+  })
+  await page.keyboard.press('KeyQ')
+  await page.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-selected-weapon') === 'sidearm'
+  ))
+  const canvasBounds = await canvas.boundingBox()
+  assert(canvasBounds, 'The arena canvas did not have a rendered mouse target.')
+  await page.mouse.move(
+    canvasBounds.x + canvasBounds.width * 0.7,
+    canvasBounds.y + canvasBounds.height * 0.4,
+  )
+  await page.waitForFunction(() => (
+    Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-aim-y')) > 0.1
+  ))
+  await page.mouse.down()
+  await page.waitForFunction(() => {
+    const cooldown = Number(document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-cooldown-ticks'))
+    return cooldown > 0
+  })
+  await page.mouse.up()
+  await page.screenshot({ path: '/tmp/block-and-horde-sixteen-local.png' })
 
   await page.keyboard.press('Escape')
   await page.getByRole('heading', { name: 'Catch your breath' }).waitFor()
@@ -143,6 +255,7 @@ try {
     const matchId = JSON.parse(snapshot).matchId
     arena.dataset.persistenceToken = 'persistent-arena'
     arena.dataset.submittedMatch = matchId
+    window.blockAndHordeRuntimeReference = runtime
     return matchId
   })
   assert(submittedMatch, 'The browser presentation did not accept a host snapshot.')
@@ -176,6 +289,12 @@ try {
   assert(
     await page.evaluate(() => window.blockAndHordePresentation?.presentationActive()),
     'The presentation did not reactivate on the second game visit.',
+  )
+  assert(
+    await page.evaluate(() => (
+      window.blockAndHordePresentation === window.blockAndHordeRuntimeReference
+    )),
+    'The second game visit loaded a second browser runtime instance.',
   )
   assert(await canvas.count() === 1, 'A second arena canvas was mounted.')
   assert(
@@ -213,6 +332,85 @@ try {
   await mobile.getByRole('heading', { name: 'Ready Room' }).waitFor()
   await mobile.getByRole('button', { name: 'Start Fight' }).click()
   await mobile.getByRole('button', { name: 'Pause fight' }).waitFor()
+  await mobile.getByRole('button', { name: 'Next weapon' }).click()
+  await mobile.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-selected-weapon') === 'barricade'
+  ))
+  await mobile.getByRole('button', { name: 'Previous weapon' }).click()
+  await mobile.waitForFunction(() => (
+    document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+      ?.getAttribute('data-selected-weapon') === 'sidearm'
+  ))
+  const moveControl = mobile.getByLabel('Move')
+  const moveBounds = await moveControl.boundingBox()
+  assert(moveBounds, 'The touch movement control did not have a rendered hit area.')
+  const touchMoveStart = await fighterState(mobile, 'local-player-1')
+  const touchSession = await mobile.context().newCDPSession(mobile)
+  const touchY = moveBounds.y + moveBounds.height / 2
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{
+      id: 41,
+      x: moveBounds.x + moveBounds.width / 4,
+      y: touchY,
+    }],
+  })
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{
+      id: 41,
+      x: moveBounds.x + moveBounds.width / 2,
+      y: touchY,
+    }],
+  })
+  await mobile.waitForFunction(({ playerId, startingX }) => (
+    Number(document.querySelector(`.fighter-card[data-player-id="${playerId}"]`)
+      ?.getAttribute('data-position-x')) > startingX + 0.05
+  ), { playerId: 'local-player-1', startingX: touchMoveStart.positionX })
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+  await mobile.waitForTimeout(100)
+  const touchReleased = await fighterState(mobile, 'local-player-1')
+  await mobile.waitForTimeout(200)
+  const touchStopped = await fighterState(mobile, 'local-player-1')
+  assert(
+    Math.abs(touchStopped.positionX - touchReleased.positionX) < 0.02,
+    'Touch movement continued after the movement control was released.',
+  )
+  const aimControl = mobile.getByLabel('Aim and fire')
+  const aimBounds = await aimControl.boundingBox()
+  assert(aimBounds, 'The touch aim control did not have a rendered hit area.')
+  const aimY = aimBounds.y + aimBounds.height / 2
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{
+      id: 42,
+      x: aimBounds.x + aimBounds.width / 4,
+      y: aimY,
+    }],
+  })
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{
+      id: 42,
+      x: aimBounds.x + aimBounds.width / 2,
+      y: aimY,
+    }],
+  })
+  await mobile.waitForFunction(() => {
+    const fighter = document.querySelector('.fighter-card[data-player-id="local-player-1"]')
+    return Number(fighter?.getAttribute('data-aim-x')) > 0.5
+      && Number(fighter?.getAttribute('data-cooldown-ticks')) > 0
+  })
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+  await touchSession.detach()
+  await mobile.screenshot({ path: '/tmp/block-and-horde-mobile-active.png' })
   await mobile.getByRole('button', { name: 'Pause fight' }).click()
   await mobile.getByRole('heading', { name: 'Catch your breath' }).waitFor()
   await mobile.screenshot({ path: '/tmp/block-and-horde-mobile.png' })
@@ -270,4 +468,15 @@ function assert(condition, message) {
   if (!condition) {
     throw new Error(message)
   }
+}
+
+async function fighterState(page, playerId) {
+  return page.locator(`.fighter-card[data-player-id="${playerId}"]`).evaluate(element => ({
+    aimX: Number(element.getAttribute('data-aim-x')),
+    aimY: Number(element.getAttribute('data-aim-y')),
+    cooldownTicks: Number(element.getAttribute('data-cooldown-ticks')),
+    positionX: Number(element.getAttribute('data-position-x')),
+    positionY: Number(element.getAttribute('data-position-y')),
+    selectedWeapon: element.getAttribute('data-selected-weapon'),
+  }))
 }
