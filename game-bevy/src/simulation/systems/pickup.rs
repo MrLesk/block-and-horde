@@ -40,10 +40,9 @@ pub(super) fn pickup_system(world: &mut World) {
             .collect::<Vec<_>>();
         candidates.sort_unstable_by_key(|candidate| (candidate.0, candidate.1));
 
-        let collected = candidates.into_iter().find_map(|(_, _, player_entity)| {
-            apply_pickup(world, player_entity, pickup)
-                .map(|(player_id, weapon_id, amount)| (player_id, weapon_id, amount))
-        });
+        let collected = candidates
+            .into_iter()
+            .find_map(|(_, _, player_entity)| apply_pickup(world, player_entity, pickup));
         let Some((player_id, weapon_id, amount)) = collected else {
             continue;
         };

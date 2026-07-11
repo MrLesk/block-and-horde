@@ -102,14 +102,15 @@ impl MatchAuthority {
             .get_mut::<Spatial>(entity)
             .unwrap()
             .position = to_position(position);
-        let mut player = self.app.world_mut().get_mut::<Player>(entity).unwrap();
-        player.health = health;
-        player.status = status;
-        if status == PlayerStatus::Downed {
-            player.movement = Default::default();
-            player.fire = false;
+        {
+            let mut player = self.app.world_mut().get_mut::<Player>(entity).unwrap();
+            player.health = health;
+            player.status = status;
+            if status == PlayerStatus::Downed {
+                player.movement = Default::default();
+                player.fire = false;
+            }
         }
-        drop(player);
         if status == PlayerStatus::Alive {
             *self.app.world_mut().get_mut::<ReviveState>(entity).unwrap() = ReviveState::default();
         }
