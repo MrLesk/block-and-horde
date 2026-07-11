@@ -1,11 +1,11 @@
 ---
 id: TASK-107
 title: Rebuild Block & Horde from the canonical product contract
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 22:49'
-updated_date: '2026-07-11 16:50'
+updated_date: '2026-07-11 17:16'
 labels: []
 dependencies: []
 ordinal: 129000
@@ -23,7 +23,7 @@ Replace the existing runtime with one clean browser-first implementation: Nuxt o
 - [x] #2 Local and invite play use the same host-authority contract and the complete fight-build-survive loop is playable
 - [x] #3 Online rooms use STUN-only direct WebRTC and show the canonical unsupported-network outcome when direct connection fails
 - [x] #4 Cloudflare handles static delivery and signaling without simulating or relaying gameplay
-- [ ] #5 Canonical docs, tests, operator docs, and validation commands describe and prove the shipped implementation
+- [x] #5 Canonical docs, tests, operator docs, and validation commands describe and prove the shipped implementation
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -40,9 +40,7 @@ Replace the existing runtime with one clean browser-first implementation: Nuxt o
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Completion audit reopened the rewrite: current source and unit coverage are strong, but guest-side movement/weapon feedback prediction, DataChannel health pings, real browser failure/retry proof, STUN candidate proof, and browser impairment proof require direct evidence. Historical commit subjects also require a separate destructive-history decision because current repository policy prohibits those references.
-
-Completion-audit hardening is implemented and fully validated. The only remaining acceptance issue is repository history: two pre-rewrite commit subjects contain prohibited external-reference language. Current tracked files are clean. Correcting history requires an explicit destructive rewrite and force-push decision.
+Completion-audit hardening is implemented and fully validated. Guest prediction, DataChannel health, exact connection timing, STUN discovery, browser impairment, direct-failure retry, and room cleanup have direct automated evidence. The authorized history rewrite changed only two historical commit messages, preserved every commit tree and the final repository tree, and removed the prohibited external-reference language from visible main history.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
