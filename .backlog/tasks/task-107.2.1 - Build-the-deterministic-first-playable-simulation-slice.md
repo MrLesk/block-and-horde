@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-10 23:57'
+updated_date: '2026-07-11 00:00'
 labels: []
 dependencies: []
 modified_files:
@@ -59,6 +59,8 @@ Define exact serde-backed public gameplay contracts and implement a seeded 60 Hz
 Implemented strict serde gameplay contracts, centralized first-slice tuning, deterministic integer-coordinate Bevy ECS authority, source-bound monotonic input validation, Sidearm combat, Zombie wave-one behavior, failure/results/restart, exact 20 Hz publication, and a direct wasm-bindgen boundary. Canonical docs already define this behavior, so no documentation text change was required. Validation passed: cargo test (19 tests), cargo check --all-targets, cargo fmt --check, wasm32 release build, and full bun run validate including lint, Nuxt typecheck, app tests, Cloudflare build/config/dry-run, Worker smoke, and diff check. Implementation remains In Progress only for the requested independent spec and quality review gate before push.
 
 Independent spec review P1 fixed: every public unsigned 64-bit contract value now uses strict canonical decimal strings in human-readable formats and native u64 values in binary serializers. JSON numbers, signs, leading zeros, and out-of-range values are rejected. Added exact token and above-2^53 round-trip coverage, bincode native-representation coverage, and WASM-facing JSON assertions. Updated protocol and simulation docs. Validation passed with 22 Rust tests, all-targets check, rustfmt, wasm32 release build, and full bun run validate.
+
+Final spec-test gap closed: authoritative simulation and WASM-facing tests now independently assert that root seed 501 derives run seed 11677519910397623013 and that raw JSON contains the exact quoted runSeed token. Removed circular payload-derived comparisons. Validation passed with 22 Rust tests, rustfmt, and the wasm32 release build.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

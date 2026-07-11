@@ -128,19 +128,17 @@ mod tests {
         let step_value: serde_json::Value = serde_json::from_str(&step_json).unwrap();
         assert_eq!(step_value["publications"][0]["hostTick"], "3");
         assert_eq!(step_value["publications"][0]["snapshotSequence"], "1");
-        assert!(step_value["publications"][0]["runSeed"].is_string());
+        assert!(step_json.contains(r#""runSeed":"11677519910397623013""#));
+        assert_eq!(
+            step_value["publications"][0]["runSeed"],
+            "11677519910397623013"
+        );
         let step: StepPublications = serde_json::from_str(&step_json).unwrap();
         assert_eq!(step.publications.len(), 1);
         assert_eq!(step.publications[0].host_tick, 3);
-        assert!(step.publications[0].run_seed > 9_007_199_254_740_992);
-        assert_eq!(
-            step_value["publications"][0]["runSeed"],
-            step.publications[0].run_seed.to_string()
-        );
+        assert_eq!(step.publications[0].run_seed, 11_677_519_910_397_623_013);
         let snapshot_json = authority.snapshot();
-        assert!(
-            snapshot_json.contains(&format!(r#""runSeed":"{}""#, step.publications[0].run_seed))
-        );
+        assert!(snapshot_json.contains(r#""runSeed":"11677519910397623013""#));
         let snapshot: GameplaySnapshot = serde_json::from_str(&snapshot_json).unwrap();
         assert_eq!(snapshot.phase, MatchPhase::Running);
         assert_eq!(snapshot.last_applied_inputs[0].sequence, 1);

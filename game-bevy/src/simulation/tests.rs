@@ -207,6 +207,7 @@ fn human_readable_u64_contract_is_lossless_canonical_and_rejects_numbers() {
 #[test]
 fn snapshots_and_events_emit_every_public_u64_as_json_strings() {
     const ABOVE_JAVASCRIPT_SAFE_INTEGER: u64 = 9_007_199_254_740_993;
+    const EXPECTED_RUN_SEED: u64 = 11_677_519_910_397_623_013;
 
     let mut authority = started_authority(501);
     authority
@@ -223,9 +224,11 @@ fn snapshots_and_events_emit_every_public_u64_as_json_strings() {
         .unwrap();
     let output = authority.step_ticks(3).unwrap();
     let snapshot = &output.publications[0];
-    assert!(snapshot.run_seed > 9_007_199_254_740_992);
-    let snapshot_json = serde_json::to_value(snapshot).unwrap();
-    assert_eq!(snapshot_json["runSeed"], snapshot.run_seed.to_string());
+    assert_eq!(snapshot.run_seed, EXPECTED_RUN_SEED);
+    let snapshot_text = serde_json::to_string(snapshot).unwrap();
+    assert!(snapshot_text.contains(r#""runSeed":"11677519910397623013""#));
+    let snapshot_json: Value = serde_json::from_str(&snapshot_text).unwrap();
+    assert_eq!(snapshot_json["runSeed"], "11677519910397623013");
     assert_eq!(snapshot_json["hostTick"], "3");
     assert_eq!(snapshot_json["snapshotSequence"], "1");
     assert_eq!(snapshot_json["score"], "0");
