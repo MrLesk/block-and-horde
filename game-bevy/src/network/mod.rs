@@ -274,9 +274,9 @@ fn validate_optional_nonnegative_finite(value: Option<f32>) -> Result<(), CodecE
 mod tests {
     use crate::simulation::{
         AppliedInputSequence, ArenaObjectKind, ChargeTrigger, EnemyKind, EnemyStatus,
-        InputSourceId, MatchAuthority, MatchPhase, MilestoneId, PickupKind, PlayerId,
-        PlayerRegistration, PlayerStatus, ProjectileKind, ReviveSnapshot, WeaponId,
-        WeaponSwitchIntent,
+        InputSourceId, MatchAuthority, MatchEndReason, MatchPhase, MilestoneId, PickupKind,
+        PlayerId, PlayerRegistration, PlayerStatus, ProjectileKind, ReviveSnapshot, WaveStatus,
+        WeaponId, WeaponSwitchIntent,
     };
 
     use super::*;
@@ -316,6 +316,7 @@ mod tests {
         }
         authority.start().unwrap();
         authority.disable_waves_for_test();
+        authority.set_wave_for_test(1, WaveStatus::Active, 0, u64::MAX, None);
         authority.spawn_enemy_for_test(
             EnemyKind::Zombie,
             Vector2 { x: 4.0, y: 4.0 },
@@ -327,7 +328,9 @@ mod tests {
             400,
             25,
         );
-        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 1);
+        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 35);
+        authority.spawn_pickup_for_test(PickupKind::Ammunition, Vector2 { x: 8.5, y: 8.0 }, 8);
+        authority.spawn_pickup_for_test(PickupKind::BuildUses, Vector2 { x: 9.0, y: 8.0 }, 2);
         authority.spawn_arena_object_for_test(
             ArenaObjectKind::Barricade,
             Vector2 { x: 6.0, y: 6.0 },
@@ -337,6 +340,45 @@ mod tests {
             Some(100),
             true,
             false,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+        authority.spawn_arena_object_for_test(
+            ArenaObjectKind::TripCharge,
+            Vector2 { x: 7.0, y: 6.0 },
+            0,
+            250,
+            250,
+            Some(20),
+            false,
+            true,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+        authority.spawn_arena_object_for_test(
+            ArenaObjectKind::VolatileDrum,
+            Vector2 { x: 8.0, y: 6.0 },
+            0,
+            450,
+            450,
+            Some(40),
+            true,
+            true,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+        authority.spawn_arena_object_for_test(
+            ArenaObjectKind::RemoteCharge,
+            Vector2 { x: 9.0, y: 6.0 },
+            0,
+            250,
+            250,
+            Some(20),
+            false,
+            true,
             true,
             Some(PlayerId::from("player-1")),
             None,
@@ -514,10 +556,33 @@ mod tests {
         invalid.wave.active_enemies = 0;
         assert_snapshot_rejected(invalid);
         let mut invalid = baseline.clone();
+        invalid.wave.number = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.wave.remaining_to_spawn = u16::MAX;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.wave.status = WaveStatus::Cleared;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.wave.status = WaveStatus::Spawning;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
         invalid.enemies[0].target_player_id = Some(PlayerId::from("missing-player"));
         assert_snapshot_rejected(invalid);
         let mut invalid = baseline.clone();
         invalid.enemies[0].health = 0;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.enemies[0].maximum_health += 1;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.enemies[0].activation_tick = invalid.host_tick + 1;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = baseline.clone();
+        invalid.enemies[0].status = EnemyStatus::Spawning;
+        invalid.enemies[0].activation_tick = invalid.host_tick;
+        invalid.wave.status = WaveStatus::Spawning;
         assert_snapshot_rejected(invalid);
 
         let mut invalid = baseline.clone();
@@ -545,9 +610,11 @@ mod tests {
         invalid.projectiles[0].projectile_kind = ProjectileKind::Spit;
         assert_snapshot_rejected(invalid);
 
-        let mut invalid = baseline.clone();
-        invalid.pickups[0].amount = 0;
-        assert_snapshot_rejected(invalid);
+        for index in 0..baseline.pickups.len() {
+            let mut invalid = baseline.clone();
+            invalid.pickups[index].amount += 1;
+            assert_snapshot_rejected(invalid);
+        }
         let mut invalid = baseline.clone();
         let barricade = invalid
             .arena_objects
@@ -569,6 +636,34 @@ mod tests {
         assert_snapshot_rejected(invalid);
         let mut invalid = baseline.clone();
         invalid.arena_objects[0].destructible = true;
+        assert_snapshot_rejected(invalid);
+        for kind in [
+            ArenaObjectKind::Barricade,
+            ArenaObjectKind::VolatileDrum,
+            ArenaObjectKind::TripCharge,
+            ArenaObjectKind::RemoteCharge,
+            ArenaObjectKind::Crate,
+            ArenaObjectKind::ArenaDrum,
+            ArenaObjectKind::SpawnMarker,
+            ArenaObjectKind::Entrance,
+        ] {
+            let mut invalid = baseline.clone();
+            invalid
+                .arena_objects
+                .iter_mut()
+                .find(|object| object.kind == kind)
+                .unwrap()
+                .half_extents
+                .x += 0.01;
+            assert_snapshot_rejected(invalid);
+        }
+        let mut invalid = baseline.clone();
+        let trip_charge = invalid
+            .arena_objects
+            .iter_mut()
+            .find(|object| object.kind == ArenaObjectKind::TripCharge)
+            .unwrap();
+        trip_charge.trigger_radius = Some(1.0);
         assert_snapshot_rejected(invalid);
 
         let mut invalid = baseline.clone();
@@ -618,5 +713,71 @@ mod tests {
         orphan.projectiles[0].lifetime_ticks_remaining = 90;
         orphan.projectiles[0].velocity = Vector2 { x: 14.4, y: 0.0 };
         encode_gameplay_snapshot(&orphan).unwrap();
+    }
+
+    #[test]
+    fn every_production_phase_and_result_shape_round_trips() {
+        let round_trip = |snapshot: GameplaySnapshot| {
+            let encoded = encode_gameplay_snapshot(&snapshot).unwrap();
+            assert_eq!(decode_gameplay_snapshot(&encoded).unwrap(), snapshot);
+        };
+
+        round_trip(MatchAuthority::new(701).snapshot());
+
+        let mut spawning = authority();
+        round_trip(spawning.snapshot());
+        spawning.advance_ticks(1).unwrap();
+        assert!(spawning
+            .snapshot()
+            .enemies
+            .iter()
+            .any(|enemy| enemy.status == EnemyStatus::Spawning));
+        round_trip(spawning.snapshot());
+
+        round_trip(rich_snapshot());
+
+        let mut cleared = authority();
+        cleared.disable_waves_for_test();
+        round_trip(cleared.snapshot());
+
+        let mut host_ended = authority();
+        host_ended.end().unwrap();
+        let host_results = host_ended.snapshot();
+        round_trip(host_results.clone());
+        let mut invalid = host_results.clone();
+        invalid.result.as_mut().unwrap().reason = MatchEndReason::NoPlayersRemaining;
+        assert_snapshot_rejected(invalid);
+        let mut invalid = host_results;
+        invalid.result.as_mut().unwrap().reason = MatchEndReason::AllPlayersDown;
+        assert_snapshot_rejected(invalid);
+        host_ended
+            .remove_player(&PlayerId::from("player-1"))
+            .unwrap();
+        round_trip(host_ended.snapshot());
+
+        let mut no_players = authority();
+        no_players
+            .remove_player(&PlayerId::from("player-1"))
+            .unwrap();
+        assert_eq!(
+            no_players.snapshot().result.as_ref().unwrap().reason,
+            MatchEndReason::NoPlayersRemaining
+        );
+        round_trip(no_players.snapshot());
+
+        let mut all_down = authority();
+        all_down.disable_waves_for_test();
+        all_down.set_player_state_for_test(
+            &PlayerId::from("player-1"),
+            Vector2 { x: 0.0, y: 0.0 },
+            0,
+            PlayerStatus::Downed,
+        );
+        all_down.advance_ticks(1).unwrap();
+        assert_eq!(
+            all_down.snapshot().result.as_ref().unwrap().reason,
+            MatchEndReason::AllPlayersDown
+        );
+        round_trip(all_down.snapshot());
     }
 }

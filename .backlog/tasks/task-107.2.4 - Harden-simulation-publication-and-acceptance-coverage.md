@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 10:13'
+updated_date: '2026-07-11 10:23'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -53,12 +53,18 @@ Specification correction completed. `drainOutput()` now returns full pending Ste
 This correction supersedes the earlier 32 MiB/21,483,630-byte Web-output note and final-summary claim. No Web-output maximum exists. The supported 100-peer entity fixture proves one complete binary snapshot is 69,800 bytes under the unchanged 2 MiB packet cap; it is not a player maximum.
 
 Correction validation passed: cargo fmt/check/test (99 tests), strict clippy with warnings denied, release wasm32 build, full bun validation including lint, Nuxt typecheck, 4 app tests, Cloudflare production build/config/dry-run, local Worker smoke, and diff checks. Existing Nuxt/Tailwind sourcemap and Nitro Wrangler assets override notices remain informational.
+
+Final semantic-validation review reopened the task for exact result/roster, wave/status, scaled enemy, pickup amount, trigger radius, and canonical arena-object extent invariants plus valid production-phase roundtrips.
+
+Final semantic-validation correction completed. Results now enforce no-player/all-down roster shapes while HostEnded accepts any roster. Waves enforce positive number, budget, exact active count, and status/count consistency; enemies enforce wave-scaled maximum health and activation timing. Pickups use exact stored base amounts, Trip Charge uses exact 1.25 trigger radius, and every fixed-shape arena object uses centralized extents. Production Lobby, Spawning, Active, Cleared, and all three Results shapes round-trip without over-rejection.
+
+Validation passed: cargo fmt/check/test (100 tests), strict clippy with warnings denied, release wasm32 build, full bun validation including lint, Nuxt typecheck, 4 app tests, Cloudflare production build/config/dry-run, local Worker smoke, and diff checks. The corrected supported 100-peer fixture encodes to 69,798 bytes under 2 MiB; it remains a validation target, not an admission maximum.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Hardened host publication and acceptance with atomic StepOutput stepping, lossless `drainOutput()` lifecycle retrieval across restart, strict direction-aware binary Input/Snapshot codecs and semantic snapshot validation, and deterministic entity/input/payload budgets without a player seat cap or finite local-output cap. Verified by 99 Rust tests, 4 app tests, a supported 100-peer fixture whose complete binary snapshot is 69,800 bytes under 2 MiB, strict native/WASM checks, and the full repository/Cloudflare validation suite.
+Hardened host publication and acceptance with atomic StepOutput stepping, lossless `drainOutput()` lifecycle retrieval across restart, strict direction-aware binary Input/Snapshot codecs with exact phase, result, wave, enemy, pickup, projectile, inventory, milestone, and arena-object semantics, and deterministic budgets without a player seat cap or finite local-output cap. Verified by 100 Rust tests, 4 app tests, a supported 100-peer fixture whose complete binary snapshot is 69,798 bytes under 2 MiB, strict native/WASM checks, and the full repository/Cloudflare validation suite.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

@@ -175,6 +175,16 @@ revive and health states, positive pickups, and arena-object health, endpoint,
 and charge shapes. Projectile and built-object attribution may outlive a removed
 owner and remains valid.
 
+Wave validation requires a positive wave number, a remaining budget within that
+wave's definition, exact active/spawning counts, and a status consistent with
+those counts. Enemy maximum health and activation timing must match its role,
+wave, and status. Pickup snapshots carry the exact stored base amount for their
+kind; Expanded Supplies applies only when collected. Fixed-shape arena objects
+use their canonical half extents, and Trip Charges use the exact 1.25-unit
+trigger radius. Results keep their score, wave, and time aligned with the
+snapshot; no-player and all-players-down reasons require the matching roster
+shape, while a host-ended result may retain any roster.
+
 ### `PlayerInput`
 
 `PlayerInput` contains:

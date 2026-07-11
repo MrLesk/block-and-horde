@@ -187,6 +187,7 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
     }
     authority.start().unwrap();
     authority.disable_waves_for_test();
+    authority.set_wave_for_test(1, WaveStatus::Active, 0, u64::MAX, None);
     for index in 0..128 {
         authority.spawn_enemy_for_test(
             EnemyKind::Zombie,
@@ -206,7 +207,7 @@ fn supported_one_hundred_peer_entity_fixture_fits_the_binary_state_budget() {
         );
     }
     for _ in 0..MAX_ACTIVE_PICKUPS {
-        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 1);
+        authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 8.0, y: 8.0 }, 35);
     }
     authority.fill_player_built_budget_for_test();
 

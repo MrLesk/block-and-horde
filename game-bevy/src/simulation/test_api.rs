@@ -341,7 +341,7 @@ impl MatchAuthority {
             despawn_stable_entity(self.app.world_mut(), stable_id, entity);
         }
         let mut state = self.app.world_mut().resource_mut::<MatchState>();
-        state.remaining_to_spawn = u16::MAX;
+        state.remaining_to_spawn = 0;
         state.next_spawn_tick = u64::MAX;
         state.next_wave_tick = None;
         state.wave_status = WaveStatus::Cleared;

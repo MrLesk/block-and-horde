@@ -3,13 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     contracts::{
         ArenaObjectKind, ArenaObjectStatus, ChargeTrigger, EnemyStatus, GameplaySnapshot,
-        MatchPhase, MilestoneId, PlayerStatus, ProjectileKind, WeaponId,
+        MatchEndReason, MatchPhase, MilestoneId, PickupKind, PlayerStatus, ProjectileKind,
+        WaveStatus, WeaponId,
     },
     definitions::{
-        weapon_definitions, ARENA_DRUM_MAX_HEALTH, BARRICADE_MAX_HEALTH, CHARGE_MAX_HEALTH,
-        CRATE_MAX_HEALTH, MILESTONES, PLAYER_MAX_HEALTH, REVIVE_REQUIRED_TICKS, SIMULATION_HZ,
-        SPITTER_PROJECTILE_DAMAGE, SPITTER_PROJECTILE_LIFETIME_TICKS,
-        SPITTER_PROJECTILE_SPEED_PER_TICK, VOLATILE_DRUM_MAX_HEALTH, WORLD_UNITS_PER_METER,
+        scaled_enemy_health, wave_budget, weapon_definitions, AMMUNITION_PICKUP_AMOUNT,
+        ARENA_DRUM_MAX_HEALTH, ARENA_OBJECTS, BARRICADE_HALF_LENGTH, BARRICADE_HALF_THICKNESS,
+        BARRICADE_MAX_HEALTH, BUILD_USES_PICKUP_AMOUNT, CHARGE_HALF_EXTENT, CHARGE_MAX_HEALTH,
+        CRATE_MAX_HEALTH, HEALTH_PICKUP_AMOUNT, MILESTONES, PLAYER_MAX_HEALTH,
+        REVIVE_REQUIRED_TICKS, SIMULATION_HZ, SPITTER_PROJECTILE_DAMAGE,
+        SPITTER_PROJECTILE_LIFETIME_TICKS, SPITTER_PROJECTILE_SPEED_PER_TICK,
+        TRIP_CHARGE_TRIGGER_RADIUS, VOLATILE_DRUM_HALF_EXTENT, VOLATILE_DRUM_MAX_HEALTH,
+        WORLD_UNITS_PER_METER,
     },
 };
 
@@ -80,18 +85,39 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
         }
     }
 
+    if snapshot.wave.number == 0
+        || snapshot.wave.remaining_to_spawn > wave_budget(snapshot.wave.number)
+    {
+        return Err(());
+    }
     let active_enemies = snapshot
         .enemies
         .iter()
         .filter(|enemy| enemy.status == EnemyStatus::Active)
         .count();
-    if usize::from(snapshot.wave.active_enemies) != active_enemies {
+    let spawning_enemies = snapshot
+        .enemies
+        .iter()
+        .filter(|enemy| enemy.status == EnemyStatus::Spawning)
+        .count();
+    let wave_shape_valid = match snapshot.wave.status {
+        WaveStatus::Cleared => snapshot.wave.remaining_to_spawn == 0 && snapshot.enemies.is_empty(),
+        WaveStatus::Active => {
+            snapshot.wave.remaining_to_spawn == 0 && spawning_enemies == 0 && active_enemies > 0
+        }
+        WaveStatus::Spawning => snapshot.wave.remaining_to_spawn > 0 || spawning_enemies > 0,
+    };
+    if usize::from(snapshot.wave.active_enemies) != active_enemies || !wave_shape_valid {
         return Err(());
     }
     for enemy in &snapshot.enemies {
-        if enemy.maximum_health == 0
+        if enemy.maximum_health != scaled_enemy_health(enemy.kind, snapshot.wave.number)
             || enemy.health == 0
             || enemy.health > enemy.maximum_health
+            || match enemy.status {
+                EnemyStatus::Spawning => enemy.activation_tick <= snapshot.host_tick,
+                EnemyStatus::Active => enemy.activation_tick > snapshot.host_tick,
+            }
             || enemy
                 .target_player_id
                 .as_ref()
@@ -106,7 +132,14 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
             return Err(());
         }
     }
-    if snapshot.pickups.iter().any(|pickup| pickup.amount == 0) {
+    if snapshot.pickups.iter().any(|pickup| {
+        pickup.amount
+            != match pickup.kind {
+                PickupKind::Health => HEALTH_PICKUP_AMOUNT,
+                PickupKind::Ammunition => AMMUNITION_PICKUP_AMOUNT,
+                PickupKind::BuildUses => BUILD_USES_PICKUP_AMOUNT,
+            }
+    }) {
         return Err(());
     }
     for object in &snapshot.arena_objects {
@@ -119,7 +152,18 @@ pub(crate) fn validate_snapshot_semantics(snapshot: &GameplaySnapshot) -> Result
         (MatchPhase::Results, Some(result))
             if result.score == snapshot.score
                 && result.wave_reached == snapshot.wave.number
-                && result.survival_time_ticks == snapshot.survival_time_ticks => {}
+                && result.survival_time_ticks == snapshot.survival_time_ticks
+                && match result.reason {
+                    MatchEndReason::NoPlayersRemaining => snapshot.players.is_empty(),
+                    MatchEndReason::AllPlayersDown => {
+                        !snapshot.players.is_empty()
+                            && snapshot
+                                .players
+                                .iter()
+                                .all(|player| player.status == PlayerStatus::Downed)
+                    }
+                    MatchEndReason::HostEnded => true,
+                } => {}
         (MatchPhase::Lobby | MatchPhase::Running | MatchPhase::Paused, None) => {}
         _ => return Err(()),
     }
@@ -309,12 +353,32 @@ fn validate_object(object: &super::contracts::ArenaObjectSnapshot, reinforced: b
     let charge_valid = match object.kind {
         ArenaObjectKind::TripCharge => {
             object.charge_trigger == Some(ChargeTrigger::EnemyProximity)
-                && object.trigger_radius.is_some_and(|radius| radius > 0.0)
+                && object.trigger_radius
+                    == Some(TRIP_CHARGE_TRIGGER_RADIUS as f32 / WORLD_UNITS_PER_METER as f32)
         }
         ArenaObjectKind::RemoteCharge => {
             object.charge_trigger == Some(ChargeTrigger::Remote) && object.trigger_radius.is_none()
         }
         _ => object.charge_trigger.is_none() && object.trigger_radius.is_none(),
+    };
+    let extents_valid = match object.kind {
+        ArenaObjectKind::StaticWall => true,
+        ArenaObjectKind::Barricade => {
+            exact_extents(object, BARRICADE_HALF_THICKNESS, BARRICADE_HALF_LENGTH)
+        }
+        ArenaObjectKind::VolatileDrum => {
+            exact_extents(object, VOLATILE_DRUM_HALF_EXTENT, VOLATILE_DRUM_HALF_EXTENT)
+        }
+        ArenaObjectKind::TripCharge | ArenaObjectKind::RemoteCharge => {
+            exact_extents(object, CHARGE_HALF_EXTENT, CHARGE_HALF_EXTENT)
+        }
+        ArenaObjectKind::Entrance
+        | ArenaObjectKind::SpawnMarker
+        | ArenaObjectKind::Crate
+        | ArenaObjectKind::ArenaDrum => ARENA_OBJECTS.iter().any(|definition| {
+            definition.kind == object.kind
+                && exact_extents(object, definition.half_normal, definition.half_tangent)
+        }),
     };
     object.player_built == built
         && object.destructible == destructible
@@ -323,4 +387,14 @@ fn validate_object(object: &super::contracts::ArenaObjectSnapshot, reinforced: b
         && object.endpoints.is_some() == (object.kind == ArenaObjectKind::Barricade)
         && health_valid
         && charge_valid
+        && extents_valid
+}
+
+fn exact_extents(
+    object: &super::contracts::ArenaObjectSnapshot,
+    half_normal: i32,
+    half_tangent: i32,
+) -> bool {
+    object.half_extents.x == half_normal as f32 / WORLD_UNITS_PER_METER as f32
+        && object.half_extents.y == half_tangent as f32 / WORLD_UNITS_PER_METER as f32
 }

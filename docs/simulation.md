@@ -96,7 +96,7 @@ drop without removing an existing pickup.
 
 The supported 100-peer fixture with 100 fighters, 128 enemies, 1,024
 projectiles, 256 pickups, and 256 player-built objects encodes one binary
-snapshot to 69,800 bytes under the 2 MiB state-packet limit. This fixture is a
+snapshot to 69,798 bytes under the 2 MiB state-packet limit. This fixture is a
 release validation target, not a player maximum. Admission remains uncapped;
 larger rooms are best-effort and must still fit each complete snapshot inside
 the packet limit.
