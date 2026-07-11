@@ -104,7 +104,7 @@ Install the matching browser on a clean machine with:
 bun x playwright-core install chromium
 ```
 
-Run the complete foundation validation chain:
+Run the complete validation chain:
 
 ```bash
 bun run validate

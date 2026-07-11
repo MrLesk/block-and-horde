@@ -48,7 +48,9 @@ deployment dry-run, static-route bypass, real WebSocket signaling, rendered
 browser play, formatting, and diff whitespace.
 
 The browser gate includes a real direct host-and-guest room with movement,
-pause, results, restart, and disconnect coverage.
+pause, results, restart, and disconnect coverage; an eight-client Chromium room;
+and a one-hundred-fighter synthetic transport fixture. The package checks
+Workers Free asset limits and proves that normal pages never invoke Worker code.
 
 ## Deploy To Cloudflare Workers
 
@@ -71,6 +73,19 @@ static asset lookup. Every room maps to one hibernating SQLite Durable Object;
 SDP and ICE are relayed transiently and gameplay never enters Cloudflare.
 
 Cloudflare Pages is not used.
+
+## Connectivity
+
+Online rooms use Cloudflare's public STUN endpoint to discover a direct browser
+connection. There is no TURN service or gameplay relay to configure or pay for.
+Networks that block direct browser connections receive the in-game connection
+problem screen and can retry with a fresh connection or use another network.
+Local play remains available after the site and game assets have loaded.
+
+Static assets are free and unlimited on Workers. Room signaling uses the
+Workers Free SQLite Durable Object allowance and hibernates while idle. Current
+package limits and request/storage boundaries are recorded in
+[the setup guide](docs/setup.md#workers-free-boundaries).
 
 ## Documentation
 
