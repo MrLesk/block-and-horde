@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::simulation::{
     ArenaObjectKind, ArenaObjectStatus, EnemyKind, EventId, GameplayEvent, GameplayEventKind,
     GameplaySnapshot, MatchId, PickupKind, PlayerId, PlayerInput, PlayerStatus, ProjectileKind,
-    StableId, StepOutput, Vector2,
+    StableId, StepOutput, Vector2, WeaponId,
 };
 
 use super::normalize_focus;
@@ -14,7 +14,7 @@ use super::normalize_focus;
 const CAMERA_PADDING: f32 = 2.5;
 const CAMERA_MIN_HALF_HEIGHT: f32 = 5.5;
 const CAMERA_OVERVIEW_HALF_HEIGHT: f32 = 10.0;
-const EFFECT_LIFETIME_TICKS: u64 = 12;
+const MAX_EXPLOSION_STREAKS: usize = 6;
 const SNAPSHOT_INTERPOLATION_HZ: f32 = 20.0;
 const LARGE_CORRECTION_DISTANCE: f32 = 3.0;
 
@@ -72,22 +72,36 @@ pub(crate) struct VisualEntity {
     pub size: Vector2,
     pub rotation_radians: f32,
     pub depth: f32,
+    pub selected_weapon: Option<WeaponId>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum EffectKind {
-    WeaponFire,
+    WeaponFire { weapon: WeaponId, aim_radians: f32 },
     Damage,
-    Explosion,
+    Explosion { affected_directions: Vec<Vector2> },
     Pickup,
     PlacementRejected,
     Destruction,
     EnemyDefeat,
     Milestone,
-    Wave,
+    Wave { entrance_positions: Vec<Vector2> },
     PlayerDown,
     PlayerRevive,
     MatchEnd,
+}
+
+fn effect_lifetime_ticks(kind: &EffectKind) -> u64 {
+    match kind {
+        EffectKind::WeaponFire { .. } => 9,
+        EffectKind::Damage => 12,
+        EffectKind::EnemyDefeat => 15,
+        EffectKind::Pickup | EffectKind::PlacementRejected => 18,
+        EffectKind::Destruction => 21,
+        EffectKind::Explosion { .. } | EffectKind::PlayerDown | EffectKind::PlayerRevive => 27,
+        EffectKind::Milestone => 30,
+        EffectKind::Wave { .. } | EffectKind::MatchEnd => 36,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -217,6 +231,7 @@ impl PresentationModel {
         let Some(entity) = self.entities.get_mut(&stable_id) else {
             return;
         };
+        let weapon = entity.selected_weapon.unwrap_or(WeaponId::Sidearm);
         let base = self
             .interpolation
             .remove(&stable_id)
@@ -241,14 +256,19 @@ impl PresentationModel {
         if fire_edge {
             let event_id = EventId(u64::MAX - self.prediction_effect_sequence);
             self.prediction_effect_sequence = self.prediction_effect_sequence.wrapping_add(1);
+            let kind = EffectKind::WeaponFire {
+                weapon,
+                aim_radians: rotation,
+            };
+            let expires_at_host_tick = self.host_tick.saturating_add(effect_lifetime_ticks(&kind));
             self.effects.insert(
                 event_id,
                 EffectCue {
                     event_id,
-                    kind: EffectKind::WeaponFire,
+                    kind,
                     position,
                     diameter: 0.8,
-                    expires_at_host_tick: self.host_tick.saturating_add(EFFECT_LIFETIME_TICKS),
+                    expires_at_host_tick,
                 },
             );
             self.effect_revision = self.effect_revision.wrapping_add(1);
@@ -382,63 +402,112 @@ impl PresentationModel {
             return;
         }
 
-        let (kind, position, diameter) = match &event.kind {
-            GameplayEventKind::WeaponFire(data) => (
-                EffectKind::WeaponFire,
-                player_position(&data.player_id, &self.entities, next_entities),
-                0.8,
-            ),
-            GameplayEventKind::Damage(data) => (
-                EffectKind::Damage,
-                entity_position(data.target_id, &self.entities, next_entities),
-                0.9,
-            ),
-            GameplayEventKind::Explosion(data) => (
-                EffectKind::Explosion,
-                Some(data.position),
-                data.radius * 2.0,
-            ),
-            GameplayEventKind::Pickup(data) => (
-                EffectKind::Pickup,
-                player_position(&data.player_id, &self.entities, next_entities),
-                1.0,
-            ),
-            GameplayEventKind::PlacementRejected(data) => (
-                EffectKind::PlacementRejected,
-                player_position(&data.player_id, &self.entities, next_entities),
-                1.0,
-            ),
-            GameplayEventKind::StructureDestruction(data) => (
-                EffectKind::Destruction,
-                entity_position(data.structure_id, &self.entities, next_entities),
-                1.3,
-            ),
-            GameplayEventKind::EnemyDefeat(data) => (
-                EffectKind::EnemyDefeat,
-                entity_position(data.enemy_id, &self.entities, next_entities),
-                1.1,
-            ),
+        let cue = match &event.kind {
+            GameplayEventKind::WeaponFire(data) => {
+                player_entity(&data.player_id, &self.entities, next_entities).map(|entity| {
+                    (
+                        EffectKind::WeaponFire {
+                            weapon: data.weapon_id,
+                            aim_radians: entity.rotation_radians,
+                        },
+                        entity.position,
+                        0.8,
+                    )
+                })
+            }
+            GameplayEventKind::Damage(data) => {
+                lookup_entity(data.target_id, &self.entities, next_entities).map(|entity| {
+                    (
+                        EffectKind::Damage,
+                        entity.position,
+                        (entity.size.x.max(entity.size.y) * 1.15).clamp(0.5, 1.5),
+                    )
+                })
+            }
+            GameplayEventKind::Explosion(data) => {
+                let affected_directions = data
+                    .affected_ids
+                    .iter()
+                    .take(MAX_EXPLOSION_STREAKS)
+                    .filter_map(|target_id| {
+                        let entity = lookup_entity(*target_id, &self.entities, next_entities)?;
+                        let offset = Vector2 {
+                            x: entity.position.x - data.position.x,
+                            y: entity.position.y - data.position.y,
+                        };
+                        let length = (offset.x * offset.x + offset.y * offset.y).sqrt();
+                        (length > 0.05).then_some(Vector2 {
+                            x: offset.x / length,
+                            y: offset.y / length,
+                        })
+                    })
+                    .collect();
+                Some((
+                    EffectKind::Explosion {
+                        affected_directions,
+                    },
+                    data.position,
+                    data.radius * 2.0,
+                ))
+            }
+            GameplayEventKind::Pickup(data) => {
+                player_entity(&data.player_id, &self.entities, next_entities)
+                    .map(|entity| (EffectKind::Pickup, entity.position, 0.7))
+            }
+            GameplayEventKind::PlacementRejected(data) => {
+                player_entity(&data.player_id, &self.entities, next_entities)
+                    .map(|entity| (EffectKind::PlacementRejected, entity.position, 1.0))
+            }
+            GameplayEventKind::StructureDestruction(data) => {
+                lookup_entity(data.structure_id, &self.entities, next_entities).map(|entity| {
+                    (
+                        EffectKind::Destruction,
+                        entity.position,
+                        (entity.size.x.max(entity.size.y) * 1.2).clamp(0.8, 2.2),
+                    )
+                })
+            }
+            GameplayEventKind::EnemyDefeat(data) => {
+                lookup_entity(data.enemy_id, &self.entities, next_entities).map(|entity| {
+                    (
+                        EffectKind::EnemyDefeat,
+                        entity.position,
+                        (entity.size.x.max(entity.size.y) * 1.3).clamp(0.6, 1.6),
+                    )
+                })
+            }
             GameplayEventKind::MilestoneUnlock(_) => {
-                (EffectKind::Milestone, Some(self.camera.center), 1.8)
+                Some((EffectKind::Milestone, self.camera.center, 1.8))
             }
             GameplayEventKind::WaveTransition(_) => {
-                (EffectKind::Wave, Some(self.camera.center), 2.2)
+                let entrance_positions = self
+                    .entities
+                    .values()
+                    .filter(|entity| {
+                        entity.kind == VisualKind::ArenaObject(ArenaObjectKind::Entrance)
+                    })
+                    .map(|entity| entity.position)
+                    .collect();
+                Some((
+                    EffectKind::Wave { entrance_positions },
+                    self.camera.center,
+                    2.2,
+                ))
             }
-            GameplayEventKind::PlayerDown(data) => (
-                EffectKind::PlayerDown,
-                player_position(&data.player_id, &self.entities, next_entities),
-                1.2,
-            ),
-            GameplayEventKind::PlayerRevive(data) => (
-                EffectKind::PlayerRevive,
-                player_position(&data.player_id, &self.entities, next_entities),
-                1.2,
-            ),
-            GameplayEventKind::MatchEnd(_) => (EffectKind::MatchEnd, Some(self.camera.center), 2.5),
+            GameplayEventKind::PlayerDown(data) => {
+                player_entity(&data.player_id, &self.entities, next_entities)
+                    .map(|entity| (EffectKind::PlayerDown, entity.position, 1.2))
+            }
+            GameplayEventKind::PlayerRevive(data) => {
+                player_entity(&data.player_id, &self.entities, next_entities)
+                    .map(|entity| (EffectKind::PlayerRevive, entity.position, 1.2))
+            }
+            GameplayEventKind::MatchEnd(_) => Some((EffectKind::MatchEnd, self.camera.center, 2.5)),
         };
 
         self.last_event_id = Some(event.event_id);
-        if let Some(position) = position {
+        if let Some((kind, position, diameter)) = cue {
+            let expires_at_host_tick = event.host_tick + effect_lifetime_ticks(&kind);
             self.effects.insert(
                 event.event_id,
                 EffectCue {
@@ -446,7 +515,7 @@ impl PresentationModel {
                     kind,
                     position,
                     diameter,
-                    expires_at_host_tick: event.host_tick + EFFECT_LIFETIME_TICKS,
+                    expires_at_host_tick,
                 },
             );
             self.effect_revision = self.effect_revision.wrapping_add(1);
@@ -489,6 +558,7 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                 size: Vector2 { x: 0.72, y: 0.72 },
                 rotation_radians: aim_rotation(player.aim),
                 depth: actor_depth(player.position.y),
+                selected_weapon: Some(player.selected_weapon_id),
             },
         );
     }
@@ -523,6 +593,7 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                         })
                     }),
                 depth: actor_depth(enemy.position.y),
+                selected_weapon: None,
             },
         );
     }
@@ -545,6 +616,7 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                 },
                 rotation_radians: aim_rotation(projectile.velocity),
                 depth: 4.0,
+                selected_weapon: None,
             },
         );
     }
@@ -559,6 +631,7 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                 size: Vector2 { x: 0.5, y: 0.5 },
                 rotation_radians: 0.0,
                 depth: 2.0,
+                selected_weapon: None,
             },
         );
     }
@@ -579,6 +652,7 @@ fn visual_entities(snapshot: &GameplaySnapshot) -> BTreeMap<StableId, VisualEnti
                 },
                 rotation_radians: object.orientation_steps as f32 * std::f32::consts::FRAC_PI_4,
                 depth: 1.0,
+                selected_weapon: None,
             },
         );
     }
@@ -619,27 +693,23 @@ fn camera_for_positions(positions: &[Vector2], aspect: f32) -> CameraFrame {
     }
 }
 
-fn player_position(
+fn player_entity<'entities>(
     player_id: &PlayerId,
-    current: &BTreeMap<StableId, VisualEntity>,
-    next: &BTreeMap<StableId, VisualEntity>,
-) -> Option<Vector2> {
+    current: &'entities BTreeMap<StableId, VisualEntity>,
+    next: &'entities BTreeMap<StableId, VisualEntity>,
+) -> Option<&'entities VisualEntity> {
     current
         .values()
         .chain(next.values())
         .find(|entity| entity.player_id.as_ref() == Some(player_id))
-        .map(|entity| entity.position)
 }
 
-fn entity_position(
+fn lookup_entity<'entities>(
     stable_id: StableId,
-    current: &BTreeMap<StableId, VisualEntity>,
-    next: &BTreeMap<StableId, VisualEntity>,
-) -> Option<Vector2> {
-    current
-        .get(&stable_id)
-        .or_else(|| next.get(&stable_id))
-        .map(|entity| entity.position)
+    current: &'entities BTreeMap<StableId, VisualEntity>,
+    next: &'entities BTreeMap<StableId, VisualEntity>,
+) -> Option<&'entities VisualEntity> {
+    current.get(&stable_id).or_else(|| next.get(&stable_id))
 }
 
 fn aim_rotation(aim: Vector2) -> f32 {
@@ -653,8 +723,8 @@ fn actor_depth(y: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use crate::simulation::{
-        GameplayEvent, GameplayEventKind, MatchAuthority, PlayerId, PlayerInput,
-        PlayerRegistration, WaveStatus, WaveTransitionEvent, WeaponSwitchIntent,
+        ExplosionEvent, GameplayEvent, GameplayEventKind, MatchAuthority, PlayerId, PlayerInput,
+        PlayerRegistration, WaveStatus, WaveTransitionEvent, WeaponFireEvent, WeaponSwitchIntent,
     };
 
     use super::*;
@@ -791,15 +861,83 @@ mod tests {
             }],
         });
         assert_eq!(model.effects.len(), 1);
+        let expires_at_host_tick = model.effects[&EventId(1)].expires_at_host_tick;
 
         let mut expired = snapshot;
-        expired.host_tick += EFFECT_LIFETIME_TICKS;
+        expired.host_tick = expires_at_host_tick;
         expired.snapshot_sequence = 1;
         model.apply(StepOutput {
             publications: vec![expired],
             events: Vec::new(),
         });
         assert!(model.effects.is_empty());
+    }
+
+    #[test]
+    fn cues_carry_weapon_aim_authoritative_radius_directions_and_entrances() {
+        let snapshot = snapshot_with_players(&[(0.0, 0.0)]);
+        let player_stable_id = snapshot.players[0].id;
+        let mut model = PresentationModel::default();
+        model.apply(StepOutput {
+            publications: vec![snapshot.clone()],
+            events: vec![
+                GameplayEvent {
+                    event_id: EventId(1),
+                    host_tick: snapshot.host_tick,
+                    kind: GameplayEventKind::WeaponFire(WeaponFireEvent {
+                        player_id: PlayerId("player-1".into()),
+                        weapon_id: WeaponId::Scattergun,
+                        spawned_entity_ids: Vec::new(),
+                    }),
+                },
+                GameplayEvent {
+                    event_id: EventId(2),
+                    host_tick: snapshot.host_tick,
+                    kind: GameplayEventKind::Explosion(ExplosionEvent {
+                        source_id: player_stable_id,
+                        owner_player_id: None,
+                        position: Vector2 { x: 3.0, y: 4.0 },
+                        radius: 2.5,
+                        damage: 40,
+                        knockback: 1.0,
+                        affected_ids: vec![player_stable_id],
+                    }),
+                },
+                GameplayEvent {
+                    event_id: EventId(3),
+                    host_tick: snapshot.host_tick,
+                    kind: GameplayEventKind::WaveTransition(WaveTransitionEvent {
+                        wave: 1,
+                        status: WaveStatus::Spawning,
+                    }),
+                },
+            ],
+        });
+
+        let fire = &model.effects[&EventId(1)];
+        let aim = model.entities[&player_stable_id].rotation_radians;
+        assert_eq!(
+            fire.kind,
+            EffectKind::WeaponFire {
+                weapon: WeaponId::Scattergun,
+                aim_radians: aim,
+            }
+        );
+
+        let explosion = &model.effects[&EventId(2)];
+        assert_eq!(explosion.diameter, 5.0);
+        assert_eq!(explosion.position, Vector2 { x: 3.0, y: 4.0 });
+        assert_eq!(
+            explosion.kind,
+            EffectKind::Explosion {
+                affected_directions: vec![Vector2 { x: -0.6, y: -0.8 }],
+            }
+        );
+
+        let EffectKind::Wave { entrance_positions } = &model.effects[&EventId(3)].kind else {
+            panic!("wave cue missing entrance positions");
+        };
+        assert_eq!(entrance_positions.len(), 4);
     }
 
     #[test]
