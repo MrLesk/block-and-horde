@@ -1,11 +1,11 @@
 ---
 id: TASK-107.2.1
 title: Build the deterministic first playable simulation slice
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 00:17'
+updated_date: '2026-07-11 00:21'
 labels: []
 dependencies: []
 modified_files:
@@ -69,6 +69,8 @@ Independent spec review P1 fixed: every public unsigned 64-bit contract value no
 Final spec-test gap closed: authoritative simulation and WASM-facing tests now independently assert that root seed 501 derives run seed 11677519910397623013 and that raw JSON contains the exact quoted runSeed token. Removed circular payload-derived comparisons. Validation passed with 22 Rust tests, rustfmt, and the wasm32 release build.
 
 Independent quality review findings fixed: GameplayEventKind now preserves strict adjacent-tag JSON while using native enum encoding for binary serializers; complete realistic bincode round trips cover PlayerInput, GameplaySnapshot, GameplayEvent, and StepOutput. Player removal clears enemy targets and ends running or paused matches immediately with noPlayersRemaining when the roster becomes empty. Deterministic input normalization uses squared limits and ceiling integer magnitude, weapon definitions derive published speed from the per-tick simulation tuning, rejected-input assertions now verify ticks, acknowledgements, and movement, wave tests pin literal entrance positions, and the simulation test monolith is split into focused authority, combat, contracts, and shared-support modules. Validation passed: 26 Rust tests, cargo check --all-targets, cargo fmt --check, wasm32 release build, and full bun run validate including lint, Nuxt typecheck, 4 app tests, Cloudflare build/config/dry-run, Worker smoke, and diff check.
+
+Independent specification review and code-quality review both approved the final implementation with no open findings.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
