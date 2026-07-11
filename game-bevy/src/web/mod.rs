@@ -1,11 +1,12 @@
+use lightyear::prelude::Link;
 use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::prelude::*;
 
 use crate::{
     network, presentation,
     simulation::{
-        limits::MAX_WEB_COMMAND_BYTES, InputSourceId, MatchAuthority, PlayerId, PlayerInput,
-        PlayerRegistration, SimulationError,
+        limits::MAX_WEB_COMMAND_BYTES, GameplaySnapshot, InputSourceId, MatchAuthority, PlayerId,
+        PlayerInput, PlayerRegistration, SimulationError,
     },
 };
 
@@ -114,6 +115,73 @@ pub fn create_match_authority(root_seed: u64) -> WasmMatchAuthority {
 }
 
 #[wasm_bindgen]
+pub struct WasmRawLink {
+    link: Link,
+}
+
+#[wasm_bindgen(js_name = createRawLink)]
+pub fn create_raw_link() -> WasmRawLink {
+    WasmRawLink {
+        link: Link::new(None),
+    }
+}
+
+#[wasm_bindgen]
+impl WasmRawLink {
+    #[wasm_bindgen(js_name = pushInbound)]
+    pub fn push_inbound(&mut self, packet: &[u8]) {
+        self.link.recv.push_raw(packet.to_vec().into());
+    }
+
+    #[wasm_bindgen(js_name = takeInbound)]
+    pub fn take_inbound(&mut self) -> Result<Vec<u8>, JsValue> {
+        self.link
+            .recv
+            .pop()
+            .map(|packet| packet.to_vec())
+            .ok_or_else(|| raw_link_empty("inbound"))
+    }
+
+    #[wasm_bindgen(js_name = pushOutbound)]
+    pub fn push_outbound(&mut self, packet: &[u8]) {
+        self.link.send(packet.to_vec().into());
+    }
+
+    #[wasm_bindgen(js_name = takeOutbound)]
+    pub fn take_outbound(&mut self) -> Result<Vec<u8>, JsValue> {
+        self.link
+            .send
+            .pop()
+            .map(|packet| packet.to_vec())
+            .ok_or_else(|| raw_link_empty("outbound"))
+    }
+}
+
+#[wasm_bindgen(js_name = encodePlayerInput)]
+pub fn encode_player_input(input_json: &str) -> Result<Vec<u8>, JsValue> {
+    let input = parse_command::<PlayerInput>(input_json)?;
+    network::encode_player_input(&input).map_err(codec_error)
+}
+
+#[wasm_bindgen(js_name = decodePlayerInput)]
+pub fn decode_player_input(packet: &[u8]) -> Result<String, JsValue> {
+    let input = network::decode_player_input(packet).map_err(codec_error)?;
+    encode_output(&input)
+}
+
+#[wasm_bindgen(js_name = encodeGameplaySnapshot)]
+pub fn encode_gameplay_snapshot(snapshot_json: &str) -> Result<Vec<u8>, JsValue> {
+    let snapshot = parse_presentation::<GameplaySnapshot>(snapshot_json)?;
+    network::encode_gameplay_snapshot(&snapshot).map_err(codec_error)
+}
+
+#[wasm_bindgen(js_name = decodeGameplaySnapshot)]
+pub fn decode_gameplay_snapshot(packet: &[u8]) -> Result<String, JsValue> {
+    let snapshot = network::decode_gameplay_snapshot(packet).map_err(codec_error)?;
+    encode_output(&snapshot)
+}
+
+#[wasm_bindgen]
 impl WasmMatchAuthority {
     #[wasm_bindgen(js_name = registerPlayer)]
     pub fn register_player(&mut self, registration_json: &str) -> Result<String, JsValue> {
@@ -188,7 +256,6 @@ fn parse_command<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {
     })
 }
 
-#[cfg(target_arch = "wasm32")]
 fn parse_presentation<T: DeserializeOwned>(json: &str) -> Result<T, JsValue> {
     serde_json::from_str(json).map_err(|_| {
         web_error(WebErrorPayload {
@@ -220,6 +287,20 @@ fn command_size_error(length: usize) -> Option<WebErrorPayload> {
 
 fn simulation_error(error: SimulationError) -> JsValue {
     web_error(simulation_error_payload(&error))
+}
+
+fn codec_error(_error: network::CodecError) -> JsValue {
+    web_error(WebErrorPayload {
+        code: "invalid-state-packet",
+        message: "That game update is not valid.",
+    })
+}
+
+fn raw_link_empty(_direction: &'static str) -> JsValue {
+    web_error(WebErrorPayload {
+        code: "raw-link-empty",
+        message: "That game packet is not available.",
+    })
 }
 
 fn simulation_error_payload(error: &SimulationError) -> WebErrorPayload {
@@ -312,9 +393,24 @@ mod tests {
             )
             .unwrap();
 
+        let input_json = r#"{"playerId":"player-1","sequence":"2","movement":{"x":0.0,"y":0.0},"aim":{"x":1.0,"y":0.0},"fire":false,"weaponSwitch":"none"}"#;
+        let input_packet = encode_player_input(input_json).unwrap();
+        assert_eq!(decode_player_input(&input_packet).unwrap(), input_json);
+        let mut raw_link = create_raw_link();
+        raw_link.push_outbound(&input_packet);
+        assert_eq!(raw_link.take_outbound().unwrap(), input_packet);
+        raw_link.push_inbound(&input_packet);
+        assert_eq!(raw_link.take_inbound().unwrap(), input_packet);
+
         let step: StepOutput = serde_json::from_str(&authority.step(3).unwrap()).unwrap();
         assert_eq!(step.publications.len(), 1);
         assert_eq!(step.publications[0].host_tick, 3);
+        let snapshot_json = authority.snapshot().unwrap();
+        let snapshot_packet = encode_gameplay_snapshot(&snapshot_json).unwrap();
+        assert_eq!(
+            decode_gameplay_snapshot(&snapshot_packet).unwrap(),
+            snapshot_json
+        );
 
         authority.pause().unwrap();
         authority.remove_player("player-2").unwrap();

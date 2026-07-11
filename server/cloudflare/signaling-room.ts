@@ -120,14 +120,13 @@ export class RoomSignalingDurableObject extends DurableObject<CloudflareEnv> {
     }
   }
 
-  async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+  async webSocketClose(socket: WebSocket, _code: number, _reason: string): Promise<void> {
     const attachment = this.attachment(socket)
     if (attachment.role === 'host') {
       await this.hostDisconnected(attachment)
     } else if (attachment.role === 'guest') {
       this.removeGuest(attachment.peerId!, attachment.roomId)
     }
-    socket.close(code, reason)
   }
 
   async webSocketError(socket: WebSocket): Promise<void> {

@@ -54,6 +54,8 @@ export interface ControlEnvelope extends SignalingEnvelope {
   body: { sequence: string } & Record<string, unknown>
 }
 
+export type ControlMessageType = ControlEnvelope['type']
+
 const roomIdPattern = /^[A-Za-z0-9_-]{22}$/
 const peerIdPattern = /^peer-[A-Za-z0-9_-]{16}$/
 const playerIdPattern = /^player-[1-9][0-9]*$/
@@ -190,6 +192,11 @@ function validateControlBody(type: string, body: Record<string, unknown>): void 
       }
       validateGameplayEventData(kind.type, record(kind.data))
     }
+    return
+  }
+  if (type === 'control.restart') {
+    exactKeys(body, ['sequence', 'matchId'])
+    assertIdentifier(body.matchId)
     return
   }
   exactKeys(body, ['sequence'])
@@ -405,6 +412,24 @@ export function createClientEnvelope(
     sender,
     body,
   }
+}
+
+export function createControlMessage(
+  identity: RoomIdentity,
+  type: ControlMessageType,
+  sequence: bigint,
+  body: Record<string, unknown> = {},
+): string {
+  const envelope = createClientEnvelope(type, identity.roomId, {
+    role: identity.role,
+    peerId: identity.peerId,
+    playerId: identity.playerId,
+  }, { sequence: sequence.toString(), ...body })
+  const encoded = JSON.stringify(envelope)
+  if (new TextEncoder().encode(encoded).byteLength > maximumJsonEnvelopeBytes) {
+    throw new ProtocolViolation('Message too large.')
+  }
+  return encoded
 }
 
 export function assertExactIceServers(value: unknown): asserts value is RTCIceServer[] {

@@ -249,8 +249,20 @@ export interface MatchAuthority {
   snapshot: () => string
 }
 
+export interface RawGameplayLink {
+  pushInbound: (packet: Uint8Array) => void
+  takeInbound: () => Uint8Array
+  pushOutbound: (packet: Uint8Array) => void
+  takeOutbound: () => Uint8Array
+}
+
 export interface BrowserGameRuntime {
   createMatchAuthority: (seed: bigint) => MatchAuthority
+  createRawLink: () => RawGameplayLink
+  encodePlayerInput: (input: string) => Uint8Array
+  decodePlayerInput: (packet: Uint8Array) => string
+  encodeGameplaySnapshot: (snapshot: string) => Uint8Array
+  decodeGameplaySnapshot: (packet: Uint8Array) => string
   default: () => Promise<unknown>
   presentSnapshot: (snapshot: string) => void
   presentStepOutput: (output: string) => void

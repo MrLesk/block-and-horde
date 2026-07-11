@@ -154,6 +154,9 @@ are invalid on `bh-control-v1`.
 Reliable control types are `control.ping`, `control.pong`, `control.pause`,
 `control.resume`, `control.restart`, `control.disconnect`, `control.results`,
 and `control.gameplayEvents`. Every body carries a monotonic `sequence`.
+`control.restart` also carries the new `matchId`, so guests admit the next
+run only after the reliable restart transition even when state packets arrive
+out of order. Input sequences remain monotonic across same-room restarts.
 Disconnect messages add one reason, results add the exact `MatchResult`, and
 gameplay-event batches add exact event envelopes. Control bodies reject unknown
 fields before reaching room or authority callbacks.
@@ -165,6 +168,11 @@ and is never a state-channel packet because it also contains reliable gameplay
 events. It has no transport byte limit. `step()` returns it atomically after
 advancing, while `drainOutput()` returns pending lifecycle output without
 advancing.
+
+Each direct peer owns one Rust Lightyear raw `Link`. The browser DataChannel
+adapter pushes received bytes into that link and drains outbound bytes from it;
+only the Rust codec encodes or decodes the packet contract. TypeScript never
+interprets a binary gameplay payload and never advances gameplay state.
 
 ## Connection Deadline And Outcome
 

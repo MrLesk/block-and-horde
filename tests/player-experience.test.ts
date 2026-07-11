@@ -33,7 +33,8 @@ describe('player lifecycle views', () => {
       'End Fight',
       'Fight Again',
       'Ready Room',
-      'Play Together Here',
+      'Copy Invite Link',
+      'Start Fight',
       'The room has closed',
     ]) {
       expect(sources).toContain(copy)
@@ -42,15 +43,18 @@ describe('player lifecycle views', () => {
   })
 
   it('keeps the Bevy canvas below Vue overlays and exposes touch pause', async () => {
-    const [page, touch, app] = await Promise.all([
+    const [page, localGame, onlineGame, touch, app] = await Promise.all([
       projectFile('app/pages/game.vue'),
+      projectFile('app/components/game/LocalGameView.vue'),
+      projectFile('app/components/game/OnlineGameView.vue'),
       projectFile('app/components/game/TouchControls.vue'),
       projectFile('app/app.vue'),
     ])
+    const gameViews = `${page}\n${localGame}\n${onlineGame}`
     expect(app).toContain('id="block-and-horde-canvas"')
-    expect(page).toContain('<ArenaHud')
-    expect(page).toContain('<PauseOverlay')
-    expect(page).toContain('<ResultsOverlay')
+    expect(gameViews).toContain('<ArenaHud')
+    expect(gameViews).toContain('<PauseOverlay')
+    expect(gameViews).toContain('<ResultsOverlay')
     expect(touch).toContain('aria-label="Pause fight"')
     expect(touch).toContain("pause: []")
   })

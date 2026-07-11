@@ -24,6 +24,8 @@ export class SignalingClient {
   #socket: WebSocket | null = null
   #identity: RoomIdentity | null = null
   #closed = false
+  #leaving = false
+  #afterLeave: (() => void) | null = null
 
   constructor(options: SignalingClientOptions) {
     this.#options = options
@@ -54,8 +56,17 @@ export class SignalingClient {
         this.#fail(error)
       }
     }
-    socket.onerror = () => this.#fail(new ProtocolViolation('Signaling connection failed.'))
+    socket.onerror = () => {
+      if (this.#leaving) this.#finishLeave()
+      else this.#fail(new ProtocolViolation('Signaling connection failed.'))
+    }
     socket.onclose = () => {
+      this.#socket = null
+      if (this.#leaving) {
+        this.#closed = true
+        this.#runAfterLeave()
+        return
+      }
       if (!this.#closed) this.#fail(new ProtocolViolation('Signaling connection closed.'))
     }
   }
@@ -64,11 +75,15 @@ export class SignalingClient {
     this.#send(type, body, false)
   }
 
-  leave(): void {
+  leave(afterLeave?: () => void): void {
     if (this.#identity && this.#socket?.readyState === WebSocket.OPEN) {
+      this.#leaving = true
+      this.#afterLeave = afterLeave ?? null
       this.#send('room.leave', {}, false)
+      return
     }
     this.close()
+    afterLeave?.()
   }
 
   close(): void {
@@ -76,6 +91,17 @@ export class SignalingClient {
     this.#closed = true
     this.#socket?.close()
     this.#socket = null
+  }
+
+  #finishLeave(): void {
+    this.close()
+    this.#runAfterLeave()
+  }
+
+  #runAfterLeave(): void {
+    const callback = this.#afterLeave
+    this.#afterLeave = null
+    callback?.()
   }
 
   #send(type: string, body: Record<string, unknown>, pending: boolean): void {

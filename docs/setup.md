@@ -72,11 +72,16 @@ Run the generated Worker locally:
 
 ```bash
 bun run smoke:worker
+bun run smoke:online
 ```
 
 The smoke covers `/`, `/game`, `/lobby/host`, `/invite/[roomCode]`, generated
 Nuxt/game assets, static Worker bypass, and a real create/join/SDP signaling
 exchange.
+
+The online smoke opens isolated host and guest browsers against the local
+Worker, establishes the direct room, and verifies binary guest input,
+host-authored state, pause, results, restart, and guest departure.
 
 Deploy after authenticating Wrangler for the target Cloudflare account:
 
@@ -108,5 +113,5 @@ bun run validate
 ```
 
 The command runs lint, strict typecheck, Rust checks and tests, application
-tests, the WASM build, Cloudflare dry-run, Worker smoke, Rust formatting, and
-the diff whitespace check.
+tests, the WASM build, Cloudflare dry-run, Worker smoke, direct multi-browser
+play, Rust formatting, and the diff whitespace check.

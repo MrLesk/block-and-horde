@@ -20,12 +20,14 @@ export interface DirectRoomSessionOptions {
   setDeadline?: DirectPeerOptions['setDeadline']
   clearDeadline?: DirectPeerOptions['clearDeadline']
   onRoom: (identity: RoomIdentity) => void
+  onPeerAdded?: (peer: PeerIdentity) => void
   onPeerReady: (peer: PeerIdentity) => void
   onPeerLeft: (peerId: string) => void
   onControl: (peer: PeerIdentity, envelope: ControlEnvelope) => void
   onState: (peer: PeerIdentity, packet: ArrayBuffer) => void
   onOutcome: (outcome: ConnectionOutcome) => void
   onFailure: (error: ProtocolViolation) => void
+  onLifecycle?: (message: SignalingEnvelope) => void
 }
 
 export class DirectRoomSession {
@@ -70,14 +72,29 @@ export class DirectRoomSession {
     this.#connection(peerId).sendState(packet)
   }
 
+  lock(): void {
+    if (this.#requireIdentity().role !== 'host') throw new ProtocolViolation('Only the host can start the room.')
+    this.#signaling.send('room.lock', {})
+  }
+
+  returnToLobby(): void {
+    if (this.#requireIdentity().role !== 'host') throw new ProtocolViolation('Only the host can reopen the room.')
+    this.#signaling.send('room.returnToLobby', {})
+  }
+
+  leave(): void {
+    this.close(true)
+  }
+
   close(intentional = false): void {
     if (this.#closed) return
     this.#closed = true
     this.#sessionGeneration += 1
-    for (const peer of this.#connections.values()) peer.close()
-    this.#connections.clear()
-    if (intentional) this.#signaling.leave()
-    else this.#signaling.close()
+    if (intentional) this.#signaling.leave(() => this.#closeConnections())
+    else {
+      this.#closeConnections()
+      this.#signaling.close()
+    }
   }
 
   #enqueue(message: SignalingEnvelope): void {
@@ -107,6 +124,7 @@ export class DirectRoomSession {
   async #handle(message: SignalingEnvelope, messagePeerGeneration: number | null): Promise<void> {
     if (message.type === 'room.created') {
       this.#options.onRoom(this.#requireIdentity())
+      this.#options.onLifecycle?.(message)
       return
     }
     if (message.type === 'room.joinAccepted') {
@@ -116,26 +134,32 @@ export class DirectRoomSession {
       if (!host || host.role !== 'host') throw new ProtocolViolation('Host identity is missing.')
       this.#ensureConnection(host)
       this.#options.onRoom(identity)
+      this.#options.onLifecycle?.(message)
       return
     }
     if (message.type === 'room.resumed') {
       this.#rememberPeerList(message.body.peers, 'guest')
       this.#options.onRoom(this.#requireIdentity())
+      this.#options.onLifecycle?.(message)
       for (const peer of this.#peers.values()) await this.#offer(peer)
       return
     }
     if (message.type === 'room.peerJoined') {
       const peer = peerFromBody(message.body)
       this.#peers.set(peer.peerId, peer)
+      this.#options.onPeerAdded?.(peer)
       if (this.#requireIdentity().role === 'host') await this.#offer(peer, messagePeerGeneration ?? undefined)
       return
     }
     if (message.type === 'room.peerLeft') {
       this.#removePeer(message.body.peerId as string)
+      this.#options.onLifecycle?.(message)
       return
     }
     if (message.type === 'room.hostPromoted') {
       await this.#hostPromoted(message.body.peerId as string, message.body.playerId as string)
+      this.#options.onRoom(this.#requireIdentity())
+      this.#options.onLifecycle?.(message)
       return
     }
     if (message.type === 'signal.offer') {
@@ -159,8 +183,10 @@ export class DirectRoomSession {
       return
     }
     if (message.type === 'room.joinRejected' || message.type === 'protocol.error') {
+      this.#options.onLifecycle?.(message)
       throw new ProtocolViolation('Room request rejected.')
     }
+    this.#options.onLifecycle?.(message)
   }
 
   async #offer(peerIdentity: PeerIdentity, expectedPeerGeneration = this.#peerGeneration(peerIdentity.peerId)): Promise<void> {
@@ -236,6 +262,7 @@ export class DirectRoomSession {
     for (const item of value) {
       const body = item as Record<string, unknown>
       const peer = peerFromBody(body, defaultRole)
+      if (!this.#peers.has(peer.peerId)) this.#options.onPeerAdded?.(peer)
       this.#peers.set(peer.peerId, peer)
     }
   }
@@ -270,6 +297,11 @@ export class DirectRoomSession {
     const peer = this.#connections.get(peerId)
     if (!peer) throw new ProtocolViolation('Peer connection is not available.')
     return peer
+  }
+
+  #closeConnections(): void {
+    for (const peer of this.#connections.values()) peer.close()
+    this.#connections.clear()
   }
 
   #requireIdentity(): RoomIdentity {

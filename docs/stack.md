@@ -134,6 +134,11 @@ Each host-to-guest connection has exactly two DataChannels:
 | `bh-control-v1` | ordered and reliable | room lifecycle and reliable events |
 | `bh-state-v1` | unordered with `maxRetransmits: 0` | binary Lightyear input and snapshot packets |
 
+One Rust Lightyear raw `Link` backs each peer's state channel. The browser owns
+the physical DataChannel and moves opaque byte arrays into and out of the link;
+the Rust codec validates packet direction and content before authority or
+presentation code receives it.
+
 Connection setup has a 20-second deadline beginning after both peers apply
 their remote descriptions. The attempt also fails immediately if the peer
 connection reaches `failed` before both DataChannels are open. Failure closes

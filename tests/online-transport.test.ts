@@ -111,6 +111,19 @@ describe('direct browser peer', () => {
     expect(failed).toHaveBeenCalledWith(expect.any(ProtocolViolation), true, 'connection')
     expect(connection.closed).toBe(true)
   })
+
+  it('turns a state consumer failure into a protocol failure instead of throwing from the message event', async () => {
+    const connection = new FakePeerConnection()
+    const failed = vi.fn()
+    const peer = directPeer(connection, {
+      onState: () => { throw new Error('decode failed') },
+      onFailure: failed,
+    })
+    await peer.acceptAnswer({ type: 'answer', sdp: 'answer' })
+    connection.channels.forEach(channel => channel.open())
+    expect(() => connection.channels[1]!.message(new ArrayBuffer(1))).not.toThrow()
+    expect(failed).toHaveBeenCalledWith(expect.any(ProtocolViolation), true, 'protocol')
+  })
 })
 
 describe('strict room envelopes', () => {
@@ -217,6 +230,18 @@ describe('strict room envelopes', () => {
         events: [{ eventId: '1', hostTick: '1', kind: { type: 'unknown', data: {} } }],
       },
     }), roomId, host, new MessageReplayGuard(), new ControlSequenceGuard())).toThrow('Invalid gameplay event.')
+    expect(parseControlEnvelope(JSON.stringify({
+      ...hostResult,
+      messageId: crypto.randomUUID(),
+      type: 'control.restart',
+      body: { sequence: '2', matchId: 'match-2' },
+    }), roomId, host, new MessageReplayGuard(), new ControlSequenceGuard()).body.matchId).toBe('match-2')
+    expect(() => parseControlEnvelope(JSON.stringify({
+      ...hostResult,
+      messageId: crypto.randomUUID(),
+      type: 'control.restart',
+      body: { sequence: '2' },
+    }), roomId, host, new MessageReplayGuard(), new ControlSequenceGuard())).toThrow('Unknown or missing field.')
   })
 
   it('removes a timed-out guest membership before producing the unsupported-network outcome', async () => {
@@ -264,7 +289,7 @@ describe('strict room envelopes', () => {
     expire()
     const sentTypes = socket.sent.map(message => JSON.parse(message).type)
     expect(sentTypes.at(-1)).toBe('room.leave')
-    expect(socket.closed).toBe(true)
+    expect(connection.closed).toBe(true)
     expect(outcome).toHaveBeenCalledExactlyOnceWith('network-not-supported')
   })
 
@@ -504,6 +529,10 @@ class FakeDataChannel {
   failClose(): void {
     this.readyState = 'closed'
     this.onclose?.call(this as unknown as RTCDataChannel, new Event('close'))
+  }
+
+  message(value: string | ArrayBuffer): void {
+    this.onmessage?.call(this as unknown as RTCDataChannel, { data: value } as MessageEvent)
   }
 }
 

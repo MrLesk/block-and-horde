@@ -306,17 +306,14 @@ try {
     'The second game visit did not reuse the original arena canvas.',
   )
 
-  await page.goto(`${origin}/lobby/host?new=1`, { waitUntil: 'networkidle' })
-  await page.getByRole('heading', { name: 'Gather your crew' }).waitFor()
-  await page.getByText('Online rooms are unavailable right now', { exact: true }).waitFor()
-  await page.goto(`${origin}/invite/ROOM42`, { waitUntil: 'networkidle' })
-  await page.getByRole('heading', { name: 'Ready to join?' }).waitFor()
-  await page.getByText('ROOM42', { exact: true }).waitFor()
-  await page.goto(`${origin}/network-not-supported?room=ROOM42`, { waitUntil: 'networkidle' })
+  const retryRoom = 'abcdefghijklmnopqrstuv'
+  await page.goto(`${origin}/network-not-supported?room=${retryRoom}`, { waitUntil: 'networkidle' })
   await page.getByRole('heading', { name: "This network can't connect to the room" }).waitFor()
   await page.getByText('Try another network, turn off a VPN, or play together on the same Wi-Fi.', { exact: true }).waitFor()
-  await page.getByRole('link', { name: 'Try Again' }).click()
-  await page.waitForURL(`${origin}/invite/ROOM42?retry=1`)
+  assert(
+    await page.getByRole('link', { name: 'Try Again' }).getAttribute('href') === `/invite/${retryRoom}?retry=1`,
+    'Try Again did not create a fresh attempt for the same room.',
+  )
   await page.goto(`${origin}/room-ended`, { waitUntil: 'networkidle' })
   await page.getByRole('heading', { name: 'The room has closed' }).waitFor()
   await page.screenshot({ path: '/tmp/block-and-horde-desktop.png' })

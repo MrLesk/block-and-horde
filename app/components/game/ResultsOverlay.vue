@@ -4,7 +4,7 @@ import { Gamepad2, Home, RotateCcw, Skull, Timer, Trophy } from 'lucide-vue-next
 import type { MatchResult } from '~/game/runtime/contracts'
 import { formatElapsedTicks, formatScore, resultHeading } from '~/game/runtime/hud'
 
-defineProps<{ result: MatchResult }>()
+withDefaults(defineProps<{ result: MatchResult, controls?: boolean }>(), { controls: true })
 
 const emit = defineEmits<{
   restart: []
@@ -27,10 +27,11 @@ const emit = defineEmits<{
         <div class="result-stat"><Timer :size="18" /><dt>Time</dt><dd>{{ formatElapsedTicks(result.survivalTimeTicks) }}</dd></div>
       </dl>
       <div class="grid gap-3 p-6 sm:grid-cols-2 sm:p-8">
-        <button type="button" class="arena-action arena-action-primary sm:col-span-2" autofocus @click="emit('restart')">
+        <button v-if="controls" type="button" class="arena-action arena-action-primary sm:col-span-2" autofocus @click="emit('restart')">
           <RotateCcw :size="18" /> Fight Again
         </button>
-        <button type="button" class="arena-action" @click="emit('ready')">Ready Room</button>
+        <button v-if="controls" type="button" class="arena-action" @click="emit('ready')">Ready Room</button>
+        <p v-if="!controls" class="self-center text-center text-sm font-bold text-[#b9c7a7]">Waiting for the host to start the next fight.</p>
         <NuxtLink to="/" class="arena-action"><Home :size="18" /> Back Home</NuxtLink>
       </div>
     </section>

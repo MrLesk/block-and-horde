@@ -64,7 +64,9 @@ the host is lost during a running match, the room ends. Guest disconnects remove
 that fighter and the remaining fighters continue. If no fighters remain, the
 run ends immediately and the results record that no players remained.
 
-Restart returns connected players to the lobby for another run.
+`Fight Again` resets the run on the existing room authority and immediately
+starts with the connected fighters. `Ready Room` returns everyone to the lobby
+and reopens admission before the host starts another run.
 
 ### Local Controls
 

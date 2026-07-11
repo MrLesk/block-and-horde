@@ -60,6 +60,7 @@ bun run test:game
 bun run test:app
 bun run test:cloudflare
 bun run smoke:presentation
+bun run smoke:online
 bun run format:check
 ```
 
@@ -70,6 +71,7 @@ bun run build:cloudflare
 bun run validate:cloudflare-config
 bun run validate:cloudflare
 bun run smoke:worker
+bun run smoke:online
 ```
 
 `validate:cloudflare` builds the static Nuxt shell, checks the root Wrangler
@@ -82,6 +84,9 @@ relays an SDP offer through a real hibernating signaling room.
 `smoke:presentation` uses the cached Playwright Chromium to mount Bevy, submit a
 host snapshot, and verify that home/game route changes reuse one persistent
 canvas. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is cached elsewhere.
+`smoke:online` opens isolated host and guest browser contexts, establishes the
+direct channel pair, moves the guest through host-authored input, and verifies
+pause, results, restart, and guest-leave behavior without a gameplay relay.
 Install the matching browser on a clean machine with:
 
 ```bash

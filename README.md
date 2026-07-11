@@ -47,6 +47,9 @@ application tests, Durable Object eviction/alarm tests, the WASM build, a
 deployment dry-run, static-route bypass, real WebSocket signaling, rendered
 browser play, formatting, and diff whitespace.
 
+The browser gate includes a real direct host-and-guest room with movement,
+pause, results, restart, and disconnect coverage.
+
 ## Deploy To Cloudflare Workers
 
 Build and inspect the generated package:

@@ -185,7 +185,11 @@ export class DirectPeer {
         this.#fail(new ProtocolViolation('State traffic must be binary.'), 'protocol')
         return
       }
-      this.#options.onState(event.data)
+      try {
+        this.#options.onState(event.data)
+      } catch (error) {
+        this.#fail(asViolation(error), 'protocol')
+      }
     }
   }
 
