@@ -446,15 +446,73 @@ fn blocked_target_cells_and_blocked_same_cells_fall_back_to_attacking_the_wall()
         authority.spawn_enemy_for_test(kind, Vector2 { x: enemy_x, y: 0.5 }, EnemyStatus::Active);
 
         authority.advance_ticks(3).unwrap();
-        assert!(authority
+        let blocker_health = authority
             .snapshot()
             .arena_objects
             .iter()
             .find(|object| object.id == blocker)
             .unwrap()
-            .health
-            .is_some_and(|health| health < 200));
+            .health;
+        assert!(
+            blocker_health.is_some_and(|health| health < 200),
+            "seed {seed} blocker health: {blocker_health:?}"
+        );
     }
+}
+
+#[test]
+fn target_touching_a_wall_routes_around_an_open_end_and_attacks_when_sealed() {
+    let mut open = touching_wall_authority(1_218, 2_000);
+    let open_blocker = open
+        .snapshot()
+        .arena_objects
+        .iter()
+        .find(|object| object.player_built)
+        .unwrap()
+        .id;
+    let open_enemy = open.spawn_zombie_for_test(Vector2 { x: 0.35, y: 0.5 }, EnemyStatus::Active);
+    open.advance_ticks(80).unwrap();
+    let open_snapshot = open.snapshot();
+    assert_eq!(
+        open_snapshot
+            .arena_objects
+            .iter()
+            .find(|object| object.id == open_blocker)
+            .unwrap()
+            .health,
+        Some(200)
+    );
+    assert!(
+        (open_snapshot
+            .enemies
+            .iter()
+            .find(|enemy| enemy.id == open_enemy)
+            .unwrap()
+            .position
+            .y
+            - 0.5)
+            .abs()
+            > 1.5
+    );
+
+    let mut sealed = touching_wall_authority(1_219, 12_000);
+    let sealed_blocker = sealed
+        .snapshot()
+        .arena_objects
+        .iter()
+        .find(|object| object.player_built)
+        .unwrap()
+        .id;
+    sealed.spawn_zombie_for_test(Vector2 { x: 0.35, y: 0.5 }, EnemyStatus::Active);
+    sealed.advance_ticks(3).unwrap();
+    assert!(sealed
+        .snapshot()
+        .arena_objects
+        .iter()
+        .find(|object| object.id == sealed_blocker)
+        .unwrap()
+        .health
+        .is_some_and(|health| health < 200));
 }
 
 #[test]
@@ -489,9 +547,14 @@ fn same_role_enemies_share_one_flow_build_per_tick_and_topology_revision() {
 
     authority.advance_ticks(1).unwrap();
     assert_eq!(authority.navigation_flow_build_count_for_test(), 1);
+    let candidate_maximum = authority.navigation_flow_seed_candidate_maximum_for_test();
+    let first_seed_checks = authority.navigation_flow_seed_los_check_count_for_test();
+    assert!((1..=candidate_maximum).contains(&first_seed_checks));
     let first_revision = authority.navigation_revision_for_test();
     authority.advance_ticks(1).unwrap();
     assert_eq!(authority.navigation_flow_build_count_for_test(), 2);
+    let second_seed_checks = authority.navigation_flow_seed_los_check_count_for_test();
+    assert!(second_seed_checks - first_seed_checks <= candidate_maximum);
     assert_eq!(authority.navigation_revision_for_test(), first_revision);
 
     authority.spawn_arena_object_for_test(
@@ -510,6 +573,33 @@ fn same_role_enemies_share_one_flow_build_per_tick_and_topology_revision() {
     authority.advance_ticks(1).unwrap();
     assert_eq!(authority.navigation_revision_for_test(), first_revision + 1);
     assert_eq!(authority.navigation_flow_build_count_for_test(), 3);
+    let third_seed_checks = authority.navigation_flow_seed_los_check_count_for_test();
+    assert!(third_seed_checks - second_seed_checks <= candidate_maximum);
+}
+
+fn touching_wall_authority(seed: u64, half_tangent: i32) -> MatchAuthority {
+    let mut authority = started_authority(seed);
+    authority.disable_waves_for_test();
+    authority.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 1.65, y: 0.5 },
+        60_000,
+    );
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 1.0, y: 0.0 },
+        0,
+        200,
+        half_tangent,
+        Some(200),
+        true,
+        false,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+    authority.advance_ticks(1).unwrap();
+    authority
 }
 
 fn spitter_gap_authority(seed: u64, sealed: bool) -> MatchAuthority {

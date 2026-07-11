@@ -222,9 +222,11 @@ west tie order. A topology revision increments only after an active solid is
 placed or destroyed. Target selection uses distance then stable player ID.
 For each tick, topology revision, role clearance, and precise target position,
 one reverse flow field is shared by every matching enemy. Flow sources are
-unblocked cells with exact body-clear sight to the target; blocked target cells
-are never traversable. Route search follows decreasing distances in stable
-north, east, south, west order. When no player route exists, the attempted
+selected from the deterministic radius-two neighborhood around the target and
+are limited to unblocked cells with exact body-clear sight; no field performs
+more than 25 target-sight checks. Blocked target cells are never traversable.
+Route search follows decreasing distances in stable north, east, south, west
+order. When no player route exists, the attempted
 straight route selects the nearest destructible solid by hit distance and then
 stable object ID; an enemy approaches and attacks that blocker.
 

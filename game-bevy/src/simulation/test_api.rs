@@ -15,7 +15,7 @@ use super::{
     deterministic::{Direction, Position},
     inventory,
     momentum::{apply_milestone_unlocks, record_enemy_defeat},
-    navigation::{mark_topology_dirty, NavigationGrid},
+    navigation::{mark_topology_dirty, NavigationGrid, FLOW_SEED_CANDIDATE_MAXIMUM},
     placement::{active_build_budget, active_player_built_count},
     state::{
         allocate_stable_id, despawn_stable_entity, register_stable_entity, sorted_entities_with,
@@ -323,6 +323,17 @@ impl MatchAuthority {
             .world()
             .resource::<NavigationGrid>()
             .flow_build_count
+    }
+
+    pub(crate) fn navigation_flow_seed_los_check_count_for_test(&self) -> u64 {
+        self.app
+            .world()
+            .resource::<NavigationGrid>()
+            .flow_seed_los_check_count
+    }
+
+    pub(crate) fn navigation_flow_seed_candidate_maximum_for_test(&self) -> u64 {
+        FLOW_SEED_CANDIDATE_MAXIMUM
     }
 
     pub(crate) fn grant_milestone_for_test(&mut self, milestone_id: MilestoneId) {

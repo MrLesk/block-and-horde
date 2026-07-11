@@ -7,12 +7,17 @@ use super::{
     components::{ArenaObject, Spatial},
     contracts::{ArenaObjectStatus, EnemyKind, StableId},
     definitions::{enemy_tuning, ARENA_HALF_EXTENT, NAVIGATION_CELL_SIZE, NAVIGATION_GRID_WIDTH},
-    deterministic::Position,
+    deterministic::{Direction, Position},
     geometry::{circle_materially_overlaps_box, swept_circle_against_box, SweepHitTime},
     state::{sorted_entities_with, EntityRegistry, MatchState},
 };
 
 const UNREACHABLE_DISTANCE: u16 = u16::MAX;
+const FLOW_SEED_RADIUS_CELLS: i32 = 2;
+const BLOCKED_CELL_PROBE_DISTANCE: i32 = 10;
+#[cfg(test)]
+pub(crate) const FLOW_SEED_CANDIDATE_MAXIMUM: u64 =
+    ((FLOW_SEED_RADIUS_CELLS * 2 + 1) * (FLOW_SEED_RADIUS_CELLS * 2 + 1)) as u64;
 
 #[derive(Resource, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct NavigationGrid {
@@ -23,6 +28,8 @@ pub(crate) struct NavigationGrid {
     flow_fields: BTreeMap<FlowKey, FlowField>,
     #[cfg(test)]
     pub flow_build_count: u64,
+    #[cfg(test)]
+    pub flow_seed_los_check_count: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,6 +51,8 @@ struct FlowKey {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct FlowField {
     distances: Vec<u16>,
+    #[cfg(test)]
+    seed_los_check_count: u64,
 }
 
 impl Default for NavigationGrid {
@@ -60,6 +69,8 @@ impl Default for NavigationGrid {
             flow_fields: BTreeMap::new(),
             #[cfg(test)]
             flow_build_count: 0,
+            #[cfg(test)]
+            flow_seed_los_check_count: 0,
         }
     }
 }
@@ -113,9 +124,6 @@ pub(crate) fn next_waypoint(
     kind: EnemyKind,
     radius: i32,
 ) -> Option<Position> {
-    if has_line_of_sight(world, from, target, radius) {
-        return Some(target);
-    }
     if world.resource::<NavigationGrid>().dirty {
         rebuild_system(world);
     }
@@ -150,6 +158,12 @@ pub(crate) fn next_waypoint(
             build_flow_field(world, clearance, target, radius)
         };
         let mut navigation = world.resource_mut::<NavigationGrid>();
+        #[cfg(test)]
+        {
+            navigation.flow_seed_los_check_count = navigation
+                .flow_seed_los_check_count
+                .wrapping_add(field.seed_los_check_count);
+        }
         navigation.flow_fields.insert(key, field);
         #[cfg(test)]
         {
@@ -188,12 +202,42 @@ pub(crate) fn next_waypoint(
         if clearance.blocked[neighbor] || field.distances[neighbor] == UNREACHABLE_DISTANCE {
             continue;
         }
+        let (x, y) = index_cell(neighbor);
+        let waypoint = cell_center(x, y);
+        let can_leave = can_leave_blocked_cell(world, from, waypoint, radius);
+        if !can_leave {
+            continue;
+        }
         if best.is_none_or(|(_, distance)| field.distances[neighbor] < distance) {
             best = Some((neighbor, field.distances[neighbor]));
         }
     }
     let (x, y) = index_cell(best?.0);
     Some(cell_center(x, y))
+}
+
+fn can_leave_blocked_cell(world: &World, from: Position, waypoint: Position, radius: i32) -> bool {
+    let advanced = from.offset(
+        Direction::between(from, waypoint),
+        BLOCKED_CELL_PROBE_DISTANCE,
+    );
+    advanced != from
+        && position_is_materially_clear(world, advanced, radius)
+        && has_line_of_sight(world, advanced, waypoint, radius)
+}
+
+fn position_is_materially_clear(world: &World, position: Position, radius: i32) -> bool {
+    let registry = world.resource::<EntityRegistry>();
+    !registry.entities.values().any(|entity| {
+        let Some(object) = world.get::<ArenaObject>(*entity) else {
+            return false;
+        };
+        object.status == ArenaObjectStatus::Active
+            && object.solid
+            && world.get::<Spatial>(*entity).is_some_and(|spatial| {
+                circle_materially_overlaps_box(position, radius, arena_object_box(spatial, object))
+            })
+    })
 }
 
 fn build_flow_field(
@@ -204,14 +248,28 @@ fn build_flow_field(
 ) -> FlowField {
     let mut distances = vec![UNREACHABLE_DISTANCE; clearance.blocked.len()];
     let mut queue = VecDeque::new();
-    for (index, distance) in distances.iter_mut().enumerate() {
-        if clearance.blocked[index] {
-            continue;
-        }
-        let (x, y) = index_cell(index);
-        if has_line_of_sight(world, cell_center(x, y), target, radius) {
-            *distance = 0;
-            queue.push_back(index);
+    #[cfg(test)]
+    let mut seed_los_check_count = 0_u64;
+    let target_cell = position_cell(target);
+    let grid_limit = NAVIGATION_GRID_WIDTH.saturating_sub(1) as i32;
+    let minimum_x = (target_cell.0 as i32 - FLOW_SEED_RADIUS_CELLS).max(0);
+    let maximum_x = (target_cell.0 as i32 + FLOW_SEED_RADIUS_CELLS).min(grid_limit);
+    let minimum_y = (target_cell.1 as i32 - FLOW_SEED_RADIUS_CELLS).max(0);
+    let maximum_y = (target_cell.1 as i32 + FLOW_SEED_RADIUS_CELLS).min(grid_limit);
+    for y in minimum_y..=maximum_y {
+        for x in minimum_x..=maximum_x {
+            let index = cell_index(x as usize, y as usize);
+            if clearance.blocked[index] {
+                continue;
+            }
+            #[cfg(test)]
+            {
+                seed_los_check_count = seed_los_check_count.wrapping_add(1);
+            }
+            if has_line_of_sight(world, cell_center(x as usize, y as usize), target, radius) {
+                distances[index] = 0;
+                queue.push_back(index);
+            }
         }
     }
 
@@ -225,7 +283,11 @@ fn build_flow_field(
             queue.push_back(neighbor);
         }
     }
-    FlowField { distances }
+    FlowField {
+        distances,
+        #[cfg(test)]
+        seed_los_check_count,
+    }
 }
 
 pub(crate) fn first_blocking_structure(
@@ -253,8 +315,11 @@ pub(crate) fn has_line_of_sight(
             return false;
         }
         world.get::<Spatial>(*entity).is_some_and(|spatial| {
-            swept_circle_against_box(from, target, radius, arena_object_box(spatial, object))
-                .is_some()
+            let geometry = arena_object_box(spatial, object);
+            swept_circle_against_box(from, target, radius, geometry).is_some_and(|time| {
+                time.position_between(from, target) != target
+                    || circle_materially_overlaps_box(target, radius, geometry)
+            })
         })
     })
 }

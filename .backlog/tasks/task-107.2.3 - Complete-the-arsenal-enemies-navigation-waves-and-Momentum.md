@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 09:19'
+updated_date: '2026-07-11 09:33'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -52,12 +52,16 @@ Final specification follow-up: Spitter beyond-range movement must use body-clear
 Final Spitter follow-up completed. Beyond 7.5 world units, projectile visibility no longer authorizes body movement: direct approach requires body line of sight, otherwise the Spitter follows its role-clearance grid, and a sealed body route falls back to the first blocking destructible structure. Regression coverage proves routing around an open narrow gap without structure damage and stable first-blocker damage when the same projectile-clear gap is sealed. Validation passed with 82 Rust tests, strict clippy, release WASM, 4 app tests, and the full repository/Cloudflare validation suite.
 
 Navigation quality follow-up completed. Blocked goal cells are never traversed or returned through a same-cell shortcut. Reverse flow fields start only from unblocked cells with exact body-clear target sight, and unreachable enemies return no waypoint so stable first-blocker attacks proceed. Flow fields are cached per host tick, topology revision, role/radius, and precise target, with deterministic cache invalidation; allocation-free solid scans and fixed N/E/S/W neighbor arrays remove per-cell allocation. Tests prove touching and same-cell blocked targets attack the wall, 32 same-role enemies share one field per tick, and topology revision invalidates the cache. Validation passed with 84 Rust tests, strict clippy, release WASM, 4 app tests, and the full repository/Cloudflare suite.
+
+Final flow-build cost follow-up: bound exact target LOS seeding to a deterministic radius-two neighborhood, retain cached reverse BFS and blocker fallback, and remove the redundant route-level direct LOS scan.
+
+Bounded flow-seed follow-up completed. Each field now evaluates only the deterministic radius-two target neighborhood, capped at 25 exact body-sight checks, before one reverse BFS over cached occupancy. Route-level duplicate LOS was removed; callers retain the direct-body check. Exact non-overlapping contact is ignored only at the target endpoint, while earlier intersections and target overlap remain blocking. A material-clear blocked-cell escape probe preserves open routes without crossing walls. Tests prove a wall-touching target routes around an open end, attacks when sealed, 32 enemies reuse one field, and every field stays within the candidate bound. Validation passed with 85 Rust tests, strict clippy, release WASM, 4 app tests, and the full repository/Cloudflare suite.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Completed and corrected the deterministic arsenal, four enemy roles, cached body-clear navigation, endless seeded waves, canonical supply drops, and team-wide Momentum progression. Blocked targets fall back to stable blocker attacks, matching enemies share bounded per-tick reverse flow fields, and all active player-built defenses and charges share the canonical cap. Verified by 84 Rust tests plus strict release and repository/Cloudflare validation.
+Completed and corrected the deterministic arsenal, four enemy roles, bounded cached body-clear navigation, endless seeded waves, canonical supply drops, and team-wide Momentum progression. Each shared flow field uses at most 25 target-sight checks plus one grid BFS, blocked targets fall back to stable blocker attacks, and all active player-built defenses and charges share the canonical cap. Verified by 85 Rust tests plus strict release and repository/Cloudflare validation.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
