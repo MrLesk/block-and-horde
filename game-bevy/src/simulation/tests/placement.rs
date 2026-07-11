@@ -211,6 +211,26 @@ fn build_budget_is_twenty_four_per_registered_fighter_capped_at_two_fifty_six() 
 }
 
 #[test]
+fn only_active_barricades_and_volatile_drums_use_the_build_budget() {
+    let mut authority = builder_at(734, Vector2 { x: 5.0, y: 0.0 });
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::TripCharge,
+        Vector2 { x: -5.0, y: 0.0 },
+        0,
+        200,
+        200,
+        Some(20),
+        false,
+        false,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+
+    assert_eq!(authority.active_player_built_count_for_test(), 0);
+}
+
+#[test]
 fn volatile_drum_uses_normal_selection_fire_and_rejected_tools_do_not_spend() {
     let mut accepted = builder_at(735, Vector2 { x: 5.0, y: 0.0 });
     fire_tool(

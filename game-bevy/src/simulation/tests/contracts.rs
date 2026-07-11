@@ -31,6 +31,86 @@ where
     assert_eq!(bytes_read, encoded.len());
 }
 
+fn assert_json_round_trip<T>(value: &T)
+where
+    T: Debug + DeserializeOwned + PartialEq + Serialize,
+{
+    let encoded = serde_json::to_string(value).unwrap();
+    let decoded: T = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(&decoded, value);
+}
+
+fn canonical_event_kinds() -> Vec<GameplayEventKind> {
+    let result = MatchResult {
+        reason: MatchEndReason::HostEnded,
+        score: 10,
+        wave_reached: 1,
+        survival_time_ticks: 60,
+        enemy_defeats: 1,
+    };
+    vec![
+        GameplayEventKind::WeaponFire(WeaponFireEvent {
+            player_id: PlayerId::from("player-1"),
+            weapon_id: WeaponId::Sidearm,
+            projectile_ids: vec![StableId(2)],
+        }),
+        GameplayEventKind::Damage(DamageEvent {
+            source_id: Some(StableId(2)),
+            source_player_id: Some(PlayerId::from("player-1")),
+            target_id: StableId(3),
+            amount: 25,
+            remaining_health: 25,
+        }),
+        GameplayEventKind::Explosion(ExplosionEvent {
+            source_id: StableId(4),
+            owner_player_id: Some(PlayerId::from("player-1")),
+            position: Vector2 { x: 0.0, y: 0.0 },
+            radius: 2.0,
+            damage: 70,
+            knockback: 1.0,
+            affected_ids: vec![StableId(3)],
+        }),
+        GameplayEventKind::Pickup(PickupEvent {
+            player_id: PlayerId::from("player-1"),
+            pickup_id: StableId(5),
+            weapon_id: Some(WeaponId::Barricade),
+            amount: 1,
+        }),
+        GameplayEventKind::PlacementRejected(PlacementRejectedEvent {
+            player_id: PlayerId::from("player-1"),
+            weapon_id: WeaponId::Barricade,
+            reason: PlacementRejectedReason::Overlap,
+        }),
+        GameplayEventKind::StructureDestruction(StructureDestructionEvent {
+            structure_id: StableId(6),
+            source_id: Some(StableId(3)),
+        }),
+        GameplayEventKind::EnemyDefeat(EnemyDefeatEvent {
+            enemy_id: StableId(3),
+            player_id: Some(PlayerId::from("player-1")),
+            score_awarded: 100,
+            momentum_credits_awarded: 0,
+        }),
+        GameplayEventKind::MilestoneUnlock(MilestoneUnlockEvent {
+            milestone_id: MilestoneId::Scattergun,
+        }),
+        GameplayEventKind::WaveTransition(WaveTransitionEvent {
+            wave: 1,
+            status: WaveStatus::Active,
+        }),
+        GameplayEventKind::PlayerDown(PlayerDownEvent {
+            player_id: PlayerId::from("player-1"),
+            source_id: StableId(3),
+        }),
+        GameplayEventKind::PlayerRevive(PlayerReviveEvent {
+            player_id: PlayerId::from("player-1"),
+            reviver_player_id: PlayerId::from("player-2"),
+            restored_health: 35,
+        }),
+        GameplayEventKind::MatchEnd(MatchEndEvent { result }),
+    ]
+}
+
 #[test]
 fn public_contracts_use_camel_case_and_deny_unknown_fields() {
     let input = player_input(
@@ -438,74 +518,7 @@ fn every_canonical_enum_value_has_its_exact_wire_spelling() {
 
 #[test]
 fn gameplay_event_contract_covers_every_canonical_event_kind() {
-    let result = MatchResult {
-        reason: MatchEndReason::HostEnded,
-        score: 10,
-        wave_reached: 1,
-        survival_time_ticks: 60,
-        enemy_defeats: 1,
-    };
-    let kinds = vec![
-        GameplayEventKind::WeaponFire(WeaponFireEvent {
-            player_id: PlayerId::from("player-1"),
-            weapon_id: WeaponId::Sidearm,
-            projectile_ids: vec![StableId(2)],
-        }),
-        GameplayEventKind::Damage(DamageEvent {
-            source_id: Some(StableId(2)),
-            source_player_id: Some(PlayerId::from("player-1")),
-            target_id: StableId(3),
-            amount: 25,
-            remaining_health: 25,
-        }),
-        GameplayEventKind::Explosion(ExplosionEvent {
-            source_id: StableId(4),
-            owner_player_id: Some(PlayerId::from("player-1")),
-            position: Vector2 { x: 0.0, y: 0.0 },
-            radius: 2.0,
-            damage: 70,
-            knockback: 1.0,
-            affected_ids: vec![StableId(3)],
-        }),
-        GameplayEventKind::Pickup(PickupEvent {
-            player_id: PlayerId::from("player-1"),
-            pickup_id: StableId(5),
-            weapon_id: None,
-            amount: 1,
-        }),
-        GameplayEventKind::PlacementRejected(PlacementRejectedEvent {
-            player_id: PlayerId::from("player-1"),
-            weapon_id: WeaponId::Barricade,
-            reason: PlacementRejectedReason::Overlap,
-        }),
-        GameplayEventKind::StructureDestruction(StructureDestructionEvent {
-            structure_id: StableId(6),
-            source_id: Some(StableId(3)),
-        }),
-        GameplayEventKind::EnemyDefeat(EnemyDefeatEvent {
-            enemy_id: StableId(3),
-            player_id: Some(PlayerId::from("player-1")),
-            score_awarded: 100,
-            momentum_credits_awarded: 0,
-        }),
-        GameplayEventKind::MilestoneUnlock(MilestoneUnlockEvent {
-            milestone_id: MilestoneId::Scattergun,
-        }),
-        GameplayEventKind::WaveTransition(WaveTransitionEvent {
-            wave: 1,
-            status: WaveStatus::Active,
-        }),
-        GameplayEventKind::PlayerDown(PlayerDownEvent {
-            player_id: PlayerId::from("player-1"),
-            source_id: StableId(3),
-        }),
-        GameplayEventKind::PlayerRevive(PlayerReviveEvent {
-            player_id: PlayerId::from("player-1"),
-            reviver_player_id: PlayerId::from("player-2"),
-            restored_health: 35,
-        }),
-        GameplayEventKind::MatchEnd(MatchEndEvent { result }),
-    ];
+    let kinds = canonical_event_kinds();
     assert_eq!(
         kinds
             .iter()
@@ -552,4 +565,40 @@ fn gameplay_event_contract_covers_every_canonical_event_kind() {
         );
         assert_bincode_round_trip(&event);
     }
+}
+
+#[test]
+fn complete_step_output_round_trips_through_json_with_every_event_shape() {
+    let authority = started_authority(502);
+    let events = canonical_event_kinds()
+        .into_iter()
+        .enumerate()
+        .map(|(index, kind)| GameplayEvent {
+            event_id: EventId(index as u64 + 1),
+            host_tick: 9_007_199_254_740_993 + index as u64,
+            kind,
+        })
+        .collect();
+    let output = StepOutput {
+        publications: vec![authority.snapshot()],
+        events,
+    };
+
+    assert_json_round_trip(&output);
+    let encoded = serde_json::to_value(&output).unwrap();
+    for event in encoded["events"].as_array().unwrap() {
+        let kind = event["kind"].as_object().unwrap();
+        assert_eq!(kind.len(), 2);
+        assert!(kind["type"].is_string());
+        assert!(kind["data"].is_object());
+    }
+    assert_eq!(encoded["events"][0]["eventId"], "1");
+    assert_eq!(encoded["events"][0]["hostTick"], "9007199254740993");
+
+    let mut with_unknown = encoded;
+    with_unknown
+        .as_object_mut()
+        .unwrap()
+        .insert("legacyOutput".to_owned(), Value::Null);
+    assert!(serde_json::from_value::<StepOutput>(with_unknown).is_err());
 }

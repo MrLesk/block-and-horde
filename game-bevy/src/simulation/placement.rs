@@ -47,7 +47,12 @@ pub(crate) fn active_player_built_count(world: &World) -> usize {
         .into_iter()
         .filter(|(_, entity)| {
             world.get::<ArenaObject>(*entity).is_some_and(|object| {
-                object.player_built && object.status == ArenaObjectStatus::Active
+                object.player_built
+                    && object.status == ArenaObjectStatus::Active
+                    && matches!(
+                        object.kind,
+                        ArenaObjectKind::Barricade | ArenaObjectKind::VolatileDrum
+                    )
             })
         })
         .count()

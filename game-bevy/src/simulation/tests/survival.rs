@@ -149,7 +149,7 @@ fn downed_fighters_cannot_move_fire_place_collect_or_block_enemy_pursuit() {
     let pickup_id =
         authority.spawn_pickup_for_test(PickupKind::Health, Vector2 { x: 0.0, y: 0.0 }, 35);
     let enemy_id =
-        authority.spawn_zombie_for_test(Vector2 { x: -0.95, y: 0.0 }, EnemyStatus::Active);
+        authority.spawn_zombie_for_test(Vector2 { x: -1.0, y: 0.0 }, EnemyStatus::Active);
     authority
         .queue_input(
             &InputSourceId::from("source-1"),
@@ -163,7 +163,7 @@ fn downed_fighters_cannot_move_fire_place_collect_or_block_enemy_pursuit() {
             ),
         )
         .unwrap();
-    authority.advance_ticks(1).unwrap();
+    authority.advance_ticks(48).unwrap();
     let snapshot = authority.snapshot();
     assert_eq!(
         player(&snapshot, "player-1").position,
@@ -183,8 +183,40 @@ fn downed_fighters_cannot_move_fire_place_collect_or_block_enemy_pursuit() {
             .unwrap()
             .position
             .x
-            > -0.95
+            > 0.9
     );
+}
+
+#[test]
+fn removing_the_last_living_reviver_ends_running_and_paused_matches_and_resets_revive() {
+    for paused in [false, true] {
+        let mut authority = revive_authority(if paused { 822 } else { 821 }, 2);
+        authority.set_player_for_test(&PlayerId::from("player-2"), Vector2 { x: 1.0, y: 0.0 }, 100);
+        authority.advance_ticks(10).unwrap();
+        assert_eq!(revive_progress(&authority, "player-1"), 10);
+        if paused {
+            authority.pause().unwrap();
+        }
+
+        authority
+            .remove_player(&PlayerId::from("player-2"))
+            .unwrap();
+        let snapshot = authority.snapshot();
+        assert_eq!(snapshot.phase, MatchPhase::Results);
+        assert_eq!(snapshot.players.len(), 1);
+        assert_eq!(
+            snapshot.result.as_ref().unwrap().reason,
+            MatchEndReason::AllPlayersDown
+        );
+        let revive = player(&snapshot, "player-1").revive.as_ref().unwrap();
+        assert_eq!(revive.reviver_player_id, None);
+        assert_eq!(revive.progress_ticks, 0);
+        assert!(authority.drain_events().iter().any(|event| matches!(
+            &event.kind,
+            GameplayEventKind::MatchEnd(MatchEndEvent { result })
+                if result.reason == MatchEndReason::AllPlayersDown
+        )));
+    }
 }
 
 #[test]

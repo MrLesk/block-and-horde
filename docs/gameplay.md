@@ -121,12 +121,12 @@ construction screen.
   material remains invalid. The arena never exposes a placement grid.
 - A placement is rejected only when it overlaps the arena boundary, overlaps a
   solid object, overlaps an active actor, overlaps the exact spawn footprint, or
-  exceeds the active player-built-object budget.
+  exceeds the active Barricade and Volatile Drum budget.
 - Placement never checks whether players or enemies still have a route.
 - A rejected placement consumes no use and starts no cooldown.
 - Build-cap rejection is shown to the player as `Build limit reached`.
 
-The active player-built-object budget is:
+The active player-built Barricade and Volatile Drum budget is:
 
 ```text
 min(24 × active fighters, 256)

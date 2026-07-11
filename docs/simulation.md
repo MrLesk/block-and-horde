@@ -130,7 +130,9 @@ Restart creates a new run seed and resets all run progress.
 
 Removing a fighter clears every enemy target that references that player. If a
 running or paused match has no registered fighters afterward, it ends
-immediately with the `noPlayersRemaining` result.
+immediately with the `noPlayersRemaining` result. If downed fighters remain but
+the removed fighter was the last alive fighter, revive progress resets and the
+match ends immediately with `allPlayersDown`, including while paused.
 
 ## Weapons, Tools, And Pickups
 
@@ -169,14 +171,19 @@ The budget is `min(24 × active fighters, 256)`. Placement does not perform a
 path-existence check. Build-limit rejection emits `buildLimit`; the player
 interface presents `Build limit reached`.
 
-Player-built objects count against the budget while active. Destroyed objects
-leave collision and the active budget. Destroying a misplaced object does not
-refund a use.
+Player-built Barricades and Volatile Drums count against the budget while
+active. Other object kinds do not. Destroyed objects leave collision and the
+active budget. Destroying a misplaced object does not refund a use.
 
 ## Collision, Navigation, And Structures
 
 The simulation owns collision for players, enemies, projectiles, arena
 boundaries, fixed structures, crates, and placed objects.
+
+Projectile collision sweeps from the previous position through the next
+position, including overlap at the segment start. The nearest hit wins; equal
+hit distances use stable entity ID. A nearer solid object therefore blocks a
+farther enemy on the same path.
 
 Barricades block players, enemies, and projectiles. Players and enemies can
 damage them. The reinforced-barricade milestone increases their maximum health

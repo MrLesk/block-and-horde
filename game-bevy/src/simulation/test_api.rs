@@ -1,13 +1,17 @@
 use super::{
     components::{
-        ArenaObject, Enemy, Knockback, Pickup, Player, ReviveState, Spatial, StableEntity,
+        ArenaObject, Enemy, Knockback, Pickup, Player, Projectile, ReviveState, Spatial,
+        StableEntity,
     },
     contracts::{
         ArenaObjectKind, ArenaObjectStatus, EnemyKind, EnemyStatus, PickupKind, PlayerId,
         PlayerStatus, StableId, Vector2, WaveStatus, WeaponId,
     },
-    definitions::{PICKUP_RADIUS, WORLD_UNITS_PER_METER, ZOMBIE_MAX_HEALTH, ZOMBIE_RADIUS},
-    deterministic::Position,
+    definitions::{
+        PICKUP_RADIUS, PROJECTILE_LIFETIME_TICKS, PROJECTILE_RADIUS, WORLD_UNITS_PER_METER,
+        ZOMBIE_MAX_HEALTH, ZOMBIE_RADIUS,
+    },
+    deterministic::{Direction, Position},
     inventory,
     placement::{active_build_budget, active_player_built_count},
     state::{
@@ -190,6 +194,37 @@ impl MatchAuthority {
                     radius: PICKUP_RADIUS,
                 },
                 Pickup { kind, amount },
+            ))
+            .id();
+        register_stable_entity(self.app.world_mut(), stable_id, entity);
+        stable_id
+    }
+
+    pub(crate) fn spawn_projectile_for_test(
+        &mut self,
+        position: Vector2,
+        direction: Vector2,
+        speed_per_tick: i32,
+        damage: u16,
+    ) -> StableId {
+        let stable_id = allocate_stable_id(self.app.world_mut());
+        let entity = self
+            .app
+            .world_mut()
+            .spawn((
+                StableEntity(stable_id),
+                Spatial {
+                    position: to_position(position),
+                    radius: PROJECTILE_RADIUS,
+                },
+                Projectile {
+                    owner_player_id: PlayerId::from("player-1"),
+                    weapon_id: WeaponId::Sidearm,
+                    direction: Direction::from_input(direction),
+                    speed_per_tick,
+                    damage,
+                    lifetime_ticks_remaining: PROJECTILE_LIFETIME_TICKS,
+                },
             ))
             .id();
         register_stable_entity(self.app.world_mut(), stable_id, entity);

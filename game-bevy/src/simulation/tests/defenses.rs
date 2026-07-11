@@ -155,6 +155,151 @@ fn solid_objects_block_players_enemies_and_projectiles_and_alive_players_block_e
 }
 
 #[test]
+fn swept_projectiles_hit_point_blank_and_high_speed_diagonal_solids() {
+    let mut point_blank = started_authority(904);
+    point_blank.disable_waves_for_test();
+    point_blank.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 0.4, y: 0.0 }, 100);
+    point_blank.spawn_arena_object_for_test(
+        ArenaObjectKind::StaticWall,
+        Vector2 { x: 1.0, y: 0.0 },
+        0,
+        200,
+        1_250,
+        None,
+        true,
+        false,
+        false,
+        None,
+        None,
+    );
+    point_blank
+        .queue_input(
+            &InputSourceId::from("source-1"),
+            player_input(
+                "player-1",
+                1,
+                Vector2 { x: 0.0, y: 0.0 },
+                Vector2 { x: 1.0, y: 0.0 },
+                true,
+            ),
+        )
+        .unwrap();
+    point_blank.advance_ticks(1).unwrap();
+    assert!(point_blank.snapshot().projectiles.is_empty());
+
+    let mut diagonal = started_authority(905);
+    diagonal.disable_waves_for_test();
+    let barricade_id = diagonal.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 0.0, y: 0.0 },
+        0,
+        200,
+        800,
+        Some(100),
+        true,
+        false,
+        false,
+        None,
+        None,
+    );
+    diagonal.spawn_projectile_for_test(
+        Vector2 { x: -3.0, y: -3.0 },
+        Vector2 { x: 1.0, y: 1.0 },
+        8_500,
+        25,
+    );
+    diagonal.advance_ticks(1).unwrap();
+    let barricade = diagonal
+        .snapshot()
+        .arena_objects
+        .into_iter()
+        .find(|object| object.id == barricade_id)
+        .unwrap();
+    assert_eq!(barricade.health, Some(75));
+    assert!(diagonal.snapshot().projectiles.is_empty());
+}
+
+#[test]
+fn swept_projectiles_resolve_nearest_hit_then_stable_id_ties() {
+    let mut nearest = started_authority(906);
+    nearest.disable_waves_for_test();
+    nearest.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 8.0, y: 0.0 }, 100);
+    let enemy_id = nearest.spawn_zombie_for_test(Vector2 { x: 3.0, y: 0.0 }, EnemyStatus::Active);
+    let barricade_id = nearest.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 1.0, y: 0.0 },
+        0,
+        200,
+        800,
+        Some(100),
+        true,
+        false,
+        false,
+        None,
+        None,
+    );
+    nearest.spawn_projectile_for_test(
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        3_000,
+        25,
+    );
+    nearest.advance_ticks(1).unwrap();
+    let snapshot = nearest.snapshot();
+    assert_eq!(
+        snapshot
+            .arena_objects
+            .iter()
+            .find(|object| object.id == barricade_id)
+            .unwrap()
+            .health,
+        Some(75)
+    );
+    assert_eq!(
+        snapshot
+            .enemies
+            .iter()
+            .find(|enemy| enemy.id == enemy_id)
+            .unwrap()
+            .health,
+        50
+    );
+
+    let mut tie = started_authority(907);
+    tie.disable_waves_for_test();
+    tie.set_player_for_test(&PlayerId::from("player-1"), Vector2 { x: 8.0, y: 0.0 }, 100);
+    let lower_id = tie.spawn_zombie_for_test(Vector2 { x: 1.5, y: 0.0 }, EnemyStatus::Active);
+    let higher_id = tie.spawn_zombie_for_test(Vector2 { x: 1.5, y: 0.0 }, EnemyStatus::Active);
+    assert!(lower_id < higher_id);
+    tie.spawn_projectile_for_test(
+        Vector2 { x: 0.0, y: 0.0 },
+        Vector2 { x: 1.0, y: 0.0 },
+        2_000,
+        25,
+    );
+    tie.advance_ticks(1).unwrap();
+    let snapshot = tie.snapshot();
+    assert_eq!(
+        snapshot
+            .enemies
+            .iter()
+            .find(|enemy| enemy.id == lower_id)
+            .unwrap()
+            .health,
+        25
+    );
+    assert_eq!(
+        snapshot
+            .enemies
+            .iter()
+            .find(|enemy| enemy.id == higher_id)
+            .unwrap()
+            .health,
+        50
+    );
+}
+
+#[test]
 fn player_projectiles_damage_and_destroy_barricades_without_refunds_and_collision_leaves_budget() {
     let mut authority = started_authority(910);
     authority.disable_waves_for_test();

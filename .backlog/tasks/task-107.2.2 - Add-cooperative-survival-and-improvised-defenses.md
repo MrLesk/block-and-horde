@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-07-10 23:25'
-updated_date: '2026-07-11 00:49'
+updated_date: '2026-07-11 01:05'
 labels: []
 dependencies: []
 parent_task_id: TASK-107.2
@@ -39,12 +39,16 @@ Extend the simulation with multiple fighters, player health, downing, three-seco
 
 <!-- SECTION:NOTES:BEGIN -->
 Implemented direct per-item inventory, deterministic expanding authority spawn rings, fixed-point oriented placement/collision, revive state, structures, pickups, explosion chains, and bounded knockback in focused simulation modules. Validation passed: 51 Rust tests, 4 app tests, cargo check/fmt, release wasm32 build, lint, typecheck, Cloudflare build/config/dry-run, local Worker smoke, and git diff checks.
+
+Independent spec review found five required corrections: swept projectile collision and nearest-hit ordering, immediate all-down finalization after removing the last living reviver, explicit build-count kinds, a stronger downed collision regression, and complete JSON StepOutput roundtrip coverage.
+
+Resolved the independent review with deterministic swept projectile collision from segment start through segment end, nearest time-of-impact and stable-ID tie ordering; immediate allPlayersDown finalization when the final alive reviver is removed; explicit Barricade/Volatile Drum budget counting; stronger downed collision coverage; and complete strict JSON StepOutput roundtrips across every event variant. Validation passed with 56 Rust tests and 4 app tests, cargo check/fmt, release wasm32 build, lint, typecheck, Cloudflare build/config/dry-run, local Worker smoke, and git diff checks.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added the cooperative survival and improvised-defense authority contract: uncapped deterministic fighter rosters, exact revives, Sidearm/Barricade/Volatile Drum inventory, oriented placement and snapping, solid/destructible collision, crates and eligible pickups, environmental explosions and stable chain reactions. Expanded strict JSON/binary snapshots and events, updated canonical gameplay/simulation/protocol docs, and verified the full repository validation suite.
+Added the cooperative survival and improvised-defense authority contract: uncapped deterministic fighter rosters, exact revives and disconnect outcomes, Sidearm/Barricade/Volatile Drum inventory, oriented placement and snapping, swept nearest-hit projectile collision, explicit defense budgets, solid/destructible collision, crates and eligible pickups, environmental explosions, and stable chain reactions. Expanded strict JSON/binary snapshots and every event contract, updated canonical gameplay/simulation/protocol docs, and verified the full repository validation suite.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

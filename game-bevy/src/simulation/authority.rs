@@ -227,14 +227,23 @@ impl MatchAuthority {
         }
 
         let phase = self.app.world().resource::<MatchState>().phase;
-        let no_players_remaining = self
-            .app
-            .world()
-            .resource::<EntityRegistry>()
-            .players
-            .is_empty();
-        if no_players_remaining && matches!(phase, MatchPhase::Running | MatchPhase::Paused) {
-            finish_match(self.app.world_mut(), MatchEndReason::NoPlayersRemaining);
+        if matches!(phase, MatchPhase::Running | MatchPhase::Paused) {
+            let remaining_players = sorted_entities_with::<Player>(self.app.world());
+            let end_reason = if remaining_players.is_empty() {
+                Some(MatchEndReason::NoPlayersRemaining)
+            } else if remaining_players.iter().all(|(_, entity)| {
+                self.app
+                    .world()
+                    .get::<Player>(*entity)
+                    .is_none_or(|player| player.status == PlayerStatus::Downed)
+            }) {
+                Some(MatchEndReason::AllPlayersDown)
+            } else {
+                None
+            };
+            if let Some(reason) = end_reason {
+                finish_match(self.app.world_mut(), reason);
+            }
         }
         Ok(())
     }
