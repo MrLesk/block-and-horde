@@ -64,6 +64,13 @@ IDs for replay rejection. Rate and replay state live in the serialized
 hibernation attachment; exceeding either boundary is rejected before relay or
 room persistence.
 
+The browser applies the same exact-envelope and 64 KiB checks before accepting
+a signaling or reliable control message. It retains the newest 32 message IDs
+per connection. Reliable control sequences are canonical decimal strings and
+must increase for their authenticated sender. Unknown, replayed, stale,
+wrong-room, wrong-target, and wrong-sender messages cannot reach room or game
+callbacks.
+
 ## Signaling Endpoint
 
 `/api/signaling` is the only Worker route. It upgrades to WebSocket and routes
@@ -144,6 +151,13 @@ The host creates exactly two DataChannels for each guest:
 JSON gameplay snapshots are invalid on `bh-state-v1`. Binary gameplay payloads
 are invalid on `bh-control-v1`.
 
+Reliable control types are `control.ping`, `control.pong`, `control.pause`,
+`control.resume`, `control.restart`, `control.disconnect`, `control.results`,
+and `control.gameplayEvents`. Every body carries a monotonic `sequence`.
+Disconnect messages add one reason, results add the exact `MatchResult`, and
+gameplay-event batches add exact event envelopes. Control bodies reject unknown
+fields before reaching room or authority callbacks.
+
 `bh-state-v1` accepts exactly two tagged binary packet kinds: guest-to-host
 `PlayerInput` and host-to-guest `GameplaySnapshot`. A packet decoded in the
 wrong direction is rejected. `StepOutput` is the local browser authority return
@@ -168,6 +182,9 @@ Failure performs these actions in order:
 `network-not-supported` is never sent as a signaling rejection. The guest sees
 the exact copy and actions in [gameplay.md](gameplay.md). `Try Again` creates a
 fresh signaling socket and a fresh `RTCPeerConnection` for the same room.
+Lobby host recovery likewise creates a fresh signaling socket and sends
+`room.resume` with the same browser session and room ID; an admitted socket is
+never reused for another connection attempt.
 
 ## Public Gameplay Contracts
 
