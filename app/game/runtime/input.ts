@@ -27,7 +27,9 @@ export class BrowserInputHub {
   readonly #keys = new Set<string>()
   readonly #lastAim = new Map<string, Vector2>()
   readonly #previousGamepadButtons = new Map<number, boolean[]>()
+  readonly #previousPauseButtons = new Map<number, boolean>()
   #primarySwitch: WeaponSwitchIntent = 'none'
+  #pauseRequested = false
   #mouseAim?: Vector2
   #mouseFire = false
   #touch: TouchControlsState = {
@@ -68,6 +70,8 @@ export class BrowserInputHub {
     this.#canvas = undefined
     this.#lastAim.clear()
     this.#previousGamepadButtons.clear()
+    this.#previousPauseButtons.clear()
+    this.#pauseRequested = false
     this.#mouseAim = undefined
     this.releaseHeldControls()
   }
@@ -84,9 +88,37 @@ export class BrowserInputHub {
     this.#primarySwitch = intent
   }
 
+  requestPause(): void {
+    this.#pauseRequested = true
+  }
+
+  consumePauseRequest(gamepads: readonly GamepadReading[]): boolean {
+    let requested = this.#pauseRequested
+    this.#pauseRequested = false
+    const connectedIndices = new Set<number>()
+    for (const gamepad of gamepads) {
+      if (!gamepad.connected) {
+        continue
+      }
+      connectedIndices.add(gamepad.index)
+      const startPressed = Boolean(gamepad.buttons[9]?.pressed)
+      if (startPressed && !this.#previousPauseButtons.get(gamepad.index)) {
+        requested = true
+      }
+      this.#previousPauseButtons.set(gamepad.index, startPressed)
+    }
+    for (const index of this.#previousPauseButtons.keys()) {
+      if (!connectedIndices.has(index)) {
+        this.#previousPauseButtons.delete(index)
+      }
+    }
+    return requested
+  }
+
   releaseHeldControls(): void {
     this.#keys.clear()
     this.#primarySwitch = 'none'
+    this.#pauseRequested = false
     this.#mouseFire = false
     this.#touch = {
       movement: { x: 0, y: 0 },
@@ -129,6 +161,11 @@ export class BrowserInputHub {
 
   readonly #onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat || isTextEntry(event.target)) {
+      return
+    }
+    if (event.code === 'Escape') {
+      event.preventDefault()
+      this.#pauseRequested = true
       return
     }
     this.#keys.add(event.code)

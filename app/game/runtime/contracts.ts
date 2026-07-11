@@ -17,6 +17,41 @@ export const weaponIds = [
 
 export type WeaponId = typeof weaponIds[number]
 export type WeaponSwitchIntent = 'none' | 'next' | 'previous' | WeaponId
+export type MatchPhase = 'lobby' | 'running' | 'paused' | 'results'
+export type PlayerStatus = 'alive' | 'downed'
+export type WaveStatus = 'spawning' | 'active' | 'cleared'
+export type MatchEndReason = 'allPlayersDown' | 'noPlayersRemaining' | 'hostEnded'
+export type MilestoneId = 'scattergun'
+  | 'grenade'
+  | 'repeater'
+  | 'tripCharge'
+  | 'boltDriver'
+  | 'remoteCharge'
+  | 'breachLauncher'
+  | 'reinforcedBarricades'
+  | 'expandedSupplies'
+  | 'overpressure'
+  | 'rapidHandling'
+export type WeaponActionKind = 'projectile' | 'thrown' | 'placement' | 'triggered'
+export type EnemyKind = 'zombie' | 'runner' | 'brute' | 'spitter'
+export type EnemyStatus = 'spawning' | 'active'
+export type ProjectileKind = 'sidearmRound'
+  | 'scattergunPellet'
+  | 'grenade'
+  | 'repeaterRound'
+  | 'bolt'
+  | 'breachRound'
+  | 'spit'
+export type PickupKind = 'health' | 'ammunition' | 'buildUses'
+export type ArenaObjectKind = 'staticWall'
+  | 'entrance'
+  | 'spawnMarker'
+  | 'crate'
+  | 'arenaDrum'
+  | 'barricade'
+  | 'volatileDrum'
+  | 'tripCharge'
+  | 'remoteCharge'
 
 export interface Vector2 {
   x: number
@@ -43,21 +78,147 @@ export interface LocalFighter {
 }
 
 export interface PlayerSnapshot {
+  id: string
   playerId: string
   position: Vector2
   aim: Vector2
   health: number
   maximumHealth: number
-  status: 'alive' | 'downed'
+  status: PlayerStatus
   selectedWeaponId: WeaponId
+  inventory: InventoryItemSnapshot[]
+  revive: ReviveSnapshot | null
+}
+
+export interface InventoryItemSnapshot {
+  weaponId: WeaponId
+  unlocked: boolean
+  ammoOrUses: number | null
+  capacity: number | null
+  cooldownTicksRemaining: number
+}
+
+export interface ReviveSnapshot {
+  reviverPlayerId: string | null
+  progressTicks: number
+  requiredTicks: number
+}
+
+export interface AppliedInputSequence {
+  playerId: string
+  sequence: string
+}
+
+export interface WaveSnapshot {
+  number: number
+  status: WaveStatus
+  remainingToSpawn: number
+  activeEnemies: number
+}
+
+export interface RunProgress {
+  momentumCredits: number
+  chainCount: number
+  lastDefeatTick: string | null
+  unlockedMilestoneIds: MilestoneId[]
+}
+
+export interface WeaponDefinition {
+  id: WeaponId
+  playerName: string
+  actionKind: WeaponActionKind
+  startingUnlocked: boolean
+  unlimitedAmmo: boolean
+  startingAmmoOrUses: number | null
+  capacity: number | null
+  cooldownTicks: number
+  damage: number
+  projectileSpeedPerSecond: number
+  projectilesPerAction: number
+  projectileLifetimeTicks: number | null
+  explosionRadius: number | null
+  explosionKnockback: number | null
+  triggerRadius: number | null
+  penetratesEnemies: boolean
+}
+
+export interface EnemySnapshot {
+  id: string
+  kind: EnemyKind
+  position: Vector2
+  health: number
+  maximumHealth: number
+  status: EnemyStatus
+  activationTick: string
+  targetPlayerId: string | null
+}
+
+export interface ProjectileSnapshot {
+  id: string
+  projectileKind: ProjectileKind
+  ownerPlayerId: string | null
+  ownerEnemyId: string | null
+  weaponId: WeaponId | null
+  position: Vector2
+  velocity: Vector2
+  damage: number
+  lifetimeTicksRemaining: number
+  fuseTicksRemaining: number | null
+  penetratesEnemies: boolean
+  stopped: boolean
+}
+
+export interface PickupSnapshot {
+  id: string
+  kind: PickupKind
+  position: Vector2
+  amount: number
+}
+
+export interface ArenaObjectSnapshot {
+  id: string
+  kind: ArenaObjectKind
+  position: Vector2
+  orientationSteps: number
+  halfExtents: Vector2
+  endpoints: [Vector2, Vector2] | null
+  solid: boolean
+  destructible: boolean
+  health: number | null
+  maximumHealth: number | null
+  playerBuilt: boolean
+  ownerPlayerId: string | null
+  chargeTrigger: 'enemyProximity' | 'remote' | null
+  triggerRadius: number | null
+  status: 'active' | 'destroyed'
+}
+
+export interface MatchResult {
+  reason: MatchEndReason
+  score: string
+  waveReached: number
+  survivalTimeTicks: string
+  enemyDefeats: number
 }
 
 export interface GameplaySnapshot {
   matchId: string
+  runSeed: string
   hostTick: string
   snapshotSequence: string
-  phase: 'lobby' | 'running' | 'paused' | 'results'
+  phase: MatchPhase
+  lastAppliedInputs: AppliedInputSequence[]
+  wave: WaveSnapshot
+  score: string
+  survivalTimeTicks: string
+  runProgress: RunProgress
+  weaponDefinitions: WeaponDefinition[]
   players: PlayerSnapshot[]
+  enemies: EnemySnapshot[]
+  projectiles: ProjectileSnapshot[]
+  pickups: PickupSnapshot[]
+  arenaObjects: ArenaObjectSnapshot[]
+  result: MatchResult | null
 }
 
 export interface GameplayEvent {

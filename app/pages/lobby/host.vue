@@ -1,7 +1,7 @@
+<script setup lang="ts">
+import RoomLobbyView from '~/components/game/RoomLobbyView.vue'
+</script>
+
 <template>
-  <FoundationView
-    eyebrow="Host a room"
-    title="Host Lobby"
-    description="Invite friends, gather the fighters, and start the match."
-  />
+  <RoomLobbyView role="host" />
 </template>

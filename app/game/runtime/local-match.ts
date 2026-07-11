@@ -71,16 +71,14 @@ export class LocalMatchSession {
         playerId: fighter.playerId,
         inputSourceId: fighter.inputSourceId,
       }))
-      this.#sequences.set(fighter.playerId, 0n)
     }
+    this.#resetSequences()
     this.#runtime.setPresentationFocus(JSON.stringify(
       this.#fighters.map(fighter => fighter.playerId),
     ))
     authority.start()
     this.#authority = authority
-    const snapshot = authority.snapshot()
-    this.#runtime.presentSnapshot(snapshot)
-    this.#acceptSnapshot(JSON.parse(snapshot) as GameplaySnapshot)
+    this.#publishCurrentSnapshot()
     this.#forwardOutput(authority.drainOutput())
   }
 
@@ -123,27 +121,91 @@ export class LocalMatchSession {
     return this.#authority !== undefined && this.#phase === 'running'
   }
 
+  active(): boolean {
+    return this.#authority !== undefined
+      && (this.#phase === 'running' || this.#phase === 'paused')
+  }
+
+  phase(): GameplaySnapshot['phase'] {
+    return this.#phase
+  }
+
   resetClock(): void {
     this.#clock.reset()
   }
 
-  end(): void {
-    if (this.#authority && (this.#phase === 'running' || this.#phase === 'paused')) {
-      this.#authority.end()
-      this.#forwardOutput(this.#authority.drainOutput())
+  pause(): void {
+    if (!this.#authority || this.#phase !== 'running') {
+      return
+    }
+    this.#authority.pause()
+    this.#clock.reset()
+    this.#publishCurrentSnapshot()
+  }
+
+  resume(): void {
+    if (!this.#authority || this.#phase !== 'paused') {
+      return
+    }
+    this.#authority.resume()
+    this.#clock.reset()
+    this.#publishCurrentSnapshot()
+  }
+
+  finish(): void {
+    if (!this.#authority || !this.active()) {
+      return
+    }
+    this.#authority.end()
+    this.#forwardOutput(this.#authority.drainOutput())
+  }
+
+  restart(): void {
+    if (!this.#authority || this.#phase !== 'results') {
+      return
+    }
+    const lobbySnapshot = this.#authority.restart()
+    this.#runtime.presentSnapshot(lobbySnapshot)
+    this.#acceptSnapshot(JSON.parse(lobbySnapshot) as GameplaySnapshot)
+    this.#resetSequences()
+    this.#authority.start()
+    this.#clock.reset()
+    this.#publishCurrentSnapshot()
+    this.#forwardOutput(this.#authority.drainOutput())
+  }
+
+  dispose(): void {
+    const authority = this.#authority
+    if (authority && this.active()) {
+      authority.end()
     }
     this.#authority = undefined
     this.#phase = 'lobby'
     this.#clock.reset()
   }
 
+  #resetSequences(): void {
+    this.#sequences.clear()
+    for (const fighter of this.#fighters) {
+      this.#sequences.set(fighter.playerId, 0n)
+    }
+  }
+
+  #publishCurrentSnapshot(): void {
+    const snapshotJson = this.#authority!.snapshot()
+    this.#runtime.presentSnapshot(snapshotJson)
+    this.#acceptSnapshot(JSON.parse(snapshotJson) as GameplaySnapshot)
+  }
+
   #forwardOutput(outputJson: string): void {
     const output = JSON.parse(outputJson) as StepOutput
     let snapshot = output.publications.at(-1)
     if (!snapshot && output.events.some(event => event.kind.type === 'matchEnd')) {
-      const snapshotJson = this.#authority!.snapshot()
-      this.#runtime.presentSnapshot(snapshotJson)
-      snapshot = JSON.parse(snapshotJson) as GameplaySnapshot
+      const snapshotJson = this.#authority?.snapshot()
+      if (snapshotJson) {
+        this.#runtime.presentSnapshot(snapshotJson)
+        snapshot = JSON.parse(snapshotJson) as GameplaySnapshot
+      }
     }
     this.#runtime.presentStepOutput(outputJson)
     if (snapshot) {
@@ -195,7 +257,7 @@ export class LocalMatchRunner {
       return
     }
     this.#previousFrameTime = time
-    if (this.#session.running()) {
+    if (this.#session.active()) {
       this.#frameRequest = requestAnimationFrame(this.#frame)
     } else {
       this.stop()

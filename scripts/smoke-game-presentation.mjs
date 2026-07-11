@@ -97,13 +97,37 @@ try {
     }
   })
   await page.getByRole('button', { name: 'Start Fight' }).click()
-  await page.getByRole('button', { name: 'Leave Fight' }).waitFor()
+  await page.getByRole('region', { name: 'Fight status' }).waitFor()
+  await page.getByText('Momentum', { exact: true }).waitFor()
   await page.waitForFunction(() => {
     const runtime = window.blockAndHordePresentation
     const canvas = document.querySelector('#block-and-horde-canvas')
     return runtime?.presentationActive() === true && canvas?.dataset.presentation === 'mounted'
   })
-  await page.getByRole('button', { name: 'Leave Fight' }).click()
+
+  await page.keyboard.press('Escape')
+  await page.getByRole('heading', { name: 'Catch your breath' }).waitFor()
+  await page.getByRole('button', { name: 'Resume Fight' }).click()
+  await page.getByRole('region', { name: 'Fight status' }).waitFor()
+
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[9] = { pressed: true, value: 1 }
+  })
+  await page.getByRole('heading', { name: 'Catch your breath' }).waitFor()
+  await page.evaluate(() => {
+    window.blockAndHordeTestGamepads[0].buttons[9] = { pressed: false, value: 0 }
+  })
+  await page.getByRole('button', { name: 'Resume Fight' }).click()
+
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'End Fight' }).click()
+  await page.getByRole('heading', { name: 'Fight ended' }).waitFor()
+  await page.getByText('Defeats', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Fight Again' }).click()
+  await page.getByRole('region', { name: 'Fight status' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'End Fight' }).click()
+  await page.getByRole('button', { name: 'Ready Room' }).click()
   await page.getByRole('heading', { name: 'Ready Room' }).waitFor()
 
   const submittedMatch = await page.evaluate(async () => {
@@ -158,8 +182,46 @@ try {
     await canvas.getAttribute('data-persistence-token') === 'persistent-arena',
     'The second game visit did not reuse the original arena canvas.',
   )
+
+  await page.goto(`${origin}/lobby/host?new=1`, { waitUntil: 'networkidle' })
+  await page.getByRole('heading', { name: 'Gather your crew' }).waitFor()
+  await page.getByText('Online rooms are unavailable right now', { exact: true }).waitFor()
+  await page.goto(`${origin}/invite/ROOM42`, { waitUntil: 'networkidle' })
+  await page.getByRole('heading', { name: 'Ready to join?' }).waitFor()
+  await page.getByText('ROOM42', { exact: true }).waitFor()
+  await page.goto(`${origin}/network-not-supported?room=ROOM42`, { waitUntil: 'networkidle' })
+  await page.getByRole('heading', { name: "This network can't connect to the room" }).waitFor()
+  await page.getByText('Try another network, turn off a VPN, or play together on the same Wi-Fi.', { exact: true }).waitFor()
+  await page.getByRole('link', { name: 'Try Again' }).click()
+  await page.waitForURL(`${origin}/invite/ROOM42?retry=1`)
+  await page.goto(`${origin}/room-ended`, { waitUntil: 'networkidle' })
+  await page.getByRole('heading', { name: 'The room has closed' }).waitFor()
+  await page.screenshot({ path: '/tmp/block-and-horde-desktop.png' })
+
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  mobile.on('console', (message) => {
+    if (message.type() === 'error') {
+      browserErrors.push(message.text())
+    }
+  })
+  mobile.on('pageerror', error => browserErrors.push(error.message))
+  await mobile.goto(`${origin}/game`, { waitUntil: 'networkidle' })
+  await mobile.getByRole('heading', { name: 'Ready Room' }).waitFor()
+  await mobile.getByRole('button', { name: 'Start Fight' }).click()
+  await mobile.getByRole('button', { name: 'Pause fight' }).waitFor()
+  await mobile.getByRole('button', { name: 'Pause fight' }).click()
+  await mobile.getByRole('heading', { name: 'Catch your breath' }).waitFor()
+  await mobile.screenshot({ path: '/tmp/block-and-horde-mobile.png' })
+  await mobile.getByRole('button', { name: 'Resume Fight' }).click()
+  await mobile.getByRole('button', { name: 'Pause fight' }).waitFor()
+  await mobile.close()
+
   assert(browserErrors.length === 0, `Browser console errors:\n${browserErrors.join('\n')}`)
-  console.log('Persistent Bevy browser presentation smoke passed.')
+  console.log('Persistent Bevy presentation and player lifecycle smoke passed.')
 } finally {
   await browser?.close()
   server.kill('SIGTERM')

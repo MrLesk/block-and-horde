@@ -81,11 +81,28 @@ start only while every claimed control is connected.
   in arsenal order.
 - Gamepad: the left stick moves, the right stick aims, the right trigger fires,
   and the left and right bumpers select the previous and next unlocked item.
+  The Start button pauses or resumes the fight.
 - Touchscreen: the left control moves and the right control aims and fires.
-  Previous and next controls change the selected item.
+  Previous and next controls change the selected item, and the pause control
+  holds the fight.
+- Keyboard and mouse players pause or resume with Escape.
 
 Stick input uses a deadzone. Releasing an aim stick retains the fighter's last
 valid aim so firing and placement never fall back to a zero direction.
+
+### Pause And Results
+
+Pausing is an authoritative room state. Local play pauses when the player uses
+Escape, controller Start, the touch pause control, or leaves the browser tab.
+No simulation tick advances while paused. Returning to a hidden local fight
+keeps it paused until a player resumes.
+
+The pause view lets the player resume, end the fight, or return home. Ending a
+fight produces the same results state as any other match end. Results show the
+match-end reason, score, wave reached, survival time, and enemy defeats.
+`Fight Again` resets the run progress and arena on the existing match authority,
+keeps the local fighter roster, resets input sequences, and starts the next run.
+Players may instead return to the same local ready room or go home.
 
 ## Arena And Combat
 

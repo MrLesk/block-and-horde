@@ -129,6 +129,18 @@ time, score, Team Momentum, active milestone effects, and the focused local
 fighter's selected item. Per-fighter health, downed state, and identity remain
 near the actor when density allows.
 
+Local play uses a narrow global status rail and a horizontally scrolling fighter
+rail. The global rail shows wave state, Team Momentum credits and chain, score,
+time, and wave pressure. Each fighter card shows health, downed and revive
+progress, selected item name, ammunition or build uses, capacity, and cooldown.
+The fighter rail keeps every one of the sixteen local fighters reachable without
+expanding over the center of the arena. On touchscreens it sits above the twin
+sticks and item controls.
+
+Pause and results are focused overlays over the held arena. Pause offers resume,
+end, and home actions. Results use the authoritative end reason and show score,
+wave, time, and enemy defeats, with the next fight as the primary action.
+
 Labels use player language: hosting, joining, inviting friends, starting a
 match, surviving waves, weapons, build uses, and connection problems. Player
 views do not expose authority, ticks, raw links, WebRTC, ICE, STUN, signaling,

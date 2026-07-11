@@ -23,6 +23,14 @@ import {
   LocalMatchSession,
 } from '../app/game/runtime/local-match'
 import { LocalPlayerRoster, type GamepadReading } from '../app/game/runtime/local-roster'
+import {
+  cooldownLabel,
+  formatElapsedTicks,
+  formatScore,
+  percentage,
+  resultHeading,
+  supplyLabel,
+} from '../app/game/runtime/hud'
 
 describe('local ready room roster', () => {
   it('keeps one primary fighter and claims at most fifteen gamepads by button press', () => {
@@ -139,6 +147,25 @@ describe('local input sampling', () => {
       weaponSwitch: 'none',
     })
   })
+
+  it('edges Escape and controller Start as pause requests', () => {
+    const input = new BrowserInputHub()
+    input.requestPause()
+    expect(input.consumePauseRequest([])).toBe(true)
+    expect(input.consumePauseRequest([])).toBe(false)
+
+    input.requestPause()
+    input.releaseHeldControls()
+    expect(input.consumePauseRequest([])).toBe(false)
+
+    const startHeld = gamepad(2, {
+      buttons: { 9: { pressed: true, value: 1 } },
+    })
+    expect(input.consumePauseRequest([startHeld])).toBe(true)
+    expect(input.consumePauseRequest([startHeld])).toBe(false)
+    expect(input.consumePauseRequest([gamepad(2)])).toBe(false)
+    expect(input.consumePauseRequest([startHeld])).toBe(true)
+  })
 })
 
 describe('local fixed-step authority', () => {
@@ -221,10 +248,11 @@ describe('local fixed-step authority', () => {
     ])
     expect(queued.every(entry => entry.input.weaponSwitch === 'next')).toBe(true)
 
-    session.end()
+    session.finish()
     expect(authority.end).toHaveBeenCalledOnce()
     expect(runtime.presentSnapshot).toHaveBeenCalledTimes(2)
     expect(presentedOutputs).toHaveLength(7)
+    session.dispose()
   })
 
   it('publishes the terminal snapshot and stops stepping after a match-end event', () => {
@@ -275,6 +303,141 @@ describe('local fixed-step authority', () => {
     expect(runtime.presentSnapshot).toHaveBeenCalledTimes(2)
     expect(runtime.presentStepOutput).toHaveBeenCalledTimes(2)
   })
+
+  it('publishes authoritative lifecycle snapshots and resets sequences on restart', () => {
+    let phase: 'lobby' | 'running' | 'paused' | 'results' = 'lobby'
+    const queuedSequences: string[] = []
+    const authority: MatchAuthority = {
+      registerPlayer: () => '"11"',
+      removePlayer: vi.fn(),
+      start: vi.fn(() => { phase = 'running' }),
+      pause: vi.fn(() => { phase = 'paused' }),
+      resume: vi.fn(() => { phase = 'running' }),
+      end: vi.fn(() => { phase = 'results' }),
+      restart: vi.fn(() => {
+        phase = 'lobby'
+        return snapshotJson(phase)
+      }),
+      queueInput: (_source, input) => queuedSequences.push((JSON.parse(input) as PlayerInput).sequence),
+      step: () => JSON.stringify({ publications: [], events: [] }),
+      drainOutput: () => JSON.stringify({
+        publications: [],
+        events: phase === 'results'
+          ? [{ eventId: '2', hostTick: '0', kind: { type: 'matchEnd', data: {} } }]
+          : [],
+      }),
+      snapshot: () => snapshotJson(phase),
+    }
+    const accepted: string[] = []
+    const runtime = {
+      createMatchAuthority: () => authority,
+      presentSnapshot: vi.fn(),
+      presentStepOutput: vi.fn(),
+      setPresentationFocus: vi.fn(),
+    } as unknown as BrowserGameRuntime
+    const session = new LocalMatchSession({
+      runtime,
+      fighters: [fighter(1, 'keyboard-touch')],
+      input: {
+        sample: () => ({
+          movement: { x: 0, y: 0 },
+          aim: { x: 1, y: 0 },
+          fire: false,
+          weaponSwitch: 'none',
+        }),
+      },
+      readGamepads: () => [],
+      onSnapshot: snapshot => accepted.push(snapshot.phase),
+    })
+
+    session.start(12n)
+    session.advanceBy(1000 / 60)
+    session.pause()
+    expect(session.phase()).toBe('paused')
+    expect(session.advanceBy(1000)).toBe(0)
+    session.resume()
+    session.finish()
+    expect(session.phase()).toBe('results')
+    session.restart()
+    session.advanceBy(1000 / 60)
+
+    expect(accepted).toEqual(['running', 'paused', 'running', 'results', 'lobby', 'running'])
+    expect(queuedSequences).toEqual(['1', '1'])
+    expect(authority.restart).toHaveBeenCalledOnce()
+    expect(authority.start).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('arena HUD formatting', () => {
+  it('formats authoritative values and equipment supplies for compact display', () => {
+    expect(formatElapsedTicks('3660')).toBe('1:01')
+    expect(formatElapsedTicks(String(60 * 3661))).toBe('1:01:01')
+    expect(formatScore('1234567')).toBe('1,234,567')
+    expect(resultHeading('allPlayersDown')).toBe('The horde broke through')
+    expect(percentage(35, 100)).toBe(35)
+    expect(cooldownLabel({
+      weaponId: 'sidearm',
+      unlocked: true,
+      ammoOrUses: null,
+      capacity: null,
+      cooldownTicksRemaining: 30,
+    })).toBe('0.5s')
+    expect(cooldownLabel({
+      weaponId: 'sidearm',
+      unlocked: true,
+      ammoOrUses: null,
+      capacity: null,
+      cooldownTicksRemaining: 1,
+    })).toBe('0.1s')
+    expect(supplyLabel({
+      id: 'barricade',
+      playerName: 'Barricade',
+      actionKind: 'placement',
+      startingUnlocked: true,
+      unlimitedAmmo: false,
+      startingAmmoOrUses: 6,
+      capacity: 6,
+      cooldownTicks: 20,
+      damage: 0,
+      projectileSpeedPerSecond: 0,
+      projectilesPerAction: 0,
+      projectileLifetimeTicks: null,
+      explosionRadius: null,
+      explosionKnockback: null,
+      triggerRadius: null,
+      penetratesEnemies: false,
+    }, {
+      weaponId: 'barricade',
+      unlocked: true,
+      ammoOrUses: 4,
+      capacity: 6,
+      cooldownTicksRemaining: 0,
+    })).toBe('4/6 uses')
+    expect(supplyLabel({
+      id: 'remoteCharge',
+      playerName: 'Remote Charge',
+      actionKind: 'triggered',
+      startingUnlocked: false,
+      unlimitedAmmo: false,
+      startingAmmoOrUses: 3,
+      capacity: 3,
+      cooldownTicks: 45,
+      damage: 70,
+      projectileSpeedPerSecond: 0,
+      projectilesPerAction: 0,
+      projectileLifetimeTicks: null,
+      explosionRadius: 2.5,
+      explosionKnockback: 0.18,
+      triggerRadius: null,
+      penetratesEnemies: false,
+    }, {
+      weaponId: 'remoteCharge',
+      unlocked: true,
+      ammoOrUses: 2,
+      capacity: 3,
+      cooldownTicksRemaining: 0,
+    })).toBe('2/3 uses')
+  })
 })
 
 describe('shared WASM loader', () => {
@@ -303,7 +466,7 @@ describe('ready room player experience', () => {
     expect(source).toContain('Start Fight')
     expect(source).toContain('Remove Player')
     expect(lifecycle).toContain('if (disposed)')
-    expect(lifecycle).toContain('cleanupMatch(true)')
+    expect(lifecycle).toContain('session?.dispose()')
   })
 })
 
@@ -345,9 +508,28 @@ function gamepad(
 function snapshotJson(phase = 'running'): string {
   return JSON.stringify({
     matchId: 'match-1',
+    runSeed: '1',
     hostTick: '0',
     snapshotSequence: '0',
     phase,
+    lastAppliedInputs: [],
+    wave: { number: 1, status: 'spawning', remainingToSpawn: 4, activeEnemies: 0 },
+    score: '0',
+    survivalTimeTicks: '0',
+    runProgress: {
+      momentumCredits: 0,
+      chainCount: 0,
+      lastDefeatTick: null,
+      unlockedMilestoneIds: [],
+    },
+    weaponDefinitions: [],
     players: [],
+    enemies: [],
+    projectiles: [],
+    pickups: [],
+    arenaObjects: [],
+    result: phase === 'results'
+      ? { reason: 'hostEnded', score: '0', waveReached: 1, survivalTimeTicks: '0', enemyDefeats: 0 }
+      : null,
   })
 }

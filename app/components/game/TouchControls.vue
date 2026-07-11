@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Pause } from 'lucide-vue-next'
 
 import type { Vector2, WeaponSwitchIntent } from '~/game/runtime/contracts'
 import type { TouchControlsState } from '~/game/runtime/input'
@@ -7,6 +7,7 @@ import type { TouchControlsState } from '~/game/runtime/input'
 const emit = defineEmits<{
   change: [state: TouchControlsState]
   switch: [intent: Exclude<WeaponSwitchIntent, 'none'>]
+  pause: []
 }>()
 
 const movement = ref<Vector2>({ x: 0, y: 0 })
@@ -66,6 +67,14 @@ function publish(): void {
 
 <template>
   <div class="touch-controls pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden h-56 grid-cols-2">
+    <button
+      type="button"
+      class="pointer-events-auto absolute top-2 right-4 grid min-h-11 min-w-11 place-items-center border border-[#f4f0df]/30 bg-black/65"
+      aria-label="Pause fight"
+      @click="emit('pause')"
+    >
+      <Pause :size="19" />
+    </button>
     <div
       class="pointer-events-auto touch-none"
       aria-label="Move"

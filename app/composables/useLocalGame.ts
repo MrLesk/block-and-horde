@@ -14,19 +14,28 @@ export function useLocalGame() {
   const roster = new LocalPlayerRoster()
   const input = new BrowserInputHub()
   const fighters = ref<LocalFighter[]>(roster.fighters())
-  const phase = ref<'ready' | 'running'>('ready')
   const starting = ref(false)
   const error = ref('')
   const snapshot = shallowRef<GameplaySnapshot>()
+  const phase = computed<'ready' | 'running' | 'paused' | 'results'>(() => {
+    const authoritativePhase = snapshot.value?.phase
+    return authoritativePhase && authoritativePhase !== 'lobby'
+      ? authoritativePhase
+      : 'ready'
+  })
   const allFightersConnected = computed(() => fighters.value.every(fighter => fighter.connected))
   let scanTimer: ReturnType<typeof setInterval> | undefined
   let session: LocalMatchSession | undefined
   let runner: LocalMatchRunner | undefined
   let disposed = false
 
-  function scanControllers(): void {
+  function pollControls(): void {
     if (phase.value === 'ready' && roster.refresh(browserGamepads())) {
       fighters.value = roster.fighters()
+      return
+    }
+    if (session?.active() && input.consumePauseRequest(browserGamepads())) {
+      togglePause()
     }
   }
 
@@ -62,9 +71,8 @@ export function useLocalGame() {
       session.start(randomSeed())
       runner = new LocalMatchRunner(session)
       runner.start()
-      phase.value = 'running'
     } catch (cause) {
-      cleanupMatch(true)
+      cleanupMatch()
       if (!disposed) {
         error.value = cause instanceof Error ? cause.message : 'The fight could not start.'
       }
@@ -74,10 +82,50 @@ export function useLocalGame() {
   }
 
   function returnToReadyRoom(): void {
-    cleanupMatch(true)
+    cleanupMatch()
     snapshot.value = undefined
-    phase.value = 'ready'
-    scanControllers()
+    pollControls()
+  }
+
+  function pauseMatch(): void {
+    if (phase.value !== 'running') {
+      return
+    }
+    input.releaseHeldControls()
+    session?.pause()
+  }
+
+  function resumeMatch(): void {
+    if (phase.value !== 'paused') {
+      return
+    }
+    input.releaseHeldControls()
+    session?.resume()
+  }
+
+  function togglePause(): void {
+    if (phase.value === 'running') {
+      pauseMatch()
+    } else if (phase.value === 'paused') {
+      resumeMatch()
+    }
+  }
+
+  function endFight(): void {
+    if (phase.value !== 'running' && phase.value !== 'paused') {
+      return
+    }
+    input.releaseHeldControls()
+    session?.finish()
+  }
+
+  function fightAgain(): void {
+    if (phase.value !== 'results') {
+      return
+    }
+    input.releaseHeldControls()
+    session?.restart()
+    runner?.start()
   }
 
   function setTouchControls(state: TouchControlsState): void {
@@ -88,9 +136,20 @@ export function useLocalGame() {
     input.switchWeapon(intent)
   }
 
+  function requestTouchPause(): void {
+    input.requestPause()
+  }
+
+  function pauseWhenHidden(): void {
+    if (document.visibilityState === 'hidden' && phase.value === 'running') {
+      pauseMatch()
+    }
+  }
+
   onMounted(() => {
-    scanControllers()
-    scanTimer = setInterval(scanControllers, 100)
+    pollControls()
+    scanTimer = setInterval(pollControls, 100)
+    document.addEventListener('visibilitychange', pauseWhenHidden)
   })
 
   onBeforeUnmount(() => {
@@ -98,15 +157,14 @@ export function useLocalGame() {
     if (scanTimer) {
       clearInterval(scanTimer)
     }
-    cleanupMatch(true)
+    document.removeEventListener('visibilitychange', pauseWhenHidden)
+    cleanupMatch()
   })
 
-  function cleanupMatch(endAuthority: boolean): void {
+  function cleanupMatch(): void {
     runner?.stop()
     runner = undefined
-    if (endAuthority) {
-      session?.end()
-    }
+    session?.dispose()
     session = undefined
     input.detach()
   }
@@ -121,8 +179,13 @@ export function useLocalGame() {
     removeFighter,
     startMatch,
     returnToReadyRoom,
+    pauseMatch,
+    resumeMatch,
+    endFight,
+    fightAgain,
     setTouchControls,
     switchWeapon,
+    requestTouchPause,
   }
 }
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { DoorOpen } from 'lucide-vue-next'
-
+import ArenaHud from '~/components/game/ArenaHud.vue'
 import LocalReadyRoom from '~/components/game/LocalReadyRoom.vue'
+import PauseOverlay from '~/components/game/PauseOverlay.vue'
+import ResultsOverlay from '~/components/game/ResultsOverlay.vue'
 import TouchControls from '~/components/game/TouchControls.vue'
 
 const {
@@ -9,12 +10,17 @@ const {
   phase,
   starting,
   error,
+  snapshot,
   allFightersConnected,
   removeFighter,
   startMatch,
   returnToReadyRoom,
+  resumeMatch,
+  endFight,
+  fightAgain,
   setTouchControls,
   switchWeapon,
+  requestTouchPause,
 } = useLocalGame()
 </script>
 
@@ -29,18 +35,24 @@ const {
     @start="startMatch"
   />
 
-  <main v-else class="pointer-events-none relative z-10 min-h-screen p-4 text-[#f4f0df]">
-    <button
-      type="button"
-      class="pointer-events-auto inline-flex min-h-11 items-center gap-2 border border-[#8d8064]/70 bg-[#0c100d]/90 px-4 text-xs font-black uppercase tracking-[0.13em] hover:border-[#f65b4a]"
-      @click="returnToReadyRoom"
-    >
-      <DoorOpen :size="17" />
-      Leave Fight
-    </button>
+  <main v-else class="pointer-events-none relative z-10 min-h-screen text-[#f4f0df]">
+    <ArenaHud v-if="snapshot" :snapshot="snapshot" :fighters="fighters" />
     <TouchControls
+      v-if="phase === 'running'"
       @change="setTouchControls"
       @switch="switchWeapon"
+      @pause="requestTouchPause"
+    />
+    <PauseOverlay
+      v-if="phase === 'paused'"
+      @resume="resumeMatch"
+      @end="endFight"
+    />
+    <ResultsOverlay
+      v-if="phase === 'results' && snapshot?.result"
+      :result="snapshot.result"
+      @restart="fightAgain"
+      @ready="returnToReadyRoom"
     />
   </main>
 </template>
