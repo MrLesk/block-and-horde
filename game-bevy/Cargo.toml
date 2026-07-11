@@ -48,6 +48,7 @@ bevy = { version = "=0.18.0", default-features = false, features = [
   "web",
   "webgl2",
 ] }
+web-sys = { version = "=0.3.98", features = ["Document", "Element", "Window"] }
 
 [profile.release]
 codegen-units = 1

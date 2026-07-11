@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
 };
 
 use bevy::{
@@ -15,11 +15,11 @@ use crate::simulation::{EventId, PlayerId, StableId, StepOutput};
 
 use super::{
     model::{EffectKind, PresentationModel, VisualEntity, VisualKind},
-    GAME_CANVAS_SELECTOR,
+    PresentationInbox, GAME_CANVAS_SELECTOR,
 };
 
 thread_local! {
-    static PENDING_UPDATES: RefCell<VecDeque<StepOutput>> = const { RefCell::new(VecDeque::new()) };
+    static PENDING_UPDATES: RefCell<PresentationInbox> = RefCell::new(PresentationInbox::default());
     static PENDING_FOCUS: RefCell<Option<Vec<PlayerId>>> = const { RefCell::new(None) };
     static STARTED: Cell<bool> = const { Cell::new(false) };
 }
@@ -33,8 +33,18 @@ struct PresentedStableId(StableId);
 #[derive(Component, Clone, Copy, Eq, PartialEq)]
 struct PresentedEventId(EventId);
 
+#[derive(Default, Resource)]
+struct RenderedScene {
+    entity_revision: u64,
+    effect_revision: u64,
+    camera_revision: u64,
+    motion_revision: u64,
+    entities: BTreeMap<StableId, Entity>,
+    effects: BTreeMap<EventId, Entity>,
+}
+
 pub(crate) fn enqueue_update(update: StepOutput) {
-    PENDING_UPDATES.with(|pending| pending.borrow_mut().push_back(update));
+    PENDING_UPDATES.with(|pending| pending.borrow_mut().push(update));
 }
 
 pub(crate) fn enqueue_focus(player_ids: Vec<PlayerId>) {
@@ -45,11 +55,22 @@ pub(crate) fn start() -> Result<(), JsValue> {
     if STARTED.with(Cell::get) {
         return Ok(());
     }
+    let document = web_sys::window()
+        .and_then(|window| window.document())
+        .ok_or_else(|| JsValue::from_str("The browser document is unavailable."))?;
+    let canvas_exists = document
+        .query_selector(GAME_CANVAS_SELECTOR)
+        .map_err(|_| JsValue::from_str("The arena canvas selector is invalid."))?
+        .is_some();
+    if !canvas_exists {
+        return Err(JsValue::from_str("The arena canvas is missing."));
+    }
     STARTED.with(|started| started.set(true));
 
     App::new()
         .insert_resource(ClearColor(Color::srgb(0.035, 0.039, 0.043)))
         .insert_resource(PresentationModel::default())
+        .insert_resource(RenderedScene::default())
         .insert_resource(WinitSettings::continuous())
         .add_plugins(
             DefaultPlugins
@@ -71,7 +92,9 @@ pub(crate) fn start() -> Result<(), JsValue> {
             Update,
             (
                 consume_updates,
+                advance_interpolation,
                 reconcile_entities,
+                apply_interpolation,
                 reconcile_effects,
                 apply_camera,
             )
@@ -115,75 +138,120 @@ fn consume_updates(
         }
     });
     PENDING_UPDATES.with(|pending| {
-        for update in pending.borrow_mut().drain(..) {
+        for update in pending.borrow_mut().drain() {
             model.apply(update);
         }
     });
 }
 
+fn advance_interpolation(time: Res<Time>, mut model: ResMut<PresentationModel>) {
+    model.advance_interpolation(time.delta_secs());
+}
+
 fn reconcile_entities(
     mut commands: Commands,
     model: Res<PresentationModel>,
-    mut rendered: Query<(Entity, &PresentedStableId, &mut Sprite, &mut Transform)>,
+    mut scene: ResMut<RenderedScene>,
+    mut rendered: Query<(&mut Sprite, &mut Transform), With<PresentedStableId>>,
 ) {
-    let existing = rendered
-        .iter()
-        .map(|(entity, stable_id, _, _)| (stable_id.0, entity))
-        .collect::<BTreeMap<_, _>>();
+    let (entity_revision, _, _, _) = model.revisions();
+    if scene.entity_revision == entity_revision {
+        return;
+    }
 
-    for (stable_id, entity) in &existing {
-        if !model.entities().contains_key(stable_id) {
-            commands.entity(*entity).despawn();
+    let existing = scene.entities.clone();
+    for (stable_id, entity) in existing {
+        if !model.entities().contains_key(&stable_id) {
+            commands.entity(entity).despawn();
+            scene.entities.remove(&stable_id);
         }
     }
 
     for visual in model.entities().values() {
-        if let Some(entity) = existing.get(&visual.stable_id) {
-            let Ok((_, _, mut sprite, mut transform)) = rendered.get_mut(*entity) else {
+        if let Some(entity) = scene.entities.get(&visual.stable_id) {
+            let Ok((mut sprite, mut transform)) = rendered.get_mut(*entity) else {
                 continue;
             };
             apply_visual(&mut sprite, &mut transform, visual);
         } else {
             let (sprite, transform) = visual_components(visual);
-            commands.spawn((PresentedStableId(visual.stable_id), sprite, transform));
+            let entity = commands
+                .spawn((PresentedStableId(visual.stable_id), sprite, transform))
+                .id();
+            scene.entities.insert(visual.stable_id, entity);
         }
     }
+    scene.entity_revision = entity_revision;
+}
+
+fn apply_interpolation(
+    model: Res<PresentationModel>,
+    mut scene: ResMut<RenderedScene>,
+    mut transforms: Query<&mut Transform, With<PresentedStableId>>,
+) {
+    let (_, _, _, motion_revision) = model.revisions();
+    if scene.motion_revision == motion_revision {
+        return;
+    }
+    for stable_id in model.moving_ids() {
+        let (Some(entity), Some(visual)) = (
+            scene.entities.get(&stable_id),
+            model.entities().get(&stable_id),
+        ) else {
+            continue;
+        };
+        if let Ok(mut transform) = transforms.get_mut(*entity) {
+            transform.translation = Vec3::new(visual.position.x, visual.position.y, visual.depth);
+        }
+    }
+    scene.motion_revision = motion_revision;
 }
 
 fn reconcile_effects(
     mut commands: Commands,
     model: Res<PresentationModel>,
-    rendered: Query<(Entity, &PresentedEventId)>,
+    mut scene: ResMut<RenderedScene>,
 ) {
-    let existing = rendered
-        .iter()
-        .map(|(entity, event_id)| (event_id.0, entity))
-        .collect::<BTreeMap<_, _>>();
+    let (_, effect_revision, _, _) = model.revisions();
+    if scene.effect_revision == effect_revision {
+        return;
+    }
 
-    for (event_id, entity) in &existing {
-        if !model.effects().contains_key(event_id) {
-            commands.entity(*entity).despawn();
+    let existing = scene.effects.clone();
+    for (event_id, entity) in existing {
+        if !model.effects().contains_key(&event_id) {
+            commands.entity(entity).despawn();
+            scene.effects.remove(&event_id);
         }
     }
     for effect in model.effects().values() {
-        if existing.contains_key(&effect.event_id) {
+        if scene.effects.contains_key(&effect.event_id) {
             continue;
         }
-        commands.spawn((
-            PresentedEventId(effect.event_id),
-            Sprite::from_color(
-                effect_color(effect.kind),
-                Vec2::splat(effect.diameter.max(0.1)),
-            ),
-            Transform::from_xyz(effect.position.x, effect.position.y, 8.0),
-        ));
+        let entity = commands
+            .spawn((
+                PresentedEventId(effect.event_id),
+                Sprite::from_color(
+                    effect_color(effect.kind),
+                    Vec2::splat(effect.diameter.max(0.1)),
+                ),
+                Transform::from_xyz(effect.position.x, effect.position.y, 8.0),
+            ))
+            .id();
+        scene.effects.insert(effect.event_id, entity);
     }
+    scene.effect_revision = effect_revision;
 }
 
 fn apply_camera(
     model: Res<PresentationModel>,
+    mut scene: ResMut<RenderedScene>,
     mut cameras: Query<(&mut Transform, &mut Projection), With<PresentationCamera>>,
 ) {
+    let (_, _, camera_revision, _) = model.revisions();
+    if scene.camera_revision == camera_revision {
+        return;
+    }
     let Ok((mut transform, mut projection)) = cameras.single_mut() else {
         return;
     };
@@ -195,6 +263,7 @@ fn apply_camera(
             viewport_height: camera.vertical_world_size,
         };
     }
+    scene.camera_revision = camera_revision;
 }
 
 fn visual_components(visual: &VisualEntity) -> (Sprite, Transform) {

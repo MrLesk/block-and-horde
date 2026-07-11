@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::prelude::Resource;
 
 use crate::simulation::{
     ArenaObjectKind, ArenaObjectStatus, EnemyKind, EventId, GameplayEvent, GameplayEventKind,
-    GameplaySnapshot, PickupKind, PlayerId, ProjectileKind, StableId, StepOutput, Vector2,
+    GameplaySnapshot, MatchId, PickupKind, PlayerId, ProjectileKind, StableId, StepOutput, Vector2,
 };
 
 use super::normalize_focus;
@@ -13,6 +13,8 @@ const CAMERA_PADDING: f32 = 2.5;
 const CAMERA_MIN_HALF_HEIGHT: f32 = 5.5;
 const CAMERA_OVERVIEW_HALF_HEIGHT: f32 = 10.0;
 const EFFECT_LIFETIME_TICKS: u64 = 12;
+const SNAPSHOT_INTERPOLATION_HZ: f32 = 20.0;
+const LARGE_CORRECTION_DISTANCE: f32 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraFrame {
@@ -78,48 +80,118 @@ pub(crate) struct EffectCue {
 pub struct PresentationModel {
     entities: BTreeMap<StableId, VisualEntity>,
     effects: BTreeMap<EventId, EffectCue>,
+    interpolation: BTreeMap<StableId, (Vector2, Vector2)>,
+    moved_ids: BTreeSet<StableId>,
+    retired_match_ids: BTreeSet<MatchId>,
     focus_player_ids: Vec<PlayerId>,
+    match_id: Option<MatchId>,
+    snapshot_sequence: Option<u64>,
     last_event_id: Option<EventId>,
     host_tick: u64,
     viewport_aspect: f32,
+    interpolation_elapsed: f32,
     camera: CameraFrame,
+    entity_revision: u64,
+    effect_revision: u64,
+    camera_revision: u64,
+    motion_revision: u64,
 }
 
 impl PresentationModel {
     pub fn set_focus(&mut self, player_ids: Vec<PlayerId>) {
-        self.focus_player_ids = normalize_focus(player_ids);
-        self.reframe_camera();
+        let player_ids = normalize_focus(player_ids);
+        if self.focus_player_ids != player_ids {
+            self.focus_player_ids = player_ids;
+            self.reframe_camera();
+        }
     }
 
     pub fn set_viewport_aspect(&mut self, aspect: f32) {
-        if aspect.is_finite() && aspect > 0.0 {
+        if aspect.is_finite()
+            && aspect > 0.0
+            && (self.viewport_aspect - aspect).abs() > f32::EPSILON
+        {
             self.viewport_aspect = aspect;
             self.reframe_camera();
         }
     }
 
-    pub fn apply(&mut self, output: StepOutput) {
-        let next_entities = output
-            .publications
-            .last()
-            .map(visual_entities)
-            .unwrap_or_else(|| self.entities.clone());
+    pub fn apply(&mut self, mut output: StepOutput) -> bool {
+        let previous_entities = self.entities.clone();
+        let had_publications = !output.publications.is_empty();
+        let mut accepted = false;
+        for snapshot in output.publications {
+            accepted |= self.accept_snapshot(snapshot);
+        }
+        if had_publications && !accepted {
+            return false;
+        }
 
+        output.events.sort_by_key(|event| event.event_id);
         for event in output.events {
-            self.apply_event(event, &next_entities);
+            self.apply_event(event, &previous_entities);
         }
 
-        if let Some(snapshot) = output.publications.last() {
-            self.host_tick = snapshot.host_tick;
-            self.entities = next_entities;
-        }
+        let effects_before = self.effects.len();
         self.effects
             .retain(|_, effect| effect.expires_at_host_tick > self.host_tick);
+        if self.effects.len() != effects_before {
+            self.effect_revision = self.effect_revision.wrapping_add(1);
+        }
         self.reframe_camera();
+        true
+    }
+
+    pub fn advance_interpolation(&mut self, delta_seconds: f32) {
+        if self.interpolation.is_empty() || !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return;
+        }
+        self.interpolation_elapsed += delta_seconds;
+        self.moved_ids.clear();
+        let amount = (self.interpolation_elapsed * SNAPSHOT_INTERPOLATION_HZ).min(1.0);
+        let mut changed = false;
+        for (stable_id, (start, target)) in &self.interpolation {
+            let Some(entity) = self.entities.get_mut(stable_id) else {
+                continue;
+            };
+            let position = Vector2 {
+                x: start.x + (target.x - start.x) * amount,
+                y: start.y + (target.y - start.y) * amount,
+            };
+            if entity.position != position {
+                entity.position = position;
+                if matches!(entity.kind, VisualKind::Player | VisualKind::Enemy(_)) {
+                    entity.depth = actor_depth(position.y);
+                }
+                changed = true;
+                self.moved_ids.insert(*stable_id);
+            }
+        }
+        if changed {
+            self.motion_revision = self.motion_revision.wrapping_add(1);
+            self.reframe_camera();
+        }
+        if amount >= 1.0 {
+            self.interpolation.clear();
+        }
     }
 
     pub fn camera(&self) -> CameraFrame {
         self.camera
+    }
+
+    pub fn match_id(&self) -> Option<&MatchId> {
+        self.match_id.as_ref()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn revisions(&self) -> (u64, u64, u64, u64) {
+        (
+            self.entity_revision,
+            self.effect_revision,
+            self.camera_revision,
+            self.motion_revision,
+        )
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -130,6 +202,72 @@ impl PresentationModel {
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn effects(&self) -> &BTreeMap<EventId, EffectCue> {
         &self.effects
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn moving_ids(&self) -> impl Iterator<Item = StableId> + '_ {
+        self.moved_ids.iter().copied()
+    }
+
+    fn accept_snapshot(&mut self, snapshot: GameplaySnapshot) -> bool {
+        let new_match = self.match_id.as_ref() != Some(&snapshot.match_id);
+        if new_match && self.retired_match_ids.contains(&snapshot.match_id) {
+            return false;
+        }
+        if !new_match
+            && self
+                .snapshot_sequence
+                .is_some_and(|sequence| snapshot.snapshot_sequence <= sequence)
+        {
+            return false;
+        }
+
+        if new_match {
+            if let Some(previous) = self.match_id.replace(snapshot.match_id.clone()) {
+                self.retired_match_ids.insert(previous);
+            }
+            self.entities.clear();
+            if !self.effects.is_empty() {
+                self.effects.clear();
+                self.effect_revision = self.effect_revision.wrapping_add(1);
+            }
+            self.interpolation.clear();
+            self.moved_ids.clear();
+            self.interpolation_elapsed = 0.0;
+        }
+
+        let targets = visual_entities(&snapshot);
+        let mut presented = BTreeMap::new();
+        let mut interpolation = BTreeMap::new();
+        for (stable_id, target) in targets {
+            let Some(current) = self.entities.get(&stable_id) else {
+                presented.insert(stable_id, target);
+                continue;
+            };
+            let distance_squared = (target.position.x - current.position.x).powi(2)
+                + (target.position.y - current.position.y).powi(2);
+            if !new_match && distance_squared <= LARGE_CORRECTION_DISTANCE.powi(2) {
+                let mut displayed = target.clone();
+                displayed.position = current.position;
+                displayed.depth = current.depth;
+                if current.position != target.position {
+                    interpolation.insert(stable_id, (current.position, target.position));
+                }
+                presented.insert(stable_id, displayed);
+            } else {
+                presented.insert(stable_id, target);
+            }
+        }
+
+        self.entities = presented;
+        self.interpolation = interpolation;
+        self.moved_ids.clear();
+        self.interpolation_elapsed = 0.0;
+        self.snapshot_sequence = Some(snapshot.snapshot_sequence);
+        self.host_tick = snapshot.host_tick;
+        self.entity_revision = self.entity_revision.wrapping_add(1);
+        self.reframe_camera();
+        true
     }
 
     fn apply_event(
@@ -211,6 +349,7 @@ impl PresentationModel {
                     expires_at_host_tick: event.host_tick + EFFECT_LIFETIME_TICKS,
                 },
             );
+            self.effect_revision = self.effect_revision.wrapping_add(1);
         }
     }
 
@@ -229,7 +368,11 @@ impl PresentationModel {
             .map(|entity| entity.position)
             .collect::<Vec<_>>();
 
-        self.camera = camera_for_positions(&focused, self.viewport_aspect);
+        let camera = camera_for_positions(&focused, self.viewport_aspect);
+        if self.camera != camera {
+            self.camera = camera;
+            self.camera_revision = self.camera_revision.wrapping_add(1);
+        }
     }
 }
 
@@ -367,8 +510,9 @@ fn player_position(
     current: &BTreeMap<StableId, VisualEntity>,
     next: &BTreeMap<StableId, VisualEntity>,
 ) -> Option<Vector2> {
-    next.values()
-        .chain(current.values())
+    current
+        .values()
+        .chain(next.values())
         .find(|entity| entity.player_id.as_ref() == Some(player_id))
         .map(|entity| entity.position)
 }
@@ -378,8 +522,9 @@ fn entity_position(
     current: &BTreeMap<StableId, VisualEntity>,
     next: &BTreeMap<StableId, VisualEntity>,
 ) -> Option<Vector2> {
-    next.get(&stable_id)
-        .or_else(|| current.get(&stable_id))
+    current
+        .get(&stable_id)
+        .or_else(|| next.get(&stable_id))
         .map(|entity| entity.position)
 }
 
@@ -428,6 +573,7 @@ mod tests {
         let first = snapshot_with_players(&[(0.0, 0.0), (4.0, 2.0)]);
         let retained_id = first.players[1].id;
         let mut second = first.clone();
+        second.snapshot_sequence = 1;
         second.players.remove(0);
         second.players[0].position = Vector2 { x: 7.0, y: 3.0 };
 
@@ -505,10 +651,132 @@ mod tests {
 
         let mut expired = snapshot;
         expired.host_tick += EFFECT_LIFETIME_TICKS;
+        expired.snapshot_sequence = 1;
         model.apply(StepOutput {
             publications: vec![expired],
             events: Vec::new(),
         });
         assert!(model.effects.is_empty());
+    }
+
+    #[test]
+    fn stale_frames_and_retired_matches_never_replace_the_active_run() {
+        let mut first = snapshot_with_players(&[(0.0, 0.0)]);
+        first.snapshot_sequence = 5;
+        let first_match = first.match_id.clone();
+        let mut stale = first.clone();
+        stale.snapshot_sequence = 4;
+        stale.players[0].position = Vector2 { x: 2.0, y: 0.0 };
+        let mut restarted = snapshot_with_players(&[(8.0, 0.0)]);
+        restarted.match_id = MatchId("match-restarted".into());
+        restarted.snapshot_sequence = 0;
+
+        let mut model = PresentationModel::default();
+        assert!(model.apply(StepOutput {
+            publications: vec![first.clone()],
+            events: Vec::new(),
+        }));
+        assert!(!model.apply(StepOutput {
+            publications: vec![stale],
+            events: Vec::new(),
+        }));
+        assert!(model.apply(StepOutput {
+            publications: vec![restarted.clone()],
+            events: Vec::new(),
+        }));
+
+        let mut late_old_run = first;
+        late_old_run.snapshot_sequence = 6;
+        assert!(!model.apply(StepOutput {
+            publications: vec![late_old_run],
+            events: Vec::new(),
+        }));
+        assert_eq!(model.match_id(), Some(&restarted.match_id));
+        assert!(model.retired_match_ids.contains(&first_match));
+    }
+
+    #[test]
+    fn new_match_clears_run_scoped_effects_and_interpolation() {
+        let mut first = snapshot_with_players(&[(0.0, 0.0)]);
+        first.snapshot_sequence = 1;
+        let mut moving = first.clone();
+        moving.snapshot_sequence = 2;
+        moving.players[0].position = Vector2 { x: 1.0, y: 0.0 };
+        let event = GameplayEvent {
+            event_id: EventId(1),
+            host_tick: 1,
+            kind: GameplayEventKind::WaveTransition(WaveTransitionEvent {
+                wave: 1,
+                status: WaveStatus::Active,
+            }),
+        };
+        let mut restarted = snapshot_with_players(&[(5.0, 0.0)]);
+        restarted.match_id = MatchId("match-restarted".into());
+
+        let mut model = PresentationModel::default();
+        model.apply(StepOutput {
+            publications: vec![first],
+            events: vec![event],
+        });
+        model.apply(StepOutput {
+            publications: vec![moving],
+            events: Vec::new(),
+        });
+        assert!(!model.effects.is_empty());
+        assert!(!model.interpolation.is_empty());
+
+        model.apply(StepOutput {
+            publications: vec![restarted],
+            events: Vec::new(),
+        });
+        assert!(model.effects.is_empty());
+        assert!(model.interpolation.is_empty());
+    }
+
+    #[test]
+    fn interpolation_is_twenty_hertz_with_immediate_spawn_destruction_and_large_correction() {
+        let mut first = snapshot_with_players(&[(0.0, 0.0), (1.0, 0.0)]);
+        first.snapshot_sequence = 1;
+        let moving_id = first.players[0].id;
+        let removed_id = first.players[1].id;
+        let mut next = first.clone();
+        next.snapshot_sequence = 2;
+        next.players.remove(1);
+        next.players[0].position = Vector2 { x: 2.0, y: 0.0 };
+
+        let mut model = PresentationModel::default();
+        model.apply(StepOutput {
+            publications: vec![first],
+            events: Vec::new(),
+        });
+        model.apply(StepOutput {
+            publications: vec![next.clone()],
+            events: Vec::new(),
+        });
+        assert_eq!(model.entities[&moving_id].position.x, 0.0);
+        assert!(!model.entities.contains_key(&removed_id));
+        model.advance_interpolation(0.025);
+        assert_eq!(model.entities[&moving_id].position.x, 1.0);
+        model.advance_interpolation(0.025);
+        assert_eq!(model.entities[&moving_id].position.x, 2.0);
+
+        let mut correction = next;
+        correction.snapshot_sequence = 3;
+        correction.players[0].position = Vector2 { x: 8.0, y: 0.0 };
+        model.apply(StepOutput {
+            publications: vec![correction],
+            events: Vec::new(),
+        });
+        assert_eq!(model.entities[&moving_id].position.x, 8.0);
+        assert!(model.interpolation.is_empty());
+    }
+
+    #[test]
+    fn unchanged_viewport_does_not_dirty_the_camera() {
+        let mut model = PresentationModel::default();
+        model.set_viewport_aspect(16.0 / 9.0);
+        let revision = model.camera_revision;
+        model.set_viewport_aspect(16.0 / 9.0);
+        assert_eq!(model.camera_revision, revision);
     }
 }

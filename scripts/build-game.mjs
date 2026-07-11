@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const wasmTarget = 'wasm32-unknown-unknown'
@@ -11,6 +11,7 @@ const wasmInput = fileURLToPath(new URL(
 ))
 const browserModule = `${outputDirectory}/block_and_horde_game.js`
 const browserWasm = `${outputDirectory}/block_and_horde_game_bg.wasm`
+const cloudflareAssetLimitBytes = 25 * 1024 * 1024
 
 run('rustup', ['target', 'list', '--installed'], (output) => {
   if (!output.split(/\r?\n/).includes(wasmTarget)) {
@@ -49,6 +50,10 @@ generated.initSync({ module: readFileSync(browserWasm) })
 const presentation = JSON.parse(generated.presentationContract())
 if (presentation.canvasSelector !== '#block-and-horde-canvas') {
   throw new Error('The generated game package has an unexpected canvas contract.')
+}
+const wasmBytes = statSync(browserWasm).size
+if (wasmBytes >= cloudflareAssetLimitBytes) {
+  throw new Error(`The generated WASM is ${wasmBytes} bytes; Cloudflare assets must stay below ${cloudflareAssetLimitBytes} bytes.`)
 }
 
 function run(command, args, validate) {

@@ -57,6 +57,7 @@ bun run typecheck
 bun run check:game
 bun run test:game
 bun run test:app
+bun run smoke:presentation
 bun run format:check
 ```
 
@@ -75,6 +76,9 @@ Cloudflare configuration, and runs a Wrangler deployment dry-run.
 fallback for `/`, `/game`, `/lobby/host`, and `/invite/[roomCode]`, fetches the
 generated Nuxt client script, stylesheet, JavaScript game loader, and WASM
 binary, and verifies the signaling placeholder response.
+`smoke:presentation` uses the cached Playwright Chromium to mount Bevy, submit a
+host snapshot, and verify that home/game route changes reuse one persistent
+canvas. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Chromium is cached elsewhere.
 
 Run the complete foundation validation chain:
 

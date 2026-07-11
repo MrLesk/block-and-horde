@@ -4,22 +4,29 @@ title: Build the Bevy canvas presentation and browser WASM package
 status: Done
 assignee: []
 created_date: '2026-07-11 10:52'
-updated_date: '2026-07-11 11:06'
+updated_date: '2026-07-11 11:30'
 labels: []
 dependencies: []
 modified_files:
   - .gitignore
   - DEVELOPMENT.md
+  - app/app.vue
+  - app/assets/css/main.css
+  - app/pages/game.vue
+  - app/plugins/presentation.client.ts
+  - bun.lock
   - docs/stack.md
   - game-bevy/Cargo.lock
   - game-bevy/Cargo.toml
   - game-bevy/src/presentation/mod.rs
   - game-bevy/src/presentation/browser.rs
+  - game-bevy/src/presentation/inbox.rs
   - game-bevy/src/presentation/model.rs
   - game-bevy/src/web/mod.rs
   - package.json
   - scripts/build-game.mjs
   - scripts/smoke-cloudflare-worker.mjs
+  - scripts/smoke-game-presentation.mjs
 parent_task_id: TASK-107.3
 ordinal: 140000
 ---
@@ -46,9 +53,11 @@ Add the minimal Bevy 2D browser feature set, implement snapshot/event inbox and 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Implemented the Bevy-owned WebGL2 canvas presentation boundary. Immutable StepOutput data now reconciles stable presentation entities, one-shot event effects, and focus-aware deterministic camera framing without authority access. Browser exports mount #block-and-horde-canvas, accept strict snapshots/events and focus IDs, and wasm-bindgen generates an ignored, self-validated JavaScript/WASM package. The 17 MiB release WASM is served and content-type checked by the Cloudflare smoke test.
+Implemented and hardened the persistent Bevy WebGL2 presentation boundary. Nuxt creates #block-and-horde-canvas once at the app root and route changes only hide or reveal it. Browser startup validates the canvas before committing lifecycle state. Immutable StepOutput intake uses a bounded coalescing inbox with eight pending match transitions and 256 ordered deduplicated cosmetic events, including events-only updates. Presentation admits monotonic snapshot sequences, retires prior match IDs, clears run-scoped state on restart, and rejects stale or late old-run frames. Moving entities interpolate at 20 Hz over 50 ms, while spawn, destruction, and corrections beyond three world units apply immediately. Explicit entity, motion, effect, and camera revisions keep unchanged render systems idle.
 
-Validation: lint, typecheck, native all-target check, 105 Rust tests, 4 application tests, WASM target check, optimized WASM build/package instantiation, formatting/diff check, Cloudflare build, and local Worker smoke all passed.
+The wasm-bindgen package remains ignored and self-validating. Build now fails if the release WASM reaches Cloudflare's 25 MiB per-file ceiling. A pinned playwright-core smoke uses cached Chromium to exercise home -> game -> host snapshot -> home -> game, proving one persistent mounted canvas and no browser console errors.
+
+Validation: complete validate:full passed, including lint, strict typecheck, native all-target check, 112 Rust tests, 4 application tests, optimized WASM build/package instantiation and size guard, real Chromium presentation smoke, Cloudflare build/config/dry-run, local Worker smoke, Rust formatting, and diff whitespace checks.
 <!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done

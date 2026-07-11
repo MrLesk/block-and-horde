@@ -1,8 +1,10 @@
+mod inbox;
 mod model;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
 
+pub use inbox::PresentationInbox;
 pub use model::{CameraFrame, PresentationModel};
 
 use crate::simulation::{GameplaySnapshot, PlayerId};

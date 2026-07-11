@@ -24,8 +24,9 @@
     "validate:cloudflare-config": "bun scripts/validate-cloudflare-deployment.mjs",
     "validate:cloudflare": "bun run build:cloudflare && bun run validate:cloudflare-config && wrangler deploy --cwd .output --dry-run",
     "smoke:worker": "bun run build:cloudflare && bun scripts/smoke-cloudflare-worker.mjs",
+    "smoke:presentation": "bun run build:game && bun scripts/smoke-game-presentation.mjs",
     "format:check": "cargo fmt --manifest-path game-bevy/Cargo.toml -- --check && git diff --check",
-    "validate:full": "bun run lint && bun run typecheck && bun run check:game && bun run test && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun run format:check",
+    "validate:full": "bun run lint && bun run typecheck && bun run check:game && bun run test && bun run smoke:presentation && bun run validate:cloudflare && bun scripts/smoke-cloudflare-worker.mjs && bun run format:check",
     "validate": "bun run validate:full"
   },
   "dependencies": {
@@ -41,6 +42,7 @@
     "@tailwindcss/vite": "4.2.4",
     "@types/node": "24.12.2",
     "eslint": "10.2.1",
+    "playwright-core": "1.60.0",
     "sharp": "0.34.5",
     "tailwindcss": "4.2.4",
     "typescript": "6.0.3",

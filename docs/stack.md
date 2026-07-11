@@ -57,6 +57,8 @@ browser loader and WASM binary to `public/game-runtime/`. These files are
 generated deployment artifacts, remain ignored by Git, and are never edited as
 application source. Bevy mounts its browser window into
 `#block-and-horde-canvas` and uses WebGL2 for broad browser support.
+The Nuxt app root creates that canvas once. Route changes hide or reveal it but
+never replace it, so the Bevy window and GPU context survive navigation.
 
 ## Simulation And Presentation
 
@@ -70,6 +72,19 @@ immutable snapshots and events; it never mutates the simulation. Bevy owns the
 arena canvas, world sprites, camera, sorting, transient effects, and in-world
 combat indicators. Vue owns the home, local ready room, host lobby, invite
 lobby, arena chrome, pause, results, room-ended, and unsupported-network views.
+
+Presentation admits snapshots by match ID and monotonic snapshot sequence. A
+new match retires the prior match ID and clears run-scoped scene and effect
+state; stale snapshots and late frames from retired matches are ignored. The
+browser inbox keeps at most eight distinct pending match transitions, coalesces
+same-match snapshots to the newest sequence, and keeps the newest 256 ordered,
+deduplicated cosmetic events. Overflow discards the oldest pending transition
+or cosmetic event only; it never changes authoritative state.
+
+Accepted 20 Hz snapshots interpolate moving entities over 50 milliseconds.
+Spawns and destruction appear immediately, and corrections beyond three world
+units snap to the host position. Scene, effect, camera, and moving-entity
+revisions prevent unchanged presentation systems from reconciling every frame.
 
 Guests interpolate host-authored state. A guest may predict only movement for
 its own fighter and immediate feedback for that fighter's weapon action. Enemy
@@ -160,7 +175,9 @@ The foundation and completed runtime expose validation for:
 
 - Nuxt lint and strict typecheck
 - Rust formatting, native check, WASM release build, and Rust tests
+- generated WASM size below Cloudflare's 25 MiB per-file asset ceiling
 - application tests
+- a real Chromium home-to-game-to-home-to-game persistent-canvas smoke
 - Cloudflare configuration and deployment dry-run
 - local Worker smoke
 - multi-client and network-impairment smoke
