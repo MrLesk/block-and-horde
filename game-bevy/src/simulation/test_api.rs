@@ -318,6 +318,13 @@ impl MatchAuthority {
         self.app.world().resource::<NavigationGrid>().revision
     }
 
+    pub(crate) fn navigation_flow_build_count_for_test(&self) -> u64 {
+        self.app
+            .world()
+            .resource::<NavigationGrid>()
+            .flow_build_count
+    }
+
     pub(crate) fn grant_milestone_for_test(&mut self, milestone_id: MilestoneId) {
         let newly_added = !self
             .app

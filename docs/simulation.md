@@ -220,7 +220,11 @@ shot is available.
 The grid uses one-world-unit cells and four neighbors in north, east, south,
 west tie order. A topology revision increments only after an active solid is
 placed or destroyed. Target selection uses distance then stable player ID.
-Route search uses stable cell order. When no player route exists, the attempted
+For each tick, topology revision, role clearance, and precise target position,
+one reverse flow field is shared by every matching enemy. Flow sources are
+unblocked cells with exact body-clear sight to the target; blocked target cells
+are never traversable. Route search follows decreasing distances in stable
+north, east, south, west order. When no player route exists, the attempted
 straight route selects the nearest destructible solid by hit distance and then
 stable object ID; an enemy approaches and attacks that blocker.
 

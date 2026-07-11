@@ -414,6 +414,104 @@ fn distant_spitter_routes_by_body_clearance_or_attacks_a_sealed_gap_blocker() {
         .is_some_and(|health| health < 200));
 }
 
+#[test]
+fn blocked_target_cells_and_blocked_same_cells_fall_back_to_attacking_the_wall() {
+    for (seed, kind, wall_x, half_normal, enemy_x, player_x) in [
+        (1_215, EnemyKind::Zombie, 1.0, 200, 0.35, 1.65),
+        (1_216, EnemyKind::Runner, 0.5, 50, 0.075, 0.925),
+    ] {
+        let mut authority = started_authority(seed);
+        authority.disable_waves_for_test();
+        authority.set_player_for_test(
+            &PlayerId::from("player-1"),
+            Vector2 {
+                x: player_x,
+                y: 0.5,
+            },
+            60_000,
+        );
+        let blocker = authority.spawn_arena_object_for_test(
+            ArenaObjectKind::Barricade,
+            Vector2 { x: wall_x, y: 0.0 },
+            0,
+            half_normal,
+            12_000,
+            Some(200),
+            true,
+            false,
+            true,
+            Some(PlayerId::from("player-1")),
+            None,
+        );
+        authority.spawn_enemy_for_test(kind, Vector2 { x: enemy_x, y: 0.5 }, EnemyStatus::Active);
+
+        authority.advance_ticks(3).unwrap();
+        assert!(authority
+            .snapshot()
+            .arena_objects
+            .iter()
+            .find(|object| object.id == blocker)
+            .unwrap()
+            .health
+            .is_some_and(|health| health < 200));
+    }
+}
+
+#[test]
+fn same_role_enemies_share_one_flow_build_per_tick_and_topology_revision() {
+    let mut authority = started_authority(1_217);
+    authority.disable_waves_for_test();
+    authority.set_player_for_test(
+        &PlayerId::from("player-1"),
+        Vector2 { x: 5.0, y: 0.0 },
+        60_000,
+    );
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::Barricade,
+        Vector2 { x: 1.0, y: 0.0 },
+        0,
+        200,
+        1_250,
+        Some(200),
+        true,
+        false,
+        true,
+        Some(PlayerId::from("player-1")),
+        None,
+    );
+    for _ in 0..32 {
+        authority.spawn_enemy_for_test(
+            EnemyKind::Runner,
+            Vector2 { x: 0.0, y: 0.0 },
+            EnemyStatus::Active,
+        );
+    }
+
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(authority.navigation_flow_build_count_for_test(), 1);
+    let first_revision = authority.navigation_revision_for_test();
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(authority.navigation_flow_build_count_for_test(), 2);
+    assert_eq!(authority.navigation_revision_for_test(), first_revision);
+
+    authority.spawn_arena_object_for_test(
+        ArenaObjectKind::StaticWall,
+        Vector2 { x: -8.0, y: -8.0 },
+        0,
+        300,
+        300,
+        None,
+        true,
+        false,
+        false,
+        None,
+        None,
+    );
+    authority.advance_ticks(1).unwrap();
+    assert_eq!(authority.navigation_revision_for_test(), first_revision + 1);
+    assert_eq!(authority.navigation_flow_build_count_for_test(), 3);
+}
+
 fn spitter_gap_authority(seed: u64, sealed: bool) -> MatchAuthority {
     let mut authority = started_authority(seed);
     authority.disable_waves_for_test();

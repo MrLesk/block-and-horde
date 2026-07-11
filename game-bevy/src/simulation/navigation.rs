@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use bevy_ecs::{entity::Entity, prelude::Resource, world::World};
 
@@ -9,14 +9,20 @@ use super::{
     definitions::{enemy_tuning, ARENA_HALF_EXTENT, NAVIGATION_CELL_SIZE, NAVIGATION_GRID_WIDTH},
     deterministic::Position,
     geometry::{circle_materially_overlaps_box, swept_circle_against_box, SweepHitTime},
-    state::sorted_entities_with,
+    state::{sorted_entities_with, EntityRegistry, MatchState},
 };
+
+const UNREACHABLE_DISTANCE: u16 = u16::MAX;
 
 #[derive(Resource, Clone, Debug, Eq, PartialEq)]
 pub(crate) struct NavigationGrid {
     pub revision: u64,
     pub dirty: bool,
     clearances: [ClearanceGrid; 4],
+    flow_tick: Option<u64>,
+    flow_fields: BTreeMap<FlowKey, FlowField>,
+    #[cfg(test)]
+    pub flow_build_count: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,6 +30,20 @@ struct ClearanceGrid {
     kind: EnemyKind,
     radius: i32,
     blocked: Vec<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct FlowKey {
+    revision: u64,
+    kind: EnemyKind,
+    radius: i32,
+    target_x: i32,
+    target_y: i32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct FlowField {
+    distances: Vec<u16>,
 }
 
 impl Default for NavigationGrid {
@@ -36,6 +56,10 @@ impl Default for NavigationGrid {
                 radius: enemy_tuning(kind).radius,
                 blocked: vec![false; NAVIGATION_GRID_WIDTH * NAVIGATION_GRID_WIDTH],
             }),
+            flow_tick: None,
+            flow_fields: BTreeMap::new(),
+            #[cfg(test)]
+            flow_build_count: 0,
         }
     }
 }
@@ -78,56 +102,130 @@ pub(crate) fn rebuild_system(world: &mut World) {
     navigation.clearances = clearances;
     navigation.revision = navigation.revision.wrapping_add(1);
     navigation.dirty = false;
+    navigation.flow_tick = None;
+    navigation.flow_fields.clear();
 }
 
 pub(crate) fn next_waypoint(
-    world: &World,
+    world: &mut World,
     from: Position,
     target: Position,
     kind: EnemyKind,
     radius: i32,
 ) -> Option<Position> {
+    if has_line_of_sight(world, from, target, radius) {
+        return Some(target);
+    }
+    if world.resource::<NavigationGrid>().dirty {
+        rebuild_system(world);
+    }
+
+    let host_tick = world.resource::<MatchState>().host_tick;
+    {
+        let mut navigation = world.resource_mut::<NavigationGrid>();
+        if navigation.flow_tick != Some(host_tick) {
+            navigation.flow_tick = Some(host_tick);
+            navigation.flow_fields.clear();
+        }
+    }
+    let revision = world.resource::<NavigationGrid>().revision;
+    let key = FlowKey {
+        revision,
+        kind,
+        radius,
+        target_x: target.x,
+        target_y: target.y,
+    };
+    let cached = world
+        .resource::<NavigationGrid>()
+        .flow_fields
+        .contains_key(&key);
+    if !cached {
+        let field = {
+            let navigation = world.resource::<NavigationGrid>();
+            let clearance = navigation
+                .clearances
+                .iter()
+                .find(|clearance| clearance.kind == kind && clearance.radius == radius)?;
+            build_flow_field(world, clearance, target, radius)
+        };
+        let mut navigation = world.resource_mut::<NavigationGrid>();
+        navigation.flow_fields.insert(key, field);
+        #[cfg(test)]
+        {
+            navigation.flow_build_count = navigation.flow_build_count.wrapping_add(1);
+        }
+    }
+
     let navigation = world.resource::<NavigationGrid>();
     let clearance = navigation
         .clearances
         .iter()
         .find(|clearance| clearance.kind == kind && clearance.radius == radius)?;
+    let field = navigation.flow_fields.get(&key)?;
     let start = position_cell(from);
-    let goal = position_cell(target);
-    if start == goal {
-        return Some(target);
-    }
-
     let start_index = cell_index(start.0, start.1);
-    let goal_index = cell_index(goal.0, goal.1);
-    let mut visited = vec![false; clearance.blocked.len()];
-    let mut previous = vec![None; clearance.blocked.len()];
-    let mut queue = VecDeque::from([start_index]);
-    visited[start_index] = true;
-
-    while let Some(current) = queue.pop_front() {
-        if current == goal_index {
-            break;
-        }
-        for neighbor in neighbors(current) {
-            if visited[neighbor] || (clearance.blocked[neighbor] && neighbor != goal_index) {
-                continue;
-            }
-            visited[neighbor] = true;
-            previous[neighbor] = Some(current);
-            queue.push_back(neighbor);
-        }
+    let start_distance = field.distances[start_index];
+    if start_distance == 0 {
+        let center = cell_center(start.0, start.1);
+        return (center != from).then_some(center);
     }
-    if !visited[goal_index] {
+    if start_distance != UNREACHABLE_DISTANCE {
+        for neighbor in neighbors(start_index).into_iter().flatten() {
+            if field.distances[neighbor] < start_distance {
+                let (x, y) = index_cell(neighbor);
+                return Some(cell_center(x, y));
+            }
+        }
+        return None;
+    }
+    if !clearance.blocked[start_index] {
         return None;
     }
 
-    let mut step = goal_index;
-    while previous[step].is_some_and(|parent| parent != start_index) {
-        step = previous[step].expect("visited route has a predecessor");
+    let mut best = None;
+    for neighbor in neighbors(start_index).into_iter().flatten() {
+        if clearance.blocked[neighbor] || field.distances[neighbor] == UNREACHABLE_DISTANCE {
+            continue;
+        }
+        if best.is_none_or(|(_, distance)| field.distances[neighbor] < distance) {
+            best = Some((neighbor, field.distances[neighbor]));
+        }
     }
-    let (x, y) = index_cell(step);
+    let (x, y) = index_cell(best?.0);
     Some(cell_center(x, y))
+}
+
+fn build_flow_field(
+    world: &World,
+    clearance: &ClearanceGrid,
+    target: Position,
+    radius: i32,
+) -> FlowField {
+    let mut distances = vec![UNREACHABLE_DISTANCE; clearance.blocked.len()];
+    let mut queue = VecDeque::new();
+    for (index, distance) in distances.iter_mut().enumerate() {
+        if clearance.blocked[index] {
+            continue;
+        }
+        let (x, y) = index_cell(index);
+        if has_line_of_sight(world, cell_center(x, y), target, radius) {
+            *distance = 0;
+            queue.push_back(index);
+        }
+    }
+
+    while let Some(current) = queue.pop_front() {
+        let next_distance = distances[current].saturating_add(1);
+        for neighbor in neighbors(current).into_iter().flatten() {
+            if clearance.blocked[neighbor] || distances[neighbor] != UNREACHABLE_DISTANCE {
+                continue;
+            }
+            distances[neighbor] = next_distance;
+            queue.push_back(neighbor);
+        }
+    }
+    FlowField { distances }
 }
 
 pub(crate) fn first_blocking_structure(
@@ -136,22 +234,8 @@ pub(crate) fn first_blocking_structure(
     target: Position,
     radius: i32,
 ) -> Option<(StableId, Entity)> {
-    solid_hits(world, from, target, radius, true)
-        .into_iter()
-        .next()
+    first_matching_solid_hit(world, from, target, radius, true)
         .map(|(_, stable_id, entity)| (stable_id, entity))
-}
-
-pub(crate) fn first_solid_hit(
-    world: &World,
-    from: Position,
-    target: Position,
-    radius: i32,
-) -> Option<(StableId, Entity, SweepHitTime)> {
-    solid_hits(world, from, target, radius, false)
-        .into_iter()
-        .next()
-        .map(|(time, stable_id, entity)| (stable_id, entity, time))
 }
 
 pub(crate) fn has_line_of_sight(
@@ -160,33 +244,52 @@ pub(crate) fn has_line_of_sight(
     target: Position,
     radius: i32,
 ) -> bool {
-    first_solid_hit(world, from, target, radius).is_none()
+    let registry = world.resource::<EntityRegistry>();
+    !registry.entities.values().any(|entity| {
+        let Some(object) = world.get::<ArenaObject>(*entity) else {
+            return false;
+        };
+        if object.status != ArenaObjectStatus::Active || !object.solid {
+            return false;
+        }
+        world.get::<Spatial>(*entity).is_some_and(|spatial| {
+            swept_circle_against_box(from, target, radius, arena_object_box(spatial, object))
+                .is_some()
+        })
+    })
 }
 
-fn solid_hits(
+fn first_matching_solid_hit(
     world: &World,
     from: Position,
     target: Position,
     radius: i32,
     destructible_only: bool,
-) -> Vec<(SweepHitTime, StableId, Entity)> {
-    let mut hits = sorted_entities_with::<ArenaObject>(world)
-        .into_iter()
-        .filter_map(|(stable_id, entity)| {
-            let object = world.get::<ArenaObject>(entity)?;
+) -> Option<(SweepHitTime, StableId, Entity)> {
+    let registry = world.resource::<EntityRegistry>();
+    let mut first = None;
+    for (stable_id, entity) in &registry.entities {
+        let hit = (|| {
+            let object = world.get::<ArenaObject>(*entity)?;
             if object.status != ArenaObjectStatus::Active
                 || !object.solid
                 || (destructible_only && !object.destructible)
             {
                 return None;
             }
-            let spatial = world.get::<Spatial>(entity)?;
+            let spatial = world.get::<Spatial>(*entity)?;
             swept_circle_against_box(from, target, radius, arena_object_box(spatial, object))
-                .map(|time| (time, stable_id, entity))
-        })
-        .collect::<Vec<_>>();
-    hits.sort_unstable_by_key(|(time, stable_id, _)| (*time, *stable_id));
-    hits
+                .map(|time| (time, *stable_id, *entity))
+        })();
+        if let Some(hit) = hit {
+            if first.is_none_or(|current: (SweepHitTime, StableId, Entity)| {
+                (hit.0, hit.1) < (current.0, current.1)
+            }) {
+                first = Some(hit);
+            }
+        }
+    }
+    first
 }
 
 fn position_cell(position: Position) -> (usize, usize) {
@@ -211,20 +314,12 @@ fn index_cell(index: usize) -> (usize, usize) {
     (index % NAVIGATION_GRID_WIDTH, index / NAVIGATION_GRID_WIDTH)
 }
 
-fn neighbors(index: usize) -> Vec<usize> {
+fn neighbors(index: usize) -> [Option<usize>; 4] {
     let (x, y) = index_cell(index);
-    let mut result = Vec::with_capacity(4);
-    if y + 1 < NAVIGATION_GRID_WIDTH {
-        result.push(cell_index(x, y + 1));
-    }
-    if x + 1 < NAVIGATION_GRID_WIDTH {
-        result.push(cell_index(x + 1, y));
-    }
-    if y > 0 {
-        result.push(cell_index(x, y - 1));
-    }
-    if x > 0 {
-        result.push(cell_index(x - 1, y));
-    }
-    result
+    [
+        (y + 1 < NAVIGATION_GRID_WIDTH).then(|| cell_index(x, y + 1)),
+        (x + 1 < NAVIGATION_GRID_WIDTH).then(|| cell_index(x + 1, y)),
+        (y > 0).then(|| cell_index(x, y - 1)),
+        (x > 0).then(|| cell_index(x - 1, y)),
+    ]
 }
