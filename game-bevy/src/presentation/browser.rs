@@ -12,10 +12,14 @@ use bevy::{
 };
 use wasm_bindgen::JsValue;
 
-use crate::simulation::{EventId, PlayerId, PlayerInput, StableId, StepOutput, ARENA_WORLD_EXTENT};
+use crate::simulation::{
+    EventId, PlayerId, PlayerInput, StableId, StepOutput, Vector2, WeaponId, ARENA_WORLD_EXTENT,
+};
 
 use super::{
-    model::{EffectKind, PresentationDiagnostics, PresentationModel, VisualEntity, VisualKind},
+    model::{
+        EffectCue, EffectKind, PresentationDiagnostics, PresentationModel, VisualEntity, VisualKind,
+    },
     PresentationInbox, GAME_CANVAS_SELECTOR,
 };
 
@@ -36,8 +40,16 @@ struct PresentationCamera;
 #[derive(Component, Clone, Copy, Eq, PartialEq)]
 struct PresentedStableId(StableId);
 
-#[derive(Component, Clone, Copy, Eq, PartialEq)]
-struct PresentedEventId(EventId);
+#[derive(Component, Clone)]
+struct EffectPart {
+    age: f32,
+    lifetime: f32,
+    size: Vec2,
+    alpha: f32,
+    scale_from: f32,
+    scale_to: f32,
+    drift: Vec2,
+}
 
 #[derive(Default, Resource)]
 struct RenderedScene {
@@ -46,7 +58,7 @@ struct RenderedScene {
     camera_revision: u64,
     motion_revision: u64,
     entities: BTreeMap<StableId, Entity>,
-    effects: BTreeMap<EventId, Entity>,
+    effects: BTreeMap<EventId, Vec<Entity>>,
 }
 
 #[derive(Resource)]
@@ -160,6 +172,7 @@ pub(crate) fn start() -> Result<(), JsValue> {
                 reconcile_entities,
                 apply_interpolation,
                 reconcile_effects,
+                animate_effects,
                 apply_camera,
                 publish_diagnostics,
             )
@@ -213,6 +226,9 @@ fn apply_activity(
 
 const FLOOR_TILE_WORLD_SIZE: f32 = 2.0;
 const FLOOR_TILE_PIXELS: f32 = 64.0;
+// Half of each side's boundary opening; entrance markers sit centered inside it.
+const BOUNDARY_OPENING_HALF_WIDTH: f32 = FLOOR_TILE_WORLD_SIZE;
+const BOUNDARY_SHADOW_WIDTH: f32 = 0.45;
 // Accent centers sit on the 2-unit floor grid (odd coordinates) outside the spawn footprint.
 const FLOOR_ACCENTS: [(&str, f32, f32); 8] = [
     ("floor-tile-worn", -7.0, 3.0),
@@ -253,6 +269,7 @@ fn setup_scene(mut commands: Commands, asset_server: Res<AssetServer>) {
             Transform::from_xyz(x, y, -8.5),
         ));
     }
+    spawn_boundary(&mut commands, &asset_server);
     commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
@@ -263,6 +280,90 @@ fn setup_scene(mut commands: Commands, asset_server: Res<AssetServer>) {
         }),
         PresentationCamera,
     ));
+}
+
+// Boundary walls are static presentation dressing over the authoritative arena
+// clamp; the hazard base of each block faces the fighting floor. The wall and
+// corner art fills the inward-facing half of its tile, so the ring center sits
+// 0.72 world units outside the boundary to rest the blocks on the floor edge.
+const WALL_RING_OFFSET: f32 = 0.72;
+
+fn spawn_boundary(commands: &mut Commands, asset_server: &AssetServer) {
+    let wall_image = asset_server.load("game/v1/arena/wall-block.png");
+    let corner_image = asset_server.load("game/v1/arena/wall-corner.png");
+    let half_extent = ARENA_WORLD_EXTENT * 0.5;
+    let ring = half_extent + WALL_RING_OFFSET;
+
+    let tiles_per_side = (ARENA_WORLD_EXTENT / FLOOR_TILE_WORLD_SIZE) as i32;
+    for index in 0..tiles_per_side {
+        let along = -half_extent + FLOOR_TILE_WORLD_SIZE * (index as f32 + 0.5);
+        if along.abs() < BOUNDARY_OPENING_HALF_WIDTH {
+            continue;
+        }
+        for (position, rotation) in [
+            (Vec2::new(along, ring), 0.0),
+            (Vec2::new(along, -ring), std::f32::consts::PI),
+            (Vec2::new(ring, along), -std::f32::consts::FRAC_PI_2),
+            (Vec2::new(-ring, along), std::f32::consts::FRAC_PI_2),
+        ] {
+            commands.spawn((
+                Sprite {
+                    image: wall_image.clone(),
+                    custom_size: Some(Vec2::splat(FLOOR_TILE_WORLD_SIZE)),
+                    ..Sprite::default()
+                },
+                Transform::from_xyz(position.x, position.y, -8.0)
+                    .with_rotation(Quat::from_rotation_z(rotation)),
+            ));
+        }
+    }
+    for (corner, rotation) in [
+        (Vec2::new(ring, ring), 0.0),
+        (Vec2::new(-ring, ring), std::f32::consts::FRAC_PI_2),
+        (Vec2::new(-ring, -ring), std::f32::consts::PI),
+        (Vec2::new(ring, -ring), -std::f32::consts::FRAC_PI_2),
+    ] {
+        commands.spawn((
+            Sprite {
+                image: corner_image.clone(),
+                custom_size: Some(Vec2::splat(FLOOR_TILE_WORLD_SIZE)),
+                ..Sprite::default()
+            },
+            Transform::from_xyz(corner.x, corner.y, -8.0)
+                .with_rotation(Quat::from_rotation_z(rotation)),
+        ));
+    }
+
+    // A darkened rim inside the wall line separates the blocks from the
+    // concrete floor and breaks with the wall ring at each entrance opening.
+    let segment_length = half_extent - BOUNDARY_OPENING_HALF_WIDTH;
+    let segment_center = BOUNDARY_OPENING_HALF_WIDTH + segment_length * 0.5;
+    let inset = half_extent - BOUNDARY_SHADOW_WIDTH * 0.5;
+    for along in [-segment_center, segment_center] {
+        for (position, size) in [
+            (
+                Vec2::new(along, inset),
+                Vec2::new(segment_length, BOUNDARY_SHADOW_WIDTH),
+            ),
+            (
+                Vec2::new(along, -inset),
+                Vec2::new(segment_length, BOUNDARY_SHADOW_WIDTH),
+            ),
+            (
+                Vec2::new(inset, along),
+                Vec2::new(BOUNDARY_SHADOW_WIDTH, segment_length),
+            ),
+            (
+                Vec2::new(-inset, along),
+                Vec2::new(BOUNDARY_SHADOW_WIDTH, segment_length),
+            ),
+        ] {
+            commands.spawn((
+                Sprite::from_color(Color::srgba(0.0, 0.0, 0.0, 0.4), size),
+                Transform::from_xyz(position.x, position.y, -8.4),
+            ));
+        }
+    }
 }
 
 fn consume_updates(
@@ -383,6 +484,8 @@ fn reconcile_effects(
     activity: Res<PresentationActivity>,
     model: Res<PresentationModel>,
     mut scene: ResMut<RenderedScene>,
+    asset_server: Res<AssetServer>,
+    mut textures: ResMut<PresentationTextures>,
 ) {
     if !activity.active {
         return;
@@ -393,9 +496,11 @@ fn reconcile_effects(
     }
 
     let existing = scene.effects.clone();
-    for (event_id, entity) in existing {
+    for (event_id, entities) in existing {
         if !model.effects().contains_key(&event_id) {
-            commands.entity(entity).despawn();
+            for entity in entities {
+                commands.entity(entity).despawn();
+            }
             scene.effects.remove(&event_id);
         }
     }
@@ -403,19 +508,52 @@ fn reconcile_effects(
         if scene.effects.contains_key(&effect.event_id) {
             continue;
         }
-        let entity = commands
-            .spawn((
-                PresentedEventId(effect.event_id),
-                Sprite::from_color(
-                    effect_color(effect.kind),
-                    Vec2::splat(effect.diameter.max(0.1)),
-                ),
-                Transform::from_xyz(effect.position.x, effect.position.y, 8.0),
-            ))
-            .id();
-        scene.effects.insert(effect.event_id, entity);
+        let entities = effect_parts(effect)
+            .into_iter()
+            .map(|spec| {
+                let image = textures.get(&asset_server, spec.texture.to_string());
+                commands
+                    .spawn((
+                        Sprite {
+                            image,
+                            custom_size: Some(spec.part.size * spec.part.scale_from),
+                            color: spec.tint.with_alpha(spec.part.alpha),
+                            ..Sprite::default()
+                        },
+                        Transform::from_xyz(spec.position.x, spec.position.y, spec.z)
+                            .with_rotation(Quat::from_rotation_z(spec.rotation)),
+                        spec.part,
+                    ))
+                    .id()
+            })
+            .collect();
+        scene.effects.insert(effect.event_id, entities);
     }
     scene.effect_revision = effect_revision;
+}
+
+fn animate_effects(
+    activity: Res<PresentationActivity>,
+    time: Res<Time>,
+    mut parts: Query<(&mut EffectPart, &mut Sprite, &mut Transform)>,
+) {
+    if !activity.active {
+        return;
+    }
+    let delta = time.delta_secs();
+    if delta <= 0.0 {
+        return;
+    }
+    for (mut part, mut sprite, mut transform) in &mut parts {
+        part.age = (part.age + delta).min(part.lifetime);
+        let progress = part.age / part.lifetime;
+        let eased = 1.0 - (1.0 - progress) * (1.0 - progress);
+        let scale = part.scale_from + (part.scale_to - part.scale_from) * eased;
+        sprite.custom_size = Some(part.size * scale);
+        sprite.color = sprite.color.with_alpha(part.alpha * (1.0 - progress));
+        transform.translation.x += part.drift.x * delta;
+        transform.translation.y += part.drift.y * delta;
+    }
 }
 
 fn apply_camera(
@@ -551,18 +689,361 @@ fn direction_name(rotation_radians: f32) -> &'static str {
     }
 }
 
-fn effect_color(kind: EffectKind) -> Color {
-    match kind {
-        EffectKind::Damage | EffectKind::PlayerDown | EffectKind::PlacementRejected => {
-            Color::srgba(0.96, 0.18, 0.16, 0.46)
+const EFFECT_Z: f32 = 8.0;
+const MUZZLE_FLASH: &str = "game/v1/effects/muzzle-flash.png";
+const HIT_SPARK: &str = "game/v1/effects/hit-spark.png";
+const EXPLOSION_CORE: &str = "game/v1/effects/explosion-core.png";
+const BLAST_RING: &str = "game/v1/effects/blast-ring.png";
+const GROUND_GLOW: &str = "game/v1/effects/ground-shadow.png";
+const REVIVE_PULSE: &str = "game/v1/effects/revive-pulse.png";
+
+struct EffectPartSpec {
+    texture: &'static str,
+    position: Vec2,
+    rotation: f32,
+    z: f32,
+    tint: Color,
+    part: EffectPart,
+}
+
+impl EffectPartSpec {
+    fn new(
+        texture: &'static str,
+        position: Vec2,
+        size: Vec2,
+        tint: Color,
+        alpha: f32,
+        lifetime: f32,
+    ) -> Self {
+        Self {
+            texture,
+            position,
+            rotation: 0.0,
+            z: EFFECT_Z,
+            tint,
+            part: EffectPart {
+                age: 0.0,
+                lifetime,
+                size,
+                alpha,
+                scale_from: 1.0,
+                scale_to: 1.0,
+                drift: Vec2::ZERO,
+            },
         }
-        EffectKind::Explosion | EffectKind::WeaponFire | EffectKind::Destruction => {
-            Color::srgba(1.0, 0.48, 0.10, 0.42)
+    }
+
+    fn scaled(mut self, from: f32, to: f32) -> Self {
+        self.part.scale_from = from;
+        self.part.scale_to = to;
+        self
+    }
+
+    fn rotated(mut self, radians: f32) -> Self {
+        self.rotation = radians;
+        self
+    }
+
+    fn drifting(mut self, drift: Vec2) -> Self {
+        self.part.drift = drift;
+        self
+    }
+
+    fn layered(mut self, z: f32) -> Self {
+        self.z = z;
+        self
+    }
+}
+
+fn world(position: Vector2) -> Vec2 {
+    Vec2::new(position.x, position.y)
+}
+
+fn effect_parts(effect: &EffectCue) -> Vec<EffectPartSpec> {
+    let center = world(effect.position);
+    // Deterministic per-event rotation so repeated cues do not look stamped.
+    let variant = (effect.event_id.0 % 8) as f32 * std::f32::consts::FRAC_PI_4;
+    match &effect.kind {
+        EffectKind::WeaponFire {
+            weapon,
+            aim_radians,
+        } => muzzle_parts(*weapon, center, *aim_radians),
+        EffectKind::Damage => vec![EffectPartSpec::new(
+            HIT_SPARK,
+            center,
+            Vec2::splat(effect.diameter),
+            Color::WHITE,
+            0.9,
+            0.18,
+        )
+        .rotated(variant)
+        .scaled(1.0, 0.7)
+        .layered(EFFECT_Z + 0.1)],
+        EffectKind::Explosion {
+            affected_directions,
+        } => {
+            let radius = (effect.diameter * 0.5).max(0.4);
+            let mut parts = vec![
+                EffectPartSpec::new(
+                    EXPLOSION_CORE,
+                    center,
+                    Vec2::splat(radius * 1.15),
+                    Color::WHITE,
+                    0.95,
+                    0.3,
+                )
+                .rotated(variant)
+                .scaled(0.75, 1.2)
+                .layered(EFFECT_Z + 0.05),
+                EffectPartSpec::new(
+                    BLAST_RING,
+                    center,
+                    Vec2::splat(effect.diameter),
+                    Color::WHITE,
+                    0.85,
+                    0.42,
+                )
+                .scaled(0.35, 1.0),
+            ];
+            for index in 0..5 {
+                let angle = variant + index as f32 * std::f32::consts::TAU / 5.0;
+                let direction = Vec2::from_angle(angle);
+                parts.push(
+                    EffectPartSpec::new(
+                        HIT_SPARK,
+                        center + direction * radius * 0.5,
+                        Vec2::splat((radius * 0.45).clamp(0.2, 0.7)),
+                        Color::WHITE,
+                        0.9,
+                        0.32,
+                    )
+                    .rotated(angle)
+                    .scaled(1.0, 0.55)
+                    .drifting(direction * radius * 1.8)
+                    .layered(EFFECT_Z + 0.1),
+                );
+            }
+            for direction in affected_directions {
+                let direction = world(*direction);
+                parts.push(
+                    EffectPartSpec::new(
+                        MUZZLE_FLASH,
+                        center + direction * radius * 0.6,
+                        Vec2::new(radius * 0.9, radius * 0.22),
+                        Color::WHITE,
+                        0.7,
+                        0.3,
+                    )
+                    .rotated(direction.to_angle())
+                    .scaled(1.0, 1.3)
+                    .drifting(direction * radius * 2.2)
+                    .layered(EFFECT_Z + 0.08),
+                );
+            }
+            parts
         }
-        EffectKind::Pickup | EffectKind::PlayerRevive | EffectKind::Milestone => {
-            Color::srgba(0.20, 0.86, 0.58, 0.42)
+        EffectKind::Pickup => {
+            let tint = Color::srgb(0.5, 1.0, 0.65);
+            vec![
+                EffectPartSpec::new(
+                    GROUND_GLOW,
+                    center,
+                    Vec2::splat(effect.diameter),
+                    tint,
+                    0.8,
+                    0.26,
+                )
+                .scaled(0.6, 1.0)
+                .layered(EFFECT_Z - 0.1),
+                EffectPartSpec::new(
+                    BLAST_RING,
+                    center,
+                    Vec2::splat(effect.diameter),
+                    tint,
+                    0.5,
+                    0.28,
+                )
+                .scaled(0.45, 1.0),
+            ]
         }
-        EffectKind::EnemyDefeat => Color::srgba(0.78, 0.84, 0.28, 0.36),
-        EffectKind::Wave | EffectKind::MatchEnd => Color::srgba(0.22, 0.68, 0.91, 0.34),
+        EffectKind::PlacementRejected => vec![EffectPartSpec::new(
+            GROUND_GLOW,
+            center,
+            Vec2::splat(effect.diameter),
+            Color::srgb(1.0, 0.3, 0.28),
+            0.75,
+            0.28,
+        )
+        .scaled(0.85, 1.05)],
+        EffectKind::Destruction => {
+            let mut parts = vec![EffectPartSpec::new(
+                GROUND_GLOW,
+                center,
+                Vec2::splat(effect.diameter),
+                Color::srgb(0.62, 0.57, 0.5),
+                0.7,
+                0.32,
+            )
+            .scaled(0.7, 1.2)
+            .layered(EFFECT_Z - 0.1)];
+            for index in 0..3 {
+                let angle = variant + index as f32 * std::f32::consts::TAU / 3.0;
+                let direction = Vec2::from_angle(angle);
+                parts.push(
+                    EffectPartSpec::new(
+                        HIT_SPARK,
+                        center + direction * effect.diameter * 0.25,
+                        Vec2::splat(effect.diameter * 0.35),
+                        Color::srgb(1.0, 0.85, 0.6),
+                        0.85,
+                        0.28,
+                    )
+                    .rotated(angle)
+                    .scaled(1.0, 0.6)
+                    .drifting(direction * effect.diameter * 0.8)
+                    .layered(EFFECT_Z + 0.1),
+                );
+            }
+            parts
+        }
+        EffectKind::EnemyDefeat => vec![EffectPartSpec::new(
+            HIT_SPARK,
+            center,
+            Vec2::splat(effect.diameter * 0.8),
+            Color::srgb(0.86, 0.9, 0.45),
+            0.75,
+            0.22,
+        )
+        .rotated(variant)
+        .scaled(1.0, 0.65)],
+        EffectKind::Milestone => vec![EffectPartSpec::new(
+            BLAST_RING,
+            center,
+            Vec2::splat(effect.diameter),
+            Color::srgb(0.35, 0.95, 0.6),
+            0.5,
+            0.45,
+        )
+        .scaled(0.5, 1.0)],
+        EffectKind::Wave { entrance_positions } => entrance_positions
+            .iter()
+            .flat_map(|position| {
+                let entrance = world(*position);
+                [
+                    EffectPartSpec::new(
+                        BLAST_RING,
+                        entrance,
+                        Vec2::splat(effect.diameter),
+                        Color::srgb(1.0, 0.45, 0.25),
+                        0.6,
+                        0.55,
+                    )
+                    .scaled(0.35, 1.0),
+                    EffectPartSpec::new(
+                        GROUND_GLOW,
+                        entrance,
+                        Vec2::splat(effect.diameter * 0.55),
+                        Color::srgb(1.0, 0.5, 0.3),
+                        0.4,
+                        0.5,
+                    )
+                    .scaled(0.7, 1.05)
+                    .layered(EFFECT_Z - 0.1),
+                ]
+            })
+            .collect(),
+        EffectKind::PlayerDown => vec![
+            EffectPartSpec::new(
+                BLAST_RING,
+                center,
+                Vec2::splat(effect.diameter * 1.15),
+                Color::srgb(1.0, 0.28, 0.22),
+                0.8,
+                0.42,
+            )
+            .scaled(0.5, 1.0),
+            EffectPartSpec::new(
+                GROUND_GLOW,
+                center,
+                Vec2::splat(effect.diameter * 0.85),
+                Color::srgb(1.0, 0.3, 0.25),
+                0.5,
+                0.4,
+            )
+            .scaled(0.8, 1.05)
+            .layered(EFFECT_Z - 0.1),
+        ],
+        EffectKind::PlayerRevive => vec![EffectPartSpec::new(
+            REVIVE_PULSE,
+            center,
+            Vec2::splat(effect.diameter * 1.1),
+            Color::WHITE,
+            0.9,
+            0.42,
+        )
+        .scaled(0.55, 1.0)],
+        EffectKind::MatchEnd => vec![EffectPartSpec::new(
+            BLAST_RING,
+            center,
+            Vec2::splat(effect.diameter),
+            Color::srgb(0.55, 0.68, 0.85),
+            0.4,
+            0.55,
+        )
+        .scaled(0.5, 1.0)],
+    }
+}
+
+// Weapon-specific muzzle and launch cues; build tools and throwables pulse
+// instead of flashing so placement never reads as gunfire.
+fn muzzle_parts(weapon: WeaponId, origin: Vec2, aim_radians: f32) -> Vec<EffectPartSpec> {
+    let direction = Vec2::from_angle(aim_radians);
+    let muzzle = origin + direction * 0.5;
+    let flash = |size: Vec2, alpha: f32| {
+        EffectPartSpec::new(MUZZLE_FLASH, muzzle, size, Color::WHITE, alpha, 0.13)
+            .rotated(aim_radians)
+            .scaled(1.0, 1.25)
+            .layered(EFFECT_Z + 0.1)
+    };
+    match weapon {
+        WeaponId::Sidearm => vec![flash(Vec2::new(0.42, 0.3), 0.95)],
+        WeaponId::Scattergun => vec![flash(Vec2::new(0.5, 0.95), 0.95)],
+        WeaponId::Repeater => vec![flash(Vec2::new(0.55, 0.26), 0.9)],
+        WeaponId::BoltDriver => vec![EffectPartSpec::new(
+            MUZZLE_FLASH,
+            origin + direction * 0.8,
+            Vec2::new(1.15, 0.3),
+            Color::WHITE,
+            0.95,
+            0.13,
+        )
+        .rotated(aim_radians)
+        .scaled(1.0, 1.3)
+        .layered(EFFECT_Z + 0.1)],
+        WeaponId::BreachLauncher => vec![
+            flash(Vec2::new(0.65, 0.5), 0.95),
+            EffectPartSpec::new(
+                BLAST_RING,
+                muzzle,
+                Vec2::splat(0.55),
+                Color::WHITE,
+                0.7,
+                0.16,
+            )
+            .scaled(0.5, 1.0),
+        ],
+        WeaponId::Grenade
+        | WeaponId::Barricade
+        | WeaponId::VolatileDrum
+        | WeaponId::TripCharge
+        | WeaponId::RemoteCharge => vec![EffectPartSpec::new(
+            BLAST_RING,
+            origin + direction * 0.4,
+            Vec2::splat(0.45),
+            Color::srgb(0.9, 0.85, 0.7),
+            0.55,
+            0.16,
+        )
+        .scaled(0.5, 1.0)],
     }
 }
