@@ -1,4 +1,9 @@
-# TASK-28.4 Generated Sprite Prompts
+# Generated Sprite Prompts
+
+These notes preserve provenance for assets already present in the repository.
+They are not visual direction and must not be reused as prompts for new
+production work. Follow `docs/visual-language.md` and
+`docs/business-requirements.md`.
 
 ## Source Board
 

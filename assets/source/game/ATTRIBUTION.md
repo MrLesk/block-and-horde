@@ -1,5 +1,10 @@
 # Block & Horde Asset Attribution
 
+This file records the origin and license of assets present in the repository.
+It does not define or approve the product's visual direction. The current art
+and presentation rules are defined only in `docs/visual-language.md` and
+`docs/business-requirements.md`.
+
 ## Reviewed Home Logo Asset
 
 - Files: `public/assets/game/v1/ui/block-and-horde-logo.png`
@@ -10,26 +15,22 @@
   2D visual mockup review. No third-party game assets, protected third-party
   branding, third-party art, or copied logos are used.
 
-## TASK-85.2 Generated 2D Runtime Sprite Pack
+## Generated 2D Runtime Sprite Pack
 
-- Files: `assets/source/game/v1/export-task-85-2-assets.mjs`,
-  source and evidence images under
-  `assets/source/game/v1/generated/task-85.2/`, and generated runtime PNG
-  exports under `public/assets/game/v1/`
+- Files: source records under `assets/source/game/v1/` and generated runtime
+  PNG exports under `public/assets/game/v1/`
 - Creator: Block & Horde project using Codex built-in image generation/imagegen,
   then deterministic local crop, chroma-key cleanup, resize, and contact-sheet
   export
 - License: Project-owned generated artwork for this repository
-- Notes: Original 2D top-down arcade sprite direction for the browser
-  presentation runtime. No third-party game assets, protected third-party
-  branding, third-party art, GLB/GLTF model assets, or copied sprites are used.
+- Notes: Existing project-owned 2D runtime exports. No third-party game assets,
+  protected third-party branding, third-party art, GLB/GLTF model assets, or
+  copied sprites are used.
 
-## TASK-88 Generated Directional Actor Sprite Pack
+## Generated Directional Actor Sprite Pack
 
-- Files: `assets/source/game/v1/export-task-88-directional-actors.mjs`,
-  source and evidence images under
-  `assets/source/game/v1/generated/task-88/`, and generated directional actor
-  PNG exports under `public/assets/game/v1/characters/`
+- Files: source records under `assets/source/game/v1/` and generated
+  directional actor PNG exports under `public/assets/game/v1/characters/`
 - Creator: Block & Horde project using Codex built-in image generation/imagegen,
   then deterministic local crop, chroma-key cleanup, resize, and contact-sheet
   export
@@ -40,26 +41,23 @@
   third-party game assets, protected third-party branding, third-party art,
   GLB/GLTF model assets, or copied sprites are used.
 
-## TASK-105.4 Generated Arena Sprite Pack
+## Generated Arena Sprite Pack
 
-- Files: `assets/source/game/v1/export-task-105-4-arena-assets.mjs`,
-  source and prompt records under
-  `assets/source/game/v1/generated/task-105.4/`, and generated runtime PNG
-  exports under `public/assets/game/v1/arena/`,
+- Files: source records under `assets/source/game/v1/` and generated runtime
+  PNG exports under `public/assets/game/v1/arena/`,
   `public/assets/game/v1/breakables/`, and `public/assets/game/v1/ui/`
 - Creator: Block & Horde project using Codex built-in image generation/imagegen,
   then deterministic local crop, chroma-key cleanup, resize, and runtime export
 - License: Project-owned generated artwork for this repository
-- Notes: Original polished top-down arena sprites for concrete terrain, arena
-  walls, entrance gate, spawn marker, crates, explosive barrels, buildable wall,
-  floor decals, and compact arena markers. No third-party game assets, protected
-  third-party branding, third-party art, GLB/GLTF model assets, or copied
-  sprites are used.
+- Notes: Existing project-owned arena exports covering terrain, walls, an
+  entrance gate, spawn marker, crates, explosive barrels, a buildable wall,
+  floor decals, and compact arena markers. No third-party game assets,
+  protected third-party branding, third-party art, GLB/GLTF model assets, or
+  copied sprites are used.
 
-## Oblique First Playable Gameplay Sprite Set
+## Geometric Gameplay Sprite Set
 
-- Files: `assets/source/game/v1/generate-oblique-sprites.mjs`,
-  generated source SVG exports under `assets/source/game/v1/oblique/`, and SVG
+- Files: generated source SVGs under `assets/source/game/v1/` and runtime SVG
   exports under `public/assets/game/v1/`
 - Creator: Block & Horde project using deterministic original vector source
 - License: Project-owned generated artwork for this repository
@@ -77,10 +75,10 @@
   third-party game sounds, protected third-party branding, or third-party audio
   are used.
 
-## First Playable Arena Placeholder Set
+## Geometric Arena Source Set
 
-- Files: `assets/source/game/v1/placeholder-sprites.svg` and runtime exports
-  under `public/assets/game/v1/arena/`
+- Files: source SVGs under `assets/source/game/v1/` and runtime exports under
+  `public/assets/game/v1/arena/`
 - Creator: Block & Horde project
 - License: Project-owned geometric artwork for this repository
 - Notes: Original geometric SVG artwork. No third-party game assets, protected

@@ -90,6 +90,7 @@ package limits and request/storage boundaries are recorded in
 ## Documentation
 
 - [Product manifesto](MANIFESTO.md)
+- [Business requirements](docs/business-requirements.md)
 - [Setup and deployment](docs/setup.md)
 - [Stack and architecture](docs/stack.md)
 - [Multiplayer protocol](docs/protocol.md)

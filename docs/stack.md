@@ -3,7 +3,9 @@
 This document defines the implementation and deployment architecture for Block
 & Horde. Gameplay rules are defined in [gameplay.md](gameplay.md), simulation
 boundaries in [simulation.md](simulation.md), and transport messages in
-[protocol.md](protocol.md).
+[protocol.md](protocol.md). Product and quality outcomes that this architecture
+must satisfy are defined in
+[business-requirements.md](business-requirements.md).
 
 ## Runtime Ownership
 

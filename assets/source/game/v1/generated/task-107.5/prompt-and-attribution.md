@@ -1,13 +1,18 @@
-# TASK-107.5 Source Prompts And Attribution
+# Industrial Sprite Source Prompts And Attribution
+
+These notes preserve provenance for assets already present in the repository.
+They are not visual direction and must not be reused as prompts for new
+production work. Follow `docs/visual-language.md` and
+`docs/business-requirements.md`.
 
 The three source sheets in this directory were created for Block & Horde with
 Codex built-in image generation. The runtime exports are project-owned generated
 artwork for this repository. No third-party game assets, branding, characters,
 interfaces, maps, audio, or copied sprites were used.
 
-The source sheets use a flat `#ff00ff` chroma-key background and the deterministic
-exporter at `assets/source/game/v1/export-task-107-5-assets.mjs` for cropping,
-background removal, resizing, manifest registration, and review sheets.
+The source sheets use a flat `#ff00ff` chroma-key background and a deterministic
+exporter for cropping, background removal, resizing, manifest registration, and
+review sheets.
 
 ## Spitter Source
 

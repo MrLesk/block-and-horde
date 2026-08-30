@@ -1,4 +1,9 @@
-# TASK-88 Imagegen Prompts
+# Directional Actor Image Generation Prompts
+
+These notes preserve provenance for assets already present in the repository.
+They are not visual direction and must not be reused as prompts for new
+production work. Follow `docs/visual-language.md` and
+`docs/business-requirements.md`.
 
 Generated with the built-in Codex image generation path. Original generated
 files remain in `/Users/alex/.codex/generated_images/019e2005-0c7d-73a3-97b0-1e8a9ec3959c/`;
@@ -90,9 +95,10 @@ Color palette: sick greens, deep red wound accents, dark torn clothing, brown pa
 Constraints: no text, no labels, no grid lines, no watermark, no extra characters, no props outside the actor, no floor shadows, no perspective camera, no photorealism.
 ```
 
-## TASK-90 Replacement Prompt Notes
+## Replacement Prompt Notes
 
-TASK-90 regenerated only these accepted workspace source boards:
+A later replacement pass regenerated only these recorded workspace source
+boards:
 
 - `source-player-p01-p04.png`
 - `source-player-p09-p12.png`
@@ -107,7 +113,7 @@ Accepted built-in image generation outputs:
 - Enemies:
   `/Users/alex/.codex/generated_images/019e26e0-829a-7561-9713-d5bd500adc68/ig_0cfdfdd301f608aa016a05dfc4c34c8191bd96da04aebc90d7.png`
 
-Shared TASK-90 replacement constraints:
+Shared replacement constraints:
 
 ```text
 Use a perfectly flat solid #ff00ff chroma-key background. Do not use labels,
@@ -123,7 +129,7 @@ must read as front/down, east and west must clearly oppose each other, and
 diagonal views must be distinct.
 ```
 
-TASK-90 visual QA accepted the P1-P4 and P9-P12 outputs because the contact
+A later visual review recorded the P1-P4 and P9-P12 outputs because the contact
 sheet showed clear east/west opposition, back-facing north frames, front-facing
 south frames, and distinct diagonals. The first regenerated enemy candidate was
 rejected because east and west did not clearly oppose each other; the accepted

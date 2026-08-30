@@ -75,13 +75,6 @@ Build the Rust crate and generate its browser package:
 bun run build:game
 ```
 
-Regenerate the reviewed spitter, canonical tool, and projectile runtime exports
-from their committed source sheets with:
-
-```bash
-bun assets/source/game/v1/export-task-107-5-assets.mjs
-```
-
 The generated JavaScript loader and optimized release WASM are written to
 `public/game-runtime/`. They are ignored build artifacts and must not be edited
 or committed.

@@ -1,4 +1,9 @@
-# TASK-85.2 Imagegen Prompts
+# Runtime Sprite Image Generation Prompts
+
+These notes preserve provenance for assets already present in the repository.
+They are not visual direction and must not be reused as prompts for new
+production work. Follow `docs/visual-language.md` and
+`docs/business-requirements.md`.
 
 Generated with the built-in Codex image generation path. The original generated
 files remain in `/Users/alex/.codex/generated_images/019e1e38-c504-7e63-b8db-6a04cffc0489/`;
@@ -26,7 +31,7 @@ Output: `overhead-player-info-review.png`
 
 ```text
 Use case: stylized-concept
-Asset type: supplemental TASK-85.2 visual review board for Block & Horde overhead player-info treatment and compact active-play UI
+Asset type: supplemental visual review board for Block & Horde overhead player-info treatment and compact active-play UI
 Primary request: Create a polished 2D top-down combat-scale mockup board that reviews how generated sprites and overhead player information read during active play. Show a dark concrete arena with many small top-down players and zombies, compact labels above nearby players, and minimal global HUD chrome.
 Scene/backdrop: dark concrete arena floor with walls, crates, barrels, pickups, projectiles, and effects. No visible development notes.
 Subject: 1-16 local same-computer player fighters mixed with many remote online fighters and enemies. Nearby/focused players have compact overhead treatments with tiny nameplate backing, health bar, ammo/status pips, and P1/P2-style local marker; distant/crowded players reduce to compact dots or health strips. Include a small cluster showing local P1-P16 marker variety and a remote-player marker. Show no large persistent player roster panel during active combat.

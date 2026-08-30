@@ -1,4 +1,9 @@
-# TASK-105.4 Arena Asset Generation Prompt
+# Arena Asset Generation Prompt
+
+These notes preserve provenance for assets already present in the repository.
+They are not visual direction and must not be reused as prompts for new
+production work. Follow `docs/visual-language.md` and
+`docs/business-requirements.md`.
 
 Use case: stylized-concept
 Asset type: source sprite sheet for a browser 2D top-down arena game.

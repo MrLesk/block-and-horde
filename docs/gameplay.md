@@ -3,6 +3,8 @@
 This document defines the player rules for Block & Horde. Architecture and
 transport are defined in [stack.md](stack.md), simulation behavior in
 [simulation.md](simulation.md), and wire contracts in [protocol.md](protocol.md).
+The end-to-end player, operator, quality, boundary, and acceptance contract is
+defined in [business-requirements.md](business-requirements.md).
 
 ## Player Promise
 

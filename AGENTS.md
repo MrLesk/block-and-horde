@@ -38,8 +38,12 @@ Read these first before making product or architectural decisions:
 
 - [MANIFESTO.md](MANIFESTO.md): durable product purpose, principles, boundaries,
   risks, and review questions.
+- [docs/business-requirements.md](docs/business-requirements.md): complete
+  player, operator, quality, boundary, and acceptance contract.
 - [docs/gameplay.md](docs/gameplay.md): authoritative player model, room flow,
   arena rules, combat, defenses, enemies, and waves.
+- [docs/visual-language.md](docs/visual-language.md): authoritative art
+  direction, presentation rules, asset boundaries, and visual acceptance.
 - [docs/stack.md](docs/stack.md): authoritative stack, rendering, physics, multiplayer, and signaling decisions.
 
 When adding new docs, place them in `docs/` and, if an index exists, link them from it.
