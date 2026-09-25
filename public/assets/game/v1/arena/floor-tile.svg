@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique concrete arena floor" shape-rendering="geometricPrecision">
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <rect x="0" y="0" width="64" height="64" fill="#263335"/>
-        <path d="M0 0h64v64H0z" fill="#1b2527" fill-opacity="0.28"/>
-        <path d="M0 32h64M32 0v64" stroke="#334043" stroke-width="2" stroke-opacity="0.34"/>
-        <path d="M10 14h15M40 45h14M9 52h7M45 16h8" stroke="#516064" stroke-width="2" stroke-opacity="0.22"/>
-  </g>
-</svg>

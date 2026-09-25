@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Oblique arena wall block" shape-rendering="geometricPrecision">
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <path d="M8 23l24-13 24 12-24 14z" fill="#647075" stroke="#1c2528" stroke-width="3"/>
-        <path d="M8 23l24 13v18L8 41z" fill="#303c40" stroke="#1c2528" stroke-width="3"/>
-        <path d="M32 36l24-14v18L32 54z" fill="#253136" stroke="#1c2528" stroke-width="3"/>
-        <path d="M18 28l24-13M19 43l23 11" stroke="#6f7a7e" stroke-width="2" stroke-opacity="0.38"/>
-  </g>
-</svg>
