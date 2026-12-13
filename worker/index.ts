@@ -1,0 +1,391 @@
+import { DurableObject } from "cloudflare:workers";
+import { claim, vacate, finishVote, type Endpoint, type Peer } from "./handoff.ts";
+import { invitePage } from "../src/share.ts";
+import { GAME_VERSION } from "../src/version.ts";
+import { Reservations, VoteTimer, ticket, transient, resumed } from "./continuity.ts";
+import { MAX_PLAYERS, MAX_RESTARTS, PULSE, ECHO, FENCE_MS } from "../src/session.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps {
+      mainModule: typeof import("./index.ts");
+      durableNamespaces: "SignalRoom";
+    }
+  }
+}
+type Env = { ROOM_LIMIT: RateLimit; TURN_KEY_API_TOKEN?: string; TURN_KEY_ID?: string };
+const iceServers = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method === "GET" || request.method === "HEAD") {
+      const html = invitePage(url.pathname);
+      if (html)
+        return new Response(request.method === "HEAD" ? null : html, {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        });
+    }
+    if (url.pathname !== "/signal") return new Response("Not found", { status: 404 });
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      return new Response("WebSocket required", { status: 426 });
+    if (request.headers.get("Origin") !== url.origin) return new Response(null, { status: 403 });
+    const code = url.searchParams.get("room"),
+      role = url.searchParams.get("role");
+    if (!code || !/^[A-Z2-9]{6}$/.test(code) || (role !== "host" && role !== "join"))
+      return new Response(null, { status: 400 });
+    const ip = request.headers.get("CF-Connecting-IP") || "local";
+    if (!(await env.ROOM_LIMIT.limit({ key: ip })).success) return new Response(null, { status: 429 });
+    return ctx.exports.SignalRoom.getByName(code).fetch(request);
+  },
+} satisfies ExportedHandler<Env>;
+
+const peer = (ws: WebSocket): Peer => ws.deserializeAttachment();
+function send(ws: WebSocket, message: object) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+}
+
+// Only connection metadata survives hibernation. The host browser runs the game.
+export class SignalRoom extends DurableObject<Env> {
+  private seats = new Reservations();
+  private vote = new VoteTimer();
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // The usual host-only echo doesn't need to wake the object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PULSE, ECHO));
+  }
+  // Reuse a recent relay allocation only on the same live guest socket
+  // and term. Credentials are never written to an attachment or storage.
+  private relay = new WeakMap<WebSocket, { at: number; term?: number; reply: object }>();
+  private traffic = new WeakMap<WebSocket, { start: number; count: number; limit: number }>();
+
+  private directory?: WebSocket;
+  private departed = new WeakSet<WebSocket>();
+  private setup() {
+    return { iceServers, turn: !!(this.env.TURN_KEY_API_TOKEN && this.env.TURN_KEY_ID) };
+  }
+  private endpoint(ws: WebSocket): Endpoint {
+    const room = this;
+    return {
+      peer: peer(ws),
+      save(state) {
+        this.peer = state;
+        ws.serializeAttachment(state);
+        if (state.counter !== undefined) room.directory = ws;
+      },
+      send(message) {
+        send(ws, message);
+      },
+      close() {
+        ws.close(4005, "Room closed");
+      },
+    };
+  }
+  private participants(session: string, except?: WebSocket) {
+    return this.ctx
+      .getWebSockets(session)
+      .filter((ws) => ws !== except && !this.departed.has(ws) && ws.readyState === WebSocket.OPEN)
+      .map((ws) => this.endpoint(ws));
+  }
+  host() {
+    // Socket tags are immutable. After a handoff, find the directory by its
+    // attachment on the first event following hibernation, then cache it.
+    if (this.directory?.readyState === WebSocket.OPEN && !this.departed.has(this.directory))
+      return this.directory;
+    return (this.directory = this.ctx
+      .getWebSockets()
+      .find(
+        (ws) => ws.readyState === WebSocket.OPEN && !this.departed.has(ws) && peer(ws).counter !== undefined,
+      ));
+  }
+  async fetch(request: Request) {
+    const query = new URL(request.url).searchParams;
+    const isHost = query.get("role") === "host";
+    const version = Number(query.get("v") ?? 1);
+    const host = this.host();
+    const [client, socket] = Object.values(new WebSocketPair());
+    const protocol = request.headers.get("Sec-WebSocket-Protocol");
+    const key = protocol?.match(/^bh5\.([a-f0-9-]{36})$/)?.[1];
+    const upgrade = new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: key ? { "Sec-WebSocket-Protocol": protocol! } : undefined,
+    });
+    function reject(code: number, reason: string) {
+      socket.accept();
+      socket.close(code, reason);
+      return upgrade;
+    }
+    if (!Number.isInteger(version) || version < 1 || version > GAME_VERSION)
+      return reject(4009, "Game updated");
+    if (protocol) {
+      const held = key && this.seats.find(key);
+      const owner = host ? peer(host) : this.seats.owner;
+      if (
+        !held ||
+        !owner ||
+        held.session !== owner.session ||
+        held.term !== owner.term ||
+        owner.vacancy ||
+        isHost !== (held.counter !== undefined) ||
+        owner.version !== version
+      )
+        return reject(4012, "Seat expired");
+      if (!isHost && !host) return reject(4004, "Changing host");
+      this.seats.take(key!);
+      const state = { ...held, since: Date.now() };
+      this.ctx.acceptWebSocket(
+        socket,
+        state.id === 1 ? ["host"] : [state.session, state.session + ":" + state.id],
+      );
+      if (isHost) this.directory = socket;
+      socket.serializeAttachment(state);
+      const members = isHost
+        ? [
+            ...this.participants(state.session, socket).map((e) => e.peer.id),
+            ...this.seats.members(state.session),
+          ]
+        : undefined;
+      send(socket, resumed(state, owner, members));
+      if (!isHost) send(host!, { type: "return", id: state.id, term: owner.term });
+      return upgrade;
+    }
+    const auth = ticket(version);
+    if (isHost) {
+      if (host || this.seats.owner) return reject(4001, "Code in use");
+      this.ctx.acceptWebSocket(socket, ["host"]);
+      this.directory = socket;
+      socket.serializeAttachment({ session: crypto.randomUUID(), id: 1, counter: 1, version, ...auth });
+      send(socket, { type: "ready", id: 1, token: auth.token });
+      return upgrade;
+    }
+    if (!host) return reject(4004, this.seats.owner ? "Changing host" : "Room not found");
+    const owner = peer(host);
+    if (owner.vacancy) return reject(4004, "Changing host");
+    if ((owner.version ?? 1) !== version) return reject(4009, "Game updated");
+    if (
+      owner.counter! >= 0xffffffff ||
+      (version >= 5 &&
+        owner.counter! >= MAX_PLAYERS &&
+        this.ctx.getWebSockets(owner.session).filter((ws) => ws !== host && ws.readyState === WebSocket.OPEN)
+          .length +
+          this.seats.size >=
+          MAX_PLAYERS - 1)
+    )
+      return reject(4011, "Game full");
+    const { session, term } = owner,
+      id = owner.counter! + 1;
+    host.serializeAttachment({ ...owner, counter: id });
+    this.ctx.acceptWebSocket(socket, [session, session + ":" + id]);
+    socket.serializeAttachment({ session, id, term, phase: "offer", ...auth });
+    send(socket, {
+      type: "ready",
+      id,
+      term,
+      token: auth.token,
+      leader: term ? owner.id : undefined,
+      ...this.setup(),
+    });
+    send(host, { type: "hello", id, term, ...this.setup() });
+    return upgrade;
+  }
+
+  // Only after a direct answer, once for this pair. No public credentials URL,
+  // API key in the bundle, or game traffic through this object.
+  private async issueTurn(host: WebSocket, guest: WebSocket, state: Peer) {
+    const { TURN_KEY_API_TOKEN: token, TURN_KEY_ID: key } = this.env;
+    if (!token || !key) return;
+    const now = Date.now();
+    const recent = this.relay.get(guest);
+    if (recent && recent.term === state.term && now - recent.at < 60000) {
+      guest.serializeAttachment({ ...state, phase: "turn-offer" });
+      send(guest, recent.reply);
+      send(host, recent.reply);
+      return;
+    }
+    const grants = state.grants && now - state.grants.start < 60000 ? state.grants : { start: now, count: 0 };
+    if (grants.count >= MAX_RESTARTS + 1) return guest.close(4010, "Connection unavailable");
+    state = { ...state, grants: { ...grants, count: grants.count + 1 } };
+    guest.serializeAttachment({ ...state, phase: "issuing" });
+    // Successful links reset their retry budget. A separate attempt number
+    // prevents an older asynchronous response overwriting a new handshake.
+    const current = () => {
+      if (host.readyState !== WebSocket.OPEN || guest.readyState !== WebSocket.OPEN || this.host() !== host)
+        return false;
+      const active = peer(guest);
+      return active.term === state.term && active.attempt === state.attempt && active.phase === "issuing";
+    };
+    try {
+      const response = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${key}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ ttl: 7200, customIdentifier: "block-and-horde" }),
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      if (!response.ok) throw new Error("TURN unavailable");
+      const data = await response.json<{
+        iceServers: { urls: string[]; username?: string; credential?: string }[];
+      }>();
+      const servers = data.iceServers.flatMap(({ urls, username, credential }) => {
+        if (!username || !credential) return [];
+        const safe = urls.filter((url) =>
+          /^turns?:turn\.cloudflare\.com:(3478|5349|80|443)(\?transport=(udp|tcp))?$/.test(url),
+        );
+        return safe.length ? [{ urls: safe, username, credential }] : [];
+      });
+      if (!servers.length) throw new Error("No usable TURN endpoints");
+      if (!current()) return;
+      guest.serializeAttachment({ ...state, phase: "turn-offer" });
+      const reply = { type: "turn", id: state.id, term: state.term, iceServers: servers };
+      if (state.token) this.relay.set(guest, { at: now, term: state.term, reply });
+      send(guest, reply);
+      send(host, reply);
+    } catch {
+      if (current()) guest.close(4010, "Connection unavailable");
+    }
+  }
+
+  async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    if (typeof data !== "string" || data.length > 32768) return socket.close(4000, "Invalid message");
+    if (this.departed.has(socket)) return;
+    const sender = peer(socket);
+    const owner = sender.counter !== undefined && !sender.vacancy;
+    // Count rejected packets, too. Each guest has at most two offer/answer exchanges.
+    const now = Date.now();
+    let traffic = this.traffic.get(socket);
+    if (!traffic || now - traffic.start >= 2000) {
+      traffic = { start: now, count: 0, limit: owner ? 360 : 16 };
+      this.traffic.set(socket, traffic);
+    }
+    if (++traffic.count > traffic.limit) {
+      if (owner) traffic.limit = Math.max(360, 6 * this.ctx.getWebSockets(sender.session).length);
+      if (traffic.count > traffic.limit) return socket.close(4008, "Too many messages");
+    }
+    let message;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return socket.close(4000, "Invalid JSON");
+    }
+    const { type, id, sdp, term, rank, revision, compact, playing, digest } = message ?? {};
+    if ((term ?? 0) !== (sender.term ?? 0)) return;
+    if (type === "claim") {
+      const directory = this.host();
+      if (directory && sender.standby && peer(directory).vacancy)
+        claim(
+          this.endpoint(directory),
+          this.endpoint(socket),
+          rank,
+          () => this.participants(sender.session),
+          this.setup(),
+          revision,
+          playing,
+          digest,
+        );
+      return;
+    }
+    if (sender.vacancy || (owner && id === sender.id)) return;
+    if (owner && !Number.isSafeInteger(id)) return;
+    const guest = owner
+      ? this.ctx
+          .getWebSockets(sender.session + ":" + id)
+          .find((ws) => ws.readyState === WebSocket.OPEN && !this.departed.has(ws))
+      : socket;
+    if (!guest || guest.readyState !== WebSocket.OPEN) {
+      if (owner && type === "restart" && ![...this.seats.members(sender.session)].includes(id))
+        send(socket, { type: "bye", id, term });
+      return;
+    }
+    const target = owner ? guest : this.host();
+    const state = owner ? peer(guest) : sender;
+    if (!target || (owner ? state : peer(target)).session !== sender.session) return;
+
+    if (!owner) {
+      const room = peer(target);
+      if (room.vacancy || room.term !== sender.term) return;
+      if (type === "suspect" && sender.standby && room.token) {
+        const last = Math.max(
+          room.since ?? 0,
+          this.ctx.getWebSocketAutoResponseTimestamp(target)?.getTime() ?? 0,
+        );
+        if (now - last >= FENCE_MS) {
+          this.departed.add(target);
+          target.close(4012, "Seat expired");
+          this.leave(room);
+        } else send(target, { type: "check", id: sender.id, term });
+        return;
+      }
+      if (
+        type === "standby" &&
+        (room.version ?? 1) >= 3 &&
+        (state.phase === "negotiated" || state.phase === "done")
+      ) {
+        socket.serializeAttachment({ ...state, standby: true, compact: compact === true, restarts: 0 });
+        send(socket, { type: "standby", id: state.id, term });
+        return;
+      }
+    }
+    // A guest can only reach this session's host. Never trust a guest-supplied ID.
+    if (owner && type === "full" && !state.standby) return guest.close(4011, "Game full");
+    if (owner && type === "restart" && (state.restarts ?? 0) < MAX_RESTARTS) {
+      // Only a room owner can move an existing guest to another browser.
+      const turn = !!(this.env.TURN_KEY_API_TOKEN && this.env.TURN_KEY_ID);
+      guest.serializeAttachment({
+        ...state,
+        phase: "offer",
+        restarts: (state.restarts ?? 0) + 1,
+        attempt: (state.attempt ?? 0) + 1,
+      });
+      send(guest, { type: "restart", id, term, iceServers, turn });
+      send(socket, { type: "hello", id, term, iceServers, turn });
+      return;
+    }
+    if (owner && type === "turn" && state.phase === "negotiated") return this.issueTurn(socket, guest, state);
+    if (type !== (owner ? "offer" : "answer")) return;
+    const retry = state.phase === "turn-" + type;
+    if (!retry && state.phase !== type) return;
+    if (typeof sdp !== "string" || !sdp.startsWith("v=0") || !sdp.includes("m=application")) return;
+    const phase = retry ? (owner ? "turn-answer" : "done") : owner ? "answer" : "negotiated";
+    guest.serializeAttachment({ ...state, phase });
+    send(target, { type, id: state.id, term, sdp });
+  }
+  private elect(owner: Peer) {
+    this.seats.clear(owner.session);
+    const deadline = vacate(owner, this.participants(owner.session), this.setup());
+    this.vote.arm(deadline, () => {
+      const current = this.host();
+      if (current && peer(current).session === owner.session)
+        finishVote(peer(current), this.participants(owner.session), this.setup());
+    });
+  }
+  private leave(leaving: Peer) {
+    const { session, id } = leaving;
+    if (leaving.counter !== undefined) {
+      this.directory = undefined;
+      this.elect(leaving);
+      return;
+    }
+    const host = this.host();
+    if (!host) return;
+    const owner = peer(host);
+    if (owner.session !== session) return;
+    if (owner.vacancy) this.elect(owner);
+    else send(host, { type: "bye", id, term: owner.term });
+  }
+  webSocketClose(socket: WebSocket, code = 1006, reason = "") {
+    if (this.departed.has(socket)) return;
+    this.departed.add(socket);
+    if (socket.readyState === WebSocket.CLOSING) socket.close(1000);
+    const leaving = peer(socket);
+    const host = this.host();
+    if (transient(leaving, code, reason) && !(host && peer(host).vacancy))
+      this.seats.hold(leaving, (state) => this.leave(state));
+    else this.leave(leaving);
+  }
+  webSocketError(socket: WebSocket) {
+    this.webSocketClose(socket);
+  }
+}

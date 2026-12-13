@@ -1,0 +1,80 @@
+# Balancing Block & Horde
+
+The first wave should give a new player time to learn. By the time Brutes arrive, standing still with the starting pistol should be risky. A well-built camp, good aim and saving ammo for the right crowd should all help. Running out of cover to claim a gold crate should be worth the risk. Walkers stay slow for the entire run.
+
+## Play the same fight again
+
+Run these commands from the project root on Node 24. They run locally without browsers, a room or Cloudflare traffic.
+
+```sh
+npm run bench:balance
+npm run bench:balance -- --against=docs/benchmarks/balance-before.json
+npm run bench:balance -- --players=10,100 --profiles=kit --waves=4 --seconds=180 --against=docs/benchmarks/balance-groups-before.json
+```
+
+For the next change, use the same commands with [the current results](benchmarks/balance.json) or [the current large groups](benchmarks/balance-groups.json) as the reference. You can also save a new reference and inspect individual waves.
+
+```sh
+npm run bench:balance -- --out=tmp/reference.json
+npm run bench:balance -- --against=tmp/reference.json --out=tmp/candidate.json --details=tmp/waves.json
+```
+
+The [test](../test/balance.mjs) starts a new game with the normal opening defenses, ammo and wood. It plays every step of Build Time and every break. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
+
+| Strategy | What the players do |
+| --- | --- |
+| `pistol` | Stay at spawn and hold Space with the starting pistol. |
+| `fort` | Do the same, with one player building and repairing a camp during breaks. |
+| `pulse` | Use Pulse every wave, then fall back to the pistol when it runs dry. |
+| `kit` | Use Space, change equipment as crowds approach and throw grenades into groups. |
+| `camp` | Use the same equipment decisions as `kit` and the same builder as `fort`. |
+| `manual` | Use the same equipment decisions, aim at a visible target five times a second and allow a small aiming error. |
+| `move` | Aim manually and try to run in a square. Obstacles and crowding can push the route off course. |
+| `loot` | Use the same weapons and aim as `kit`. One player runs for nearby gold crates and tries to return to the center. |
+| `manual-loot` | Try the same supply runs with manual aim. |
+
+The player collecting crates looks for one within 16 cells when the boost has a second or less left, or when health drops to 50 or less. That player skips crates too far away to reach in time. Running straight toward a crate can leave the player stuck behind a wall or a group of zombies. On builds without drops, the two strategies stay at the starting position.
+
+The default comparison uses one, two and four players with seeds 1, 42 and 12345. Each team stops on defeat, after 18 clears or after 90 seconds of combat in one wave. A timeout counts only the waves already cleared. The time limit belongs to the test. Real matches are endless.
+
+## Results from the balance update
+
+The table shows mean waves **cleared**. A player who loses on wave four cleared three waves. Each cell compares the [previous game](benchmarks/balance-before.json) with the [updated game](benchmarks/balance.json) across three seeds.
+
+| Strategy | Solo | Two players | Four players |
+| --- | ---: | ---: | ---: |
+| Pistol | 5.7 → 3 | 6 → 2.7 | 7 → 2 |
+| Pistol with a camp | 9 → 5 | 8 → 5.3 | 8.7 → 4.7 |
+| Pulse and pistol | 6.3 → 5 | 7 → 5 | 7.7 → 5 |
+| Full kit | 13 → 9.7 | 15 → 10.7 | 17.3 → 12.7 |
+| Full kit with a camp | 14 → 10.7 | 15 → 11.7 | 18 → 13 |
+| Manual aim | 11.3 → 9 | 13 → 10.7 | 15.7 → 12 |
+| Moving with manual aim | 9.3 → 9.3 | 9.7 → 9.3 | 12 → 9.7 |
+| Full kit with supply runs | 13 → 12.3 | 15 → 13.3 | 17.3 → 17.3 |
+| Manual aim with supply runs | 11.3 → 12.3 | 13 → 13.3 | 15.7 → 14.7 |
+
+**Is it worth leaving cover?** In the new solo runs, the player who stayed at spawn cleared 9.7 waves with the full kit. The same strategy with extra walls cleared 10.7. Running for crates raised the average to 12.3, with 42 pickups in three runs. With manual aim the average rose from 9 to 12.3. Changing position also changes where the horde goes. These results measure the whole tactic, including movement.
+
+The old runs included 12 timeouts in 81 games. The new runs had none. The same groups recorded 664 revives before and 33 after. A player who has just been bitten or revived now needs to recover before helping someone else. The new teams also play fewer waves, so the revival totals cover different amounts of play.
+
+For larger groups, the [earlier](benchmarks/balance-groups-before.json) and [updated](benchmarks/balance-groups.json) runs use the same seeds and the full kit. All twelve runs cleared four waves. The last column measures combat time on wave four.
+
+| Players | Wave one in both builds | Wave four zombies | Mean wave four time |
+| ---: | ---: | ---: | ---: |
+| 10 | 380 | 780 → 689 | 31.6 s → 21.7 s |
+| 100 | 3,800 | 7,800 → 4,779 | 90.7 s → 59.6 s |
+
+These are game-time measurements from scripted play. The large groups took no hits over these four waves. They coordinated perfectly at spawn. Real groups may split up, need more time to aim or use their ammo differently. The [browser tests for this update](benchmarks.md#balance-and-gold-crates) measure frame times, network delays and recovery.
+
+## What to check when tuning
+
+- **Weapons.** The pistol can clear the first wave. Pulse and the minigun can hit two targets in a line. Pulse does more damage per hit. The shotgun covers a close group with seven separate pellets. Ammo is personal. Firing stops during breaks.
+- **Crates.** Every kill source can trigger a drop. The first kill is guaranteed. Later kills use the [chance for each zombie](../README.md#zombie-waves). The minimum gap in seconds is eight divided by the square root of the wave's peak player count. The number of active crates is limited to that count plus two, up to 16. The drop check uses the zombie ID and the existing random seed, so a drop does not change the sequence of spawns.
+- **Building.** One shared plank costs eight kills. Against isolated walkers, a spike wall lasts 28 hits and one repair buys seven more. Even under ideal conditions, its kills cannot keep it repaired forever. A player can still spend wood during combat and earn more immediately.
+- **Zombies.** The [roster](../README.md#zombie-waves) has fixed stats. Only counts and proportions change. Nearby walls remain targets. A distant zombie can walk around an abandoned section if the detour adds at most eight cells.
+- **Team size.** Each player adds 38 walkers to wave one. Later waves add the solo increase per player up to six players. Above six, the game multiplies that increase by the square root of six times the team size, rounded down after multiplication. A new peak adds its proportional share of the remaining fight, with a minimum of four. Replacing a player at the previous peak adds nothing. The next wave uses the players still present.
+- **Consistency.** All players need the same simulation rules. When a change gives different outcomes for the same commands, update [the game version](../src/version.ts). Existing online rooms keep their version. A player joining with a different version gets a refresh message.
+
+The detailed output records drops, pickups, ammo use, peak active zombies, wall breaks, hits, revives, kills, health, wood and duration for each wave. A higher number of clears can mean the game became easier. Check whether building and switching gear still help, and try the result with friends before treating these numbers as a measure of fun.
+
+Run `npm run test:loot` to check the phone controls and a real browser room locally. A guest joins while a crate is on the ground and claims it. A third player joins during rapid fire. The test compares all three games, closes the original host and checks both remaining copies as the boost runs out.

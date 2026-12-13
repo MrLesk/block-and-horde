@@ -1,0 +1,314 @@
+const paths: Record<string, string> = {
+  music: "M5 3h4V2h4V1h2v11h-1v1h-1v1h-3v-1H9v-3h1V9h3V5H9v1H7v7H6v1H5v1H2v-1H1v-3h1v-1h3z",
+  play: "M3 1h2v1h2v1h2v1h2v1h2v2h2v2h-2v2h-2v1H9v1H7v1H5v1H3z",
+  team: "M3 2h4v1h1v4H7v1H3V7H2V3h1zM2 9h6v1h2v4H0v-4h2zM10 3h3v1h1v3h-1v1h-3V7H9V4h1zM10 9h4v1h2v4h-5V10h-1z",
+  sound:
+    "M0 6h3V5h2V3h2V2h1v12H7v-1H5v-2H3v-1H0zM10 5h1v1h1v4h-1v1h-1zM12 2h1v1h1v1h1v2h1v4h-1v2h-1v1h-1v1h-1v-2h1v-2h1V6h-1V4h-1z",
+  mute: "M0 6h3V5h2V3h2V2h1v12H7v-1H5v-2H3v-1H0zM10 5h2v2h2V5h2v2h-2v2h2v2h-2V9h-2v2h-2V9h2V7h-2z",
+  expand: "M1 1h6v2H3v4H1zM9 1h6v6h-2V3H9zM1 9h2v4h4v2H1zM13 9h2v6H9v-2h4z",
+  shrink: "M1 5h4V1h2v6H1zM9 1h2v4h4v2H9zM1 9h6v6H5v-4H1zM9 9h6v2h-4v4H9z",
+  pause: "M3 2h4v12H3zM9 2h4v12H9z",
+  book: "M0 2h6v1h4V2h6v11h-6v1H6v-1H0zM2 4v7h4v1h1V5H6V4zM14 4h-4v1H9v7h1v-1h4z",
+  close:
+    "M2 1h2v2h2v2h1v1h2V5h1V3h2V1h2v3h-1v2h-2v1h-1v2h1v1h2v2h1v3h-2v-2h-2v-2H9v-1H7v1H6v2H4v2H2v-3h1v-2h2V9h1V7H5V6H3V4H2z",
+  heart:
+    "M2 2h4v1h1v1h2V3h1V2h4v1h1v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V9H1V8H0V4h1V3h1z",
+  wood: "M2 2h13v5H2zm1 1v2h1V3zm10 0v2h1V3zM0 9h14v5H0zm1 1v2h1v-2zm11 0v2h1v-2z",
+  skull:
+    "M4 1h8v1h2v2h1v6h-2v2h-1v3h-2v-2H9v2H7v-2H6v2H4v-3H3v-2H1V4h1V2h2zM3 6v3h4V6zm6 0v3h4V6zm-2 4v1h2v-1z",
+  target:
+    "M7 0h2v2h2v1h2v2h1v2h2v2h-2v2h-1v2h-2v1H9v2H7v-2H5v-1H3v-2H2V9H0V7h2V5h1V3h2V2h2zm-2 4v1H4v6h1v1h6v-1h1V5h-1V4zM7 7h2v2H7z",
+  hammer:
+    "M4 1h5v1h2v2h2v1h1V4h2v4h-1v2h-3V8h-2V7H9V6H7V4H5V3H2zM6 6h1v1h2v1H8v2H6v2H4v2H3v1H1v-1H0v-2h1v-1h1V9h2V8h2z",
+  turn: "M2 5h2V3h2V2h6V0l4 4-4 4V5H6v1H5v5h1v1h5v-2h3v3h-2v2H5v-1H3v-2H2z",
+  remove: "M1 6h14v4H1z",
+  cup: "M3 1h10v2h3v5h-2v1h-3v1H9v3h3v2H4v-2h3v-3H5V9H2V8H0V3h3zM2 5v2h2V5zm10 0v2h2V5z",
+  copy: "M5 0h10v12h-2V2H5zM1 4h10v12H1zM3 6v8h6V6z",
+  restart: "M5 2h7v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2h3v1h5v-1h1V5h-1V4H6v1H5v1h2v2H1V2h2v2h1V3h1z",
+};
+// Layered pixel art for the equipment buttons.
+const equipmentArt: Record<string, string> = {
+  shotgun: `<path fill="#100f1c" d="M0 8h2V7h2V5h3V4h5V3h4v5h-3v2H9v1H6v1H4v2H0z"/>
+    <path fill="#905338" d="M1 9h2V8h3v2H4v1H3v2H1z"/>
+    <path fill="#e69a50" d="M1 9h2V8h2v1H3v1H1z"/>
+    <path fill="#798ba3" d="M5 6h3V5h5V4h2v3h-3v1H8v1H5z"/>
+    <path fill="#f3f5d6" d="M5 6h3v1H5zM8 5h5v1H8zM13 4h2v1h-2z"/>
+    <path fill="#e4542c" d="M8 7h4v2H8z"/><path fill="#ffb553" d="M8 7h3v1H8z"/>`,
+  spikes: `<path fill="#111021" d="M0 5h1V2h2v3h2V1h2v4h2V1h2v4h2V2h2v3h1v9H0z"/>
+    <path fill="#73a8af" d="M1 6h1V3h1v3h1v4H1zm4 0h1V2h1v4h1v4H5zm4 0h1V2h1v4h1v4H9zm4 0h1V3h1v7h-2z"/>
+    <path fill="#d2fff0" d="M2 3h1v5H2zm4-1h1v6H6zm4 0h1v6h-1zm4 1h1v5h-1z"/>
+    <path fill="#ad573c" d="M1 9h14v4H1z"/><path fill="#ffba59" d="M1 9h14v1H1z"/>
+    <path fill="#562b32" d="M3 11h2v1H3zm8 0h2v1h-2z"/>`,
+  bazooka: `<path fill="#111021" d="M0 4h4v1h4V3h4v1h2V3h2v8h-3v-1h-3v3H7v-2H5v2H2v-3H0z"/>
+    <path fill="#56744b" d="M1 5h2v1h11v3H1zM9 4h2v1H9z"/>
+    <path fill="#c6dc79" d="M1 5h2v2H1zm3 1h8v1H4z"/>
+    <path fill="#796377" d="M3 10h1v2H3zm5 0h1v2H8zM12 5h2v4h-2z"/>
+    <path fill="#ff733a" d="M14 4h1v6h-1zM6 6h2v3H6z"/>
+    <path fill="#ffeda4" d="M6 6h2v1H6zM14 4h1v2h-1z"/>`,
+  blastwall: `<path fill="#100f1c" d="M0 3h2V2h12v1h2v10h-2v1H2v-1H0z"/>
+    <path fill="#ad3037" d="M1 4h14v8H1z"/><path fill="#fa5934" d="M1 5h14v3H1z"/>
+    <path fill="#532535" d="M1 8h14v1H1zM2 3h2v10H2zm10 0h2v10h-2z"/>
+    <path fill="#ffbb3c" d="M2 3h1v10H2zm10 0h1v10h-1z"/>
+    <path fill="#fff5a9" d="M6 5h1v1h2V5h1v2H9v2h1v2H9v-1H7v1H6V9h1V7H6z"/>`,
+  minigun: `<path fill="#100f1c" d="M0 5h2V3h5v1h2V3h2v1h5v7h-5v1H9v-1H7v2H6v1H2v-1H1v-3H0z"/>
+    <path fill="#687493" d="M1 6h2V4h3v1h9v5H6v2H2V9H1z"/>
+    <path fill="#b9d1de" d="M3 4h3v1H3zM7 5h8v1H7zM7 8h8v1H7z"/>
+    <path fill="#282137" d="M7 6h8v1H7zM7 9h8v1H7z"/>
+    <path fill="#e59936" d="M2 9h4v3H5v1H3v-1H2zm7-5h2v7H9zm4 1h1v5h-1z"/>
+    <path fill="#fff69f" d="M2 9h4v1H2zm7-5h2v2H9zm4 1h1v2h-1z"/>`,
+  grenade: `<path fill="#100f1c" d="M5 0h6v1h2v1h1v3h-2v1h1v2h1v5h-2v2h-2v1H5v-1H3v-2H2v-2H1V7h1V5h2V4h1z"/>
+    <path fill="#829998" d="M6 1h5v1h2v2h-1V3H9v2H6z"/>
+    <path fill="#f3eed1" d="M6 1h4v1H6z"/>
+    <path fill="#506346" d="M5 5h5v1h2v2h1v4h-2v2H9v1H5v-1H4v-1H3v-2H2V7h1V6h2z"/>
+    <path fill="#93b454" d="M5 5h4v1h2v2H3V6h2zM3 9h7v3H8v1H5v-1H4v-1H3z"/>
+    <path fill="#d2e782" d="M5 6h3v1H5zm-1 4h2v1H4z"/>
+    <path fill="#ffb434" d="M2 8h11v1H2z"/>
+    <path fill="#ffe89a" d="M3 8h4v1H3z"/>`,
+  pistol: `<path fill="#100f1c" d="M1 3h12v1h2v5H9v2H6v3H1v-3h1V8H1z"/>
+    <path fill="#985144" d="M3 7h3v3H5v3H2v-2h1z"/>
+    <path fill="#ed9551" d="M3 9h1v2H3zm0 3h2v1H3z"/>
+    <path fill="#8597ad" d="M2 4h11v1h1v3H2zM6 9h2v1H6z"/>
+    <path fill="#fcf3dc" d="M2 4h10v1H2zm1 1h2v1H3z"/>
+    <path fill="#ffb03d" d="M12 5h2v3h-2z"/> `,
+  pulse: `<path fill="#100f1c" d="M0 5h3V3h7v1h3v1h3v5h-5v2H7v-2H5v3H1v-3h1V9H0z"/>
+    <path fill="#566183" d="M1 6h3V4h5v1h3v4H9v2H8V9H4v3H2v-2h1V8H1zM13 6h2v3h-2z"/>
+    <path fill="#b3d3de" d="M4 4h5v1H4zm5 1h3v1H9zM1 6h2v1H1z"/>
+    <path fill="#33dadf" d="M4 6h4v2H4zm6 0h1v3h-1zm3 0h2v2h-2z"/>
+    <path fill="#d0fff2" d="M4 6h3v1H4zm9 0h2v1h-2z"/>`,
+  barricade: `<path fill="#100f1c" d="M0 3h2V1h4v2h4V1h4v2h2v10h-2v2h-4v-2H6v2H2v-2H0z"/>
+    <path fill="#965035" d="M3 2h2v12H3zm8 0h2v12h-2z"/>
+    <path fill="#ce7540" d="M1 4h14v3H1zm0 5h14v3H1z"/>
+    <path fill="#ffcb73" d="M1 4h14v1H1zm0 5h14v1H1z"/>
+    <path fill="#63352b" d="M3 5h1v1H3zm9 0h1v1h-1zM3 10h1v1H3zm9 0h1v1h-1z"/>`,
+  fortified: `<path fill="#100f1c" d="M0 2h1V1h5v1h4V1h5v1h1v12h-1v1h-5v-1H6v1H1v-1H0z"/>
+    <path fill="#ae613c" d="M1 3h14v3H1zm0 4h14v3H1zm0 4h14v2H1z"/>
+    <path fill="#ffc16a" d="M1 3h14v1H1zm0 4h14v1H1zm0 4h14v1H1z"/>
+    <path fill="#7b91ac" d="M2 2h3v12H2zm9 0h3v12h-3zM6 6h4v4H6z"/>
+    <path fill="#cfe5df" d="M2 2h3v2H2zm9 0h3v2h-3zM6 6h4v1H6zM3 11h1v1H3zm9 0h1v1h-1z"/>
+    <path fill="#343149" d="M3 5h1v1H3zm9 0h1v1h-1zM7 8h2v1H7z"/>`,
+};
+export const icon = (name: string) =>
+  '<svg class="icon ' +
+  name +
+  '" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd" shape-rendering="crispEdges">' +
+  (equipmentArt[name] ?? '<path d="' + paths[name] + '"/>') +
+  "</svg>";
+export function decorate() {
+  document.querySelectorAll<HTMLElement>("[data-icon]").forEach((i) => (i.outerHTML = icon(i.dataset.icon!)));
+}
+
+// Draw the two-color marquee on its own pixel grid, including a stepped
+// black keyline, relief, broken paint and the amber separator.
+const alphabet: Record<string, string[]> = {
+  B: [
+    "11111110",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11111110",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11111111",
+    "11111110",
+  ],
+  L: [
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1111111",
+    "1111111",
+  ],
+  O: [
+    "01111110",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11111111",
+    "01111110",
+  ],
+  C: [
+    "01111110",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11100000",
+    "11100000",
+    "11100000",
+    "11100111",
+    "11100111",
+    "11111111",
+    "01111110",
+  ],
+  K: [
+    "11100111",
+    "11100111",
+    "11100111",
+    "11101110",
+    "11111100",
+    "11111000",
+    "11111100",
+    "11101110",
+    "11100111",
+    "11100111",
+    "11100111",
+  ],
+  H: [
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11111111",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+  ],
+  R: [
+    "11111110",
+    "11111111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11111110",
+    "11111000",
+    "11111100",
+    "11101110",
+    "11100111",
+    "11100111",
+  ],
+  D: [
+    "11111100",
+    "11111110",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11100111",
+    "11111110",
+    "11111100",
+  ],
+  E: [
+    "1111111",
+    "1111111",
+    "1110000",
+    "1110000",
+    "1111110",
+    "1111110",
+    "1110000",
+    "1110000",
+    "1110000",
+    "1111111",
+    "1111111",
+  ],
+  "&": [
+    "01111000",
+    "11001100",
+    "11001100",
+    "01111000",
+    "11100011",
+    "11011011",
+    "11001110",
+    "11000110",
+    "01111011",
+  ],
+};
+export function marque() {
+  const m = document.querySelector<HTMLCanvasElement>("#title")!,
+    c = m.getContext("2d")!;
+  const black = "#100e19";
+  function word(label: string, top: number, pal: string[], unit = 3) {
+    const mask = new Uint8Array(m.width * m.height);
+    let x = Math.floor(
+      (m.width - (Array.from(label).reduce((a, l) => a + alphabet[l][0].length + 1, 0) - 1) * unit) / 2,
+    );
+    for (const letter of label) {
+      const shape = alphabet[letter];
+      shape.forEach((row, j) =>
+        [...row].forEach((on, i) => {
+          if (on === "1")
+            for (let k = 0; k < unit; k++)
+              mask.fill(
+                1,
+                x + i * unit + (top + j * unit + k) * m.width,
+                x + i * unit + unit + (top + j * unit + k) * m.width,
+              );
+        }),
+      );
+      x += unit * (shape[0].length + 1);
+    }
+    function stamp(dx: number, dy: number, r: number, color: string) {
+      c.fillStyle = color;
+      mask.forEach((v, i) => {
+        if (v) c.fillRect((i % m.width) + dx - r, Math.floor(i / m.width) + dy - r, r * 2 + 1, r * 2 + 1);
+      });
+    }
+    stamp(0, 0, 2, black);
+    stamp(0, 3, 2, black);
+    stamp(0, 4, 1, black);
+    for (let d = 3; d >= 1; d--) stamp(0, d, 0, pal[3]);
+    mask.forEach((v, i) => {
+      if (!v) return;
+      const x = i % m.width,
+        y = Math.floor(i / m.width);
+      let color = !mask[i - m.width]
+        ? pal[0]
+        : !mask[i + m.width]
+          ? pal[2]
+          : y > top + unit * 7
+            ? pal[2]
+            : pal[1];
+      if (unit === 3) {
+        const r = (Math.imul(i * 173 + 213, 41497) >>> 5) % 97;
+        if (r === 0 || r === 1) color = pal[3];
+        if ((r === 7 || r === 9) && (!mask[i - 1] || !mask[i + 1])) color = black;
+      }
+      c.fillStyle = color;
+      c.fillRect(x, y, 1, 1);
+    });
+  }
+  word("BLOCK", 4, ["#fffef2", "#fff3ce", "#efcf9d", "#9d7460"]);
+  word("HORDE", 54, ["#ff9752", "#ff5334", "#f03628", "#8c1f26"]);
+  for (const x of [13, 89]) {
+    c.fillStyle = black;
+    c.fillRect(x - 2, 42, 56, 8);
+    c.fillStyle = "#bc4826";
+    c.fillRect(x, 45, 52, 3);
+    c.fillStyle = "#ffae3e";
+    c.fillRect(x, 44, 52, 2);
+  }
+  word("&", 36, ["#fff079", "#ffca49", "#ffac30", "#ad4925"], 2);
+}
+export function embers() {
+  const layer = document.getElementById("embers")!;
+  for (let i = 0; i < 42; i++) {
+    const spark = document.createElement("b");
+    spark.style.cssText =
+      "left:" +
+      Math.random() * 100 +
+      "%;bottom:" +
+      Math.random() * 65 +
+      "%;animation-delay:-" +
+      Math.random() * 10 +
+      "s;animation-duration:" +
+      (5 + Math.random() * 8) +
+      "s";
+    layer.append(spark);
+  }
+}

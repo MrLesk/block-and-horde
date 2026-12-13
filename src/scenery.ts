@@ -1,0 +1,304 @@
+import { S, W, H, CX, CY, props, type Prop } from "./game.ts";
+
+export function surface(w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  return ctx;
+}
+export const PAD = 108;
+const dark = "#191c2a";
+// Prepaint the weathered highway and the impassable scenery, independent of game RNG.
+export function landscape() {
+  const c = surface(W + PAD * 2, H + PAD * 2);
+  let seed = 63871;
+  function roll(n: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 4294967296) * n);
+  }
+  const pick = (colors: string[]) => colors[roll(colors.length)];
+  function rect(x: number, y: number, w: number, h: number, color: string) {
+    c.fillStyle = color;
+    c.fillRect(Math.floor(x), Math.floor(y), w, h);
+  }
+  function oval(x: number, y: number, rx: number, ry: number, color: string) {
+    for (let i = -ry; i <= ry; i += 2) {
+      const size = Math.round(Math.sqrt(1 - (i * i) / (ry * ry)) * rx);
+      rect(x - size, y + i, size * 2, 2, color);
+    }
+  }
+  c.translate(PAD, PAD);
+  rect(-PAD, -PAD, c.canvas.width, c.canvas.height, "#425c47");
+  for (let i = 0; i < 3200; i++) {
+    const x = roll(W + 120) - 60,
+      y = roll(H + 120) - 60;
+    const col = pick(["#4d6549", "#425947", "#556d48", "#375549", "#526744"]);
+    for (let j = 0; j < 4; j++) oval(x + roll(30), y + roll(13), roll(15) + 5, roll(9) + 3, col);
+  }
+  function grass(x: number, y: number) {
+    const color = pick(["#8b9b52", "#71894e", "#9b9b49", "#657849", "#94a95f"]);
+    rect(x - 3, y + 1, 7, 2, "#304036");
+    rect(x - 1, y - 2, 2, 4, color);
+    rect(x + 1, y, 2, 2, "#849547");
+    rect(x + 3, y - 2, 1, 3, color);
+    rect(x - 3, y - 1, 2, 2, "#617c41");
+  }
+  for (let i = 0; i < 4100; i++) {
+    const x = roll(W),
+      y = roll(H);
+    if (roll(7) === 1) grass(x, y);
+    else rect(x, y, roll(4) + 1, roll(2) + 1, pick(["#304c42", "#657847", "#899057", "#637b50"]));
+  }
+  // Two perpendicular roads, a broken shoulder, faded paint and sidewalks.
+  const X = CX * S,
+    Y = CY * S;
+  function lane(x: number, y: number, len: number, half: number) {
+    rect(x, y - half - 13, len, half * 2 + 30, "#26393b");
+    for (let d = -1; d <= 1; d += 2) {
+      for (let i = 0; i < len; i += 24) {
+        const edge = y + d * (half + 6) - 6;
+        rect(x + i, edge, 23, 12, pick(["#66666a", "#716f71", "#60616b"]));
+        rect(x + i, edge, 23, 2, "#818182");
+        rect(x + i + 2, edge + 3 + roll(6), roll(7) + 2, 2, "#51535b");
+        rect(x + i, edge + 10, 23, 2, "#434951");
+        if (roll(3) === 0) grass(x + i + roll(22), y + d * (half + 11));
+      }
+    }
+    rect(x, y - half, len, half * 2, "#424653");
+    for (let i = 0; i < (len * half) / 140; i++) {
+      const rx = x + roll(len - 10),
+        ry = y + roll(half * 2 - 12) - half + 6;
+      oval(rx, ry, roll(16) + 2, roll(6) + 1, pick(["#3f4451", "#474955", "#40434e", "#464853"]));
+    }
+    for (const dir of [-1, 1]) {
+      const shoulder = y + dir * (half - 5);
+      rect(x, shoulder, len, 2, "#918d7b");
+      for (let i = 0; i < len; i += 60) {
+        rect(x + i, y + dir * (half >> 1), 24, 2, "#9b9686");
+        rect(x + i, shoulder, roll(20), 2, "#65646a");
+      }
+    }
+    for (let i = 0; i < len; i += 48) {
+      rect(x + i, y - 4, 38, 2, "#ae8043");
+      rect(x + i, y + 1, 38, 2, "#b78746");
+    }
+    for (let i = 0; i < (len * half) / 18; i++) {
+      const u = x + roll(len),
+        v = y - half + roll(half * 2);
+      rect(u, v, roll(5) + 1, roll(2) + 1, pick(["#363c49", "#464b55", "#525461", "#333946"]));
+    }
+  }
+  c.save();
+  c.translate(X, 0);
+  c.rotate(Math.PI / 2);
+  lane(0, 0, H, 57);
+  c.restore();
+  lane(0, Y, W, 97);
+  // Worn crossings on the west and east ends of the camp.
+  for (const a of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      const x = X + a * 124 - 10,
+        y = Y + i * 19 - 3;
+      rect(x, y, 24, 7, "#76777a");
+      rect(x, y, 24, 2, "#82807b");
+      for (let j = 0; j < 10; j++) rect(x + roll(22), y + roll(7), roll(5) + 1, 1, "#4c505b");
+    }
+    for (let k = 0; k < 8; k++) rect(X - 55 + k * 15, Y + a * 105, 11, 7, "#6c6862");
+    rect(X - 65, Y + a * 103, 130, 6, "#424653");
+  }
+  for (let i = 0; i < 158; i++) {
+    let x = roll(W),
+      y = roll(H);
+    if (Math.abs(x - X) > 58 && Math.abs(y - Y) > 98) continue;
+    const dir = roll(2) ? -1 : 1;
+    const length = 4 + roll(13);
+    for (let j = 0; j < length; j++) {
+      rect(x, y + 1, 3, 1, "#53525a");
+      rect(x, y, 3, 1, "#313540");
+      if (j === 4) {
+        rect(x - 1, y, 1, 5, "#2e3441");
+        rect(x - 3, y + 5, 3, 1, "#30333c");
+      }
+      x += dir * (roll(2) + 1);
+      y += roll(4) - 1;
+    }
+  }
+  for (const [x, y] of [
+    [-8, 5],
+    [8, -6],
+    [-20, 1],
+    [22, -3],
+    [-3, 14],
+    [3, -19],
+  ]) {
+    const u = X + x * S,
+      v = Y + y * S;
+    oval(u, v, 9, 7, "#303341");
+    oval(u, v, 7, 6, "#595760");
+    oval(u, v, 6, 5, "#373845");
+    for (let j = -3; j < 4; j += 3) rect(u - 4, v + j, 9, 1, "#53515c");
+  }
+  // Worn fragments, leaf clusters and old stains.
+  for (let i = 0; i < 680; i++) {
+    const x = roll(W),
+      y = roll(H),
+      onRoad = Math.abs(y - Y) < 99 || Math.abs(x - X) < 60;
+    for (let n = 0; n < 3; n++)
+      rect(
+        x + roll(13),
+        y + roll(6),
+        roll(4) + 1,
+        2,
+        pick(
+          onRoad
+            ? ["#30303d", "#746345", "#846442", "#343343"]
+            : ["#96874a", "#aa8840", "#687443", "#726540"],
+        ),
+      );
+    if (onRoad && roll(15) === 0) {
+      oval(x, y, 5, 3, "#493140");
+      for (let j = 0; j < 16; j++)
+        rect(x + roll(23) - 13, y + roll(11) - 5, 1 + roll(4), 1 + roll(3), "#542e3c");
+    }
+  }
+  function tree(x: number, y: number, size: number) {
+    oval(x + 6, y + 3, size + 3, Math.floor(size / 2), "#233b35");
+    rect(x - 3, y - 12, 7, 15, "#2c252b");
+    for (let j = 0; j < 3; j++) {
+      const r = size - j * 4,
+        base = y - 5 - j * 9;
+      for (let k = 0; k <= r; k += 2) {
+        const s = r - k;
+        rect(x - s - 2, base - k * 1.5, 2 * s + 4, 5, "#162a2e");
+        rect(x - s, base - k * 1.5, 2 * s, 3, "#224138");
+        rect(x - s + 2, base - k * 1.5, s, 3, j === 2 ? "#43704e" : "#2e5944");
+        rect(x - s + 1, base - k * 1.5, 3, 3, "#548057");
+      }
+    }
+  }
+  for (let i = 0; i < 960; i++) {
+    const x = roll(W + 160) - 80,
+      y = roll(H + 180) - 90;
+    if (x >= 0 && y >= 0 && x < W && y < H) continue;
+    tree(x, y, 14 + roll(10));
+  }
+  const carColors = [
+    ["#762e2f", "#ad4531", "#dd7043", "#ef9861"],
+    ["#263e52", "#34637b", "#5492a0", "#86b2a1"],
+    ["#5a5143", "#987644", "#cc9d4e", "#e6c374"],
+  ];
+  function drawProp(p: Prop) {
+    c.save();
+    c.translate(p.x * S, p.y * S);
+    let w = p.w * S,
+      h = p.h * S;
+    rect(2, 3, w + 4, h + 1, "#1618278a");
+    rect(4, h + 3, w, 4, "#19172760");
+    const [deep, mid, light, trim] = carColors[p.color];
+    if (p.type === "crates") {
+      for (let i = 0; i < w; i += 24) {
+        rect(i, 0, 24, 24, dark);
+        rect(i + 2, 1, 20, 20, "#885236");
+        rect(i + 3, 2, 18, 14, "#daa060");
+        rect(i + 5, 4, 14, 10, "#724133");
+        for (let j = 0; j < 6; j++) {
+          rect(i + 4 + j * 2, 3 + j * 2, 5, 2, "#be7a4d");
+          rect(i + 15 - j * 2, 3 + j * 2, 5, 2, "#d49150");
+        }
+        rect(i + 2, 16, 20, 2, "#4b3031");
+        rect(i + 4, 19, 16, 1, "#ad6a3d");
+      }
+    } else if (p.type === "barrels") {
+      for (const [x, y] of [
+        [6, 13],
+        [15, 11],
+        [9, 4],
+      ]) {
+        oval(x, y + 5, 7, 4, dark);
+        rect(x - 7, y, 14, 6, dark);
+        rect(x - 5, y, 10, 7, "#ac4027");
+        rect(x - 5, y + 4, 10, 2, "#e88c35");
+        oval(x, y - 1, 7, 4, dark);
+        oval(x, y - 1, 5, 3, "#ec6733");
+        rect(x + 1, y - 2, 2, 2, "#633337");
+      }
+    } else if (p.type === "container") {
+      rect(0, -3, w, h + 4, dark);
+      rect(2, 0, w - 4, h - 1, deep);
+      rect(2, -1, w - 4, h - 11, mid);
+      rect(3, -1, w - 6, 2, trim);
+      rect(2, h - 12, w - 4, 2, dark);
+      for (let i = 6; i < w - 4; i += 7) {
+        rect(i, 2, 2, h - 17, deep);
+        rect(i - 1, 2, 1, h - 17, light);
+        rect(i, h - 10, 2, 7, dark);
+        rect(i - 1, h - 10, 1, 7, mid);
+      }
+      rect(6, h - 9, 11, 5, "#d1af76");
+      rect(7, h - 8, 7, 1, deep);
+    } else {
+      if (p.type === "truck") {
+        c.translate(w, 0);
+        c.rotate(Math.PI / 2);
+        [w, h] = [h, w];
+      }
+      for (const a of [9, w - 18])
+        for (const b of [0, h - 8]) {
+          rect(a, b, 11, 8, "#121423");
+          rect(a + 1, b + 1, 8, 2, "#33313b");
+        }
+      rect(0, 6, w, h - 12, dark);
+      rect(3, 3, w - 6, h - 6, dark);
+      rect(2, 7, w - 4, h - 14, deep);
+      rect(5, 5, w - 10, h - 13, mid);
+      rect(5, 5, w - 10, 2, light);
+      rect(w - 17, 7, 13, h - 17, light);
+      rect(w - 14, 9, 10, 2, trim);
+      rect(2, 8, 3, 6, "#ff5531");
+      rect(2, h - 14, 3, 5, "#ff5531");
+      rect(w - 4, 8, 3, 6, "#ffdf84");
+      rect(w - 4, h - 15, 3, 6, "#ffdf84");
+      rect(w - 3, 15, 3, 7, "#222431");
+      rect(0, 14, 3, 8, "#929399");
+      rect(w - 24, 6, 8, h - 13, dark);
+      rect(w - 22, 8, 5, h - 18, "#2e4754");
+      rect(w - 21, 8, 4, 5, "#618292");
+      rect(w - 19, 13, 1, 3, trim);
+      rect(w - 18, 12, 2, 1, trim);
+      rect(w - 20, 14, 1, 3, trim);
+      if (p.type === "truck") {
+        rect(6, 7, w - 42, h - 16, dark);
+        rect(8, 9, w - 46, h - 20, "#313037");
+        for (let j = 0; j < 3; j++) rect(10, 11 + j * 5, w - 50, 2, "#232531");
+      } else {
+        rect(9, 7, 9, h - 16, dark);
+        rect(10, 9, 6, h - 21, "#2c4653");
+        rect(10, 10, 5, 3, "#5e8392");
+      }
+      const roof = w - (p.type === "truck" ? 37 : 43);
+      rect(roof, 5, w - 23 - roof, h - 12, deep);
+      rect(roof + 1, 6, w - 25 - roof, h - 17, light);
+      rect(roof + 1, 6, w - 25 - roof, 2, trim);
+      rect(roof + 1, h - 11, w - 25 - roof, 3, mid);
+      rect(w - 29, 3, 4, 3, dark);
+      rect(w - 29, h - 5, 4, 3, dark);
+      for (let i = 0; i < 17; i++)
+        rect(
+          roll(w - 14) + 7,
+          roll(h - 18) + 8,
+          roll(4) + 1,
+          roll(3) + 1,
+          pick([deep, "#68382d", "#774330"]),
+        );
+    }
+    c.restore();
+  }
+  for (const p of props) {
+    drawProp(p);
+    for (let j = 0; j < 8; j++) grass(p.x * S + roll(p.w * S + 12) - 6, (p.y + p.h) * S + roll(6) - 3);
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  return c.canvas;
+}

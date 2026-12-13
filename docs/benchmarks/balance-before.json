@@ -1,0 +1,463 @@
+{
+  "driver": "6f10eac12b4a3958",
+  "game": "adcced108f757551",
+  "config": {
+    "players": [
+      1,
+      2,
+      4
+    ],
+    "profiles": [
+      "pistol",
+      "fort",
+      "pulse",
+      "kit",
+      "camp",
+      "manual",
+      "move",
+      "loot",
+      "manual-loot"
+    ],
+    "seeds": [
+      1,
+      42,
+      12345
+    ],
+    "waves": 18,
+    "seconds": 90
+  },
+  "rows": [
+    {
+      "players": 1,
+      "profile": "pistol",
+      "clears": 5.7,
+      "firstHit": [
+        6,
+        6,
+        7
+      ],
+      "lastSeconds": 16.8,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "fort",
+      "clears": 9,
+      "firstHit": [
+        9,
+        9,
+        8
+      ],
+      "lastSeconds": 30,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "pulse",
+      "clears": 6.3,
+      "firstHit": [
+        7,
+        7,
+        7
+      ],
+      "lastSeconds": 21.5,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "kit",
+      "clears": 13,
+      "firstHit": [
+        14,
+        11,
+        12
+      ],
+      "lastSeconds": 20,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "camp",
+      "clears": 14,
+      "firstHit": [
+        15,
+        15,
+        15
+      ],
+      "lastSeconds": 30.3,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "manual",
+      "clears": 11.3,
+      "firstHit": [
+        13,
+        12,
+        12
+      ],
+      "lastSeconds": 22.2,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "move",
+      "clears": 9.3,
+      "firstHit": [
+        11,
+        9,
+        null
+      ],
+      "lastSeconds": 68,
+      "downs": 1,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 2
+    },
+    {
+      "players": 1,
+      "profile": "loot",
+      "clears": 13,
+      "firstHit": [
+        14,
+        11,
+        12
+      ],
+      "lastSeconds": 20,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 1,
+      "profile": "manual-loot",
+      "clears": 11.3,
+      "firstHit": [
+        13,
+        12,
+        12
+      ],
+      "lastSeconds": 22.2,
+      "downs": 3,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "pistol",
+      "clears": 6,
+      "firstHit": [
+        6,
+        7,
+        7
+      ],
+      "lastSeconds": 27.4,
+      "downs": 14,
+      "revives": 8,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "fort",
+      "clears": 8,
+      "firstHit": [
+        8,
+        8,
+        8
+      ],
+      "lastSeconds": 63.9,
+      "downs": 38,
+      "revives": 32,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "pulse",
+      "clears": 7,
+      "firstHit": [
+        7,
+        7,
+        7
+      ],
+      "lastSeconds": 55.3,
+      "downs": 38,
+      "revives": 33,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 2,
+      "profile": "kit",
+      "clears": 15,
+      "firstHit": [
+        15,
+        16,
+        16
+      ],
+      "lastSeconds": 32.5,
+      "downs": 14,
+      "revives": 8,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "camp",
+      "clears": 15,
+      "firstHit": [
+        16,
+        16,
+        16
+      ],
+      "lastSeconds": 66.6,
+      "downs": 30,
+      "revives": 25,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 2,
+      "profile": "manual",
+      "clears": 13,
+      "firstHit": [
+        14,
+        13,
+        14
+      ],
+      "lastSeconds": 25,
+      "downs": 6,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "move",
+      "clears": 9.7,
+      "firstHit": [
+        7,
+        5,
+        8
+      ],
+      "lastSeconds": 53.4,
+      "downs": 6,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 2,
+      "profile": "loot",
+      "clears": 15,
+      "firstHit": [
+        15,
+        16,
+        16
+      ],
+      "lastSeconds": 32.5,
+      "downs": 14,
+      "revives": 8,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 2,
+      "profile": "manual-loot",
+      "clears": 13,
+      "firstHit": [
+        14,
+        13,
+        14
+      ],
+      "lastSeconds": 25,
+      "downs": 6,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 4,
+      "profile": "pistol",
+      "clears": 7,
+      "firstHit": [
+        7,
+        7,
+        7
+      ],
+      "lastSeconds": 56.5,
+      "downs": 84,
+      "revives": 75,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "fort",
+      "clears": 8.7,
+      "firstHit": [
+        8,
+        8,
+        8
+      ],
+      "lastSeconds": 76.1,
+      "downs": 116,
+      "revives": 107,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "pulse",
+      "clears": 7.7,
+      "firstHit": [
+        8,
+        8,
+        8
+      ],
+      "lastSeconds": 59.3,
+      "downs": 100,
+      "revives": 91,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "kit",
+      "clears": 17.3,
+      "firstHit": [
+        18,
+        18,
+        18
+      ],
+      "lastSeconds": 72.3,
+      "downs": 38,
+      "revives": 32,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "camp",
+      "clears": 18,
+      "firstHit": [
+        null,
+        null,
+        18
+      ],
+      "lastSeconds": 79.3,
+      "downs": 1,
+      "revives": 1,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 4,
+      "profile": "manual",
+      "clears": 15.7,
+      "firstHit": [
+        16,
+        16,
+        16
+      ],
+      "lastSeconds": 55.3,
+      "downs": 114,
+      "revives": 106,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "move",
+      "clears": 12,
+      "firstHit": [
+        10,
+        6,
+        5
+      ],
+      "lastSeconds": 27.2,
+      "downs": 19,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 4,
+      "profile": "loot",
+      "clears": 17.3,
+      "firstHit": [
+        18,
+        18,
+        18
+      ],
+      "lastSeconds": 72.3,
+      "downs": 38,
+      "revives": 32,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    },
+    {
+      "players": 4,
+      "profile": "manual-loot",
+      "clears": 15.7,
+      "firstHit": [
+        16,
+        16,
+        16
+      ],
+      "lastSeconds": 55.3,
+      "downs": 114,
+      "revives": 106,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 1
+    }
+  ]
+}

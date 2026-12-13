@@ -1,0 +1,54 @@
+{
+  "driver": "6f10eac12b4a3958",
+  "game": "adcced108f757551",
+  "config": {
+    "players": [
+      10,
+      100
+    ],
+    "profiles": [
+      "kit"
+    ],
+    "seeds": [
+      1,
+      42,
+      12345
+    ],
+    "waves": 4,
+    "seconds": 180
+  },
+  "rows": [
+    {
+      "players": 10,
+      "profile": "kit",
+      "clears": 4,
+      "firstHit": [
+        null,
+        null,
+        null
+      ],
+      "lastSeconds": 31.6,
+      "downs": 0,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    },
+    {
+      "players": 100,
+      "profile": "kit",
+      "clears": 4,
+      "firstHit": [
+        null,
+        null,
+        null
+      ],
+      "lastSeconds": 90.7,
+      "downs": 0,
+      "revives": 0,
+      "drops": 0,
+      "pickups": 0,
+      "timeouts": 0
+    }
+  ]
+}

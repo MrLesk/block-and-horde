@@ -1,0 +1,73 @@
+{
+  "started": "2026-12-13T02:03:10.716Z",
+  "source": "2db757010ef06566",
+  "previous": "ffb6ca1ae5a90620",
+  "driver": "0d246acd8ea01307",
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "arch": "arm64",
+    "os": "darwin",
+    "node": "v24.13.0"
+  },
+  "config": {
+    "alternateMode": "baseline",
+    "seconds": 18,
+    "warmup": 4,
+    "seed": 24819,
+    "rtt": 0,
+    "jitter": 0,
+    "stall": 0,
+    "direct": 100,
+    "audio": true,
+    "handoff": false,
+    "liveExit": false,
+    "relay": true,
+    "site": "https://blockandhorde.com"
+  },
+  "scenarios": [
+    {
+      "players": 100,
+      "layout": "split",
+      "render": 10
+    }
+  ],
+  "pairs": 3,
+  "note": "The first 100-player relay comparison stopped after a guest fell behind. The end check found no peer link on that guest. No performance verdict for this incomplete comparison.",
+  "attempts": [
+    {
+      "side": "earlier",
+      "pair": 1,
+      "exit": 0,
+      "seed": 24819,
+      "players": 100,
+      "coordinatorStep": 660,
+      "matchingCopies": 100,
+      "connectedViaTurn": 99,
+      "observedLinks": 99,
+      "medianRoundTripMs": 63,
+      "incomplete": []
+    },
+    {
+      "side": "current",
+      "pair": 1,
+      "exit": 1,
+      "seed": 24819,
+      "players": 100,
+      "coordinatorStep": 660,
+      "matchingCopies": 99,
+      "connectedViaTurn": 98,
+      "observedLinks": 99,
+      "medianRoundTripMs": 24,
+      "incomplete": [
+        {
+          "tick": 416,
+          "links": 0,
+          "samples": 842,
+          "acks": 295,
+          "pending": 547
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+import { BAZOOKA, MINIGUN, PULSE, SHOTGUN, type Effect, type World } from "./game.ts";
+import { Music, musicCue, type Cue } from "./music.ts";
+export function saved(key: string) {
+  try {
+    return localStorage.getItem("bh-" + key);
+  } catch {
+    return null;
+  }
+}
+export function save(key: string, value: string) {
+  try {
+    localStorage.setItem("bh-" + key, value);
+  } catch {}
+}
+
+let ctx: AudioContext | undefined, bus: GainNode, noise: AudioBuffer;
+export let muted = saved("mute") === "yes";
+// Respect the old single mute setting until the player chooses their own mix.
+export let musicMuted = (saved("music-mute") ?? saved("mute")) === "yes";
+let music: Music | undefined;
+let cue: Cue | null = null;
+function applyMusic() {
+  if (!ctx || !cue || musicMuted) {
+    music?.set(null);
+    return;
+  }
+  music ??= new Music(ctx);
+  music.set(cue);
+}
+export function updateMusic(world: World | null, id: number, silent: boolean) {
+  cue = silent ? null : musicCue(world, id);
+  applyMusic();
+}
+export function unlock() {
+  if ((muted && musicMuted) || !window.AudioContext) return;
+  if (!ctx) {
+    ctx = new AudioContext();
+    bus = ctx.createGain();
+    bus.gain.value = 0.42;
+    bus.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
+    const v = noise.getChannelData(0);
+    for (let i = 0; i < v.length; i++) v[i] = Math.random() * 2 - 1;
+    applyMusic();
+  }
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+}
+export function toggle() {
+  if (saved("music-mute") === null) save("music-mute", musicMuted ? "yes" : "no");
+  muted = !muted;
+  save("mute", muted ? "yes" : "no");
+  unlock();
+  if (bus) bus.gain.value = muted ? 0 : 0.42;
+  if (!muted) tone(410, 730, 0.12, 0.19, "triangle");
+}
+export function toggleMusic() {
+  musicMuted = !musicMuted;
+  save("music-mute", musicMuted ? "yes" : "no");
+  if (!musicMuted) unlock();
+  applyMusic();
+}
+function tone(
+  start: number,
+  end: number,
+  time: number,
+  vol = 0.14,
+  shape: OscillatorType | "noise" = "square",
+  delay = 0,
+) {
+  if (!ctx || muted) return;
+  const t = ctx.currentTime + delay;
+  const gain = ctx.createGain();
+  gain.connect(bus);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + time);
+  if (shape === "noise") {
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(start, t);
+    filter.frequency.exponentialRampToValueAtTime(end, t + time);
+    source.buffer = noise;
+    source.connect(filter);
+    filter.connect(gain);
+    source.start(t);
+    source.stop(t + time);
+  } else {
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(start, t);
+    osc.frequency.exponentialRampToValueAtTime(end, t + time);
+    osc.type = shape;
+    osc.connect(gain);
+    osc.start(t);
+    osc.stop(t + time);
+  }
+}
+export function select() {
+  tone(282, 374, 0.085, 0.12);
+}
+export function reward() {
+  for (const [i, note] of [392, 523, 659, 784].entries())
+    tone(note, note, i === 3 ? 0.4 : 0.15, 0.16, "triangle", i * 0.065);
+}
+export function defeat() {
+  for (let k = 0; k < 4; k++) tone([330, 247, 165, 110][k], 62, 0.65, 0.3, "triangle", k * 0.14);
+}
+export function effect(e: Effect, own: number) {
+  const strength = e.who === own ? 1 : 0.4;
+  switch (e.type) {
+    case "pickup":
+      if (e.who === own) {
+        tone(523, 523, 0.11, 0.2, "triangle");
+        tone(784, 784, 0.11, 0.2, "triangle", 0.06);
+        tone(1047, 1047, 0.2, 0.18, "triangle", 0.12);
+      }
+      break;
+    case "toss":
+      tone(550, 170, 0.22, 0.18 * strength, "noise");
+      tone(380, 660, 0.11, 0.1 * strength, "triangle");
+      break;
+    case "burst":
+      tone(3300, 100, 0.32, 0.64 * strength, "noise");
+      tone(145, 33, 0.48, 0.65 * strength, "triangle");
+      tone(780, 52, 0.38, 0.48 * strength, "noise", 0.055);
+      break;
+    case "fire":
+      if (e.pellet) break;
+      if (e.gun === SHOTGUN) {
+        tone(186, 36, 0.31, 0.55 * strength, "triangle");
+        tone(5200, 110, 0.26, 0.58 * strength, "noise");
+        tone(2600, 890, 0.09, 0.18 * strength, "noise", 0.24);
+        tone(1900, 3100, 0.085, 0.14 * strength, "noise", 0.33);
+        break;
+      }
+      if (e.gun === BAZOOKA) {
+        tone(62, 33, 0.26, 0.5 * strength, "sawtooth");
+        tone(480, 4300, 0.36, 0.8 * strength, "noise");
+        break;
+      }
+      if (e.gun === MINIGUN) {
+        tone(154, 57, 0.07, 0.25 * strength, "triangle");
+        tone(4500, 105, 0.058, 0.28 * strength, "noise");
+        break;
+      }
+      if (e.gun === PULSE) {
+        tone(970, 130, 0.125, 0.17 * strength, "triangle");
+        tone(2900, 170, 0.095, 0.2 * strength, "noise");
+        break;
+      }
+      tone(174, 30, 0.135, 0.34 * strength, "triangle");
+      tone(3300, 70, 0.115, 0.39 * strength, "noise");
+      tone(700, 107, 0.06, 0.044 * strength);
+      break;
+    case "hit":
+    case "kill":
+      if (e.burst) break; // A crowd hit gets one sound for the whole group.
+      tone(680, 73, 0.18, 0.28 * strength, "noise");
+      if (e.type === "kill") tone(155, 35, 0.18, 0.25 * strength, "triangle");
+      break;
+    case "ouch":
+    case "down":
+      tone(160, 42, 0.35, 0.15 * strength, "sawtooth");
+      tone(480, 70, 0.21, 0.6 * strength, "noise");
+      break;
+    case "place":
+    case "repair":
+    case "remove":
+      tone(140, 72, 0.19, 0.28, "triangle");
+      tone(2800, 500, 0.13, 0.4, "noise");
+      tone(205, 60, 0.13, 0.17, "square", 0.095);
+      break;
+    case "wood":
+      tone(720, 1150, 0.09, 0.07, "square", 0.055);
+      break;
+    case "break":
+      tone(1980, 132, 0.35, 0.45, "noise");
+      tone(184, 40, 0.28, 0.19, "sawtooth");
+      break;
+    case "wave":
+      tone(132, 131, 0.65, 0.14, "sawtooth");
+      tone(196, 194, 0.58, 0.135, "sawtooth", 0.16);
+      break;
+    case "revive":
+      tone(330, 830, 0.46, 0.24, "triangle");
+      break;
+    case "error":
+      if (e.who === own) tone(97, 77, 0.18, 0.12);
+      break;
+  }
+}

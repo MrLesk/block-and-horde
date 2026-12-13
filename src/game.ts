@@ -1,0 +1,1432 @@
+// The simulation only uses fixed steps and integers. Snapshots contain plain JSON.
+// The cells used for navigation and crowd occupancy are independent of the camera.
+export const HZ = 30,
+  S = 12,
+  COLS = 84,
+  ROWS = 60,
+  W = COLS * S,
+  H = ROWS * S,
+  CX = COLS / 2,
+  CY = ROWS / 2;
+export const OPENING_TICKS = 15 * HZ,
+  BREAK_TICKS = 8 * HZ;
+export const CRATE_TICKS = 12 * HZ,
+  CRATE_GAP = 8 * HZ,
+  CRATE_HEALTH = 25,
+  RAPID_TICKS = 5 * HZ;
+export const WALL_HP = 360,
+  BUILD_RANGE = 88,
+  ACTIVE_LIMIT = 1400;
+const AUTO_RANGE = 10 * S,
+  SAFE_DISTANCE = 10,
+  CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
+export const KILLS_PER_PLANK = 8,
+  PLANKS_PER_PLAYER = 12,
+  CLEAR_PLANKS = 3,
+  REVIVE_TICKS = 2 * HZ;
+export const PISTOL = 0,
+  PULSE = 1,
+  BARRICADE = 2,
+  FORTIFIED = 3,
+  GRENADE = 4,
+  SHOTGUN = 5,
+  SPIKES = 6,
+  BAZOOKA = 7,
+  BLAST_WALL = 8,
+  MINIGUN = 9;
+// "after" counts completed waves. The build break belongs to the reward.
+export const equipment = [
+  { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
+  {
+    name: "Pulse",
+    icon: "pulse",
+    after: 0,
+    manual: 4,
+    auto: 6,
+    damage: 2,
+    stock: "ammo",
+    capacity: 60,
+    refill: 32,
+  },
+  { name: "Barricade", icon: "barricade", after: 0, cost: 2, hp: WALL_HP, repair: 190, salvage: 1 },
+  { name: "Fortified wall", icon: "fortified", after: 0, cost: 5, hp: 1000, repair: 300, salvage: 2 },
+  {
+    name: "Grenade",
+    icon: "grenade",
+    after: 0,
+    stock: "grenades",
+    capacity: 3,
+    refill: 1,
+    flight: 14,
+    radius: 5 * S,
+    damage: 3,
+  },
+  {
+    name: "Shotgun",
+    icon: "shotgun",
+    after: 1,
+    tip: "Seven shots in a wide spread",
+    // Offsets on either side of the center shot.
+    spread: [-0.39, -0.26, -0.13, 0.13, 0.26, 0.39],
+    manual: 13,
+    auto: 19,
+    damage: 1,
+    stock: "shells",
+    capacity: 20,
+    refill: 10,
+  },
+  {
+    name: "Spike wall",
+    icon: "spikes",
+    after: 2,
+    tip: "Hurts zombies that attack it",
+    cost: 4,
+    hp: 112,
+    repair: 28,
+    salvage: 2,
+    damage: 1,
+  },
+  {
+    name: "Bazooka",
+    icon: "bazooka",
+    after: 3,
+    tip: "Rockets explode on impact",
+    manual: 26,
+    auto: 30,
+    damage: 5,
+    radius: 6 * S,
+    stock: "rockets",
+    capacity: 5,
+    refill: 2,
+  },
+  {
+    name: "Blast wall",
+    icon: "blastwall",
+    after: 4,
+    tip: "Zombie hits and blasts set it off",
+    cost: 5,
+    hp: 1,
+    repair: 0,
+    salvage: 2,
+    fuse: 9,
+    radius: 5 * S,
+    damage: 4,
+  },
+  {
+    name: "Minigun",
+    icon: "minigun",
+    after: 5,
+    tip: "Tears through packed crowds",
+    manual: 1,
+    auto: 3,
+    damage: 1,
+    stock: "belt",
+    capacity: 180,
+    refill: 84,
+  },
+] as const;
+export type Slot = Gun | Structure | typeof GRENADE;
+export type Gun = typeof PISTOL | typeof PULSE | typeof SHOTGUN | typeof BAZOOKA | typeof MINIGUN;
+export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
+export const isStructure = (slot?: Slot): slot is Structure =>
+  slot !== undefined && "cost" in equipment[slot];
+export const isSlot = (value: unknown): value is Slot =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value < equipment.length;
+export const cleared = (w: World) => w.wave - (w.intermission ? 0 : 1);
+export const hasSupply = (p: Player, slot: Slot) => {
+  const item = equipment[slot];
+  return !("stock" in item) || p[item.stock] > 0;
+};
+// The controls and network encoder also need to know if a shot can fire this tick.
+export const cooldownStep = (p: Player) => (p.rapid ? 2 : 1);
+
+// Timings are in simulation steps per cell. Only the mix changes between waves.
+export const variants = [
+  { name: "Walker", wave: 1, stepTicks: 20, hp: 1, bite: 10, force: 4, heavy: false, share: 0, drop: 2 },
+  { name: "Runner", wave: 3, stepTicks: 8, hp: 1, bite: 8, force: 4, heavy: false, share: 26, drop: 5 },
+  { name: "Brute", wave: 5, stepTicks: 23, hp: 3, bite: 24, force: 24, heavy: true, share: 17, drop: 9 },
+  { name: "Armored", wave: 8, stepTicks: 18, hp: 5, bite: 14, force: 8, heavy: true, share: 18, drop: 13 },
+  { name: "Ravager", wave: 12, stepTicks: 10, hp: 3, bite: 20, force: 10, heavy: false, share: 23, drop: 18 },
+] as const;
+// Mix the zombie ID with the current seed without consuming a spawn roll.
+export function dropsCrate(seed: number, id: number, kind: number) {
+  const key = seed ^ Math.imul(id, 0x9e3779b1);
+  const mix = Math.imul(key ^ (key >>> 16), 0x45d9f3b);
+  return ((mix ^ (mix >>> 16)) >>> 0) % 100 < variants[kind].drop;
+}
+export function zombieKind(wave: number, spawned: number) {
+  // Spread the percentages through each group of 100, including small opening groups.
+  let roll = (spawned * 37 + 3) % 100;
+  for (let kind = 1; kind < variants.length; kind++) {
+    const type = variants[kind];
+    if (wave < type.wave) break;
+    roll -= Math.min(type.share, 4 + 3 * (wave - type.wave));
+    if (roll < 0) return kind;
+  }
+  return 0;
+}
+export type Prop = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  type: "car" | "truck" | "crates" | "container" | "barrels";
+  color: number;
+};
+export const terrain = new Uint8Array(COLS * ROWS);
+export const props: Prop[] = [];
+function prop(dx: number, dy: number, w: number, h: number, type: Prop["type"], color = 0) {
+  const x = CX + dx,
+    y = CY + dy;
+  props.push({ x, y, w, h, type, color });
+  for (let j = y; j < y + h; j++) terrain.fill(1, j * COLS + x, j * COLS + x + w);
+}
+prop(-17, -8, 5, 3, "car", 0);
+prop(11, 5, 5, 3, "car", 1);
+prop(14, -10, 6, 3, "container", 0);
+prop(11, -9, 2, 2, "barrels");
+prop(-15, 8, 4, 2, "crates");
+prop(-21, 6, 2, 2, "barrels");
+prop(-6, -16, 3, 6, "truck", 1);
+prop(6, 12, 3, 6, "truck", 0);
+prop(-19, -18, 6, 3, "container", 1);
+prop(-11, -17, 2, 2, "crates");
+prop(-28, -7, 4, 2, "crates");
+prop(-34, 4, 5, 3, "car", 2);
+prop(-28, 12, 6, 3, "container", 0);
+prop(-27, 16, 2, 2, "barrels");
+prop(-15, 18, 5, 3, "car", 1);
+prop(-4, 19, 3, 6, "truck", 2);
+prop(1, -23, 3, 6, "truck", 2);
+prop(14, -21, 4, 2, "crates");
+prop(22, 16, 6, 3, "container", 1);
+prop(19, 16, 2, 2, "crates");
+prop(29, -6, 5, 3, "car", 2);
+prop(24, 5, 4, 2, "crates");
+prop(30, -16, 2, 2, "barrels");
+prop(-33, -17, 5, 3, "car", 2);
+
+export type Player = {
+  id: number;
+  x: number;
+  y: number;
+  face: number;
+  health: number;
+  inv: number;
+  cool: number;
+  slot: Slot;
+  gun: Gun;
+  ammo: number;
+  grenades: number;
+  shells: number;
+  rockets: number;
+  belt: number;
+  walk: number;
+  revive: number;
+  kills: number;
+  rapid?: number;
+};
+export type Zombie = {
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  from: number;
+  moved: number;
+  delay: number;
+  hp: number;
+  hit: number;
+};
+export type Wall = {
+  x: number;
+  y: number;
+  vertical: boolean;
+  kind: Structure;
+  hp: number;
+  pressure: number;
+  who: number;
+  fuse: number;
+};
+export type Grenade = { who: number; x: number; y: number; tx: number; ty: number; end: number };
+export type Rocket = Grenade & { start: number };
+export type Crate = { x: number; y: number; end: number };
+type Impact = Pick<Grenade, "who" | "tx" | "ty">;
+export type Command = {
+  slot?: Slot;
+  dx: number;
+  dy: number;
+  ax: number;
+  ay: number;
+  fire: 0 | 1 | 2;
+  action: 0 | 1 | 2 | 3; // None, build, salvage, toss. Each is consumed once by the host.
+  vertical: boolean;
+};
+export const idle = (): Command => ({ dx: 0, dy: 0, ax: 0, ay: 0, fire: 0, action: 0, vertical: false });
+export type Frame = Record<number, Command>;
+export type World = {
+  seed: number;
+  tick: number;
+  wave: number;
+  peak: number;
+  spawning: number;
+  spawned: number;
+  countdown: number;
+  intermission: number;
+  kills: number;
+  wood: number;
+  nextId: number;
+  over: boolean;
+  players: Player[];
+  zombies: Zombie[];
+  walls: Wall[];
+  grenades: Grenade[];
+  rockets: Rocket[];
+  crates: Crate[];
+  lastDrop?: number;
+};
+export const crateLimit = (w: World) => Math.min(16, 2 + w.peak);
+// Shorten the gap for groups, even if a friend just joined. A crate can
+// never pay for its own immediate replacement in a chain of explosions.
+const canDrop = (w: World) =>
+  w.crates.length < crateLimit(w) &&
+  (w.lastDrop === undefined || w.tick - w.lastDrop >= CRATE_GAP / Math.sqrt(w.peak));
+export type Effect = {
+  type:
+    | "place"
+    | "repair"
+    | "remove"
+    | "break"
+    | "hit"
+    | "kill"
+    | "fire"
+    | "toss"
+    | "burst"
+    | "ouch"
+    | "wood"
+    | "pickup"
+    | "wave"
+    | "revive"
+    | "down"
+    | "error";
+  x: number;
+  y: number;
+  tx?: number;
+  ty?: number;
+  who?: number;
+  msg?: string;
+  gun?: Gun;
+  pellet?: boolean;
+  radius?: number;
+  burst?: Impact;
+  kind?: number;
+  // Local effect metadata only. The observer can follow a shared target as it moves.
+  zombie?: number;
+};
+export type Plan = {
+  x: number;
+  y: number;
+  vertical: boolean;
+  kind: Structure;
+  existing?: Wall;
+  error?: string;
+};
+export const coord = (g: number) => g * S + S / 2;
+export const grid = (c: number) => Math.floor(c / S);
+export function rocketPoint(r: Rocket, tick: number) {
+  const t = Math.min(1, (tick - r.start) / (r.end - r.start));
+  return { x: Math.round(r.x + (r.tx - r.x) * t), y: Math.round(r.y + (r.ty - r.y) * t) };
+}
+export const grenadeTarget = (p: Player, c: Command) => ({
+  x: Math.max(S, Math.min(W - S - 1, p.x + c.ax)),
+  y: Math.max(S, Math.min(H - S - 1, p.y + c.ay)),
+});
+const idx = (x: number, y: number) => x + COLS * y;
+const cell = (p: Player) => idx(grid(p.x), grid(p.y));
+const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
+const inMap = (x: number, y: number) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1;
+// Terrain never changes. Keep each tile's legal steps in the original
+// direction order so ties still favor the same player in every browser.
+class Routes {
+  tiles = new Uint16Array(terrain.length * 8);
+  end = new Uint16Array(terrain.length);
+  constructor(walls?: (Wall | undefined)[]) {
+    for (let i = 0; i < terrain.length; i++) this.update(i, walls);
+  }
+  update(i: number, walls?: (Wall | undefined)[]) {
+    if (!inMap(i % COLS, Math.floor(i / COLS)) || terrain[i]) return;
+    let end = i * 8;
+    for (let k = 0; k < dirs.length; k++) {
+      const j = i + dirs[k];
+      if (!inMap(j % COLS, Math.floor(j / COLS)) || terrain[j] || walls?.[j]) continue;
+      if (k >= 4) {
+        const a = i + dirs[k - 4],
+          b = i + dirs[(k - 3) % 4];
+        if (terrain[a] || terrain[b] || walls?.[a] || walls?.[b]) continue;
+      }
+      this.tiles[end++] = j;
+    }
+    this.end[i] = end;
+  }
+}
+const directRoutes = new Routes();
+export const wallCells = (w: Pick<Wall, "x" | "y" | "vertical">) => {
+  const center = idx(w.x, w.y),
+    d = w.vertical ? COLS : 1;
+  return [center - d, center, center + d];
+};
+// Every fighter brings the full opening wave. Beyond six players, the extra
+// horde grows with the perimeter of a group sharing the same arena.
+export function waveBudget(wave: number, players: number) {
+  const extra = Math.floor((wave - 1) * 10 + Math.pow(wave - 1, 1.67) * 1.6);
+  return 38 * players + Math.floor(extra * Math.min(players, Math.sqrt(6 * players)));
+}
+// Only new rewards stop at this limit. Salvage still returns wood and a
+// smaller team keeps everything it saved before someone left.
+export const plankLimit = (w: World) => PLANKS_PER_PLAYER * (1 + w.peak);
+export const living = (w: World) => w.players.filter((p) => p.health > 0);
+
+export function cleanInput(c: Partial<Command> | null): Command {
+  const num = (v: unknown, limit: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(-limit, Math.min(limit, v))) : 0;
+  return {
+    ...(isSlot(c?.slot) ? { slot: c.slot } : {}),
+    dx: num(c?.dx, 1),
+    dy: num(c?.dy, 1),
+    ax: num(c?.ax, W),
+    ay: num(c?.ay, H),
+    fire: c?.fire === 1 ? 1 : c?.fire === 2 ? 2 : 0,
+    action: c?.action === 1 || c?.action === 2 || c?.action === 3 ? c.action : 0,
+    vertical: c?.vertical === true,
+  };
+}
+
+export class Game {
+  w: World;
+  events: Effect[] = [];
+  // Derived state is rebuilt on admission and resync. Nothing here travels on the wire.
+  crowd = new Int32Array(COLS * ROWS);
+  barriers: Array<Wall | undefined> = new Array(COLS * ROWS);
+  distance = new Uint16Array(COLS * ROWS);
+  private goal = new Uint16Array(COLS * ROWS);
+  private detour = new Uint16Array(COLS * ROWS);
+  private distantWalls = false;
+  private detourRoutes?: Routes;
+  queue = new Uint16Array(COLS * ROWS);
+  sources = "";
+  constructor(ids = [1], seed = 12345, snapshot?: World) {
+    this.w = snapshot ?? {
+      seed,
+      tick: 0,
+      // The build break before wave one has no kills, rewards or unlocked gear.
+      wave: 0,
+      peak: 0,
+      spawning: 0,
+      spawned: 0,
+      countdown: 0,
+      intermission: OPENING_TICKS,
+      kills: 0,
+      wood: 12,
+      nextId: 1,
+      over: false,
+      players: [],
+      zombies: [],
+      walls: [],
+      grenades: [],
+      rockets: [],
+      crates: [],
+    };
+    if (snapshot) {
+      for (const z of snapshot.zombies) this.crowd[idx(z.x, z.y)] = z.id;
+      for (const wall of snapshot.walls) this.indexWall(wall);
+    } else {
+      for (const [x, y, v] of [
+        [-3, -5, 0],
+        [0, -5, 0],
+        [3, -5, 0],
+        [-6, -2, 1],
+        [-6, 1, 1],
+        [5, 4, 0],
+        [2, 4, 0],
+      ])
+        this.place(CX + x, CY + y, !!v);
+      for (const id of ids) this.addPlayer(id);
+    }
+  }
+  random(n: number) {
+    this.w.seed = (Math.imul(this.w.seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((this.w.seed / 4294967296) * n);
+  }
+  indexWall(wall: Wall, present = true) {
+    this.sources = "";
+    const cells = wallCells(wall);
+    for (const i of cells) this.barriers[i] = present ? wall : undefined;
+    // Only the eight neighbors can step onto or diagonally past a changed cell.
+    if (this.detourRoutes)
+      for (const i of cells) for (const dir of dirs) this.detourRoutes.update(i + dir, this.barriers);
+  }
+  place(x: number, y: number, vertical: boolean, kind: Structure = BARRICADE, who = 0) {
+    const wall = { x, y, vertical, kind, hp: equipment[kind].hp, pressure: 0, who, fuse: 0 };
+    this.w.walls.push(wall);
+    this.indexWall(wall);
+  }
+  remove(wall: Wall) {
+    this.w.walls.splice(this.w.walls.indexOf(wall), 1);
+    this.indexWall(wall, false);
+  }
+  // Mark the small exclusion rectangle around each player once per admission.
+  // Search only the new border as each ring grows. A crowded camp uses one
+  // free tile per person so that the horde still has room around it.
+  private joinMask = new Uint8Array(COLS * ROWS);
+  addPlayer(id: number) {
+    const w = this.w;
+    if (w.players.some((p) => p.id === id) || w.over) return false;
+    // Spread new arrivals across the existing formation in very large rooms.
+    const anchor =
+      w.players.length >= 650 ? w.players[(Math.imul(id, 2654435761) >>> 0) % w.players.length] : undefined;
+    const lead = anchor?.health ? anchor : w.players.find((p) => p.health > 0);
+    const x0 = lead ? grid(lead.x) : CX,
+      y0 = lead ? grid(lead.y) : CY;
+    const pad = w.players.length < 650 ? 15 : S - 1;
+    const blocked = this.joinMask;
+    blocked.fill(0);
+    for (const p of w.players) {
+      const left = Math.ceil((p.x - pad - S / 2) / S),
+        right = grid(p.x + pad - S / 2);
+      const top = Math.ceil((p.y - pad - S / 2) / S),
+        bottom = grid(p.y + pad - S / 2);
+      for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) blocked[idx(x, y)] = 1;
+    }
+    let spot = -1;
+    search: for (let d = 0; d < Math.max(COLS, ROWS); d++) {
+      for (let y = y0 - d; y <= y0 + d; y++) {
+        const stride = Math.abs(y - y0) === d ? 1 : d * 2;
+        for (let x = x0 - d; x <= x0 + d; x += stride) {
+          const i = idx(x, y);
+          if (!inMap(x, y) || blocked[i] || terrain[i] || this.crowd[i] || this.barriers[i]) continue;
+          spot = i;
+          break search;
+        }
+      }
+    }
+    if (spot < 0) return false;
+    w.players.push({
+      id,
+      x: coord(spot % COLS),
+      y: coord(Math.floor(spot / COLS)),
+      face: 1,
+      health: 100,
+      inv: 60,
+      cool: 0,
+      slot: PISTOL,
+      gun: PISTOL,
+      ammo: equipment[PULSE].capacity,
+      grenades: equipment[GRENADE].capacity,
+      shells: equipment[SHOTGUN].capacity,
+      rockets: equipment[BAZOOKA].capacity,
+      belt: equipment[MINIGUN].capacity,
+      walk: 0,
+      revive: 0,
+      kills: 0,
+    });
+    if (w.players.length > w.peak) {
+      // A late join increases the remaining load immediately, without replaying the elapsed wave.
+      if (w.peak && !w.intermission) {
+        const before = waveBudget(w.wave, w.peak);
+        const extra = waveBudget(w.wave, w.players.length) - before;
+        w.spawning += Math.max(4, Math.ceil(((w.spawning + w.zombies.length) * extra) / before));
+        w.countdown = 0;
+      }
+      w.peak = w.players.length;
+    }
+    return true;
+  }
+  leave(id: number) {
+    this.w.players = this.w.players.filter((p) => p.id !== id);
+    if (!living(this.w).length) this.w.over = true;
+  }
+  startWave() {
+    const w = this.w;
+    w.peak = w.players.length;
+    w.spawning = waveBudget(w.wave, w.peak);
+    w.spawned = 0;
+    w.intermission = 0;
+    w.countdown = 0;
+    this.events.push({ type: "wave", x: 0, y: 0 });
+    const opening = Math.min(w.spawning, (16 + Math.min(68, w.wave * 4)) * w.peak, ACTIVE_LIMIT);
+    this.spawnBatch(opening, true);
+  }
+  // Chessboard distance to the nearest living player. Two sweeps are enough
+  // because the safety zone is a square and ignores obstacles.
+  private safety = new Uint8Array(COLS * ROWS);
+  private spawnDistances(targets: Player[]) {
+    const d = this.safety;
+    d.fill(255);
+    for (const p of targets) d[cell(p)] = 0;
+    for (let y = 1; y < ROWS - 1; y++)
+      for (let x = 1; x < COLS - 1; x++) {
+        const i = idx(x, y);
+        d[i] = Math.min(d[i], 1 + Math.min(d[i - 1], d[i - COLS - 1], d[i - COLS], d[i - COLS + 1]));
+      }
+    for (let y = ROWS - 2; y > 0; y--)
+      for (let x = COLS - 2; x > 0; x--) {
+        const i = idx(x, y);
+        d[i] = Math.min(d[i], 1 + Math.min(d[i + 1], d[i + COLS + 1], d[i + COLS], d[i + COLS - 1]));
+      }
+    return d;
+  }
+  private spawnBatch(count: number, opening = false) {
+    if (!count) return;
+    const w = this.w,
+      targets = living(w);
+    if (!targets.length) return;
+    const safety = targets.length >= 16 ? this.spawnDistances(targets) : null;
+    const minRadius = opening ? 12 : w.peak > 8 ? 13 : 16;
+    let fallback: number[][] | undefined;
+    for (let n = 0; n < count; n++) {
+      let spot = -1;
+      for (let attempt = 0; attempt < 32 && !fallback; attempt++) {
+        const target = targets[this.random(targets.length)];
+        // Pick a side and a tile along it. Each corner belongs to one side.
+        const side = this.random(4),
+          radius = minRadius + this.random(7),
+          along = this.random(2 * radius) - radius;
+        const dx = side % 2 ? radius : along,
+          dy = side % 2 ? along : -radius;
+        const x = grid(target.x) + (side < 2 ? dx : -dx),
+          y = grid(target.y) + (side < 2 ? dy : -dy);
+        const i = idx(x, y);
+        if (!inMap(x, y) || terrain[i] || this.barriers[i] || this.crowd[i]) continue;
+        if (
+          safety
+            ? safety[i] < SAFE_DISTANCE
+            : targets.some(
+                (p) => Math.abs(grid(p.x) - x) < SAFE_DISTANCE && Math.abs(grid(p.y) - y) < SAFE_DISTANCE,
+              )
+        )
+          continue;
+        spot = i;
+        break;
+      }
+      if (spot < 0) {
+        if (!safety) continue;
+        // Fill the closest safe rings first to avoid a long walk across the
+        // arena. Only use closer cells if the team covers the entire map.
+        if (!fallback) {
+          fallback = [];
+          for (let y = 1; y < ROWS - 1; y++)
+            for (let x = 1; x < COLS - 1; x++) {
+              const i = idx(x, y);
+              const distance = safety[i];
+              if (!terrain[i] && !this.barriers[i] && !this.crowd[i] && distance) {
+                const priority =
+                  distance < SAFE_DISTANCE ? distance : Math.max(COLS, ROWS) + SAFE_DISTANCE - distance;
+                (fallback[priority] ??= []).push(i);
+              }
+            }
+        }
+        while (fallback.length && !fallback[fallback.length - 1]?.length) fallback.pop();
+        if (!fallback.length) break;
+        const list = fallback[fallback.length - 1],
+          k = this.random(list.length);
+        spot = list[k];
+        list[k] = list[list.length - 1];
+        list.pop();
+      }
+      const id = w.nextId++,
+        kind = zombieKind(w.wave, w.spawned++),
+        type = variants[kind];
+      this.crowd[spot] = id;
+      w.zombies.push({
+        id,
+        kind,
+        x: spot % COLS,
+        y: Math.floor(spot / COLS),
+        from: spot,
+        moved: -30,
+        delay: this.random(type.stepTicks) + 1,
+        hp: type.hp,
+        hit: 0,
+      });
+      w.spawning--;
+    }
+  }
+  plan(p: Player, c: Command): Plan {
+    const x = grid(p.x + c.ax),
+      y = grid(p.y + c.ay),
+      vertical = c.vertical;
+    const kind = isStructure(c.slot) ? c.slot : BARRICADE;
+    const plan: Plan = { x, y, vertical, kind };
+    if (equipment[kind].after > cleared(this.w)) return { ...plan, error: "Still locked" };
+    if (!inMap(x, y) || c.ax * c.ax + c.ay * c.ay > BUILD_RANGE ** 2)
+      return { ...plan, error: "Out of reach" };
+    const existing = this.barriers[idx(x, y)];
+    if (existing) {
+      if (existing.fuse) return { ...existing, existing, error: "Already triggered" };
+      const error =
+        c.action === 2
+          ? undefined
+          : existing.hp >= equipment[existing.kind].hp
+            ? "Already repaired"
+            : this.w.wood < 1
+              ? "Need 1 plank"
+              : undefined;
+      return { ...existing, existing, error };
+    }
+    if (c.action === 2) return { ...plan, error: "Aim at a wall" };
+    const cost = equipment[kind].cost;
+    if (this.w.wood < cost) return { ...plan, error: "Need " + cost + " planks" };
+    for (const i of wallCells(plan)) {
+      const gx = i % COLS,
+        gy = Math.floor(i / COLS);
+      if (
+        !inMap(gx, gy) ||
+        terrain[i] ||
+        this.barriers[i] ||
+        this.crowd[i] ||
+        this.w.crates.some((b) => b.x === coord(gx) && b.y === coord(gy)) ||
+        this.w.players.some((o) => Math.abs(o.x - coord(gx)) < 11 && Math.abs(o.y - coord(gy)) < 11)
+      )
+        return { ...plan, error: "Space blocked" };
+    }
+    return plan;
+  }
+  build(p: Player, c: Command) {
+    const { x, y, vertical, kind, existing, error } = this.plan(p, c);
+    const item = equipment[kind];
+    const at = { x: coord(x), y: coord(y), who: p.id };
+    if (error) {
+      this.events.push({ ...at, type: "error", msg: error });
+      return;
+    }
+    if (existing && c.action === 2) {
+      this.remove(existing);
+      this.w.wood += item.salvage;
+      this.events.push({ ...at, type: "remove", msg: "+" + item.salvage });
+    } else if (existing) {
+      existing.hp = Math.min(item.hp, existing.hp + item.repair);
+      this.w.wood--;
+      this.events.push({ ...at, type: "repair" });
+    } else {
+      this.place(x, y, vertical, kind, p.id);
+      this.w.wood -= item.cost;
+      this.events.push({ ...at, type: "place", msg: "-" + item.cost });
+    }
+  }
+  move(p: Player, c: Command) {
+    const start = this.indexed ? cell(p) : 0;
+    const step = c.dx && c.dy ? 2 : 3;
+    const clear = (x: number, y: number) => {
+      for (let u = grid(x - 4); u <= grid(x + 4); u++)
+        for (let v = grid(y - 4); v <= grid(y + 4); v++) {
+          const i = idx(u, v);
+          if (!inMap(u, v) || terrain[i] || this.barriers[i] || this.crowd[i]) return false;
+        }
+      return true;
+    };
+    const x = p.x + c.dx * step,
+      y = p.y + c.dy * step;
+    if (clear(x, p.y)) p.x = x;
+    if (clear(p.x, y)) p.y = y;
+    if (this.indexed && cell(p) !== start) {
+      this.playerCounts[start]--;
+      this.playerCounts[cell(p)]++;
+    }
+    p.walk = c.dx || c.dy ? (p.walk + 1) % 24 : 0;
+    if (c.ax || c.dx) p.face = Math.sign(c.ax || c.dx);
+  }
+  // The horde already limits occupancy to one zombie per tile. During a
+  // crowded combat step index those objects directly. Keep the index current
+  // on every kill and knockback, even within a single volley.
+  private indexed = false;
+  private byTile: (Zombie | undefined)[] = new Array(COLS * ROWS);
+  private playerCounts = new Uint16Array(COLS * ROWS);
+  private candidates: Zombie[] = [];
+  private indexCombat() {
+    this.indexed = this.w.players.length >= 8 && this.w.zombies.length >= 64;
+    if (!this.indexed) return;
+    this.byTile.fill(undefined);
+    for (const z of this.w.zombies) this.byTile[idx(z.x, z.y)] = z;
+    this.playerCounts.fill(0);
+    for (const p of this.w.players) this.playerCounts[cell(p)]++;
+  }
+  private nearby(x: number, y: number, r: number) {
+    if (!this.indexed) return this.w.zombies;
+    const minX = Math.max(1, grid(x - r)),
+      maxX = Math.min(COLS - 2, grid(x + r));
+    const minY = Math.max(1, grid(y - r)),
+      maxY = Math.min(ROWS - 2, grid(y + r));
+    const list = this.candidates;
+    list.length = 0;
+    for (let gy = minY; gy <= maxY; gy++) {
+      const row = gy * COLS;
+      for (let gx = minX; gx <= maxX; gx++) {
+        const z = this.byTile[row + gx];
+        if (z) list.push(z);
+      }
+    }
+    return list;
+  }
+  private trace(p: Player, ux: number, uy: number, max: number) {
+    if (!this.indexed) return this.w.zombies;
+    // Visit the major axis once. At each tile centre the 9-unit hit band
+    // spans at most 9*sqrt(2) units on either side, within three 12-unit cells.
+    const horizontal = Math.abs(ux) >= Math.abs(uy);
+    const a = horizontal ? p.x : p.y,
+      b = horizontal ? p.y : p.x;
+    const u = horizontal ? ux : uy,
+      slope = (horizontal ? uy : ux) / u;
+    const stride = horizontal ? 1 : COLS,
+      step = horizontal ? COLS : 1;
+    const end = a + max * u;
+    const low = Math.max(1, grid(Math.min(a, end) - 9)),
+      high = Math.min((horizontal ? COLS : ROWS) - 2, grid(Math.max(a, end) + 9));
+    const list = this.candidates;
+    list.length = 0;
+    for (let i = low; i <= high; i++) {
+      const j = grid(b + (coord(i) - a) * slope);
+      if (j < 0 || j >= (horizontal ? ROWS : COLS)) continue;
+      const center = i * stride + j * step;
+      for (let t = center - step; t <= center + step; t += step) {
+        const z = this.byTile[t];
+        if (z) list.push(z);
+      }
+    }
+    return list;
+  }
+  // Only solid scenery blocks a shot. Teammates and player-built walls are safe.
+  ray(x: number, y: number, ux: number, uy: number, limit: number) {
+    for (let r = 1; r < limit; r += 3) {
+      const a = grid(x + ux * r),
+        b = grid(y + uy * r);
+      if (!inMap(a, b) || terrain[idx(a, b)]) return r;
+    }
+    return limit;
+  }
+  fire(p: Player, c: Command, preview?: Effect[]) {
+    // Auto-fire keeps using the last gun, even while building or holding a grenade.
+    if (p.slot !== p.gun && c.fire !== 2) return;
+    const gun = p.gun,
+      item = equipment[gun];
+    const w = this.w;
+    if (w.intermission || !w.wave || item.after > cleared(w) || !hasSupply(p, gun)) return;
+    let ax = c.ax,
+      ay = c.ay;
+    if (c.fire === 2) {
+      let nearest = AUTO_RANGE ** 2;
+      ax = 0;
+      ay = 0;
+      let nearestId = Infinity;
+      for (const z of this.nearby(p.x, p.y, AUTO_RANGE)) {
+        const dx = coord(z.x) - p.x,
+          dy = coord(z.y) - p.y,
+          d2 = dx * dx + dy * dy;
+        if (z.hp <= 0 || d2 > nearest || (d2 === nearest && z.id >= nearestId)) continue;
+        const d = Math.sqrt(d2) || 1;
+        if (this.ray(p.x, p.y, dx / d, dy / d, d) < d) continue;
+        nearest = d2;
+        nearestId = z.id;
+        ax = dx;
+        ay = dy;
+      }
+      if (!ax && !ay) return;
+    }
+    if (!ax && !ay) ax = p.face;
+    if (ax) p.face = Math.sign(ax);
+    const len = Math.sqrt(ax * ax + ay * ay),
+      ux = ax / len,
+      uy = ay / len;
+    p.cool = c.fire === 2 ? item.auto : item.manual;
+    if ("stock" in item && --p[item.stock] === 0) {
+      p.gun = PISTOL;
+      if (p.slot === gun) p.slot = PISTOL;
+    }
+    if (gun === BAZOOKA) {
+      const reach = this.ray(p.x, p.y, ux, uy, Math.min(380, len));
+      const tx = p.x + Math.round(ux * reach),
+        ty = p.y + Math.round(uy * reach);
+      if (!preview)
+        w.rockets.push({
+          who: p.id,
+          x: p.x,
+          y: p.y,
+          tx,
+          ty,
+          start: w.tick,
+          end: w.tick + Math.ceil(reach / 18),
+        });
+      (preview ?? this.events).push({ type: "fire", gun, x: p.x, y: p.y, tx, ty, who: p.id });
+      return;
+    }
+    this.shoot(p, gun, ux, uy, false, preview);
+    if (gun === SHOTGUN) {
+      // A fixed fan keeps every browser in sync without consuming spawn randomness.
+      for (const spread of equipment[SHOTGUN].spread) {
+        const n = Math.sqrt(1 + spread * spread);
+        this.shoot(p, gun, (ux - spread * uy) / n, (uy + spread * ux) / n, true, preview);
+      }
+    }
+  }
+  shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
+    const w = this.w;
+    const max = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
+    const pierces = gun === PULSE || gun === MINIGUN;
+    let first: Zombie | undefined,
+      second: Zombie | undefined,
+      near = max,
+      far = max;
+    for (const z of this.trace(p, ux, uy, max)) {
+      const dx = coord(z.x) - p.x,
+        dy = coord(z.y) - p.y;
+      const along = dx * ux + dy * uy;
+      if (
+        z.hp <= 0 ||
+        along < 0 ||
+        along > far ||
+        (along === far && (!second || z.id >= second.id)) ||
+        Math.abs(dx * uy - dy * ux) > 9
+      )
+        continue;
+      // Preserve the original spawn-order tie break even when querying by tile.
+      if (along < near || (along === near && first && z.id < first.id)) {
+        if (pierces) {
+          far = near;
+          second = first;
+        }
+        near = along;
+        first = z;
+      } else if (pierces) {
+        far = along;
+        second = z;
+      }
+    }
+    const reach = second ? far : first ? near : max;
+    (preview ?? this.events).push({
+      type: "fire",
+      gun,
+      pellet,
+      x: p.x,
+      y: p.y,
+      tx: p.x + ux * reach,
+      ty: p.y + uy * reach,
+      who: p.id,
+    });
+    if (preview) return;
+    for (const z of [second, first]) {
+      if (!z) continue;
+      this.damageZombie(z, equipment[gun].damage, p);
+      if (z.hp > 0 && !variants[z.kind].heavy) {
+        const nx = z.x + Math.round(ux),
+          ny = z.y + Math.round(uy),
+          ni = idx(nx, ny);
+        if (
+          inMap(nx, ny) &&
+          !terrain[ni] &&
+          !this.crowd[ni] &&
+          !this.barriers[ni] &&
+          (this.indexed ? !this.playerCounts[ni] : !w.players.some((o) => cell(o) === ni))
+        )
+          this.shift(z, ni);
+        z.delay += 3;
+      }
+    }
+  }
+  // All player attacks share this zombie-only damage and scoring rule.
+  damageZombie(z: Zombie, damage: number, owner: Player | undefined, burst?: Impact) {
+    if (z.hp <= 0) return;
+    const w = this.w,
+      x = coord(z.x),
+      y = coord(z.y);
+    z.hp -= damage;
+    z.hit = 4;
+    this.events.push({
+      type: z.hp > 0 ? "hit" : "kill",
+      x,
+      y,
+      who: owner?.id ?? burst?.who,
+      burst,
+      kind: z.kind,
+      zombie: z.id,
+    });
+    if (z.hp > 0) return;
+    this.crowd[idx(z.x, z.y)] = 0;
+    if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
+    w.kills++;
+    if (owner) owner.kills++;
+    // The first kill teaches the pickup. Leave space between subsequent
+    // drops so one explosion cannot cover the screen in prizes.
+    if (
+      canDrop(w) &&
+      (w.kills === 1 || dropsCrate(w.seed, z.id, z.kind)) &&
+      !w.crates.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < (3 * S) ** 2)
+    ) {
+      w.lastDrop = w.tick;
+      w.crates.push({ x, y, end: w.tick + CRATE_TICKS });
+    }
+    if (w.kills % KILLS_PER_PLANK === 0 && w.wood < plankLimit(w)) {
+      w.wood++;
+      if (!burst) this.events.push({ type: "wood", x, y });
+    }
+  }
+  private collect(p: Player) {
+    const w = this.w;
+    for (let i = 0; i < w.crates.length; i++) {
+      const { x, y } = w.crates[i];
+      if ((x - p.x) ** 2 + (y - p.y) ** 2 > (S - 2) ** 2) continue;
+      w.crates.splice(i, 1);
+      const health = Math.min(CRATE_HEALTH, 100 - p.health);
+      p.health += health;
+      let ammo = false;
+      for (const item of equipment) {
+        if (!("stock" in item) || item.after > cleared(w) || p[item.stock] === item.capacity) continue;
+        p[item.stock] = Math.min(item.capacity, p[item.stock] + Math.ceil(item.refill / 2));
+        ammo = true;
+      }
+      p.rapid = RAPID_TICKS;
+      const msg = [health ? "+" + health + " HP" : "", ammo ? "+Ammo" : ""].filter(Boolean).join("  ");
+      this.events.push({ type: "pickup", x, y, who: p.id, msg: msg || "Rapid fire!" });
+      return;
+    }
+  }
+  toss(p: Player, c: Command) {
+    if (!p.grenades || this.w.intermission) {
+      this.events.push({
+        type: "error",
+        who: p.id,
+        x: p.x,
+        y: p.y,
+        msg: !p.grenades ? "Out of grenades" : "Wait for the next wave",
+      });
+      return;
+    }
+    p.grenades--;
+    if (!p.grenades && p.slot === GRENADE) p.slot = p.gun;
+    const target = grenadeTarget(p, c);
+    this.w.grenades.push({
+      who: p.id,
+      x: p.x,
+      y: p.y,
+      tx: target.x,
+      ty: target.y,
+      end: this.w.tick + equipment[GRENADE].flight,
+    });
+    this.events.push({ type: "toss", x: p.x, y: p.y, who: p.id });
+  }
+  light(wall: Wall) {
+    if (!wall.fuse) wall.fuse = this.w.tick + equipment[BLAST_WALL].fuse;
+  }
+  explode(hit: Impact, kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL) {
+    const w = this.w,
+      { radius, damage } = equipment[kind];
+    const { tx: x, ty: y, who } = hit;
+    const owner = w.players.find((p) => p.id === who);
+    const before = w.kills,
+      wood = w.wood;
+    const targets = this.nearby(x, y, radius);
+    // A tile query must award drops in the same order as a full scan.
+    if (this.indexed && canDrop(w)) targets.sort((a, b) => a.id - b.id);
+    for (const z of targets) {
+      if ((coord(z.x) - x) ** 2 + (coord(z.y) - y) ** 2 <= radius ** 2)
+        this.damageZombie(z, damage, owner, hit);
+    }
+    // Only blast walls react. Each link gets its own short, visible countdown.
+    for (const wall of w.walls) {
+      if (wall.kind !== BLAST_WALL || wall.fuse) continue;
+      const dx = Math.max(0, Math.abs(coord(wall.x) - x) - (wall.vertical ? 0 : S));
+      const dy = Math.max(0, Math.abs(coord(wall.y) - y) - (wall.vertical ? S : 0));
+      if (dx * dx + dy * dy <= radius ** 2) this.light(wall);
+    }
+    const kills = w.kills - before,
+      planks = w.wood - wood;
+    let msg = kills > 1 ? kills + " kills" : "";
+    if (planks) msg += (msg ? "   " : "") + "+" + planks + (planks === 1 ? " plank" : " planks");
+    this.events.push({ type: "burst", x, y, who, radius, msg });
+  }
+  resolveExplosives() {
+    const w = this.w;
+    while (w.grenades.length && w.grenades[0].end <= w.tick) this.explode(w.grenades.shift()!, GRENADE);
+    for (let i = 0; i < w.rockets.length; i++) {
+      const r = w.rockets[i];
+      if (r.start === w.tick) continue;
+      const from = rocketPoint(r, w.tick - 1),
+        to = rocketPoint(r, w.tick);
+      const dx = to.x - from.x,
+        dy = to.y - from.y;
+      // Sweep the full step, so a moving zombie cannot slip between updates.
+      let contact = Infinity;
+      for (const z of this.nearby(from.x, from.y, 28)) {
+        if (z.hp <= 0) continue;
+        const x = coord(z.x) - from.x,
+          y = coord(z.y) - from.y;
+        const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
+        if (t < contact && (x - dx * t) ** 2 + (y - dy * t) ** 2 <= 9 ** 2) contact = t;
+      }
+      if (contact === Infinity && w.tick < r.end) continue;
+      const t = Math.min(1, contact);
+      this.explode({ who: r.who, tx: from.x + Math.round(dx * t), ty: from.y + Math.round(dy * t) }, BAZOOKA);
+      w.rockets.splice(i--, 1);
+    }
+    for (let i = w.walls.length - 1; i >= 0; i--) {
+      const wall = w.walls[i];
+      if (!wall.fuse || wall.fuse > w.tick) continue;
+      this.remove(wall);
+      this.explode({ who: wall.who, tx: coord(wall.x), ty: coord(wall.y) }, BLAST_WALL);
+    }
+  }
+  strike(wall: Wall, z: Zombie, force: number) {
+    wall.pressure += force;
+    if (wall.kind === BLAST_WALL) this.light(wall);
+    if (wall.kind === SPIKES) {
+      this.damageZombie(
+        z,
+        equipment[SPIKES].damage,
+        this.w.players.find((p) => p.id === wall.who),
+      );
+    }
+  }
+  shift(z: Zombie, i: number) {
+    z.from = idx(z.x, z.y);
+    z.moved = this.w.tick;
+    this.crowd[z.from] = 0;
+    if (this.indexed) {
+      this.byTile[z.from] = undefined;
+      this.byTile[i] = z;
+    }
+    z.x = i % COLS;
+    z.y = Math.floor(i / COLS);
+    this.crowd[i] = z.id;
+  }
+  // The horde shares one field of distances to living players. Only compute
+  // an alternate route if someone left walls behind away from the camp.
+  paths(targets: Player[]) {
+    const key = targets.map(cell).join(",");
+    if (this.sources === key) return;
+    this.sources = key;
+    this.flood(targets, this.distance, directRoutes);
+    this.distantWalls = this.w.walls.some((wall) => this.distance[idx(wall.x, wall.y)] > CAMP_RADIUS);
+    if (this.distantWalls) {
+      this.detourRoutes ??= new Routes(this.barriers);
+      this.flood(targets, this.detour, this.detourRoutes);
+    }
+  }
+  private flood(targets: Player[], d: Uint16Array, routes: Routes) {
+    const q = this.queue,
+      avoidWalls = d === this.detour;
+    d.fill(65535);
+    let start = 0,
+      end = 0;
+    for (const p of targets) {
+      const i = cell(p);
+      if (d[i]) {
+        d[i] = 0;
+        this.goal[i] = i;
+        q[end++] = i;
+      }
+    }
+    while (start < end) {
+      const i = q[start++];
+      for (let k = i * 8; k < routes.end[i]; k++) {
+        const j = routes.tiles[k];
+        if (d[j] !== 65535) continue;
+        d[j] = d[i] + 1;
+        if (!avoidWalls) this.goal[j] = this.goal[i];
+        q[end++] = j;
+      }
+    }
+  }
+  horde() {
+    const w = this.w,
+      targets = living(w);
+    this.paths(targets);
+    for (const a of w.walls) a.pressure = 0;
+    for (const z of w.zombies) {
+      const i = idx(z.x, z.y);
+      const type = variants[z.kind];
+      if (z.hit) z.hit--;
+      const ready = --z.delay <= 0;
+      if (ready) z.delay = type.stepTicks;
+      // Take short detours around abandoned barricades. At the camp, or
+      // against a sealed perimeter, keep pushing directly into the walls.
+      const direct = this.distance[i];
+      const path =
+        this.distantWalls && direct > CAMP_RADIUS && this.detour[i] <= direct + CAMP_RADIUS
+          ? this.detour
+          : this.distance;
+      const dist = path[i];
+      if (dist <= 1) {
+        if (ready)
+          for (const p of targets) {
+            if (p.health <= 0 || Math.abs(p.x - coord(z.x)) > 18 || Math.abs(p.y - coord(z.y)) > 18) continue;
+            if (this.ray(coord(z.x), coord(z.y), (p.x - coord(z.x)) / 12, (p.y - coord(z.y)) / 12, 12) < 12)
+              continue;
+            const side = idx(z.x, grid(p.y)),
+              other = idx(grid(p.x), z.y);
+            // At a corner the target can be one diagonal step away but behind
+            // timber. Keep attacking that timber instead of waiting forever.
+            const corner = this.barriers[side] ?? this.barriers[other];
+            if (corner) {
+              this.strike(corner, z, type.force);
+              break;
+            }
+            if (p.inv) continue;
+            p.health = Math.max(0, p.health - type.bite);
+            p.inv = 18;
+            this.events.push({ type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id });
+            break;
+          }
+        continue;
+      }
+      if (!ready) continue;
+      let best = -1,
+        score = dist * 16 + 6;
+      let wall: Wall | undefined,
+        wallDir = 0;
+      const offset = (z.id + w.tick) % 4;
+      // Break ties in the direction of the target. Stagger straight and
+      // diagonal steps by slope so everyone doesn't merge into four lines.
+      const goal = this.goal[i],
+        dx = (goal % COLS) - z.x,
+        dy = Math.floor(goal / COLS) - z.y,
+        ax = Math.abs(dx),
+        ay = Math.abs(dy);
+      const roll = (z.id * 37 + Math.floor(w.tick / type.stepTicks) * 71) % 101;
+      const diagonal = roll * Math.max(ax, ay) < 101 * Math.min(ax, ay);
+      const route =
+        (ax >= ay || diagonal ? Math.sign(dx) : 0) + (ay >= ax || diagonal ? Math.sign(dy) * COLS : 0);
+      for (let k = 0; k < 8; k++) {
+        const dir = (k < 4 ? 0 : 4) + ((k + offset) % 4);
+        const step = dirs[dir],
+          j = i + step,
+          v = path[j];
+        if (v > dist || terrain[j]) continue;
+        if (dir >= 4) {
+          const a = i + dirs[dir - 4],
+            b = i + dirs[(dir - 3) % 4];
+          if (terrain[a] || terrain[b] || this.barriers[a] || this.barriers[b]) continue;
+        }
+        const b = this.barriers[j];
+        if (b) {
+          if (v < dist && dir < 4) {
+            wall = b;
+            wallDir = step;
+          }
+          continue;
+        }
+        if (this.crowd[j] || v === 0) continue;
+        const s = v * 16 + (step === route ? 0 : dir >= 4 ? 2 : 1);
+        if (s < score) {
+          best = j;
+          score = s;
+        }
+      }
+      if (wall && (best < 0 || path[best] >= dist)) {
+        let force: number = type.force;
+        for (let n = 1; n < 5; n++) {
+          if (!this.crowd[i - n * wallDir]) break;
+          force += 2;
+        }
+        this.strike(wall, z, force);
+      } else if (best >= 0 && (path[best] < dist || (z.id + Math.floor(w.tick / type.stepTicks)) % 5 === 0))
+        this.shift(z, best);
+    }
+    for (let i = w.walls.length - 1; i >= 0; i--) {
+      const wall = w.walls[i];
+      if (!wall.fuse && wall.pressure && (wall.hp -= wall.pressure) <= 0) {
+        this.remove(wall);
+        this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
+      }
+    }
+  }
+  // The prediction path uses a copy of one player and collects cosmetic
+  // events only. Inventory, construction, kills and health stay authoritative.
+  control(p: Player, c: Command, preview?: Effect[]) {
+    const w = this.w;
+    if (!p.health) return;
+    if (p.inv && w.wave) p.inv--;
+    const pace = cooldownStep(p);
+    if (p.rapid && !w.intermission) p.rapid--;
+    if (c.slot !== undefined) {
+      if (equipment[c.slot].after > cleared(w)) {
+        p.cool = Math.max(0, p.cool - pace);
+        this.move(p, c);
+        return;
+      }
+      p.slot = hasSupply(p, c.slot) ? c.slot : c.slot === GRENADE ? p.gun : PISTOL;
+      if (p.slot !== GRENADE && !isStructure(p.slot)) p.gun = p.slot;
+    }
+    if (!preview) {
+      if (c.action === 3) this.toss(p, c);
+      else if (c.action) this.build(p, c);
+    }
+    this.move(p, c);
+    // Advance just the gun twice during rapid fire. This also doubles odd
+    // firing rates and the minigun without repeating movement or throws.
+    for (let t = 0; t < pace; t++) {
+      if (p.cool) p.cool--;
+      if (!c.fire || p.cool) continue;
+      const gun = p.gun;
+      this.fire(p, c, preview);
+      if (!p.cool || gun !== p.gun) break;
+    }
+  }
+  step(frame: Frame, skip = false) {
+    const w = this.w;
+    this.events = [];
+    if (w.over) return;
+    w.tick++;
+    // All drops have the same lifetime and stay in creation order.
+    while (w.crates.length && w.crates[0].end <= w.tick) w.crates.shift();
+    const priorKills = w.kills;
+    this.indexCombat();
+    for (const p of w.players) {
+      if (p.health <= 0) {
+        // A rescuer taking bites or still protected from their own revive
+        // can't sustain an endless chain of revives in a packed group.
+        const near = w.players.some(
+          (q) =>
+            q.health > 0 && (!q.inv || q.health === 100) && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < 36 ** 2,
+        );
+        p.revive = near ? p.revive + 1 : 0;
+        if (p.revive >= REVIVE_TICKS) {
+          p.health = 60;
+          p.inv = 60;
+          p.revive = 0;
+          this.events.push({ type: "revive", x: p.x, y: p.y, who: p.id });
+        }
+        continue;
+      }
+      const command = frame[p.id] ?? idle();
+      this.control(p, command);
+      // Only confirmed movement can win a shared pickup. The next player
+      // sees the remaining crates, even when both arrive on the same tick.
+      if (w.crates.length && (command.dx || command.dy)) this.collect(p);
+    }
+    this.resolveExplosives();
+    this.indexed = false;
+    if (w.kills !== priorKills) w.zombies = w.zombies.filter((z) => z.hp > 0);
+    if (w.intermission) {
+      if (--w.intermission === 0 || skip) {
+        w.wave++;
+        this.startWave();
+      }
+      return;
+    }
+    if (w.spawning && --w.countdown <= 0) {
+      // Space larger packs out slightly when their size increases.
+      const extra = Math.floor(w.wave / 5);
+      const batch = Math.min(w.spawning, w.peak * (1 + extra), ACTIVE_LIMIT - w.zombies.length);
+      this.spawnBatch(batch);
+      w.countdown = Math.max(3, 10 - w.wave + 2 * extra);
+    }
+    const before = w.kills;
+    this.horde();
+    if (before !== w.kills) w.zombies = w.zombies.filter((z) => z.hp > 0);
+    if (!living(w).length) {
+      w.over = true;
+      return;
+    }
+    if (
+      !w.zombies.length &&
+      !w.spawning &&
+      !w.rockets.length &&
+      !w.grenades.length &&
+      !w.walls.some((a) => a.fuse)
+    ) {
+      w.intermission = BREAK_TICKS;
+      w.wood += Math.max(0, Math.min(CLEAR_PLANKS, plankLimit(w) - w.wood));
+      for (const p of w.players) {
+        for (const item of equipment)
+          if ("stock" in item && item.after <= w.wave)
+            p[item.stock] = Math.min(item.capacity, p[item.stock] + item.refill);
+        p.health = Math.min(100, p.health ? p.health + 22 : 60);
+        p.revive = 0;
+      }
+    }
+  }
+}
+
+// A cheap drift check includes ordering, random state and gameplay timers.
+export function checksum(w: World) {
+  let h = 2166136261;
+  const add = (n: number) => {
+    h = Math.imul(h ^ n, 16777619);
+  };
+  for (const n of [
+    w.seed,
+    w.tick,
+    w.wave,
+    w.peak,
+    w.spawning,
+    w.spawned,
+    w.countdown,
+    w.intermission,
+    w.kills,
+    w.wood,
+    w.nextId,
+    +w.over,
+  ])
+    add(n);
+  for (const p of w.players) for (const n of Object.values(p)) add(n);
+  for (const g of w.grenades) for (const n of Object.values(g)) add(n);
+  for (const r of w.rockets) for (const n of Object.values(r)) add(n);
+  if (w.lastDrop !== undefined) add(w.lastDrop);
+  for (const b of w.crates) {
+    add(b.x);
+    add(b.y);
+    add(b.end);
+  }
+  for (const z of w.zombies) {
+    add(z.id);
+    add(z.kind);
+    add(z.x);
+    add(z.y);
+    add(z.hp);
+    add(z.delay);
+  }
+  for (const a of w.walls) {
+    add(a.x);
+    add(a.kind);
+    add(a.y);
+    add(+a.vertical);
+    add(a.hp);
+    add(a.who);
+    add(a.fuse);
+  }
+  return h >>> 0;
+}
+
+// Include transient animation state, too, for the one-time takeover check.
+// The cheaper periodic drift check stays compatible with older browsers.
+export function checkpointHash(w: World) {
+  let h = checksum(w);
+  for (const z of w.zombies) {
+    h = Math.imul(h ^ z.from, 16777619);
+    h = Math.imul(h ^ z.moved, 16777619);
+    h = Math.imul(h ^ z.hit, 16777619);
+  }
+  for (const a of w.walls) h = Math.imul(h ^ a.pressure, 16777619);
+  return h >>> 0;
+}
+
+// A returning player often has the replacement's exact copy, apart from the
+// people who just left. Build the candidate without mutating the old world.
+// If even one field differs the caller must request a private snapshot.
+export function resumeCheckpoint(
+  previous: World | undefined,
+  roster: number[],
+  checkpoint: { tick: number; hash: number },
+): World | undefined {
+  if (!previous || previous.tick !== checkpoint.tick) return;
+  const keep = new Set(roster);
+  const players = previous.players.filter((p) => keep.has(p.id));
+  const next = { ...previous, players, over: previous.over || !players.some((p) => p.health) };
+  if (players.length === keep.size && checkpointHash(next) === checkpoint.hash) return next;
+  // A last-moment membership message can reach the new coordinator just
+  // before the old one exits. Replay the same deterministic admission on
+  // an isolated candidate, then accept it only if the entire copy matches.
+  if (players.length >= keep.size || previous.over) return;
+  const present = new Set(players.map((p) => p.id));
+  const game = new Game([], 0, { ...previous, players: previous.players.slice() });
+  for (const id of keep) if (!present.has(id) && !game.addPlayer(id)) return;
+  game.w.players = game.w.players.filter((p) => keep.has(p.id));
+  if (checkpointHash(game.w) === checkpoint.hash) return game.w;
+}

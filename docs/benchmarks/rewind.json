@@ -1,0 +1,35 @@
+{
+  "started": "2026-12-13T01:07:01.332Z",
+  "browser": "149.0.7827.55",
+  "players": 46,
+  "rendered": 2,
+  "cases": [
+    {
+      "rewind": false,
+      "lead": 2,
+      "survivors": 45,
+      "stepsAfter": 40,
+      "requests": 44,
+      "fullCopies": 44,
+      "fullBytes": 2275768
+    },
+    {
+      "rewind": true,
+      "lead": 2,
+      "survivors": 45,
+      "stepsAfter": 40,
+      "requests": 0,
+      "fullCopies": 0,
+      "fullBytes": 0
+    },
+    {
+      "rewind": true,
+      "lead": 13,
+      "survivors": 45,
+      "stepsAfter": 40,
+      "requests": 44,
+      "fullCopies": 44,
+      "fullBytes": 2300892
+    }
+  ]
+}

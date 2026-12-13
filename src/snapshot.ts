@@ -1,0 +1,114 @@
+import { COLS, ROWS, GRENADE, isSlot, isStructure, variants, type World } from "./game.ts";
+import { MAX_PLAYERS } from "./session.ts";
+
+// Repeated field names dominate the full copy sent on a mid-game join.
+// Keep JSON's exact numbers and existing ordered transport. Both sides use
+// a fixed, versioned column order. A new field must be accounted for here.
+const tables = ["players", "zombies", "walls", "grenades", "rockets", "crates"] as const;
+type Table = (typeof tables)[number];
+type Columns<T> = { [K in keyof T]-?: 0 };
+const fields = {
+  players: {
+    id: 0,
+    x: 0,
+    y: 0,
+    face: 0,
+    health: 0,
+    inv: 0,
+    cool: 0,
+    slot: 0,
+    gun: 0,
+    ammo: 0,
+    grenades: 0,
+    shells: 0,
+    rockets: 0,
+    belt: 0,
+    walk: 0,
+    revive: 0,
+    kills: 0,
+    rapid: 0,
+  },
+  zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0 },
+  walls: { x: 0, y: 0, vertical: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
+  grenades: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0 },
+  rockets: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0, start: 0 },
+  crates: { x: 0, y: 0, end: 0 },
+} satisfies { [K in Table]: Columns<World[K][number]> };
+const layout = tables.map((table) => ({ table, columns: Object.keys(fields[table]) }));
+type Row = (number | boolean | null)[];
+type Snapshot = Omit<World, Table> & Record<Table, Row[]>;
+const counters = [
+  "seed",
+  "tick",
+  "wave",
+  "peak",
+  "spawning",
+  "spawned",
+  "countdown",
+  "intermission",
+  "kills",
+  "wood",
+  "nextId",
+] as const;
+const isGun = (value: unknown) => isSlot(value) && value !== GRENADE && !isStructure(value);
+
+export function packWorld(world: World) {
+  const packed = { ...world } as unknown as Snapshot;
+  for (const { table, columns } of layout) {
+    const source: Record<string, number | boolean | undefined>[] = world[table];
+    const rows: Row[] = [];
+    for (const entity of source) {
+      const row: Row = [];
+      for (const column of columns) row.push(entity[column] ?? null);
+      rows.push(row);
+    }
+    packed[table] = rows;
+  }
+  return packed;
+}
+
+export function unpackWorld(packed: Snapshot): World | undefined {
+  if (
+    !packed ||
+    packed.tick < 0 ||
+    typeof packed.over !== "boolean" ||
+    counters.some((key) => !Number.isSafeInteger(packed[key])) ||
+    (packed.lastDrop !== undefined && !Number.isSafeInteger(packed.lastDrop))
+  )
+    return;
+  const world = { ...packed } as Record<string, unknown>;
+  for (const { table, columns } of layout) {
+    const rows = packed[table];
+    const max = table === "players" ? MAX_PLAYERS : Math.max(COLS * ROWS, MAX_PLAYERS * 4);
+    if (!Array.isArray(rows) || rows.length > max) return;
+    const entities = [];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== columns.length) return;
+      const entity: Record<string, number | boolean> = {};
+      for (let i = 0; i < columns.length; i++) {
+        const value = row[i],
+          name = columns[i];
+        if (value === null && name === "rapid") continue;
+        if (name === "vertical" ? typeof value !== "boolean" : !Number.isSafeInteger(value)) return;
+        entity[name] = value!;
+      }
+      entities.push(entity);
+    }
+    world[table] = entities;
+  }
+  // Avoid invalid lookups in the simulation and renderer when a peer
+  // supplies an incomplete copy or an unknown item or enemy type.
+  const result = world as World;
+  const ids = new Set<number>();
+  if (!result.players.length) return;
+  for (const p of result.players) {
+    if (p.id < 1 || p.id > 0xffffffff || ids.has(p.id) || !isSlot(p.slot) || !isGun(p.gun)) return;
+    ids.add(p.id);
+  }
+  if (
+    result.zombies.some((z) => !variants[z.kind]) ||
+    result.walls.some((b) => !isSlot(b.kind) || !isStructure(b.kind))
+  )
+    return;
+  return result;
+}

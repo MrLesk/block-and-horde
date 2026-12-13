@@ -1,0 +1,1988 @@
+{
+  "format": 2,
+  "started": "2026-12-13T03:47:14.507Z",
+  "config": {
+    "seconds": 18,
+    "warmup": 4,
+    "seed": 24819,
+    "rtt": 0,
+    "jitter": 0,
+    "stall": 0,
+    "direct": 100,
+    "audio": true,
+    "handoff": true,
+    "liveExit": false,
+    "relay": false,
+    "site": "local"
+  },
+  "pairs": 3,
+  "scenarios": [
+    {
+      "players": 10,
+      "layout": "split",
+      "render": 10
+    },
+    {
+      "players": 100,
+      "layout": "split",
+      "render": 10
+    }
+  ],
+  "trials": [
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 0,
+      "mode": "baseline",
+      "seed": 24819,
+      "initialHash": 945032893,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 262,
+      "checks": 4859,
+      "samples": 4860,
+      "minSamples": 540,
+      "maxSamples": 540,
+      "pending": 1,
+      "noSeparateReply": 0.18518518518518517,
+      "maxPending": 1,
+      "unmatched": 0,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 126098,
+      "delayedPackets": 0,
+      "delay": 41,
+      "typical": 38.8,
+      "renderedDelay": 41,
+      "localDraw": 8.2,
+      "localDraws": 4484,
+      "inactive": 374,
+      "activeSamples": 4486,
+      "delayP99": 42,
+      "frame": 10,
+      "frameP99": 10.8,
+      "cpu": 84.83,
+      "up": 3.297,
+      "traffic": 5.731727272727273,
+      "handoff": 1076
+    },
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 0,
+      "mode": "preview",
+      "seed": 24819,
+      "initialHash": 945032893,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 276,
+      "checks": 4858,
+      "samples": 4864,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 6,
+      "noSeparateReply": 0.18518518518518517,
+      "maxPending": 1,
+      "unmatched": 0,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 2,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 0.4,
+      "addressed": 5400,
+      "assigned": 5400,
+      "unassigned": 600,
+      "corrected": 20,
+      "verified": 5400,
+      "remote": 2204,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 6320,
+      "allBytes": 132890,
+      "delayedPackets": 0,
+      "delay": 39.7,
+      "typical": 37.7,
+      "renderedDelay": 39.7,
+      "localDraw": 8.8,
+      "localDraws": 4574,
+      "inactive": 289,
+      "activeSamples": 4575,
+      "delayP99": 40.9,
+      "frame": 9.9,
+      "frameP99": 10.4,
+      "cpu": 85.06,
+      "up": 3.4571666666666667,
+      "traffic": 6.040454545454545,
+      "handoff": 1075
+    },
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 1,
+      "mode": "preview",
+      "seed": 24820,
+      "initialHash": 924879700,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 261,
+      "checks": 4852,
+      "samples": 4863,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 9,
+      "noSeparateReply": 0.5555555555555556,
+      "maxPending": 1,
+      "unmatched": 0.04120313143798929,
+      "fps": 120,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 3,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 0.5,
+      "addressed": 5400,
+      "assigned": 5400,
+      "unassigned": 600,
+      "corrected": 45,
+      "verified": 5400,
+      "remote": 2233,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 7476,
+      "allBytes": 134030,
+      "delayedPackets": 0,
+      "delay": 41.7,
+      "typical": 40.5,
+      "renderedDelay": 41.7,
+      "localDraw": 8.9,
+      "localDraws": 4559,
+      "inactive": 297,
+      "activeSamples": 4566,
+      "delayP99": 42.4,
+      "frame": 10,
+      "frameP99": 10.3,
+      "cpu": 77.33,
+      "up": 3.505444444444444,
+      "traffic": 6.092272727272727,
+      "handoff": 1075
+    },
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 1,
+      "mode": "baseline",
+      "seed": 24820,
+      "initialHash": 924879700,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 216,
+      "checks": 4854,
+      "samples": 4859,
+      "minSamples": 539,
+      "maxSamples": 540,
+      "pending": 5,
+      "noSeparateReply": 0.18518518518518517,
+      "maxPending": 1,
+      "unmatched": 0,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 126949,
+      "delayedPackets": 0,
+      "delay": 39.5,
+      "typical": 35.8,
+      "renderedDelay": 39.5,
+      "localDraw": 8.8,
+      "localDraws": 4704,
+      "inactive": 153,
+      "activeSamples": 4706,
+      "delayP99": 42.4,
+      "frame": 9.9,
+      "frameP99": 10.3,
+      "cpu": 84.63,
+      "up": 3.3445,
+      "traffic": 5.770409090909091,
+      "handoff": 1080
+    },
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 2,
+      "mode": "baseline",
+      "seed": 24821,
+      "initialHash": 1905629491,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 266,
+      "checks": 4857,
+      "samples": 4863,
+      "minSamples": 539,
+      "maxSamples": 541,
+      "pending": 6,
+      "noSeparateReply": 0.18518518518518517,
+      "maxPending": 1,
+      "unmatched": 0,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 126363,
+      "delayedPackets": 0,
+      "delay": 41.3,
+      "typical": 38.3,
+      "renderedDelay": 41.3,
+      "localDraw": 8.7,
+      "localDraws": 4527,
+      "inactive": 332,
+      "activeSamples": 4531,
+      "delayP99": 42.9,
+      "frame": 9.9,
+      "frameP99": 10.4,
+      "cpu": 85.22,
+      "up": 3.3095,
+      "traffic": 5.743772727272727,
+      "handoff": 1096
+    },
+    {
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pair": 2,
+      "mode": "preview",
+      "seed": 24821,
+      "initialHash": 1905629491,
+      "browser": "149.0.7827.55",
+      "links": 9,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 267,
+      "checks": 4854,
+      "samples": 4860,
+      "minSamples": 540,
+      "maxSamples": 540,
+      "pending": 6,
+      "noSeparateReply": 0.18518518518518517,
+      "maxPending": 1,
+      "unmatched": 0,
+      "fps": 120,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 2,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 0.4,
+      "addressed": 5400,
+      "assigned": 5400,
+      "unassigned": 600,
+      "corrected": 18,
+      "verified": 5400,
+      "remote": 2151,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 6343,
+      "allBytes": 132013,
+      "delayedPackets": 0,
+      "delay": 40.2,
+      "typical": 35.8,
+      "renderedDelay": 40.2,
+      "localDraw": 8.5,
+      "localDraws": 4324,
+      "inactive": 530,
+      "activeSamples": 4330,
+      "delayP99": 40.7,
+      "frame": 9.9,
+      "frameP99": 10.3,
+      "cpu": 84.05,
+      "up": 3.4104444444444444,
+      "traffic": 6.000590909090909,
+      "handoff": 1085
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 0,
+      "mode": "baseline",
+      "seed": 24819,
+      "initialHash": 205117036,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 2118,
+      "checks": 53263,
+      "samples": 53505,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 85,
+      "noSeparateReply": 1.2939001848428835,
+      "maxPending": 2,
+      "unmatched": 0.29389741669786595,
+      "fps": 119.8,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 6000637,
+      "delayedPackets": 0,
+      "delay": 58.1,
+      "typical": 42.8,
+      "renderedDelay": 48.8,
+      "localDraw": 10.9,
+      "localDraws": 4857,
+      "inactive": 6,
+      "activeSamples": 4858,
+      "delayP99": 61,
+      "frame": 11.1,
+      "frameP99": 13.3,
+      "cpu": 183.89,
+      "up": 221.09516666666667,
+      "traffic": 272.7562272727273,
+      "handoff": 1499
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 0,
+      "mode": "preview",
+      "seed": 24819,
+      "initialHash": 205117036,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 1977,
+      "checks": 53372,
+      "samples": 53498,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 56,
+      "noSeparateReply": 1.1111111111111112,
+      "maxPending": 1,
+      "unmatched": 0.13098312188915084,
+      "fps": 119.8,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 2,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 2.7,
+      "addressed": 59400,
+      "assigned": 54000,
+      "unassigned": 6000,
+      "corrected": 150,
+      "verified": 54000,
+      "remote": 20999,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 41073,
+      "allBytes": 5983086,
+      "delayedPackets": 0,
+      "delay": 56.8,
+      "typical": 37.7,
+      "renderedDelay": 43.6,
+      "localDraw": 9.7,
+      "localDraws": 4804,
+      "inactive": 60,
+      "activeSamples": 4807,
+      "delayP99": 60.2,
+      "frame": 11,
+      "frameP99": 12.9,
+      "cpu": 183.8,
+      "up": 217.85372222222222,
+      "traffic": 271.9584545454545,
+      "handoff": 1523
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 1,
+      "mode": "preview",
+      "seed": 24820,
+      "initialHash": 1917573957,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 2034,
+      "checks": 53221,
+      "samples": 53484,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 97,
+      "noSeparateReply": 1.2939001848428835,
+      "maxPending": 2,
+      "unmatched": 0.3109371195234795,
+      "fps": 119.7,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 2,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 5.4,
+      "addressed": 59400,
+      "assigned": 54000,
+      "unassigned": 6000,
+      "corrected": 350,
+      "verified": 54000,
+      "remote": 20989,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 42909,
+      "allBytes": 5980988,
+      "delayedPackets": 0,
+      "delay": 65.7,
+      "typical": 51.4,
+      "renderedDelay": 63.4,
+      "localDraw": 10,
+      "localDraws": 4860,
+      "inactive": 0,
+      "activeSamples": 4864,
+      "delayP99": 71.8,
+      "frame": 11.3,
+      "frameP99": 12.7,
+      "cpu": 188.23,
+      "up": 217.1977222222222,
+      "traffic": 271.8630909090909,
+      "handoff": 1440
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 1,
+      "mode": "baseline",
+      "seed": 24820,
+      "initialHash": 1917573957,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 2047,
+      "checks": 53413,
+      "samples": 53512,
+      "minSamples": 540,
+      "maxSamples": 541,
+      "pending": 86,
+      "noSeparateReply": 1.2962962962962963,
+      "maxPending": 1,
+      "unmatched": 0.024332721895706212,
+      "fps": 119.8,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 5995691,
+      "delayedPackets": 0,
+      "delay": 53.1,
+      "typical": 38.7,
+      "renderedDelay": 53.1,
+      "localDraw": 9.6,
+      "localDraws": 4865,
+      "inactive": 0,
+      "activeSamples": 4865,
+      "delayP99": 57.7,
+      "frame": 11.3,
+      "frameP99": 13.4,
+      "cpu": 182.45,
+      "up": 219.1712777777778,
+      "traffic": 272.5314090909091,
+      "handoff": 1459
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 2,
+      "mode": "baseline",
+      "seed": 24821,
+      "initialHash": 3999206074,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 2080,
+      "checks": 53268,
+      "samples": 53480,
+      "minSamples": 539,
+      "maxSamples": 541,
+      "pending": 38,
+      "noSeparateReply": 1.1111111111111112,
+      "maxPending": 1,
+      "unmatched": 0.32558661726731786,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 0,
+      "addressed": 0,
+      "assigned": 0,
+      "unassigned": 0,
+      "corrected": 0,
+      "verified": 0,
+      "remote": 0,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 0,
+      "allBytes": 5956675,
+      "delayedPackets": 0,
+      "delay": 56.1,
+      "typical": 38.6,
+      "renderedDelay": 42.3,
+      "localDraw": 9.2,
+      "localDraws": 4856,
+      "inactive": 0,
+      "activeSamples": 4860,
+      "delayP99": 57.7,
+      "frame": 11.1,
+      "frameP99": 12.6,
+      "cpu": 181.18,
+      "up": 217.28566666666666,
+      "traffic": 270.75795454545454,
+      "handoff": 1493
+    },
+    {
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pair": 2,
+      "mode": "preview",
+      "seed": 24821,
+      "initialHash": 3999206074,
+      "browser": "149.0.7827.55",
+      "links": 99,
+      "forwarded": 0,
+      "steps": 660,
+      "kills": 1968,
+      "checks": 53288,
+      "samples": 53535,
+      "minSamples": 539,
+      "maxSamples": 542,
+      "pending": 97,
+      "noSeparateReply": 1.478743068391867,
+      "maxPending": 2,
+      "unmatched": 0.2806991279613758,
+      "fps": 119.9,
+      "tps": 30,
+      "stalls": 0,
+      "peakOwners": 3,
+      "decisions": 18,
+      "multiple": 16,
+      "planningP95": 1.9,
+      "addressed": 59400,
+      "assigned": 54000,
+      "unassigned": 6000,
+      "corrected": 149,
+      "verified": 54000,
+      "remote": 20973,
+      "missed": 0,
+      "mismatches": 0,
+      "observationBytes": 40977,
+      "allBytes": 5943389,
+      "delayedPackets": 0,
+      "delay": 62.6,
+      "typical": 37.2,
+      "renderedDelay": 50.1,
+      "localDraw": 9.9,
+      "localDraws": 4446,
+      "inactive": 415,
+      "activeSamples": 4447,
+      "delayP99": 67,
+      "frame": 11.2,
+      "frameP99": 12.6,
+      "cpu": 180.21,
+      "up": 216.17955555555557,
+      "traffic": 270.1540454545455,
+      "handoff": 1536
+    }
+  ],
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "arch": "arm64",
+    "os": "darwin",
+    "node": "v24.13.0"
+  },
+  "source": "9d80a201599968f1",
+  "driver": "0d246acd8ea01307",
+  "previous": "4807c40d020c537f",
+  "comparisons": [
+    {
+      "scope": "preview",
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            41,
+            39.5,
+            41.3
+          ],
+          "b": [
+            39.7,
+            41.7,
+            40.2
+          ],
+          "base": 41,
+          "next": 40.2,
+          "delta": -0.7999999999999972,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            38.8,
+            35.8,
+            38.3
+          ],
+          "b": [
+            37.7,
+            40.5,
+            35.8
+          ],
+          "base": 38.3,
+          "next": 37.7,
+          "delta": -0.5999999999999943,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            8.2,
+            8.8,
+            8.7
+          ],
+          "b": [
+            8.8,
+            8.9,
+            8.5
+          ],
+          "base": 8.7,
+          "next": 8.8,
+          "delta": 0.10000000000000142,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0.04120313143798929,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            10,
+            9.9,
+            9.9
+          ],
+          "b": [
+            9.9,
+            10,
+            9.9
+          ],
+          "base": 9.9,
+          "next": 9.9,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            84.83,
+            84.63,
+            85.22
+          ],
+          "b": [
+            85.06,
+            77.33,
+            84.05
+          ],
+          "base": 84.83,
+          "next": 84.05,
+          "delta": -0.7800000000000011,
+          "limit": 4.2415,
+          "status": "within"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            3.297,
+            3.3445,
+            3.3095
+          ],
+          "b": [
+            3.4571666666666667,
+            3.505444444444444,
+            3.4104444444444444
+          ],
+          "base": 3.3095,
+          "next": 3.4571666666666667,
+          "delta": 0.14766666666666683,
+          "limit": 0.25,
+          "status": "within"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            5.731727272727273,
+            5.770409090909091,
+            5.743772727272727
+          ],
+          "b": [
+            6.040454545454545,
+            6.092272727272727,
+            6.000590909090909
+          ],
+          "base": 5.743772727272727,
+          "next": 6.040454545454545,
+          "delta": 0.2966818181818178,
+          "limit": 0.5,
+          "status": "within"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1076,
+            1080,
+            1096
+          ],
+          "b": [
+            1075,
+            1075,
+            1085
+          ],
+          "base": 1080,
+          "next": 1075,
+          "delta": -5,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "close",
+      "regression": false
+    },
+    {
+      "scope": "baseline-change",
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            41.7,
+            40.1,
+            41.1
+          ],
+          "b": [
+            41,
+            39.5,
+            41.3
+          ],
+          "base": 41.1,
+          "next": 41,
+          "delta": -0.10000000000000142,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            38.9,
+            39.3,
+            39.8
+          ],
+          "b": [
+            38.8,
+            35.8,
+            38.3
+          ],
+          "base": 39.3,
+          "next": 38.3,
+          "delta": -1,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            8.1,
+            8.8,
+            8.8
+          ],
+          "b": [
+            8.2,
+            8.8,
+            8.7
+          ],
+          "base": 8.8,
+          "next": 8.7,
+          "delta": -0.10000000000000142,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            9.9,
+            9.8,
+            9.9
+          ],
+          "b": [
+            10,
+            9.9,
+            9.9
+          ],
+          "base": 9.9,
+          "next": 9.9,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            73.38,
+            74.64,
+            82.48
+          ],
+          "b": [
+            84.83,
+            84.63,
+            85.22
+          ],
+          "base": 74.64,
+          "next": 84.83,
+          "delta": 10.189999999999998,
+          "limit": 3.732,
+          "status": "worse"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            3.277,
+            3.4305,
+            3.43
+          ],
+          "b": [
+            3.297,
+            3.3445,
+            3.3095
+          ],
+          "base": 3.43,
+          "next": 3.3095,
+          "delta": -0.12050000000000027,
+          "limit": 0.25,
+          "status": "within"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            5.715272727272727,
+            5.848136363636364,
+            5.845090909090909
+          ],
+          "b": [
+            5.731727272727273,
+            5.770409090909091,
+            5.743772727272727
+          ],
+          "base": 5.845090909090909,
+          "next": 5.743772727272727,
+          "delta": -0.10131818181818186,
+          "limit": 0.5,
+          "status": "within"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1114,
+            1083,
+            1099
+          ],
+          "b": [
+            1076,
+            1080,
+            1096
+          ],
+          "base": 1099,
+          "next": 1080,
+          "delta": -19,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "regression",
+      "regression": true
+    },
+    {
+      "scope": "preview-change",
+      "players": 10,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            40.7,
+            40,
+            41.3
+          ],
+          "b": [
+            39.7,
+            41.7,
+            40.2
+          ],
+          "base": 40.7,
+          "next": 40.2,
+          "delta": -0.5,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            39.6,
+            38.3,
+            40.7
+          ],
+          "b": [
+            37.7,
+            40.5,
+            35.8
+          ],
+          "base": 39.6,
+          "next": 37.7,
+          "delta": -1.8999999999999986,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            8.7,
+            8.5,
+            8.5
+          ],
+          "b": [
+            8.8,
+            8.9,
+            8.5
+          ],
+          "base": 8.5,
+          "next": 8.8,
+          "delta": 0.3000000000000007,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0.04120313143798929,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            10.1,
+            10,
+            10
+          ],
+          "b": [
+            9.9,
+            10,
+            9.9
+          ],
+          "base": 10,
+          "next": 9.9,
+          "delta": -0.09999999999999964,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            84.96,
+            86.88,
+            89.69
+          ],
+          "b": [
+            85.06,
+            77.33,
+            84.05
+          ],
+          "base": 86.88,
+          "next": 84.05,
+          "delta": -2.8299999999999983,
+          "limit": 4.344,
+          "status": "within"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            4.158166666666667,
+            4.373444444444444,
+            4.270722222222223
+          ],
+          "b": [
+            3.4571666666666667,
+            3.505444444444444,
+            3.4104444444444444
+          ],
+          "base": 4.270722222222223,
+          "next": 3.4571666666666667,
+          "delta": -0.8135555555555563,
+          "limit": 0.25,
+          "status": "better"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            7.017409090909091,
+            7.189181818181818,
+            7.225181818181818
+          ],
+          "b": [
+            6.040454545454545,
+            6.092272727272727,
+            6.000590909090909
+          ],
+          "base": 7.189181818181818,
+          "next": 6.040454545454545,
+          "delta": -1.1487272727272728,
+          "limit": 0.5,
+          "status": "better"
+        },
+        {
+          "key": "previewTraffic",
+          "label": "Area preview upload",
+          "unit": "KB/s",
+          "a": [
+            1.243090909090909,
+            1.3480454545454545,
+            1.3882727272727273
+          ],
+          "b": [
+            0.28727272727272724,
+            0.3398181818181818,
+            0.2883181818181818
+          ],
+          "base": 1.3480454545454545,
+          "next": 0.2883181818181818,
+          "delta": -1.0597272727272729,
+          "limit": 0.06740227272727273,
+          "status": "better"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1100,
+            1112,
+            1078
+          ],
+          "b": [
+            1075,
+            1075,
+            1085
+          ],
+          "base": 1100,
+          "next": 1075,
+          "delta": -25,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "gain",
+      "regression": false
+    },
+    {
+      "scope": "preview",
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            58.1,
+            53.1,
+            56.1
+          ],
+          "b": [
+            56.8,
+            65.7,
+            62.6
+          ],
+          "base": 56.1,
+          "next": 62.6,
+          "delta": 6.5,
+          "limit": 5,
+          "status": "worse"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            42.8,
+            38.7,
+            38.6
+          ],
+          "b": [
+            37.7,
+            51.4,
+            37.2
+          ],
+          "base": 38.7,
+          "next": 37.7,
+          "delta": -1,
+          "limit": 5,
+          "status": "within"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            10.9,
+            9.6,
+            9.2
+          ],
+          "b": [
+            9.7,
+            10,
+            9.9
+          ],
+          "base": 9.6,
+          "next": 9.9,
+          "delta": 0.3000000000000007,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0.29389741669786595,
+            0.024332721895706212,
+            0.32558661726731786
+          ],
+          "b": [
+            0.13098312188915084,
+            0.3109371195234795,
+            0.2806991279613758
+          ],
+          "base": 0.29389741669786595,
+          "next": 0.2806991279613758,
+          "delta": -0.013198288736490149,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            11.1,
+            11.3,
+            11.1
+          ],
+          "b": [
+            11,
+            11.3,
+            11.2
+          ],
+          "base": 11.1,
+          "next": 11.2,
+          "delta": 0.09999999999999964,
+          "limit": 1.11,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            183.89,
+            182.45,
+            181.18
+          ],
+          "b": [
+            183.8,
+            188.23,
+            180.21
+          ],
+          "base": 182.45,
+          "next": 183.8,
+          "delta": 1.3500000000000227,
+          "limit": 9.1225,
+          "status": "within"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            221.09516666666667,
+            219.1712777777778,
+            217.28566666666666
+          ],
+          "b": [
+            217.85372222222222,
+            217.1977222222222,
+            216.17955555555557
+          ],
+          "base": 219.1712777777778,
+          "next": 217.1977222222222,
+          "delta": -1.9735555555555777,
+          "limit": 10.95856388888889,
+          "status": "within"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            272.7562272727273,
+            272.5314090909091,
+            270.75795454545454
+          ],
+          "b": [
+            271.9584545454545,
+            271.8630909090909,
+            270.1540454545455
+          ],
+          "base": 272.5314090909091,
+          "next": 271.8630909090909,
+          "delta": -0.668318181818222,
+          "limit": 13.626570454545456,
+          "status": "within"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1499,
+            1459,
+            1493
+          ],
+          "b": [
+            1523,
+            1440,
+            1536
+          ],
+          "base": 1493,
+          "next": 1523,
+          "delta": 30,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "regression",
+      "regression": true
+    },
+    {
+      "scope": "baseline-change",
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            92.4,
+            100.5,
+            101.4
+          ],
+          "b": [
+            58.1,
+            53.1,
+            56.1
+          ],
+          "base": 100.5,
+          "next": 56.1,
+          "delta": -44.4,
+          "limit": 8.040000000000001,
+          "status": "better"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            72.5,
+            75.3,
+            78.7
+          ],
+          "b": [
+            42.8,
+            38.7,
+            38.6
+          ],
+          "base": 75.3,
+          "next": 38.7,
+          "delta": -36.599999999999994,
+          "limit": 6.024,
+          "status": "better"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            9.7,
+            10.4,
+            10.1
+          ],
+          "b": [
+            10.9,
+            9.6,
+            9.2
+          ],
+          "base": 10.1,
+          "next": 9.6,
+          "delta": -0.5,
+          "limit": 1.01,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0.29389741669786595,
+            0.024332721895706212,
+            0.32558661726731786
+          ],
+          "base": 0,
+          "next": 0.29389741669786595,
+          "delta": 0.29389741669786595,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            11.5,
+            11,
+            11.2
+          ],
+          "b": [
+            11.1,
+            11.3,
+            11.1
+          ],
+          "base": 11.2,
+          "next": 11.1,
+          "delta": -0.09999999999999964,
+          "limit": 1.1199999999999999,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            190.94,
+            197.19,
+            191.73
+          ],
+          "b": [
+            183.89,
+            182.45,
+            181.18
+          ],
+          "base": 191.73,
+          "next": 182.45,
+          "delta": -9.280000000000001,
+          "limit": 9.5865,
+          "status": "within"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            217.998,
+            215.4405,
+            216.0785
+          ],
+          "b": [
+            221.09516666666667,
+            219.1712777777778,
+            217.28566666666666
+          ],
+          "base": 216.0785,
+          "next": 219.1712777777778,
+          "delta": 3.0927777777777976,
+          "limit": 10.803925,
+          "status": "within"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            271.58804545454547,
+            269.0045,
+            269.56086363636365
+          ],
+          "b": [
+            272.7562272727273,
+            272.5314090909091,
+            270.75795454545454
+          ],
+          "base": 269.56086363636365,
+          "next": 272.5314090909091,
+          "delta": 2.9705454545454586,
+          "limit": 13.478043181818183,
+          "status": "within"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1562,
+            1563,
+            1552
+          ],
+          "b": [
+            1499,
+            1459,
+            1493
+          ],
+          "base": 1562,
+          "next": 1493,
+          "delta": -69,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "gain",
+      "regression": false
+    },
+    {
+      "scope": "preview-change",
+      "players": 100,
+      "render": 10,
+      "layout": "split",
+      "pairs": 3,
+      "rows": [
+        {
+          "key": "delay",
+          "label": "Input delay · worst p95",
+          "unit": "ms",
+          "a": [
+            88.6,
+            96.7,
+            108.5
+          ],
+          "b": [
+            56.8,
+            65.7,
+            62.6
+          ],
+          "base": 96.7,
+          "next": 62.6,
+          "delta": -34.1,
+          "limit": 7.736000000000001,
+          "status": "better"
+        },
+        {
+          "key": "typical",
+          "label": "Input delay · median p95",
+          "unit": "ms",
+          "a": [
+            66.2,
+            84.2,
+            91.4
+          ],
+          "b": [
+            37.7,
+            51.4,
+            37.2
+          ],
+          "base": 84.2,
+          "next": 37.7,
+          "delta": -46.5,
+          "limit": 6.736000000000001,
+          "status": "better"
+        },
+        {
+          "key": "localDraw",
+          "label": "Local draw (p95)",
+          "unit": "ms",
+          "a": [
+            10.3,
+            9.9,
+            9.7
+          ],
+          "b": [
+            9.7,
+            10,
+            9.9
+          ],
+          "base": 9.9,
+          "next": 9.9,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "unmatched",
+          "label": "Combined samples",
+          "unit": "%",
+          "a": [
+            0,
+            0,
+            0.024387041101543886
+          ],
+          "b": [
+            0.13098312188915084,
+            0.3109371195234795,
+            0.2806991279613758
+          ],
+          "base": 0,
+          "next": 0.2806991279613758,
+          "delta": 0.2806991279613758,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "frame",
+          "label": "Frame gap (p95)",
+          "unit": "ms",
+          "a": [
+            11.1,
+            11.2,
+            11.1
+          ],
+          "b": [
+            11,
+            11.3,
+            11.2
+          ],
+          "base": 11.1,
+          "next": 11.2,
+          "delta": 0.09999999999999964,
+          "limit": 1.11,
+          "status": "within"
+        },
+        {
+          "key": "stalls",
+          "label": "Gaps over 50 ms",
+          "unit": "frames",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            0
+          ],
+          "base": 0,
+          "next": 0,
+          "delta": 0,
+          "limit": 1,
+          "status": "within"
+        },
+        {
+          "key": "cpu",
+          "label": "Browser CPU per step",
+          "unit": "ms",
+          "a": [
+            195.72,
+            190.97,
+            193.37
+          ],
+          "b": [
+            183.8,
+            188.23,
+            180.21
+          ],
+          "base": 193.37,
+          "next": 183.8,
+          "delta": -9.569999999999993,
+          "limit": 9.668500000000002,
+          "status": "within"
+        },
+        {
+          "key": "up",
+          "label": "Coordinator upload",
+          "unit": "KB/s",
+          "a": [
+            223.3097222222222,
+            223.8765,
+            227.7255
+          ],
+          "b": [
+            217.85372222222222,
+            217.1977222222222,
+            216.17955555555557
+          ],
+          "base": 223.8765,
+          "next": 217.1977222222222,
+          "delta": -6.678777777777782,
+          "limit": 11.193825,
+          "status": "within"
+        },
+        {
+          "key": "traffic",
+          "label": "Whole room upload",
+          "unit": "KB/s",
+          "a": [
+            280.5129090909091,
+            280.48159090909087,
+            283.9513636363636
+          ],
+          "b": [
+            271.9584545454545,
+            271.8630909090909,
+            270.1540454545455
+          ],
+          "base": 280.5129090909091,
+          "next": 271.8630909090909,
+          "delta": -8.649818181818205,
+          "limit": 14.025645454545455,
+          "status": "within"
+        },
+        {
+          "key": "previewTraffic",
+          "label": "Area preview upload",
+          "unit": "KB/s",
+          "a": [
+            8.698227272727273,
+            8.460818181818182,
+            9.31159090909091
+          ],
+          "b": [
+            1.8669545454545455,
+            1.950409090909091,
+            1.862590909090909
+          ],
+          "base": 8.698227272727273,
+          "next": 1.8669545454545455,
+          "delta": -6.831272727272728,
+          "limit": 0.4349113636363637,
+          "status": "better"
+        },
+        {
+          "key": "handoff",
+          "label": "Paused handoff",
+          "unit": "ms",
+          "a": [
+            1510,
+            1521,
+            1513
+          ],
+          "b": [
+            1523,
+            1440,
+            1536
+          ],
+          "base": 1513,
+          "next": 1523,
+          "delta": 10,
+          "limit": 200,
+          "status": "within"
+        }
+      ],
+      "peaks": [],
+      "verdict": "gain",
+      "regression": false
+    }
+  ],
+  "regression": true
+}

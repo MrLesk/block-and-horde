@@ -1,0 +1,61 @@
+{
+  "digest": "2ad0256af0a853a21737b98648fd7a434b91ef83bac3e273243be11ce3302d71",
+  "results": [
+    {
+      "name": "Direct",
+      "inputs": 65263,
+      "initialHash": 205117036,
+      "hash": 3769040689,
+      "confirmed": 53432,
+      "combined": 26,
+      "meanWaitMs": 5.382,
+      "p95Steps": 1,
+      "combinedPercent": 0.049,
+      "maxCombined": 4,
+      "coordinatorKBs": 219.758,
+      "bytesPerLink": 39956
+    },
+    {
+      "name": "40 ms with jitter",
+      "inputs": 65202,
+      "initialHash": 205117036,
+      "hash": 3033830982,
+      "confirmed": 53221,
+      "combined": 248,
+      "meanWaitMs": 15.007,
+      "p95Steps": 1,
+      "combinedPercent": 0.464,
+      "maxCombined": 7,
+      "coordinatorKBs": 218.796,
+      "bytesPerLink": 39781
+    },
+    {
+      "name": "Two hops with stalls",
+      "inputs": 64791,
+      "initialHash": 205117036,
+      "hash": 3891946078,
+      "confirmed": 50650,
+      "combined": 2768,
+      "meanWaitMs": 37.458,
+      "p95Steps": 2,
+      "combinedPercent": 5.182,
+      "maxCombined": 45,
+      "coordinatorKBs": 67.996,
+      "bytesPerLink": 50997
+    },
+    {
+      "name": "Cloudflare TURN",
+      "inputs": 65110,
+      "initialHash": 205117036,
+      "hash": 2818129345,
+      "confirmed": 53204,
+      "combined": 239,
+      "meanWaitMs": 10.337,
+      "p95Steps": 1,
+      "combinedPercent": 0.447,
+      "maxCombined": 8,
+      "coordinatorKBs": 220.775,
+      "bytesPerLink": 40141
+    }
+  ]
+}

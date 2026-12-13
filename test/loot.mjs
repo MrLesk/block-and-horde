@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+import { serve } from "../scripts/serve.mjs";
+import { CRATE_TICKS, RAPID_TICKS } from "../src/game.ts";
+
+const server = await serve({ port: 0, test: true });
+const url = "http://127.0.0.1:" + server.address().port + "/";
+const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch(engine === webkit ? { executablePath: process.env.WEBKIT_PATH } : {});
+const errors = [];
+async function open(touch, address = url) {
+  const page = await browser.newPage({
+    viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 },
+    isMobile: touch,
+    hasTouch: touch,
+  });
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(address);
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+const click = (p, action) =>
+  p
+    .locator('[data-act="' + action + '"]:visible')
+    .first()
+    .click();
+const world = (p) => p.evaluate(() => lab.game.w);
+const ready = (p) => p.waitForFunction(() => lab.view === "waiting");
+const hint = (p, text) =>
+  p.waitForFunction((s) => document.querySelector("#hint").innerText.includes(s), text);
+async function dragRight(p, selector) {
+  const b = await p.locator(selector).boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2);
+}
+
+try {
+  // Only choose the seed. Actors, drops, ammo and timers all come from play.
+  const phone = await open(true);
+  await click(phone, "solo");
+  await phone.evaluate(() => (lab.game.w.seed = 7));
+  await phone.locator('[data-slot="1"]').tap();
+  await click(phone, "skip");
+  await dragRight(phone, "#attack");
+  await phone.waitForFunction(() => lab.game.w.crates.length === 1);
+  await phone.mouse.up();
+  await hint(phone, "gold crates");
+  assert.ok(
+    await phone.evaluate(() => {
+      const { arena, game } = lab;
+      return game.w.crates[0].x > arena.x + arena.canvas.width;
+    }),
+    "the pickup should be outside the narrow viewport",
+  );
+  // Look for the gold arrow to the right of the player in the actual canvas.
+  await phone.waitForFunction(() => {
+    const { arena, game } = lab;
+    const p = game.w.players[0];
+    const pixels = arena.ctx.getImageData(p.x - arena.x + 52, p.y - arena.y - 8, 24, 16).data;
+    let gold = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] === 255 && pixels[i + 1] === 207 && pixels[i + 2] === 61) gold++;
+    return gold > 12;
+  });
+  await dragRight(phone, "#stick");
+  await phone.waitForFunction(() => lab.game.w.players[0].rapid > 0);
+  await phone.mouse.up();
+  await hint(phone, "Rapid fire");
+  assert.equal((await world(phone)).crates.length, 0);
+  assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
+  await phone.close();
+  console.log("Phone aim, offscreen crate marker, movement, ammo and rapid-fire display passed");
+
+  const host = await open(false);
+  await click(host, "coop");
+  await click(host, "host");
+  const invite = await host.locator("#invite").inputValue();
+  await click(host, "start");
+  // The first walker falls east of the second player's spawn.
+  await host.evaluate(() => (lab.game.w.seed = 32));
+  await click(host, "skip");
+  await host.keyboard.down("Space");
+  await host.waitForFunction(() => lab.game.w.crates.length === 1);
+  await host.keyboard.up("Space");
+  await hint(host, "gold crates");
+  const start = await world(host);
+  assert.equal(start.kills, 1);
+  assert.ok(start.crates[0].end - start.tick <= CRATE_TICKS);
+  await click(host, "pause");
+  const guest = await open(false, invite);
+  await ready(guest);
+  assert.deepEqual(await world(guest), await world(host), "late join must have the unclaimed crate");
+  await click(host, "resume");
+  await guest.waitForFunction(() => lab.view === "game");
+  await guest.keyboard.press("2");
+  await guest.keyboard.down("Space");
+  await guest.keyboard.down("KeyD");
+  await guest.waitForFunction(() => lab.game.w.players[1].rapid > 0);
+  await guest.keyboard.up("KeyD");
+  await guest.keyboard.up("Space");
+  await hint(guest, "Rapid fire");
+  await click(host, "pause");
+  await ready(guest);
+  const collected = await world(host);
+  assert.equal(collected.crates.length, 0);
+  const boost = collected.players[1].rapid;
+  assert.ok(boost > 0 && boost <= RAPID_TICKS);
+  assert.ok(!collected.players[0].rapid);
+  assert.deepEqual(await world(guest), collected);
+  const later = await open(true, invite);
+  await ready(later);
+  assert.deepEqual(await world(later), await world(host), "new player must see the active boost");
+  assert.equal((await world(later)).players[1].rapid, boost);
+  // The original coordinator leaves while the collector still has the boost.
+  await host.close();
+  for (const p of [guest, later])
+    await p.waitForFunction(() => lab.game.w.players.length === 2 && ["waiting", "pause"].includes(lab.view));
+  const [leader, other] = (await guest.evaluate(() => lab.room.host)) ? [guest, later] : [later, guest];
+  await leader.waitForFunction(() => lab.view === "pause");
+  assert.deepEqual(await world(guest), await world(later));
+  assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
+  await click(leader, "resume");
+  await guest.waitForFunction(() => lab.view === "game");
+  await guest.keyboard.down("Space");
+  await later.waitForFunction(() => lab.game.w.players.find((p) => p.id === 2).rapid === 0);
+  await guest.keyboard.up("Space");
+  await click(leader, "pause");
+  await ready(other);
+  assert.deepEqual(await world(other), await world(leader));
+  assert.deepEqual(errors, []);
+  console.log(
+    "Guest pickup, third player joining during rapid fire, coordinator exit and boost expiry passed",
+  );
+} finally {
+  await browser.close();
+  server.close();
+}

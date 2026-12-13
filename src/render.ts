@@ -1,0 +1,898 @@
+import {
+  BUILD_RANGE,
+  COLS,
+  Game,
+  H,
+  REVIVE_TICKS,
+  S,
+  W,
+  FORTIFIED,
+  GRENADE,
+  SHOTGUN,
+  SPIKES,
+  BAZOOKA,
+  BLAST_WALL,
+  MINIGUN,
+  PULSE,
+  coord,
+  equipment,
+  grenadeTarget,
+  isStructure,
+  variants,
+  type Command,
+  type Effect,
+  type Gun,
+  type Player,
+  type Wall,
+} from "./game.ts";
+import { surface, landscape, PAD } from "./scenery.ts";
+import { Motion } from "./motion.ts";
+import { badges, type Path } from "./connection.ts";
+import { drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
+import { drawCrates } from "./loot.ts";
+
+const markers = new Map(Object.values(badges).map((badge) => [badge, new Path2D(badge.shape)]));
+const body = [
+  "    #####       ",
+  "  ##hHHhh##     ",
+  " #hHhHHhhh#     ",
+  " #hhHhhhhhh#    ",
+  " #rrrrrrrrr#    ",
+  "##rRRRRRRRR#    ",
+  "r##hskssssk#    ",
+  "  #hkkss#ss#    ",
+  "  #hkssskss#    ",
+  "  #hhskkkk#     ",
+  "  ##thhhh#      ",
+  " #TtTTttt#      ",
+  " #TttT#sss#     ",
+  " #ttttksss#     ",
+  "  #bbb####      ",
+  "  #pPppp#       ",
+  "  #pp#pp#       ",
+  "  #h##hh#       ",
+  "  ### ###       ",
+];
+const walker = [
+  "   #####    ",
+  "  #hHgHH#   ",
+  " #HGGGGgH#  ",
+  " #GggGGGg#  ",
+  " #g##gg##g# ",
+  " #g#egge#g# ",
+  " #gggGggg#  ",
+  "  #gg###g#  ",
+  "  #hgtt##   ",
+  " #TtTtt#gg# ",
+  " #TtTt#ggg# ",
+  " #tTttt##   ",
+  "  #pppp#    ",
+  "  #p##p#    ",
+  "  ### ##    ",
+];
+const runner = [
+  "    ## ##     ",
+  "   #TT#TT#    ",
+  "   #tTTtt##   ",
+  "   #HGGGgg#   ",
+  "  #ggggGGgg#  ",
+  "  #gg##gg###  ",
+  "  #gg#egg#e#  ",
+  "   #ggg###g#  ",
+  "  ##hg#ww##   ",
+  " #TtTTt##gg## ",
+  "#TtTTt#ggggg# ",
+  "#ttTttt####   ",
+  " #pppp#       ",
+  " #p##p#       ",
+  " ## ###       ",
+];
+const brute = [
+  "     #######      ",
+  "    #hGGGGgh#     ",
+  "   #hGGGgGGGg#    ",
+  "   #GGgggggGg#    ",
+  "   #gg##ggg##g#   ",
+  "   #hg###gg###g#  ",
+  "   #hg#e#gg#e#g#  ",
+  "   #hgggGGgggg#   ",
+  "  ##ggg######g#   ",
+  " #TT#gg#w#w#w#    ",
+  "#TtTt#hggggg#gg#  ",
+  "#GGg#t#####T#GGg# ",
+  "#Gggg#tTtTT#gGGg# ",
+  "#gggg#TttT#ggggh# ",
+  " #hgh#tttt#hggg#  ",
+  "  ###pppppp####   ",
+  "   #ppp##ppp#     ",
+  "   #hhh##hhh#     ",
+  "   #### ####      ",
+];
+const armored = [
+  "    #######   ",
+  "   #wwTTTTt#  ",
+  "  #wTTTTTttt# ",
+  "  #TTTTttttt# ",
+  "  #tttTTTTTT##",
+  "  #t##########",
+  "  #t#g#egg#e# ",
+  "  #t#gggGggg# ",
+  "   #hg####g#  ",
+  "  #TT#gggg#   ",
+  " #wTTt####T#  ",
+  " #TttTtTT#gg# ",
+  " #ttt#tt#ggg# ",
+  "  #TTtTTt###  ",
+  "  #pppppp#    ",
+  "  #tt##tt#    ",
+  "  ### ###     ",
+];
+const ravager = [
+  "   ##  ##      ",
+  "  #eT##e# ##   ",
+  "  #TteTT##e#   ",
+  "   #tTTtTt#    ",
+  "   #hGGGGgg#   ",
+  "  #hggGGggGg#  ",
+  "  #gg###gg###  ",
+  "  #gg#eegg#e#  ",
+  "  #hgggGGggg#  ",
+  " ###gg#####g#  ",
+  "#eTT#h#w#w##   ",
+  " #TtT#hgg#T### ",
+  "#tttte###ggGg# ",
+  " #TTtTtT#ggg#  ",
+  "  #ttttt####   ",
+  "  #ppppp#      ",
+  "  #pp##p#      ",
+  "  ### ###      ",
+];
+const undead = [walker, runner, brute, armored, ravager];
+const ink = "#141424";
+const colors = [
+  ["#93ad55", "#bcce6c", "#466349", "#54435b", "#935060"],
+  ["#94c566", "#d0ef83", "#466349", "#b6362d", "#ff6130"],
+  ["#779e4c", "#b3cf5c", "#3c5936", "#543366", "#a16ab4"],
+  ["#83b070", "#a9cf81", "#435640", "#3f5570", "#7aacc5"],
+  ["#af73a0", "#e7a5a8", "#704463", "#8d2537", "#ff4830"],
+];
+function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
+  const hero = kind < 0;
+  const [g, G, h, t, T] = colors[Math.max(0, kind)];
+  const pal: Record<string, string> = hero
+    ? {
+        "#": ink,
+        h: "#382130",
+        H: "#743639",
+        k: "#bc6948",
+        s: "#ffba6f",
+        r: kind === -1 ? "#e42722" : "#18a5af",
+        R: kind === -1 ? "#ff542b" : "#75ffef",
+        b: "#92543a",
+        t: "#23526a",
+        T: "#4bacac",
+        p: "#282438",
+        P: "#604757",
+      }
+    : { "#": ink, h, H: h, g, G, t, T, p: "#3d3748", e: "#ffbe28", w: "#fff2cc" };
+  const ctx = surface(21, 24);
+  if (flip) {
+    ctx.translate(21, 0);
+    ctx.scale(-1, 1);
+  }
+  const grid = hero ? body : undead[kind];
+  const offset = hero ? 4 : Math.ceil((21 - grid[0].length) / 2);
+  grid.forEach((row, j) => {
+    const foot = j >= grid.length - 3;
+    for (let i = 0; i < row.length; i++) {
+      const mark = row[i];
+      if (!pal[mark]) continue;
+      ctx.fillStyle = flash && mark !== "#" ? "#ffedbc" : pal[mark];
+      const off = foot && stride ? (i + offset <= 10 ? -stride : stride) : 0;
+      const flail = !hero && j >= grid.length - 6 && i + offset > 12 ? stride : 0;
+      ctx.fillRect(i + offset + off, 22 - grid.length + j + flail - (stride && !foot ? 1 : 0), 1, 1);
+    }
+  });
+  return ctx.canvas;
+}
+const sheets = new Map<number, HTMLCanvasElement>();
+export function pose(kind: number, face: number, step: number, flash: boolean) {
+  const key = (kind + 2) * 32 + (face < 0 ? 16 : 0) + (step + 1) * 2 + Number(flash);
+  if (!sheets.has(key)) sheets.set(key, sprite(kind, face < 0, step, flash));
+  return sheets.get(key)!;
+}
+type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number };
+type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun };
+type Float = { x: number; y: number; color: string; msg: string; start: number };
+type Burst = { x: number; y: number; start: number };
+type Tumble = Burst & { dx: number; dy: number; kind: number };
+export class Arena {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  ground = landscape();
+  stains = surface(W, H);
+  x = 0;
+  y = 0;
+  particles: Particle[] = [];
+  streaks: Streak[] = [];
+  labels: Float[] = [];
+  bursts: (Burst & { radius: number })[] = [];
+  tumbles: Tumble[] = [];
+  flash = 0;
+  shake = 0;
+  turn: { direction: -1 | 1; start: number } | null = null;
+  last = 0;
+  aim = new Map<number, { x: number; y: number; until: number }>();
+  readonly motion = new Motion();
+  visible(e: Effect) {
+    const pad = e.radius ?? 80,
+      x = e.tx ?? e.x,
+      y = e.ty ?? e.y;
+    return (
+      Math.max(e.x, x) >= this.x - pad &&
+      Math.min(e.x, x) <= this.x + this.canvas.width + pad &&
+      Math.max(e.y, y) >= this.y - pad &&
+      Math.min(e.y, y) <= this.y + this.canvas.height + pad
+    );
+  }
+  private dense = false;
+  private tracerBudget = 0;
+  beginEffects(players: number) {
+    this.dense = players > 12;
+    this.tracerBudget = players > 80 ? 8 : 16;
+  }
+  private teammateY = new Int16Array(W);
+  private nameY = new Int16Array(W * 2);
+  reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d", { alpha: false })!;
+    this.resize();
+  }
+  resize() {
+    const a = window.innerWidth,
+      b = window.innerHeight;
+    const zoom = Math.max(
+      a / (W + 110),
+      b / (H + 116),
+      Math.min(4.5, Math.max(1.45, Math.sqrt((a * b) / 188000))),
+    );
+    this.canvas.width = Math.round(a / zoom);
+    this.canvas.height = Math.round(b / zoom);
+    this.ctx.imageSmoothingEnabled = false;
+  }
+  reset() {
+    this.motion.reset();
+    this.stains.clearRect(0, 0, W, H);
+    this.aim.clear();
+    this.particles = [];
+    this.streaks = [];
+    this.labels = [];
+    this.bursts = [];
+    this.tumbles = [];
+    this.last = 0;
+    this.flash = 0;
+    this.shake = 0;
+    this.turn = null;
+  }
+  turnPreview(direction: -1 | 1) {
+    if (!this.reduced) this.turn = { direction, start: performance.now() };
+  }
+  worldPoint(clientX: number, clientY: number) {
+    return {
+      x: Math.round((clientX * this.canvas.width) / window.innerWidth + this.x),
+      y: Math.round((clientY * this.canvas.height) / window.innerHeight + this.y),
+    };
+  }
+  focus(p: Player, dt: number) {
+    const vw = this.canvas.width,
+      vh = this.canvas.height;
+    const clamp = (n: number, v: number, max: number) =>
+      Math.round(Math.max(-PAD + 4, Math.min(max + PAD - 4 - v, n - v / 2)));
+    const tx = clamp(p.x, vw, W),
+      ty = clamp(p.y - 6, vh, H);
+    // Ease toward the player without moving the crosshair when standing still.
+    const blend = this.last ? Math.min(1, dt / 60) : 1;
+    this.x = Math.round(this.x + (tx - this.x) * blend);
+    this.y = Math.round(this.y + (ty - this.y) * blend);
+    if (Math.abs(this.x - tx) < 4) this.x = tx;
+    if (Math.abs(this.y - ty) < 4) this.y = ty;
+  }
+  impact(e: Effect, own: number) {
+    const now = performance.now(),
+      { x, y, type } = e;
+    if (type === "pickup") {
+      if (e.who === own) this.labels.push({ x, y: y - 16, msg: e.msg!, start: now, color: "#fff293" });
+      return;
+    }
+    if (type === "burst") {
+      if (this.bursts.length >= 24) this.bursts.shift();
+      this.bursts.push({ x, y, start: now, radius: e.radius! });
+      if (e.msg) this.labels.push({ x, y: y - 10, msg: e.msg, start: now, color: "#ffe077" });
+      if (x >= this.x && x <= this.x + this.canvas.width && y >= this.y && y <= this.y + this.canvas.height)
+        this.shake = now + 140;
+      return;
+    }
+    if (type === "kill" && e.burst && !this.reduced && this.tumbles.length < 32) {
+      const a = Math.atan2(y - e.burst.ty, x - e.burst.tx) + Math.random() * 0.6 - 0.3;
+      const distance = 25 + Math.random() * 35;
+      this.tumbles.push({
+        x,
+        y,
+        start: now,
+        kind: e.kind!,
+        dx: Math.cos(a) * distance,
+        dy: Math.sin(a) * distance,
+      });
+    }
+    if (type === "fire") {
+      const dx = e.tx! - x,
+        dy = e.ty! - y,
+        len = Math.hypot(dx, dy) || 1;
+      if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140 });
+      if ((e.gun === SHOTGUN || e.gun === BAZOOKA) && e.who === own) this.shake = now + 65;
+      if (e.gun === BAZOOKA) return;
+      if (this.dense && e.who !== own && this.tracerBudget-- <= 0) return;
+      if (this.streaks.length >= 100) this.streaks.shift();
+      this.streaks.push({
+        mine: e.who === own,
+        gun: e.gun!,
+        x: x + (dx / len) * 11,
+        y: y - 8 + (dy / len) * 11,
+        tx: e.tx!,
+        ty: e.ty! - 8,
+        end: now + 82,
+      });
+      return;
+    }
+    const blood = type === "kill" || type === "hit" || type === "ouch" || type === "down";
+    if ((type === "ouch" || type === "down") && e.who === own) {
+      this.flash = now + 350;
+      this.shake = now + 115;
+    }
+    if (type === "kill" || type === "break") {
+      const floor = this.stains;
+      for (let j = 0; j < 20; j++) {
+        floor.fillStyle = blood ? (j % 3 ? "#652435ad" : "#922631c0") : "#543627";
+        floor.fillRect(
+          Math.floor(x + Math.random() * 18 - 9),
+          Math.floor(y + Math.random() * 10 - 5),
+          1 + Math.floor(Math.random() * 5),
+          1 + Math.floor(Math.random() * 3),
+        );
+      }
+    }
+    if (this.dense && type === "wood") return;
+    if (["wood", "place", "repair", "remove", "revive", "break"].includes(type)) {
+      const message: Record<string, string> = {
+        wood: "+1",
+        repair: "Repaired",
+        revive: "Revived",
+        break: "Breach!",
+      };
+      this.labels.push({
+        x,
+        y,
+        msg: e.msg ?? message[type],
+        color: type === "break" ? "#ff7155" : "#ffd45d",
+        start: now,
+      });
+    }
+    if (!blood && !["place", "remove", "break", "repair"].includes(type)) return;
+    const colors = blood ? ["#ec4d34", "#af1e2d", "#711933", "#ff9255"] : ["#ffc969", "#ed9852", "#9d5234"];
+    for (let i = 0; i < (e.burst ? 3 : type === "kill" || type === "break" ? 12 : 5); i++) {
+      this.particles.push({
+        x,
+        y: y - 5,
+        vx: Math.random() * 2.5 - 1.25,
+        vy: -Math.random() * 2,
+        life: now + 140 + Math.random() * 170,
+        size: Math.random() < 0.5 ? 1 : 2,
+        color: colors[i % colors.length],
+      });
+    }
+    if (this.particles.length > 320) this.particles.splice(0, this.particles.length - 320);
+  }
+  drawWall(w: Wall, tick: number) {
+    const c = this.ctx,
+      midX = coord(w.x),
+      midY = coord(w.y);
+    c.save();
+    c.translate(midX + (w.pressure && !this.reduced ? 1 : 0), midY);
+    c.fillStyle = "#14142178";
+    c.fillRect(w.vertical ? -4 : -16, w.vertical ? -15 : -3, w.vertical ? 14 : 37, w.vertical ? 37 : 13);
+    if (w.vertical) c.rotate(Math.PI / 2);
+    const damage = 1 - w.hp / equipment[w.kind].hp;
+    const fortified = w.kind === FORTIFIED;
+    function rect(x: number, y: number, w: number, h: number, color: string) {
+      c.fillStyle = color;
+      c.fillRect(x, y, w, h);
+    }
+    rect(-18, -8, 36, 14, "#291c28");
+    for (let i = 0; i < 2; i++) {
+      const y = -7 + 6 * i;
+      rect(-17, y, 34, 5, damage > 0.66 ? "#864333" : "#ad6435");
+      rect(-17, y, 34, 1, damage > 0.66 ? "#bb6939" : "#efad5c");
+      rect(-16, y + 3, 19, 1, "#80402e");
+      rect(8, y + 2, 7, 1, "#91472e");
+      if (damage > (i ? 0.65 : 0.33)) {
+        rect(-4, y, 3, 2, "#382333");
+        rect(-3, y + 2, 3, 3, "#382333");
+      }
+    }
+    for (const x of fortified ? [-14, -2, 10] : [-14, 10]) {
+      rect(x - 1, -9, 6, 16, "#34202a");
+      rect(x, -8, 4, 14, fortified ? "#657991" : "#72402c");
+      rect(x, -8, 4, 2, fortified ? "#cfe5df" : "#dda463");
+      rect(x + 1, -5, 2, 2, "#cac1ac");
+      rect(x + 1, 1, 2, 2, "#c1b19d");
+    }
+    if (w.kind === SPIKES) {
+      for (let x = -15; x < 16; x += 6) {
+        for (const dir of [-1, 1]) {
+          for (let row = 0; row < 4; row++) {
+            const half = 3 - row;
+            rect(x - half, -1 + dir * (6 + row), 2 * half + 1, 1, ink);
+            if (half) rect(x - half + 1, -1 + dir * (6 + row), 2 * half - 1, 1, row ? "#dcfff1" : "#6f9da8");
+          }
+        }
+      }
+    } else if (w.kind === BLAST_WALL) {
+      const lit = w.fuse && (this.reduced || (w.fuse - tick) % 4 < 2);
+      rect(-17, -7, 34, 12, lit ? "#ffe278" : "#c23632");
+      for (const x of [-15, -3, 9]) {
+        rect(x, -6, 6, 10, ink);
+        rect(x + 1, -5, 4, 8, "#675066");
+        rect(x + 1, -4, 4, 3, lit ? "#fffac7" : "#ffad36");
+        rect(x + 1, 1, 4, 1, "#f36a39");
+      }
+      rect(-17, -7, 34, 1, "#ffd494");
+      if (w.fuse) {
+        rect(-18, -11, 36, 3, ink);
+        rect(-17, -10, Math.ceil((34 * (w.fuse - tick)) / equipment[BLAST_WALL].fuse), 1, "#ffcb48");
+      }
+    }
+    c.restore();
+    if (damage > 0.05) {
+      c.fillStyle = ink;
+      c.fillRect(midX - 10, midY - 13, 20, 3);
+      c.fillStyle = damage > 0.65 ? "#fe593c" : "#f8b745";
+      c.fillRect(midX - 9, midY - 12, Math.ceil(18 * (1 - damage)), 1);
+    }
+  }
+  draw(
+    g: Game,
+    own: number,
+    input: Command,
+    build: boolean,
+    salvage: boolean,
+    now: number,
+    age: number,
+    touch: boolean,
+    paused: boolean,
+    pathFor: (id: number) => Path,
+    labelFor: (id: number) => string,
+    predicted?: Player,
+    guest = false,
+  ) {
+    const dt = this.last ? Math.max(0, Math.min(50, now - this.last)) : 16;
+    const local = predicted ?? g.w.players.find((p) => p.id === own) ?? g.w.players[0];
+    if (!local) return;
+    const w = g.w,
+      c = this.ctx,
+      V = this.canvas.width,
+      U = this.canvas.height;
+    const dense = w.players.length > 12,
+      crowded = w.players.length > 80;
+    const time = this.motion.advance(w.tick, w.players.length, now, age, guest, paused);
+    const alpha = time - w.tick;
+    this.focus(local, dt);
+    this.last = now;
+    const sx = now < this.shake && !this.reduced ? Math.round(Math.random() * 4 - 2) : 0;
+    c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
+    c.drawImage(this.ground, -PAD, -PAD);
+    c.drawImage(this.stains.canvas, 0, 0);
+    this.bursts = this.bursts.filter((f) => now - f.start < 490);
+    for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius);
+    for (const wall of w.walls) {
+      if (
+        coord(wall.x) < this.x - 24 ||
+        coord(wall.x) > this.x + V + 24 ||
+        coord(wall.y) < this.y - 24 ||
+        coord(wall.y) > this.y + U + 26
+      )
+        continue;
+      this.drawWall(wall, w.tick);
+      if (wall.fuse)
+        drawMarker(
+          c,
+          coord(wall.x),
+          coord(wall.y),
+          1 - (wall.fuse - w.tick - alpha) / equipment[BLAST_WALL].fuse,
+        );
+    }
+    const ax = local.x + input.ax,
+      ay = local.y + input.ay;
+    const aiming = touch && input.fire === 1 && !paused && local.health > 0;
+    if (input.slot === GRENADE && !paused && !touch && local.health) {
+      const target = grenadeTarget(local, input);
+      drawMarker(c, target.x, target.y);
+    }
+    for (const f of w.grenades)
+      drawMarker(c, f.tx, f.ty, Math.max(0, 1 - (f.end - time) / equipment[GRENADE].flight));
+    this.tumbles = this.tumbles.filter((f) => now - f.start < 460);
+    for (const f of this.tumbles) {
+      const t = Math.max(0, now - f.start) / 460;
+      c.save();
+      c.translate(Math.round(f.x + f.dx * t), Math.round(f.y + f.dy * t - 8 - 115 * t * (1 - t)));
+      c.rotate(Math.sign(f.dx) * t * Math.PI * 1.6);
+      c.globalAlpha = Math.min(1, (1 - t) * 3);
+      c.drawImage(pose(f.kind, f.dx, 1, t < 0.09), -10, -14);
+      c.restore();
+    }
+    if (build && !paused) {
+      c.strokeStyle = "#ffe18a66";
+      c.lineWidth = 1;
+      c.setLineDash([3, 5]);
+      c.beginPath();
+      c.arc(local.x, local.y, BUILD_RANGE, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      if (!touch || input.ax || input.ay) {
+        const pl = g.plan(local, { ...input, action: salvage ? 2 : 1 });
+        const width = pl.vertical ? S : 3 * S,
+          height = pl.vertical ? 3 * S : S;
+        const x = coord(pl.x) - width / 2,
+          y = coord(pl.y) - height / 2;
+        // Show the direction locally. Placement already uses the new grid cells.
+        c.save();
+        if (this.turn && !pl.existing && !salvage) {
+          const t = Math.max(0, now - this.turn.start) / 100;
+          if (t >= 1) this.turn = null;
+          else {
+            c.translate(coord(pl.x), coord(pl.y));
+            c.rotate(-this.turn.direction * (Math.PI / 2) * (1 - t) ** 2);
+            c.translate(-coord(pl.x), -coord(pl.y));
+          }
+        }
+        c.fillStyle = pl.error ? "#fc4e486a" : salvage ? "#ffb34182" : "#62faae81";
+        c.fillRect(x, y, width, height);
+        c.strokeStyle = pl.error ? "#ff8257" : salvage ? "#ffc458" : "#b0ffd1";
+        c.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+        c.fillStyle = ink;
+        c.fillRect(x + width / 2 - 3, y + height / 2 - 1, 7, 2);
+        if (!salvage) c.fillRect(x + width / 2, y + height / 2 - 4, 2, 8);
+        c.restore();
+      }
+    }
+    const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
+    for (const z of w.zombies) {
+      const frac = Math.min(1, Math.max(0, time - z.moved) / (variants[z.kind].stepTicks * 0.7));
+      const x = Math.round(coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);
+      const fy = Math.floor(z.from / COLS);
+      const y = Math.round(coord(fy) + (z.y - fy) * S * frac);
+      if (x < this.x - 14 || x > this.x + V + 14 || y < this.y - 5 || y > this.y + U + 20) continue;
+      actors.push({ x, y, z });
+    }
+    for (let i = 0; i < w.players.length; i++) {
+      const current = w.players[i],
+        p = current.id === own ? local : current;
+      if (p.x < this.x - 64 || p.x > this.x + V + 64 || p.y < this.y - 12 || p.y > this.y + U + 72) continue;
+      const point = p.id === own ? p : this.motion.position(i, p);
+      actors.push({ x: Math.round(point.x), y: Math.round(point.y), p });
+    }
+    actors.sort((a, b) => a.y - b.y);
+    // Other players can occupy the same footprint. Keep our sprite on top.
+    if (dense) {
+      const index = actors.findIndex((actor) => actor.p === local);
+      if (index !== -1) actors.push(actors.splice(index, 1)[0]);
+    }
+    c.fillStyle = "#11132285";
+    for (const { x, y, p } of actors) {
+      c.fillRect(x - 5, y - 2, p ? 15 : 12, 4);
+      c.fillRect(x - 3, y + 2, 9, 1);
+    }
+    if (w.players.length > 1) {
+      this.teammateY.fill(-100);
+      this.nameY.fill(-100);
+    }
+    let hovered: { id: number; x: number; y: number; color: string } | undefined;
+    for (const { x, y, z, p } of actors) {
+      if (z) {
+        const face = z.from % COLS === z.x ? Math.sign(local.x - x) : z.x - (z.from % COLS);
+        const period = variants[z.kind].stepTicks;
+        const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
+        c.drawImage(pose(z.kind, face, stride, z.hit > 0), x - 10, y - 21);
+      } else if (p) {
+        if (!p.health) {
+          c.fillStyle = "#371d30";
+          c.fillRect(x - 8, y - 6, 16, 6);
+          c.fillStyle = "#ff5343";
+          c.fillRect(x - 1, y - 16, 3, 9);
+          c.fillRect(x - 4, y - 13, 9, 3);
+          c.fillStyle = "#4bf790";
+          c.fillRect(x - 8, y - 4, Math.floor((16 * p.revive) / REVIVE_TICKS), 2);
+          if (!dense || (local.x - x) ** 2 + (local.y - y) ** 2 < 36 ** 2)
+            this.text("Revive", x, y - 18, "#ffcee0");
+          continue;
+        }
+        const my = p.id === own;
+        const badge = my ? null : badges[pathFor(p.id)];
+        const marker = badge?.color ?? "#ffdc62";
+        if (dense && my) {
+          c.fillStyle = ink;
+          c.fillRect(x - 11, y - 1, 22, 6);
+          c.fillStyle = marker;
+          c.fillRect(x - 10, y, 20, 4);
+          c.fillRect(x - 7, y + 4, 14, 1);
+        } else if (!crowded) {
+          c.fillStyle = marker;
+          c.fillRect(x - 7, y + 2, 14, 1);
+          c.fillRect(x - 8, y + 1, 2, 1);
+          c.fillRect(x + 6, y + 1, 2, 1);
+        }
+        const a = this.aim.get(p.id);
+        let dx = p.face,
+          dy = 0;
+        if (a && a.until > now && !(my && aiming)) {
+          dx = a.x;
+          dy = a.y;
+        } else if (my && (input.ax || input.ay)) {
+          const n = Math.hypot(input.ax, input.ay);
+          dx = input.ax / n;
+          dy = input.ay / n;
+        }
+        const drawItem = () => {
+          const slot = a && a.until > now ? p.gun : my ? input.slot : p.slot;
+          c.save();
+          c.translate(x, y - 8);
+          c.rotate(Math.atan2(dy, dx));
+          if (slot === GRENADE) {
+            drawGrenade(c, 8, 0);
+          } else if (isStructure(slot)) {
+            c.fillStyle = ink;
+            c.fillRect(4, -2, 7, 4);
+            c.fillRect(9, -5, 5, 10);
+            c.fillStyle = "#e2934c";
+            c.fillRect(5, -1, 5, 2);
+            c.fillStyle =
+              slot === BLAST_WALL
+                ? "#ff573b"
+                : slot === SPIKES
+                  ? "#8afcd7"
+                  : slot === FORTIFIED
+                    ? "#a3c2d6"
+                    : "#ffd27a";
+            c.fillRect(10, -4, 3, 8);
+          } else if (slot === SHOTGUN) {
+            c.fillStyle = ink;
+            c.fillRect(3, -3, 17, 6);
+            c.fillStyle = "#b8c2c6";
+            c.fillRect(7, -2, 12, 2);
+            c.fillStyle = "#dd7952";
+            c.fillRect(4, -2, 5, 4);
+            c.fillRect(11, 0, 5, 2);
+          } else if (slot === BAZOOKA) {
+            c.fillStyle = ink;
+            c.fillRect(-6, -4, 25, 8);
+            c.fillStyle = "#72965c";
+            c.fillRect(-5, -3, 23, 6);
+            c.fillStyle = "#d3d97d";
+            c.fillRect(-5, -3, 23, 2);
+            c.fillStyle = "#ff7836";
+            c.fillRect(12, -3, 3, 6);
+          } else if (slot === MINIGUN) {
+            c.fillStyle = ink;
+            c.fillRect(4, -4, 17, 8);
+            c.fillStyle = "#a0b7cb";
+            for (const v of [-3, -1, 1]) c.fillRect(7, v, 13, 1);
+            c.fillStyle = "#ffad2e";
+            c.fillRect(6, -3, 4, 7);
+            c.fillRect(16, -3, 2, 6);
+          } else {
+            const pulse = slot === PULSE;
+            c.fillStyle = ink;
+            c.fillRect(4, -3, pulse ? 12 : 8, 6);
+            c.fillStyle = "#8597ad";
+            c.fillRect(5, -2, pulse ? 10 : 6, 3);
+            c.fillStyle = pulse ? "#56f6ff" : "#ffc467";
+            c.fillRect(pulse ? 8 : 9, -2, pulse ? 4 : 2, 2);
+            if (pulse) c.fillRect(14, -2, 2, 4);
+          }
+          c.restore();
+        };
+        const fullItem =
+          !crowded || my || (a && a.until > now) || (p.x - local.x) ** 2 + (p.y - local.y) ** 2 < 64 ** 2;
+        if (fullItem && dy < -0.5) drawItem();
+        c.drawImage(
+          pose(
+            p.id === 1 ? -1 : -2,
+            dx,
+            p.walk ? [0, 1, 0, -1][Math.floor(p.walk / 6)] : 0,
+            p.inv > 0 && p.health < 100 && p.inv % 6 >= 3,
+          ),
+          x - 10,
+          y - 21,
+        );
+        if (fullItem && dy >= -0.5) drawItem();
+        if (dense) {
+          if (!my) {
+            // Preserve the link colour without covering the next row of
+            // players. Aiming at someone reveals their name.
+            c.fillStyle = ink;
+            c.fillRect(x - 3, y + 1, 7, 3);
+            c.fillStyle = marker;
+            c.fillRect(x - 2, y + 2, 5, 1);
+            if (!touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
+              hovered = { id: p.id, x, y, color: marker };
+            }
+          }
+          continue;
+        }
+        // Actors are drawn from top to bottom. Move the tag aside if it would
+        // cover the player immediately above, without checking every pair.
+        const stacked = w.players.length > 1 && this.teammateY[x] > y - 43;
+        const side = stacked ? (this.teammateY[x + 19] > y - 43 ? -1 : 1) : 0;
+        if (side) {
+          c.save();
+          c.translate(19 * side, 7);
+        }
+        if (badge) {
+          const shape = markers.get(badge)!;
+          c.save();
+          c.translate(x - 3, y - 30);
+          c.strokeStyle = ink;
+          c.lineWidth = 2;
+          c.stroke(shape);
+          c.fillStyle = marker;
+          c.fill(shape);
+          c.restore();
+        } else {
+          c.fillStyle = ink;
+          c.fillRect(x - 4, y - 28, 9, 4);
+          c.fillRect(x - 2, y - 24, 5, 2);
+          c.fillStyle = marker;
+          c.fillRect(x - 3, y - 27, 7, 2);
+          c.fillRect(x - 1, y - 25, 3, 2);
+          c.fillRect(x, y - 23, 1, 1);
+        }
+        if (w.players.length > 1) {
+          if (side) c.restore();
+          this.nameTag(labelFor(p.id), x, y, my, side, marker);
+          this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
+          c.fillStyle = ink;
+          c.fillRect(x - 8, y + 5, 16, 3);
+          c.fillStyle = marker;
+          c.fillRect(x - 7, y + 6, Math.round(p.health * 0.14), 1);
+        }
+      }
+    }
+    if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);
+    for (const f of w.grenades) drawFlight(c, f, Math.max(f.end - equipment[GRENADE].flight, time));
+    for (const r of w.rockets) drawRocket(c, r, Math.max(r.start, time));
+    this.streaks = this.streaks.filter((f) => f.end > now);
+    for (const f of this.streaks) {
+      c.globalAlpha = ((f.end - now) / 84) * (f.mine || !dense ? 1 : crowded ? 0.35 : 0.55);
+      c.beginPath();
+      c.moveTo(f.x, f.y);
+      c.lineTo(f.tx, f.ty);
+      const pulse = f.gun === PULSE,
+        spread = f.gun === SHOTGUN;
+      c.strokeStyle = pulse ? "#32ccea" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
+      c.lineWidth = spread ? 2 : 3;
+      c.stroke();
+      c.lineWidth = 1;
+      c.strokeStyle = pulse ? "#cbfffb" : "#fffab5";
+      c.stroke();
+      c.fillStyle = pulse ? "#56f6ff" : "#ffb337";
+      c.fillRect(Math.round(f.x - 4), Math.round(f.y) - 2, 8, 4);
+      c.fillStyle = "#fffdd9";
+      c.fillRect(Math.round(f.x - 2), Math.round(f.y) - 4, 4, 8);
+    }
+    c.globalAlpha = 1;
+    this.particles = this.particles.filter((f) => f.life > now);
+    for (const f of this.particles) {
+      f.x += (f.vx * dt) / 16;
+      f.y += (f.vy * dt) / 16;
+      f.vy += dt / 100;
+      c.fillStyle = f.color;
+      c.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
+    }
+    this.labels = this.labels.filter((a) => now - a.start < 700);
+    for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
+    if (dense) {
+      if (hovered) this.text(labelFor(hovered.id), hovered.x, hovered.y - 23, hovered.color, 64);
+      const x = Math.round(local.x),
+        y = Math.round(local.y);
+      c.fillStyle = ink;
+      c.fillRect(x - 10, y - 35, 21, 11);
+      c.fillRect(x - 4, y - 24, 9, 2);
+      c.fillRect(x - 2, y - 22, 5, 2);
+      c.fillStyle = "#ffda59";
+      c.fillRect(x - 9, y - 34, 19, 9);
+      c.fillRect(x - 3, y - 25, 7, 2);
+      c.fillRect(x - 1, y - 23, 3, 2);
+      c.font = "12px Jersey";
+      c.textAlign = "center";
+      c.fillStyle = ink;
+      c.fillText("YOU", x, y - 26, 17);
+    }
+    if (aiming) {
+      // The tracer starts at the character's hands, eight pixels above their feet.
+      const length = Math.hypot(input.ax, input.ay) || 1;
+      const dx = input.ax / length,
+        dy = input.ay / length;
+      for (const distance of [25, 35, 46]) {
+        const x = Math.round(local.x + dx * distance),
+          y = Math.round(local.y - 8 + dy * distance);
+        const size = distance === 46 ? 4 : 1;
+        c.fillStyle = ink;
+        c.fillRect(x - size - 1, y - 1, size * 2 + 3, 3);
+        c.fillRect(x - 1, y - size - 1, 3, size * 2 + 3);
+        c.fillStyle = "#ffda65";
+        c.fillRect(x - size, y, size * 2 + 1, 1);
+        c.fillRect(x, y - size, 1, size * 2 + 1);
+      }
+    } else if (!touch && !paused) {
+      c.fillStyle = ink;
+      c.fillRect(ax - 6, ay - 1, 13, 3);
+      c.fillRect(ax - 1, ay - 6, 3, 13);
+      c.fillStyle = "#fffbd8";
+      c.fillRect(ax - 5, ay, 4, 1);
+      c.fillRect(ax + 2, ay, 4, 1);
+      c.fillRect(ax, ay - 5, 1, 4);
+      c.fillRect(ax, ay + 2, 1, 4);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.flash > now && !this.reduced) {
+      const red = c.createRadialGradient(V / 2, U / 2, U * 0.24, V / 2, U / 2, Math.max(V, U) * 0.58);
+      red.addColorStop(0, "#e3281600");
+      red.addColorStop(1, "#fe3316");
+      c.globalAlpha = Math.min(0.55, (this.flash - now) / 400);
+      c.fillStyle = red;
+      c.fillRect(0, 0, V, U);
+      c.globalAlpha = 1;
+    }
+  }
+  private nameTag(label: string, x: number, y: number, my: boolean, side: number, color: string) {
+    this.ctx.font = "12px Jersey";
+    const half = Math.ceil(Math.min(64, this.ctx.measureText(label).width) / 2) + 2;
+    if (side) x += side * (half + 10);
+    else {
+      // Keep wide labels clear of the head of a player in the row above.
+      const behind = (column: number) => this.teammateY[column] > y - 43 && this.teammateY[column] < y - 12;
+      if (behind(x - half)) x += half - 7;
+      else if (behind(x + half)) x -= half - 7;
+    }
+    let baseline = y - (my ? 30 : 33) + (side ? 7 : 0);
+    const left = Math.max(0, x - half),
+      right = Math.min(W, x + half);
+    // Reserve two rows by column, so adjacent tags stagger without a pairwise search.
+    for (let row = 0; row < 2; row++) {
+      let blocked = false;
+      for (let i = left; i < right; i++) {
+        if (this.nameY[row * W + i] > baseline - 12) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        this.nameY.fill(baseline, row * W + left, row * W + right);
+        break;
+      }
+      baseline -= 12;
+    }
+    this.text(label, x, baseline, color, 64);
+  }
+  text(label: string, x: number, y: number, color: string, maxWidth?: number) {
+    const c = this.ctx;
+    c.font = "12px Jersey";
+    c.textAlign = "center";
+    c.lineWidth = 2;
+    c.strokeStyle = ink;
+    c.strokeText(label, x, y, maxWidth);
+    c.lineWidth = 1;
+    c.fillStyle = color;
+    c.fillText(label, x, y, maxWidth);
+  }
+}

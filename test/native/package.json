@@ -1,0 +1,8 @@
+{
+  "name": "block-and-horde-load-peers",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "node-datachannel": "0.33.7"
+  }
+}

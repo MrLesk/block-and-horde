@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" prefix="og: https://ogp.me/ns#">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#110f20">
+<title>Block &amp; Horde</title>
+<!-- SHARE_TAGS -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23120f20' d='M0 0h16v16H0z'/%3E%3Cpath fill='%2398bf60' d='M3 2h10v2h2v8h-3v2H4v-2H1V4h2z'/%3E%3Cpath fill='%23261e2d' d='M2 5h5v4H2zm7 0h5v4H9zm-4 6h6v2H5z'/%3E%3Cpath fill='%23ffcb5f' d='M4 6h2v2H4zm6 0h2v2h-2z'/%3E%3C/svg%3E">
+<style>/* STYLE */</style>
+</head>
+<body>
+<main id="stage">
+  <div id="cover">
+    <div id="embers"></div>
+    <div class="home" id="home">
+      <h1><canvas id="title" width="154" height="96" role="img" aria-label="Block &amp; Horde"></canvas></h1>
+      <div class="main-actions">
+        <button data-act="solo" class="button gold"><i data-icon="play"></i>Play solo</button>
+        <button data-act="coop" class="button slate"><i data-icon="team"></i>Play co-op</button>
+        <div class="home-links">
+          <button data-act="help" class="link"><i data-icon="book"></i>How to play</button>
+          <button data-act="field" class="link"><i data-icon="skull"></i>Field guide</button>
+        </div>
+      </div>
+    </div>
+    <span id="best" hidden></span>
+  </div>
+  <canvas id="arena" tabindex="0" aria-label="Survival arena" hidden></canvas>
+  <div id="hud" hidden>
+    <div id="you" class="plate">
+      <span class="big"><i data-icon="heart"></i><span id="hp"></span></span><div id="health"><b></b></div>
+      <span class="big"><i data-icon="wood"></i><span id="wood"></span></span>
+    </div>
+    <div id="wave" class="plate"><div id="number"></div><div class="sub" id="left"></div></div>
+    <div class="plate" id="tally"><i data-icon="skull"></i><span id="kills"></span></div>
+    <div id="teammates"></div>
+    <div id="notice"></div>
+    <button id="unlock" class="plate" aria-live="polite" hidden></button>
+    <div id="hint"></div>
+    <div id="equipment" class="plate">
+      <div id="slots" role="group" aria-label="Equipment"></div>
+      <div id="selected">
+        <div id="item"></div>
+        <div id="supply"><span id="resource"></span><span id="amount"></span></div>
+      </div>
+    </div>
+    <div class="desktop" id="guide"></div>
+    <div id="mobile">
+      <div id="stick" class="joystick" role="group" aria-label="Move" aria-roledescription="joystick"><b></b></div>
+      <div id="attack" class="joystick" role="group" aria-label="Aim and fire" aria-roledescription="joystick"><b><i data-icon="target"></i></b></div>
+      <button data-act="build" id="touchbuild" class="circle" aria-label="Build mode"><i data-icon="hammer"></i></button>
+      <button id="turn" data-act="turn" class="circle" aria-label="Rotate" hidden><i data-icon="turn"></i></button>
+      <button id="salvage" data-act="salvage" class="circle" aria-label="Salvage" hidden><i data-icon="remove"></i></button>
+    </div>
+    <button id="skip" data-act="skip" class="small" hidden>Start next wave</button>
+  </div>
+  <div id="utility">
+    <button id="music" data-act="music" aria-label="Music" class="square"></button>
+    <button id="audio" data-act="audio" aria-label="Sound effects" class="square"></button>
+    <button id="screen" data-act="screen" aria-label="Fullscreen" class="square"><i data-icon="expand"></i></button>
+    <button id="pause" data-act="pause" class="square" hidden aria-label="Pause"><i data-icon="pause"></i></button>
+  </div>
+  <div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+  <div id="toast" role="status" hidden></div>
+</main>
+<script>/* SCRIPT */</script>
+<!-- BUNDLE_LICENSES -->
+</body></html>
