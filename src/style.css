@@ -133,6 +133,9 @@ button:not(:disabled):active {
   inset: 0;
   background: linear-gradient(90deg, rgba(13, 9, 24, 0.23), transparent 65%);
 }
+#cover {
+  --footer-gap: max(1.7%, env(safe-area-inset-bottom));
+}
 #embers b {
   position: absolute;
   background: #ffa943;
@@ -271,6 +274,26 @@ h1 {
 .home-links .skull {
   color: var(--gold);
 }
+#home[hidden] ~ .story-link {
+  display: none;
+}
+.story-link {
+  position: absolute;
+  right: max(2.5%, env(safe-area-inset-right));
+  bottom: var(--footer-gap);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: clamp(20px, 2.8vh, 26px);
+  text-decoration: none;
+  filter: drop-shadow(0 1px 3px #100f1c);
+}
+.story-link .icon {
+  color: var(--gold);
+}
+.story-link:focus-visible {
+  outline: 3px solid var(--gold);
+}
 #utility {
   position: absolute;
   right: max(22px, env(safe-area-inset-right));
@@ -340,7 +363,8 @@ h1 {
 }
 #best {
   position: absolute;
-  bottom: 3.3%;
+  bottom: var(--footer-gap);
+  min-height: 44px;
   left: 3.4%;
   font: 16px Silk;
   text-shadow: 2px 2px #100914;
@@ -1010,6 +1034,7 @@ kbd {
 @media (max-aspect-ratio: 4/5) {
   #cover {
     background-position: 79% center;
+    --footer-gap: env(safe-area-inset-bottom);
   }
   #cover:before {
     background: linear-gradient(180deg, #0b0917a6, transparent 43%, #0b0917cd 94%);
@@ -1017,8 +1042,9 @@ kbd {
   .home {
     left: 50%;
     width: min(76vw, 46vh);
-    height: 78%;
-    top: 53%;
+    top: 14%;
+    bottom: max(8%, calc(48px + var(--footer-gap)));
+    transform: translateX(-50%);
     justify-content: space-between;
   }
   .main-actions {
@@ -1033,7 +1059,9 @@ kbd {
   }
   #best {
     font-size: 12px;
-    bottom: 1.5%;
+  }
+  .story-link {
+    font-size: 19px;
   }
 }
 @media (max-height: 570px) and (orientation: landscape) {
@@ -1061,8 +1089,10 @@ kbd {
   }
   #best {
     left: auto;
-    right: 22px;
+    right: max(22px, env(safe-area-inset-right));
     font-size: 12px;
+    min-height: 24px;
+    bottom: calc(44px + var(--footer-gap));
   }
   #panel {
     gap: 9px;

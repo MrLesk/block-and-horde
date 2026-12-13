@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { attachSignal } from "./signal.mjs";
-import { bundle } from "./build.mjs";
+import { articlePage, bundle, cardNames } from "./build.mjs";
 import { invitePage } from "../src/share.ts";
 import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -11,17 +11,24 @@ export async function serve({
 } = {}) {
   let page = await bundle({ test, hosted: true });
   const cards = new Map();
-  for (const name of ["home", "invite"]) {
+  for (const name of cardNames) {
     const path = "/share/" + name + ".jpg";
     cards.set(path, await readFile("assets" + path));
   }
+  const article = await articlePage();
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/architecture/" || url.pathname === "/architecture.html") {
+      res.writeHead(307, { Location: "/architecture" + url.search });
+      return res.end();
+    }
     const card = cards.get(url.pathname);
     const content =
       test && url.pathname === "/load-peer"
         ? "<!doctype html><title>Load peers</title>"
-        : (card ?? (["/", "/index.html"].includes(url.pathname) ? page : invitePage(url.pathname)));
+        : url.pathname === "/architecture"
+          ? article
+          : (card ?? (["/", "/index.html"].includes(url.pathname) ? page : invitePage(url.pathname)));
     if (!content || !["GET", "HEAD"].includes(req.method)) {
       res.writeHead(404);
       res.end();

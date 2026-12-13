@@ -2,6 +2,8 @@
 
 One endless 2D zombie siege. Play solo or invite friends mid-wave. The fighters are the objective. A wall buys time, and the crowd behind it keeps growing.
 
+Choose **Behind the game** on the home screen to read [Who gets the crate when the host closes the tab?](https://blockandhorde.com/architecture). It follows a player’s move through a change of host. The [offline edition](docs/architecture-article.html) includes the diagrams. The [Markdown source](docs/architecture-article.md) links to the code and a runnable example.
+
 ## Play
 
 Open [the live game](https://blockandhorde.com/) on both devices for co-op. For offline play, open [the standalone game](dist/index.html) in a browser after building. The single HTML file includes the game, cover, fonts and sounds. A player needs no installation or account.
@@ -155,11 +157,11 @@ To see proposed area owners during a real match, open the preview [online](https
 
 ## Cloudflare deployment
 
-Cloudflare serves the game from `dist/index.html` and two static preview images from `dist/share/`. The Worker routes same-origin WebSocket connections at `/signal` to [one Durable Object per room](worker/index.ts). The object keeps socket identities and connection setup state through hibernation. The service also handles a change of room owner. All gameplay runs in player browsers. See [the design](docs/peer-world.md) and [the multiplayer tests](docs/multiplayer.md).
+Cloudflare serves the game from `dist/index.html`, the article at `/architecture` from `dist/architecture.html`, and three static preview images from `dist/share/`. The Worker routes same-origin WebSocket connections at `/signal` to [one Durable Object per room](worker/index.ts). The object keeps socket identities and connection setup state through hibernation. The service also handles a change of room owner. All gameplay runs in player browsers. See [the design](docs/peer-world.md) and [the multiplayer tests](docs/multiplayer.md).
 
 The homepage and co-op invites have distinct [Open Graph](https://ogp.me/) and X cards. The copy button and QR code use the same address, such as `/join/ABC234`. The Worker serves a small HTML page for this address. It includes the code in the canonical URL so the link still opens the right game. A preview request alone never contacts the room. It can show the same card after a game ends. Opening the link in a browser starts the usual join process. Older `/#room=ABC234` links still work and share the homepage preview.
 
-Edit the card text in [share.ts](src/share.ts). To refresh the images after changing the title screen, run `npm run cards` with Playwright Chromium installed and check both JPEGs in [assets/share](assets/share/).
+Edit the game and invite cards in [share.ts](src/share.ts). The article has its own card in the head of [the reading copy](docs/architecture-article.html). The build uses this copy directly, so keep it in sync with the Markdown. Run `npm run cards` with Playwright Chromium installed to refresh the three images in [assets/share](assets/share/). Run `npm run test:share` to check the previews without JavaScript.
 
 The [Worker configuration](cloudflare.config.ts) connects `blockandhorde.com` and `www.blockandhorde.com` as Cloudflare Custom Domains. Both serve the same game and share rooms with the [original workers.dev address](https://block-and-horde.pirate-labs.workers.dev/). The Cloudflare zone's **Use HTTPS for Block and Horde** redirect rule upgrades HTTP on those two custom hostnames.
 

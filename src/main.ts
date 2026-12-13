@@ -1257,7 +1257,7 @@ document.addEventListener("keydown", (e) => {
     else if (view === "connect" && game) void action("cancel");
     else if (["coop", "lobby", "connect", "fail"].includes(view)) home();
   }
-  if (e.key === "Enter" && document.activeElement?.tagName !== "BUTTON") {
+  if (e.key === "Enter" && !document.activeElement?.matches("button, a")) {
     if (view === "home") void action("solo");
     else if (view === "coop") void action("join");
     else if (view === "game") void action("skip");

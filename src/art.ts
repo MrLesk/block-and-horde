@@ -9,6 +9,7 @@ const paths: Record<string, string> = {
   shrink: "M1 5h4V1h2v6H1zM9 1h2v4h4v2H9zM1 9h6v6H5v-4H1zM9 9h6v2h-4v4H9z",
   pause: "M3 2h4v12H3zM9 2h4v12H9z",
   book: "M0 2h6v1h4V2h6v11h-6v1H6v-1H0zM2 4v7h4v1h1V5H6V4zM14 4h-4v1H9v7h1v-1h4z",
+  code: "M4 3h2v2H4v2H2v2h2v2h2v2H4v-2H2V9H0V7h2V5h2zM10 3h2v2h2v2h2v2h-2v2h-2v2h-2v-2h2V9h2V7h-2V5h-2zM8 3h2v4H9v3H8v3H6V9h1V6h1z",
   close:
     "M2 1h2v2h2v2h1v1h2V5h1V3h2V1h2v3h-1v2h-2v1h-1v2h1v1h2v2h1v3h-2v-2h-2v-2H9v-1H7v1H6v2H4v2H2v-3h1v-2h2V9h1V7H5V6H3V4H2z",
   heart:
