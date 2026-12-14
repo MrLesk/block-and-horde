@@ -77,13 +77,15 @@ export async function serve({
   });
   attachSignal(server);
   if (!test) {
-    const watcher = watch("src", { recursive: true }, () =>
+    const watcher = watch("src", { recursive: true }, () => {
+      // The map also embeds files from src, including its overlay controls.
+      atlas = undefined;
       bundle({ hosted: true })
         .then((next) => {
           page = next;
         })
-        .catch(console.error),
-    );
+        .catch(console.error);
+    });
     const mapWatcher = watch("assets/atlas", () => {
       atlas = undefined;
     });

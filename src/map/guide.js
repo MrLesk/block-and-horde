@@ -265,9 +265,89 @@
     const via = state.flow ? "&flow=" + state.flow.id + "&step=" + state.n : "";
     go(partLink(id) + via);
   }
+  // The labels and controls live above the iframe. Send their wheel events
+  // to the same Groma handler, with the pointer relative to the drawing.
+  function mapPoint(x, y) {
+    const rect = frame.getBoundingClientRect();
+    return { x: x - rect.left, y: y - rect.top };
+  }
+  stage.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      if (!ready) return;
+      const { x, y } = mapPoint(event.clientX, event.clientY);
+      const { deltaMode, deltaX, deltaY, ctrlKey, metaKey, shiftKey, altKey } = event;
+      frame.contentDocument.getElementById("map").dispatchEvent(
+        new frame.contentWindow.WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          deltaMode,
+          deltaX,
+          deltaY,
+          ctrlKey,
+          metaKey,
+          shiftKey,
+          altKey,
+        }),
+      );
+    },
+    { passive: false },
+  );
+  let gestureScale = 1;
+  // Keep both fingers in the document that received the first touch.
+  // Groma already handles pinches that start inside its own document.
+  function bindPinch(target) {
+    const overlay = target === stage;
+    let pinch;
+    function touch(event) {
+      const { touches } = event;
+      if (!touches.length) delete stage.dataset.touch;
+      else if (event.type === "touchstart") stage.dataset.touch = overlay ? "overlay" : "map";
+      if (!overlay) return;
+      if (!ready || touches.length !== 2) {
+        pinch = null;
+        return;
+      }
+      event.preventDefault();
+      const [a, b] = touches;
+      const center = mapPoint((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (pinch?.distance && distance) {
+        const { camera } = frame.contentWindow;
+        camera.panBy(center.x - pinch.center.x, center.y - pinch.center.y);
+        camera.zoomAt(distance / pinch.distance, center);
+      }
+      pinch = { center, distance };
+    }
+    for (const type of ["touchstart", "touchend", "touchcancel"])
+      target.addEventListener(type, touch, { passive: !overlay });
+    if (overlay) target.addEventListener("touchmove", touch, { passive: false });
+
+    // Safari trackpads report a cumulative scale. Share it across the frame
+    // boundary and ignore duplicate gestures from touchscreen pinches.
+    function gesture(event) {
+      event.preventDefault();
+      if (event.type !== "gesturechange") {
+        gestureScale = 1;
+        return;
+      }
+      const { clientX: x, clientY: y, scale } = event;
+      if (!ready || stage.dataset.touch || !(scale > 0) || !Number.isFinite(x + y)) return;
+      frame.contentWindow.camera.zoomAt(scale / gestureScale, overlay ? mapPoint(x, y) : { x, y });
+      gestureScale = scale;
+    }
+    for (const type of ["gesturestart", "gesturechange", "gestureend"])
+      target.addEventListener(type, gesture, { passive: false });
+  }
+  bindPinch(stage);
   function openViewer() {
     ready = selectingInside = false;
+    gestureScale = 1;
     observer?.disconnect();
+    delete stage.dataset.touch;
     delete frame.dataset.selection;
     stage.classList.remove("ready");
     frame.contentWindow.location.replace("/atlas/" + search());
@@ -293,6 +373,7 @@
     if (!map) return;
     ready = true;
     stage.classList.add("ready");
+    bindPinch(doc);
     for (const type of ["pointerdown", "keydown"])
       doc.addEventListener(
         type,

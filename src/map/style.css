@@ -191,6 +191,12 @@ main {
   isolation: isolate;
   overflow: hidden;
   background: var(--sky);
+  touch-action: none;
+}
+/* A pinch can start on a label and finish over the iframe, or vice versa. */
+.stage[data-touch="map"] :not(iframe),
+.stage[data-touch="overlay"] iframe {
+  pointer-events: none;
 }
 iframe,
 #markers,

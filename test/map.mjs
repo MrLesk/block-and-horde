@@ -65,6 +65,122 @@ async function pointsTo(page, key, value, number) {
       throw error;
     });
 }
+async function checkOverlayZoom(page) {
+  await page.locator('#markers a[href="/map?part=game-site"]').waitFor();
+  const checks = await page.evaluate(() => {
+    const frame = document.querySelector("#atlas");
+    const { camera } = frame.contentWindow;
+    const bounds = frame.getBoundingClientRect();
+    const results = [];
+    for (const control of document.querySelectorAll(".stage a, .stage button")) {
+      if (!control.offsetWidth) continue;
+      const box = control.getBoundingClientRect();
+      const clientX = Math.floor(box.left + box.width / 2);
+      const clientY = Math.floor(box.top + box.height / 2);
+      const hit = document.elementFromPoint(clientX, clientY);
+      const wheel = (deltaY, key) =>
+        hit.dispatchEvent(
+          new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY, [key]: true }),
+        );
+      for (const key of ["ctrlKey", "metaKey"]) {
+        const before = camera.current;
+        const canceled = !wheel(-30, key);
+        const after = camera.current;
+        const ratio = after.k / before.k;
+        const x = clientX - bounds.left;
+        const y = clientY - bounds.top;
+        const drift = Math.hypot(after.x + (x - before.x) * ratio - x, after.y + (y - before.y) * ratio - y);
+        results.push({
+          name: (control.title || control.textContent.trim()) + " " + key,
+          ok: control.contains(hit) && canceled && ratio > 1 && drift < 1,
+        });
+        results.push({
+          name: (control.title || control.textContent.trim()) + " reverse " + key,
+          ok: !wheel(30, key) && Math.abs(camera.current.k - before.k) < 0.0001,
+        });
+      }
+    }
+    const theme = document.querySelector("#theme svg");
+    const beforePan = camera.current;
+    const pan = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 9, deltaY: 17 });
+    results.push({
+      name: "unmodified wheel pans over icons",
+      ok:
+        !theme.dispatchEvent(pan) &&
+        camera.current.x === beforePan.x - 9 &&
+        camera.current.y === beforePan.y - 17,
+    });
+    const gesture = (type, scale) =>
+      theme.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          clientX: bounds.left + 100,
+          clientY: bounds.top + 40,
+          scale,
+        }),
+      );
+    const initial = camera.current.k;
+    const handled = [
+      gesture("gesturestart", 1),
+      gesture("gesturechange", 1.1),
+      gesture("gesturechange", 1.2),
+      gesture("gestureend", 1.2),
+    ];
+    results.push({
+      name: "Safari pinch",
+      ok: !handled.some(Boolean) && Math.abs(camera.current.k / initial - 1.2) < 0.001,
+    });
+    const outside = new WheelEvent("wheel", { ctrlKey: true, deltaY: 10, bubbles: true, cancelable: true });
+    results.push({
+      name: "guide keeps browser zoom",
+      ok: document.querySelector("#guide").dispatchEvent(outside),
+    });
+    return results;
+  });
+  assert.ok(checks.some(({ name }) => name === "Game site ctrlKey"));
+  for (const { name, ok } of checks) assert.ok(ok, "Zoom check failed for " + name);
+  await page.locator('[data-camera="fit"]').click();
+  console.log("PASS zoom at the pointer across map overlays, wheel panning and normal zoom in the guide");
+}
+
+async function checkTouchZoom(page) {
+  // Real touch input can split across documents when only one finger hits a label.
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const pin = page.locator('#markers a[href="/map?part=game-site"]');
+  const mapWidth = () =>
+    page
+      .frameLocator("#atlas")
+      .locator('#map [data-id="game-site"]')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().width);
+  for (const labelFirst of [true, false]) {
+    await page.waitForFunction(() => {
+      const { current, target } = document.querySelector("#atlas").contentWindow.camera;
+      return current.k === target.k;
+    });
+    await pin.waitFor();
+    const box = await pin.boundingBox();
+    const label = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const map = { id: 2, x: label.x + 75, y: label.y };
+    const first = labelFirst ? label : map;
+    const second = labelFirst ? map : label;
+    const width = await mapWidth();
+    await touch("touchStart", first);
+    await touch("touchStart", first, second);
+    for (let i = 1; i <= 5; i++)
+      await touch("touchMove", first, { ...second, x: second.x + (labelFirst ? i : -i) * 7 });
+    await touch("touchEnd");
+    await page.waitForFunction((width) => {
+      const map = document.querySelector("#atlas").contentDocument;
+      return map.querySelector('#map [data-id="game-site"]').getBoundingClientRect().width > width * 1.25;
+    }, width);
+    assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+    assert.equal(page.url(), site + "/map");
+    await page.locator('[data-camera="fit"]').tap();
+  }
+  await session.detach();
+  console.log("PASS touch pinch starting on either the label or the map without zooming the page");
+}
 try {
   const staticPage = await browser.newPage({
     javaScriptEnabled: false,
@@ -97,6 +213,7 @@ try {
   await link.tap();
   await ready(page);
   await pointsTo(page, "system", "block-horde");
+  if (engine === chromium) await checkTouchZoom(page);
   await page.locator('[href="/map?flow=claim-a-crate"]').first().tap();
   await pointsTo(page, "flow", "claim-a-crate", 1);
   await page.locator(".track a").nth(2).tap();
@@ -137,6 +254,7 @@ try {
   await desktop.goto(site + "/architecture");
   await desktop.locator(".map-link a").click();
   await ready(desktop);
+  await checkOverlayZoom(desktop);
   const overview = desktop.locator('#markers a[href="/map?part=game-browser"]');
   await overview.click();
   await pointsTo(desktop, "container", "game-browser");
