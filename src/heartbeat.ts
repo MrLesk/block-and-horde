@@ -11,7 +11,13 @@ export class Heartbeat {
   private timer = 0;
   private owner = false;
 
-  attach(socket: WebSocket, owner: boolean, requested: number, idle: () => void) {
+  attach(
+    socket: WebSocket | undefined,
+    owner: boolean,
+    requested: number,
+    idle: () => void,
+    checkLinks?: (now: number) => void,
+  ) {
     this.stop();
     this.owner = owner;
     // The setup reply (or winning ballot) is the initial grant. Its request
@@ -19,9 +25,10 @@ export class Heartbeat {
     this.confirmed = owner ? requested : 0;
     this.activity = Date.now();
     const check = (first = false) => {
-      if (socket.readyState !== WebSocket.OPEN) return;
       const now = Date.now();
+      checkLinks?.(now);
       if (owner) {
+        if (socket?.readyState !== WebSocket.OPEN) return;
         if (this.sent && now - this.sent >= LEASE_MS) {
           // A half-open socket may never deliver a close event.
           this.stop();
@@ -55,9 +62,12 @@ export class Heartbeat {
     this.sent = 0;
   }
   get valid() {
-    if (!this.owner) return true;
+    return this.remaining > 0;
+  }
+  get remaining() {
+    if (!this.owner) return LEASE_MS;
     const age = Date.now() - this.confirmed;
-    return age >= 0 && age < LEASE_MS;
+    return age >= 0 ? Math.max(0, LEASE_MS - age) : 0;
   }
   stop() {
     clearInterval(this.timer);

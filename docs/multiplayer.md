@@ -1,5 +1,7 @@
 # Multiplayer tests
 
+For version 9, see [independent area results and reproduction steps](regions.md#repeat-the-tests). Those checks include input confirmation, movement, shooting, camera updates, recovery and transfers. The full-copy and connection-only measurements below are earlier baselines.
+
 Tested on December 12–13, 2026. See [the architecture](peer-world.md) for what runs in browsers, how a room changes owners, and where the design has limits.
 
 For a repeatable comparison of two builds, use [the multiplayer benchmark](benchmarks.md). It fixes starting positions and player inputs and checks the cost of the [area preview](placement.md). The earlier single runs below describe different workloads. The standalone load driver now enables the preview by default. Pass `--baseline` to run a standard room.
@@ -34,7 +36,7 @@ On December 13, 2026 we tested version 5 on one Mac. The purpose was to find fai
 
 The 100-player runs used 24 direct connections and 75 guests behind helpers. The slowest rendered guest's input confirmation time at the 95th percentile was 219.6 ms in the first run and 206.2 ms in the second. The worst frame gaps at the same percentile were 10.9 and 10.1 ms. Predictions kept local movement responsive while the browser waited for confirmation.
 
-The tests also cover a stalled helper, an open but silent coordinator, repeated reconnections and a simultaneous loss of the signaling and game links. One test deliberately reopens a connection before the service has noticed the old one closed. Run the same recovery cases against the local Node server and the Cloudflare Worker emulator with the first two commands below.
+Since version 6, the recovery tests watch actual WebSockets during a ten-second pause. Each guest must close its setup socket, receive idle checks over WebRTC and stay in the same game. Only the coordinator keeps a WebSocket open. The tests also cover a stalled helper, an open but silent coordinator, repeated reconnections and a simultaneous loss of the signaling and game links. One test deliberately reopens a connection before the service has noticed the old one closed. Run the same recovery cases against the local Node server and the Cloudflare Worker emulator with the first two commands below.
 
 ```sh
 npm run test:resilience

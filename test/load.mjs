@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
-import { fork } from "node:child_process";
+import { nativeWorker } from "./native/client.mjs";
 import { chromium } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { driveCommand, startingWorld, trackInputs } from "./workload.ts";
@@ -24,6 +24,8 @@ const handoff = process.argv.includes("--handoff");
 const split = process.argv.includes("--split");
 const layout = split ? "split" : process.argv.includes("--bridge") ? "bridge" : "crowd";
 const baseline = process.argv.includes("--baseline");
+const sharding = process.argv.includes("--shards");
+assert.ok(!(sharding && baseline), "Choose either --shards or --baseline");
 const seed = Number(option("seed", 24819));
 const fixed = process.argv.includes("--fixed") || split;
 const warmup = Number(option("warmup", 0));
@@ -50,10 +52,10 @@ assert.ok(
   !native || (!remote && !rtt && !jitter && !stall),
   "Native load peers are for local unshaped tests",
 );
-const server = remote ? null : await serve({ port: 0, test: true });
+const server = remote ? null : await serve({ port: 0, test: "previous" });
 const url = remote ?? "http://127.0.0.1:" + server.address().port + "/";
 const network = remote && new URL(remote).protocol === "https:";
-const html = remote && (await bundle({ test: true, hosted: true }));
+const html = remote && (await bundle({ test: "previous", hosted: true }));
 const engines = Number(option("engines", 1));
 assert.ok(Number.isInteger(engines) && engines >= 1 && engines <= 24);
 const browsers = await Promise.all(
@@ -174,7 +176,7 @@ function drive({ layout, stop, warm }) {
     // This is distinct from receiving the authoritative step and does
     // not measure the delay between rendering and a physical display.
     if (pendingDraws.length) {
-      if (args[11]?.health) for (const then of pendingDraws) s.localDraws.push(end - then);
+      if (args.at(-2)?.health) for (const then of pendingDraws) s.localDraws.push(end - then);
       pendingDraws.length = 0;
     }
   };
@@ -313,50 +315,21 @@ async function cohort(code, n) {
 }
 
 const generators = [];
-let requestId = 0;
-function worker() {
-  const proc = fork(new URL("./native/worker.mjs", import.meta.url), [url], {
-    execArgv: ["--experimental-strip-types"],
-  });
-  return {
-    close: () => {
-      if (proc.connected) proc.disconnect();
-    },
-    query: (command) =>
-      new Promise((resolve, reject) => {
-        if (!proc.connected) return reject(Error("Load worker is unavailable"));
-        const id = ++requestId;
-        function cleanup() {
-          proc.off("message", receive);
-          proc.off("exit", exited);
-        }
-        function exited(code) {
-          cleanup();
-          reject(Error("Load worker stopped: " + code));
-        }
-        function receive(reply) {
-          if (reply.id !== id) return;
-          cleanup();
-          if (reply.error) reject(Error(reply.error));
-          else resolve(reply.rows);
-        }
-        proc.on("message", receive);
-        proc.on("exit", exited);
-        proc.send({ id, ...command });
-      }),
-  };
-}
 
 try {
   const host = await newPlayer();
   const code = await host.locator("#code").textContent();
 
   await host.evaluate(
-    ({ direct, baseline }) => {
+    ({ direct, baseline, sharding }) => {
       lab.room.directLimit = direct;
       lab.room.observeAreas = !baseline;
+      // Measure just the sharded decision path on the same physical topology.
+      // test:authority exercises the automatic change of game leader separately.
+      lab.room.splitAuthority = false;
+      lab.room.sharding = sharding;
     },
-    { direct, baseline },
+    { direct, baseline, sharding },
   );
   const pages = [host];
   for (let i = 1; i < render; i += 10) {
@@ -369,7 +342,7 @@ try {
     windowStart = start,
     attempts = render,
     index = 0;
-  for (let i = 0; i < native; i++) generators.push(worker());
+  for (let i = 0; i < native; i++) generators.push(nativeWorker(url));
   while (admitted < players) {
     // Stay below the production per-IP signaling limit without changing it.
     if (network && attempts >= 38) {
@@ -538,6 +511,7 @@ try {
     transportOnly,
     layout,
     baseline,
+    sharding,
     fixed,
     warmup,
     initialHash,
@@ -576,7 +550,21 @@ try {
       routing: placement.routing,
     });
     assert.equal(leader, first.id);
-    assert.equal(placement.mode, "observe");
+    assert.equal(placement.mode, sharding ? "sharded" : "observe");
+    if (sharding) {
+      const { byOwner, applied, assigned, received } = placement.shards;
+      console.log("Sharded zombie decisions", placement.shards);
+      assert.equal(placement.liveAreas.owners.length, 30);
+      assert.equal(
+        applied,
+        byOwner.reduce((sum, [, count]) => sum + count, 0),
+      );
+      assert.ok(applied <= received && received <= assigned);
+      const directGuests = new Set(peers.filter((p) => p.parent === leader).map((p) => p.id));
+      for (const [id] of byOwner) assert.ok(directGuests.has(id), "Only hub neighbors may plan moves");
+      if (seconds >= 12 && split && !transportOnly && players > 1 && !remote && rtt <= 40 && !stall)
+        assert.ok(applied > 0, "No area coordinator contributed to this low-latency run");
+    }
     assert.equal(placement.routing.mismatches, 0, "Area receipts disagree with the live simulation");
     assert.equal(new Set(fights.flatMap((f) => f.members)).size, players);
     const measured = new Set(peers.filter((p) => p.load).map((p) => p.id));
@@ -594,13 +582,21 @@ try {
     if (transportOnly) assert.ok(measured.size <= render, "Transport-only peers cannot run a fight");
     if (seconds >= 12 && !transportOnly) {
       assert.equal(placement.routing.legacy, 0, "New clients must address every command");
-      assert.ok(placement.routing.verifiedInputs > 0, "Expected completed routing checks");
-      if (split) {
+      if (sharding) {
+        assert.equal(placement.routing.verifiedInputs, 0, "Live rooms never send preview gossip");
+        assert.ok(
+          placement.borders.bytes <=
+            (placement.borders.crossings * 2 + placement.borders.arrivals + placement.borders.departures) *
+              15,
+        );
+      } else assert.ok(placement.routing.verifiedInputs > 0, "Expected completed routing checks");
+      if (split && (!sharding || placement.shards.coordinators.length >= 2)) {
         assert.ok(
           placement.history.some((s) => new Set(s.fights.map((g) => g.suggested).filter(Boolean)).size >= 2),
           "At least two browsers should handle active fights",
         );
-        assert.ok(placement.routing.verifiedRemoteInputs > 0, "Another browser must verify real inputs");
+        if (!sharding)
+          assert.ok(placement.routing.verifiedRemoteInputs > 0, "Another browser must verify real inputs");
       }
     }
   }

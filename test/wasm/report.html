@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:"
+    />
+    <title>Block &amp; Horde · Simulation benchmark</title>
+    <!-- FONT_LICENSE -->
+    <style>
+      @font-face {
+        font-family: Jersey;
+        src: url(data:font/woff2;base64,FONT_DATA);
+      }
+      :root {
+        --ink: #fff1d2;
+        --text: #e8e2f5;
+        --dim: #bdb2d5;
+        --gold: #ffce55;
+        --blue: #8adefc;
+        --green: #84edcb;
+        --low: #ffae93;
+        --border: #4b425e;
+        --pad: clamp(16px, 3vw, 34px);
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #110e1b;
+        color: var(--text);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      header {
+        width: min(calc(100% - 44px), 1070px);
+        margin: auto;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 26px 0 18px;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .wordmark,
+      h1,
+      h2,
+      .head,
+      button {
+        color: var(--ink);
+        font:
+          normal 28px/0.98 Jersey,
+          monospace;
+      }
+      .wordmark::before {
+        content: "";
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin: 0 16px 6px 0;
+        background: var(--gold);
+        box-shadow: 6px 6px var(--green);
+      }
+      em {
+        font-style: normal;
+        color: var(--gold);
+      }
+      .eyebrow {
+        font:
+          bold 12px/1.35 ui-monospace,
+          monospace;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--green);
+      }
+      h1 {
+        font-size: clamp(48px, 6.6vw, 78px);
+        margin: 32px 0 12px;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        max-width: 780px;
+        font-size: clamp(16px, 2.1vw, 19px);
+        color: var(--text);
+        margin-bottom: 28px;
+      }
+      p {
+        margin: 8px 0 12px;
+      }
+      h2 {
+        font-size: clamp(31px, 4vw, 44px);
+        margin: 7px 0 10px;
+      }
+      section {
+        margin: 24px 0;
+        background: #201b2f;
+        border: 1px solid var(--border);
+        border-top: 4px solid #6f5f8c;
+        box-shadow: 0 6px #090813;
+        padding: var(--pad);
+      }
+      .heading {
+        display: flex;
+        align-items: start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      section .eyebrow {
+        color: var(--gold);
+      }
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      button {
+        font-size: 22px;
+        cursor: pointer;
+        background: #342c47;
+        box-shadow: 0 3px #100d19;
+        border: 1px solid #5b506e;
+        padding: 9px 14px;
+        min-height: 44px;
+      }
+      button[aria-pressed="true"] {
+        color: #241726;
+        background: var(--gold);
+        border-color: #ffe69c;
+        box-shadow: 0 3px #b75b21;
+      }
+      button:hover {
+        border-color: var(--ink);
+      }
+      :focus-visible {
+        outline: 2px solid white;
+        outline-offset: 3px;
+      }
+      #cases,
+      #metric {
+        margin: 14px 0 21px;
+      }
+      .caption {
+        color: var(--dim);
+        font-size: 15px;
+        max-width: 870px;
+      }
+      .plot {
+        padding: 10px 0 14px;
+        display: grid;
+        gap: 16px;
+      }
+      .reading {
+        display: grid;
+        grid-template-columns: 154px minmax(0, 1fr) 120px 190px;
+        gap: 12px;
+        align-items: center;
+      }
+      .label {
+        font-weight: bold;
+        font-size: 15px;
+        color: var(--color);
+      }
+      .reading:nth-child(1) {
+        --color: var(--blue);
+      }
+      .reading:nth-child(2) {
+        --color: var(--gold);
+      }
+      .reading:nth-child(3) {
+        --color: var(--green);
+      }
+      .track {
+        height: 20px;
+        position: relative;
+        background: repeating-linear-gradient(90deg, #433851 0, #433851 1px, #151122 1px, #151122 10%);
+      }
+      .track span {
+        position: absolute;
+        background: var(--color);
+        top: 0;
+        bottom: 0;
+        border-bottom: 4px solid #0003;
+      }
+      .head {
+        font-size: 27px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .status {
+        font-size: 14px;
+        text-align: right;
+        color: var(--dim);
+      }
+      .more {
+        color: var(--low);
+      }
+      .less {
+        color: var(--green);
+      }
+      details {
+        border-top: 1px solid var(--border);
+        margin-top: 16px;
+        padding-top: 12px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--gold);
+        font-weight: 600;
+        min-height: 32px;
+        padding: 4px 0;
+      }
+      table {
+        width: 100%;
+        margin: 16px 0 8px;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      td,
+      th {
+        text-align: right;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 4px;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      th {
+        color: var(--dim);
+      }
+      #comparison table {
+        font-size: 15px;
+        margin-block: 18px;
+      }
+      #comparison tbody th {
+        font-weight: 500;
+        color: var(--ink);
+      }
+      #comparison tbody tr:hover {
+        background: #2c263e;
+      }
+      #comparison tr > :nth-child(2) {
+        color: var(--blue);
+      }
+      #comparison td {
+        white-space: nowrap;
+      }
+      #comparison small {
+        display: inline-block;
+        min-width: 4.7em;
+        margin-left: 0.5em;
+        font-size: 13px;
+      }
+      @media (max-width: 850px) {
+        #comparison small {
+          display: block;
+          margin: 0;
+          font-size: 12px;
+        }
+        #comparison table {
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 620px) {
+        #comparison table,
+        #comparison thead,
+        #comparison tbody {
+          display: block;
+        }
+        #comparison tr {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          align-items: stretch;
+        }
+        #comparison tbody th {
+          grid-column: 1/-1;
+          border: none;
+          padding: 10px 0 0;
+        }
+        #comparison td,
+        #comparison thead th {
+          text-align: center;
+          font-size: 13px;
+          padding: 6px 0;
+        }
+        #comparison tr > :nth-child(2) {
+          text-align: left;
+        }
+        #comparison thead th:first-child {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        #comparison thead th {
+          align-content: end;
+        }
+      }
+      #native-workload {
+        background: #342c47;
+        color: var(--ink);
+        border: 1px solid #75678d;
+        padding: 5px 12px;
+        min-height: 44px;
+        margin: 10px 0;
+        font: inherit;
+        cursor: pointer;
+        max-width: 100%;
+      }
+      #native-options {
+        margin: 18px 0 12px;
+      }
+      #native table {
+        font-size: 15px;
+        margin-bottom: 18px;
+      }
+      #native th:first-child {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      #native td {
+        white-space: nowrap;
+      }
+      #native td:nth-child(2) {
+        color: var(--blue);
+      }
+      #native td:nth-child(3) {
+        color: var(--gold);
+      }
+      #native tr:hover {
+        background: #2c263e;
+      }
+      #native td small {
+        display: inline-block;
+        min-width: 76px;
+        color: var(--dim);
+        margin-left: 10px;
+      }
+      #native-note {
+        margin: 14px 0;
+        color: var(--ink);
+      }
+      @media (max-width: 620px) {
+        #native table {
+          font-size: 13px;
+        }
+        #native td small {
+          display: block;
+          margin-left: 0;
+          min-width: 0;
+        }
+        #native th:first-child {
+          max-width: 7em;
+        }
+        #native td {
+          white-space: normal;
+        }
+      }
+      @media (max-width: 380px) {
+        #native table {
+          font-size: 12px;
+        }
+        #native th:first-child {
+          max-width: 5.7em;
+        }
+      }
+      .warn {
+        padding: 12px 16px;
+        background: #372531;
+        border-left: 3px solid var(--low);
+        font-size: 15px;
+      }
+      .warn:empty {
+        display: none;
+      }
+      footer {
+        margin: 35px 0 54px;
+        color: var(--dim);
+        font-size: 15px;
+      }
+      footer strong {
+        color: var(--ink);
+      }
+      @media (max-width: 900px) {
+        .reading {
+          grid-template-columns: 146px 1fr 112px;
+        }
+        .status {
+          grid-column: 2/4;
+          text-align: left;
+          margin-top: -8px;
+        }
+      }
+      @media (max-width: 620px) {
+        main,
+        header {
+          width: calc(100% - 24px);
+        }
+        .wordmark {
+          font-size: 23px;
+        }
+        header {
+          padding: 17px 0 13px;
+        }
+        .eyebrow {
+          font-size: 10px;
+          letter-spacing: 0.08em;
+        }
+        h1 {
+          margin-top: 26px;
+        }
+        section {
+          padding: 15px;
+        }
+        .reading {
+          grid-template-columns: 1fr auto;
+          gap: 5px 8px;
+        }
+        .track,
+        .status {
+          grid-column: 1/3;
+          grid-row: 2;
+        }
+        .track {
+          height: 16px;
+        }
+        .status {
+          grid-row: 3;
+          margin-top: 1px;
+          font-size: 13px;
+        }
+        .label {
+          font-size: 14px;
+        }
+        .head {
+          font-size: 23px;
+        }
+        button {
+          font-size: 20px;
+          padding: 7px 10px;
+        }
+        table {
+          font-size: 12px;
+        }
+        th,
+        td {
+          padding: 7px 2px;
+        }
+        .caption {
+          font-size: 14px;
+        }
+        .heading {
+          gap: 4px;
+        }
+        .lead {
+          margin-bottom: 18px;
+        }
+        .plot {
+          gap: 12px;
+        }
+        .options {
+          gap: 8px 6px;
+        }
+        #cases {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: stretch;
+        }
+        #cases button {
+          padding: 7px 4px;
+          text-wrap: balance;
+        }
+        #cases button:last-child:nth-child(odd) {
+          grid-column: 1/-1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="wordmark">BLOCK <em>&amp;</em> HORDE</span><span class="eyebrow">Local benchmark</span>
+    </header>
+    <main>
+      <h1>
+        Can <em>Rust</em><span id="native-name" hidden> or <em>Bun</em></span> speed up the game?
+      </h1>
+      <p class="lead">
+        Compare the current TypeScript game with two Rust experiments compiled to WebAssembly (WASM). Both use
+        Rust to find paths. In the horde version, Rust also decides how zombies move and attack.
+      </p>
+      <noscript
+        >Open this file with JavaScript enabled for the recorded results. All data is stored in this
+        file.</noscript
+      >
+      <section id="comparison" hidden>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">Median time in microseconds</div>
+            <h2>Baseline, Rust and Bun AOT</h2>
+          </div>
+          <div class="options" id="baseline" role="group" aria-label="Baseline runtime"></div>
+        </div>
+        <p>
+          The baseline uses the current TypeScript game. The Rust column moves pathfinding and zombie
+          decisions to WASM. Bun compiles the game ahead of time (AOT), with or without Rust.
+        </p>
+        <div aria-live="polite">
+          <p id="baseline-note" class="caption"></p>
+          <table aria-label="Median microseconds and change from the TypeScript baseline">
+            <thead>
+              <tr>
+                <th scope="col">Workload</th>
+                <th scope="col">Baseline</th>
+                <th scope="col">Rust</th>
+                <th scope="col">Bun AOT</th>
+                <th scope="col">AOT + Rust</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-rows"></tbody>
+          </table>
+        </div>
+        <p class="caption">
+          Median microseconds (µs) per step or route query. A minus sign means less time. Each percentage
+          compares column medians with the baseline. The charts below compare paired rounds. Multiplayer rows
+          replay one participant’s work and exclude network delay.
+        </p>
+      </section>
+      <section>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">01 &nbsp; / &nbsp; Same inputs</div>
+            <h2>Time spent on one step</h2>
+          </div>
+          <div class="options" id="engine" role="group" aria-label="Browser engine"></div>
+        </div>
+        <div class="options" id="cases" role="group" aria-label="Workload"></div>
+        <div aria-live="polite">
+          <p id="description"></p>
+          <div class="plot" id="cost"></div>
+          <p class="caption" id="cost-note"></p>
+        </div>
+        <details>
+          <summary>Compare each round in microseconds</summary>
+          <div id="times"></div>
+          <p class="caption" id="sample-count"></p>
+        </details>
+      </section>
+      <section>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">02 &nbsp; / &nbsp; Local WebRTC matches</div>
+            <h2>How soon does a reply arrive?</h2>
+          </div>
+          <div class="options" id="size" role="group" aria-label="Room size"></div>
+        </div>
+        <p>
+          Each player keeps moving and firing. A reply confirms an input. We measure the time it took for 95%
+          of each player’s replies to arrive. Players see their own movement earlier because the game predicts
+          it locally.
+        </p>
+        <div class="options" id="metric" role="group" aria-label="Player comparison"></div>
+        <div aria-live="polite">
+          <div class="plot" id="delay"></div>
+          <p class="caption" id="net-note"></p>
+          <div id="warnings" class="warn"></div>
+        </div>
+        <details>
+          <summary>Compare each match in milliseconds</summary>
+          <div id="matches"></div>
+          <p class="caption" id="rate"></p>
+        </details>
+      </section>
+      <section id="native" hidden>
+        <div class="eyebrow">03 &nbsp; / &nbsp; Bun · Native app only</div>
+        <h2>Does compiling ahead of time help?</h2>
+        <p>
+          These programs run directly on the test computer. A web page cannot run them. Bun normally compiles
+          busy code as the program runs (JIT). Its experimental compiler does that work ahead of time (AOT).
+          Both builds use the same recordings as the browsers.
+        </p>
+        <div class="options" id="native-options" role="group" aria-label="Bun simulation"></div>
+        <div aria-live="polite">
+          <p id="native-note"></p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Workload</th>
+                <th scope="col">JIT (µs)</th>
+                <th scope="col">AOT (µs)</th>
+                <th scope="col">AOT time</th>
+              </tr>
+            </thead>
+            <tbody id="native-rows"></tbody>
+          </table>
+        </div>
+        <p class="caption" id="native-system"></p>
+        <p id="native-search" hidden></p>
+        <details>
+          <summary>Compare each native round in microseconds</summary>
+          <label for="native-workload">Workload &nbsp;</label>
+          <select id="native-workload"></select>
+          <div id="native-rounds"></div>
+        </details>
+      </section>
+      <footer>
+        <p id="system"></p>
+        <p>
+          <strong>Reading the charts</strong> &nbsp; A shorter bar means less time. Each chart starts at zero
+          and uses its own scale. One millisecond equals 1,000 microseconds. The game has about 33
+          milliseconds for each of its 30 steps per second.
+        </p>
+        <p>
+          All tests ran on one computer. The browser replays exclude network waiting and drawing. The live
+          matches use real local browser connections with added delay. Conditions on different devices and
+          over the internet can vary.
+        </p>
+      </footer>
+    </main>
+    <script type="application/json" id="raw">
+      MEASUREMENTS
+    </script>
+    <script>
+      const get = (id) => document.getElementById(id);
+      const data = JSON.parse(get("raw").textContent);
+      const types = ["TypeScript", "Rust routes", "Rust horde"];
+      const cases = {
+        horde: "1,000 zombies",
+        team: "20 players",
+        split: "100 in two camps",
+        crowd: "100 in one crowd",
+        traffic: "Most traffic at 100",
+        routes: "Route finding",
+        ...(data.captures.largeSplit
+          ? {
+              largeSplit: "1,000 in two camps",
+              largeCrowd: "1,000 in one crowd",
+              largeTraffic: "Most traffic at 1,000",
+            }
+          : {}),
+      };
+      const engines = { chromium: "Chromium", webkit: "WebKit", firefox: "Firefox" };
+      const median = (list) => {
+        const sorted = list.slice().sort((a, b) => a - b);
+        return (sorted[Math.floor((list.length - 1) / 2)] + sorted[Math.floor(list.length / 2)]) / 2;
+      };
+      const fmt = (n, d = 1) =>
+        n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+      const options = (id, names, current, change) => {
+        for (const [key, name] of names) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = name;
+          button.setAttribute("aria-pressed", String(key === current));
+          button.onclick = () => {
+            for (const node of get(id).children) node.setAttribute("aria-pressed", String(node === button));
+            change(key);
+          };
+          get(id).append(button);
+        }
+      };
+      function plot(id, table, rows, units) {
+        const values = rows.map(median);
+        const maximum = Math.max(...values) || 1;
+        const scale = units === "µs" ? 2 : 1;
+        get(id).innerHTML = values
+          .map((n, i) => {
+            const percent = median(rows[i].map((x, r) => 100 * (1 - x / rows[0][r])));
+            const wins = rows[i].filter((x, r) => x < rows[0][r]).length;
+            const change =
+              Math.abs(percent) < 0.05
+                ? "Tied"
+                : fmt(Math.abs(percent)) + "% " + (percent > 0 ? "less" : "more");
+            const tip =
+              units === "µs" ? change : fmt(Math.min(...rows[i])) + " – " + fmt(Math.max(...rows[i])) + " ms";
+            const detail =
+              units === "µs"
+                ? i
+                  ? tip + " · " + wins + "/" + rows[i].length + " wins"
+                  : "Current game"
+                : tip;
+            const color = units === "µs" && Math.abs(percent) >= 0.05 ? (percent > 0 ? "less" : "more") : "";
+            return `<div class="reading">
+          <span class="label">${types[i]}</span><div class="track" aria-hidden="true"><span style="width:${(n * 100) / maximum}%"></span></div>
+          <span class="head">${fmt(n, scale)} ${units}</span><span class="status ${color}">${detail}</span></div>`;
+          })
+          .join("");
+        get(table).innerHTML =
+          `<table><thead><tr><th>Round</th>${types.map((t) => "<th>" + t + "</th>").join("")}</tr></thead><tbody>${rows[0]
+            .map(
+              (_, r) =>
+                "<tr><td>" +
+                (r + 1) +
+                "</td>" +
+                rows.map((row) => "<td>" + fmt(row[r], scale) + "</td>").join("") +
+                "</tr>",
+            )
+            .join("")}</tbody></table>`;
+      }
+      let engine = Object.keys(data.replay)[0],
+        task = "horde",
+        size = data.sizes.at(-1),
+        metric = "typical";
+      options(
+        "engine",
+        Object.keys(data.replay).map((e) => [e, engines[e]]),
+        engine,
+        (k) => {
+          engine = k;
+          cpu();
+        },
+      );
+      options("cases", Object.entries(cases), task, (k) => {
+        task = k;
+        cpu();
+      });
+      options(
+        "size",
+        data.sizes.map((n) => [n, n + " players"]),
+        size,
+        (k) => {
+          size = k;
+          rooms();
+        },
+      );
+      options(
+        "metric",
+        [
+          ["typical", "Typical player"],
+          ["slow", "Slowest player"],
+          ["frame", "Slowest screen"],
+        ],
+        metric,
+        (k) => {
+          metric = k;
+          rooms();
+        },
+      );
+      function cpu() {
+        const e = data.replay[engine],
+          c = data.captures[task];
+        const count = (n) => fmt(n, 0);
+        if (task === "horde")
+          get("description").textContent =
+            "Two moving players and 1,000 zombies. Each batch runs the game simulation for 150 steps, ten times.";
+        else if (task === "routes")
+          get("description").textContent =
+            "One player moves to a new tile on every query. Each query finds a direct route and a detour around walls. Both Rust versions use the same search.";
+        else {
+          const pick =
+            c.selection === "bytes" ? "handled the most traffic" : "made the most zombie decisions";
+          const layout = c.areas === 1 ? "one area" : `${c.areas} areas`;
+          get("description").textContent =
+            `We simulated ${count(c.players)} players across ${layout} in wave ${c.wave}. We replayed one browser that ${pick}. ` +
+            `It made ${count(c.decisions)} decisions in ${c.steps} steps. We checked all ${count(c.outputs)} outgoing messages byte for byte.`;
+        }
+        const rows = e.rows[task];
+        plot("cost", "times", rows, "µs");
+        const ms = (median(rows[0]) - median(rows[2])) / 1000;
+        const unit = task === "routes" ? "query" : "step";
+        const difference =
+          Math.abs(ms) < 0.00005
+            ? `The median times for Rust horde and TypeScript were equal to four decimal places in milliseconds.`
+            : `The median for Rust horde was ${fmt(Math.abs(ms), 4)} ms ${ms > 0 ? "shorter" : "longer"} per ${unit} than TypeScript.`;
+        get("cost-note").textContent =
+          difference +
+          " We compare each Rust time with TypeScript in the same round, then take the middle percentage. A win means the Rust version finished sooner.";
+        get("sample-count").textContent =
+          `${engines[engine]} ${e.version} · ${data.rounds} rounds. Each result is the median of ${data.samples} timed batches after ${data.warmups} warmups. We rotate the order and use a fresh page for each version.`;
+      }
+      function rooms() {
+        const rows = data.rtc[size];
+        const all = rows.flat();
+        plot(
+          "delay",
+          "matches",
+          rows.map((samples) => samples.map((s) => s[metric])),
+          "ms",
+        );
+        const faster = rows[2].filter((r, i) => r[metric] < rows[0][i][metric]).length;
+        get("net-note").textContent =
+          (metric === "frame"
+            ? "For the slowest screen, 95% of animation frames arrived within the time shown for that match."
+            : metric === "slow"
+              ? "We take the highest player time in each match."
+              : "We take the middle player time in each match.") +
+          ` Rust horde was faster than TypeScript in ${faster} of ${data.games} rounds. The bars show the median across those rounds. The ranges show the lowest and highest results.`;
+        const rate = Math.min(...all.map((x) => x.minRate));
+        get("rate").textContent =
+          `All ${all.length} matches used ${size} automated players. ${Math.min(10, size)} drew the game. Each link had 40 ms of added round-trip delay and up to 6 ms of variation each way. The slowest area ran at ${rate} steps per second.`;
+        const issues = [];
+        rows.forEach((samples, i) =>
+          samples.forEach((r, j) => {
+            if (r.failures.length)
+              issues.push(
+                types[i] + " in round " + (j + 1) + " missed a target (" + r.failures.join(", ") + ").",
+              );
+          }),
+        );
+        get("warnings").textContent = issues.join(" ");
+      }
+      if (data.native) {
+        get("comparison").hidden = false;
+        const baselines = Object.keys(data.replay).map((key) => [key, engines[key]]);
+        function compare(key) {
+          const native = key === "jit";
+          get("baseline-note").textContent = native
+            ? "All four builds run as native apps. The first two use Bun’s normal just-in-time compiler (JIT)."
+            : `Baseline and Rust run in ${engines[key]}. Both AOT versions run as native apps on the same computer.`;
+          const rows = [
+            "horde",
+            "team",
+            "split",
+            "crowd",
+            "largeSplit",
+            "largeCrowd",
+            "traffic",
+            "largeTraffic",
+            "routes",
+          ];
+          get("comparison-rows").innerHTML = rows
+            .filter((k) => cases[k])
+            .map((k) => {
+              const [ts, , rust] = data.native.metrics[k];
+              const time = (i) => median(data.replay[key].rows[k][i]);
+              const base = native ? ts.jit : time(0);
+              const cell = (us) => {
+                const delta = 100 * (us / base - 1);
+                const tied = Math.abs(delta) < 0.05;
+                const sign = tied ? "" : delta < 0 ? "−" : "+";
+                const style = tied ? "" : delta < 0 ? "less" : "more";
+                return `<td>${fmt(us, 2)}<small class="${style}">${sign}${fmt(Math.abs(delta))}%</small></td>`;
+              };
+              return `<tr><th scope="row">${cases[k]}</th><td>${fmt(base, 2)}</td>${cell(native ? rust.jit : time(2))}${cell(ts.aot)}${cell(rust.aot)}</tr>`;
+            })
+            .join("");
+        }
+        options("baseline", [...baselines, ["jit", "Bun JIT"]], baselines[0][0], compare);
+        compare(baselines[0][0]);
+        get("native").hidden = false;
+        get("native-name").hidden = false;
+        const field = get("native-workload");
+        for (const [k, name] of Object.entries(cases)) field.add(new Option(name, k));
+        field.value = "split";
+        const showNative = (i) => {
+          const rounds = () => {
+            const pairs = data.native.metrics[field.value][i].pairs;
+            get("native-rounds").innerHTML =
+              `<table><thead><tr><th>Round</th><th>Bun JIT</th><th>Bun AOT</th></tr></thead><tbody>${pairs
+                .map(
+                  ([jit, aot], r) =>
+                    `<tr><td>${r + 1}</td><td>${fmt(jit, 2)}</td><td>${fmt(aot, 2)}</td></tr>`,
+                )
+                .join("")}</tbody></table>`;
+          };
+          field.onchange = rounds;
+          rounds();
+          get("native-note").textContent = [
+            "The original TypeScript simulation runs in both builds.",
+            "Both builds use Rust for route finding. The AOT build also compiles the embedded WASM module ahead of time.",
+            "Both builds use Rust for routes and zombie decisions. The AOT build also compiles the embedded WASM module ahead of time.",
+          ][i];
+          get("native-rows").innerHTML = Object.entries(cases)
+            .map(([key, title]) => {
+              const { jit, aot, savedPct, wins } = data.native.metrics[key][i];
+              const tied = Math.abs(savedPct) < 0.05;
+              const change = tied
+                ? "Tied"
+                : fmt(Math.abs(savedPct)) + "% " + (savedPct > 0 ? "less" : "more");
+              const color = tied ? "" : savedPct > 0 ? "less" : "more";
+              return `<tr><th scope="row">${title}</th>
+              <td>${fmt(jit, 2)}</td><td>${fmt(aot, 2)}</td>
+              <td class="${color}">${change}<small>${wins}/${data.rounds} wins</small></td></tr>`;
+            })
+            .join("");
+        };
+        options(
+          "native-options",
+          types.map((name, i) => [i, name]),
+          2,
+          showNative,
+        );
+        showNative(2);
+        if (data.native.search) {
+          const { jit, aot, wins, savedPct } = data.native.search;
+          const change =
+            Math.abs(savedPct) < 0.05
+              ? "about the same time"
+              : fmt(Math.abs(savedPct)) + "% " + (savedPct > 0 ? "less" : "more") + " time";
+          get("native-search").hidden = false;
+          get("native-search").textContent =
+            `We also timed the WASM route finder on its own. AOT took ${change} and won ${wins} of ${data.rounds} rounds. The median for a pair of searches was ${fmt(jit, 2)} µs with JIT and ${fmt(aot, 2)} µs with AOT.`;
+        }
+        get("native-system").textContent =
+          `Bun ${data.native.version} · Median microseconds per step or route query. Each percentage compares paired runs. A win means the AOT build took less time. Startup and compilation time are excluded.`;
+      }
+      get("system").textContent =
+        "Block & Horde · Protocol " +
+        data.version +
+        " · " +
+        data.cpu +
+        " · " +
+        data.browser.replace(/^chromium/, "Chromium").replace(/^webkit/, "WebKit") +
+        " for live matches · " +
+        data.seconds +
+        " seconds measured per match.";
+      cpu();
+      rooms();
+    </script>
+  </body>
+</html>

@@ -11,6 +11,10 @@ export function trackInputs() {
   let samples = 0,
     through = 0;
   return {
+    reset() {
+      sent.clear();
+      samples = through = times.length = 0;
+    },
     submit(id: number | undefined, time: number) {
       if (id === undefined) return;
       sent.delete((id - 256) & 65535);

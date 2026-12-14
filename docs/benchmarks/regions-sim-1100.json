@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "mode": "in-memory",
+  "protocol": 9,
+  "config": {
+    "players": 1100,
+    "ticks": 90,
+    "layout": "split",
+    "seed": 435,
+    "wave": 1,
+    "areas": 100,
+    "delayTicks": 2,
+    "jitterTicks": 1,
+    "checkEvery": 60
+  },
+  "timings": {
+    "units": "elapsed JS ms per peer per sampled step, includes scheduling and garbage collection on shared test process",
+    "stride": 1,
+    "samplesPerPeer": 90,
+    "ownerP95": {
+      "min": 1.248,
+      "median": 2.697,
+      "p95": 6.085,
+      "max": 8.938
+    },
+    "viewerP95": {
+      "min": 0.118,
+      "median": 0.175,
+      "p95": 0.221,
+      "max": 0.273
+    },
+    "roomP95": 0.195
+  },
+  "units": {
+    "rates": "decimal KB per virtual second before transport framing",
+    "delay": "game ticks",
+    "hz": 30
+  },
+  "stats": {
+    "ticks": 90,
+    "areas": 100,
+    "players": 1100,
+    "sent": 604023,
+    "window": 6,
+    "stalls": 0,
+    "airborne": 306,
+    "cross": 2033,
+    "shots": 18027,
+    "playersDrawn": 499,
+    "mobsDrawn": 298,
+    "clientUp": 0.27,
+    "clientDown": 18.93,
+    "workerUp": 333.09,
+    "workerDown": 136.98,
+    "meanUp": 30.53,
+    "meanFrames": 28,
+    "workerOutByType": {
+      "input": 0,
+      "camera": 0,
+      "view": 193.85,
+      "score": 0.48,
+      "replica": 38.09,
+      "saved": 0.11,
+      "events": 6.99,
+      "command": 1.92,
+      "handoff": 0.05,
+      "interest": 0.1,
+      "neighbor": 14.97,
+      "totals": 0.14,
+      "forward": 61.01,
+      "multicast": 14.35,
+      "approach": 0.02,
+      "early": 0.93,
+      "saved pages": 0.09
+    },
+    "steps": {
+      "min": 90,
+      "median": 90,
+      "p95": 90,
+      "max": 90
+    },
+    "roomSteps": 0,
+    "ackDelay": {
+      "min": 4,
+      "median": 13,
+      "p95": 18,
+      "max": 38
+    },
+    "paths": {
+      "sameWorker": 27551,
+      "direct": 44991,
+      "viaOneWorker": 6601,
+      "inTransit": 19857
+    },
+    "ownerUpload": {
+      "min": 134.51,
+      "median": 345.27,
+      "p95": 390.96,
+      "max": 427.2
+    },
+    "roomUpload": 0.27,
+    "roomDownload": 18.97,
+    "viewerUpdates": {
+      "min": 4.7,
+      "median": 9.3,
+      "p95": 12.3,
+      "max": 14
+    },
+    "viewerDownload": {
+      "min": 11.88,
+      "median": 18.91,
+      "p95": 22.52,
+      "max": 25.6
+    },
+    "visiblePlayers": {
+      "min": 275,
+      "median": 510,
+      "p95": 569,
+      "max": 643
+    },
+    "ownedPlayers": {
+      "min": 0,
+      "median": 9,
+      "p95": 17,
+      "max": 22
+    },
+    "ownedZombies": {
+      "min": 0,
+      "median": 0,
+      "p95": 76,
+      "max": 86
+    },
+    "liveRange": {
+      "min": 1107,
+      "median": 1278,
+      "p95": 1400,
+      "max": 1400
+    },
+    "activeZombies": 838,
+    "kills": 3515,
+    "remaining": 37447
+  },
+  "recoveryChecks": [
+    {
+      "tick": 60,
+      "ownerRemoved": 61,
+      "kills": 1879,
+      "zombies": 826
+    },
+    {
+      "tick": 90,
+      "ownerRemoved": 53,
+      "kills": 3515,
+      "zombies": 838
+    }
+  ],
+  "runner": {
+    "elapsedMs": 18882,
+    "peakRSSMiB": 4150
+  }
+}

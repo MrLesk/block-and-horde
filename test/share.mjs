@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { serve } from "../scripts/serve.mjs";
+import { crateReplay } from "../docs/examples/area-crate.mjs";
+import { GAME_VERSION } from "../src/version.ts";
 
 // Read the responses like a preview service. No game code or redirects run.
 const server = process.argv[2] ? null : await serve({ port: 0 });
@@ -14,7 +16,7 @@ try {
   for (const [path, card, title] of [
     ["/", "home", /^Block & Horde/],
     ["/join/ABC234", "invite", /^Join .*Block & Horde/],
-    ["/architecture", "architecture", /^Who gets the crate when the host closes the tab\?$/],
+    ["/architecture", "architecture", /^Who runs the fight when 100 players join\?$/],
   ]) {
     const url = new URL(path, site).href;
     const response = await page.goto(url);
@@ -53,9 +55,60 @@ try {
         await page.locator("article time").getAttribute("datetime"),
         tags["article:published_time"],
       );
-      assert.equal(await page.locator("article .diagram svg[aria-labelledby]").count(), 2);
-      assert.equal(await page.locator("article .scene img").evaluate((img) => img.naturalWidth), 1200);
-      assert.equal(await page.locator("article nav a").getAttribute("href"), "/");
+      assert.equal(await page.locator("article figure > svg[aria-labelledby]").count(), 11);
+      assert.equal(await page.locator("article .diagram svg desc").count(), 11);
+      assert.equal(await page.locator("article .picture img").count(), 3);
+      assert.ok(
+        await page
+          .locator("article .picture img, article .camp img")
+          .evaluateAll((images) =>
+            images.every(
+              (im) =>
+                im.alt &&
+                im.complete &&
+                im.naturalWidth === Number(im.getAttribute("width")) &&
+                im.naturalWidth > 100,
+            ),
+          ),
+      );
+      assert.ok(tags["article:modified_time"] >= tags["article:published_time"]);
+      assert.match(
+        await page.locator("article .note").textContent(),
+        new RegExp("version " + GAME_VERSION + " of"),
+      );
+      const jump = page.getByRole("link", { name: "Try the replay" });
+      await jump.click();
+      assert.equal(new URL(page.url()).hash, "#replay");
+      assert.ok(await page.locator("#replay").evaluate((el) => el.getBoundingClientRect().top < innerHeight));
+      const steps = crateReplay();
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 720 });
+        await page.evaluate(() => document.fonts.ready);
+        for (const [i, s] of steps.entries()) {
+          const label = page.locator('label[for="step-' + s.step + '"]');
+          assert.ok((await label.boundingBox()).height >= 44);
+          await label.click();
+          const active = page.locator(".panes>div:visible");
+          assert.equal(await active.getAttribute("id"), "result-" + s.step);
+          assert.deepEqual(
+            await active.locator(".row-score b").allTextContents(),
+            [s.hostLost9, s.hostLost10, s.restored9, s.restored10].map(String),
+          );
+          assert.ok(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            "Overflow on step " + s.step + " at " + width,
+          );
+          if (i === 0) {
+            await page.keyboard.press("ArrowRight");
+            assert.ok(await page.locator("#result-" + steps[1].step).isVisible());
+          }
+        }
+      }
+      console.log("PASS eight replay steps and both failures on phone and desktop");
+      assert.equal(await page.locator("article .one-crate img").evaluate((img) => img.naturalWidth), 1200);
+      assert.equal(await page.locator("article nav a.play").getAttribute("href"), "/");
+      assert.equal(await page.locator("article nav .map-link a").getAttribute("href"), "/map");
+      assert.equal(await page.locator("article .zone-view svg[aria-labelledby] desc").count(), 1);
       assert.equal(await page.locator("script").count(), 0);
     }
     const image = await page.goto(new URL(new URL(tags["og:image"]).pathname, site).href);
@@ -81,7 +134,7 @@ try {
   await reader.waitForURL(new URL("/architecture", site).href);
   await reader.setViewportSize({ width: 320, height: 568 });
   assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await reader.locator("article nav a").click();
+  await reader.locator("article nav a.play").click();
   await link.waitFor();
   await reader.locator("[data-act=solo]").click();
   await reader.locator("#hud").waitFor();

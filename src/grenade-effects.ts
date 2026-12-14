@@ -115,11 +115,27 @@ export function drawMarker(c: CanvasRenderingContext2D, x: number, y: number, pr
   c.restore();
 }
 
+const arcHeight = (t: number) => Math.round((1 - t) * (9 + 156 * t));
+
+export function drawArc(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number) {
+  const steps = Math.ceil((Math.hypot(tx - x, ty - y) + 60) / 10);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const px = Math.round(x + (tx - x) * t),
+      py = Math.round(y + (ty - y) * t) - arcHeight(t);
+    c.fillStyle = "#141424";
+    c.fillRect(px - 2, py - 2, 4, 4);
+    c.fillStyle = "#ffda65";
+    c.fillRect(px - 1, py - 1, 2, 2);
+  }
+  drawGrenade(c, tx, ty);
+}
+
 export function drawFlight(c: CanvasRenderingContext2D, g: Grenade, tick: number) {
   const t = Math.min(1, 1 - (g.end - tick) / flight);
   const x = Math.round(g.x + (g.tx - g.x) * t),
     y = Math.round(g.y + (g.ty - g.y) * t);
-  const height = Math.round((1 - t) * (9 + 156 * t));
+  const height = arcHeight(t);
   c.fillStyle = "#14142498";
   c.fillRect(x - 3, y - 1, 7, 3);
   c.save();

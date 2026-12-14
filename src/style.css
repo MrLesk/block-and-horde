@@ -274,19 +274,43 @@ h1 {
 .home-links .skull {
   color: var(--gold);
 }
-#home[hidden] ~ .story-link {
+#home[hidden] ~ .story-links {
   display: none;
 }
-.story-link {
+.story-links {
   position: absolute;
   right: max(2.5%, env(safe-area-inset-right));
   bottom: var(--footer-gap);
   display: flex;
   align-items: center;
+  filter: drop-shadow(0 1px 3px #100f1c);
+}
+.story-link {
+  display: flex;
+  align-items: center;
   min-height: 44px;
   font-size: clamp(20px, 2.8vh, 26px);
   text-decoration: none;
-  filter: drop-shadow(0 1px 3px #100f1c);
+}
+.story-link .short-title {
+  display: none;
+}
+@media (max-width: 470px) {
+  #best:not([hidden]) ~ .story-links .story-link span {
+    display: none;
+  }
+  #best:not([hidden]) ~ .story-links .story-link .short-title {
+    display: inline;
+  }
+}
+.story-link + .story-link {
+  color: var(--gold);
+}
+.story-link + .story-link::before {
+  content: "";
+  height: 0.68em;
+  width: 2px;
+  background: #d7acc4;
 }
 .story-link .icon {
   color: var(--gold);
@@ -570,6 +594,97 @@ kbd {
   height: var(--bar-height);
   padding: 5px;
   gap: 12px;
+}
+#hud.down :is(#equipment, #mobile, #guide, #hint, #unlock, #health) {
+  display: none;
+}
+#arena:has(+ #hud.down) {
+  cursor: default;
+}
+#hud #spectate {
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  gap: clamp(5px, 2vw, 18px);
+  padding: 8px;
+  text-align: center;
+}
+#spectate button {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  color: var(--gold);
+  --bg: #403b56;
+  --rim: #807592;
+  --base: #252136;
+}
+#watch-prev .icon {
+  transform: scaleX(-1);
+}
+.watch-info {
+  min-width: 0;
+  width: clamp(208px, 38vw, 272px);
+}
+#watch-title {
+  color: var(--gold);
+  font: 14px/1 Silk, monospace;
+  text-transform: uppercase;
+}
+.watch-player,
+#watch-health {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.watch-player {
+  gap: 12px;
+  font-size: clamp(26px, 4vw, 32px);
+  margin: 2px 0;
+}
+#watch-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#watch-health {
+  gap: 4px;
+  font-size: 22px;
+}
+#watch-health .icon {
+  width: 16px;
+  height: 16px;
+  color: #ff6b68;
+}
+#watch-return {
+  color: #bfb9d8;
+  font-size: clamp(16px, 2.5vw, 20px);
+  text-wrap: balance;
+}
+#watch-return.reviving {
+  color: #61ffaa;
+}
+@media (max-width: 370px) {
+  #hud.down #you .big:last-child {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  #hud #spectate {
+    bottom: max(5px, env(safe-area-inset-bottom));
+    padding: 4px;
+  }
+  #watch-title {
+    font-size: 11px;
+  }
+  .watch-player {
+    margin: 0;
+    font-size: 23px;
+  }
+  #watch-return {
+    font-size: 16px;
+  }
 }
 #slots {
   display: flex;
@@ -1379,6 +1494,29 @@ kbd {
   }
 }
 @media (pointer: coarse) {
+  #hud {
+    --bar-height: 62px;
+  }
+  #hud #equipment {
+    pointer-events: auto;
+    max-width: calc(100% - 6px);
+  }
+  #hud #item {
+    font-size: 21px;
+  }
+  #hud #slots {
+    gap: 2px;
+  }
+  #hud #slots button {
+    width: clamp(44px, 20vw - 29px, 48px);
+    transform: none;
+  }
+  /* Include the two-pixel border and half of each gutter in the tap area. */
+  #slots button::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
   #slots span {
     display: none;
   }
@@ -1449,6 +1587,28 @@ kbd {
     box-shadow:
       inset 0 3px #ff9584,
       inset 0 -4px #832133;
+  }
+  #attack.release {
+    --rim: #ffce59;
+  }
+  #attack.release::before {
+    content: "×";
+    position: absolute;
+    border: 1px dashed var(--rim);
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    text-align: center;
+    line-height: 22px;
+    color: var(--gold);
+  }
+  #attack.release b {
+    position: relative;
+    background: #ffce59;
+    box-shadow:
+      inset 0 3px #fff3d4,
+      inset 0 -4px #b15a2a;
+    font-size: 30px;
   }
   .circle {
     border-radius: 50%;
@@ -1538,26 +1698,38 @@ kbd {
     --pad-size: clamp(92px, 10vw + 20px, 104px);
     --pad-inset: clamp(10px, 6vw - 33px, 24px);
   }
-  #hud.expanded #slots {
-    gap: 2px;
-  }
-  #hud.expanded #slots button {
-    width: clamp(32px, 10vw - 42px, 46px);
-  }
-  #hud.expanded #slots .icon {
-    width: 28px;
-    height: 28px;
-  }
 }
-@media (max-width: 680px) {
+@media (max-width: 559px),
+  (max-width: 680px) and (pointer: fine),
+  (pointer: coarse) and (orientation: portrait) and (max-width: 900px) {
   #hud.expanded {
-    --bar-height: 104px;
+    --bar-height: 112px;
   }
   #hud.expanded #slots {
     display: grid;
     grid-template-columns: repeat(5, auto);
     grid-template-rows: 1fr 1fr;
   }
+}
+@media (pointer: coarse) and (max-width: 379px) {
+  #hud #selected {
+    width: clamp(70px, 100vw - 255px, 100px);
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 640px) {
+  /* Stack tools along the right edge, clear of the character and preview. */
+  #turn,
+  #salvage {
+    right: calc(var(--pad-right) + 8px);
+  }
+  #turn {
+    bottom: calc(var(--pad-bottom) + var(--pad-size) + var(--tool-size) + 18px);
+  }
+  #salvage {
+    bottom: calc(var(--pad-bottom) + var(--pad-size) + 2 * var(--tool-size) + 27px);
+  }
+}
+@media (max-width: 680px) {
   #hud #unlock {
     font-size: 22px;
     gap: 8px;
@@ -1653,20 +1825,8 @@ kbd {
   }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-width: 680px) {
-  #mobile {
-    --pad-bottom: max(17px, env(safe-area-inset-bottom));
-  }
-  #hud #slots {
-    gap: 2px;
-  }
-  #hud #slots button {
-    width: clamp(32px, 12vw - 33px, 45px);
-  }
   #hud #selected {
     width: 96px;
-  }
-  #hud #item {
-    font-size: 21px;
   }
   #hud #unlock {
     top: 66px;
@@ -1676,6 +1836,29 @@ kbd {
     top: auto;
     bottom: calc(var(--bar-bottom) + var(--bar-height) + 6px);
   }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 979px) {
+  /* Lift the sticks above a full row instead of squeezing ten slots between them. */
+  #hud #mobile {
+    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 10px);
+  }
+  #hud.expanded #slots button {
+    width: clamp(44px, 10vw - 14px, 48px);
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 559px) {
+  #mobile {
+    --pad-bottom: max(30px, env(safe-area-inset-bottom));
+    --pad-size: 80px;
+    --pad-inset: 8px;
+    --tool-size: 42px;
+  }
+  #hud #slots button {
+    width: 44px;
+  }
+  #hud #selected {
+    width: clamp(58px, 100vw - 422px, 96px);
+  }
   #hud.expanded #hint:not(:empty) {
     top: 68px;
     bottom: auto;
@@ -1684,12 +1867,37 @@ kbd {
     display: none;
   }
 }
-@media (pointer: coarse) and (orientation: landscape) and (max-width: 510px) {
-  #mobile {
-    --pad-bottom: max(30px, env(safe-area-inset-bottom));
-    --pad-size: 80px;
-    --pad-inset: 8px;
-    --tool-size: 42px;
+@media (pointer: coarse) and (max-width: 379px),
+  (pointer: coarse) and (orientation: landscape) and (max-width: 609px) {
+  #hud #equipment {
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  #hud #item {
+    white-space: normal;
+    font-size: 18px;
+    line-height: 0.88;
+  }
+  #resource {
+    display: none;
+  }
+  #supply {
+    height: 17px;
+  }
+}
+/* Keep the release hint on the opposite side of the player's aim. */
+@media (pointer: coarse) and (orientation: portrait) {
+  #hud #hint.aim-up:not(:empty) {
+    top: auto;
+    bottom: calc(var(--bar-bottom) + var(--bar-height) + 6px);
+    max-width: 95%;
+    padding-block: 4px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #hud:not(.opening) #hint.aim-down:not(:empty) {
+    bottom: auto;
+    top: max(68px, 14%);
   }
 }
 .result {
@@ -1757,9 +1965,86 @@ kbd {
   background: #2f2a42;
   border: 2px solid #3c3651;
 }
+#area-map .tiles.regions {
+  grid-template: repeat(60, minmax(0, 1fr)) / repeat(84, minmax(0, 1fr));
+  gap: 0;
+  padding: 3px;
+}
+#area-map .tiles.regions button {
+  container: area / size;
+  border: 1px solid #100e1e;
+  color: #141124;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transform: none;
+  touch-action: manipulation;
+}
+#area-map .regions button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #171127;
+}
+#area-map .regions button:focus-visible {
+  outline: 2px solid #171127;
+  outline-offset: -3px;
+  z-index: 1;
+}
+#area-map .tiles.regions b {
+  font-weight: normal;
+  text-align: center;
+  font-size: min(21px, 42cqw, 88cqh);
+  line-height: 0.9;
+}
+#area-map .tiles.regions small {
+  color: #30293f;
+  margin-top: 3px;
+  font-size: 17px;
+}
+@container area (width < 74px) or (height < 46px) {
+  #area-map .tiles.regions small {
+    display: none;
+  }
+}
+@container area (width < 26px) or (height < 14px) {
+  #area-map .tiles.regions b {
+    display: none;
+  }
+}
+#area-map .area-nav {
+  display: grid;
+  grid-template-columns: 44px auto 44px;
+  margin-top: 6px;
+  gap: 5px;
+}
+#area-map .area-nav button {
+  touch-action: manipulation;
+  height: 40px;
+  background: #373149;
+  color: #ffda7c;
+  font-size: 30px;
+}
+#area-map .area-nav button:nth-child(2) {
+  font-size: 21px;
+  color: var(--paper);
+}
 #area-map .tiles .occupied {
   background: #493944;
   border-color: var(--gold);
+}
+#area-map .tiles.live span {
+  grid-template: repeat(4, 1fr) / repeat(4, 1fr);
+  place-items: stretch;
+  gap: 1px;
+  background: #17152a;
+}
+#area-map .tiles.live i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: clamp(14px, 2.4vw, 19px);
+  color: #141124;
+}
+#area-map .tiles.live .divided i {
+  font-size: clamp(10px, 1.65vw, 14px);
 }
 #area-map small {
   display: block;

@@ -1,9 +1,19 @@
 # Benchmarking multiplayer changes
 
-The benchmark runs the same starting battle twice. You can compare the [area preview](placement.md) with an ordinary room, or compare the same mode across two builds. Every player moves, fires and runs a complete game. Each run checks that all copies agree.
+For the current regional game, see [the version 10 results](regions.md#version-10-on-one-computer) and [how to repeat the tests](regions.md#repeat-the-tests). Use `npm run test:first` for a small room, `npm run test:regions -- --auto --players=32 --instant --combat --rtt=40 --gate` for a split game and `npm run bench:regions` for repeatable comparisons with simulated connections.
+
+For a local comparison with earlier builds, run `npm run bench:models -- --players=10` or `npm run bench:models -- --players=100 --links=15 --cohost=2 --warm=420`. The [paired results](regions.md#comparing-the-previous-game-with-the-current-one) separate the room owner's upload, the other players' downloads and total traffic.
+
+To keep slow attempts, append `--attempts=runs.jsonl` to a `test:regions` command. The driver writes one line after each timed sample, including the settings and every performance limit it missed. If a limit fails under `--gate`, the test stops before the recovery checks. A setup failure produces no timing sample. Save a complete successful scenario separately with `--out=report.json`. See [the stress samples](benchmarks/regions-attempts.jsonl).
+
+## Historical benchmarks
+
+The earlier `bench:multiplayer` benchmark runs the same starting battle twice. You can compare the [area preview](placement.md) with the original simulation, or compare the same mode across two builds. Every player moves, fires and runs a complete game. Each run checks that all copies agree.
 
 | What do you want to check? | Where to start |
 | --- | --- |
+| What does handing off the game clock cost? | [Measure both browsers](sharding.md#version-8-local-checks) with `npm run test:authority -- --players=100`. The two trees need separate links. |
+| Does distributing zombie movement help? | [Compare active sharding with local decisions](sharding.md#reproduce-the-checks). Check accepted moves, missed deadlines and added upload. |
 | Did a rule change improve wave pacing or make one weapon dominate? | [Replay the same solo and co-op strategies](balance.md) and compare wave clears, hits, revives and timeouts. |
 | Did a change make controls wait longer? | [Replay four recorded schedules offline](#quick-check-for-input-changes) in about two seconds. |
 | Does the game feel faster on real connections? | [Compare two builds](#run-a-comparison) with local WebRTC. Check local drawing and input confirmation separately. |

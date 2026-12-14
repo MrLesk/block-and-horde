@@ -2,6 +2,9 @@ import { HZ, type Command, type Effect, type Game, type Player } from "./game.ts
 import type { Sample } from "./wire.ts";
 
 const HISTORY = Math.ceil(HZ / 2);
+// Area routes include the time to save on another browser. Keep a little
+// more history for those paths, without assuming that silence means lag.
+const MAX_LEAD = Math.ceil(HZ * 0.8);
 const confirmed = (sample: number, ack: number) => ((ack - sample) & 65535) < 32768;
 
 // The shared world always remains on a confirmed tick. Render a private copy
@@ -9,6 +12,14 @@ const confirmed = (sample: number, ack: number) => ((ack - sample) & 65535) < 32
 export class Prediction {
   player?: Player;
   private sequence = 0;
+  private horizon = HISTORY;
+  private lastAck?: number;
+  private widerFor = 0;
+  // A slow path can move up to six tiles ahead of the view. Keep this
+  // request stable while the measured delay varies by a sample or two.
+  get widerView() {
+    return this.widerFor > 0;
+  }
   private queue: (Command & { sample: number })[] = [];
   private shots: { sample: number; gun: Effect["gun"] }[] = [];
   private correctionX = 0;
@@ -17,19 +28,21 @@ export class Prediction {
   private scratch: Effect[] = [];
   reset() {
     this.player = undefined;
+    this.horizon = HISTORY;
+    this.lastAck = undefined;
+    this.widerFor = 0;
     this.queue.length = this.shots.length = 0;
     this.correctionX = this.correctionY = 0;
   }
   sample(game: Game, me: Player, input: Command, show: (e: Effect) => void): Sample {
     const sample = (this.sequence = (this.sequence + 1) & 65535);
     const cmd = { ...input, sample };
-    if (this.queue.length === HISTORY) {
-      // Do not allow a network stall to predict through half the map.
-      this.queue.shift();
-      this.queue.push(cmd);
-      return cmd;
-    }
+    if (this.widerFor && this.horizon === HISTORY) this.widerFor--;
+    const ahead = this.queue.length;
+    const capacity = game.viewOnly ? MAX_LEAD : HISTORY;
+    if (ahead >= capacity) this.queue.shift();
     this.queue.push(cmd);
+    if (ahead >= Math.min(capacity, this.horizon)) return cmd;
     if (!this.player) this.player = { ...me };
     this.scratch.length = 0;
     game.control(this.player, cmd, this.scratch);
@@ -53,13 +66,29 @@ export class Prediction {
       return;
     }
     if (ack !== undefined) {
+      // Only a second, advancing receipt can extend prediction. Leave
+      // four samples of room for jitter. A stuck or repeated receipt
+      // cannot push the limit forward. Normal paths keep the old cap.
+      const lag = (this.sequence - ack) & 65535;
+      if (
+        game.viewOnly &&
+        lag <= MAX_LEAD &&
+        this.lastAck !== ack &&
+        (this.lastAck === undefined || confirmed(this.lastAck, ack))
+      ) {
+        if (this.lastAck !== undefined) this.horizon = Math.min(MAX_LEAD, Math.max(HISTORY, lag + 4));
+        if (this.horizon > HISTORY) this.widerFor = 2 * HZ;
+        this.lastAck = ack;
+      }
       while (this.queue.length && confirmed(this.queue[0].sample, ack)) this.queue.shift();
       while (this.shots.length && confirmed(this.shots[0].sample, ack)) this.shots.shift();
     }
     const before = this.visual(now)!;
     const predicted = (this.player = { ...me });
     this.scratch.length = 0;
-    for (const c of this.queue) game.control(predicted, c, this.scratch);
+    const limit = game.viewOnly ? this.horizon : HISTORY;
+    for (let i = Math.max(0, this.queue.length - limit); i < this.queue.length; i++)
+      game.control(predicted, this.queue[i], this.scratch);
     const dx = before.x - predicted.x,
       dy = before.y - predicted.y;
     // Smooth only modest corrections. Teleports and resets snap immediately.

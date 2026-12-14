@@ -1,0 +1,59 @@
+{
+  "scanners": [
+    {
+      "id": "typescript",
+      "source": "@groma/scanner-typescript@0.2.6",
+      "include": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/tsconfig*.json",
+        "**/package.json",
+        "**/*.html",
+        "**/angular.json",
+        "**/project.json",
+        "**/nx.json"
+      ],
+      "exclude": [
+        "*.test.ts",
+        "*.test.tsx",
+        "*.spec.ts",
+        "*.spec.tsx",
+        "/test/",
+        "node_modules/",
+        "dist/",
+        "build/",
+        "coverage/"
+      ]
+    }
+  ],
+  "workSources": [],
+  "themes": [
+    {
+      "id": "dusk",
+      "source": "./groma/dusk.theme.json"
+    },
+    {
+      "id": "paper",
+      "source": "./groma/paper.theme.json"
+    }
+  ],
+  "exclude": [
+    "/test/",
+    "/scripts/",
+    "/docs/",
+    "/groma/",
+    "/src/area-routing.ts",
+    "/src/area-summary.ts",
+    "/src/authority.ts",
+    "/src/borders.ts",
+    "/src/fights.ts",
+    "/src/placement-observer.ts",
+    "/src/placement.ts",
+    "/src/recovery.ts",
+    "/src/repairs.ts",
+    "/src/shards.ts",
+    "/src/snapshot.ts"
+  ],
+  "automaticUpdates": false,
+  "webHost": "127.0.0.1"
+}

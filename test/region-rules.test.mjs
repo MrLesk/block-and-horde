@@ -1,0 +1,563 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  Game,
+  ACTIVE_LIMIT,
+  coord,
+  grid,
+  idle,
+  wallCells,
+  equipment,
+  waveBudget,
+  BAZOOKA,
+  BLAST_WALL,
+  BARRICADE,
+  PULSE,
+  GRENADE,
+} from "../src/game.ts";
+import { Directory } from "../src/regions/layout.ts";
+import { Sector } from "../src/regions/sector.ts";
+import { splitWorld, score, rowCount } from "../src/regions/state.ts";
+import { fold, settleCopies } from "../src/regions/recovery.ts";
+
+const fighter = (p, x, y) => Object.assign(p, { x: coord(x), y: coord(y), inv: 0 });
+function zombie(w, x, y, hp = 1, delay = 50) {
+  const z = { id: w.nextId++, kind: hp > 1 ? 2 : 0, x, y, from: x + y * 84, moved: -30, delay, hp, hit: 0 };
+  w.zombies.push(z);
+  w.spawned++;
+  return z;
+}
+function setup(edit = () => {}, n = 2) {
+  const w = new Game([1, 2], 123).w;
+  w.walls = [];
+  w.intermission = 0;
+  w.wave = 6;
+  w.tick = 180;
+  fighter(w.players[0], 38, 30);
+  fighter(w.players[1], 46, 31);
+  zombie(w, 75, 20, 1, 1000); // Keep the wave open until a test asks it to end.
+  edit(w);
+  const regions = Array.from({ length: n }, (_, i) => ({
+    left: Math.floor((84 * i) / n),
+    right: Math.floor((84 * (i + 1)) / n),
+    top: 0,
+    bottom: 60,
+  }));
+  const d = new Directory({
+    regions,
+    workers: [11, 12, 13, 14],
+    seats: [
+      [1, 0],
+      [2, n - 1],
+    ],
+  });
+  const parts = splitWorld(w, d);
+  const sectors = parts.map((p, i) => new Sector(i, d, p));
+  let inbox = parts.map(() => []),
+    acks = parts.map(() => []);
+  function step(input = {}, duplicates = false) {
+    const ghosts = sectors.map((a) =>
+      structuredClone({
+        players: sectors.flatMap((b) => (b === a ? [] : b.w.players)),
+        zombies: sectors.flatMap((b) => (b === a ? [] : b.w.zombies)),
+        crates: sectors.flatMap((b) => (b === a ? [] : b.w.crates)),
+        focus: parts[0].m.ledger.counts.map((c) => c.focus),
+        space: sectors.map((s) => rowCount(s.w, s.m).space),
+      }),
+    );
+    for (const s of sectors) {
+      for (const [from, seq] of acks[s.area]) s.mail.acknowledge(from, seq);
+      s.run(structuredClone(input), inbox[s.area], ghosts[s.area]);
+    }
+    inbox = parts.map(() => []);
+    acks = parts.map(() => []);
+    for (const s of sectors) {
+      const { out, ack } = s.mail.batch();
+      for (const e of out) {
+        inbox[e.to].push(structuredClone(e));
+        if (duplicates) inbox[e.to].push(structuredClone(e));
+      }
+      for (const [to, seq] of ack) acks[to].push([s.area, seq]);
+    }
+  }
+  const recovered = () => fold(d, structuredClone(parts), [...d.seats.keys()]);
+  const steps = (n, cmd = {}) => {
+    for (let i = 0; i < n; i++) step(cmd, true);
+  };
+  return { d, parts, sectors, step, steps, recovered, initial: w };
+}
+
+test("a transfer survives failure before delivery, after delivery and before the ack", () => {
+  const h = setup((w) => {
+    const p = fighter(w.players[0], 41, 30);
+    p.x += 5;
+    p.health = 23;
+    p.ammo = 19;
+    p.kills = 12;
+  });
+  const expected = h.initial.players[0];
+  h.step({ 1: { ...idle(), dx: 1, sample: 127 } });
+  assert.equal(h.sectors[0].w.players.length, 0);
+  assert.equal(h.parts[0].m.out.filter((e) => e.op.k === "arrive").length, 1);
+  for (let n = 0; n < 5; n++) {
+    const w = h.recovered();
+    assert.equal(w.players.length, 2);
+    assert.deepEqual(w.players[0], { ...expected, x: expected.x + 3, walk: n === 0 ? 1 : 0 });
+    h.step({}, true);
+  }
+  assert.equal(h.sectors[1].stats.arrivals, 1);
+  assert.equal(h.parts[1].m.samples[1], 127);
+});
+
+test("players racing from both sides of a border win a single crate", () => {
+  const h = setup((w) => {
+    const a = fighter(w.players[0], 41, 30),
+      b = fighter(w.players[1], 42, 31);
+    a.x += 3;
+    a.health = b.health = 40;
+    a.ammo = b.ammo = 0;
+    w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
+  });
+  h.step({ 1: { ...idle(), dx: 1 }, 2: { ...idle(), dy: -1 } }, true);
+  for (let i = 0; i < 5; i++) {
+    const w = h.recovered();
+    assert.equal(w.players.filter((p) => p.rapid).length, 1);
+    assert.equal(
+      w.players.reduce((n, p) => n + p.health, 0),
+      105,
+    );
+    assert.equal(w.crates.length, 0);
+    h.step({}, true);
+  }
+});
+test("a remote crate claim follows the player without granting the bonus twice", () => {
+  const h = setup((w) => {
+    const a = fighter(w.players[0], 41, 30);
+    a.x += 5;
+    a.health = 40;
+    w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
+  });
+  h.step({ 1: { ...idle(), dx: 1 } }, true);
+  for (let i = 0; i < 6; i++) {
+    const w = h.recovered();
+    assert.equal(w.players[0].health, 65);
+    assert.equal(w.crates.length, 0);
+    h.step({}, true);
+  }
+});
+
+test("two simultaneous opposing wall reservations cannot overlap or duplicate planks", () => {
+  const h = setup();
+  const build = (ax, ay) => ({ ...idle(), action: 1, slot: BARRICADE, ax, ay });
+  h.step({ 1: build(36, 0), 2: build(-48, -12) }, true);
+  h.steps(8);
+  const w = h.recovered();
+  assert.ok(w.walls.length <= 1);
+  assert.equal(w.wood + 2 * w.walls.length, 12);
+  assert.ok(!h.parts.some((s) => Object.keys(s.m.locks).length));
+});
+
+test("a cross-border wall spends the last two planks once, then returns one on salvage", () => {
+  const h = setup((w) => {
+    w.wood = 2;
+  });
+  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 36 } }, true);
+  for (let i = 0; i < 10; i++) {
+    const w = h.recovered();
+    assert.equal(w.walls.length, 1);
+    assert.equal(w.wood, 0);
+    h.step({}, true);
+  }
+  assert.equal(h.sectors[1].barriers[42 + 30 * 84]?.who, 1);
+  h.step({ 2: { ...idle(), action: 2, slot: BARRICADE, ax: -48, ay: -12 } }, true);
+  h.steps(5);
+  assert.equal(h.recovered().walls.length, 0);
+  assert.equal(h.recovered().wood, 1);
+  assert.ok(!h.sectors[1].barriers[42 + 30 * 84]);
+});
+test("an isolated long shot resolves in distance order across three authorities", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 26, 30);
+    zombie(w, 29, 30);
+    zombie(w, 56, 30);
+    zombie(w, 57, 30);
+    w.kills = 7;
+  }, 3);
+  h.step({ 1: { ...idle(), slot: PULSE, ax: 380, fire: 1 } }, true);
+  for (let i = 0; i < 12; i++) {
+    const w = h.recovered();
+    assert.equal(w.kills, 9);
+    assert.equal(w.players[0].kills, 2);
+    assert.equal(w.wood, 13);
+    assert.deepEqual(
+      w.zombies.map((z) => z.x),
+      [75, 57],
+    );
+    h.step({}, true);
+  }
+});
+
+test("a cross-border explosion, chain reaction and kill awards survive a replay", () => {
+  const h = setup((w) => {
+    zombie(w, 40, 30, 3);
+    zombie(w, 43, 30, 3);
+    zombie(w, 50, 30, 3);
+    w.walls.push({ kind: BLAST_WALL, x: 46, y: 30, vertical: false, hp: 1, pressure: 0, who: 1, fuse: 0 });
+  });
+  h.step({ 1: { ...idle(), action: 3, slot: GRENADE, ax: 36 } }, true);
+  h.steps(34);
+  const w = h.recovered();
+  assert.equal(w.kills, 3);
+  assert.equal(w.players[0].kills, 3);
+  assert.equal(w.players[0].grenades, 2);
+  assert.equal(w.walls.length, 0);
+  assert.deepEqual(
+    w.players.map((p) => p.health),
+    [100, 100],
+  );
+});
+
+test("rocket ownership changes during flight and the impact applies once", () => {
+  const h = setup((w) => {
+    zombie(w, 54, 30, 3);
+  });
+  h.step({ 1: { ...idle(), fire: 1, slot: BAZOOKA, ax: 240 } }, true);
+  h.steps(20);
+  const w = h.recovered();
+  assert.equal(w.kills, 1);
+  assert.equal(w.players[0].kills, 1);
+  assert.equal(w.players[0].rockets, equipment[BAZOOKA].capacity - 1);
+  assert.equal(w.rockets.length, 0);
+});
+test("crossing zombies reserve their origin and reject occupied destinations", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 46, 30);
+    fighter(w.players[1], 47, 31);
+    zombie(w, 41, 30, 1, 1);
+    zombie(w, 40, 30, 1, 1);
+  });
+  h.step();
+  const out = h.parts[0].m.out.find((e) => e.op.k === "zombie");
+  assert.ok(out);
+  const { x, y } = out.op.z;
+  const blocker = zombie(h.parts[1].w, x, y);
+  blocker.id = 98;
+  h.parts[0].m.ledger.goal++;
+  h.steps(4);
+  const w = h.recovered();
+  assert.equal(w.zombies.length, 4);
+  assert.equal(new Set(w.zombies.map((z) => z.x + z.y * 84)).size, 4);
+  assert.equal(w.zombies.find((z) => z.id === out.op.z.id).x, 41);
+});
+test("all regions must finish before the wave clears. New spawn tickets are unique and react to joins", () => {
+  const h = setup((w) => {
+    w.zombies = [];
+    zombie(w, 39, 30);
+    zombie(w, 47, 31);
+  });
+  h.step({ 1: { ...idle(), fire: 1, ax: 80 } });
+  h.steps(18);
+  assert.equal(h.parts[0].w.intermission, 0);
+  h.step({ 2: { ...idle(), fire: 1, ax: 80 } });
+  h.steps(18);
+  for (const s of h.sectors) assert.ok(s.w.intermission);
+  h.sectors[0].waves.early();
+  h.steps(12);
+  const before = h.recovered();
+  assert.equal(before.wave, 7);
+  assert.equal(before.zombies.length + before.spawning, waveBudget(7, 2));
+  h.d.seats.set(3, 1);
+  for (const s of h.sectors) assert.equal(s.join(3, 1), true);
+  h.steps(8);
+  const after = h.recovered();
+  assert.equal(after.zombies.length + after.spawning, waveBudget(7, 3));
+  assert.equal(after.peak, 3);
+  h.d.seats.delete(3);
+  for (const s of h.sectors) s.drop(3);
+  h.steps(6);
+  assert.equal(h.recovered().peak, 3);
+});
+
+test("two simultaneous first kills create one team crate even after replay and recovery", () => {
+  const h = setup((w) => {
+    zombie(w, 39, 30);
+    zombie(w, 47, 31);
+  });
+  const shot = { ...idle(), fire: 1, ax: 80 };
+  h.step({ 1: shot, 2: shot }, true);
+  for (let i = 0; i < 10; i++) {
+    const w = h.recovered();
+    assert.equal(w.kills, 2);
+    assert.equal(w.crates.length, 1);
+    h.step({}, true);
+  }
+  assert.equal(h.sectors[0].m.ledger.supplies.length, 1);
+  h.steps(360);
+  assert.equal(h.recovered().crates.length, 0);
+  assert.deepEqual(h.sectors[0].m.ledger.supplies, []);
+});
+test("the team shares crate spacing, capacity and releases across a border", () => {
+  const h = setup((w) => {
+    w.kills = 12;
+    w.crates = [15, 29, 41].map((x) => ({ x: coord(x), y: coord(30), end: w.tick + 360 }));
+  });
+  function offer(x, lucky = true) {
+    h.sectors[1].mail.post(0, { k: "offer", cell: x + 30 * 84, lucky });
+    h.steps(4);
+  }
+  offer(42);
+  offer(53, false);
+  assert.equal(h.recovered().crates.length, 3);
+  offer(53);
+  assert.equal(h.recovered().crates.length, 4);
+  h.steps(180);
+  offer(60);
+  assert.equal(h.recovered().crates.length, 4);
+  h.sectors[1].removeCrate(0);
+  offer(60);
+  assert.equal(h.recovered().crates.length, 4);
+  assert.equal(h.recovered().crates.at(-1).x, coord(60));
+});
+
+test("a full entry area passes one new player to the next owner, even on a duplicate delivery", () => {
+  const h = setup();
+  h.d.seats.set(3, 0);
+  for (const s of h.sectors) s.join(3, 0, true);
+  // A temporary reservation prevents placement in the first region.
+  const owner = h.sectors[0];
+  for (let i = 0; i < 84 * 60; i++) if (h.d.tiles[i] === 0) owner.m.locks[i] = 9;
+  owner.enter(3);
+  owner.m.locks = {};
+  h.steps(6);
+  assert.equal(owner.local(3), undefined);
+  assert.ok(h.sectors[1].local(3));
+  assert.equal(h.recovered().players.length, 3);
+  assert.equal(h.recovered().peak, 3);
+});
+test("stale counts cannot declare defeat during a crossing or when a living player is present", () => {
+  const h = setup();
+  const host = h.sectors[0],
+    ledger = host.m.ledger;
+  for (const c of ledger.counts) c.down = c.users;
+  host.waves.tick();
+  assert.ok(ledger.waiting.length);
+  h.steps(10);
+  assert.equal(h.recovered().over, false);
+  for (const s of h.sectors) for (const p of s.w.players) p.health = 0;
+  h.steps(20);
+  assert.ok(h.sectors.every((s) => s.w.over));
+});
+test("traveling enemies do not free a second slot, and spawning still works when no distant tile exists", () => {
+  const h = setup((w) => {
+    w.zombies = [];
+    w.spawning = 6;
+    w.spawned = 0;
+    w.countdown = 0;
+  });
+  const a = h.sectors[0],
+    b = h.sectors[1];
+  // Leave legal terrain only close to the fighters. The normal safety
+  // distance cannot be met in any of the areas.
+  for (const s of [a, b])
+    for (let i = 0; i < 84 * 60; i++) {
+      const dx = Math.abs((i % 84) - 42),
+        dy = Math.abs(Math.floor(i / 84) - 30);
+      if (dx > 2 || dy > 2) s.m.locks[i] = 3;
+    }
+  h.steps(48);
+  assert.ok(h.parts.some((p) => p.w.zombies.length));
+  for (const s of [a, b]) s.m.locks = {};
+  for (let t = 0; t < 45; t++) {
+    h.step({}, true);
+    const copy = settleCopies(h.d, structuredClone(h.parts));
+    assert.equal(
+      copy.reduce((n, s) => n + s.m.cap + s.w.zombies.length, 0),
+      ACTIVE_LIMIT,
+    );
+  }
+  assert.equal(h.recovered().spawning, 0);
+});
+
+test("early spawn transfers wait for the local budget, including after a failure", () => {
+  const h = setup((w) => {
+    w.zombies = [];
+    w.intermission = 1;
+  }, 3);
+  const [book, source, target] = h.sectors;
+  book.run({});
+  const budgets = book.mail.batch().out.filter((e) => e.op.k === "budget");
+  const own = budgets.find((e) => e.to === 1);
+  const other = budgets.find((e) => e.to === 2);
+  source.receive([own]);
+  const [next, ordinal, count] = source.m.ids.shift();
+  const slots = Math.min(source.m.cap, count);
+  source.m.cap -= slots;
+  source.w.spawning -= count;
+  source.mail.post(2, { k: "rehome", next, ordinal, count, slots, hops: 1, wave: 7 });
+  const send = source.mail.batch().out;
+  assert.ok(send.length);
+  target.receive(send);
+  assert.equal(target.mail.delayed, 1);
+  assert.equal(target.w.spawning, 0);
+  assert.equal(target.mail.batch().ack.length, 0);
+  const before = h.recovered();
+  assert.equal(before.wave, 7);
+  assert.equal(before.spawning, waveBudget(7, 2));
+  target.receive([...send, other]);
+  assert.equal(target.mail.delayed, 0);
+  assert.equal(target.w.spawning, other.op.count + count);
+  assert.equal(target.m.seen[1], 1);
+  assert.deepEqual(h.recovered(), before);
+});
+
+test("players moving across a wave change receive one refill in either order", () => {
+  for (const first of ["source", "target"]) {
+    const h = setup((w) => {
+      w.zombies = [];
+      const p = fighter(w.players[0], 55, 30);
+      p.x += 5;
+      p.health = 12;
+      p.ammo = 0;
+    }, 3);
+    const [book, source, target] = h.sectors;
+    for (let i = 0; i < 3; i++) book.mail.post(i, { k: "clear", wave: 6 });
+    book.settle();
+    const [a, b] = book.mail.batch().out;
+    if (first === "source") source.receive([a]);
+    else target.receive([b]);
+    source.run({ 1: { ...idle(), dx: 1, sample: 10 } });
+    const crossing = source.mail.batch().out.filter((e) => e.op.k === "arrive");
+    assert.equal(crossing.length, 1);
+    target.receive(crossing);
+    assert.equal(target.mail.delayed, first === "source" ? 1 : 0);
+    for (const result of [h.recovered(), h.recovered()]) {
+      assert.equal(result.players[0].health, 34);
+      assert.equal(result.players[0].ammo, 32);
+    }
+    source.receive([a]);
+    target.receive([b, ...crossing]);
+    assert.equal(target.w.players.find((p) => p.id === 1).health, 34);
+    assert.equal(target.w.players.find((p) => p.id === 1).ammo, 32);
+  }
+});
+
+test("a second hit while a crossing is pending releases the original cell", () => {
+  const h = setup((w) => {
+    zombie(w, 41, 30, 3);
+  });
+  const s = h.sectors[0],
+    z = s.w.zombies.find((z) => z.x === 41);
+  z.kind = 0;
+  const cell = 41 + 30 * 84;
+  s.impact(z, s.w.players[0], 0, 1, 0);
+  assert.equal(z.x, 42);
+  assert.equal(s.m.holds[cell], z.id);
+  s.impact(z, s.w.players[0], 0, 1, 0);
+  assert.equal(z.x, 42);
+  s.impact(z, s.w.players[0], 0, 1, 0);
+  assert.equal(z.hp, 0);
+  assert.equal(s.m.holds[cell], undefined);
+  assert.equal(s.crowd[cell], 0);
+  s.w.zombies = s.w.zombies.filter((z) => z.hp > 0);
+  s.settle();
+  const result = h.recovered();
+  assert.equal(result.kills, 1);
+  assert.equal(result.crates[0].x, coord(41));
+  assert.equal(result.zombies.length, 1);
+});
+
+test("construction locks block the whole wall immediately, including before the next step", () => {
+  const { sectors } = setup();
+  const [a, b] = sectors;
+  const project = { x: 41, y: 30, kind: BARRICADE, who: 1, vertical: false };
+  for (const s of [a, b]) {
+    assert.ok(s.works.reserve(9, project));
+    for (const i of wallCells(project)) if (s.d.tiles[i] === s.area) assert.equal(s.crowd[i], -1);
+    s.works.unlock(9);
+    for (const i of wallCells(project)) assert.equal(s.crowd[i], 0);
+  }
+});
+
+test("a delayed crossing receipt cannot make an observed zombie writable again", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 41, 30);
+    const z = zombie(w, 42, 30);
+    z.from = 41 + 30 * 84;
+  });
+  const [a, b] = h.sectors;
+  const z = b.w.zombies.find((z) => z.x === 42);
+  a.m.holds[z.from] = z.id;
+  const seen = structuredClone(z);
+  const cap = a.m.cap;
+  a.receive([], { players: [], zombies: [seen], crates: [], focus: [] });
+  // A diagonal shot grazes the other area before its center line crosses.
+  a.shoot(a.w.players[0], 0, 0.68, Math.sqrt(1 - 0.68 ** 2));
+  assert.equal(seen.hp, z.hp);
+  assert.equal(a.m.cap, cap);
+  assert.equal(a.w.kills, 0);
+  assert.equal(a.m.holds[z.from], z.id);
+  const hits = a.m.out.filter((e) => e.op.k === "impact");
+  assert.equal(hits.length, 1);
+  b.receive([...hits, ...hits]);
+  assert.equal(b.w.kills, 1);
+  assert.equal(a.w.kills, 0);
+});
+
+test("a budget between two transfers from one sender cannot reorder them", () => {
+  const h = setup((w) => {
+    w.zombies = [];
+    w.intermission = 1;
+  }, 3);
+  const [book, source, target] = h.sectors;
+  book.run({});
+  const budgets = book.mail.batch().out.filter((e) => e.op.k === "budget");
+  source.receive([budgets.find((e) => e.to === 1)]);
+  for (let i = 0; i < 2; i++) {
+    source.m.cap--;
+    source.mail.post(2, { k: "rehome", next: 0, ordinal: 0, count: 0, slots: 1, hops: 0, wave: 7 });
+  }
+  const [a, b] = source.mail.batch().out;
+  const before = target.m.cap;
+  target.receive([a, budgets.find((e) => e.to === 2), b]);
+  assert.equal(target.m.seen[1], 2);
+  assert.equal(target.m.cap, before + 2);
+  assert.equal(target.mail.delayed, 0);
+});
+
+test("two players leaving one tile keep it reserved until both arrivals are settled", () => {
+  const h = setup((w) => {
+    for (const p of w.players) fighter(p, 41, 30).x += 5;
+  });
+  const [a, b] = h.sectors;
+  const tile = 41 + 84 * 30;
+  a.run({ 1: { ...idle(), dx: 1 }, 2: { ...idle(), dx: 1 } });
+  const arrivals = a.mail.batch().out.filter((e) => e.op.k === "arrive");
+  assert.equal(arrivals.length, 2);
+  assert.equal(a.m.holds[tile], -2);
+  b.receive(arrivals);
+  const receipts = b.mail.batch().out.filter((e) => e.op.k === "free");
+  assert.equal(receipts.length, 2);
+  // Duplicated receipts cannot open the cell early.
+  a.receive([receipts[0], receipts[0]]);
+  assert.ok(a.m.holds[tile] < 0);
+  a.receive([receipts[1]]);
+  assert.equal(a.m.holds[tile], undefined);
+});
+
+test("an abandoned rejected crossing releases its origin when the player leaves", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 41, 30).x += 5;
+    zombie(w, 42, 30);
+  });
+  const [a, b] = h.sectors;
+  a.run({ 1: { ...idle(), dx: 1 } });
+  b.receive(a.mail.batch().out);
+  const mail = b.mail.batch().out;
+  assert.ok(mail.some((e) => e.op.k === "arrive" && e.op.back === undefined));
+  h.d.seats.delete(1);
+  a.drop(1);
+  b.drop(1);
+  a.receive(mail);
+  assert.deepEqual(a.m.holds, {});
+  assert.equal(a.w.players.length, 0);
+});

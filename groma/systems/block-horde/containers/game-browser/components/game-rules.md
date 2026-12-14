@@ -1,0 +1,27 @@
+---
+type: C4 Component
+title: Fight and loot
+status: stable
+groma:
+  id: game-rules
+  parent: game-browser
+  code:
+    - scanner: typescript
+      file: src/regions/sector.ts
+    - scanner: typescript
+      file: src/game.ts
+  technology: Local game simulation
+  color: orange
+  icon: crate
+description: Resolves movement, zombies, hits and pickups on the owning side.
+---
+
+The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. At 52 health a player who gets the gold crate reaches 77.
+
+## Relationships
+
+| Source | Target | Description | Technology |
+| --- | --- | --- | --- |
+| [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/building.ts](../../../../../../src/regions/building.ts) | Checks building space | Tile reservations |
+| [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/waves.ts](../../../../../../src/regions/waves.ts) | Reports local totals | Team counters |
+| [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Hands over an action | Transfer number |

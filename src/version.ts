@@ -1,3 +1,6 @@
-// Bump for incompatible simulation or protocol changes. Version 5 sends
-// private input baselines and per-link confirmations. It can restore a lost signaling session.
-export const GAME_VERSION = 5;
+// Version 10 adds spectator views, target changes and automatic gun selection.
+// Version 9 adds independent region clocks, replica logs and local views.
+// Version 8 separates room membership from game authority and adds sub-area masks.
+// Version 7 adds compact zombie decisions to ordered steps. Version 6
+// introduced guest WebSocket detachment. Rooms keep matching versions.
+export const GAME_VERSION = 10;

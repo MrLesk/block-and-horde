@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
+import { checkTouchActions } from "./touch-actions.mjs";
 
 const url = process.argv[2] || pathToFileURL(resolve("dist/index.html")).href;
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
@@ -185,6 +186,7 @@ try {
   assert.equal(await gesture("#player-name", "selectstart"), false);
   assert.equal(await scale(), 1);
   assert.deepEqual(errors, []);
+  if (!process.argv[2]) await checkTouchActions(browser);
   console.log(
     engine.name(),
     "mobile zoom, selection and manual aim checks passed",

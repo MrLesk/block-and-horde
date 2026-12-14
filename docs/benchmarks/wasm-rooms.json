@@ -1,0 +1,4101 @@
+{
+  "protocol": 9,
+  "cpu": "Apple M5",
+  "info": {
+    "rust": "rustc 1.91.1 (ed61e7d7e 2025-11-07)",
+    "target": "wasm32-unknown-unknown",
+    "bytes": 7625,
+    "gzip": 3762,
+    "memoryPerArea": 458752,
+    "sha256": "faff8ed2660f1130bb4408bd1d3fe6e530bfde6687d47bf283dd42e1079bf518"
+  },
+  "sizes": [
+    20,
+    100
+  ],
+  "rounds": 6,
+  "seconds": 8,
+  "measurements": [
+    {
+      "players": 20,
+      "round": 1,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 429,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 551,
+        "regions": 1,
+        "shots": 1256,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          34
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 34,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.6,
+          "rx": 5.6,
+          "pps": 748,
+          "buffer": 853,
+          "p95": 10,
+          "ack": 80.4,
+          "stalls": 0,
+          "room": 811196,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          80.4,
+          172.9,
+          183.6,
+          187.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.6,
+          94.6
+        ],
+        "guestKB": [
+          3,
+          4
+        ],
+        "messages": 1411
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 1,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 428,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 552,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          32,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 239,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.5,
+          "rx": 5.6,
+          "pps": 749,
+          "buffer": 766,
+          "p95": 10,
+          "ack": 71,
+          "stalls": 0,
+          "room": 810288,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          71,
+          171.1,
+          188.9,
+          193.2
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.5,
+          94.5
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1413
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 1,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 437,
+        "wood": 66,
+        "wave": 1,
+        "zombies": 543,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94,
+          "rx": 5.6,
+          "pps": 741,
+          "buffer": 636,
+          "p95": 10,
+          "ack": 77.1,
+          "stalls": 0,
+          "room": 805913,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          77.1,
+          171.8,
+          188,
+          190.1
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94,
+          94
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1405
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 1,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1754,
+        "wood": 231,
+        "wave": 1,
+        "zombies": 1099,
+        "regions": 13,
+        "shots": 6225,
+        "crossings": 777,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          15
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 16,
+          "acks": 113,
+          "controls": 30,
+          "replies": 14,
+          "tx": 0.3,
+          "rx": 7.5,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 257.8,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          124.1,
+          217.1,
+          269.7,
+          358.2
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          101.8,
+          143
+        ],
+        "guestKB": [
+          8,
+          8.1
+        ],
+        "messages": 9363
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 1,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1928,
+        "wood": 253,
+        "wave": 1,
+        "zombies": 1146,
+        "regions": 13,
+        "shots": 6443,
+        "crossings": 762,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          11
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 131,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 205.7,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.3
+        },
+        "ackP95": [
+          131.7,
+          204.7,
+          254.7,
+          292.3
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          103,
+          148
+        ],
+        "guestKB": [
+          8,
+          10.1
+        ],
+        "messages": 9213
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 1,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1729,
+        "wood": 228,
+        "wave": 1,
+        "zombies": 1126,
+        "regions": 13,
+        "shots": 6162,
+        "crossings": 785,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          13
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          31
+        ],
+        "updates": [
+          16,
+          19,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          17,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 126,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.6,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 209.5,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.34
+        },
+        "ackP95": [
+          139,
+          208.7,
+          277.1,
+          293.1
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          100.3,
+          131
+        ],
+        "guestKB": [
+          8,
+          8
+        ],
+        "messages": 9315
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 2,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 478,
+        "wood": 71,
+        "wave": 1,
+        "zombies": 502,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          26,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 237,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.5,
+          "rx": 5.6,
+          "pps": 740,
+          "buffer": 3021,
+          "p95": 10,
+          "ack": 78.7,
+          "stalls": 0,
+          "room": 809925,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          78.7,
+          175.8,
+          193.3,
+          194
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.5,
+          94.5
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1403
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 2,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 438,
+        "wood": 66,
+        "wave": 1,
+        "zombies": 542,
+        "regions": 1,
+        "shots": 1238,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          23,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.1,
+          "rx": 5.6,
+          "pps": 741,
+          "buffer": 684,
+          "p95": 10,
+          "ack": 77.5,
+          "stalls": 0,
+          "room": 807007,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          77.5,
+          174,
+          182.7,
+          184.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.1,
+          94.1
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1405
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 2,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 443,
+        "wood": 67,
+        "wave": 1,
+        "zombies": 537,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          29,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 93.7,
+          "rx": 5.6,
+          "pps": 741,
+          "buffer": 662,
+          "p95": 10,
+          "ack": 78.6,
+          "stalls": 0,
+          "room": 803273,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          78.6,
+          173,
+          193.6,
+          193.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          93.7,
+          93.7
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1405
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 2,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1854,
+        "wood": 243,
+        "wave": 1,
+        "zombies": 1114,
+        "regions": 13,
+        "shots": 6217,
+        "crossings": 747,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          13
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 17,
+          "acks": 128,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.3,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 209.6,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.3
+        },
+        "ackP95": [
+          127.4,
+          213.1,
+          266.8,
+          319.4
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          105.7,
+          128.4
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9321
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 2,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1829,
+        "wood": 240,
+        "wave": 1,
+        "zombies": 1096,
+        "regions": 13,
+        "shots": 6098,
+        "crossings": 756,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          15
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          15,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 19,
+          "acks": 130,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.2,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 240.9,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.3
+        },
+        "ackP95": [
+          95.7,
+          226.5,
+          280.2,
+          381.3
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          106,
+          129
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9329
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 2,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1833,
+        "wood": 241,
+        "wave": 1,
+        "zombies": 1105,
+        "regions": 13,
+        "shots": 6274,
+        "crossings": 766,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          10
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 16,
+          "acks": 116,
+          "controls": 30,
+          "replies": 14,
+          "tx": 0.3,
+          "rx": 7.2,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 214.1,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          81.1,
+          202.7,
+          276.5,
+          305.9
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          97,
+          133
+        ],
+        "guestKB": [
+          8,
+          8
+        ],
+        "messages": 9328
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 3,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 451,
+        "wood": 68,
+        "wave": 1,
+        "zombies": 529,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          23,
+          29,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.2,
+          "rx": 5.6,
+          "pps": 735,
+          "buffer": 2122,
+          "p95": 10,
+          "ack": 78.6,
+          "stalls": 0,
+          "room": 806822,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          78.6,
+          175,
+          188,
+          192.1
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.2,
+          94.2
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1398
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 3,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 447,
+        "wood": 67,
+        "wave": 1,
+        "zombies": 533,
+        "regions": 1,
+        "shots": 1239,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.5,
+          "rx": 5.6,
+          "pps": 745,
+          "buffer": 807,
+          "p95": 10,
+          "ack": 80.9,
+          "stalls": 0,
+          "room": 810342,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          80.9,
+          176.3,
+          188.1,
+          189.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.5,
+          94.5
+        ],
+        "guestKB": [
+          3,
+          4
+        ],
+        "messages": 1410
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 3,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 461,
+        "wood": 69,
+        "wave": 1,
+        "zombies": 519,
+        "regions": 1,
+        "shots": 1239,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.2,
+          "rx": 5.6,
+          "pps": 741,
+          "buffer": 619,
+          "p95": 10,
+          "ack": 68.6,
+          "stalls": 0,
+          "room": 807638,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          68.6,
+          184.1,
+          192.6,
+          193.1
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.2,
+          94.2
+        ],
+        "guestKB": [
+          3,
+          3.3
+        ],
+        "messages": 1405
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 3,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1849,
+        "wood": 243,
+        "wave": 1,
+        "zombies": 1080,
+        "regions": 13,
+        "shots": 6151,
+        "crossings": 766,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          10
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 17,
+          "acks": 123,
+          "controls": 30,
+          "replies": 15,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 211.2,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.36
+        },
+        "ackP95": [
+          135.3,
+          208.5,
+          274.3,
+          282.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          106,
+          146.3
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9422
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 3,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1787,
+        "wood": 235,
+        "wave": 1,
+        "zombies": 1106,
+        "regions": 13,
+        "shots": 6167,
+        "crossings": 724,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          10
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 17,
+          "acks": 117,
+          "controls": 30,
+          "replies": 15,
+          "tx": 0.3,
+          "rx": 7.2,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 213.6,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.36
+        },
+        "ackP95": [
+          138.4,
+          203.9,
+          264.8,
+          295.2
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          101,
+          141
+        ],
+        "guestKB": [
+          8,
+          8.1
+        ],
+        "messages": 9320
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 3,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1757,
+        "wood": 231,
+        "wave": 1,
+        "zombies": 1123,
+        "regions": 13,
+        "shots": 6208,
+        "crossings": 742,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          9
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          31
+        ],
+        "updates": [
+          14,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 17,
+          "acks": 108,
+          "controls": 30,
+          "replies": 13,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 27,
+          "p95": 10,
+          "ack": 216,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          147.1,
+          212.7,
+          285.7,
+          354
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          99,
+          130
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9241
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 4,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 431,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 549,
+        "regions": 1,
+        "shots": 1239,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          21,
+          25,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.4,
+          "rx": 5.6,
+          "pps": 754,
+          "buffer": 704,
+          "p95": 10,
+          "ack": 69.7,
+          "stalls": 0,
+          "room": 810282,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          69.7,
+          176.2,
+          193.1,
+          194.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.4,
+          94.4
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1418
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 4,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 446,
+        "wood": 67,
+        "wave": 1,
+        "zombies": 534,
+        "regions": 1,
+        "shots": 1239,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          26,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 93.9,
+          "rx": 5.6,
+          "pps": 748,
+          "buffer": 731,
+          "p95": 10,
+          "ack": 70.3,
+          "stalls": 0,
+          "room": 805295,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          70.3,
+          175.2,
+          193.4,
+          193.8
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          93.9,
+          93.9
+        ],
+        "guestKB": [
+          3,
+          3.3
+        ],
+        "messages": 1411
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 4,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 425,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 555,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.4,
+          "rx": 5.6,
+          "pps": 744,
+          "buffer": 668,
+          "p95": 10,
+          "ack": 77.5,
+          "stalls": 0,
+          "room": 809619,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          77.5,
+          177,
+          191.1,
+          195.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.4,
+          94.4
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1407
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 4,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1885,
+        "wood": 247,
+        "wave": 1,
+        "zombies": 1129,
+        "regions": 13,
+        "shots": 6298,
+        "crossings": 820,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          13
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 31,
+          "updates": 18,
+          "acks": 144,
+          "controls": 30,
+          "replies": 18,
+          "tx": 0.3,
+          "rx": 8.3,
+          "pps": 30,
+          "buffer": 14,
+          "p95": 10,
+          "ack": 198.2,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          148.6,
+          210.4,
+          271.7,
+          326.2
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          107,
+          135.7
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9378
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 4,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1788,
+        "wood": 235,
+        "wave": 1,
+        "zombies": 1169,
+        "regions": 13,
+        "shots": 6380,
+        "crossings": 783,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          15
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          14,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 17,
+          "acks": 124,
+          "controls": 30,
+          "replies": 15,
+          "tx": 0.3,
+          "rx": 7.5,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 222.6,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          76.4,
+          208.9,
+          303.3,
+          372.4
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          99.6,
+          131
+        ],
+        "guestKB": [
+          8,
+          8
+        ],
+        "messages": 9281
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 4,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1840,
+        "wood": 242,
+        "wave": 1,
+        "zombies": 1160,
+        "regions": 13,
+        "shots": 6327,
+        "crossings": 771,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          14
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 127,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 217.4,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          139.9,
+          219.3,
+          274.7,
+          327.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          105.7,
+          141
+        ],
+        "guestKB": [
+          8,
+          9.1
+        ],
+        "messages": 9365
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 5,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 436,
+        "wood": 66,
+        "wave": 1,
+        "zombies": 544,
+        "regions": 1,
+        "shots": 1238,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          21,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 237,
+          "controls": 30,
+          "replies": 30,
+          "tx": 93.8,
+          "rx": 5.6,
+          "pps": 743,
+          "buffer": 598,
+          "p95": 10,
+          "ack": 66.6,
+          "stalls": 0,
+          "room": 804403,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          66.6,
+          182.5,
+          192.4,
+          193.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          93.8,
+          93.8
+        ],
+        "guestKB": [
+          3,
+          3.3
+        ],
+        "messages": 1407
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 5,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 440,
+        "wood": 67,
+        "wave": 1,
+        "zombies": 540,
+        "regions": 1,
+        "shots": 1248,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          29,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 95,
+          "rx": 5.6,
+          "pps": 742,
+          "buffer": 838,
+          "p95": 10,
+          "ack": 77.5,
+          "stalls": 0,
+          "room": 814071,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          77.5,
+          177.8,
+          189.9,
+          191.4
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          95,
+          95
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1406
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 5,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 460,
+        "wood": 69,
+        "wave": 1,
+        "zombies": 520,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          23,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.3,
+          "rx": 5.6,
+          "pps": 741,
+          "buffer": 1964,
+          "p95": 10,
+          "ack": 79,
+          "stalls": 0,
+          "room": 808353,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          79,
+          175.2,
+          186,
+          190.7
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.3,
+          94.3
+        ],
+        "guestKB": [
+          3,
+          3.5
+        ],
+        "messages": 1404
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 5,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1719,
+        "wood": 226,
+        "wave": 1,
+        "zombies": 1206,
+        "regions": 13,
+        "shots": 6318,
+        "crossings": 759,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          11
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          16,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 19,
+          "acks": 130,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 207.1,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          89.4,
+          208,
+          267.3,
+          298.8
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          103,
+          132
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9389
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 5,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1885,
+        "wood": 247,
+        "wave": 1,
+        "zombies": 1106,
+        "regions": 13,
+        "shots": 6180,
+        "crossings": 763,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          12
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          15,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 19,
+          "acks": 131,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.2,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 221.8,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          138.4,
+          207.9,
+          283.8,
+          317.9
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          104.2,
+          130.8
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9380
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 5,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1888,
+        "wood": 248,
+        "wave": 1,
+        "zombies": 1092,
+        "regions": 13,
+        "shots": 6071,
+        "crossings": 737,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          14
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 19,
+          "acks": 127,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.6,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 206.8,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.3
+        },
+        "ackP95": [
+          131.8,
+          219.3,
+          271.9,
+          404.8
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          100,
+          141
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9318
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 6,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 427,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 553,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          5
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          23,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 93.6,
+          "rx": 5.6,
+          "pps": 739,
+          "buffer": 759,
+          "p95": 10,
+          "ack": 83.1,
+          "stalls": 0,
+          "room": 803002,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          83.1,
+          175.6,
+          189.2,
+          192.5
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          93.6,
+          93.6
+        ],
+        "guestKB": [
+          3,
+          3.3
+        ],
+        "messages": 1404
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 6,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 425,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 555,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          6
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          22,
+          27,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.3,
+          "rx": 5.6,
+          "pps": 743,
+          "buffer": 713,
+          "p95": 10,
+          "ack": 78.6,
+          "stalls": 0,
+          "room": 808648,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          78.6,
+          174,
+          185.3,
+          197.8
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.3,
+          94.3
+        ],
+        "guestKB": [
+          3,
+          3.4
+        ],
+        "messages": 1406
+      },
+      "failures": []
+    },
+    {
+      "players": 20,
+      "round": 6,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=20",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=1",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 20,
+        "kills": 430,
+        "wood": 65,
+        "wave": 1,
+        "zombies": 550,
+        "regions": 1,
+        "shots": 1240,
+        "crossings": 0,
+        "copies": 3
+      },
+      "stats": {
+        "timerLag": [
+          1,
+          4,
+          6
+        ],
+        "players": 20,
+        "visible": 10,
+        "processes": 1,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 1,
+        "guestCount": 16,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          30
+        ],
+        "updates": [
+          31,
+          32,
+          33
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          21,
+          28,
+          30
+        ],
+        "owner": {
+          "id": 1,
+          "worker": 0,
+          "tps": 30,
+          "view": 30,
+          "updates": 33,
+          "acks": 238,
+          "controls": 30,
+          "replies": 30,
+          "tx": 94.3,
+          "rx": 5.6,
+          "pps": 742,
+          "buffer": 849,
+          "p95": 10,
+          "ack": 80.4,
+          "stalls": 0,
+          "room": 808866,
+          "controlKB": 0.07
+        },
+        "ackP95": [
+          80.4,
+          178.8,
+          188.5,
+          189.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          94.3,
+          94.3
+        ],
+        "guestKB": [
+          3,
+          3.3
+        ],
+        "messages": 1405
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 6,
+      "mode": "ts",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1841,
+        "wood": 242,
+        "wave": 1,
+        "zombies": 1124,
+        "regions": 13,
+        "shots": 6145,
+        "crossings": 784,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          12
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          30,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          12,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 122,
+          "controls": 30,
+          "replies": 15,
+          "tx": 0.3,
+          "rx": 7.4,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 219.7,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.35
+        },
+        "ackP95": [
+          143.2,
+          218.8,
+          274.7,
+          371.4
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          107.7,
+          131
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9299
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 6,
+      "mode": "horde",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=horde"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1861,
+        "wood": 244,
+        "wave": 1,
+        "zombies": 1106,
+        "regions": 13,
+        "shots": 6177,
+        "crossings": 787,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          6,
+          11
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          16,
+          18,
+          21
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          18
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 128,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.1,
+          "pps": 30,
+          "buffer": 18,
+          "p95": 10,
+          "ack": 233,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.37
+        },
+        "ackP95": [
+          70.9,
+          206.7,
+          286.1,
+          327.1
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          105,
+          137
+        ],
+        "guestKB": [
+          8,
+          9
+        ],
+        "messages": 9291
+      },
+      "failures": []
+    },
+    {
+      "players": 100,
+      "round": 6,
+      "mode": "paths",
+      "flags": [
+        "--auto",
+        "--instant",
+        "--combat",
+        "--steady",
+        "--players=100",
+        "--seconds=8",
+        "--rtt=40",
+        "--jitter=6",
+        "--render=10",
+        "--group=8",
+        "--browsers=5",
+        "--wasm=paths"
+      ],
+      "snapshot": {
+        "players": 100,
+        "kills": 1768,
+        "wood": 233,
+        "wave": 1,
+        "zombies": 1081,
+        "regions": 13,
+        "shots": 6178,
+        "crossings": 731,
+        "copies": 39
+      },
+      "stats": {
+        "timerLag": [
+          2,
+          7,
+          12
+        ],
+        "players": 100,
+        "visible": 10,
+        "processes": 5,
+        "rtt": 40,
+        "jitter": 6,
+        "stall": 0,
+        "mode": "split",
+        "seconds": 8,
+        "areas": 13,
+        "guestCount": 87,
+        "tps": [
+          30,
+          30,
+          30
+        ],
+        "view": [
+          29,
+          30,
+          31
+        ],
+        "updates": [
+          15,
+          18,
+          20
+        ],
+        "controls": [
+          30,
+          30,
+          30
+        ],
+        "replies": [
+          13,
+          16,
+          19
+        ],
+        "owner": {
+          "id": 1,
+          "worker": -1,
+          "tps": 0,
+          "view": 30,
+          "updates": 18,
+          "acks": 131,
+          "controls": 30,
+          "replies": 16,
+          "tx": 0.3,
+          "rx": 7.2,
+          "pps": 30,
+          "buffer": 9,
+          "p95": 10,
+          "ack": 226.9,
+          "stalls": 0,
+          "room": 0,
+          "controlKB": 0.36
+        },
+        "ackP95": [
+          140.6,
+          211.7,
+          278.4,
+          314.6
+        ],
+        "frameP95": [
+          10,
+          10
+        ],
+        "stalls": 0,
+        "workerKB": [
+          100.5,
+          134.5
+        ],
+        "guestKB": [
+          8,
+          8
+        ],
+        "messages": 9303
+      },
+      "failures": []
+    }
+  ],
+  "summary": {
+    "20": {
+      "ts": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 175.95,
+        "p95PlayerMs": 189.55,
+        "slowestPlayerMs": 191.95,
+        "worstFrameMs": 10,
+        "cameraUpdates": 32
+      },
+      "paths": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 177.3,
+        "p95PlayerMs": 192.5,
+        "slowestPlayerMs": 193.35,
+        "worstFrameMs": 10,
+        "cameraUpdates": 32
+      },
+      "horde": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 174.5,
+        "p95PlayerMs": 187,
+        "slowestPlayerMs": 191.4,
+        "worstFrameMs": 10,
+        "cameraUpdates": 32
+      }
+    },
+    "100": {
+      "ts": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 212.5,
+        "p95PlayerMs": 274.7,
+        "slowestPlayerMs": 322.75,
+        "worstFrameMs": 10,
+        "cameraUpdates": 18
+      },
+      "paths": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 210.3,
+        "p95PlayerMs": 272.85,
+        "slowestPlayerMs": 317,
+        "worstFrameMs": 10,
+        "cameraUpdates": 18
+      },
+      "horde": {
+        "passed": 6,
+        "slowestArea": 30,
+        "medianPlayerMs": 209.55,
+        "p95PlayerMs": 275.7,
+        "slowestPlayerMs": 326.65,
+        "worstFrameMs": 10,
+        "cameraUpdates": 18
+      }
+    }
+  },
+  "browser": "chromium 149.0.7827.55"
+}

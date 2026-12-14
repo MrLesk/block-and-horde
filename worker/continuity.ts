@@ -34,6 +34,10 @@ export class Reservations {
       if (state.session === session && state.counter === undefined) yield state.id;
     }
   }
+  release(session: string, id: number) {
+    for (const [key, { state }] of this.seats)
+      if (state.session === session && state.id === id && state.counter === undefined) this.take(key);
+  }
   clear(session: string) {
     for (const [key, { state }] of this.seats) if (state.session === session) this.take(key);
   }

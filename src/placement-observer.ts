@@ -4,6 +4,7 @@ import { AreaDirectory, roomSalt, type Grant } from "./areas.ts";
 import { HZ, type Game, type World } from "./game.ts";
 import { Planner, unavailable, type Load, type Peer, type Recommendation } from "./placement.ts";
 import type { Room } from "./room.ts";
+import { ArenaShards } from "./shards.ts";
 
 const interval = 2500;
 const lifetime = 3 * interval;
@@ -11,9 +12,10 @@ const limit = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(n
 
 // This message has no player ID. The receiving end uses the actual channel
 // and, for forwarded reports, the coordinator's own branch assignment.
-export function encodeLoad(m: Load) {
+export function encodeLoad(m: Load, lead = false) {
   return JSON.stringify({
     type: "load",
+    ...(lead && { lead: 1 }),
     v: [
       m.tick,
       limit(m.stepMs * 100, 100000),
@@ -93,6 +95,7 @@ export class Meter {
 }
 
 export type Snapshot = {
+  sharding?: boolean;
   tick: number;
   leader: number;
   eligible: number;
@@ -111,6 +114,7 @@ function summary(r: Snapshot) {
     costMs: r.costMs,
     version: r.version,
     owners: r.areas.map((a) => a.owner),
+    ...(r.areas.some((a) => a.east) && { east: r.areas.map((a) => a.east ?? a.owner) }),
     fights: r.fights.map((g) => ({
       id: g.id,
       size: g.members.length,
@@ -126,10 +130,11 @@ function summary(r: Snapshot) {
   };
 }
 
-// A match-local observer. Only the current coordinator groups fighters and
-// evaluates alternatives. No code in the election or game reads the results.
+// The hub plans placement. In live rooms the active map also schedules
+// zombie decisions. In observation rooms it only collects receipts.
 export class PlacementObserver {
   readonly routes = new AreaRouting();
+  readonly shards = new ArenaShards();
   private reports = new Map<number, { at: number; load: Load; good: number; weight: 1 | 2 }>();
   private world?: World;
   private meter?: Meter;
@@ -144,6 +149,7 @@ export class PlacementObserver {
 
   reset() {
     this.routes.clear();
+    this.shards.reset();
     this.world = this.meter = this.latest = undefined;
     this.reports.clear();
     this.history.length = 0;
@@ -154,6 +160,7 @@ export class PlacementObserver {
   }
   forget(id: number) {
     this.reports.delete(id);
+    this.shards.forget(id);
   }
   input(sample: number) {
     this.meter?.input(sample, performance.now());
@@ -187,6 +194,15 @@ export class PlacementObserver {
       // Spread the first report of every wave of arrivals across one second.
       this.next = now + (room.host ? 1000 : 500 + ((room.id * 617) % 1000));
     }
+    if (room.sharding && (room.host || !globalThis.document?.hidden)) {
+      const before = performance.now();
+      this.shards.schedule(
+        { host: room.host, id: room.id, term: room.term, send: (bytes) => room.sendShard(bytes) },
+        game,
+        this.routes.current(w.tick),
+      );
+      ms += performance.now() - before;
+    }
     this.meter.step(now, ms, ack);
     if (room.host) this.fights.observe(w.tick, game.events);
     if (now < this.next) return;
@@ -205,7 +221,9 @@ export class PlacementObserver {
       rtt,
     );
     if (!room.host) {
-      const report = encodeLoad(load);
+      if (room.transport?.owner === room.id || (room.sharding && upstream?.channel?.protocol === "branch"))
+        return;
+      const report = encodeLoad(load, !!room.cb?.action && !room.transport);
       if (room.postObservation(1, report)) this.sentBytes += report.length;
       return;
     }
@@ -227,28 +245,72 @@ export class PlacementObserver {
       const parent = room.branches.parent.get(id) ?? leader;
       const link = room.peers.get(parent === leader ? id : parent);
       const path = link?.online && !link.closing ? room.pathFor(id) : "offline";
-      const load = r && now - r.at < lifetime && world.tick - r.load.tick < HZ * 6 ? r.load : undefined;
+      let load = r && now - r.at < lifetime && world.tick - r.load.tick < HZ * 6 ? r.load : undefined;
+      if (
+        room.sharding &&
+        load &&
+        parent === leader &&
+        link?.measuredAt !== undefined &&
+        link.ms !== undefined &&
+        now - link.measuredAt < 10000
+      )
+        load = { ...load, rttMs: link.ms };
       return { id, parent, path, load, warming, weight };
     });
     const groups = this.fights.groups(world.tick, world.players);
-    const fights = this.planner.plan(leader, groups, peers);
-    const areas = this.directory.plan(roomSalt(room.code), world.tick, peers, fights);
+    const candidates = room.sharding
+      ? this.shards.candidates(leader, peers, world.tick, world.zombies.length, room.transport?.owner)
+      : peers;
+    const fights = this.planner.plan(leader, groups, candidates);
+    const areas = this.directory.plan(roomSalt(room.code), world.tick, candidates, fights);
+    if (room.sharding) this.shards.split(world, areas, roomSalt(room.code));
     this.routes.publish(room, world.tick, areas);
-    const eligible = peers.filter((p) => !unavailable(p)).length;
+    const eligible = room.sharding
+      ? peers.filter((p) => this.shards.available(p.id)).length
+      : peers.filter((p) => !unavailable(p)).length;
     const costMs = Math.round((performance.now() - now) * 100) / 100;
     const version = this.routes.table?.version ?? 0;
-    this.latest = { tick: world.tick, leader, eligible, peers, fights, areas, version, costMs };
+    this.latest = {
+      tick: world.tick,
+      leader,
+      eligible,
+      peers,
+      fights,
+      areas,
+      version,
+      costMs,
+      sharding: room.sharding,
+    };
     this.history.push(summary(this.latest));
     if (this.history.length > 120) this.history.shift();
+    if (room.sharding && !room.transport && !room.regions?.enabled)
+      room.authority?.choose(this.shards.report().coordinators);
+  }
+  // The planner may have proposed a new map for the next window. Show the
+  // active assignment, including any areas the hub has taken back early.
+  get liveAreas() {
+    const s = this.latest;
+    if (!s?.sharding || !this.world) return;
+    const map = this.routes.current(this.world.tick);
+    const current = (id: number | undefined) => (id && this.shards.available(id) ? id : s.leader);
+    return {
+      tick: this.world.tick,
+      version: map?.version ?? 0,
+      owners: s.areas.map(({ area }) => current(map?.owners[area - 1])),
+      ...(map?.cells && { cells: map.cells.map(current) }),
+      ...(map?.east && { east: map.east.map(current) }),
+    };
   }
   report() {
     // All values are room-scoped player numbers, aggregate costs and map tiles.
     return {
-      mode: "observe",
+      mode: this.latest?.sharding ? "sharded" : "observe",
+      ...(this.latest?.sharding && { shards: this.shards.report(), liveAreas: this.liveAreas }),
       received: this.received,
       latest: this.latest,
       history: this.history,
       routing: this.routes.totals,
+      borders: this.routes.borders.stats,
       heard: this.routes.neighbors,
     };
   }

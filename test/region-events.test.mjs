@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game, coord, grid, idle, BARRICADE, PULSE, GRENADE } from "../src/game.ts";
+import { readEvent, writeEvent } from "../src/regions/scene.ts";
+import { Reader, Writer } from "../src/regions/codec.ts";
+import { readLetters, writeLetters } from "../src/regions/events.ts";
+
+function examples() {
+  const g = new Game([1, 2], 44);
+  g.w.wave = 7;
+  g.startWave();
+  const p = { ...g.w.players[1], rapid: 0 },
+    z = { ...g.w.zombies.at(-1), moved: -4 };
+  const cell = grid(p.x) + 84 * grid(p.y);
+  const x = coord(42),
+    y = coord(30),
+    who = 2;
+  const project = { x: 42, y: 30, vertical: true, kind: BARRICADE, who };
+  const hit = { who, tx: x - 25, ty: y + 31 };
+  const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1, vertical: true };
+  const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: PULSE };
+  return [
+    { k: "arrive", p, back: 0, held: cell, sample: 65535, generation: 401, wave: 7, rest: false },
+    { k: "arrive", p: g.w.players[0], held: cell, generation: 51, wave: 7, rest: true },
+    { k: "zombie", z, back: 3, age: 3, stamps: [1835, 65536] },
+    { k: "zombie", z, age: 0 },
+    { k: "free", cell, actor: -2 },
+    { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
+    { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
+    { k: "impact", z: z.id, x: z.x, y: z.y, ...aim },
+    { k: "blast", token: 33, hit, kind: GRENADE },
+    ...[
+      { k: "credit", n: 1 },
+      { k: "pickup", x, y },
+      { k: "bite", x, y, damage: 14 },
+      { k: "error", msg: "Space blocked" },
+    ].map((gift) => ({ k: "award", gift, who })),
+    { k: "spawn", who, left: 100 },
+    { k: "offer", cell, lucky: true },
+    { k: "drop", cell },
+    { k: "spent", cell },
+    { k: "claim", who, x, y, cell, expires: 935 },
+    { k: "construct", who, x, y, c },
+    { k: "construct", who, x, y, c: { ...c, action: 2, sample: 0 } },
+    { k: "reserve", key: 903, project },
+    { k: "lock", key: 903, yes: false },
+    { k: "release", key: 903 },
+    { k: "borrow", key: 993, need: 3 },
+    { k: "pledge", key: 993, n: 2 },
+    { k: "edge", tile: 2562, wall: { ...project, hp: 3, pressure: 4, fuse: 0 } },
+    { k: "edge", tile: 2562 },
+    { k: "strike", tile: 2562, force: 20 },
+    { k: "count", report: { kills: 678, spent: -4, down: 2, users: 13, focus: -1, busy: 1234, space: 362 } },
+    { k: "income", n: 1 },
+    { k: "budget", wave: 8, peak: 19, next: 3021, count: 31, ordinal: 200, fresh: true },
+    { k: "rehome", next: 32, count: 31, ordinal: 200, wave: 8, hops: 150, slots: 12 },
+    { k: "drain", revision: 89 },
+    { k: "ready", revision: 89 },
+    { k: "clear", wave: 8 },
+    { k: "check", check: 3, count: 27 },
+    { k: "checked", check: 3, down: false },
+    { k: "end" },
+  ].map((op, i) => ({ from: 2, to: 17, seq: 120 + i, phase: 14, op }));
+}
+
+test("all actions keep their exact values through delivery and backup encoding", () => {
+  const examplesIn = examples();
+  for (const direct of [true, false]) {
+    const b = new Writer(4);
+    writeLetters(b, examplesIn, direct);
+    const bytes = b.done();
+    assert.ok(bytes.length < JSON.stringify(examplesIn).length * 0.25);
+    const read = (data) => {
+      const r = new Reader(data);
+      const result = direct ? readLetters(r, 2, 17) : readLetters(r);
+      r.end();
+      return result;
+    };
+    assert.deepEqual(read(bytes), examplesIn);
+    for (let i = 0; i < bytes.length; i++) assert.throws(() => read(bytes.subarray(0, i)));
+  }
+});
+test("reject malformed directions, excessive batches, unknown actions and wrong routes", () => {
+  assert.throws(() => readLetters(new Reader(new Writer().uint(10001).done())));
+  assert.throws(() => readLetters(new Reader(Uint8Array.from([1, 0, 1, 1, 1, 255]))));
+  assert.throws(() => readLetters(new Reader(Uint8Array.from([1, 10, 10, 1, 1, 0]))));
+  const trace = examples().find((e) => e.op.k === "ray");
+  trace.op.ray.ux = 5;
+  const b = new Writer();
+  writeLetters(b, [trace]);
+  assert.throws(() => readLetters(new Reader(b.done())));
+  assert.throws(() => new Writer().float(Infinity));
+  assert.throws(() => new Reader(new Uint8Array(8).fill(255)).float());
+});
+
+test("frequent camera events keep their exact pixels, source and kind in both formats", () => {
+  function check(event, bytes) {
+    const w = new Writer();
+    writeEvent(w, event);
+    const r = new Reader(w.done()),
+      got = readEvent(r);
+    r.end();
+    if (bytes) assert.equal(w.length, bytes);
+    const expect = { ...event };
+    for (const k of ["x", "y", "tx", "ty"]) if (k in event) expect[k] = Math.round(event[k]);
+    assert.deepEqual(got, expect);
+    assert.throws(() => readEvent(new Reader(w.done().subarray(0, w.length - 1))));
+  }
+  for (const gun of [0, 1, 5, 7, 9]) {
+    for (const [x, y, dx, dy] of [
+      [0, 0, -512, 511],
+      [1007, 719, 381, -360],
+      [277, 575, 90.4, 184.6],
+      [512, 256, -255.5, -100.01],
+    ]) {
+      const event = { type: "fire", x, y, tx: x + dx, ty: y + dy, who: 1000, gun };
+      check(event, 8);
+      check({ ...event, pellet: true }, 8);
+      check({ ...event, tx: x + 740 });
+      check({ ...event, who: 0xffffffff, msg: "Long range" });
+    }
+  }
+  for (const type of ["hit", "kill"])
+    for (let kind = 0; kind < 5; kind++) {
+      const event = { type, x: coord(83), y: coord(59), who: 41, kind };
+      check(event, 4);
+      check({ ...event, burst: { who: 41, tx: 112, ty: 230 } });
+      check({ ...event, x: coord(83) + 1 });
+      check({ ...event, y: coord(0), msg: "Hit" });
+      check({ type, x: coord(0), y: coord(0), kind }, 3);
+    }
+  assert.throws(() => readEvent(new Reader(new Uint8Array([0x6a, 5]))), /trail/);
+  assert.throws(() => readEvent(new Reader(new Uint8Array([0x47, 5]))), /hit/);
+  assert.throws(() => readEvent(new Reader(new Uint8Array([0x6f, 0x45]))), /extension/);
+});

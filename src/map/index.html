@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-theme="dusk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Architecture map — Block &amp; Horde</title>
+    <link rel="canonical" href="https://blockandhorde.com/map" />
+    <meta
+      name="description"
+      content="Explore the browsers behind a co-op zombie game. Follow a player, a crate and a host change through six interactive walkthroughs."
+    />
+    <meta name="theme-color" content="#211b31" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Block &amp; Horde" />
+    <meta property="og:url" content="https://blockandhorde.com/map" />
+    <meta property="og:title" content="Inside Block &amp; Horde — Interactive architecture map" />
+    <meta
+      property="og:description"
+      content="One arena, shared across the players’ browsers. See who gets the crate, how the map splits and what happens when the host leaves."
+    />
+    <meta property="og:image" content="https://blockandhorde.com/atlas/cover-dusk.png" />
+    <meta property="og:image:secure_url" content="https://blockandhorde.com/atlas/cover-dusk.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The Block &amp; Horde Groma map showing the game browser, website and room service."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Inside Block &amp; Horde — Interactive architecture map" />
+    <meta name="twitter:description" content="Follow six plays across a browser-based co-op game." />
+    <meta name="twitter:image" content="https://blockandhorde.com/atlas/cover-dusk.png" />
+    <meta name="twitter:image:alt" content="The Block &amp; Horde architecture map in Groma." />
+    <style>
+      /* MAP_CSS */
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Block <span>&amp;</span> Horde</a>
+      <h1>Architecture map</h1>
+      <nav aria-label="Block and Horde">
+        <a class="article" href="/architecture">ICON(book)<span>Article</span></a>
+        <a class="launch" href="/">ICON(play) Play</a>
+      </nav>
+    </header>
+    <main>
+      <section class="stage" aria-label="Interactive Groma map">
+        <div class="loading" role="status">Opening the map…</div>
+        <iframe title="Game architecture in Groma" id="atlas"></iframe>
+        <div id="markers"></div>
+        <div class="toolbelt">
+          <div class="tools" aria-label="Perspective">
+            <button type="button" aria-label="Angled view" aria-pressed="true" data-view="iso">3D</button>
+            <button type="button" aria-label="Top view" aria-pressed="false" data-view="2d">2D</button>
+          </div>
+          <div class="tools">
+            <button type="button" aria-label="Use light colors" id="theme" title="Use light colors">
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  d="M9 0h2v3H9zm0 17h2v3H9zM0 9h3v2H0zm17 0h3v2h-3zM2 3h2v2H2zm14 0h2v2h-2zM2 15h2v2H2zm14 0h2v2h-2zM7 5h6v2h2v6h-2v2H7v-2H5V7h2zm0 2v6h6V7z"
+                  fill-rule="evenodd"
+                />
+              </svg>
+            </button>
+            <button type="button" aria-label="Zoom out" data-camera="zoom-out" title="Zoom out">−</button>
+            <button type="button" aria-label="Zoom in" data-camera="zoom-in" title="Zoom in">+</button>
+            <button type="button" aria-label="Reset map view" data-camera="fit" title="Reset map view">
+              ICON(expand)
+            </button>
+          </div>
+        </div>
+        <div class="attribution">
+          <a href="https://groma.md/" target="_blank" rel="noopener">Groma.md ↗</a>
+        </div>
+        <div class="hint">Drag to move · Select a building</div>
+      </section>
+      <aside id="guide" aria-label="Map guide">
+        <div id="intro">
+          <div class="eyebrow">Behind the game</div>
+          <h2>One arena. <br />Many <em>browsers.</em></h2>
+          <p>
+            Your browser can run part of the fight. Follow a player or a crate to see who decides what
+            happens.
+          </p>
+        </div>
+        <div id="choices">
+          <div class="tabs">
+            <button type="button" id="stories" aria-pressed="true">Walkthroughs</button>
+            <button type="button" id="parts" aria-pressed="false">Map index</button>
+          </div>
+          <div id="list"><!-- WALKS --></div>
+          <div id="directory" hidden></div>
+        </div>
+        <div id="detail" hidden></div>
+      </aside>
+    </main>
+    <noscript
+      ><style>
+        .stage,
+        .tabs,
+        #list {
+          display: none !important;
+        }
+        main {
+          display: block;
+        }
+        body {
+          overflow: auto;
+        }
+        #guide {
+          max-width: 42rem;
+          margin: auto;
+        }
+      </style>
+      <section class="offline">
+        <h2>Read the walkthroughs</h2>
+        <p>Turn on JavaScript for the interactive map, or follow the steps here.</p>
+        <!-- TEXT_VERSION -->
+      </section>
+    </noscript>
+    <script type="application/json" id="guide-data">
+      MAP_DATA
+    </script>
+    <script>
+      /* MAP_JS */
+    </script>
+  </body>
+</html>

@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "test/load-peer.ts"]
+  "include": ["src/**/*.ts", "test/load-peer.ts", "test/region-endpoint.ts"]
 }

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 const count = Number(process.argv[2] || 1100);
 const duration = Number(process.argv[3] || 12);
 const mobile = process.argv.includes("--mobile");
-const server = await serve({ port: 0, test: true });
+const server = await serve({ port: 0, test: "previous" });
 const browser = await chromium.launch();
 const errors = [];
 try {

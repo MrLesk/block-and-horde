@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 const remote = process.argv.find((s) => s.startsWith("--site="))?.slice(7);
 const relay = process.argv.includes("--relay");
 assert.ok(!relay || remote, "TURN requires --site");
-const server = remote ? null : await serve({ port: 0, test: true });
-const html = remote && (await bundle({ test: true, hosted: true }));
+const server = remote ? null : await serve({ port: 0, test: "previous" });
+const html = remote && (await bundle({ test: "previous", hosted: true }));
 const browser = await chromium.launch();
 const url = remote ? new URL("/", remote).href : "http://127.0.0.1:" + server.address().port + "/";
 const errors = [];
@@ -79,7 +79,7 @@ try {
     };
     const draw = arena.draw.bind(arena);
     arena.draw = (...args) => {
-      const predicted = args[11],
+      const predicted = args.at(-2),
         now = performance.now() - m.started;
       if (predicted?.x > initial) m.firstVisible ??= now;
       if (player.x > initial) m.confirmedMovement ??= now;

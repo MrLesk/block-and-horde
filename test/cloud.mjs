@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { GAME_VERSION } from "../src/version.ts";
 
 const url = new URL(process.argv.slice(2).find((a) => !a.startsWith("--")) || "http://127.0.0.1:8789/");
 const relay = process.argv.includes("--relay");
@@ -15,12 +16,17 @@ try {
     );
   const errors = [],
     setup = [],
-    relayed = new Set();
+    relayed = new Set(),
+    signals = new Map();
   for (const p of [host, guest]) {
     p.setDefaultTimeout(28000);
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("websocket", (ws) => {
-      if (new URL(ws.url()).pathname !== "/signal") return;
+      const endpoint = new URL(ws.url());
+      if (endpoint.pathname !== "/signal") return;
+      if (endpoint.searchParams.get("v") !== String(GAME_VERSION)) errors.push("Unexpected game version");
+      signals.set(ws, p);
+      ws.on("close", () => signals.delete(ws));
       ws.on("framereceived", ({ payload }) => {
         const { type, iceServers } = JSON.parse(payload);
         if (type === "turn") {
@@ -36,7 +42,7 @@ try {
       });
       ws.on("framesent", ({ payload }) => {
         if (
-          !["offer", "answer", "turn", "standby", "claim", "restart", "pulse", "suspect"].includes(
+          !["offer", "answer", "turn", "standby", "claim", "restart", "pulse", "suspect", "release"].includes(
             JSON.parse(payload).type,
           )
         )
@@ -93,6 +99,13 @@ try {
   await guest.waitForFunction(() => document.querySelector("#wood").textContent === "10");
   await host.click("#skip");
   await guest.waitForFunction(() => document.querySelector("#number").textContent === "Wave 01");
+  // The host targets a nearby zombie. Both cameras cover that drop.
+  // A phone's first manual shot can land beyond the host's visible pages.
+  await host.keyboard.down("Space");
+  await guest.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0);
+  await host.keyboard.up("Space");
+  for (const p of [host, guest])
+    await p.waitForFunction(() => document.querySelector("#hint").textContent.includes("gold crates"));
   if (touch) {
     await guest.tap('[data-slot="1"]');
     const pad = await guest.locator("#attack").boundingBox();
@@ -103,16 +116,25 @@ try {
     await guest.waitForFunction(() => parseInt(document.querySelector("#amount").textContent) < 60);
     await guest.mouse.up();
   }
-  await host.keyboard.down("Space");
-  await guest.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0);
-  await host.keyboard.up("Space");
-  for (const p of [host, guest])
-    await p.waitForFunction(() => document.querySelector("#hint").textContent.includes("gold crates"));
   await host.keyboard.press("Escape");
   await guest.waitForFunction(
     () => document.querySelector("#heading")?.textContent?.toLowerCase() === "paused",
   );
-  assert.equal(await host.locator("#kills").textContent(), await guest.locator("#kills").textContent());
+  // Pause is a control message. The last confirmed score arrives on a
+  // separate stream and the HUD paints it on the next animation frame.
+  // Require both screens to settle on the same positive score before
+  // disconnecting the owner. Never accept two stale zeroes.
+  const scores = () => Promise.all([host, guest].map((p) => p.locator("#kills").textContent()));
+  const started = Date.now();
+  let [mine, theirs] = await scores();
+  const firstScores = [mine, theirs];
+  while ((mine !== theirs || Number(mine) <= 0) && Date.now() - started < 2500) {
+    await Promise.all([host, guest].map((p) => p.evaluate(() => new Promise(requestAnimationFrame))));
+    [mine, theirs] = await scores();
+  }
+  console.log("Paused scores", firstScores, "→", [mine, theirs], "in", Date.now() - started, "ms");
+  assert.ok(Number(mine) > 0);
+  assert.equal(mine, theirs);
   assert.equal(await host.locator('#panel [data-act="home"]').textContent(), "Leave game");
   assert.equal(await guest.locator('#panel [data-act="home"]').textContent(), "Leave game");
   for (const p of [host, guest]) {
@@ -122,6 +144,9 @@ try {
     if (p === host) assert.match(status, /\d+ ms/);
   }
   assert.equal(setup.length, 2);
+  assert.equal(signals.size, 1, "only the room owner should still have a signaling socket");
+  assert.ok([...signals.values()][0] === host);
+  console.log("Verified protocol", GAME_VERSION, "and a detached guest");
   for (const servers of setup) assert.deepEqual(servers, [{ urls: ["stun:stun.cloudflare.com:3478"] }]);
   assert.equal(relayed.size, relay ? 2 : 0);
   await host.close();
@@ -133,6 +158,11 @@ try {
     () =>
       document.querySelector("#number")?.textContent === "Wave 01" &&
       document.querySelector("#overlay").hidden,
+  );
+  await guest.waitForFunction(
+    (minimum) => Number(document.querySelector("#kills").textContent) >= minimum,
+    Number(mine),
+    { timeout: 2500 },
   );
   assert.deepEqual(errors, []);
   console.log(

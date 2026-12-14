@@ -1,0 +1,348 @@
+// The normal browser entry point with no URL overrides. Start alone,
+// admit a player in build time, grow in combat and lose the room owner.
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+import { serve } from "../scripts/serve.mjs";
+import { instrument } from "./rtc.mjs";
+import { driveCommand } from "./workload.ts";
+import { fold } from "../src/regions/recovery.ts";
+import { Directory } from "../src/regions/layout.ts";
+
+assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL);
+const args = process.argv.slice(2);
+const branch = args.includes("--branch"),
+  relay = args.includes("--loopback-turn");
+const abrupt = args.includes("--abrupt");
+const kit = process.env.BROWSER === "webkit";
+const errors = [];
+const tabs = new Map();
+const server = relay
+  ? await (await import("./turn/index.mjs")).loopbackRelay()
+  : await serve({ port: 0, test: true });
+const home = server.url ?? "http://127.0.0.1:" + server.address().port + "/";
+const launch = (useKit) =>
+  useKit
+    ? webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+    : chromium.launch(relay ? { args: ["--allow-loopback-in-peer-connection"] } : {});
+const b = await launch(kit);
+let invite, host, guests;
+async function join() {
+  // In a mixed room every possible successor uses the other engine.
+  const browser = invite && guests ? guests : b;
+  const p = await browser.newPage({ viewport: { width: 980, height: 670 } });
+  p.on("pageerror", (e) => errors.push(String(e)));
+  p.setDefaultTimeout(22000);
+  await p.addInitScript(instrument, { relay: false, rtt: 40, jitter: 5, audio: false });
+  if (relay) await server.install(p, tabs.size === 1);
+  await p.goto(invite ?? home);
+  if (!invite) {
+    await p.click("[data-act=coop]");
+    await p.click("[data-act=host]");
+    await p.waitForFunction(() => lab.room?.ready);
+    invite = await p.locator("#invite").inputValue();
+    if (branch) await p.evaluate(() => (lab.room.directLimit = 2));
+  } else await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  await p.addScriptTag({ content: "window.move=" + driveCommand.toString() });
+  const id = await p.evaluate(() => {
+    const read = lab.controls.read.bind(lab.controls);
+    lab.controls.read = (...args) =>
+      lab.game?.w.wave ? move(lab.game.w.tick, lab.room.id, "crowd") : read(...args);
+    return lab.room.id;
+  });
+  tabs.set(id, p);
+  return p;
+}
+async function live(n, paused = false) {
+  await Promise.all(
+    [...tabs.values()].map((p) =>
+      p.waitForFunction(
+        ([n, paused]) => {
+          const r = lab.room?.regions,
+            g = r?.runtime;
+          return (
+            lab.game?.viewOnly &&
+            lab.room.sharding &&
+            lab.room.observeAreas &&
+            r.running &&
+            r.links.shared &&
+            !lab.room.authority.layer &&
+            g.totals?.count === n &&
+            g.view.position?.id === lab.room.id &&
+            r.paused === paused &&
+            r.directory.layout.workers.length === Math.min(n, 4) &&
+            r.directory.layout.workers[0] === lab.room.leaderId &&
+            r.directory.layout.regions.length === 1 &&
+            !r.late.size
+          );
+        },
+        [n, paused],
+      ),
+    ),
+  );
+}
+async function loseReceipt(n) {
+  const { epoch, worker, at } = await host.evaluate(() => {
+    const r = lab.room.regions,
+      g = r.runtime,
+      worker = g.d.layout.workers[1];
+    // Lose the backup receipts for this assignment only. Keep the
+    // membership pings, normal input and all reliable room messages.
+    const real = g.receive.bind(g);
+    g.receive = (from, data) => {
+      if (from !== worker || data[0] !== 6) real(from, data);
+    };
+    return { epoch: r.epoch, worker, at: g.committedTick };
+  });
+  if (n === 2) await host.waitForFunction(() => lab.room.regions.runtime?.stats.stalls > 0);
+  await host.waitForFunction(
+    ({ epoch, at }) => {
+      const r = lab.room.regions;
+      return r.epoch > epoch && r.runtime?.committedTick > at + 35 && r.stats.backupRepairs > 0;
+    },
+    { epoch, at },
+  );
+  await live(n);
+  const stayed = await host.evaluate((id) => lab.room.regions.directory.layout.workers.includes(id), worker);
+  assert.equal(stayed, n === 2);
+  assert.equal(await host.evaluate(() => lab.room.paths.size), n - 1);
+  console.log("PASS missing receipts repaired with", n, "members, same game and all seats");
+}
+async function check(n) {
+  await host.keyboard.press("Escape");
+  await host.waitForFunction(() => lab.view === "pause");
+  await live(n, true);
+  await Promise.all(
+    [...tabs.values()].map((p) => p.waitForFunction(() => lab.room.regions.runtime?.settled)),
+  );
+  const parts = await Promise.all(
+    [...tabs.values()].map((p) =>
+      p.evaluate(async () => {
+        const g = lab.room.regions.runtime;
+        const saved = g.audit ? (await g.audit()).copies.find((c) => c.area === 0) : undefined;
+        return {
+          thread: !!g.thread,
+          id: lab.room.id,
+          work: g.worker,
+          steps: g.stats.steps,
+          index: saved?.index ?? g.statuses[0]?.[1],
+          data: saved?.data ?? g.copy(0),
+        };
+      }),
+    ),
+  );
+  const main = parts.find((p) => p.work === 0);
+  assert.ok(main && main.steps > 0);
+  assert.ok(
+    parts.every((p) => p.thread === p.work >= 0),
+    "Only area owners and backups use workers",
+  );
+  const layout = await host.evaluate(() => {
+    const d = lab.room.regions.runtime.d;
+    return { ...d.layout, seats: [...d.seats] };
+  });
+  const d = new Directory(layout);
+  const recover = (copy) => fold(d, [copy], [...d.seats.keys()]);
+  const world = recover(main.data);
+  assert.equal(world.players.length, n);
+  for (const p of parts.filter((p) => p !== main)) {
+    assert.equal(p.steps, 0);
+    if (p.work < 0) assert.equal(p.data, undefined);
+    else {
+      assert.equal(p.index, main.index);
+      assert.deepEqual(recover(p.data), world);
+    }
+  }
+  console.log(
+    "PASS one area with",
+    n,
+    "players and",
+    parts.filter((p) => p.work > 0).length,
+    "matching backups",
+    world.tick,
+    world.wave,
+    world.kills,
+  );
+  return world;
+}
+async function resume() {
+  await host.click("[data-act=resume]");
+  await host.waitForFunction(() => lab.view === "game");
+}
+async function remove(p, drop = false) {
+  const id = [...tabs].find(([, page]) => p === page)[0];
+  tabs.delete(id);
+  if (!drop) {
+    await p.evaluate(() => lab.room.close());
+    await p.waitForTimeout(135);
+  }
+  await p.close();
+}
+async function states() {
+  return Promise.all(
+    [...tabs.values()].map((p) =>
+      p
+        .evaluate(() => {
+          const r = lab.room,
+            s = r?.regions,
+            g = s?.runtime;
+          return {
+            id: r?.id,
+            phase: s?.phase,
+            term: r?.term,
+            roster: r?.paths.size,
+            workers: s?.directory?.layout.workers,
+            stage: lab.view,
+            me: g?.worker,
+            steps: g?.stats.steps,
+            count: g?.totals?.count,
+            go: s?.pending.size,
+            pictures: g?.stats.frames,
+            late: s?.late.size,
+            link: g?.backupLag,
+            loss: s?.stats.reason,
+            last: s?.stats.repairs,
+            body: document.querySelector("#panel")?.textContent?.slice(0, 112),
+          };
+        })
+        .catch(() => null),
+    ),
+  );
+}
+try {
+  if (args.includes("--mixed")) guests = await launch(!kit);
+  host = await join();
+  await host.click("[data-act=start]");
+  await live(1);
+  await host.waitForFunction(() => lab.game.w.tick > 10);
+  const guest = await join();
+  await live(2);
+  if (relay) await server.inspect(guest, 1, true, 1);
+  // Place a vertical barricade and salvage it during the opening time.
+  const { x, y, count, wood } = await guest.evaluate(() => {
+    const { arena, game } = lab,
+      p = game.w.players[0];
+    return {
+      x: ((p.x + 60 - arena.x) * innerWidth) / arena.canvas.width,
+      y: ((p.y + 24 - arena.y) * innerHeight) / arena.canvas.height,
+      count: game.w.walls.length,
+      wood: game.w.wood,
+    };
+  });
+  await guest.keyboard.press("KeyB");
+  await guest.keyboard.press("KeyQ");
+  await guest.mouse.click(x, y);
+  await host.waitForFunction(
+    ({ count, wood }) =>
+      lab.game.w.walls.length === count + 1 && lab.game.w.wood === wood - 2 && lab.game.w.wave === 0,
+    { count, wood },
+  );
+  await guest.waitForFunction((count) => lab.game.w.walls.length === count + 1, count);
+  await guest.keyboard.press("KeyE");
+  await guest.keyboard.press("KeyX");
+  await host.waitForFunction(
+    ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.wood === wood - 1,
+    { count, wood },
+  );
+  await guest.keyboard.press("Escape");
+  assert.equal(await guest.evaluate(() => lab.view === "game" && !lab.controls.build), true);
+  console.log("PASS a guest built and salvaged a barricade before the first wave");
+  if (args.includes("--lost-save")) await loseReceipt(2);
+  await guest.keyboard.down("a");
+  await guest.waitForTimeout(330);
+  await guest.keyboard.up("a");
+  await guest.waitForFunction(() => lab.room.regions.runtime.view.position?.id === lab.room.id);
+  await check(2);
+  await resume();
+  await host.click("#skip");
+  await host.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.tick > 30);
+  await host.evaluate(() => {
+    return lab.room.regions.runtime.audit({ inv: 5000 });
+  });
+  const more = await join();
+  await live(3);
+  await join();
+  await live(4);
+  await join();
+  await live(5);
+  if (args.includes("--lost-save")) await loseReceipt(5);
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 80);
+  const before = await check(5);
+  if (branch) assert.ok(await host.evaluate(() => lab.room.branches.parent.size === 2));
+  assert.equal(before.peak, 5);
+  assert.ok(before.kills > 0);
+  // A paused join must acquire a view without consuming a tick.
+  const sixth = await join();
+  await live(6, true);
+  assert.equal(await host.evaluate(() => lab.game.w.tick), before.tick);
+  await remove(sixth);
+  await live(5, true);
+  await resume();
+  await remove(more);
+  await live(4);
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 36);
+  const saved = await check(4);
+  assert.equal(saved.peak, 6);
+  const t = Date.now();
+  await remove(host, abrupt);
+  await live(3, true);
+  const next = await Promise.all([...tabs.values()].map((p) => p.evaluate(() => lab.room.host)));
+  assert.equal(next.filter(Boolean).length, 1);
+  host = [...tabs.values()][next.indexOf(true)];
+  if (guests) {
+    assert.equal(host.context().browser(), guests);
+    console.log("PASS handoff from", b.browserType().name(), "to", guests.browserType().name());
+  }
+  const current = await host.evaluate(async () => (await lab.room.regions.runtime.audit()).live.w);
+  assert.equal(current.tick, saved.tick);
+  assert.equal(current.wave, saved.wave);
+  console.log("PASS owner changed with same paused fight in", Date.now() - t, "ms");
+  await resume();
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 60);
+  const recovered = await check(3);
+  assert.ok(recovered.kills >= saved.kills);
+  assert.equal(recovered.peak, 6);
+  await resume();
+  for (const p of [...tabs.values()].filter((p) => p !== host)) {
+    await remove(p);
+    await live(tabs.size);
+  }
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 45);
+  await check(1);
+  await resume();
+  await join();
+  await live(2);
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 22);
+  await check(2);
+  if (args.includes("--rematch")) {
+    await resume();
+    await host.evaluate(() => {
+      return lab.room.regions.runtime.audit({ health: 0 });
+    });
+    await Promise.all(
+      [...tabs.values()].map((p) =>
+        p.waitForFunction(() => lab.view === "over" && !lab.room.regions.working),
+      ),
+    );
+    assert.ok(await host.evaluate(() => lab.room.regions.allowed));
+    await host.click("[data-act=restart]");
+    await live(2);
+    await Promise.all(
+      [...tabs.values()].map((p) =>
+        p.waitForFunction(
+          () => lab.view === "game" && lab.game.w.wave === 0 && lab.game.w.players[0].health === 100,
+        ),
+      ),
+    );
+    console.log("PASS a shared loss returns everyone to the same new game");
+  }
+  assert.deepEqual(errors, []);
+  console.log("PASS one browser can continue, accept another invitation and keep the run");
+} catch (e) {
+  console.error("page errors", errors.slice(0, 4), JSON.stringify(await states()));
+  throw e;
+} finally {
+  await guests?.close();
+  await b.close();
+  if (relay) await server.close();
+  else server.close();
+}

@@ -1,10 +1,10 @@
 # A battle that survives its creator
 
-**Every coordinator can be replaced.** A browser can leave at any time. A player should keep the same invite, fighter and camp when someone else closes a tab.
+**Can a battle survive its creator?** In version 9, the room can elect another owner, and an area can move to a browser with a recent backup. Recovery needs enough reachable copies and a working room service. See [Independent areas](regions.md) for the current rules and tests.
 
-The live game replaces the player who coordinates an arena. The longer-term design gives each active part of the world its own small group of coordinators. Adding players can then add computing power as long as fights spread out. The hardest case is still a crowd at a single gate. [The test report](multiplayer.md) separates measurements from design targets.
+In version 8, the room owner handles invitations and membership. In larger rooms the owner can delegate the game clock to another player. The [game leader and area coordinators](sharding.md) plan zombie moves and resolve conflicts. Both leadership roles can change during play. The hardest case is still a crowd at a single gate. [The test report](multiplayer.md) separates measurements from design targets.
 
-The [optional area preview](placement.md) now separates a player's area address from the choice of browser for that area. It checks which inputs each candidate would receive. [Paired benchmarks](benchmarks.md) measure the cost and compare builds. The actual match still uses the first design below.
+The first design below describes the shared game clock. The second records the original proposal for independent clocks. [Version 9](regions.md) implements a variation of it. One important difference is that changing ownership can briefly pause the whole match.
 
 ## 1. One arena, replaceable coordinator
 
@@ -16,13 +16,14 @@ flowchart TB
   C[Player C · full copy]
   D[Other browsers · full copies]
   E[Other browsers · full copies]
-  S -.-> A & B & C & D & E
+  S -.->|Stays connected| A
+  S -.->|Setup and recovery| B & C & D & E
   A <-->|WebRTC| B & C
   B <-->|WebRTC| D
   C <-->|WebRTC| E
 ```
 
-The room is a group of player browsers. The coordinator is an ordinary player. During a wave it puts inputs in order 30 times per second. Every full game runs the same rules using the same starting seed and input order. The selected WebRTC connection can be direct or carried by Cloudflare TURN. Only the browsers simulate the battle.
+The first diagram shows the original connections. For large games, see the [two sets of connections](sharding.md#when-the-roles-separate). The room is a group of player browsers. The coordinator is an ordinary player. During a wave it puts inputs in order 30 times per second. Every full game runs the same rules using the same starting seed, input order and confirmed zombie decisions. The selected WebRTC connection can be direct or carried by Cloudflare TURN. Only the browsers simulate the battle.
 
 - The lobby shares a count. At startup a seed and an ordered player list let everyone build the same opening camp. A mid-wave join receives a [compact copy](../src/snapshot.ts) from the coordinator. It includes the previous input values needed to read the next update. Other players continue receiving only the changes. Repeated requests for a copy from one player wait progressively longer, from one to six seconds. The coordinator starts at most four requested repairs per 16 ms. A busy link queues only a player number and gets a fresh copy once it drains.
 - Players see their own movement and shot effects immediately. A numbered input lets the browser replay any moves the coordinator has yet to confirm. Predicted hits cannot award kills, spend supplies or damage another player. Remote players move between confirmed positions.
@@ -33,10 +34,10 @@ The room is a group of player browsers. The coordinator is an ordinary player. D
 
 ### When the creator closes the tab
 
-1. A browser registers as a potential replacement after receiving the lobby or a complete game copy. The room service tracks a stable player number and a generation number called a **term**. A new term cancels the previous coordinator's authority. The service stores no game history.
-2. On a temporary WebSocket interruption, the service holds the seat in memory for up to 8.5 seconds. The same browser can present its private reconnect key in the WebSocket subprotocol. Existing game links keep working during a short outage. A deliberate departure or a browser's “going away” close starts the handoff immediately. A crash without a clear close notice takes longer.
+1. A guest registers as a potential replacement after receiving the lobby or a complete game copy. The service confirms the seat and closes the guest's WebSocket. The [guest directory](../worker/detached.ts) keeps the player number, connection details and a generation number called a **term**. The Worker stores a hash of the reconnect key so it can check the same browser after hibernation. It stores no game history. The coordinator releases the seat when the guest leaves.
+2. Active game packets show that a link is working. In the lobby or during a pause, the coordinator sends a small WebRTC ping every two seconds. Helpers forward it and guests reply to their immediate neighbor. A quiet link gets a separate check before the browser tries to replace it. A guest reopens signaling to repair a link or report a silent coordinator. The same browser presents its private reconnect key in the WebSocket subprotocol. If an open WebSocket breaks unexpectedly, the service holds the seat in memory for up to 8.5 seconds.
 3. Only the coordinator sends a small connection check every two seconds. It stops advancing the game after 7.5 seconds without a confirmed check. A reply is timed from when the check was sent, so a delayed reply cannot renew an expired check. A guest can report a silent stream. The service checks its own timestamp and waits at least 8.5 seconds since the last contact before removing an unresponsive coordinator. A single complaint cannot remove a responsive one.
-4. Once the previous coordinator has left or lost its authority, the service opens a vote. It can select a replacement as soon as every registered player replies, or after 180 ms with a majority and a usable running game. Lobby votes allow time for a browser that already received the game start. After 2.8 seconds the service can choose from the available copies even if a sleeping tab never responded. If there is no usable candidate, the room closes. Pending arrivals cannot vote.
+4. Once the previous coordinator leaves or loses its authority, the service gives guests time to detect the loss and reconnect. It starts the vote as soon as all are back. For missing guests it waits up to 11.3 seconds after an explicit departure, or 2.8 seconds if the coordinator already timed out. A new term cancels the previous coordinator's authority. The service can select a replacement as soon as every voter replies, or after 180 ms with a majority and a usable running game. Lobby votes allow time for a browser that already received the game start. After 2.8 seconds of voting the service can choose from the available copies even if a sleeping tab never responded. If there is no usable candidate, the room closes. Pending arrivals cannot vote.
 5. [Selection](../worker/handoff.ts) prefers a running game, then the most recent ordered update. Two matching copies can outweigh a single extreme claim beyond the 12-step recovery window. At the same update number, matching fingerprints take priority over a browser's reported preference. The tie breakers include visibility, recent simulation cost, reported CPU capacity, connection type and player number. A browser waiting for a repair cannot win. These checks reduce accidental rollbacks and corruption. They cannot prove an untrusted browser is honest.
 6. Each browser closes old channels and ignores older setup messages. The successor keeps the confirmed game and the invite code. It removes departed players, clears stale inputs and negotiates fresh paths. A running game continues and a paused game stays paused. If only one player or at most 5% of the guests are still connecting, the rest normally wait up to another 1.5 seconds. The group stops waiting after 6.5 seconds even if more players are delayed. Late links can still recover their seats.
 7. The replacement sends the player list, game step and a checksum. During combat it includes up to 12 recent updates, about 400 ms. A survivor can replay a missing admission or missing steps in a temporary game. A mismatch triggers a private repair. Unfinished joins wait for the shared check and then receive their own copy.
@@ -57,6 +58,10 @@ The WebSocket service still matters for a change of owner. The vote selects one 
 | Only the signaling link fails | The page attempts to reclaim its seat. A longer outage stops the coordinator to prevent two groups advancing separate copies. An active game shows “Reconnecting…” after 1.5 seconds without a step. |
 | A browser stops responding but its signaling socket stays open | A guest reports the silent stream. The room service checks the coordinator before opening a vote. |
 | Everyone leaves | The game ends. There is no stored world to restore. |
+
+### When one area gets crowded
+
+The [current planner](sharding.md#how-the-map-grows) can split a busy area into up to 16 ranges. The owners work from a common world. The game leader can fill in any gaps immediately because it also holds that world. This is the key difference from the proposal below.
 
 ## 2. Many areas, no room-wide game loop
 

@@ -1,0 +1,160 @@
+// Exercise the hosted bundle exactly as it ships, with no lab API, test
+// flags or public signaling. Read the actual browser UI and saved report.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { chromium } from "playwright";
+import { bundle } from "../scripts/build.mjs";
+import { GAME_VERSION } from "../src/version.ts";
+import { OWNER_LIMIT } from "../src/regions/policy.ts";
+import { targetRegions } from "../src/regions/layout.ts";
+import { localSignalWorker } from "./signal-worker.mjs";
+
+assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL, "Use the local room service");
+const { worker, calls } = await localSignalWorker(false, await bundle({ hosted: true }));
+try {
+  const origin = (await worker.ready).origin;
+  assert.equal(new URL(origin).hostname, "127.0.0.1");
+  if (process.argv.includes("--split")) await divided(origin);
+  else {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["test/cloud.mjs", origin, ...(process.argv.includes("--touch") ? ["--touch"] : [])],
+      { timeout: 120_000 },
+    );
+    process.stdout.write(stdout);
+  }
+  assert.equal(calls.length, 0, "unexpected external Worker request");
+} finally {
+  await worker.dispose();
+}
+
+async function divided(origin) {
+  const size = OWNER_LIMIT + 1;
+  const browser = await chromium.launch();
+  const pages = [],
+    errors = [];
+  const live = new Set();
+  let joined = 0;
+  try {
+    // Leave public STUN and TURN out of this local run. The Worker and
+    // invite page still use the real, same-origin signaling protocol.
+    async function player(url) {
+      const page = await browser.newPage({ viewport: { width: 920, height: 640 } });
+      pages.push(page);
+      page.on("pageerror", (err) => errors.push(err.message));
+      page.on("websocket", (ws) => {
+        const url = new URL(ws.url());
+        if (
+          url.host !== new URL(origin).host ||
+          url.pathname !== "/signal" ||
+          url.searchParams.get("v") !== String(GAME_VERSION)
+        )
+          errors.push("unexpected signaling endpoint or version");
+        joined++;
+        live.add(ws);
+        ws.on("close", () => live.delete(ws));
+        for (const event of ["framesent", "framereceived"])
+          ws.on(event, ({ payload }) => {
+            if (typeof payload !== "string" || JSON.parse(payload).type === "packet")
+              errors.push("game data sent through signaling");
+          });
+      });
+      await page.addInitScript(() => {
+        const Peer = window.RTCPeerConnection;
+        window.RTCPeerConnection = class extends Peer {
+          constructor(options) {
+            super({ ...options, iceServers: [] });
+          }
+        };
+      });
+      await page.goto(url);
+      assert.equal(await page.evaluate(() => "lab" in window), false);
+      return page;
+    }
+    const host = await player(origin + "/?regions=0&shards=0&authority=0");
+    await host.click("[data-act=coop]");
+    await host.click("[data-act=host]");
+    const invite = await host.locator("#invite").inputValue();
+    assert.equal(new URL(invite).origin, origin);
+    for (let i = 1; i < size; i += 4)
+      await Promise.all(
+        Array.from({ length: Math.min(4, size - i) }, async () => {
+          const p = await player(invite);
+          await p.locator("#players").waitFor();
+        }),
+      );
+    await host.waitForFunction(
+      (n) => document.querySelector("#players")?.textContent === n + " players ready",
+      size,
+    );
+    // Starting immediately can put everyone in the first area until the
+    // browsers have reported two healthy samples. Watch the room owner's
+    // actual WebRTC announcements and let the split finish in build time.
+    await host.evaluate(() => {
+      const send = RTCDataChannel.prototype.send;
+      const plans = new Map();
+      window.starts = [];
+      RTCDataChannel.prototype.send = function (data) {
+        const sent = send.call(this, data);
+        if (typeof data === "string" && data.startsWith("#R=")) {
+          const message = JSON.parse(data.slice(3));
+          if (message.op === "plan") plans.set(message.epoch, message.layout.regions.length);
+          if (message.op === "go" && plans.has(message.epoch)) {
+            window.starts.push(plans.get(message.epoch));
+            plans.delete(message.epoch);
+          }
+        }
+        return sent;
+      };
+    });
+    await host.click("[data-act=start]");
+    await Promise.all(pages.map((p) => p.locator("#hud.opening").waitFor({ state: "visible" })));
+    try {
+      await host.waitForFunction((n) => window.starts.at(-1) === n, targetRegions(size), { timeout: 15_000 });
+    } finally {
+      console.log("Active areas since start", await host.evaluate(() => window.starts));
+    }
+    await host.click("#skip");
+    await host.keyboard.down("Space");
+    await host.waitForFunction(() => Number(document.querySelector("#kills")?.textContent) > 0);
+    await host.keyboard.up("Space");
+    await host.keyboard.press("Shift+F8");
+    await host.keyboard.press("Escape");
+    await host.click("[data-act=placement]");
+    await host.locator("#area-map .regions").waitFor();
+    const [file] = await Promise.all([host.waitForEvent("download"), host.click("[data-act=report]")]);
+    const report = JSON.parse(await readFile(await file.path(), "utf8"));
+    assert.equal(report.seats, size);
+    assert.equal(report.ownerSteps, 0);
+    assert.equal(report.regions.length, targetRegions(size));
+    assert.ok(
+      report.regions.every((a) => a.steps > 0 && a.id !== report.owner && a.copies === a.backups.length),
+    );
+    assert.equal(
+      report.regions.reduce((n, a) => n + a.players, 0),
+      size,
+    );
+    assert.ok(report.regions.some((a) => a.shots > 0));
+    const assigned = new Set(report.regions.flatMap((a) => [a.id, ...a.backups]));
+    assert.equal(host.workers().length, 0, "room owner still has a worker after the split");
+    assert.ok(
+      pages.every((p) => p.workers().length <= 1),
+      "multiple area workers in one tab",
+    );
+    assert.equal(pages.flatMap((p) => p.workers()).length, assigned.size, "missing or extra release worker");
+    assert.equal(joined, size);
+    assert.equal(live.size, 1);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS hosted game",
+      size,
+      "players,",
+      report.regions.length,
+      "active areas, one room socket and zero room-owner game steps",
+    );
+  } finally {
+    await browser.close();
+  }
+}

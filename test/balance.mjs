@@ -146,8 +146,11 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
     while (!w.over && !w.intermission && w.tick - start < seconds * HZ) {
       const tick = w.tick - start;
       for (const p of w.players) {
-        if (single) frame[p.id] ??= { ...idle(), slot: profile === "pulse" ? PULSE : PISTOL, fire: 2 };
-        else if (tick % 6 === 0) frame[p.id] = fight(g, p, profile, tick);
+        if (single) {
+          // Keep the Pulse-only benchmark comparable when more guns unlock.
+          const command = (frame[p.id] ??= { ...idle(), fire: 2 });
+          command.slot = profile === "pulse" && p.ammo ? PULSE : PISTOL;
+        } else if (tick % 6 === 0) frame[p.id] = fight(g, p, profile, tick);
         else frame[p.id].action = 0;
       }
       row.peak = Math.max(row.peak, w.zombies.length);

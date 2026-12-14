@@ -1,19 +1,26 @@
-import { AREA_COUNT, areaOf } from "./area-address.ts";
+import { AREA_COUNT, areaOf, eastern, CELL_COUNT, LEAVES } from "./area-address.ts";
+import { Borders } from "./borders.ts";
 import type { Grant } from "./areas.ts";
-import { HZ, type Frame, type World } from "./game.ts";
+import { HZ, grid, type Frame, type World } from "./game.ts";
 import type { Room } from "./room.ts";
 import type { Sample } from "./wire.ts";
 
 // A routing table can change independently of the addresses clients use.
 // The current room term fences an old real coordinator, and version fences
-// replaced area maps within that term. None of these messages grants writes.
+// replaced area maps within that term. Only the current map can assign work.
 export type AreaMap = {
   type: "areas";
   term: number;
   version: number;
   start: number;
   owners: number[];
+  east?: number[];
+  cells?: number[];
 };
+export function ownerAt(map: AreaMap, cell: number) {
+  const area = cell >> 4;
+  return map.cells ? map.cells[cell] : cell & 8 && map.east ? map.east[area] : map.owners[area];
+}
 type Batch = { count: number; digest: number };
 type Window = Batch & { version: number; start: number; tick: number };
 type Note = { id: number; tick: number; count: number };
@@ -24,7 +31,7 @@ const refresh = 5 * HZ;
 const lifetime = 2 * refresh;
 const uint = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
-const same = (a: number[], b: number[]) => a.every((owner, i) => owner === b[i]);
+const same = (a: number[], b: number[]) => a.length === b.length && a.every((owner, i) => owner === b[i]);
 const blank = (): Batch => ({ count: 0, digest: 0x811c9dc5 });
 const hash = (a: number, b: number) => Math.imul(a ^ b, 16777619) >>> 0;
 
@@ -37,7 +44,11 @@ export function validMap(msg: AreaMap, term: number) {
     uint(msg.start) &&
     Array.isArray(msg.owners) &&
     msg.owners.length === AREA_COUNT &&
-    msg.owners.every(uint)
+    msg.owners.every(uint) &&
+    (msg.cells === undefined ||
+      (Array.isArray(msg.cells) && msg.cells.length === CELL_COUNT && msg.cells.every(uint))) &&
+    (msg.east === undefined ||
+      (Array.isArray(msg.east) && msg.east.length === AREA_COUNT && msg.east.every(uint)))
   );
 }
 
@@ -59,10 +70,12 @@ export function decodePulse(v: unknown): Pulse | undefined {
   return { type: "gossip", term, version, id, start, tick, count, digest, echo };
 }
 
-// A read-only subscription to the *existing* ordered input stream. Every
-// browser already receives that stream for lockstep. Only proposed owners
-// process the addressed subset. The live coordinator checks their receipts.
+// Both observation and live play use the same timed subscriptions. Receipts
+// are diagnostics. Zombie decisions travel separately on the star.
 export class AreaRouting {
+  readonly borders = new Borders();
+  private live = false;
+  private undelivered = new Map<number, string>();
   private serial = 0;
   private active?: AreaMap;
   private pending?: AreaMap;
@@ -91,11 +104,18 @@ export class AreaRouting {
   get table() {
     return this.pending ?? this.active;
   }
+  current(tick: number) {
+    const m = this.active;
+    return m && tick >= m.start && (this.live || tick - m.start < lifetime) ? m : undefined;
+  }
   get neighbors() {
     return [...this.heard.values()].filter((n) => this.lastTick - n.tick < lifetime);
   }
   // Keep the high-water mark over restarts in the same room.
   clear() {
+    this.live = false;
+    this.undelivered.clear();
+    this.borders.clear();
     this.active = this.pending = undefined;
     this.owners = [];
     this.batches.clear();
@@ -107,45 +127,111 @@ export class AreaRouting {
 
   publish(room: Room, tick: number, grants: Grant[]) {
     const owners = grants.map((g) => g.owner ?? 0);
+    const east = grants.some((g) => g.east) ? grants.map((g) => g.east ?? g.owner ?? 0) : undefined;
+    const cells = grants.some((g) => g.cells)
+      ? grants.flatMap(
+          (g) =>
+            g.cells ?? Array.from({ length: LEAVES }, (_, i) => (i & 8 ? g.east : undefined) ?? g.owner ?? 0),
+        )
+      : undefined;
     const prev = this.table;
-    const change = !prev || !same(prev.owners, owners);
-    if (!room.host || (!change && tick + 1 - prev.start < refresh)) return;
+    const change =
+      !prev ||
+      !same(prev.cells ?? [], cells ?? []) ||
+      !same(prev.owners, owners) ||
+      !same(prev.east ?? prev.owners, east ?? owners);
+    if (!room.host || (!change && (room.sharding || tick + 1 - prev.start < refresh))) return;
     this.serial = Math.max(this.serial, prev?.version ?? 0) + Number(change);
     // Switch on a window boundary so no in-flight batch is split between maps.
     const start = Math.ceil(tick / duration) * duration + 1;
-    const next: AreaMap = { type: "areas", term: room.term, version: this.serial, start, owners };
+    const next: AreaMap = {
+      type: "areas",
+      term: room.term,
+      version: this.serial,
+      start,
+      owners,
+      ...(east && { east }),
+      ...(cells && { cells }),
+    };
     this.stage(next, room.term);
   }
 
   // One bit per subscription. The room coordinator is the only browser
   // that needs the complete directory. Non-owners get no map updates.
   private subscribe(room: Room, next: AreaMap) {
-    const masks = new Map<number, number>();
-    for (const id of this.owners) masks.set(id, 0); // Explicitly revoke departed owners.
-    next.owners.forEach((id, i) => {
-      if (id) masks.set(id, (masks.get(id) ?? 0) | (1 << i));
+    const masks = new Map<number, [number, number]>();
+    for (const id of this.undelivered.keys()) masks.set(id, [0, 0]);
+    this.undelivered.clear();
+    for (const id of this.owners) masks.set(id, [0, 0]); // Explicitly revoke departed owners.
+    for (const half of [0, 1] as const) {
+      (half ? (next.east ?? next.owners) : next.owners).forEach((id, i) => {
+        if (!id) return;
+        const pair = masks.get(id) ?? [0, 0];
+        pair[half] |= 1 << i;
+        masks.set(id, pair);
+      });
+    }
+    const slices = new Map<number, number[]>();
+    next.cells?.forEach((id, index) => {
+      if (!id) return;
+      if (!masks.has(id)) masks.set(id, [0, 0]);
+      let bits = slices.get(id);
+      if (!bits) slices.set(id, (bits = Array(AREA_COUNT).fill(0)));
+      bits[index >> 4] |= 1 << (index & 15);
     });
     this.totals.maps++;
-    for (const [id, mask] of masks) {
+    for (const [id, [mask, east]] of masks) {
       if (id === room.id) continue;
       const v = [next.term, next.version, next.start, mask];
-      room.postObservation(id, JSON.stringify({ type: "areas", v }));
+      if (mask !== east || slices.has(id)) v.push(east);
+      if (slices.has(id)) v.push(...slices.get(id)!);
+      const data = JSON.stringify({ type: "areas", v });
+      if (!room.postObservation(id, data) && room.sharding && room.paths?.has(id))
+        this.undelivered.set(id, data);
     }
   }
 
   subscription(id: number, term: number, v: unknown) {
-    if (!Array.isArray(v) || v.length !== 4 || !v.every(uint) || v[0] !== term || v[3] >= 2 ** AREA_COUNT)
+    if (
+      !Array.isArray(v) ||
+      (v.length !== 4 && v.length !== 5 && v.length !== 5 + AREA_COUNT) ||
+      v.slice(5).some((n) => n > 65535) ||
+      !v.every(uint) ||
+      v[0] !== term ||
+      v[3] >= 2 ** AREA_COUNT ||
+      v[4] >= 2 ** AREA_COUNT
+    )
       return false;
-    const [, version, start, mask] = v;
-    const owners = Array.from({ length: AREA_COUNT }, (_, i) => (mask & (1 << i) ? id : 0));
-    return this.stage({ type: "areas", term, version, start, owners }, term);
+    const [, version, start, mask, east] = v;
+    const expand = (bits: number) => Array.from({ length: AREA_COUNT }, (_, i) => (bits & (1 << i) ? id : 0));
+    return this.stage(
+      {
+        type: "areas",
+        term,
+        version,
+        start,
+        owners: expand(mask),
+        ...(v.length > 5 && {
+          cells: Array.from({ length: CELL_COUNT }, (_, i) => (v[5 + (i >> 4)] & (1 << (i & 15)) ? id : 0)),
+        }),
+        ...(east !== undefined && { east: expand(east) }),
+      },
+      term,
+    );
   }
 
   stage(msg: AreaMap, term: number) {
     if (!validMap(msg, term)) return false;
     const prev = this.table;
     if (prev && (msg.version < prev.version || msg.start < prev.start)) return false;
-    if (prev && msg.version === prev.version && !same(prev.owners, msg.owners)) return false;
+    if (
+      prev &&
+      msg.version === prev.version &&
+      (!same(prev.cells ?? [], msg.cells ?? []) ||
+        !same(prev.owners, msg.owners) ||
+        !same(prev.east ?? prev.owners, msg.east ?? msg.owners))
+    )
+      return false;
     this.pending = msg;
     return true;
   }
@@ -154,20 +240,49 @@ export class AreaRouting {
   // forged address cannot move a command to a different area. Movement
   // across a border begins using the destination on the following tick.
   frame(room: Room, w: World, inputs: Frame) {
+    this.live = !!room.sharding;
     const tick = w.tick + 1;
     if (this.pending && this.pending.start <= tick) {
       // Only send the last proposal for this boundary, before its first step.
       if (room.host) this.subscribe(room, this.pending);
       if (this.active?.version !== this.pending.version) {
-        this.owners = [...new Set(this.pending.owners.filter(Boolean))].sort((a, b) => a - b);
+        this.owners = [
+          ...new Set(
+            [...this.pending.owners, ...(this.pending.east ?? []), ...(this.pending.cells ?? [])].filter(
+              Boolean,
+            ),
+          ),
+        ].sort((a, b) => a - b);
         this.batches.clear();
         this.heard.clear();
       }
       this.active = this.pending;
       this.pending = undefined;
     }
+    // A revocation must also survive backpressure. Only retry messages
+    // we could not enqueue. A newer map replaces any pending attempt.
+    if (room.host && this.undelivered.size && tick % 15 === 0)
+      for (const [id, data] of this.undelivered) {
+        if (!room.paths.has(id) || room.postObservation(id, data)) this.undelivered.delete(id);
+      }
     const map = this.active;
-    if (!map || tick - map.start >= lifetime || (!room.host && !this.owners.includes(room.id))) return;
+    if (
+      !map ||
+      (!room.sharding && tick - map.start >= lifetime) ||
+      (!room.host && !this.owners.includes(room.id))
+    )
+      return;
+    if (room.sharding) {
+      if (room.host)
+        this.borders.track(
+          w,
+          room.id,
+          map.version,
+          (cell) => ownerAt(map, cell),
+          (to, data) => room.sendBorder(to, data),
+        );
+      return;
+    }
     if (!this.batches.size || this.lastTick + 1 !== tick) {
       this.start = tick;
       this.batches.clear();
@@ -180,7 +295,7 @@ export class AreaRouting {
       const c: Sample | undefined = inputs[p.id];
       if (!c) continue;
       const area = areaOf(p);
-      const owner = map.owners[area - 1];
+      const owner = (map.east && eastern(grid(p.x)) ? map.east : map.owners)[area - 1];
       if (room.host) {
         if (p.id !== room.id) {
           if (!c.area) this.totals.legacy++;
@@ -223,7 +338,12 @@ export class AreaRouting {
     else room.postObservation(1, encodePulse(note));
   }
 
-  // Each owner sends one bounded summary to a rotating peer, carrying one
+  crossing(id: number, data: Uint8Array) {
+    const m = this.table;
+    return !!m && this.borders.receive(data, m.version, (cell) => ownerAt(m, cell) === id);
+  }
+
+  // The measurement-only preview sends one bounded summary to a rotating peer, carrying one
   // recent observation from another owner. The current WebRTC tree transports
   // it. This is advisory information only, never a vote or an ownership update.
   receive(room: Room, from: number, msg: Pulse) {

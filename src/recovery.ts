@@ -148,7 +148,7 @@ export function catchUp(
     }
     const step = decoder!.decode(bytes, own);
     if (!step || step.seq !== game.w.tick + 1) return;
-    game.step(step.inputs, step.skip);
+    game.step(step.inputs, step.skip, step.moves);
     if (step.hash !== undefined && step.hash !== checksum(game.w)) return;
   }
   return resumeCheckpoint(game.w, roster, checkpoint);

@@ -17,18 +17,21 @@ import {
   coord,
   equipment,
   grenadeTarget,
+  grid,
   isStructure,
   variants,
   type Command,
   type Effect,
   type Gun,
+  type Plan,
   type Player,
   type Wall,
 } from "./game.ts";
+import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { Motion } from "./motion.ts";
 import { badges, type Path } from "./connection.ts";
-import { drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
+import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
 import { drawCrates } from "./loot.ts";
 
 const markers = new Map(Object.values(badges).map((badge) => [badge, new Path2D(badge.shape)]));
@@ -250,15 +253,7 @@ export class Arena {
     this.resize();
   }
   resize() {
-    const a = window.innerWidth,
-      b = window.innerHeight;
-    const zoom = Math.max(
-      a / (W + 110),
-      b / (H + 116),
-      Math.min(4.5, Math.max(1.45, Math.sqrt((a * b) / 188000))),
-    );
-    this.canvas.width = Math.round(a / zoom);
-    this.canvas.height = Math.round(b / zoom);
+    [this.canvas.width, this.canvas.height] = canvasSize(window.innerWidth, window.innerHeight);
     this.ctx.imageSmoothingEnabled = false;
   }
   reset() {
@@ -284,15 +279,15 @@ export class Arena {
       y: Math.round((clientY * this.canvas.height) / window.innerHeight + this.y),
     };
   }
-  focus(p: Player, dt: number) {
+  private focusedId = 0;
+  focus(p: Pick<Player, "id" | "x" | "y">, dt: number) {
     const vw = this.canvas.width,
       vh = this.canvas.height;
-    const clamp = (n: number, v: number, max: number) =>
-      Math.round(Math.max(-PAD + 4, Math.min(max + PAD - 4 - v, n - v / 2)));
-    const tx = clamp(p.x, vw, W),
-      ty = clamp(p.y - 6, vh, H);
+    const tx = cameraOrigin(p.x, vw, W),
+      ty = cameraOrigin(p.y - 6, vh, H);
     // Ease toward the player without moving the crosshair when standing still.
-    const blend = this.last ? Math.min(1, dt / 60) : 1;
+    const blend = this.last && this.focusedId === p.id ? Math.min(1, dt / 60) : 1;
+    this.focusedId = p.id;
     this.x = Math.round(this.x + (tx - this.x) * blend);
     this.y = Math.round(this.y + (ty - this.y) * blend);
     if (Math.abs(this.x - tx) < 4) this.x = tx;
@@ -464,20 +459,20 @@ export class Arena {
     g: Game,
     own: number,
     input: Command,
-    build: boolean,
-    salvage: boolean,
+    preview: { touch: boolean; targeting: boolean; salvage: boolean; plan?: Plan; watching?: Player },
     now: number,
     age: number,
-    touch: boolean,
     paused: boolean,
     pathFor: (id: number) => Path,
     labelFor: (id: number) => string,
     predicted?: Player,
     guest = false,
   ) {
+    const { touch, targeting, salvage, plan, watching } = preview;
     const dt = this.last ? Math.max(0, Math.min(50, now - this.last)) : 16;
-    const local = predicted ?? g.w.players.find((p) => p.id === own) ?? g.w.players[0];
-    if (!local) return;
+    const viewer = predicted ?? g.w.players.find((p) => p.id === own) ?? g.w.players[0];
+    if (!viewer) return;
+    const local = watching ?? viewer;
     const w = g.w,
       c = this.ctx,
       V = this.canvas.width,
@@ -486,7 +481,8 @@ export class Arena {
       crowded = w.players.length > 80;
     const time = this.motion.advance(w.tick, w.players.length, now, age, guest, paused);
     const alpha = time - w.tick;
-    this.focus(local, dt);
+    const center = watching ? this.motion.position(-1, watching) : viewer;
+    this.focus(center, dt);
     this.last = now;
     const sx = now < this.shake && !this.reduced ? Math.round(Math.random() * 4 - 2) : 0;
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
@@ -513,10 +509,12 @@ export class Arena {
     }
     const ax = local.x + input.ax,
       ay = local.y + input.ay;
-    const aiming = touch && input.fire === 1 && !paused && local.health > 0;
-    if (input.slot === GRENADE && !paused && !touch && local.health) {
+    const aiming =
+      touch && !paused && local.health > 0 && (input.fire === 1 || (targeting && input.slot === BAZOOKA));
+    if (input.slot === GRENADE && !paused && (!touch || targeting) && local.health) {
       const target = grenadeTarget(local, input);
       drawMarker(c, target.x, target.y);
+      if (touch) drawArc(c, local.x, local.y, target.x, target.y);
     }
     for (const f of w.grenades)
       drawMarker(c, f.tx, f.ty, Math.max(0, 1 - (f.end - time) / equipment[GRENADE].flight));
@@ -530,7 +528,7 @@ export class Arena {
       c.drawImage(pose(f.kind, f.dx, 1, t < 0.09), -10, -14);
       c.restore();
     }
-    if (build && !paused) {
+    if (isStructure(input.slot) && !paused && local.health) {
       c.strokeStyle = "#ffe18a66";
       c.lineWidth = 1;
       c.setLineDash([3, 5]);
@@ -538,8 +536,16 @@ export class Arena {
       c.arc(local.x, local.y, BUILD_RANGE, 0, Math.PI * 2);
       c.stroke();
       c.setLineDash([]);
-      if (!touch || input.ax || input.ay) {
-        const pl = g.plan(local, { ...input, action: salvage ? 2 : 1 });
+      // The gold template shows orientation before a finger touches the ground.
+      // Once pressed, preview the exact cells and validity used by the game.
+      const template = !plan;
+      if (!template || !salvage) {
+        const pl: Plan = plan ?? {
+          x: grid(local.x) + (local.x < W - 5 * S ? 3 : -3),
+          y: grid(local.y),
+          kind: input.slot,
+          vertical: input.vertical,
+        };
         const width = pl.vertical ? S : 3 * S,
           height = pl.vertical ? 3 * S : S;
         const x = coord(pl.x) - width / 2,
@@ -555,10 +561,17 @@ export class Arena {
             c.translate(-coord(pl.x), -coord(pl.y));
           }
         }
-        c.fillStyle = pl.error ? "#fc4e486a" : salvage ? "#ffb34182" : "#62faae81";
+        c.fillStyle = template ? "#ffda5566" : pl.error ? "#fc4e486a" : salvage ? "#ffb34182" : "#62faae81";
         c.fillRect(x, y, width, height);
-        c.strokeStyle = pl.error ? "#ff8257" : salvage ? "#ffc458" : "#b0ffd1";
+        c.strokeStyle = template ? "#ffdf74" : pl.error ? "#ff8257" : salvage ? "#ffc458" : "#b0ffd1";
         c.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+        if (touch && !salvage) {
+          c.fillStyle = c.strokeStyle;
+          for (const gap of [S, 2 * S]) {
+            if (pl.vertical) c.fillRect(x, y + gap, width, 1);
+            else c.fillRect(x + gap, y, 1, height);
+          }
+        }
         c.fillStyle = ink;
         c.fillRect(x + width / 2 - 3, y + height / 2 - 1, 7, 2);
         if (!salvage) c.fillRect(x + width / 2, y + height / 2 - 4, 2, 8);
@@ -576,9 +589,9 @@ export class Arena {
     }
     for (let i = 0; i < w.players.length; i++) {
       const current = w.players[i],
-        p = current.id === own ? local : current;
+        p = current.id === own ? viewer : current;
       if (p.x < this.x - 64 || p.x > this.x + V + 64 || p.y < this.y - 12 || p.y > this.y + U + 72) continue;
-      const point = p.id === own ? p : this.motion.position(i, p);
+      const point = p === local ? center : p.id === own ? p : this.motion.position(i, p);
       actors.push({ x: Math.round(point.x), y: Math.round(point.y), p });
     }
     actors.sort((a, b) => a.y - b.y);
@@ -617,9 +630,10 @@ export class Arena {
           continue;
         }
         const my = p.id === own;
-        const badge = my ? null : badges[pathFor(p.id)];
+        const focused = p === local;
+        const badge = focused ? null : badges[pathFor(p.id)];
         const marker = badge?.color ?? "#ffdc62";
-        if (dense && my) {
+        if (dense && focused) {
           c.fillStyle = ink;
           c.fillRect(x - 11, y - 1, 22, 6);
           c.fillStyle = marker;
@@ -716,14 +730,14 @@ export class Arena {
         );
         if (fullItem && dy >= -0.5) drawItem();
         if (dense) {
-          if (!my) {
+          if (!focused) {
             // Preserve the link colour without covering the next row of
             // players. Aiming at someone reveals their name.
             c.fillStyle = ink;
             c.fillRect(x - 3, y + 1, 7, 3);
             c.fillStyle = marker;
             c.fillRect(x - 2, y + 2, 5, 1);
-            if (!touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
+            if (viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
               hovered = { id: p.id, x, y, color: marker };
             }
           }
@@ -758,7 +772,7 @@ export class Arena {
         }
         if (w.players.length > 1) {
           if (side) c.restore();
-          this.nameTag(labelFor(p.id), x, y, my, side, marker);
+          this.nameTag(labelFor(p.id), x, y, focused, side, marker);
           this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
           c.fillStyle = ink;
           c.fillRect(x - 8, y + 5, 16, 3);
@@ -800,7 +814,9 @@ export class Arena {
     }
     this.labels = this.labels.filter((a) => now - a.start < 700);
     for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
-    if (dense) {
+    if (dense && watching) {
+      this.text(labelFor(watching.id), Math.round(center.x), Math.round(center.y) - 25, "#ffda59", 72);
+    } else if (dense && viewer.health) {
       if (hovered) this.text(labelFor(hovered.id), hovered.x, hovered.y - 23, hovered.color, 64);
       const x = Math.round(local.x),
         y = Math.round(local.y);
@@ -822,10 +838,11 @@ export class Arena {
       const length = Math.hypot(input.ax, input.ay) || 1;
       const dx = input.ax / length,
         dy = input.ay / length;
-      for (const distance of [25, 35, 46]) {
+      const end = input.slot === BAZOOKA ? Math.max(46, Math.min(84, Math.floor(U / 2) - 60)) : 46;
+      for (let distance = end; distance >= 20; distance -= 10) {
         const x = Math.round(local.x + dx * distance),
           y = Math.round(local.y - 8 + dy * distance);
-        const size = distance === 46 ? 4 : 1;
+        const size = distance === end ? 4 : 1;
         c.fillStyle = ink;
         c.fillRect(x - size - 1, y - 1, size * 2 + 3, 3);
         c.fillRect(x - 1, y - size - 1, 3, size * 2 + 3);
@@ -833,7 +850,7 @@ export class Arena {
         c.fillRect(x - size, y, size * 2 + 1, 1);
         c.fillRect(x, y - size, 1, size * 2 + 1);
       }
-    } else if (!touch && !paused) {
+    } else if (!touch && !paused && viewer.health) {
       c.fillStyle = ink;
       c.fillRect(ax - 6, ay - 1, 13, 3);
       c.fillRect(ax - 1, ay - 6, 3, 13);

@@ -102,10 +102,10 @@ authoritative gameplay-server actor.
   can open directly.
 - **PO-FLOW-012:** The host may claim local controls in the same room that
   online guests join.
-- **PO-FLOW-013:** The host may start only when at least one fighter is active.
-  Starting locks further admission for that run.
-- **PO-FLOW-014:** The host must see accepted guests, host-local fighters, and
-  the primary start or room action without needing technical room information.
+- **PO-FLOW-013:** The host may start when at least one fighter is active.
+  Friends may join during a run with the same invite.
+- **PO-FLOW-014:** The lobby shows the ready count, optional name, invitation
+  and main action. It must remain usable with hundreds of connected players.
 - **PO-FLOW-015:** After results, `Fight Again` must restart with connected
   fighters on the existing room authority. `Ready Room` must return everyone
   to the lobby and reopen admission.
@@ -115,10 +115,10 @@ authoritative gameplay-server actor.
 - **PO-FLOW-020:** Opening a valid invite must lead a guest to the invite lobby
   without an account, installation, or matchmaking step.
 - **PO-FLOW-021:** Each guest browser must control exactly one fighter.
-- **PO-FLOW-022:** A guest may join only while the room is in the lobby. A
-  running room must not admit or re-admit a guest.
-- **PO-FLOW-023:** A direct-connection failure must lead to the supported
-  connection-problem view, not a broken lobby or technical error page.
+- **PO-FLOW-022:** Players may join a running room. Difficulty increases on
+  arrival and decreases at the next wave after someone leaves.
+- **PO-FLOW-023:** If a direct game connection fails, try TURN when configured.
+  Explain a connection problem in plain language if both attempts fail.
 - **PO-FLOW-024:** `Try Again` must make a fresh connection attempt for the same
   room. `Back Home` must leave the failed attempt cleanly.
 
@@ -167,14 +167,14 @@ authoritative gameplay-server actor.
   transport peers. These are support tests, not room limits.
 - **PO-ROOM-003:** Each online guest controls one fighter. A host browser may
   also contribute local fighters.
-- **PO-ROOM-004:** Accounts, matchmaking, spectators, running joins, and
-  running rejoins must not exist.
-- **PO-ROOM-005:** If a lobby host disconnects accidentally, the room must wait
-  60 seconds for the same browser session. Guests must remain guests during the
-  recovery window.
-- **PO-ROOM-006:** If a host intentionally leaves a lobby, the first accepted
-  guest must become the host.
-- **PO-ROOM-007:** Losing the host during a running match must end the room.
+- **PO-ROOM-004:** Players need no accounts or matchmaking. A broken connection
+  can recover while its browser retains the room session.
+- **PO-ROOM-005:** Losing signaling alone must not end a healthy match.
+- **PO-ROOM-006:** If the creator leaves, an eligible remaining player must be
+  able to continue the lobby under the same invite.
+- **PO-ROOM-007:** A running or paused match must survive the coordinator
+  leaving when signaling and a healthy replacement are available. Keep the
+  surviving fighters, camp and wave progress. See [handoff](peer-world.md).
 - **PO-ROOM-008:** Losing a guest during a running match must remove only that
   fighter while the remaining fighters continue.
 - **PO-ROOM-009:** Removing the final fighter must end a running or paused run
@@ -676,9 +676,9 @@ validation are owned by [protocol.md](protocol.md).
 - **OO-DEPLOY-004:** The deployment must remain inside the documented
   Cloudflare Workers Free static-file, per-file, bundle, and Durable Object
   boundaries.
-- **OO-DEPLOY-005:** An operator must not need to provision an authoritative
-  game server, gameplay relay, TURN service, account database, matchmaking
-  service, or persistent gameplay store.
+- **OO-DEPLOY-005:** The game must work without a dedicated simulation
+  server, accounts or permanent gameplay storage. Operators can enable
+  Cloudflare TURN for networks that block direct connections.
 - **OO-DEPLOY-006:** Local development must exercise the deployed room-
   coordination shape rather than a separate fake multiplayer product.
 - **OO-DEPLOY-007:** Validation must cover browser play, the game runtime,
@@ -698,10 +698,10 @@ code structure without review.
 | **IC-AUTH-001** | The host browser owns authoritative gameplay in local and online play. | The same game runs without an authoritative service. |
 | **IC-AUTH-002** | Gameplay state is separate from presentation and application interface state. Rendering never authors rules. | Visual iteration cannot change combat outcomes. |
 | **IC-AUTH-003** | There is one canonical gameplay behavior path for local hosts and online hosts. | Local and online players receive the same rules. |
-| **IC-NET-001** | Guest input and host-authored state travel directly between browsers. | Cloudflare does not carry gameplay traffic. |
-| **IC-NET-002** | LAN and internet rooms use the same connection path. | There is one room product, not separate LAN and online modes. |
-| **IC-NET-003** | Direct discovery uses STUN only; there is no TURN or gameplay relay. | The operator has no relay service or bandwidth cost. |
-| **IC-CLOUD-001** | Cloudflare serves the site and coordinates room setup only. It never simulates or stores gameplay. | The host remains authoritative and the deployment remains small. |
+| **IC-NET-001** | WebRTC carries all game data between browsers. Players may help forward updates. | WebSocket signaling never carries the game. |
+| **IC-NET-002** | LAN and internet rooms use the same connection path. | One invite works for both. |
+| **IC-NET-003** | Try direct WebRTC first. Offer temporary TURN credentials after a failed direct attempt. | Direct play needs no relay bandwidth. |
+| **IC-CLOUD-001** | The room directory handles setup and handoff. TURN can forward encrypted traffic. | Cloudflare never runs the simulation or stores the battle. |
 | **IC-CONTRACT-001** | Public input, snapshot, event, identifier, sequence, and lifecycle contracts are strict and versioned by the current canonical protocol. | Invalid or ambiguous peer data cannot mutate a match. |
 
 The current Bun, Nuxt, Vue, Rust, Bevy, Lightyear, wasm-bindgen, renderer,
@@ -719,10 +719,10 @@ and must update those technical documents directly.
   progression economy.
 - **BB-SCOPE-002:** It must have no base objective, lanes, tower pads, visible
   build grid, separate build phase, or prescribed defensive layout.
-- **BB-SCOPE-003:** It must have no accounts, matchmaking, spectators, running
-  joins, running rejoins, automated turrets, or permanent player progression.
-- **BB-SCOPE-004:** It must have no authoritative backend, gameplay relay,
-  TURN fallback, or cloud gameplay persistence.
+- **BB-SCOPE-003:** It must have no accounts, matchmaking, spectators,
+  automated turrets, or permanent player progression.
+- **BB-SCOPE-004:** It must have no authoritative game backend or cloud
+  gameplay persistence. Signaling and TURN are allowed.
 - **BB-SCOPE-005:** Content volume must not replace system depth. New enemy,
   weapon, arena, or upgrade content is not required unless the product contract
   is deliberately changed.
@@ -777,7 +777,7 @@ The same reviewed build must capture these scenarios from live browser play:
 | Explosion chain | Volatile objects, launched or placed explosives, player and enemy effects, structure damage, and readable chain order. |
 | Down and revive | Downed readability, blocked progress, reset progress, successful revive, and match failure when no revive can complete. |
 | Battle history | Several minutes of damage, defeats, blood, scorch, and destruction without obvious stamps, hidden threats, or unbounded mark growth. |
-| Online room | Host and guest movement, delayed or dropped state, pause, guest removal, results, fight again, ready room, host loss, and connection retry. |
+| Online room | Host and guest movement, delayed or dropped state, pause, guest removal, results, fight again, ready room, repeated coordinator handoffs, and connection retry. |
 
 Motion requirements must be reviewed in clips or live play, not still images.
 Still captures must use normal gameplay zoom and agreed desktop and touch

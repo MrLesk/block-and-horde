@@ -8,23 +8,30 @@ const HISTORY = 5;
 // delivered together should not make them freeze and then jump. The clock
 // only reads confirmed positions. Local input never waits for this buffer.
 export class Motion {
-  private frames = Array.from({ length: HISTORY }, () => ({ tick: -1, positions: [] as Position[] }));
+  private frames = Array.from({ length: HISTORY }, () => ({
+    tick: -1,
+    positions: [] as Position[],
+    index: new Map<number, number>(),
+  }));
   private lastTime = -1;
   private cursor = 0;
-  private a?: Position[];
-  private b?: Position[];
+  private a?: (typeof this.frames)[number];
+  private b?: (typeof this.frames)[number];
   private weight = 0;
   reset() {
     this.lastTime = -1;
+    this.a = this.b = undefined;
     for (const frame of this.frames) frame.tick = -1;
   }
   capture(tick: number, players: Player[]) {
     const frame = this.frames[tick % HISTORY];
     frame.tick = tick;
+    frame.index.clear();
     frame.positions.length = players.length;
     for (let i = 0; i < players.length; i++) {
       const p = players[i],
         prev = (frame.positions[i] ??= { id: p.id, x: 0, y: 0 });
+      frame.index.set(p.id, i);
       prev.id = p.id;
       prev.x = p.x;
       prev.y = p.y;
@@ -51,19 +58,34 @@ export class Motion {
       this.cursor = Math.min(tick, this.cursor + dt * speed);
     }
     this.lastTime = paused ? -1 : now;
-    const from = Math.floor(this.cursor);
-    const a = this.frames[from % HISTORY],
-      b = this.frames[(from + 1) % HISTORY];
-    this.a = a.tick === from && from < tick ? a.positions : undefined;
-    this.b = b.tick === from + 1 && from + 1 < tick ? b.positions : undefined;
-    this.weight = this.cursor - from;
+    // Area updates can skip a tick, and a camera crossing can insert an
+    // actor anywhere in the visible list. Interpolate between actual samples
+    // on either side of the cursor and keep each player's identity stable.
+    this.a = this.b = undefined;
+    for (const frame of this.frames) {
+      if (frame.tick < 0 || frame.tick >= tick || frame.tick < tick - HISTORY) continue;
+      if (frame.tick <= this.cursor) {
+        if (!this.a || frame.tick > this.a.tick) this.a = frame;
+      } else if (!this.b || frame.tick < this.b.tick) this.b = frame;
+    }
+    const a = this.a?.tick ?? tick,
+      b = this.b?.tick ?? tick;
+    this.weight = a === b ? 1 : (this.cursor - a) / (b - a);
     return this.cursor + 1;
   }
   position(index: number, p: Position) {
-    const a = this.a?.[index];
-    if (a?.id !== p.id) return p;
-    const b = this.b?.[index] ?? p;
-    if (b.id !== p.id) return p;
+    if (!this.a) return p;
+    const a =
+      this.a.positions[index]?.id === p.id
+        ? this.a.positions[index]
+        : this.a.positions[this.a.index.get(p.id) ?? -1];
+    if (!a) return p;
+    const b = !this.b
+      ? p
+      : this.b.positions[index]?.id === p.id
+        ? this.b.positions[index]
+        : this.b.positions[this.b.index.get(p.id) ?? -1];
+    if (!b || Math.abs(b.x - a.x) > 24 || Math.abs(b.y - a.y) > 24) return p;
     return { id: p.id, x: a.x + (b.x - a.x) * this.weight, y: a.y + (b.y - a.y) * this.weight };
   }
 }

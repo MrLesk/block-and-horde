@@ -113,11 +113,13 @@ test(
   },
 );
 
-test("the balance update keeps old rooms running but does not mix their rules", async (t) => {
+test("old rooms can finish without mixing versions of the game or signaling protocol", async (t) => {
   const { connect } = await signaling(t);
   for (const [code, version, other] of [
     ["ABC234", 3, GAME_VERSION],
     ["DEF234", GAME_VERSION, 3],
+    ["GHI234", 5, GAME_VERSION],
+    ["JKM234", GAME_VERSION, 5],
   ]) {
     const host = connect("host", code, undefined, version);
     await next(host);
@@ -371,6 +373,95 @@ async function registered(connect, host, code) {
 }
 
 test(
+  "a detached guest keeps a private seat until the owner reports a WebRTC departure",
+  { timeout: 6000 },
+  async (t) => {
+    const { connect } = await signaling(t);
+    const enter = (role, token) => connect(role, undefined, undefined, GAME_VERSION, token);
+    const detach = async (socket) => {
+      const ack = next(socket),
+        gone = once(socket, "close");
+      send(socket, { type: "standby", compact: true, detach: true });
+      assert.deepEqual(await ack, { type: "standby", id: 2, detach: true });
+      assert.equal((await gone)[0], 1000);
+    };
+    const owner = enter("host"),
+      start = await next(owner);
+    const { guest, ready } = await registered(connect, owner);
+    await detach(guest);
+    // A restart racing a sleeping guest must not turn into a departure.
+    const ack = next(owner);
+    send(owner, { type: "restart", id: 2 });
+    send(owner, { type: "pulse" });
+    assert.deepEqual(await ack, { type: "alive" });
+    const down = once(owner, "close");
+    owner.close();
+    await down;
+    const host = enter("host", start.token);
+    assert.deepEqual((await next(host)).members, [2]);
+    assert.equal((await once(enter("host", ready.token), "close"))[0], 4012);
+    assert.equal((await once(enter("join", crypto.randomUUID()), "close"))[0], 4012);
+    const notice = next(host);
+    const returned = enter("join", ready.token);
+    assert.equal((await next(returned)).id, 2);
+    assert.deepEqual(await notice, { type: "return", id: 2 });
+    assert.equal((await once(enter("join", ready.token), "close"))[0], 4012);
+    await detach(returned);
+    const flushed = next(host);
+    send(host, { type: "release", id: 2 });
+    send(host, { type: "pulse" });
+    assert.deepEqual(await flushed, { type: "alive" });
+    assert.equal((await once(enter("join", ready.token), "close"))[0], 4012);
+  },
+);
+
+test("a guest can finish setup while host signaling is reconnecting", { timeout: 5000 }, async (t) => {
+  const { connect } = await signaling(t);
+  const enter = (role, token) => connect(role, undefined, undefined, GAME_VERSION, token);
+  const host = enter("host");
+  const start = await next(host);
+  const hello = next(host);
+  const guest = enter("join");
+  const ready = await next(guest);
+  assert.equal((await hello).id, ready.id);
+  await negotiate(host, guest, ready.id);
+  const down = once(host, "close");
+  host.close();
+  await down;
+  const gone = once(guest, "close");
+  const ack = next(guest);
+  send(guest, { type: "standby", compact: true, detach: true });
+  assert.deepEqual(await ack, { type: "standby", id: ready.id, detach: true });
+  assert.equal((await gone)[0], 1000);
+  assert.deepEqual((await next(enter("host", start.token))).members, [ready.id]);
+});
+
+test("the last guest can elect itself after every setup socket has closed", { timeout: 5000 }, async (t) => {
+  const { connect } = await signaling(t);
+  const host = connect("host", undefined, undefined, GAME_VERSION);
+  await next(host);
+  const { guest, ready } = await registered(connect, host);
+  const gone = once(guest, "close");
+  send(guest, { type: "standby", compact: true, detach: true });
+  await gone;
+  const down = once(host, "close");
+  host.close(1000, "leave");
+  await down;
+  assert.equal((await once(connect("host", undefined, undefined, GAME_VERSION), "close"))[0], 4001);
+  const back = connect("join", undefined, undefined, GAME_VERSION, ready.token);
+  const received = [];
+  back.on("message", (data) => received.push(JSON.parse(data)));
+  while (received.length < 2) await once(back, "message");
+  assert.deepEqual(
+    received.map((m) => m.type),
+    ["resumed", "vacant"],
+  );
+  const won = next(back);
+  send(back, { type: "claim", term: 1, rank: 7, revision: 15, playing: true });
+  assert.deepEqual(await won, { type: "leader", id: 2, term: 1, compact: true, members: [] });
+});
+
+test(
   "only the correct browser can restore a temporary loss of signaling, including after election",
   { timeout: 10000 },
   async (t) => {
@@ -505,7 +596,7 @@ test(
     };
     const hello = next(host),
       guest = connect("join", undefined, undefined, GAME_VERSION);
-    await Promise.all([hello, next(guest)]);
+    const [, ready] = await Promise.all([hello, next(guest)]);
     for (let n = 0; n < 6; n++) {
       // Stay below the independent service flood limit even in the emulator.
       if (n === 3) await new Promise((resolve) => setTimeout(resolve, 2010));
@@ -525,6 +616,18 @@ test(
       send(guest, { type: "standby", compact: true });
       assert.equal((await ok).type, "standby");
     }
+    assert.equal(calls.length, 1);
+    // Completing a relayed setup also lets the guest close signaling.
+    // Returning for recovery reuses its seat without issuing a new grant.
+    const gone = once(guest, "close");
+    const ack = next(guest);
+    send(guest, { type: "standby", compact: true, detach: true });
+    assert.equal((await ack).detach, true);
+    assert.equal((await gone)[0], 1000);
+    const notice = next(host);
+    const back = connect("join", undefined, undefined, GAME_VERSION, ready.token);
+    assert.equal((await next(back)).id, ready.id);
+    assert.deepEqual(await notice, { type: "return", id: ready.id });
     assert.equal(calls.length, 1);
     const { guest: other } = await registered(connect, host);
     const second = [host, other].map(grant);

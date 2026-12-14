@@ -7,21 +7,29 @@ import assert from "node:assert/strict";
 const site = process.argv.find((arg) => arg.startsWith("--site="))?.slice(7);
 const useWorker = process.argv.includes("--worker");
 if (site && useWorker) throw Error("Choose a site or the local Worker");
-const emulator = useWorker ? await (await import("./signal-worker.mjs")).localSignalWorker() : undefined;
-const remote = emulator ? (await emulator.worker.ready).origin + "/" : site;
-const server = remote ? undefined : await serve({ port: 0, test: true });
-const url = remote ?? "http://127.0.0.1:" + server.address().port + "/";
-const html = remote && (await bundle({ test: true, hosted: true }));
-const loopback = new URL(url).hostname === "127.0.0.1";
+let emulator;
+const remote = useWorker || !!site;
+const server = remote ? undefined : await serve({ port: 0, test: "previous" });
+let url = server ? "http://127.0.0.1:" + server.address().port + "/" : site;
+const html = remote && (await bundle({ test: "previous", hosted: true }));
+const loopback = useWorker || new URL(url).hostname === "127.0.0.1";
 const safari = process.env.BROWSER === "webkit";
 const browser = safari
   ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
   : await chromium.launch();
 const errors = [];
+const sockets = new Map();
 const cutting = new Set();
 const players = new Set();
 let invite;
 async function join(name, initial = false, holdFirstAnswer = false) {
+  // Every simulated browser shares one IP. Isolate independent fault
+  // scenarios so retries from another match don't consume this room's
+  // allowance. Keep the actual Worker limit for each whole scenario.
+  if (initial && useWorker) {
+    emulator = await (await import("./signal-worker.mjs")).localSignalWorker();
+    url = (await emulator.worker.ready).origin + "/";
+  }
   const page = await browser.newPage({ viewport: { width: 950, height: 660 } });
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => {
@@ -41,11 +49,23 @@ async function join(name, initial = false, holdFirstAnswer = false) {
     console.error(name, e.name, e.message, e.stack);
   });
   page.on("websocket", (s) => {
+    sockets.set(page, [...(sockets.get(page) ?? []), s]);
     if (new URL(s.url()).searchParams.has("token")) errors.push("seat key in URL");
     s.on("framesent", ({ payload }) => {
       const { type } = JSON.parse(payload);
       if (
-        !["offer", "answer", "turn", "claim", "pulse", "standby", "suspect", "restart", "full"].includes(type)
+        ![
+          "offer",
+          "answer",
+          "turn",
+          "claim",
+          "pulse",
+          "standby",
+          "suspect",
+          "restart",
+          "full",
+          "release",
+        ].includes(type)
       )
         errors.push(type);
     });
@@ -80,6 +100,20 @@ async function join(name, initial = false, holdFirstAnswer = false) {
   return page;
 }
 const each = (pages, fn) => Promise.all(pages.map(fn));
+const detached = (p) =>
+  p.waitForFunction(() => lab.room?.registered && !lab.room.socket && lab.room.peers.get(1)?.online);
+// Hold the guest briefly in its recovery handshake to force socket races.
+async function holdSignaling(p) {
+  await detached(p);
+  await p.evaluate(() => {
+    const room = lab.room;
+    window.registerAgain = room.register;
+    room.register = () => {};
+    room.wake();
+  });
+  await p.waitForFunction(() => lab.room?.ready && lab.room.socket?.readyState === WebSocket.OPEN);
+  await p.evaluate(() => (lab.room.register = registerAgain));
+}
 async function status() {
   return each(
     [...players].filter((p) => !p.isClosed()),
@@ -120,6 +154,11 @@ async function finish() {
   if (owner) await owner.p.evaluate(() => lab.room?.close());
   await each(live, (p) => p.close());
   players.clear();
+  if (emulator) {
+    assert.deepEqual(emulator.calls, []);
+    await emulator.worker.dispose();
+    emulator = undefined;
+  }
 }
 
 try {
@@ -129,7 +168,8 @@ try {
   await host.click("[data-act=start]");
   await first.waitForFunction(() => lab.game?.w.tick > 8);
   const started = performance.now();
-  // Only the signaling connections disappear. Existing game channels must survive.
+  await each([first, second], detached);
+  // Only the owner has signaling to lose. Existing game channels must survive.
   await each([host, first], (p) =>
     p.evaluate(() => {
       window.before = {
@@ -137,13 +177,14 @@ try {
         peer: [...lab.room.peers.values()][0],
         tick: lab.game.w.tick,
       };
-      before.socket.close();
+      before.socket?.close();
     }),
   );
-  await each([host, first], (p) =>
-    p.waitForFunction(
-      () => lab.room?.ready && lab.room.socket !== before.socket && lab.game.w.tick > before.tick + 4,
-    ),
+  await host.waitForFunction(
+    () => lab.room?.ready && lab.room.socket !== before.socket && lab.game.w.tick > before.tick + 4,
+  );
+  await first.waitForFunction(
+    () => lab.room?.registered && !lab.room.socket && lab.game.w.tick > before.tick + 4,
   );
   for (const p of [host, first])
     assert.equal(
@@ -158,11 +199,28 @@ try {
   await each(all.slice(1), (p) => p.waitForFunction(() => lab.view === "waiting"));
   await match(all);
   console.log(
-    "PASS host and guest recovered signaling with the same game links after",
+    "PASS host restored signaling without waking guests after",
     restored,
     "ms, original invite accepted a new player",
   );
+  await each(all.slice(1), detached);
+  await first.evaluate(() => {
+    window.idlePings = 0;
+    lab.room.peers.get(1).channel.addEventListener("message", (e) => {
+      if (e.data === "~") idlePings++;
+    });
+  });
+  await delay(10000);
+  assert.ok(await first.evaluate(() => idlePings >= 2));
+  for (const p of all.slice(1)) {
+    assert.equal(sockets.get(p).length, 1, "a healthy guest opened extra signaling");
+    assert.ok(sockets.get(p)[0].isClosed(), "the guest setup socket stayed open");
+    await detached(p);
+  }
+  assert.equal(sockets.get(host).filter((s) => !s.isClosed()).length, 1);
+  console.log("PASS paused guests stayed on WebRTC beyond the signaling grace period");
   // Combine two independent losses. Both original identities must survive.
+  await holdSignaling(first);
   await host.evaluate(() => lab.room.socket.close());
   await first.evaluate(() => {
     const room = lab.room;
@@ -172,7 +230,11 @@ try {
     room.directClosed(1, former);
   });
   await first.waitForFunction(
-    () => lab.room?.ready && lab.room.peers.get(1)?.standbySent && lab.room.peers.get(1) !== former,
+    () =>
+      lab.room?.registered &&
+      !lab.room.socket &&
+      lab.room.peers.get(1)?.standbySent &&
+      lab.room.peers.get(1) !== former,
   );
   await host.waitForFunction(() => lab.room?.ready && lab.room.paths.size === 3 && !lab.room.recovering.size);
   await match(all);
@@ -184,6 +246,7 @@ try {
   if (loopback) {
     // The browser can detect a bad network before the remote service has
     // processed the old socket's close. The first resume races a live seat.
+    await holdSignaling(first);
     await first.evaluate(() => {
       const room = lab.room;
       window.racing = room.socket;
@@ -193,7 +256,7 @@ try {
     await first.waitForFunction(() => !lab.room || lab.room.signalRetries >= 2);
     assert.ok(await first.evaluate(() => !!lab.room), "early reconnect discarded the active player");
     await first.evaluate(() => racing.close());
-    await first.waitForFunction(() => lab.room?.ready && lab.room.socket !== racing && lab.room.registered);
+    await detached(first);
     assert.equal(await first.evaluate(() => lab.room.id === 2 && lab.room.peers.get(1) === savedLink), true);
     await match(all);
     console.log("PASS a reconnect arriving before the old close preserved the live game link");
@@ -309,7 +372,7 @@ try {
           lab.room.openSocket();
         };
         lab.room.openSocket = () => {};
-        lab.room.socket.close();
+        lab.room.socket?.close();
       }),
     );
     await original.waitForFunction(() => !lab.room.ready);
@@ -410,7 +473,6 @@ try {
     console.log("PASS a stalled helper was bypassed, same player caught up through another link");
     await finish();
   }
-  if (emulator) assert.deepEqual(emulator.calls, []);
   assert.deepEqual(errors, []);
 } catch (e) {
   console.error(await status().catch(() => []), errors);

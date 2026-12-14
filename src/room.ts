@@ -4,7 +4,7 @@ import { GAME_VERSION } from "./version.ts";
 import { Repairs } from "./repairs.ts";
 import { packWorld, unpackWorld } from "./snapshot.ts";
 import { Heartbeat } from "./heartbeat.ts";
-import { ECHO, MAX_PLAYERS, MAX_RESTARTS, SETUP_TIMEOUT } from "./session.ts";
+import { ECHO, FENCE_MS, MAX_PLAYERS, MAX_RESTARTS, PULSE_INTERVAL, SETUP_TIMEOUT } from "./session.ts";
 import { catchUp, RecentSteps, Rewind, type Checkpoint } from "./recovery.ts";
 import {
   PAIR,
@@ -23,6 +23,12 @@ import { directWait, isPath, selectedPath, type Path } from "./connection.ts";
 import { cleanName, PlayerNames } from "./names.ts";
 import { decodePulse } from "./area-routing.ts";
 import { PlacementObserver } from "./placement-observer.ts";
+import { Authority, type BattleTransport, type Transition } from "./authority.ts";
+import { BORDER } from "./borders.ts";
+import { Regions, type RegionCallbacks } from "./regions/session.ts";
+import { frameArea, readArea, AREA_PACKET } from "./regions/room-frame.ts";
+import { collectCandidates, discoveryServers } from "./regions/links.ts";
+import { SHARD_RESULT } from "./shards.ts";
 declare const __SIGNAL__: string, __STUN__: string;
 export type Packet =
   | { type: "input"; command: Sample }
@@ -36,10 +42,11 @@ export type Packet =
       type: "state";
       world: World | null;
       startSeed?: number;
+      preparing?: boolean;
       checkpoint?: Checkpoint;
       revision?: number;
       baseline?: string;
-      areaVersion?: 1;
+      areaVersion?: 1 | 2;
       paused: boolean;
       roster: number[];
       paths?: [number, Path][];
@@ -68,9 +75,11 @@ type Link = {
   syncPending?: boolean;
   forwarding?: boolean;
   probe?: number;
+  lastHeard: number;
+  ping?: number;
   closing?: boolean;
 };
-type Signal = {
+export type Signal = {
   type:
     | "ready"
     | "hello"
@@ -82,12 +91,14 @@ type Signal = {
     | "vacant"
     | "leader"
     | "standby"
+    | "release"
     | "full"
     | "return"
     | "resumed"
     | "check";
   token?: string;
   standby?: boolean;
+  detach?: boolean;
   term?: number;
   leader?: number;
   members?: number[];
@@ -99,6 +110,9 @@ type Signal = {
 };
 type Control = Signal | { type: "attached" | "detached" | "lost" | "quality"; id: number; path?: Path };
 type Callbacks = {
+  regions?: RegionCallbacks;
+  action?: (event: Transition) => void;
+  paused?: () => boolean;
   ready: () => void;
   join: (id: number) => void;
   leave: (id: number, name: string) => void;
@@ -116,8 +130,8 @@ export function roomCode() {
   return [...crypto.getRandomValues(new Uint8Array(6))].map((i) => alphabet[i % alphabet.length]).join("");
 }
 
-// WebSockets handle membership and connection setup. All game traffic uses WebRTC,
-// including TURN when a direct connection is impossible.
+// The owner keeps signaling available. Guests use only WebRTC between
+// successful setup and recovery, including when the path goes through TURN.
 // Without a signal service, tabs on the same origin can still introduce each other.
 export class Room {
   code: string;
@@ -128,6 +142,8 @@ export class Room {
   private vacant = 0;
   private voted = 0;
   private registered = false;
+  private checking = false;
+  private pendingReleases = new Set<number>();
   private preference = 0;
   private priorRelay = false;
   private electionRetries = 0;
@@ -142,9 +158,11 @@ export class Room {
   local = false;
   cb: Callbacks;
   peers = new Map<number, Link>();
+  discovery: RTCIceServer[] = [];
   readonly placement = new PlacementObserver();
   gameBytesSent = 0;
   observeAreas = false;
+  sharding = false;
   // A guest's upstream link is always keyed as 1, including a forwarded
   // connection. Its other physical links, if any, are downstream peers.
   readonly branches = new Branches();
@@ -191,11 +209,159 @@ export class Room {
   private rewind = new Rewind();
   private recent = new RecentSteps();
   private statsTimer = 0;
-  constructor(host: boolean, code: string, cb: Callbacks) {
+  readonly authority = new Authority(this);
+  readonly regions = new Regions(this);
+  splitAuthority = true;
+  get play(): Room {
+    return this.authority.active ? this.authority.layer! : this;
+  }
+  readonly transport?: BattleTransport;
+  constructor(host: boolean, code: string, cb: Callbacks, transport?: BattleTransport) {
+    this.transport = transport;
     this.host = host;
     this.code = code;
     this.cb = cb;
-    queueMicrotask(() => this.connect());
+    if (!transport) queueMicrotask(() => this.connect());
+  }
+  createBattle(
+    captain: number,
+    transport: BattleTransport,
+    join: Callbacks["join"],
+    leave: Callbacks["leave"],
+  ) {
+    const game = new Room(
+      this.id === captain,
+      this.code,
+      {
+        ready() {},
+        join,
+        leave,
+        fail: () => transport.failed(),
+        connection: () => {},
+        world: this.cb.world,
+        packet: (id, msg) => {
+          if (this.play !== game || this.closed) return;
+          this.revision = game.revision;
+          if (!this.host && msg.type === "state") this.register();
+          this.cb.packet(id, msg);
+        },
+      },
+      transport,
+    );
+    game.leaderId = captain;
+    game.id = this.id;
+    game.term = this.term;
+    game.revision = this.revision;
+    game.started = true;
+    game.sharding = game.observeAreas = true;
+    game.names = this.names;
+    return game;
+  }
+  beginRegions() {
+    // A guest admitted after the opening announcement gets a plan in
+    // place of the lobby state. It can later own the room and start a
+    // rematch, including the first game after a room election.
+    this.sharding = this.observeAreas = true;
+    this.started = true;
+    this.heldStep = this.heldInput = undefined;
+    this.lastButtons = -1;
+    this.placement.reset();
+    this.recent.clear();
+    this.rewind.clear();
+    this.previousDecoder = undefined;
+    this.encoder.reset();
+    this.decoder.reset();
+    this.repairs.clear();
+    this.repairing = false;
+  }
+  beginBattle(layer: Room) {
+    this.sharding = this.observeAreas = true;
+    layer.revision = this.revision;
+    if (!layer.host) layer.paths = new Map(this.paths);
+    this.heldInput = undefined;
+    this.placement.reset();
+    this.recent.clear();
+    this.rewind.clear();
+    this.decoder.reset();
+  }
+  endBattle(layer: Room) {
+    this.revision = Math.max(this.revision, layer.revision);
+    layer.close();
+  }
+  // Targeted control plane for placement, WebRTC setup and rare recovery
+  // copies. Normal gameplay has its own data channels.
+  // A common map or membership change crosses each root link once.
+  // Helpers already have an ordered channel to their own children.
+  setupBroadcast(text: string) {
+    if (this.closed || this.transport || !this.host || !text.startsWith("#R") || text.length > 11998)
+      return 0;
+    let sent = 0;
+    for (const [to, link] of this.peers)
+      if (link.online && this.paths.has(to)) {
+        this.write(to, link, text);
+        sent++;
+      }
+    return sent;
+  }
+  private setupIncoming(id: number, text: string) {
+    if (text.startsWith("#R")) {
+      if (this.host || id !== 1 || text.length > 11998) return;
+      for (const [to, child] of this.peers) if (to !== 1 && child.forwarding) this.write(to, child, text);
+      this.regions.receive(1, text);
+      return;
+    }
+    if (text.startsWith("#r")) this.regions.receive(id, text);
+    else this.authority.receive(id, text);
+  }
+  setupMessage(target: number, text: string) {
+    if (this.closed || this.transport || text[0] !== "#" || text.length > 11998) return;
+    if (this.host && target === this.id) {
+      this.setupIncoming(this.id, text);
+      return;
+    }
+    const via = this.host ? (this.branches.parent.get(target) ?? target) : 1;
+    const link = this.peers.get(via);
+    if (!link?.online) return;
+    // A second tree is optional. Do not evict an existing player for
+    // congestion caused by an attempt to open more links.
+    if (!text.startsWith("#r") && text.length > 512 && (link.channel?.bufferedAmount ?? 0) > 512000) {
+      this.authority.fault();
+      return;
+    }
+    this.write(via, link, text, this.host ? "@" + target + ":" : "");
+  }
+  areaBacklog(id: number) {
+    const link = this.peers.get(this.host ? (this.branches.parent.get(id) ?? id) : 1);
+    return link?.online && !link.closing ? (link.channel?.bufferedAmount ?? 0) : 1_500_001;
+  }
+  sendArea(to: number, epoch: number, bytes: Uint8Array) {
+    if (this.closed || this.transport || (this.host ? !this.paths.has(to) : to !== this.leaderId))
+      return false;
+    const via = this.host ? (this.branches.parent.get(to) ?? to) : 1;
+    const l = this.peers.get(via);
+    if (!l?.online || l.closing) return false;
+    this.write(via, l, frameArea(this.host ? to : this.id, epoch, bytes));
+    return true;
+  }
+  // The number in the envelope is the guest at the end of the route.
+  // Never let one guest choose the sender of someone else's packet.
+  private routeArea(from: number, link: Link, data: ArrayBuffer) {
+    const packet = readArea(data);
+    if (!packet || this.transport) return;
+    const { id, epoch, body } = packet;
+    if (this.host) {
+      if (this.paths.has(id) && (this.branches.parent.get(id) ?? id) === from)
+        this.regions.links?.roomPacket(id, epoch, body);
+    } else if (from === 1) {
+      if (id === this.id) this.regions.links?.roomPacket(this.leaderId, epoch, body);
+      else {
+        const child = this.peers.get(id);
+        if (id !== 1 && child?.forwarding) this.write(id, child, data);
+      }
+    } else if (link.forwarding && id === from) {
+      const parent = this.peers.get(1);
+      if (parent) this.write(1, parent, data);
+    }
   }
   private resumeKey?: string;
   private retryTimer = 0;
@@ -205,7 +371,10 @@ export class Room {
   private requested = 0;
   private heartbeat = new Heartbeat();
   get canOrder() {
-    return !this.closed && this.host && this.heartbeat.valid;
+    return !this.closed && this.host && this.heartbeat.valid && (!this.transport || this.transport.allowed());
+  }
+  get remainingLease() {
+    return this.heartbeat.remaining;
   }
   connect() {
     if (this.closed) return;
@@ -220,12 +389,20 @@ export class Room {
     }
     this.openSocket();
   }
-  private retrySignal(election: boolean) {
+  private startDeadline() {
     if (!this.signalDeadline) {
       this.signalDeadline = Date.now() + SETUP_TIMEOUT;
       // A replacement socket can itself remain stuck in CONNECTING.
       if (this.resumeKey) this.giveUp = window.setTimeout(() => this.failure("replaced"), SETUP_TIMEOUT);
     }
+  }
+  private wake() {
+    if (this.closed || this.host || this.local || this.socket || !this.resumeKey) return;
+    this.startDeadline();
+    this.openSocket();
+  }
+  private retrySignal(election: boolean) {
+    this.startDeadline();
     if (Date.now() >= this.signalDeadline) return this.failure(this.resumeKey ? "replaced" : "timeout");
     const count = election ? this.electionRetries++ : this.signalRetries++;
     const delay = Math.min(1900, (election ? 400 : 180) * 2 ** count) + Math.random() * 200;
@@ -251,7 +428,7 @@ export class Room {
       };
       s.onclose = (e) => {
         if (this.closed || this.socket !== s) return;
-        this.heartbeat.stop();
+        if (this.host) this.heartbeat.stop();
         if (e.code === 4011) return this.failure("full");
         if (e.code === 4009) return this.failure("version");
         if (e.code === 4012) {
@@ -278,11 +455,86 @@ export class Room {
   }
   private watch() {
     if (!this.socket || !this.resumeKey) return;
-    this.heartbeat.attach(this.socket, this.host, this.requested, () => {
-      if (this.host) this.distribute("~");
-      else if (this.registered && !this.vacant && this.socket?.readyState === WebSocket.OPEN)
-        this.socket.send(JSON.stringify({ type: "suspect", term: this.term || undefined }));
-    });
+    this.heartbeat.attach(
+      this.host ? this.socket : undefined,
+      this.host,
+      this.requested,
+      () => {
+        if (this.host) this.distribute("~");
+        else if (this.registered && !this.vacant) this.checkOwner();
+      },
+      (now) => {
+        this.checkLinks(now);
+        if (this.authority.active) this.play.checkLinks(now);
+      },
+    );
+  }
+  private checkLinks(now: number) {
+    if (this.host && !this.started) this.regions.pollLobby(now);
+    // A discarded page may send neither a goodbye nor a transport close.
+    // Confirm silence on the physical link before initiating recovery.
+    for (const [id, link] of this.peers) {
+      if (!link.online || link.probe || now - link.lastHeard < PULSE_INTERVAL + 1000) continue;
+      if (link.ping === undefined) {
+        link.ping = now;
+        this.write(id, link, "?");
+      } else if (now - link.ping >= 1800) this.lost(id, link);
+    }
+  }
+  // An area outage is a hint. Only a separate, unanswered check on
+  // the existing room connection can start reconnecting this worker.
+  checkWorker(id: number) {
+    const link = this.peers.get(id),
+      now = Date.now(),
+      epoch = this.regions.epoch;
+    if (
+      !this.canOrder ||
+      !this.regions.active ||
+      !link?.online ||
+      link.closing ||
+      link.probe ||
+      link.ping !== undefined ||
+      now - link.lastHeard < 850
+    )
+      return;
+    link.ping = now;
+    this.write(id, link, "?");
+    window.setTimeout(() => {
+      if (
+        this.canOrder &&
+        this.regions.active &&
+        this.regions.epoch === epoch &&
+        this.peers.get(id) === link &&
+        link.ping === now &&
+        Date.now() - now < 2200
+      )
+        this.lost(id, link);
+    }, 1100);
+  }
+  // Keep the seat and inventory during a new handshake. An unresponsive
+  // forwarded player should not disconnect the rest of the same branch.
+  restartSeat(id: number) {
+    if (!this.host || !this.paths.has(id) || this.reconnecting(id) || this.migrating || this.closed) return;
+    const via = this.branches.parent.get(id),
+      link = this.peers.get(id);
+    if (via) {
+      this.branches.release(id);
+      this.control(via, { type: "bye", id });
+      this.reassign(id, via);
+    } else if (link) this.lost(id, link);
+  }
+  private checkOwner() {
+    this.checking = true;
+    if (!this.socket) return this.wake();
+    if (this.ready && this.socket.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: "suspect", term: this.term || undefined }));
+  }
+  private heardOwner() {
+    this.heartbeat.seen();
+    if (this.checking) {
+      this.checking = false;
+      this.register();
+    }
   }
   private restored(s: Signal) {
     if (
@@ -295,17 +547,22 @@ export class Room {
     this.ready = true;
     this.signalDeadline = this.signalRetries = 0;
     clearTimeout(this.giveUp);
-    this.watch();
     if (!this.host) {
       this.registered = s.standby === true;
       const link = this.peers.get(1);
       if (link?.online) {
         link.standbySent = false;
-        this.register();
+        if (this.checking) this.checkOwner();
+        else this.register();
       }
       return;
     }
+    this.watch();
     const live = new Set(s.members);
+    for (const id of this.pendingReleases) {
+      if (live.delete(id)) this.relaySignal({ type: "release", id });
+    }
+    this.pendingReleases.clear();
     for (const id of new Set([
       ...this.paths.keys(),
       ...this.peers.keys(),
@@ -318,11 +575,18 @@ export class Room {
     this.drainAdmissions();
     this.cb.ready();
   }
+  reconnecting(id: number) {
+    return this.recovering.has(id);
+  }
   private checkReturn(id: number) {
     if (this.admissions.has(id)) return;
     const via = this.branches.parent.get(id);
     const link = this.peers.get(id);
     if (link?.online || (via && this.paths.has(id) && !this.recovering.has(id))) return;
+    // The restart may have reached signaling while this guest was detached.
+    // Continue the same attempt once it has reconnected.
+    if (!link && !via && this.recovering.has(id) && this.attempts.has(id))
+      return this.relaySignal({ type: "restart", id });
     if (link) this.release(id, link);
     if (via) {
       this.branches.release(id);
@@ -349,6 +613,7 @@ export class Room {
   // Browser helpers receive their setup messages over the established
   // upstream data channel. The signaling service still sees one room owner.
   private relaySignal(s: Signal) {
+    if (this.transport && (this.host || s.type === "answer")) return this.transport.signal(s);
     if (!this.host && s.type !== "answer") return this.control(1, s);
     if (this.tabs) this.tabs.postMessage(s);
     else if (this.socket?.readyState === WebSocket.OPEN)
@@ -387,7 +652,10 @@ export class Room {
           continue;
         }
         if (!this.local && this.peers.size >= this.directLimit) {
-          const via = this.branches.choose(this.peers, this.peers.size > 1 ? this.avoid.get(id) : undefined);
+          const via = this.branches.choose(
+            this.peers,
+            this.transport?.owner ?? (this.peers.size > 1 ? this.avoid.get(id) : undefined),
+          );
           if (!via) {
             // Offers drain on connect/drop. Buffered data can clear without
             // either event, so retry a temporarily congested group too.
@@ -437,10 +705,12 @@ export class Room {
         this.quickResume = window.setTimeout(() => this.resume(), 1500);
       }
     } else if (existing) {
+      if (this.regions.reconnect(id)) return this.drainAdmissions();
+      if (this.authority.layer) this.authority.restore();
       this.broadcast({ type: "path", id, path });
       this.cb.packet(id, { type: "sync" });
     } else {
-      this.cb.join(id);
+      if (!this.regions.joined(id) && !this.authority.joined(id)) this.cb.join(id);
     }
     this.drainAdmissions();
   }
@@ -456,8 +726,9 @@ export class Room {
       }
       if (type === "detached") this.drop(id);
       if (type === "lost") {
+        if (this.transport) return this.transport.lost(id);
         this.branches.release(id);
-        this.reassign(id);
+        this.reassign(id, from);
       }
       if (type === "quality" && isPath(msg.path) && this.paths.has(id) && msg.path !== this.paths.get(id)) {
         this.paths.set(id, msg.path);
@@ -469,18 +740,22 @@ export class Room {
         void this.signal(msg, true);
     }
   }
-  private register() {
+  register() {
     const link = this.peers.get(1);
     if (
       this.host ||
       this.local ||
+      !this.ready ||
+      !!this.vacant ||
       !link?.online ||
       link.standbySent ||
       this.socket?.readyState !== WebSocket.OPEN
     )
       return;
     link.standbySent = true;
-    this.socket.send(JSON.stringify({ type: "standby", term: this.term || undefined, compact: true }));
+    this.socket.send(
+      JSON.stringify({ type: "standby", term: this.term || undefined, compact: true, detach: true }),
+    );
   }
   private vote() {
     if (
@@ -504,16 +779,19 @@ export class Room {
         rank,
         revision: this.revision,
         playing: !!world,
-        digest: world && rank ? checkpointHash(world) : undefined,
+        digest: world && rank ? (this.regions.digest ?? checkpointHash(world)) : undefined,
       }),
     );
   }
   private changeLeader(s: Signal) {
     if (!s.term || s.term <= this.term || this.host) return;
+    this.authority.reset();
+    this.regions.election();
     this.placement.reset();
     this.term = s.term;
     this.leaderId = s.id;
     this.vacant = 0;
+    this.checking = false;
     this.host = this.leaderId === this.id;
     this.watch();
     // Fence every old channel and deferred send before accepting a new offer.
@@ -540,10 +818,7 @@ export class Room {
     this.paths.clear();
     for (const member of members) {
       this.paths.set(member, "direct");
-      this.recovering.set(
-        member,
-        window.setTimeout(() => this.drop(member), SETUP_TIMEOUT),
-      );
+      this.waitForReturn(member, SETUP_TIMEOUT);
     }
     this.migrating = new Set(members);
     this.cb.transfer?.(members);
@@ -556,7 +831,7 @@ export class Room {
     clearTimeout(this.quickResume);
     this.quickResume = 0;
     this.migrating = undefined;
-    this.cb.resume?.(this.compact);
+    if (!this.regions.elected()) this.cb.resume?.(this.compact);
     this.recent.clear();
     this.drainAdmissions();
   }
@@ -571,7 +846,7 @@ export class Room {
       if (!this.host && s.term && s.term > this.term && s.id === this.leaderId) {
         this.vacant = s.term;
         const link = this.peers.get(1);
-        // A v5 vacancy is announced only after the previous host explicitly
+        // A vacancy is announced only after the previous host explicitly
         // left or lost its authority. Ignore any buffered old-term traffic.
         if (link) this.lost(1, link);
         this.vote();
@@ -583,6 +858,15 @@ export class Room {
     if (!downstream && s.type !== "ready" && (s.term ?? 0) !== this.term) return;
     if (s.type === "standby" && !downstream && s.id === this.id) {
       this.registered = true;
+      if (s.detach && !this.host && this.resumeKey) {
+        // The service has saved our seat. Ignore this socket's close event
+        // without stopping the independent WebRTC inactivity check.
+        const socket = this.socket;
+        this.socket = undefined;
+        this.ready = false;
+        socket?.close(1000, "detach");
+        if (!this.peers.get(1)?.online || this.checking) this.wake();
+      }
       return;
     }
     const epoch = this.term;
@@ -624,12 +908,7 @@ export class Room {
             const peer = this.peers.get(via);
             if (peer) this.write(via, peer, "~", via === id ? "" : "@" + id + ":");
           } else if (Date.now() - previous >= 2500) {
-            const via = this.branches.parent.get(id);
-            if (via) {
-              this.branches.release(id);
-              this.control(via, { type: "bye", id });
-              this.reassign(id, via);
-            } else if (link) this.lost(id, link);
+            this.restartSeat(id);
           }
           return;
         }
@@ -645,12 +924,17 @@ export class Room {
           return;
         }
         if (s.type === "hello" && !link) {
+          if (this.recovering.has(id)) this.waitForReturn(id, SETUP_TIMEOUT);
           this.admissions.set(id, s);
           this.drainAdmissions();
           return;
         }
       }
       if (s.type === "bye") {
+        if (this.transport && downstream) {
+          if (link) this.release(id, link);
+          return;
+        }
         if (!link?.online) this.drop(id);
         else this.probe(id, link);
         return;
@@ -725,12 +1009,14 @@ export class Room {
   }
   makeLink(id: number, setup?: Signal, viaTurn = false) {
     const iceServers = setup?.iceServers ?? (__STUN__ ? [{ urls: __STUN__ }] : []);
+    if (!viaTurn) this.discovery = discoveryServers(iceServers);
     const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: viaTurn ? "relay" : "all" });
     const link: Link = {
       pc,
       viaTurn,
       canTurn: !!setup?.turn && !viaTurn,
       online: false,
+      lastHeard: 0,
       partial: "",
       timeout: window.setTimeout(() => {
         if (this.peers.get(id)?.pc === pc) this.drop(id);
@@ -752,9 +1038,20 @@ export class Room {
     this.write(id, link, "?");
   }
   // Explicit departures are handled by drop(). A broken link can instead
-  // be re-negotiated while signaling is still available. Keep the same ID.
+  // be re-negotiated after reopening signaling. Keep the same ID.
   private lost(id: number, link: Link) {
     if (this.closed || this.peers.get(id) !== link) return;
+    if (this.transport) {
+      if (!this.host && id !== 1) {
+        this.release(id, link);
+        this.control(1, { type: "lost", id });
+        return;
+      }
+      if (this.host && link.online) return this.transport.lost(id);
+      this.transport.failed();
+      return;
+    }
+    if (!this.host && id === 1 && this.authority.layer) this.authority.clear();
     if (!this.vacant && (this.local || link.probe || (!link.online && link.viaTurn))) return this.drop(id);
     if (!this.host && id !== 1) {
       this.release(id, link);
@@ -767,6 +1064,8 @@ export class Room {
       // Only the coordinator can request a new offer. Stop forwarding while
       // the guest gets its new room snapshot and its children change helpers.
       for (const [to, child] of this.peers) this.release(to, child);
+      this.checking = false;
+      this.wake();
       this.vote();
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.failure("closed"), SETUP_TIMEOUT);
@@ -827,37 +1126,13 @@ export class Room {
   }
   async describe(id: number, pc: RTCPeerConnection, desc: RTCSessionDescriptionInit) {
     await pc.setLocalDescription(desc);
-    // Bundle candidates into two small signaling messages. Don't wait for
-    // blocked transports after a public or TURN candidate is already usable.
-    if (pc.iceGatheringState !== "complete") {
-      const relay = this.peers.get(id)?.viaTurn;
-      await new Promise<void>((resolve) => {
-        let grace = 0;
-        const finish = () => {
-          clearTimeout(timer);
-          clearTimeout(grace);
-          pc.onicecandidate = pc.onicegatheringstatechange = null;
-          resolve();
-        };
-        // An existing relay is evidence that the network blocks some routes.
-        // On handoff give ordinary LAN/STUN candidates a fresh chance first.
-        const retry = this.term > 0 && this.priorRelay && this.peers.get(id)?.canTurn;
-        const timer = window.setTimeout(finish, relay ? 4200 : retry ? 800 : 1400);
-        const inspect = () => {
-          if (pc.iceGatheringState === "complete") return finish();
-          if (grace) return;
-          const sdp = pc.localDescription?.sdp ?? "";
-          if (sdp.includes(relay ? " typ relay" : " typ srflx")) grace = window.setTimeout(finish, 150);
-        };
-        pc.onicegatheringstatechange = pc.onicecandidate = inspect;
-        inspect();
-      });
-    }
+    const link = this.peers.get(id);
+    await collectCandidates(pc, link?.viaTurn, this.term > 0 && this.priorRelay && link?.canTurn);
     if (this.closed || this.peers.get(id)?.pc !== pc || !pc.localDescription) return;
     this.peers.get(id)!.advertisedRoute = pc.localDescription.sdp.includes("a=candidate:");
     this.relaySignal({
       type: desc.type === "offer" ? "offer" : "answer",
-      id: id === 1 ? this.id : id,
+      id: !this.host && id === 1 ? this.id : id,
       sdp: pc.localDescription.sdp,
     });
   }
@@ -875,7 +1150,7 @@ export class Room {
       this.route(id, link, data);
     };
     channel.onclose = channel.onerror = () => this.directClosed(id, link);
-    if (id !== 1) {
+    if (this.host || id !== 1) {
       const open = () => {
         if (!link.retrying) this.join(id, link);
       };
@@ -886,6 +1161,7 @@ export class Room {
   join(id: number, link: Link) {
     if (link.online || this.closed || this.peers.get(id) !== link) return;
     link.online = true;
+    link.lastHeard = Date.now();
     clearTimeout(link.timeout);
     clearTimeout(link.retryTimer);
     clearTimeout(this.timer);
@@ -918,12 +1194,25 @@ export class Room {
   // Ordinary downstream packets are identical across a branch. Addressed
   // chunks (snapshots/resyncs) and link setup stay on the intended link.
   private route(id: number, link: Link, data: string | ArrayBuffer) {
+    link.lastHeard = Date.now();
+    link.ping = undefined;
     if (!this.host && id === 1 && (data === "~" || data instanceof ArrayBuffer)) {
-      this.heartbeat.seen();
+      this.heardOwner();
       if (data === "~") {
+        this.write(1, link, this.authority.requestLease() ? ".?" : ".");
         for (const [to, child] of this.peers) if (to !== 1 && child.forwarding) this.write(to, child, data);
         return;
       }
+    }
+    if (data instanceof ArrayBuffer && new Uint8Array(data)[0] === AREA_PACKET)
+      return this.routeArea(id, link, data);
+    if (data === ".?" && this.host && this.authority.active && this.authority.captain === id) {
+      this.write(id, link, ".=" + this.remainingLease);
+      data = ".";
+    }
+    if (id === 1 && !this.host && typeof data === "string" && data.startsWith(".=")) {
+      this.authority.grant(Number(data.slice(2)));
+      return;
     }
     if (data === "?") return this.write(id, link, ".");
     if (data === ".") {
@@ -933,6 +1222,11 @@ export class Room {
     }
     if (!this.host && id !== 1) {
       if (!link.forwarding) return;
+      if (typeof data === "string" && data.startsWith("#") && data.length <= 11998) {
+        const upstream = this.peers.get(1);
+        if (upstream) this.write(1, upstream, "@" + id + ":" + data);
+        return;
+      }
       if (data instanceof ArrayBuffer) {
         const body = new Uint8Array(data);
         if (body.length === 16) {
@@ -982,16 +1276,37 @@ export class Room {
       }
       return;
     }
-    if (!this.host && this.peers.size > 1) {
+    if (typeof data === "string" && data.startsWith("#")) return this.setupIncoming(id, data);
+    if (
+      !this.host &&
+      this.peers.size > 1 &&
+      !(data instanceof ArrayBuffer && new Uint8Array(data)[0] === BORDER)
+    ) {
       // Copy the opaque bytes immediately, before the helper simulates a tick.
       for (const [to, child] of this.peers) if (to !== 1 && child.forwarding) this.write(to, child, data);
     }
     this.incoming(id, link, data);
   }
   incoming(id: number, link: Link, data: string | ArrayBuffer) {
+    if (typeof data === "string" && data[0] === "#") return this.setupIncoming(id, data);
+    if ((this.regions.active || this.authority.active) && data instanceof ArrayBuffer) return;
     if (data instanceof ArrayBuffer) {
       const bytes = new Uint8Array(data);
+      if (bytes[0] === BORDER) {
+        if (!this.host && this.sharding && id === 1) this.placement.routes.crossing(this.id, bytes);
+        return;
+      }
       if (this.host) {
+        if (bytes[0] === SHARD_RESULT) {
+          if (this.sharding && this.peers.get(id) === link && link.online && this.paths.has(id))
+            this.placement.shards.receive(
+              id,
+              bytes,
+              this.term,
+              this.placement.routes.current(this.cb.world?.()?.tick ?? 0),
+            );
+          return;
+        }
         if (bytes[0] === GROUP_INPUT) {
           this.branches.inputs(id, bytes, (from, command) => {
             if (this.paths.has(from)) this.cb.packet(from, { type: "input", command });
@@ -1033,8 +1348,13 @@ export class Room {
       if (link.partial.length > 2_000_000) this.drop(id);
       return;
     }
-    const text = link.partial + data;
+    // A final slice can begin with any character, including a '+' in
+    // the encoded input baseline. The delimiter belongs to the frame.
+    const final = !this.host && data[0] === "=";
+    const prior = link.partial;
     link.partial = "";
+    if (final && !prior) return;
+    const text = final ? prior + data.slice(1) : data;
     let msg;
     try {
       msg = JSON.parse(text);
@@ -1047,8 +1367,10 @@ export class Room {
       return;
     }
     if (msg?.type === "load") {
-      if (this.observeAreas && this.host && this.paths.has(id))
+      if (this.observeAreas && this.host && !this.authority.active && this.paths.has(id)) {
         this.placement.receive(id, msg.v, performance.now());
+        if (msg.lead === 1) this.authority.capable(id);
+      }
       return;
     }
     if (msg?.type === "areas") {
@@ -1057,12 +1379,14 @@ export class Room {
       return;
     }
     if (msg?.type === "gossip") {
-      if (this.observeAreas && (!this.host || this.paths.has(id))) {
+      if (!this.sharding && this.observeAreas && (!this.host || this.paths.has(id))) {
         const pulse = decodePulse(msg.v);
         if (pulse) this.placement.routes.receive(this, id, pulse);
       }
       return;
     }
+    if (!this.host && msg?.type === "state" && this.authority.active) this.authority.clear();
+    if (!this.host && msg?.type === "state" && this.regions.active) this.regions.reset();
     if (!this.host && (msg?.type === "pause" || msg?.type === "state")) {
       this.heldInput = undefined;
       this.lastButtons = -1;
@@ -1088,7 +1412,8 @@ export class Room {
         if (!world) return this.failure("network");
         msg.world = world;
       }
-      this.observeAreas = msg.areaVersion === 1;
+      this.sharding = msg.areaVersion === 2;
+      this.observeAreas = msg.areaVersion === 1 || this.sharding;
       link.syncPending = false;
       this.repairing = false;
       this.revision = Number.isSafeInteger(msg.revision) ? msg.revision : 0;
@@ -1143,7 +1468,7 @@ export class Room {
     if (this.host) {
       // Inputs always use the validated binary codec. A guest may request
       // recovery, but cannot originate a frame, membership change or pause.
-      if (msg?.type !== "sync" || !this.paths.has(id)) return;
+      if (this.regions.active || msg?.type !== "sync" || !this.paths.has(id)) return;
       this.placement.forget(id);
       if (this.started) this.repairs.request(id);
       return;
@@ -1154,7 +1479,10 @@ export class Room {
     if (msg?.type === "lobby" || msg?.type === "state" || msg?.type === "member" || msg?.type === "pause")
       this.rewind.clear();
     if (msg?.type === "lobby" || msg?.type === "state") this.previousDecoder = undefined;
-    if (msg?.type === "lobby" || msg?.type === "state") this.register();
+    if (msg?.type === "lobby" || msg?.type === "state") {
+      this.heardOwner();
+      this.register();
+    }
   }
   // The lobby shows a count. Even during a rush, each new guest gets an
   // immediate welcome and only a few count updates go to all existing peers.
@@ -1202,9 +1530,9 @@ export class Room {
         if (this.observeAreas) this.gameBytesSent += data.byteLength;
         return;
       }
-      // A transport fragment is already sized by the coordinator. Splitting
-      // its leading "+" again would turn it into a premature final fragment.
-      if (data[0] === "+" && data.length <= 12001) return c.send(prefix + data);
+      // A forwarding browser must preserve the marker on every part,
+      // including a full-size final piece.
+      if ((data[0] === "+" || data[0] === "=") && data.length <= 12001) return c.send(prefix + data);
       let offset = 0;
       while (offset + 12000 < data.length) {
         let end = offset + 12000;
@@ -1213,7 +1541,7 @@ export class Room {
         c.send(prefix + "+" + data.slice(offset, end));
         offset = end;
       }
-      c.send(prefix + data.slice(offset));
+      c.send(prefix + (offset ? "=" : "") + data.slice(offset));
     } catch {
       this.evict(id, link);
     }
@@ -1237,6 +1565,36 @@ export class Room {
     if (!this.paths.has(to)) return false;
     const via = this.branches.parent.get(to) ?? to;
     return this.observeOn(this.peers.get(via), "@" + to + ":" + data);
+  }
+  sendBorder(id: number, bytes: Uint8Array<ArrayBuffer>) {
+    const link = this.peers.get(id);
+    if (
+      !this.host ||
+      !this.sharding ||
+      !link?.online ||
+      link.closing ||
+      link.channel?.readyState !== "open" ||
+      link.channel.bufferedAmount > 8192
+    )
+      return false;
+    this.write(id, link, bytes);
+    return true;
+  }
+  sendShard(bytes: Uint8Array<ArrayBuffer>) {
+    const link = this.peers.get(1);
+    if (
+      this.host ||
+      !this.sharding ||
+      this.repairing ||
+      !link?.online ||
+      link.closing ||
+      link.channel?.readyState !== "open" ||
+      link.channel.protocol === "branch" ||
+      link.channel.bufferedAmount > 32000
+    )
+      return false;
+    this.write(1, link, bytes);
+    return true;
   }
   // Gameplay only knows its area. The existing upstream is the ingress
   // for every area while a single browser orders authoritative steps.
@@ -1318,11 +1676,29 @@ export class Room {
     clearTimeout(link.timeout);
     clearTimeout(link.retryTimer);
     clearTimeout(link.probe);
-    link.pc.close();
+    const channel = link.channel;
+    if (this.closed && !this.transport && link.online && channel?.readyState === "open" && channel.close) {
+      // The final leave packet may still be in the browser's send queue.
+      // Let the ordered channel drain before releasing the connection.
+      const timer = window.setTimeout(() => link.pc.close(), 350);
+      channel.onmessage = channel.onerror = null;
+      channel.onclose = () => {
+        clearTimeout(timer);
+        link.pc.close();
+      };
+      channel.close();
+    } else link.pc.close();
   }
   private cancelRecovery(id: number) {
     clearTimeout(this.recovering.get(id));
     this.recovering.delete(id);
+  }
+  private waitForReturn(id: number, timeout: number) {
+    this.cancelRecovery(id);
+    this.recovering.set(
+      id,
+      window.setTimeout(() => this.drop(id), timeout),
+    );
   }
   private avoid = new Map<number, number>();
   private reassign(id: number, exclude?: number) {
@@ -1330,7 +1706,6 @@ export class Room {
     this.placement.forget(id);
     // Preserve the player's identity and inventory while signaling a new
     // connection. Their last movement input expires as usual while away.
-    this.cancelRecovery(id);
     const retries = this.attempts.get(id) ?? 0;
     if (this.unsignaled.has(id) || retries >= MAX_RESTARTS) {
       this.drop(id);
@@ -1342,10 +1717,9 @@ export class Room {
     // Leave their seats intact through the election. If the owner remains
     // alive offline, eventually remove the disconnected fighters as usual.
     const online = this.ready && this.socket?.readyState === WebSocket.OPEN;
-    this.recovering.set(
-      id,
-      window.setTimeout(() => this.drop(id), SETUP_TIMEOUT),
-    );
+    // Once the guest returns, "hello" grants the full negotiation timeout.
+    // A discarded page that never returns should not occupy a seat that long.
+    this.waitForReturn(id, online && this.paths.has(id) ? FENCE_MS : SETUP_TIMEOUT);
     if (!online) {
       if (!this.paths.has(id)) this.drop(id);
       return;
@@ -1384,9 +1758,14 @@ export class Room {
     }
     const online = this.host ? this.paths.delete(id) : link?.online;
     if (online) {
+      if (this.host && !this.local) {
+        if (this.ready && this.socket?.readyState === WebSocket.OPEN)
+          this.relaySignal({ type: "release", id });
+        else this.pendingReleases.add(id);
+      }
       const name = this.names.label(id);
       this.names.set(id, "");
-      this.cb.leave(id, name);
+      if (!this.host || (!this.regions.left(id) && !this.authority.left(id))) this.cb.leave(id, name);
     } else if (!this.host) this.failure("network");
     if (this.host) {
       for (const orphan of this.branches.takeChildren(id)) this.reassign(orphan);
@@ -1403,6 +1782,8 @@ export class Room {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.regions.reset();
+    this.authority.reset();
     this.placement.reset();
     this.heartbeat.stop();
     clearTimeout(this.retryTimer);
@@ -1419,8 +1800,10 @@ export class Room {
     this.repairs.clear();
     this.batch.reset();
     for (const id of this.recovering.keys()) this.cancelRecovery(id);
-    if (this.host) this.broadcast({ type: "leave" });
-    else this.send(1, { type: "leave" });
+    if (!this.transport) {
+      if (this.host) this.broadcast({ type: "leave" });
+      else this.send(1, { type: "leave" });
+    }
     for (const id of this.peers.keys()) this.drop(id);
     this.tabs?.close();
     this.socket?.close(1000, "leave");

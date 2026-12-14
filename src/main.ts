@@ -2,6 +2,7 @@ import { renderSVG } from "uqr";
 import { marque, decorate, embers, icon } from "./art.ts";
 import {
   Game,
+  BAZOOKA,
   CLEAR_PLANKS,
   CRATE_TICKS,
   GRENADE,
@@ -25,13 +26,15 @@ import {
   variants,
   type Frame,
   type World,
+  type Plan,
   type Player,
   type Slot,
 } from "./game.ts";
 import { InputBuffer } from "./input-buffer.ts";
 import { areaOf } from "./area-address.ts";
-import { mapView, saveReport, showPreview } from "./placement-view.ts";
+import { mapView, liveMap, regionMap, selectRegion, saveReport, showPreview } from "./placement-view.ts";
 import { Prediction } from "./prediction.ts";
+import { chooseTarget } from "./regions/spectate.ts";
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { fieldGuide } from "./field-guide.ts";
@@ -42,14 +45,33 @@ import { cleanName, NAME_LIMIT } from "./names.ts";
 import * as sound from "./audio.ts";
 
 declare const __TEST__: boolean;
+declare const __PREVIOUS__: boolean;
 declare const __HOSTED__: boolean;
 const hosted = typeof __HOSTED__ !== "undefined" && __HOSTED__ && location.protocol !== "file:";
-let preview = new URLSearchParams(location.search).get("placement") === "1";
+const options = new URLSearchParams(location.search);
+let preview = options.get("placement") === "1";
+// Historical comparisons are available to the test driver only. A
+// production invite always runs the same game, regardless of query flags.
+const shards = !__TEST__ || (options.has("shards") ? options.get("shards") === "1" : !preview);
 const el = (id: string) => document.getElementById(id)!;
 const homeTitle = document.title;
 const canvas = el("arena") as HTMLCanvasElement;
 const arena = new Arena(canvas);
-const controls = new Controls(arena, active, guide);
+const controls = new Controls(arena, canPlay, guide, active);
+// Browsers can drop the synthetic click when another finger is already
+// steering. Activate on first contact and suppress the later native click.
+for (const area of [el("slots"), el("mobile"), el("spectate")]) {
+  area.addEventListener(
+    "touchstart",
+    (event) => {
+      const button = (event.target as Element).closest("button");
+      if (!button || !active()) return;
+      event.preventDefault();
+      button.click();
+    },
+    { passive: false },
+  );
+}
 const hotkey = (index: number) => String((index + 1) % 10);
 const slots = equipment.map((item, index) => {
   const button = document.createElement("button");
@@ -65,7 +87,7 @@ const slots = equipment.map((item, index) => {
     button.setAttribute("aria-keyshortcuts", "5 G");
   }
   button.onclick = () => {
-    if (!active() || !isSlot(index)) return;
+    if (!canPlay() || !isSlot(index)) return;
     controls.select(index);
     sound.unlock();
     sound.select();
@@ -103,6 +125,9 @@ let roster = [1],
   sawCrate = false,
   skip = false,
   waiting = false;
+let down = false,
+  watching = 0,
+  canCycle = false;
 let view = "home",
   returnTo = "home",
   retryCode = "",
@@ -116,6 +141,7 @@ let recentStepMs = 0,
   best = Number(sound.saved("best") || 0);
 const own = () => room?.id ?? 1;
 const host = () => !room || room.host;
+const orders = () => !room || (!room.regions.active && room.play.host);
 const pathFor = (id: number) => room?.pathFor(id) ?? "direct";
 const labelFor = (id: number) => room?.names.label(id) || (id === own() ? "YOU" : "P" + id);
 let playerName = cleanName(sound.saved("name"));
@@ -154,8 +180,72 @@ function bindNameField() {
 function active() {
   return !!game && !game.w.over && !paused && view === "game";
 }
+function canPlay() {
+  return active() && !!game?.w.players.find((p) => p.id === own())?.health;
+}
+function localTarget(w: World, direction = 0) {
+  const live = w.players
+    .filter((p) => p.health > 0)
+    .map((p) => p.id)
+    .sort((a, b) => a - b);
+  watching = chooseTarget(live, watching, direction);
+  canCycle = live.length > 1;
+}
+function cycleTeammate(direction: -1 | 1) {
+  if (!game || !active() || !down || !canCycle || canPlay()) return;
+  if (game.viewOnly) room?.regions.spectate(direction);
+  else localTarget(game.w, direction);
+}
+function spectator(w: World, me: Player) {
+  const out = !me.health && !w.over;
+  if (out !== down) {
+    down = out;
+    controls.clear();
+    el("hud").classList.toggle("down", down);
+    el("spectate").hidden = !down;
+    if (down) {
+      notice("", 0);
+      hintUntil = 0;
+    }
+  }
+  if (!down) {
+    watching = 0;
+    canCycle = false;
+    return;
+  }
+  if (!game?.viewOnly) localTarget(w);
+  const target = w.players.find((p) => p.id === watching && p.health > 0);
+  el("watch-prev").hidden = el("watch-next").hidden = !canCycle;
+  el("watch-health").hidden = !target;
+  setText("watch-title", target ? "Watching" : "You're down");
+  setText("watch-name", target ? labelFor(target.id) : "Waiting for a teammate");
+  setText("watch-hp", target?.health ?? "");
+  el("watch-return").classList.toggle("reviving", !!me.revive);
+  setText(
+    "watch-return",
+    me.revive
+      ? "Reviving you · " + Math.floor((me.revive * 100) / REVIVE_TICKS) + "%"
+      : "Back next wave or when revived",
+  );
+  return target;
+}
+// A guest leading the simulation still has the regular guest menu. Its own
+// fighter goes idle in that menu while the match continues for everyone.
+function simulating() {
+  return (
+    active() ||
+    (!!room &&
+      !room.host &&
+      room.play.host &&
+      view === "pause" &&
+      !paused &&
+      !waiting &&
+      !!game &&
+      !game.w.over)
+  );
+}
 function updateMusic() {
-  sound.updateMusic(game?.w ?? null, own(), document.hidden || (view !== "home" && !active()));
+  sound.updateMusic(game?.w ?? null, watching || own(), document.hidden || (view !== "home" && !active()));
 }
 const button = (act: string, label: string, img = "", color = "slate") =>
   '<button class="button ' +
@@ -288,6 +378,20 @@ function guide(attempt?: Slot) {
   el("touchbuild").classList.toggle("active", controls.build);
   el("salvage").classList.toggle("active", controls.salvage);
   el("turn").hidden = el("salvage").hidden = !controls.build;
+  if (controls.touch) {
+    const pad = el("attack");
+    const special = slot === GRENADE || slot === BAZOOKA;
+    pad.firstElementChild!.innerHTML = icon(special ? equipment[slot].icon : "target");
+    pad.classList.toggle("release", special);
+    pad.setAttribute(
+      "aria-label",
+      slot === GRENADE
+        ? "Drag and release to throw"
+        : slot === BAZOOKA
+          ? "Aim and release to fire"
+          : "Aim and fire",
+    );
+  }
   hintUntil = 0;
 }
 function how() {
@@ -304,17 +408,25 @@ function how() {
       OPENING_TICKS / HZ +
       " seconds to build before wave one. To revive a friend, stay close and avoid hits for " +
       REVIVE_TICKS / HZ +
-      " seconds.</p><hr>" +
+      " seconds. If you go down, you can watch your teammates until you're revived or the wave ends.</p><hr>" +
       line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
+      line("Switch teammate", touch ? "Tap the arrows while down" : keys("←", "→") + " while down") +
       line("Aim and fire", touch ? "Drag the right stick" : keys("Left click")) +
       (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
       line("Switch item", touch ? "Tap a slot" : keys("1–9", "0") + " or wheel") +
-      line("Grenade", touch ? "Select, then tap ground" : keys("G") + " or " + keys("5") + " then click") +
+      line(
+        "Grenade",
+        touch ? "Tap ground or drag right stick" : keys("G") + " or " + keys("5") + " then click",
+      ) +
+      (touch
+        ? line("Bazooka", "Aim with right stick") +
+          "<p>For grenades and the bazooka, release the stick to fire. Slide back to the center to cancel. A longer drag throws a grenade farther.</p>"
+        : "") +
       line("Build mode", touch ? "Hammer" : keys("B")) +
-      line("Place or repair", touch ? "Tap nearby" : keys("Click") + " in build mode") +
+      line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
       line("Rotate wall", touch ? "Turn arrow" : keys("Q") + " left / " + keys("E") + " right") +
       line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
-      "<hr><p>The pistol never runs out. Pulse can hit two zombies in a line and gets " +
+      "<hr><p>When you run out of ammo, you switch to your latest unlocked gun with ammo. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
       equipment[PULSE].refill +
       " shots back per wave. Friendly fire is off.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
@@ -345,6 +457,7 @@ function pauseMenu() {
   if (!game || game.w.over) return;
   if (host()) {
     if (!paused) {
+      if (room?.regions.admin("pause") || room?.authority.admin("pause")) return;
       paused = true;
       guestInputs.clear();
       room?.broadcast({ type: "pause", value: true });
@@ -355,7 +468,9 @@ function pauseMenu() {
       button("resume", "Resume", "play", "gold") +
         button("host", "Invite friends", "team") +
         button("help", "How to play", "book") +
-        (preview && room?.placement.latest ? button("placement", "Area map", "target") : "") +
+        (preview && (room?.placement.latest || room?.authority.active || room?.regions.running)
+          ? button("placement", "Area map", "target")
+          : "") +
         button("restart", "Restart", "restart") +
         homeLink(),
     );
@@ -375,6 +490,7 @@ function resume() {
   if (room?.host && !room.canOrder) return toast("Reconnecting…");
   if (!game) return;
   if (host()) {
+    if (room?.regions.admin("resume") || room?.authority.admin("resume")) return;
     paused = false;
     nextStep = performance.now();
     room?.broadcast({ type: "pause", value: false });
@@ -435,7 +551,8 @@ function home() {
 }
 function announceWave(wave: number) {
   notice("Wave " + wave);
-  if (wave === 1 && controls.touch) return hint("Drag the right stick to fire", 3000);
+  if (wave === 1 && controls.touch && !controls.build && controls.slot !== GRENADE)
+    return hint("Drag the right stick to fire", 3000);
   const next = equipment.find((item) => item.after === wave);
   const newType = variants.find((v) => v.wave === wave);
   if (wave > 1 && newType) hint(newType.name + " spotted!", 2600);
@@ -464,13 +581,27 @@ function enter() {
     sound.effect({ type: "wave", x: 0, y: 0 }, own());
   } else if (wave && intermission >= HZ * 3) showReward(wave);
 }
-function start() {
+function preparing() {
+  game = null;
+  paused = skip = false;
+  waiting = true;
+  prediction.reset();
+  modal("transfer", "Get ready", "<p>Gathering the team…</p>" + link("home", "Leave game"));
+}
+function start(opening?: World) {
   if (room?.host && !room.canOrder) return toast("Reconnecting…");
   if (!host()) return;
-  game = new Game([...roster], crypto.getRandomValues(new Uint32Array(1))[0]);
+  if (room?.regions.working) room.regions.cancel();
+  if (room?.authority.layer) room.authority.restore();
+  const fresh = new Game([...roster], crypto.getRandomValues(new Uint32Array(1))[0], opening);
+  if (room?.regions.enabled) {
+    if (room.regions.start(fresh.w)) return preparing();
+    return toast("Reconnecting…");
+  }
+  game = fresh;
   paused = false;
   enter();
-  state(undefined, true);
+  state(undefined, !opening);
 }
 function coop() {
   modal(
@@ -488,6 +619,8 @@ function invite() {
   if (hosted && !room.local) return new URL("/join/" + room.code, location.href).href;
   const url = new URL(location.href);
   url.searchParams.delete("placement");
+  url.searchParams.delete("shards");
+  url.searchParams.delete("authority");
   url.hash = "room=" + room.code;
   return url.href;
 }
@@ -591,7 +724,14 @@ function failed(reason: string) {
   updateTeam();
   guestInputs.clear();
   prediction.reset();
-  if (wasHost && game && (reason !== "replaced" || game.w.players.length === 1)) {
+  // A personal camera cannot become a solo game if the room disconnects.
+  if (
+    wasHost &&
+    game &&
+    !game.viewOnly &&
+    reason !== "recovery" &&
+    (reason !== "replaced" || game.w.players.length === 1)
+  ) {
     for (const p of game.w.players.slice()) if (p.id !== survivor) game.leave(p.id);
     if (game.w.players[0]) game.w.players[0].id = 1;
     pauseMenu();
@@ -619,17 +759,19 @@ function failed(reason: string) {
               ? "Game ended"
               : "Couldn’t connect",
     "<p>" +
-      (version
-        ? "Refresh the page with your friends, then start a new game."
-        : missing
-          ? "Check the game code or ask your friend for a new invite."
-          : full
-            ? "There’s no room for another player yet. Try again when someone leaves."
-            : replaced
-              ? "Your place expired. Try again to rejoin your friends."
-              : closed
-                ? "Ask your friend for a new invite to play again."
-                : "Try again in a moment.") +
+      (reason === "recovery"
+        ? "Too many players disconnected to recover the battle. Start a new game to play again."
+        : version
+          ? "Refresh the page with your friends, then start a new game."
+          : missing
+            ? "Check the game code or ask your friend for a new invite."
+            : full
+              ? "There’s no room for another player yet. Try again when someone leaves."
+              : replaced
+                ? "Your place expired. Try again to rejoin your friends."
+                : closed
+                  ? "Ask your friend for a new invite to play again."
+                  : "Try again in a moment.") +
       "</p>" +
       button("retry", "Try again", "restart", "gold") +
       link("home", "Back to menu"),
@@ -656,7 +798,7 @@ function transfer(members?: number[]) {
   const retained = roster.filter((id) => live.has(id));
   for (const id of retained) live.delete(id);
   roster = [...retained, ...live];
-  if (game && !game.w.over) {
+  if (game && !game.w.over && !game.viewOnly && !room.regions.active) {
     for (const id of live) game.addPlayer(id);
     const keep = new Set(roster);
     for (const p of game.w.players.slice()) if (!keep.has(p.id)) game.leave(p.id);
@@ -666,6 +808,7 @@ function transfer(members?: number[]) {
 }
 function continueRoom(compact: boolean) {
   if (!room?.host) return;
+  if (game?.viewOnly) return room.failure("recovery");
   waiting = false;
   if (!game) {
     lobby();
@@ -697,7 +840,7 @@ function openRoom(asHost: boolean, code: string) {
       if (room?.host && !room.ready) toast("New invitations are unavailable");
     },
     join: (id) => {
-      if (!room?.host) {
+      if (!room?.play.host) {
         if (playerName) room?.setName(playerName);
         return;
       }
@@ -708,7 +851,7 @@ function openRoom(asHost: boolean, code: string) {
       roster.push(id);
       // Existing peers perform the same deterministic admission locally.
       // Only the new player needs the full world and cosmetic metadata.
-      if (game) room?.broadcast({ type: "member", id, joined: true, path: room.pathFor(id) }, id);
+      if (game) room?.play.broadcast({ type: "member", id, joined: true, path: room.pathFor(id) }, id);
       state(id);
       updateTeam();
       if (view !== "lobby") {
@@ -720,14 +863,14 @@ function openRoom(asHost: boolean, code: string) {
       }
     },
     leave: (id, name) => {
-      if (!room?.host) {
+      if (!room?.play.host) {
         failed("closed");
         return;
       }
       roster = roster.filter((n) => n !== id);
       guestInputs.delete(id);
       if (game && !game.w.over) game.leave(id);
-      if (game) room?.broadcast({ type: "member", id, joined: false });
+      if (game) room?.play.broadcast({ type: "member", id, joined: false });
       else room?.lobby(roster.length);
       updateTeam();
       if (game?.w.over) end();
@@ -740,6 +883,102 @@ function openRoom(asHost: boolean, code: string) {
       const cores = navigator.hardwareConcurrency || 4;
       return 1 + (document.hidden ? 0 : 5) + capacity + (cores >= 8 ? 2 : cores >= 4 ? 1 : 0);
     },
+    paused: () => paused,
+    action: (event) => {
+      if (!room) return;
+      if (event === "switch" || event === "restore") {
+        guestInputs.clear();
+        prediction.reset();
+        nextStep = performance.now() + 1000 / HZ;
+        if (event === "restore" && game && room.host) {
+          // The room owner's confirmed copy is the fallback checkpoint.
+          // Reconcile any admission or departure still in flight.
+          const keep = new Set([own(), ...room.paths.keys()]);
+          roster = roster.filter((id) => keep.has(id));
+          for (const id of keep)
+            if (!roster.includes(id)) {
+              roster.push(id);
+              if (!game.w.over) game.addPlayer(id);
+            }
+          if (!game.w.over) for (const p of game.w.players.slice()) if (!keep.has(p.id)) game.leave(p.id);
+          waiting = false;
+          state(undefined, false, !game.w.over);
+          if (game.w.over) end();
+        }
+      } else if (event === "skip") skip = true;
+      else {
+        paused = event === "pause";
+        guestInputs.clear();
+        nextStep = performance.now();
+        room.play.broadcast({ type: "pause", value: paused });
+        if (paused) pauseMenu();
+        else show("game");
+      }
+    },
+    regions: {
+      screen: () => [canvas.width, canvas.height, prediction.widerView],
+      view: (frame, initial, ids, held) => {
+        if (!room) return;
+        const fresh = !game;
+        const was = game?.w.intermission ?? frame.w.intermission;
+        if (initial) {
+          roster = ids;
+          paused = held;
+          guestInputs.clear();
+          prediction.reset();
+          arena.motion.reset();
+          skip = waiting = false;
+          nextStep = performance.now() + 1000 / HZ;
+        }
+        if (!game) game = new Game([], 0, frame.w);
+        else if (!initial) arena.motion.capture(game.w.tick, game.w.players);
+        game.display(frame.w, frame.events);
+        watching = frame.watching?.id ?? 0;
+        canCycle = !!frame.canCycle;
+        if (initial && !game.w.over) {
+          if (fresh) enter();
+          else {
+            updateTeam();
+            if (view === "transfer" || view === "connect" || view === "lobby" || view === "waiting")
+              show("game");
+          }
+          if (paused) pauseMenu();
+        }
+        effects(was, frame.ack);
+        const me = frame.w.players.find((p) => p.id === own());
+        if (me && !frame.w.over) prediction.reconcile(game, me, frame.ack, lastStep);
+      },
+      restore: (w, ids, held) => {
+        const fresh = !game && !held && !w.over;
+        roster = ids;
+        game = new Game([], 0, w);
+        waiting = skip = false;
+        paused = held;
+        guestInputs.clear();
+        prediction.reset();
+        arena.motion.reset();
+        nextStep = performance.now() + 1000 / HZ;
+        if (w.over) end();
+        else if (fresh) enter();
+        else if (paused) pauseMenu();
+        else show("game");
+        state();
+      },
+      member: (id, join) => {
+        if (join && !roster.includes(id)) roster.push(id);
+        if (!join) roster = roster.filter((n) => n !== id);
+        updateTeam();
+        playerChange(labelFor(id) + (join ? " joined" : " left"));
+      },
+      pause: (held) => {
+        paused = held;
+        prediction.reset();
+        nextStep = performance.now();
+        if (!game) return;
+        if (held) pauseMenu();
+        else show("game");
+      },
+    },
     world: () => game?.w,
     transfer,
     resume: continueRoom,
@@ -747,15 +986,20 @@ function openRoom(asHost: boolean, code: string) {
     connection: updateTeam,
     fail: failed,
   });
-  room.observeAreas = asHost && preview;
+  room.splitAuthority = !__TEST__ || options.get("authority") !== "0";
+  room.regions.enabled =
+    !__TEST__ || (!__PREVIOUS__ && shards && room.splitAuthority && options.get("regions") !== "0");
+  room.regions.policy.force = __TEST__ && options.get("regions") === "1";
+  room.sharding = asHost && shards;
+  room.observeAreas = asHost && (preview || shards);
 }
 function state(id?: number, start = false, reuse = false) {
-  if (!room?.host) return;
+  if (!room?.play.host || room.regions.active || game?.viewOnly) return;
   if (!game) return room.lobby(roster.length, id);
   if (!id) updateTeam();
   const msg: Packet = {
     type: "state",
-    areaVersion: room.observeAreas ? 1 : undefined,
+    areaVersion: room.sharding ? 2 : room.observeAreas ? 1 : undefined,
     // Every browser can build the exact opening camp from the same seed.
     // Mid-wave joins and repairs still receive a complete authoritative world.
     startSeed: start ? game.w.seed : undefined,
@@ -763,18 +1007,18 @@ function state(id?: number, start = false, reuse = false) {
     checkpoint: reuse ? { tick: game.w.tick, hash: checkpointHash(game.w) } : undefined,
     roster,
     paused,
-    paths: [...room.paths],
+    paths: [...room.play.paths],
     names: room.names.snapshot(),
   };
-  if (id) room.send(id, msg);
-  else room.broadcast(msg);
+  if (id) room.play.send(id, msg);
+  else room.play.broadcast(msg);
 }
 function receive(id: number, msg: Packet) {
   if (!room) return;
-  if (room.host) {
-    if (!room.paths.has(id)) return;
+  if (room.play.host) {
+    if (!room.play.paths.has(id)) return;
     if (msg.type === "sync") state(id);
-    if (msg.type === "input" && active()) {
+    if (msg.type === "input" && simulating()) {
       const c: Sample = cleanInput(msg.command);
       c.sample = msg.command.sample;
       c.area = msg.command.area;
@@ -797,7 +1041,7 @@ function receive(id: number, msg: Packet) {
   }
   if (msg.type === "state") {
     if (msg.checkpoint) {
-      const verified = room.recover(game?.w, msg.roster, msg.checkpoint);
+      const verified = room.play.recover(game?.w, msg.roster, msg.checkpoint);
       if (!verified) return sync();
       msg.world = verified;
     }
@@ -818,6 +1062,7 @@ function receive(id: number, msg: Packet) {
           ? new Game([], 0, msg.world)
           : null;
     if (!game) {
+      if (msg.preparing) return preparing();
       if (view === "lobby") updateTeam();
       else lobby();
       return;
@@ -849,11 +1094,12 @@ function receive(id: number, msg: Packet) {
     if (paused) pauseMenu();
     else show("game");
   } else if (msg.type === "step" && game && !waiting) {
+    if (game.viewOnly) return sync();
     if (game.w.tick + 1 !== msg.seq) {
       sync();
       return;
     }
-    advance(msg.inputs, msg.skip, msg.ack);
+    advance(msg.inputs, msg.skip, msg.ack, msg.moves);
     if (msg.hash !== undefined && checksum(game.w) !== msg.hash) {
       sync();
       return;
@@ -864,36 +1110,48 @@ function receive(id: number, msg: Packet) {
 }
 function sync() {
   waiting = true;
-  room?.send(1, { type: "sync" });
+  room?.play.send(1, { type: "sync" });
 }
 function readCommand() {
   const me = game?.w.players.find((p) => p.id === own());
-  if (!me || !active()) return idle();
+  if (!me?.health || !active()) return idle();
   return cleanInput(controls.read(me, true));
 }
 function sampleGuest() {
   if (!room || !game || waiting || paused || game.w.over) return;
   const me = game.w.players.find((p) => p.id === own());
   if (!me) return;
-  const input = active() ? cleanInput(controls.read(prediction.player ?? me, true)) : idle();
+  const input = active() && me.health ? cleanInput(controls.read(prediction.player ?? me, true)) : idle();
   const command = prediction.sample(game, me, input, (e) => {
     arena.impact(e, me.id);
     sound.effect(e, me.id);
   });
-  room.submit(areaOf(me), command);
+  if (room.regions.active) room.regions.submit(command);
+  else room.play.submit(areaOf(me), command);
 }
-function advance(inputs: Frame, early: boolean, ack?: number) {
+function advance(inputs: Frame, early: boolean, ack?: number, moves?: Uint8Array) {
   if (!game) return;
   const was = game.w.intermission;
-  if (room?.observeAreas) room.placement.routes.frame(room, game.w, inputs);
+  const battle = room?.play;
+  if (battle?.observeAreas) battle.placement.routes.frame(battle, game.w, inputs);
   arena.motion.capture(game.w.tick, game.w.players);
   const started = room ? performance.now() : 0;
-  game.step(inputs, early);
-  if (room) {
+  const next = game.w.tick + 1;
+  const turn =
+    battle?.host && battle.sharding && !was
+      ? battle.placement.shards.turn(next, battle.placement.routes.current(next), battle.term)
+      : undefined;
+  game.step(inputs, early, moves ?? turn?.orders);
+  if (battle) {
     const done = performance.now();
     recentStepMs += (done - started - recentStepMs) * 0.1;
-    if (room.observeAreas) room.placement.step(room, game, done, done - started, ack);
+    if (battle.observeAreas) battle.placement.step(battle, game, done, done - started, ack);
   }
+  effects(was, ack);
+  return turn?.finish();
+}
+function effects(was: number, ack?: number) {
+  if (!game) return;
   if (game.w.tick % 6 === 0 || !!was !== !!game.w.intermission) updateMusic();
   lastStep = performance.now();
   const myId = own();
@@ -901,17 +1159,17 @@ function advance(inputs: Frame, early: boolean, ack?: number) {
   let remoteSounds = 0;
   for (const e of game.events) {
     if (e.who === myId && prediction.played(e, ack)) continue;
-    if (e.who !== myId && e.type !== "wave" && !arena.visible(e)) continue;
-    arena.impact(e, myId);
-    if (e.who === myId || e.type === "wave" || (!e.pellet && remoteSounds++ < 3)) sound.effect(e, myId);
+    const focus = watching && e.type === "fire" ? watching : myId;
+    if (e.who !== focus && e.type !== "wave" && !arena.visible(e)) continue;
+    arena.impact(e, focus);
+    if (e.who === focus || e.type === "wave" || (!e.pellet && remoteSounds++ < 3)) sound.effect(e, focus);
     if (e.type === "wave") announceWave(game.w.wave);
     if (e.type === "pickup" && e.who === myId) {
       sawCrate = true;
       hintUntil = 0;
     }
     if (e.type === "error" && e.who === own()) hint(e.msg!);
-    if (e.type === "down")
-      toast(e.who === own() ? "Down! A friend can revive you." : "Stay close and avoid hits to revive");
+    if (e.type === "down" && e.who !== myId && canPlay()) toast("Stay close and avoid hits to revive");
   }
   if (!sawCrate && game.w.crates.length) {
     sawCrate = true;
@@ -926,7 +1184,7 @@ function advance(inputs: Frame, early: boolean, ack?: number) {
   if (game.w.over) end();
 }
 function stepHost() {
-  if (!game || !active() || !host() || (room && !room.canOrder)) return;
+  if (!game || !simulating() || !orders() || (room && !room.play.canOrder)) return;
   const inputs: Frame = { [own()]: readCommand() };
   for (const [id, stream] of guestInputs) {
     const command = stream.take(game.w.tick);
@@ -936,29 +1194,33 @@ function stepHost() {
   if (room) markFacingOnly(game.w, inputs);
   const early = skip;
   skip = false;
-  advance(inputs, early);
-  room?.broadcast({
+  const moves = advance(inputs, early);
+  room?.play.broadcast({
     type: "step",
     seq: game.w.tick,
     inputs,
+    moves,
     skip: early,
     hash: game.w.tick % 60 === 0 ? checksum(game.w) : undefined,
   });
-  if (game.w.over) room?.flush();
+  if (game.w.over) room?.play.flush();
 }
 const tickLength = 1000 / HZ;
 function clock() {
   if (!game || paused || game.w.over) return;
   const now = performance.now();
-  if (!host()) {
+  if (!orders()) {
     // Sampling never waits for a round trip or replays a burst after tab sleep.
     if (now >= nextStep) {
       sampleGuest();
-      nextStep = Math.max(now, nextStep + tickLength);
+      nextStep =
+        room?.regions.active && now - nextStep >= tickLength
+          ? now + tickLength / 5
+          : Math.max(now, nextStep + tickLength);
     }
     return;
   }
-  if (!active()) return;
+  if (!simulating()) return;
   if (now - nextStep > tickLength * 5) nextStep = now;
   while (nextStep <= now) {
     stepHost();
@@ -968,20 +1230,39 @@ function clock() {
 function setText(id: string, text: string | number) {
   if (el(id).textContent !== String(text)) el(id).textContent = String(text);
 }
-function hud(w: World, now: number) {
+function touchHint(plan?: Plan) {
+  if (controls.build) {
+    if (controls.salvage) return plan?.error ?? (plan ? "Release to salvage" : "Tap a wall to salvage");
+    const direction = (plan?.vertical ?? controls.vertical) ? "Vertical" : "Horizontal";
+    const action = !plan
+      ? "Tap or drag to place"
+      : (plan.error ?? (plan.existing ? "Release to repair" : "Release to place"));
+    return direction + "  ·  " + action;
+  }
+  if (controls.slot === GRENADE) {
+    if (controls.aiming === "ground") return "Release to throw";
+    return controls.aiming ? "Release to throw  ·  Center to cancel" : "Tap ground or drag the right stick";
+  }
+  if (controls.slot === BAZOOKA)
+    return controls.aiming ? "Release to fire  ·  Center to cancel" : "Drag right stick  ·  Release to fire";
+  return "";
+}
+function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (preview && view === "game") showPreview(room?.placement.latest);
   const player = w.players.find((p) => p.id === own()) ?? w.players[0];
   const previous = controls.slot,
     previousGun = controls.gun;
   if (controls.sync(player, cleared(w))) {
     guide();
-    if (previous === GRENADE && !player.grenades) hint("Out of grenades", 1400);
-    else if (previousGun !== controls.gun)
-      hint(equipment[previousGun].name + " empty  /  Switched to pistol", 1900);
+    if ((previous === GRENADE && !player.grenades) || previousGun !== controls.gun) {
+      const empty =
+        previous === GRENADE && !player.grenades ? "Out of grenades" : equipment[previousGun].name + " empty";
+      hint(empty + "  /  Switched to " + equipment[controls.gun].name, 1900);
+    }
   }
   if (!w.intermission || w.intermission < HZ * 3) reward.hidden = true;
   supply(player, w.wood);
-  setText("hp", player.health);
+  setText("hp", player.health || "Down");
   setText("kills", w.kills);
   setText("wood", w.wood);
   const pct = player.health + "%";
@@ -1009,52 +1290,66 @@ function hud(w: World, now: number) {
   if (room && active() && now - lastStep > 1500) {
     noticeUntil = 0;
     setText("notice", "Reconnecting…");
-  } else if (now > noticeUntil) setText("notice", player.health ? "" : "Down");
+  } else if (now > noticeUntil) setText("notice", "");
+  if (!player.health) return;
   const gun = equipment[controls.gun];
   const item = equipment[controls.slot];
-  if (now > hintUntil)
+  const gesture = controls.touch && player.health ? touchHint(plan) : "";
+  if (controls.touch) {
+    const aiming = !!gesture && !!controls.aiming;
+    if (aiming) hintUntil = 0;
+    el("hint").classList.toggle("aim-up", aiming && aimY < 0);
+    el("hint").classList.toggle("aim-down", aiming && aimY > 0);
+  }
+  if (gesture && now > hintUntil) setText("hint", gesture);
+  else if (now > hintUntil)
     setText(
       "hint",
-      !player.health
-        ? player.revive
-          ? "Reviving…"
-          : "Waiting for a teammate"
-        : player.rapid
-          ? "Rapid fire  ·  " + Math.ceil(player.rapid / HZ) + "s"
-          : controls.build
-            ? controls.salvage
-              ? "Tap a wall to salvage"
-              : ("stock" in gun
-                  ? gun.name + " " + player[gun.stock] + " / " + gun.capacity + "   ·   "
-                  : "") + ("tip" in item ? item.tip : "Repair for 1 plank")
-            : opening
-              ? controls.touch
-                ? "Tap the hammer to build"
-                : "Right-click or press B to build"
-              : "",
+      player.rapid
+        ? "Rapid fire  ·  " + Math.ceil(player.rapid / HZ) + "s"
+        : controls.build
+          ? controls.salvage
+            ? "Tap a wall to salvage"
+            : ("stock" in gun ? gun.name + " " + player[gun.stock] + " / " + gun.capacity + "   ·   " : "") +
+              ("tip" in item ? item.tip : "Repair for 1 plank")
+          : opening
+            ? controls.touch
+              ? "Tap the hammer to build"
+              : "Right-click or press B to build"
+            : "",
     );
 }
 function paint(now: number) {
   if (game && !el("arena").hidden && game.w.players.length) {
+    // A busy browser can put timers behind a paint. Give due area
+    // controls a chance to affect this frame. Both paths use the same
+    // deadline, so a high refresh rate never adds extra moves.
+    if (room?.regions.active && now >= nextStep) clock();
     const player = game.w.players.find((p) => p.id === own()) ?? game.w.players[0];
-    const predicted = active() ? prediction.visual(now) : undefined;
-    const command = controls.read(predicted ?? player, false);
+    const target = spectator(game.w, player);
+    const predicted = player.health && active() ? prediction.visual(now) : undefined;
+    const local = predicted ?? player;
+    const command = player.health ? controls.read(local, false) : idle();
+    // The preview and the text above the player's thumb share one placement check.
+    const { touch, salvage, aiming } = controls;
+    const plan =
+      controls.build && active() && local.health && (!touch || aiming)
+        ? game.plan(local, { ...command, action: salvage ? 2 : 1 })
+        : undefined;
     arena.draw(
       game,
       own(),
       command,
-      controls.build,
-      controls.salvage,
+      { touch, salvage, targeting: !!aiming, plan, watching: target },
       now,
       Math.max(0, (now - lastStep) / tickLength),
-      controls.touch,
       !active(),
       pathFor,
       labelFor,
       predicted,
-      !host(),
+      !orders(),
     );
-    hud(game.w, now);
+    hud(game.w, now, command.ay, plan);
   }
   requestAnimationFrame(paint);
 }
@@ -1077,7 +1372,13 @@ async function action(act: string) {
     sound.unlock();
     sound.select();
   }
+  if (act.startsWith("area-") && view === "placement" && room?.regions.report)
+    return selectRegion(room.regions.report, act.slice(5));
   switch (act) {
+    case "watch-prev":
+    case "watch-next":
+      cycleTeammate(act === "watch-prev" ? -1 : 1);
+      break;
     case "solo":
     case "restart":
     case "start":
@@ -1108,6 +1409,30 @@ async function action(act: string) {
       pauseMenu();
       break;
     case "placement":
+      if (preview && paused && room?.host && room.regions.running) {
+        room.regions.inspect((data) => {
+          if (!paused || view !== "pause") return;
+          if (!data) return toast("Waiting for area updates");
+          modal(
+            "placement",
+            "Area map",
+            regionMap(data) + button("report", "Save report", "", "gold") + link("pause", "Back to pause"),
+          );
+        });
+        break;
+      }
+      if (preview && paused && room?.host && room.authority.active) {
+        room.authority.inspect((data) => {
+          if (!paused || view !== "pause") return;
+          if (!data) return toast("Area map is warming up");
+          modal(
+            "placement",
+            "Area map",
+            liveMap(data) + button("report", "Save report", "", "gold") + link("pause", "Back to pause"),
+          );
+        });
+        break;
+      }
       if (preview && paused && room?.host && room.placement.latest) {
         modal(
           "placement",
@@ -1119,7 +1444,8 @@ async function action(act: string) {
       }
       break;
     case "report":
-      if (preview && room?.host && room.placement.latest) saveReport(room.placement);
+      if (preview && room?.host && (room.placement.latest || room.authority.report || room.regions.report))
+        saveReport(room.placement, room.regions.report ?? room.authority.report);
       break;
     case "resume":
       resume();
@@ -1194,7 +1520,8 @@ async function action(act: string) {
       else openRoom(true, roomCode());
       break;
     case "skip":
-      if (game?.w.intermission && host()) skip = true;
+      if (game?.w.intermission && host() && !room?.regions.admin("skip") && !room?.authority.admin("skip"))
+        skip = true;
       break;
     case "audio":
       sound.toggle();
@@ -1221,7 +1548,7 @@ async function action(act: string) {
       guide();
       break;
     case "salvage":
-      controls.salvage = !controls.salvage;
+      controls.toggleSalvage();
       guide();
       break;
   }
@@ -1238,6 +1565,18 @@ document.addEventListener("keydown", (e) => {
     }
   }
   if (e.repeat) return;
+  if (
+    down &&
+    active() &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    (e.code === "ArrowLeft" || e.code === "ArrowRight")
+  ) {
+    e.preventDefault();
+    cycleTeammate(e.code === "ArrowLeft" ? -1 : 1);
+    return;
+  }
   if (e.shiftKey && e.code === "F8" && view === "game" && room?.host && room.observeAreas) {
     e.preventDefault();
     preview = !preview;
@@ -1245,7 +1584,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if (view === "game" && controls.build) {
+    if (canPlay() && controls.build) {
       controls.toggle();
       guide();
     } else if (view === "game") pauseMenu();
@@ -1336,6 +1675,7 @@ if (__TEST__) {
       arena,
       prediction,
       snapshot: state,
+      launch: start,
       step: stepHost,
     },
   });

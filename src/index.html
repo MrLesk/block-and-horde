@@ -25,7 +25,10 @@
       </div>
     </div>
     <span id="best" hidden></span>
-    <a class="link story-link" href="ARTICLE_URL"><i data-icon="code"></i>Behind the game</a>
+    <nav class="story-links" aria-label="Game architecture">
+      <a class="link story-link" href="ARTICLE_URL" aria-label="Behind the game article"><i data-icon="code"></i><span>Behind the game</span><span class="short-title">Article</span></a>
+      <a class="link story-link" href="MAP_URL" aria-label="Architecture map">Map</a>
+    </nav>
   </div>
   <canvas id="arena" tabindex="0" aria-label="Survival arena" hidden></canvas>
   <div id="hud" hidden>
@@ -47,6 +50,15 @@
       </div>
     </div>
     <div class="desktop" id="guide"></div>
+    <div id="spectate" class="plate" role="group" aria-label="Spectate teammates" hidden>
+      <button id="watch-prev" class="square" data-act="watch-prev" aria-keyshortcuts="ArrowLeft" aria-label="Previous teammate" title="Previous teammate (←)" hidden><i data-icon="play"></i></button>
+      <div class="watch-info">
+        <div id="watch-title">Watching</div>
+        <div class="watch-player"><bdi id="watch-name" aria-live="polite"></bdi><span id="watch-health"><i data-icon="heart"></i><span id="watch-hp"></span></span></div>
+        <div id="watch-return"></div>
+      </div>
+      <button id="watch-next" class="square" data-act="watch-next" aria-keyshortcuts="ArrowRight" aria-label="Next teammate" title="Next teammate (→)" hidden><i data-icon="play"></i></button>
+    </div>
     <div id="mobile">
       <div id="stick" class="joystick" role="group" aria-label="Move" aria-roledescription="joystick"><b></b></div>
       <div id="attack" class="joystick" role="group" aria-label="Aim and fire" aria-roledescription="joystick"><b><i data-icon="target"></i></b></div>

@@ -1,3 +1,5 @@
+import { PAD } from "./camera.ts";
+export { PAD };
 import { S, W, H, CX, CY, props, type Prop } from "./game.ts";
 
 export function surface(w: number, h: number) {
@@ -8,7 +10,6 @@ export function surface(w: number, h: number) {
   ctx.imageSmoothingEnabled = false;
   return ctx;
 }
-export const PAD = 108;
 const dark = "#191c2a";
 // Prepaint the weathered highway and the impassable scenery, independent of game RNG.
 export function landscape() {

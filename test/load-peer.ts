@@ -30,7 +30,7 @@ class Peer {
     if (this.paused || this.waiting || this.failure || now < this.next) return;
     if (this.transport && this.tick !== undefined) {
       this.next = Math.max(this.next + 1000 / 30, now);
-      this.room.send(1, {
+      this.room.play.send(1, {
         type: "input",
         command: { ...driveCommand(this.tick, this.room.id, this.layout), sample: ++this.serial & 65535 },
       });
@@ -48,7 +48,8 @@ class Peer {
       () => {},
     );
     if (this.game.w.tick >= this.warm) this.inputs.submit(c.sample, performance.now());
-    this.room.submit(areaOf(me), c);
+    if (this.room.regions.active) this.room.regions.submit(c);
+    else this.room.play.submit(areaOf(me), c);
   }
   failure = "";
   constructor(code: string, transport: boolean, layout: Layout, warm: number) {
@@ -58,6 +59,31 @@ class Peer {
     this.room = new Room(false, code, {
       ready() {},
       world: () => this.game?.w,
+      regions: {
+        screen: () => [524, 360, this.prediction.widerView],
+        view: ({ w, events, ack }, first, _roster, paused) => {
+          if (first) {
+            this.prediction.reset();
+            this.ready = true;
+            this.waiting = false;
+          }
+          if (!this.game) this.game = new Game([], 0, w);
+          this.game.display(w, events);
+          this.paused = paused;
+          this.frames++;
+          this.inputs.acknowledge(ack, performance.now());
+          const me = w.players.find((p) => p.id === this.room.id);
+          if (me) this.prediction.reconcile(this.game, me, ack, performance.now());
+        },
+        pause: (held) => {
+          this.paused = held;
+          this.prediction.reset();
+        },
+        member() {},
+        restore: () => {
+          this.failure = "load peer cannot own the room";
+        },
+      },
       connection() {},
       join() {},
       packet: (_, msg) => this.receive(msg),
@@ -86,11 +112,11 @@ class Peer {
           if (this.tick !== msg.checkpoint.tick) this.failure = "missing checkpoint step";
           return;
         }
-        const verified = this.room.recover(this.game?.w, msg.roster, msg.checkpoint);
+        const verified = this.room.play.recover(this.game?.w, msg.roster, msg.checkpoint);
         if (!verified) {
           this.waiting = true;
           this.repairs++;
-          this.room.send(1, { type: "sync" });
+          this.room.play.send(1, { type: "sync" });
           return;
         }
         msg.world = verified;
@@ -117,18 +143,18 @@ class Peer {
       this.inputs.acknowledge(msg.ack, performance.now());
       const w = this.game.w;
       if (w.tick + 1 === msg.seq) {
-        if (this.room.observeAreas) this.room.placement.routes.frame(this.room, w, msg.inputs);
-        const start = this.room.observeAreas ? performance.now() : 0;
-        this.game.step(msg.inputs, msg.skip);
-        if (this.room.observeAreas) {
+        if (this.room.play.observeAreas) this.room.play.placement.routes.frame(this.room.play, w, msg.inputs);
+        const start = this.room.play.observeAreas ? performance.now() : 0;
+        this.game.step(msg.inputs, msg.skip, msg.moves);
+        if (this.room.play.observeAreas) {
           const now = performance.now();
-          this.room.placement.step(this.room, this.game, now, now - start, msg.ack);
+          this.room.play.placement.step(this.room.play, this.game, now, now - start, msg.ack);
         }
       }
       if (w.tick !== msg.seq || (msg.hash !== undefined && msg.hash !== checksum(w))) {
         this.waiting = true;
         this.repairs++;
-        this.room.send(1, { type: "sync" });
+        this.room.play.send(1, { type: "sync" });
       } else {
         const me = w.players.find((p) => p.id === this.room.id);
         if (me) this.prediction.reconcile(this.game, me, msg.ack, performance.now());

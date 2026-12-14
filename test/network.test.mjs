@@ -59,6 +59,16 @@ test("buffered taps survive bursts, actions fire once and missing input expires"
   assert.equal(stream.take(34).sample, 5);
 });
 
+test("a gap after a bazooka release repeats movement but never the shot", () => {
+  const queue = new InputBuffer();
+  const release = { ...idle(), dx: 1, fire: 1, slot: BAZOOKA, ay: -384 };
+  queue.push(release, 0);
+  assert.deepEqual(queue.take(0), release);
+  for (let tick = 1; tick <= HZ / 2; tick++) assert.deepEqual(queue.take(tick), { ...release, fire: 0 });
+  queue.push(release, 16);
+  assert.deepEqual(queue.take(16), release);
+});
+
 test("a persistent input backlog drains without repeating or skipping button changes", () => {
   const c = (i, update = {}) => ({ ...idle(), dx: 1, fire: 1, slot: 1, ax: 40 + i, sample: i, ...update });
   const queue = new InputBuffer();

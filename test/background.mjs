@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 // Playwright normally disables background throttling and emulates focus on
 // every page. Talk to an isolated test Chromium through its private pipe so
 // the two tabs really do take turns in the foreground.
-const server = await serve({ port: 0, test: true });
+const areas = process.argv.includes("--coordinator");
+const server = await serve({ port: 0, test: areas ? true : "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
 const profile = await mkdtemp(join(tmpdir(), "bh-test-"));
 const browser = spawn(
@@ -60,7 +61,7 @@ async function tab(url) {
   async function run(expression) {
     const { result, exceptionDetails } = await command(
       "Runtime.evaluate",
-      { expression, returnByValue: true },
+      { expression, returnByValue: true, awaitPromise: true },
       sessionId,
     );
     if (exceptionDetails) throw Error(result.description ?? exceptionDetails.text);
@@ -80,8 +81,16 @@ async function tab(url) {
     until,
     front: () => command("Target.activateTarget", { targetId }),
     lifecycle: (state) => command("Page.setWebLifecycleState", { state }, sessionId),
+    // A hidden player standing still during build time may get no new
+    // camera delta until the next input. Read the primary's confirmed
+    // clock directly, and the visible guest's actual camera clock.
     sample: () =>
-      run("({hidden:document.hidden,tick:lab.game?.w.tick,term:lab.room?.term,t:performance.now()})"),
+      run(`({
+        hidden: document.hidden,
+        tick: lab.room?.regions.runtime?.primary ? lab.room.regions.runtime.committedTick : lab.game?.w.tick,
+        term: lab.room?.term,
+        t: performance.now()
+      })`),
   };
 }
 try {
@@ -110,9 +119,20 @@ try {
   assert.ok(rates.every((rate) => rate >= 27 && rate < 33));
   assert.ok(b.every((x) => x.term === 0));
   await host.front();
+  if (areas) await host.until("lab.game.w.tick >= " + b[0].tick);
   await host.run("document.querySelector('#pause').click()");
   await host.until("lab.view==='pause'");
-  await guest.until("lab.view==='waiting' && lab.checksum===" + (await host.run("lab.checksum")));
+  if (areas) {
+    const records = await Promise.all(
+      [host, guest].map(async (page) => {
+        await page.until("lab.room?.regions.paused && lab.room.regions.runtime?.settled");
+        assert.ok(await page.run("!!lab.room.regions.runtime.thread"));
+        return page.run("lab.room.regions.runtime.audit().then(result => result.copies[0])");
+      }),
+    );
+    assert.ok(records[0]?.index > 0);
+    assert.deepEqual(records[0], records[1]);
+  } else await guest.until("lab.view==='waiting' && lab.checksum===" + (await host.run("lab.checksum")));
   console.log("PASS hidden coordinator kept pace and both copies agreed after switching tabs");
   // Freeze the coordinator's entire browser page in active play. Unlike
   // hiding the page, this prevents even the normal data callbacks running.

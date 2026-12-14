@@ -1,0 +1,34 @@
+{
+  "title": "Field Notes",
+  "scheme": "light",
+  "chromeOpacity": 0.91,
+  "palette": {
+    "paper": "#FAF8F1",
+    "ink": "#221C31",
+    "muted": "#5B526A",
+    "accentText": "#006B67",
+    "highlight": "#017E77",
+    "highlightText": "#006B67",
+    "hairline": "#DAD2C7",
+    "hover": "rgba(62, 52, 83, 0.07)",
+    "line": "#8A7B96",
+    "hatch": "#C3B8C6",
+    "syntaxComment": "#716783",
+    "syntaxFunction": "#116C6E",
+    "syntaxKeyword": "#7556BA",
+    "syntaxNumber": "#A34724",
+    "syntaxString": "#277552",
+    "syntaxType": "#0A6860",
+    "diffAdded": "#007971",
+    "diffModified": "#A96600",
+    "diffRemoved": "#B43C3F",
+    "colors": {
+      "red": "#CA4649",
+      "orange": "#DC6C32",
+      "yellow": "#DC9C24",
+      "blue": "#1F9B94",
+      "violet": "#8765CE",
+      "pink": "#D3588B"
+    }
+  }
+}

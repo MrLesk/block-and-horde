@@ -12,6 +12,7 @@ test("the opening is forgiving, then building or switching gear improves surviva
 
   const fort = solo("fort");
   const pulse = solo("pulse");
+  assert.deepEqual(new Set(pulse.flatMap((w) => Object.keys(w.shots))), new Set(["Pistol", "Pulse"]));
   const kit = solo("kit");
   const camp = solo("camp");
   for (const run of [pistol, fort, pulse, kit, camp]) assert.equal(run.at(-1).end, "lost");

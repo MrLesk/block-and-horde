@@ -5,7 +5,7 @@ import { serve } from "../scripts/serve.mjs";
 
 // Exercise real WebRTC joins after the game has started. The controls and
 // full simulation run on every peer. Only the two human seats draw frames.
-const server = await serve({ port: 0, test: true });
+const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
 const codeJS = (
   await build({
@@ -78,8 +78,15 @@ try {
     count,
   );
   await Promise.all(
-    groups.map((p) => p.waitForFunction(() => peers.every((p) => p.room.registered && p.game && !p.waiting))),
+    groups.map((p) =>
+      p.waitForFunction(() =>
+        peers.every(
+          (p) => p.room.registered && !p.room.socket && p.room.peers.get(1)?.online && p.game && !p.waiting,
+        ),
+      ),
+    ),
   );
+  if (!exit) await friend.waitForFunction(() => lab.room.registered && !lab.room.socket);
   const joined = Math.round(performance.now() - started);
   const ready = await host.evaluate(() => ({
     at: lab.game.w.tick,
@@ -93,6 +100,7 @@ try {
   assert.equal(ready.direct, 10);
   assert.equal(ready.children, count - 11);
   assert.equal(ready.queue + ready.recovering, 0);
+  assert.ok(await host.evaluate(() => lab.room.socket?.readyState === WebSocket.OPEN));
   await host.waitForFunction((t) => lab.game.w.tick >= t + 90, ready.at);
   await host.keyboard.press("Escape");
   const expected = await host.evaluate(() => lab.checksum);
@@ -115,12 +123,61 @@ try {
   });
 } catch (error) {
   console.error(errors.slice(0, 4));
+  for (const page of browser.contexts().flatMap((c) => c.pages())) {
+    if (page.isClosed() || groups.includes(page)) continue;
+    console.error(
+      "Leader",
+      await page
+        .evaluate(() => {
+          const room = lab.room;
+          if (!room) return { view: lab.view };
+          return {
+            term: room.term,
+            id: room.id,
+            view: lab.view,
+            tick: lab.game?.w.tick,
+            players: lab.game?.w.players.map((p) => p.id),
+            paths: [...room.paths.keys()],
+            queued: [...room.admissions.keys()],
+            away: [...room.recovering.keys()],
+            phase: room.regions.phase,
+          };
+        })
+        .catch(() => null),
+    );
+  }
   console.error(
     await Promise.all(
       groups.map((p) =>
         p.evaluate(() => ({
           ready: peers.filter((p) => p.ready).length,
           active: peers.filter((p) => p.game && !p.waiting).length,
+          missing: peers
+            .filter(
+              (p) =>
+                !p.ready ||
+                !p.game ||
+                p.waiting ||
+                !p.room.registered ||
+                p.room.socket ||
+                !p.room.peers.get(1)?.online,
+            )
+            .map(({ room: r }) =>
+              [
+                r.id,
+                r.leaderId,
+                r.term,
+                r.ready,
+                r.socket?.readyState,
+                r.registered,
+                r.peers.get(1)?.online,
+                r.peers.get(1)?.pc?.connectionState,
+                r.checking,
+                r.vacant,
+                r.closed,
+                r.regions.phase,
+              ].join("/"),
+            ),
           failures: peers.filter((p) => p.failure).map((p) => [p.room.id, p.failure]),
           hashes: [...new Set(peerResults().map((r) => r.hash))].slice(0, 3),
         })),

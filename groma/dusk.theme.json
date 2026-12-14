@@ -1,0 +1,34 @@
+{
+  "title": "Last Light",
+  "scheme": "dark",
+  "chromeOpacity": 0.91,
+  "palette": {
+    "paper": "#211B31",
+    "ink": "#FFF2D7",
+    "muted": "#C5BDD4",
+    "accentText": "#8DE3D9",
+    "highlight": "#FFCA53",
+    "highlightText": "#FFDC7C",
+    "hairline": "#4A415E",
+    "hover": "rgba(255, 242, 215, 0.08)",
+    "line": "#9F95BB",
+    "hatch": "#5D5474",
+    "syntaxComment": "#BAB0D4",
+    "syntaxFunction": "#FFDB79",
+    "syntaxKeyword": "#EEA9DE",
+    "syntaxNumber": "#FFA464",
+    "syntaxString": "#85D9A2",
+    "syntaxType": "#7DDDD4",
+    "diffAdded": "#7FE4D7",
+    "diffModified": "#FFCE62",
+    "diffRemoved": "#FF7973",
+    "colors": {
+      "red": "#FF7973",
+      "orange": "#FF9759",
+      "yellow": "#FFCA53",
+      "blue": "#7DDDD4",
+      "violet": "#B59BFF",
+      "pink": "#F692BC"
+    }
+  }
+}

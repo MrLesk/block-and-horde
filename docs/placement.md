@@ -1,16 +1,10 @@
 # Choosing browsers for parts of the arena
 
-**Observation only.** One player’s browser still orders the entire match. Each player still runs the full simulation. The preview checks how areas could be assigned while people play. It can expose a bad assignment, a missed update or an expensive design before we give it control over a game.
+For the current game, use [the area guide](regions.md). This page records an earlier placement experiment. It calculated assignments while one player still ordered the fight and each browser ran every step. Only the test harness can select this model.
 
-## Try it
+## Reproduce the experiment
 
-1. Run `npm run dev`. Open [the preview](http://127.0.0.1:5173/?placement=1) and create a co-op game. Use a LAN address if another device needs to join.
-2. Share the usual invite. Guests learn whether the room is measuring areas from its first game update. Their links stay clean. Standard rooms skip the reports.
-3. Start with two or more players. Give the preview a few seconds to collect readings. Move into separate camps and then fight together.
-4. Choose **Pause → Area map** on the coordinator. A gold outline marks an occupied area. The player number is the suggested owner. The list shows backup choices and how many network times were measured or estimated. **Shift+F8** hides or shows the preview on an enabled coordinator. Hiding it keeps measurements running.
-5. Choose **Save report** for a local JSON file with room-specific player numbers, performance samples, proposals and check totals. It keeps at most 120 decisions. It excludes names, invitation codes, network addresses and connection credentials. Restarting a match or changing coordinators resets its history.
-
-Use `npm run test:placement` to check this flow with six local browser pages. The test also closes the first coordinator, checks the replacement's map and joins a new browser through the original invite. To check the published controls, run `npm run test:placement -- --site=https://blockandhorde.com/ --relay`. This opens a private test room and uses public signaling and TURN bandwidth. Use [the benchmark](benchmarks.md) to compare costs. Opening a map and saving a report are separate from the timed benchmark.
+Run `npm run test:placement` for six local pages. The original owner opens the diagnostic map and saves a report. The test closes that tab, checks the replacement’s map and joins a new browser through the original invite. The [benchmark](benchmarks.md) times the same model separately.
 
 ## Keep addresses separate from ownership
 

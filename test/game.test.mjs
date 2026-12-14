@@ -822,7 +822,7 @@ test("blast walls chain in order, never double-pay, and survive a builder leavin
   verify(g);
 });
 
-test("new guns have independent refills and return to the pistol on empty", () => {
+test("new guns have independent refills and switch to the highest available gun on empty", () => {
   for (const slot of [SHOTGUN, BAZOOKA, MINIGUN]) {
     const g = new Game([1, 2]);
     clear(g);
@@ -835,14 +835,82 @@ test("new guns have independent refills and return to the pistol on empty", () =
     p[item.stock] = 1;
     g.step({ 1: { ...idle(), slot, ax: 160, fire: 1 } });
     assert.equal(p[item.stock], 0);
-    assert.equal(p.slot, PISTOL);
-    assert.equal(p.gun, PISTOL);
+    const next = slot === MINIGUN ? BAZOOKA : MINIGUN;
+    assert.equal(p.slot, next);
+    assert.equal(p.gun, next);
     assert.equal(p.ammo, equipment[PULSE].capacity);
     assert.equal(ally[item.stock], item.capacity);
     w.spawning = 0;
     for (let n = 0; n < 20 && !w.intermission; n++) g.step({});
     assert.equal(p[item.stock], item.refill);
   }
+});
+
+test("ammo fallback skips locked and empty slots, including on repeated input and prediction", () => {
+  const g = new Game();
+  clear(g);
+  const [p] = g.w.players;
+  for (const [wave, slot, next] of [
+    [1, PULSE, PISTOL],
+    [2, PULSE, SHOTGUN],
+    [4, PULSE, BAZOOKA],
+    [6, MINIGUN, BAZOOKA],
+    [6, BAZOOKA, SHOTGUN],
+    [6, SHOTGUN, PISTOL],
+  ]) {
+    g.w.wave = wave;
+    p.cool = 0;
+    p[equipment[slot].stock] = 1;
+    const predicted = { ...p };
+    const fire = { ...idle(), slot, ax: 120, fire: 1 };
+    g.control(predicted, fire, []);
+    g.control(p, fire);
+    for (const actor of [p, predicted]) {
+      assert.equal(actor.gun, next);
+      assert.equal(actor.slot, next);
+      assert.equal(actor[equipment[slot].stock], 0);
+      g.control(actor, { ...fire, fire: 0 });
+      assert.equal(actor.slot, next, "an older selection must not undo the switch");
+    }
+    g.control(p, { ...idle(), slot: PISTOL });
+    assert.equal(p.gun, PISTOL, "can still equip the pistol by choice");
+  }
+});
+
+test("manual fire still in flight for an exhausted gun cannot spend the next gun's ammo", () => {
+  const g = new Game();
+  clear(g);
+  g.w.wave = 6;
+  const [p] = g.w.players;
+  p.belt = 1;
+  const fire = { ...idle(), slot: MINIGUN, ax: 160, fire: 1 };
+  for (let i = 0; i < 10; i++) g.control(p, fire);
+  assert.equal(p.gun, BAZOOKA);
+  assert.equal(p.rockets, equipment[BAZOOKA].capacity);
+  g.control(p, { ...fire, slot: BAZOOKA });
+  assert.equal(p.rockets, equipment[BAZOOKA].capacity - 1);
+});
+
+test("empty selected grenades switch guns, quick throws and auto-fire preserve a defense", () => {
+  const g = new Game();
+  clear(g);
+  const [p] = g.w.players;
+  g.w.wave = 4;
+  p.grenades = 1;
+  g.control(p, { ...idle(), slot: GRENADE, ax: 99, action: 3 });
+  assert.equal(p.slot, BAZOOKA);
+  assert.equal(p.gun, BAZOOKA);
+  p.grenades = 1;
+  g.control(p, { ...idle(), slot: BARRICADE, ax: 99, action: 3 });
+  assert.equal(p.slot, BARRICADE);
+  assert.equal(p.grenades, 0);
+  p.rockets = 1;
+  zombie(g, CX + 3, CY);
+  g.indexCombat();
+  g.control(p, { ...idle(), slot: BARRICADE, fire: 2 });
+  assert.equal(p.rockets, 0);
+  assert.equal(p.slot, BARRICADE);
+  assert.equal(p.gun, SHOTGUN);
 });
 
 test("the horde can go around a distant wall, then still attack a closed camp after resync", () => {
@@ -1076,7 +1144,7 @@ test("rapid fire doubles even the fastest gun, stops at empty and never doubles 
   assert.equal(g.events.filter((e) => e.type === "fire").length, 2);
   g.step(frame);
   assert.equal(p.belt, 0);
-  assert.equal(p.gun, PISTOL);
+  assert.equal(p.gun, BAZOOKA);
   assert.equal(g.events.filter((e) => e.type === "fire").length, 1);
 });
 

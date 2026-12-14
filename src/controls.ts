@@ -1,10 +1,12 @@
 import {
   BARRICADE,
+  BAZOOKA,
   GRENADE,
   PISTOL,
   cooldownStep,
   equipment,
   hasSupply,
+  bestGun,
   idle,
   isSlot,
   isStructure,
@@ -16,6 +18,8 @@ import {
 } from "./game.ts";
 import { Arena } from "./render.ts";
 import { unlock } from "./audio.ts";
+
+type Point = { x: number; y: number };
 
 // Safari can zoom even with a fixed viewport. Cancel browser gestures, leaving
 // pointer events available for simultaneous movement, aiming and button taps.
@@ -41,10 +45,18 @@ function preventTouchZoom() {
 
 // Each stick owns one finger, even when it slides past the edge of the pad.
 // Ignore other touches until that finger lifts or the game cancels the gesture.
-function bindStick(id: string, active: () => boolean, update: (x: number, y: number) => void) {
+function bindStick(
+  id: string,
+  active: () => boolean,
+  update: (x: number, y: number, dragged: boolean) => void,
+  release?: () => void,
+) {
   const pad = document.getElementById(id)!;
   const knob = pad.firstElementChild as HTMLElement;
   let pointer: number | null = null;
+  let startX = 0,
+    startY = 0,
+    dragged = false;
   let cx = 0,
     cy = 0,
     radius = 0;
@@ -52,18 +64,18 @@ function bindStick(id: string, active: () => boolean, update: (x: number, y: num
     if (pointer !== e.pointerId) return;
     const dx = e.clientX - cx,
       dy = e.clientY - cy;
-    const length = Math.max(radius, Math.hypot(dx, dy));
-    const x = dx / length,
-      y = dy / length;
-    knob.style.transform = "translate(" + x * radius + "px," + y * radius + "px)";
-    update(x, y);
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) >= 9) dragged = true;
+    const scale = radius / Math.max(radius, Math.hypot(dx, dy));
+    knob.style.transform = "translate(" + dx * scale + "px," + dy * scale + "px)";
+    // Clamp only the knob. A longer pull can reach a more distant target.
+    update(dx / radius, dy / radius, dragged);
   };
   const reset = () => {
     const previous = pointer;
     pointer = null;
     if (previous !== null && pad.hasPointerCapture(previous)) pad.releasePointerCapture(previous);
     knob.style.transform = "";
-    update(0, 0);
+    update(0, 0, false);
   };
   pad.onpointerdown = (e) => {
     if (!active() || pointer !== null || e.button !== 0) return;
@@ -73,13 +85,21 @@ function bindStick(id: string, active: () => boolean, update: (x: number, y: num
     cx = r.left + r.width / 2;
     cy = r.top + r.height / 2;
     radius = Math.max(1, (r.width - knob.offsetWidth) / 2);
+    startX = e.clientX;
+    startY = e.clientY;
+    dragged = false;
     pointer = e.pointerId;
     pad.setPointerCapture(pointer);
     move(e);
   };
   pad.onpointermove = move;
   const end = (e: PointerEvent) => {
-    if (pointer === e.pointerId) reset();
+    if (pointer !== e.pointerId) return;
+    if (release && e.type === "pointerup" && active()) {
+      move(e);
+      release();
+    }
+    reset();
   };
   pad.onpointerup = end;
   pad.onpointercancel = end;
@@ -91,9 +111,11 @@ export class Controls {
   keys = new Set<string>();
   arena: Arena;
   touch = matchMedia("(pointer:coarse)").matches;
-  mouse: { x: number; y: number } | null = null;
+  mouse: Point | null = null;
   manual = false;
-  private stickAim: { x: number; y: number } | null = null;
+  private stickAim: Point | null = null;
+  private releasedAim: Point | null = null;
+  private groundPointer: number | null = null;
   private resetMove: () => void;
   private resetAim: () => void;
   slot: Slot = PISTOL;
@@ -104,18 +126,21 @@ export class Controls {
   get build() {
     return isStructure(this.slot);
   }
+  get aiming() {
+    return this.stickAim ? "stick" : this.groundPointer !== null ? "ground" : null;
+  }
   vertical = false;
   salvage = false;
   // Keep taps that start and finish between two simulation steps.
   tap: 0 | 1 | 2 = 0;
   pad = [0, 0];
   target: {
-    point: { x: number; y: number } | null;
+    point: Point | null;
     action: 1 | 2 | 3;
     slot: Slot;
     vertical: boolean;
   } | null = null;
-  constructor(arena: Arena, active: () => boolean, change: (attempt?: Slot) => void) {
+  constructor(arena: Arena, active: () => boolean, change: (attempt?: Slot) => void, inGame = active) {
     this.arena = arena;
     if (this.touch || navigator.maxTouchPoints > 0) preventTouchZoom();
     const canvas = arena.canvas;
@@ -123,15 +148,14 @@ export class Controls {
       document.addEventListener(
         type,
         (e) => {
-          if (active()) e.preventDefault();
+          if (inGame()) e.preventDefault();
         },
         true,
       );
     }
-    const usesStick = (e: PointerEvent) =>
-      this.touch && e.pointerType === "touch" && !this.build && this.slot !== GRENADE;
+    const finger = (e: PointerEvent) => this.touch && e.pointerType === "touch";
     const move = (e: PointerEvent) => {
-      if (usesStick(e)) return;
+      if (finger(e) && e.pointerId !== this.groundPointer) return;
       this.mouse = { x: e.clientX, y: e.clientY };
     };
     canvas.addEventListener("pointermove", move);
@@ -159,7 +183,16 @@ export class Controls {
     canvas.addEventListener("pointerdown", (e) => {
       unlock();
       if (!active()) return;
-      if (usesStick(e)) return;
+      if (finger(e)) {
+        if ((!this.build && this.slot !== GRENADE) || this.stickAim) return;
+        // A two-finger pinch on the map should never spend supplies.
+        if (this.groundPointer !== null) return this.cancelGround();
+        this.resetAim();
+        this.groundPointer = e.pointerId;
+        canvas.setPointerCapture(e.pointerId);
+        move(e);
+        return;
+      }
       move(e);
       canvas.setPointerCapture(e.pointerId);
       if (this.build || e.button === 2) {
@@ -172,10 +205,25 @@ export class Controls {
       }
     });
     const up = (e: PointerEvent) => {
+      if (this.groundPointer === e.pointerId) {
+        // A quick tap and a drag both commit the last preview, once. Sliding
+        // onto a control or losing capture abandons the placement.
+        if (
+          e.type === "pointerup" &&
+          active() &&
+          document.elementFromPoint(e.clientX, e.clientY) === canvas
+        ) {
+          move(e);
+          this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
+        }
+        this.cancelGround();
+        return;
+      }
       if (e.button === 0 || e.type === "pointercancel") this.manual = false;
     };
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("lostpointercapture", up);
     window.addEventListener("keydown", (e) => {
       if (!active() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === "Space" && this.touch) return;
@@ -225,28 +273,72 @@ export class Controls {
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
     window.addEventListener("blur", () => this.clear());
     this.resetMove = bindStick("stick", active, (x, y) => {
-      this.pad[0] = Math.abs(x) > 0.36 ? Math.sign(x) : 0;
-      this.pad[1] = Math.abs(y) > 0.36 ? Math.sign(y) : 0;
+      const length = Math.max(1, Math.hypot(x, y));
+      this.pad[0] = Math.abs(x / length) > 0.36 ? Math.sign(x) : 0;
+      this.pad[1] = Math.abs(y / length) > 0.36 ? Math.sign(y) : 0;
     });
-    this.resetAim = bindStick("attack", active, (x, y) => {
-      const length = Math.hypot(x, y);
-      if (length < 0.3) {
-        this.stickAim = null;
-        return;
-      }
-      if (this.slot !== this.gun) {
-        this.select(this.gun);
-        change();
-      }
-      // Use a full-range vector at any deflection, with no mouse height offset.
-      this.stickAim = { x: Math.round((384 * x) / length), y: Math.round((384 * y) / length) };
-    });
+    let bounds: { up: number; down: number } | null = null;
+    this.resetAim = bindStick(
+      "attack",
+      () => active() && this.groundPointer === null,
+      (x, y, dragged) => {
+        const length = Math.hypot(x, y);
+        const grenade = this.slot === GRENADE;
+        const deliberate = grenade || this.gun === BAZOOKA;
+        const deadZone = deliberate ? 0.45 : 0.3;
+        // Landing a thumb off-centre isn't a deliberate release gesture.
+        if (length <= deadZone || (!dragged && deliberate)) {
+          bounds = null;
+          this.stickAim = null;
+          return;
+        }
+        if (this.build) {
+          this.slot = this.gun;
+          this.salvage = false;
+          change();
+        }
+        let reach = 384;
+        if (grenade) {
+          // Measure once per pull. Keep the landing marker between the wave
+          // counter and the equipment bar, even on a short landscape screen.
+          const { width, height } = canvas;
+          if (!bounds) {
+            const scale = height / window.innerHeight;
+            const top = document.getElementById("wave")!.getBoundingClientRect().bottom;
+            const bottom = document.getElementById("equipment")!.getBoundingClientRect().top;
+            bounds = { up: height / 2 - top * scale, down: bottom * scale - height / 2 };
+          }
+          const vertical = Math.max(12, (y < 0 ? bounds.up : bounds.down) - 16);
+          const edge = Math.min((width / 2 - 12) / Math.abs(x), vertical / Math.abs(y)) * length;
+          reach = Math.max(1, edge * Math.min(1, (length - deadZone) / (2 - deadZone)));
+        }
+        this.stickAim = { x: Math.round((reach * x) / length), y: Math.round((reach * y) / length) };
+      },
+      () => {
+        if (this.stickAim && (this.slot === GRENADE || this.slot === BAZOOKA))
+          this.releasedAim = this.stickAim;
+      },
+    );
+  }
+  private cancelGround() {
+    if (this.groundPointer === null) return;
+    const pointer = this.groundPointer;
+    this.groundPointer = null;
+    this.mouse = null;
+    const canvas = this.arena.canvas;
+    if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+  }
+  toggleSalvage() {
+    this.cancelGround();
+    this.salvage = !this.salvage;
   }
   clear() {
     this.keys.clear();
     this.manual = false;
     this.resetMove();
     this.resetAim();
+    this.cancelGround();
+    this.releasedAim = null;
     this.tap = 0;
     this.target = null;
   }
@@ -267,7 +359,8 @@ export class Controls {
     if (this.empty === empty && this.cleared === cleared) return false;
     this.empty = empty;
     this.cleared = cleared;
-    if (!this.available(this.gun)) this.gun = PISTOL;
+    if (!this.available(this.gun) || (this.slot === GRENADE && !player.grenades))
+      this.gun = bestGun(player, cleared);
     if (!this.available(this.wall)) this.wall = BARRICADE;
     if (!this.available(this.slot)) this.select(this.gun);
     return true;
@@ -278,8 +371,12 @@ export class Controls {
     else if (slot !== GRENADE) this.gun = slot;
     this.slot = slot;
     this.salvage = false;
-    if (this.touch) this.mouse = null;
-    if (this.build || slot === GRENADE) {
+    if (this.touch) {
+      this.cancelGround();
+      this.releasedAim = null;
+      this.mouse = null;
+    }
+    if (this.touch || this.build || slot === GRENADE) {
       this.manual = false;
       this.resetAim();
     }
@@ -320,10 +417,14 @@ export class Controls {
     cmd.slot = this.slot;
     cmd.dx = dx;
     cmd.dy = dy;
-    if (this.stickAim && !(consume && this.target)) {
-      cmd.ax = this.stickAim.x;
-      cmd.ay = this.stickAim.y;
-      cmd.fire = 1;
+    const release = consume ? this.releasedAim : null;
+    const aim = release ?? this.stickAim;
+    if (aim && !(consume && this.target)) {
+      cmd.ax = aim.x;
+      cmd.ay = aim.y;
+      if (this.slot === GRENADE) cmd.action = release ? 3 : 0;
+      else if (this.slot !== BAZOOKA || release) cmd.fire = 1;
+      if (release) this.releasedAim = null;
       return cmd;
     }
     cmd.ax = point ? point.x - p.x : this.touch ? 0 : 44;

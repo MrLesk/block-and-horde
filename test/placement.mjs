@@ -10,7 +10,7 @@ const opt = (k) => process.argv.find((arg) => arg.startsWith("--" + k + "="))?.s
 const remote = opt("site"),
   shots = opt("shots");
 const relay = process.argv.includes("--relay");
-const server = remote ? null : await serve({ port: 0, test: true });
+const server = remote ? null : await serve({ port: 0, test: "previous" });
 const url = new URL(remote || "http://127.0.0.1:" + server.address().port);
 url.searchParams.set("placement", "1");
 const browser = await chromium.launch();
@@ -25,7 +25,7 @@ async function tab() {
   page.on("websocket", (socket) => {
     socket.on("framesent", ({ payload }) => {
       if (
-        !["offer", "answer", "turn", "standby", "claim", "restart", "pulse", "suspect"].includes(
+        !["offer", "answer", "turn", "standby", "claim", "restart", "pulse", "suspect", "release"].includes(
           JSON.parse(payload).type,
         )
       )

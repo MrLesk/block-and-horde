@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { attachSignal } from "./signal.mjs";
 import { articlePage, bundle, cardNames } from "./build.mjs";
 import { invitePage } from "../src/share.ts";
+import { mapFiles } from "./atlas.mjs";
 import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
 export async function serve({
@@ -10,25 +11,59 @@ export async function serve({
   host = process.env.HOST || "127.0.0.1",
 } = {}) {
   let page = await bundle({ test, hosted: true });
-  const cards = new Map();
-  for (const name of cardNames) {
-    const path = "/share/" + name + ".jpg";
-    cards.set(path, await readFile("assets" + path));
-  }
-  const article = await articlePage();
-  const server = createServer((req, res) => {
+  const cards = new Set(cardNames.map((name) => "/share/" + name + ".jpg"));
+  let atlas;
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/architecture/" || url.pathname === "/architecture.html") {
       res.writeHead(307, { Location: "/architecture" + url.search });
       return res.end();
     }
-    const card = cards.get(url.pathname);
-    const content =
-      test && url.pathname === "/load-peer"
-        ? "<!doctype html><title>Load peers</title>"
-        : url.pathname === "/architecture"
-          ? article
-          : (card ?? (["/", "/index.html"].includes(url.pathname) ? page : invitePage(url.pathname)));
+    if (["/map/", "/map.html", "/atlas", "/atlas/index.html"].includes(url.pathname)) {
+      res.writeHead(307, { Location: (url.pathname.startsWith("/map") ? "/map" : "/atlas/") + url.search });
+      return res.end();
+    }
+    if (url.pathname === "/map" || url.pathname.startsWith("/atlas/")) {
+      try {
+        atlas ??= mapFiles();
+        const key =
+          url.pathname === "/map"
+            ? "map.html"
+            : url.pathname === "/atlas/"
+              ? "atlas/index.html"
+              : url.pathname.slice(1);
+        const file = (await atlas).get(key);
+        if (!file || !["HEAD", "GET"].includes(req.method)) {
+          res.writeHead(404);
+          return res.end();
+        }
+        const type = key.endsWith("png")
+          ? "image/png"
+          : key.endsWith(".js")
+            ? "text/javascript"
+            : "text/html; charset=utf-8";
+        res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+        return res.end(file);
+      } catch (error) {
+        atlas = undefined;
+        console.error("Could not build the architecture map", error);
+        res.writeHead(500);
+        return res.end();
+      }
+    }
+    const card = cards.has(url.pathname);
+    let content;
+    try {
+      // Re-read the generated article and cards on refresh, even during a long playtest.
+      if (card) content = await readFile("assets" + url.pathname);
+      else if (url.pathname === "/architecture") content = await articlePage();
+      else if (test && url.pathname === "/load-peer") content = "<!doctype html><title>Load peers</title>";
+      else content = ["/", "/index.html"].includes(url.pathname) ? page : invitePage(url.pathname);
+    } catch (error) {
+      console.error("Could not read the generated page or share card", error);
+      res.writeHead(500);
+      return res.end();
+    }
     if (!content || !["GET", "HEAD"].includes(req.method)) {
       res.writeHead(404);
       res.end();
@@ -42,14 +77,20 @@ export async function serve({
   });
   attachSignal(server);
   if (!test) {
-    const watcher = watch("src", () =>
+    const watcher = watch("src", { recursive: true }, () =>
       bundle({ hosted: true })
         .then((next) => {
           page = next;
         })
         .catch(console.error),
     );
-    server.on("close", () => watcher.close());
+    const mapWatcher = watch("assets/atlas", () => {
+      atlas = undefined;
+    });
+    server.on("close", () => {
+      watcher.close();
+      mapWatcher.close();
+    });
   }
   await new Promise((ok, fail) => server.once("error", fail).listen(port, host, ok));
   return server;

@@ -5,6 +5,9 @@ import { unavailable, type Peer, type Recommendation } from "./placement.ts";
 export type Grant = {
   area: number;
   owner: number | null;
+  // When a hot area splits, the second coordinator takes its eastern half.
+  east?: number;
+  cells?: number[];
   backups: number[];
   fight?: number;
   cooling?: boolean;
@@ -13,7 +16,7 @@ export type Grant = {
 // Weighted rendezvous hashing. A peer gets one stable score per area. Giving
 // a stronger browser two independent chances is equivalent to weight two.
 // No modulo by peer count, so adding a browser only moves areas it wins.
-function mix(value: number) {
+export function mix(value: number) {
   value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
   value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
   return (value ^ (value >>> 16)) >>> 0;

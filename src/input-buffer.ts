@@ -1,4 +1,4 @@
-import { HZ } from "./game.ts";
+import { BAZOOKA, HZ } from "./game.ts";
 import type { Sample } from "./wire.ts";
 
 function sameHold(a: Sample, b: Sample) {
@@ -47,8 +47,14 @@ export class InputBuffer {
       }
     }
   }
-  take(tick: number): Sample | undefined {
+  take(tick: number, latestHold = false): Sample | undefined {
     if (tick - this.received > HZ / 2) return;
+    // A transfer can replay recent movement from a different clock. Take
+    // the newest aim for a continuous hold, preserving each release, tap,
+    // direction change and one-shot action at the front of the queue.
+    if (latestHold) {
+      while (this.queue.length > 1 && sameHold(this.queue[0], this.queue[1])) this.queue.shift();
+    }
     // A burst can leave every following command one or two steps late
     // because both clocks run at 30 Hz. Remove a spare step only after
     // half a second of continuous backlog and two seconds without overflow.
@@ -57,7 +63,8 @@ export class InputBuffer {
     // acknowledgements sent to every browser. A second spare can still drain.
     if (!this.queue.length && tick - this.lastTrim <= 2 * HZ) this.reserveUntil = tick + 2 * HZ;
     const reserve = tick < this.reserveUntil ? 1 : 0;
-    this.backlog = this.queue.length > 1 + reserve && tick - this.lastOverflow >= 2 * HZ ? this.backlog + 1 : 0;
+    this.backlog =
+      this.queue.length > 1 + reserve && tick - this.lastOverflow >= 2 * HZ ? this.backlog + 1 : 0;
     // Never trim a tap, turn, release, item change or one-shot action.
     if (
       this.backlog >= HZ / 2 &&
@@ -71,8 +78,10 @@ export class InputBuffer {
     }
     const c = this.queue.shift() ?? this.held;
     if (!c) return;
-    // Actions like salvage or throwing consume exactly one tick.
-    this.held = c.action ? { ...c, action: 0 } : c;
+    // Never invent a second release during a packet gap. Rapid fire can
+    // recharge the bazooka before the held movement expires.
+    const rocket = c.slot === BAZOOKA && c.fire === 1;
+    this.held = c.action || rocket ? { ...c, action: 0, fire: rocket ? 0 : c.fire } : c;
     return c;
   }
 }

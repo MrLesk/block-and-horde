@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Room } from "../src/room.ts";
-import { idle } from "../src/game.ts";
+import { Game, idle } from "../src/game.ts";
 import { CHILDREN, DIRECT_LINKS, MAX_PLAYERS } from "../src/session.ts";
 import { StepEncoder, StepDecoder, MAX_STEP_BYTES, pairSteps } from "../src/wire.ts";
 
@@ -90,5 +90,81 @@ test("a damaged roster is rejected before the game or display names use it", () 
       JSON.stringify({ type: "state", roster, paused: false, startSeed: 41 }),
     );
     assert.equal(guest.reason, "network");
+  }
+});
+
+test("a plus at the start of the final snapshot piece reaches both direct and forwarded guests", () => {
+  class TestRoom extends Room {
+    connect() {}
+  }
+  // A mid-wave snapshot once started its last piece with a '+' from
+  // real controls. The receiver misread that as another continuation.
+  const roster = Array.from({ length: 98 }, (_, i) => i + 2);
+  const game = new Game(roster, 1);
+  game.w.wave = 1;
+  game.startWave();
+  const host = new TestRoom(true, "TEST22", {});
+  host.id = 2;
+  for (let i = 0; i < 20; i++) {
+    const inputs = Object.fromEntries(
+      roster.map((id) => [
+        id,
+        { ...idle(), ax: ((id * 325 + i) % 502) - 251, ay: ((432 * id) % 501) - 250, dx: 1, sample: i + 1 },
+      ]),
+    );
+    game.step(inputs);
+    host.encoder.encode({ type: "step", seq: game.w.tick, inputs, skip: false });
+  }
+  const msg = {
+    type: "state",
+    world: game.w,
+    roster,
+    paused: false,
+    paths: roster.map((id) => [id, "direct"]),
+    names: [],
+  };
+  // Align a real plus with a piece boundary using legal JSON whitespace.
+  // Changes to the world schema should not change which case is tested.
+  const encode = host.encode.bind(host);
+  host.encode = (message) => {
+    const json = encode(message),
+      at = json.lastIndexOf("+");
+    assert.ok(at > 0 && json.length - at < 12000);
+    return " ".repeat((12000 - (at % 12000)) % 12000) + json;
+  };
+  const link = (send) => ({
+    online: true,
+    partial: "",
+    channel: { readyState: "open", bufferedAmount: 0, send },
+  });
+  for (const forwarded of [true, false]) {
+    const received = [];
+    const player = new TestRoom(false, "TEST22", { packet: (_, m) => received.push(m) });
+    player.id = 4;
+    const upstream = link(() => {});
+    player.peers.set(1, upstream);
+    const deliver = (data) => player.route(1, upstream, data);
+    const helper = new TestRoom(false, "TEST22", {});
+    helper.id = 3;
+    const down = link(deliver),
+      back = link(() => {});
+    if (forwarded) {
+      helper.peers.set(4, down);
+      helper.peers.set(1, back);
+      host.branches.assign(4, 3);
+      host.peers.set(
+        3,
+        link((data) => helper.route(1, back, data)),
+      );
+    } else {
+      host.branches.release(4);
+      host.peers.delete(3);
+      host.peers.set(4, down);
+    }
+    host.send(4, msg);
+    assert.equal(received.length, 1, "the guest should get a complete state");
+    assert.equal(upstream.partial, "");
+    if (forwarded) assert.equal(down.forwarding, true);
+    assert.deepEqual(received[0].world, game.w);
   }
 });

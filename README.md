@@ -2,7 +2,9 @@
 
 One endless 2D zombie siege. Play solo or invite friends mid-wave. The fighters are the objective. A wall buys time, and the crowd behind it keeps growing.
 
-Choose **Behind the game** on the home screen to read [Who gets the crate when the host closes the tab?](https://blockandhorde.com/architecture). It follows a player’s move through a change of host. The [offline edition](docs/architecture-article.html) includes the diagrams. The [Markdown source](docs/architecture-article.md) links to the code and a runnable example.
+Choose **Behind the game** on the home screen to read [Who runs the fight when 100 players join?](https://blockandhorde.com/architecture). Build a camp with two friends, explore the 13 areas of a recorded test and replay a race for a crate when two different browsers disconnect. The [offline edition](docs/architecture-article.html) has the same controls. See the [manuscript](docs/architecture-article.md), [runnable experiment](docs/examples/area-crate.mjs) and [measurements](docs/regions.md#version-10-on-one-computer).
+
+Open the [interactive architecture map](https://blockandhorde.com/map) from **Map** on the home screen. The six walkthroughs follow a friend joining, the arena splitting, two players claiming a crate, a border crossing, construction and a change of host. [Jump to the crate decision](https://blockandhorde.com/map?flow=claim-a-crate&step=3).
 
 ## Play
 
@@ -19,19 +21,27 @@ Music starts after you interact with the game. It builds as zombies close in or 
 | Action           | Desktop                                    | Touch                    |
 | ---------------- | ------------------------------------------ | ------------------------ |
 | Move             | WASD or arrows                             | Left stick               |
-| Pick equipment   | 1–9 and 0 or click a slot                        | Tap a slot               |
+| Pick equipment   | 1–9 and 0 or click a slot                  | Tap a slot               |
 | Cycle equipment  | Mouse wheel or [ and ]                     | Tap a slot               |
 | Aim and fire     | Hold left click                            | Drag the right stick     |
 | Auto-fire nearby | Hold Space                                 | —                        |
-| Grenade          | G at the cursor or select 5 and click      | Select 5 and tap ground  |
+| Bazooka          | Hold left click                            | Aim, release right stick |
+| Grenade          | G at the cursor or select 5 and click      | Tap ground or pull stick |
 | Toggle building  | B                                          | Hammer                   |
-| Place or repair  | Click in build mode or right-click anytime | Tap nearby in build mode |
+| Place or repair  | Click in build mode or right-click anytime | Tap nearby or drag, lift |
 | Rotate wall      | Q turns left and E turns right in build mode | Turn arrow             |
 | Salvage          | X with the cursor over a wall              | Minus, then tap a wall   |
 | Revive a friend  | Stay close and avoid hits for two seconds  | Same                     |
+| Watch another teammate while down | Left and right arrow keys | Tap the arrows |
 | Pause or leave   | Escape or the pause button                 | Pause button             |
 
-On touch screens, the left stick moves you and the right stick fires in the direction you drag. A gold marker shows your aim. Release the stick or return it to the center to stop firing. Dragging it while building or holding a grenade switches back to your last gun. Tap the ground to build, repair, salvage or throw a selected grenade.
+When you go down, the camera follows a living teammate. Use the arrows to switch between survivors. If the person you are watching goes down or leaves, the camera finds another survivor. You regain control when a friend revives you or the team clears the wave.
+
+On touch screens, keep moving with the left stick while you tap equipment. Most guns fire as you drag the right stick. Release it or move it back to the center to stop.
+
+With the bazooka or a grenade selected, drag the right stick to aim and release to fire once. Slide back to the center to cancel. A longer pull throws a grenade farther. The dotted arc and circle show where it will land and the area it will hit. You can also tap the ground or drag directly on the map and lift to throw.
+
+When building, the gold outline shows the wall direction. Tap the turn arrow to rotate it. Tap nearby to build, or drag to preview the spot before you lift. Green means you can place or repair there. Red means you can't. Dragging the right stick while building switches back to your last gun.
 
 The game blocks accidental pinch and double-tap zoom on touch screens. During play it also blocks text selection and browser copy menus. You can still scroll through menus, edit names and copy invites. Device accessibility zoom can still take priority.
 
@@ -55,7 +65,7 @@ Each pickup can restore 16 Pulse shots, 5 shells, 1 grenade, 1 rocket and 42 min
 
 ### Wave rewards
 
-Every player gets the new slot as soon as the team clears its wave. Click or tap the unlock notice to equip it. You can build during breaks. Firing resumes when the next wave starts. Empty guns switch back to the pistol. A late joiner gets the current set with full ammo. Restarting resets the team to slots 1–5.
+Every player gets the new slot as soon as the team clears its wave. Click or tap the unlock notice to equip it. You can build during breaks. Firing resumes when the next wave starts. When you run out of ammo, you switch to the first unlocked gun with ammo in this order — minigun, bazooka, shotgun, pulse, pistol. Grenades and defenses stay manual. A late joiner gets the current set with full ammo. Restarting resets the team to slots 1–5.
 
 | Clear wave | Key | Unlock | In play |
 | --- | --- | --- | --- |
@@ -99,7 +109,9 @@ You can set an optional name of up to 12 characters in **Play co-op**, the lobby
 
 You can start immediately. Whoever leads the game can pause, invite friends and restart. In an online room, **Leave game** lets the others keep playing. If the leader closes their tab, the group can choose a replacement automatically. Expect a short reconnection. Keep using the same invite. When the last player leaves, the run ends.
 
-The replacement takes over from their last confirmed copy. A few recent actions can be lost after a sudden exit. Changing leaders requires a working connection to the room service and a surviving browser with a game copy. Short interruptions reconnect automatically. If your place expires, use **Try again** to rejoin the same game. On an offline file shared between tabs, keep the first tab open.
+A co-op game starts with one area unless a large group is ready to divide the map right away. The room owner usually runs the first area for up to 20 players. Other players keep backup copies. As the team grows, a browser with spare capacity and a good connection can run a section of the arena. Only the work changes hands. The team stays in the same game.
+
+A sudden exit can lose unconfirmed actions. The game may pause while the group finds surviving copies. Losing too many copies at once can end the run. Changing the room owner requires a connection to the room service. If your place expires, use **Try again** to rejoin. When playing from an offline file in two tabs, keep the first one open.
 
 Your own marker is gold. In a small group, check a teammate's marker above their character or beside their health. Crowded games show fewer labels to keep the action visible. A marker describes the player's link to the room or to a teammate forwarding their updates.
 
@@ -135,9 +147,25 @@ Run `npm run bench:balance` for repeatable solo, two-player and four-player runs
 
 ### Measure multiplayer changes
 
+Version 10 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
+
+Co-op uses a [Web Worker](docs/regions.md#inside-one-browser) to run an area or keep its backups on a separate browser thread. Run `npm run test:coordinator` to test a busy page, worker startup, recovery and the offline build. Run `npm run test:first -- --mixed --abrupt --rematch` to test a handoff from Chromium to WebKit. Set `BROWSER=webkit` to reverse the roles.
+
+The [worker measurements](docs/regions.md#measuring-the-web-worker) cover page work, input timing, recovery and tests from 10 to 200 players. Use `npm run bench:coordinator -- --players=20 --warm=120 --rounds=4` to repeat the comparison with the same game running on the main thread.
+
+Use `npm run bench:regions -- --players=100 --profile --gate` for repeatable comparisons in memory. The [test guide](docs/regions.md#repeat-the-tests) separates browser measurements from simulations. The [crate race](docs/examples/area-crate.mjs) needs only Node 24. Run `node docs/examples/area-crate.mjs`.
+
+On the room owner's keyboard, press **Shift+F8** while playing, then **Escape → Area map**. Select an area to inspect its workload and backup status. **Save report** downloads a local JSON file.
+
+### Compare TypeScript and Rust
+
+Open the [offline performance report](docs/benchmarks/wasm.html) in a browser to compare zombie decisions, multiplayer replays and local WebRTC matches. The Bun results cover native programs only. The [experiment guide](docs/wasm.md) explains the results and how to repeat the tests. The regular game build and test suite need only Node and the project dependencies.
+
+### Earlier multiplayer comparisons
+
 Start with `npm run bench:queue -- --against=docs/benchmarks/replay-routed.json --gate`. This offline test takes about two seconds on the test Mac. It replays the same scripted controls from four 100-player games and flags delays, extra combined commands or extra traffic. It includes a real TURN delivery schedule. To see the change from the original queue, use `replay-before.json` in the same folder. See [the replay guide](docs/benchmarks.md#quick-check-for-input-changes) for what these figures cover.
 
-Run `npm run bench:multiplayer` for three pairs of ten-player games. Each pair tests the ordinary game and an optional area preview. Open the printed `report.html` to compare input delay, frame time, browser CPU, uploads and recovery after the coordinator leaves. Save the matching `report.json` for comparisons with future builds. See [the benchmark guide](docs/benchmarks.md) for the 100-player test, network conditions and regression checks.
+Run `npm run bench:multiplayer` for three pairs of ten-player games. Each pair compares the original simulation with the measurement-only preview. To compare it with live zombie decisions, use the [sharding tests](docs/sharding.md#reproduce-the-checks). Open the printed `report.html` to compare input delay, frame time, browser CPU, uploads and recovery after the coordinator leaves. Save the matching `report.json` for comparisons with future builds. See [the benchmark guide](docs/benchmarks.md) for the 100-player test, network conditions and regression checks.
 
 Use `npm run bench:multiplayer -- --players=10,100 --dry-run` to check the size of the test without starting browsers. Remove `--dry-run` to run the games locally. Add `--against=path/to/report.json --gate` to compare with the same setup on an earlier build and flag repeated regressions.
 
@@ -153,15 +181,43 @@ On the original test Mac, rerun `npm run bench:multiplayer -- --players=10,100 -
 
 The [two-minute test](docs/benchmarks/routed-sustained.html) runs 100 full game copies. The [1,000 and 1,100 participant tests](docs/multiplayer.md#sustained-local-connections) measure local connections and recovery with three complete games and extra clients sending controls and reading updates.
 
-To see proposed area owners during a real match, open the preview [online](https://blockandhorde.com/?placement=1) or [locally](http://127.0.0.1:5173/?placement=1), create a co-op room and invite another player. Play for a few seconds, then choose **Pause → Area map**. One browser still orders the whole game. The [area preview](docs/placement.md) measures the proposed split without changing who decides what happens.
+Older gameplay paths are confined to [version 8 test builds](docs/sharding.md). Use `npm run bench:models -- --players=10 --models=owner,planner,first,areas` for a matched local comparison. No query parameter on the published game changes the authority model.
+
+## Update the architecture map
+
+The [Groma project](groma/index.md) maps the current browser game, static site and room service. The TypeScript scanner excludes tools, tests and the older benchmark paths. Its code links are for local readers. The public page reads the titles, relationships and walkthrough steps from the same export as the interactive map.
+
+For normal builds, use the reviewed export in [assets/atlas](assets/atlas/). Only the hosted build includes the separate map page and viewer. The game and article do not download the viewer until someone opens the map.
+
+To refresh the map, use the [Groma.md CLI](https://groma.md/) with the static export command. This release used version 0.8.0. Restore the scanner with `groma plugin install` if needed.
+
+```sh
+groma scan
+groma view --plain
+groma view game-browser --plain
+groma view claim-a-crate
+```
+
+Check new files and the meaning of each change. Use `groma edit` and `groma add` to update the descriptions, relationships and walks. Then run the release checks.
+
+```sh
+groma scan
+npm run map:export
+npm run build -- --hosted
+npm run test:map
+```
+
+The [export script](scripts/export-map.mjs) copies the reviewed map records and themes into an empty temporary directory before running `groma export`. A direct export in the checkout would include the game source. The script verifies that source, history and tasks are absent, removes file references and turns off polling. In the embedded copy, selections go back to the page so only one browser history entry changes per step. It compresses the static page and viewer for storage. [The hosted build](scripts/atlas.mjs) expands these files under `/atlas/` and checks the map still matches its records. [The page at /map](src/map/index.html) uses the viewer’s iframe messages for navigation. Each step has its own link. Readers without JavaScript get all six walkthroughs in text.
 
 ## Cloudflare deployment
 
-Cloudflare serves the game from `dist/index.html`, the article at `/architecture` from `dist/architecture.html`, and three static preview images from `dist/share/`. The Worker routes same-origin WebSocket connections at `/signal` to [one Durable Object per room](worker/index.ts). The object keeps socket identities and connection setup state through hibernation. The service also handles a change of room owner. All gameplay runs in player browsers. See [the design](docs/peer-world.md) and [the multiplayer tests](docs/multiplayer.md).
+Cloudflare serves the game from `dist/index.html`, the article at `/architecture`, the map at `/map`, and three static preview images from `dist/share/`. The Worker routes same-origin WebSocket connections at `/signal` to [one Durable Object per room](worker/index.ts). The object keeps socket identities and connection setup state through hibernation. The service also handles a change of room owner. All gameplay runs in player browsers. See the [current design and test results](docs/regions.md).
 
 The homepage and co-op invites have distinct [Open Graph](https://ogp.me/) and X cards. The copy button and QR code use the same address, such as `/join/ABC234`. The Worker serves a small HTML page for this address. It includes the code in the canonical URL so the link still opens the right game. A preview request alone never contacts the room. It can show the same card after a game ends. Opening the link in a browser starts the usual join process. Older `/#room=ABC234` links still work and share the homepage preview.
 
-Edit the game and invite cards in [share.ts](src/share.ts). The article has its own card in the head of [the reading copy](docs/architecture-article.html). The build uses this copy directly, so keep it in sync with the Markdown. Run `npm run cards` with Playwright Chromium installed to refresh the three images in [assets/share](assets/share/). Run `npm run test:share` to check the previews without JavaScript.
+Edit the game and invite cards in [share.ts](src/share.ts). Run `npm run cards` with Playwright Chromium installed to refresh all three images in [assets/share](assets/share/). Run `npm run test:share` to check the previews without JavaScript.
+
+Edit the [article manuscript](docs/architecture-article.md) and the [illustrations and layout](scripts/article/). Run `npm run article:capture` if the game art or camp scenes change. Run `npm run article` to regenerate the diagrams and standalone page, then `npm run cards -- --article` to update just its share preview. The hosted build reads this standalone page. The article tests in `npm test` compare the published examples to the game rules and saved measurements. Run `npm run test:article` for browser checks or `npm run test:article -- https://blockandhorde.com/architecture` for the deployed page. Set `BROWSER=webkit` to use Playwright WebKit.
 
 The [Worker configuration](cloudflare.config.ts) connects `blockandhorde.com` and `www.blockandhorde.com` as Cloudflare Custom Domains. Both serve the same game and share rooms with the [original workers.dev address](https://block-and-horde.pirate-labs.workers.dev/). The Cloudflare zone's **Use HTTPS for Block and Horde** redirect rule upgrades HTTP on those two custom hostnames.
 
@@ -175,7 +231,7 @@ Room codes allow anyone with the code to join. The Worker limits connection atte
 
 ### Costs
 
-[Static asset requests are free](https://developers.cloudflare.com/workers/platform/pricing/). WebSocket setup and elections use [Durable Object requests and active time](https://developers.cloudflare.com/durable-objects/platform/pricing/). Only the coordinator sends a regular connection check, about once every two seconds. The Worker uses a [WebSocket auto-response](https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse) for it. Simulation steps still travel only between players.
+[Static asset requests are free](https://developers.cloudflare.com/workers/platform/pricing/). WebSocket setup and elections use [Durable Object requests and active time](https://developers.cloudflare.com/durable-objects/platform/pricing/). The object stores one small record per disconnected guest until they return or leave. Only the coordinator keeps a WebSocket open during normal play. Its check every two seconds uses a [WebSocket auto-response](https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse). Guests use WebRTC for both game updates and idle checks.
 
 **TURN is billed separately.** [Cloudflare's TURN pricing](https://developers.cloudflare.com/realtime/turn/faq/) lists $0.05 per GB after the monthly 1,000 GB allowance shared with the Realtime SFU. The Workers and Durable Objects limits do not cover TURN. Direct-first negotiation, temporary credentials, and limits on setup attempts help reduce use. They do not impose a dollar cap. Monitor actual TURN usage in Cloudflare. Application payload counters exclude transport overhead and retries.
 
@@ -187,18 +243,18 @@ As of December 12, 2026, the production account has two [Cloudflare spending lim
 
 For invitations between devices, route `/signal` to a WebSocket service running [the signaling handler](scripts/signal.mjs) or an equivalent implementation. The development server is a local example. A separate service address can be baked into the file with `SIGNAL_URL=wss://example.org/signal npm run build`. The URL must be public and contain no secrets. No session data survives a service restart. A static site without signaling can use another tab of the same browser over BroadcastChannel where supported.
 
-The WebSocket setup uses [game version 5](src/version.ts). Each browser runs the simulation, so players in one room need matching rules. An older room can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
+The WebSocket setup uses [game version 10](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
 
-1. The creator opens `/signal?room=ABC234&role=host&v=5`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
+1. The creator opens `/signal?room=ABC234&role=host&v=10`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
 2. The owner receives `hello` and sends an `offer`. Each guest returns an `answer`. The service identifies the guest by its socket. A direct peer can negotiate on behalf of assigned children. A bounded `restart` request lets the owner move a broken link.
 3. With TURN enabled, the service supplies address discovery settings before negotiation. After a direct answer, one `turn` request can return temporary credentials to the pair for a relay-only retry. The service never receives game frames.
-4. After receiving a lobby or game copy, a guest sends `standby`. Successful setup resets the count of consecutive failures. A private key lets the same page reclaim a dropped signaling connection for up to 8.5 seconds. The key stays out of URLs and invites.
-5. The coordinator confirms its connection every two seconds. It stops advancing the game if its last confirmed check is 7.5 seconds old. When the coordinator leaves or its authority expires, the service opens a vote. The [handoff rules](docs/peer-world.md#when-the-creator-closes-the-tab) explain how the service selects a single successor and handles missing votes.
-6. The replacement sends a checksum, roster and up to 12 recent steps. Matching copies keep the local game. A browser that is behind can replay missing steps. One that is slightly ahead can replay from a recent local save. A failed check requests a private copy. A player still joining receives their own copy after the others resume.
+4. After receiving lobby state or a first view, a guest can send `standby` with `detach: true`. The service saves its seat, acknowledges it and closes the socket. Game traffic and idle checks continue over WebRTC. The guest reopens signaling with a private key if the link fails or the room needs another owner. The key stays out of URLs and invites. The owner sends `release` when a player leaves.
+5. The room owner checks its connection every two seconds. After 7.5 seconds without a confirmed check it loses permission to advance play or renew assignments. An unexpected WebSocket loss gives that browser 8.5 seconds to reconnect. If the owner leaves or loses its authority, the service collects votes from returning players.
+6. The elected owner collects reports on which area records survived. The latest verifiable copies can move directly to new owners. If too few browsers can run the fight, the room owner can reassemble one area. See [recovery and limits](docs/regions.md#recovery-and-limits).
 
-Room creation, joining and recovery share a limit of 100 direct connections and 16 children per helper. This allows up to 1,701 seats including the coordinator. It is a safety limit. Performance depends on the devices, network and game load. See the [recovery tests](docs/multiplayer.md#recovery-under-faults).
+Room creation, joining and recovery share a limit of 100 direct connections and 16 children per helper. This allows up to 1,701 seats including the coordinator. It is a safety limit. Performance depends on the devices, network and game load.
 
-The active coordinator orders 30 simulation steps per second. Every full browser runs the same game, checks for drift, predicts local movement and shot effects, and smooths other players' movement. The large-room forwarding layer reduces the number of copies the coordinator must send. All browsers still simulate the entire arena. The distributed area design in [the architecture notes](docs/peer-world.md) is a later stage.
+Each [area](docs/regions.md) runs movement, combat, construction and pickups within its boundaries. A player predicts local movement and sees a view around their character. With one area the room owner reuses the room links for play. When several area owners share the arena, the room owner grants each assignment a short period of authority and receives its own camera view. The area browsers exchange updates directly over WebRTC.
 
 The offline file and the Node development server use no external address discovery or relay service by default. You can supply `STUN_URL` at build time to help discover public addresses. A reachable signaling endpoint alone cannot guarantee a connection between browsers.
 
@@ -211,7 +267,9 @@ npm run bench
 npm run bench:balance
 npx playwright install chromium
 npm run test:browser
+npm run test:coordinator
 npm run test:share
+npm run test:map
 npm run test:qr
 npm run test:mobile
 npm run test:guide
@@ -221,15 +279,26 @@ npm run test:network
 npm run bench:repair
 npm run test:rewind
 npm run test:placement
+npm run test:shards
+npm run test:authority
+npm run test:first -- --rematch
+npm run test:spectate
+npm run test:spectate -- --loopback-turn
+npm run test:hosted -- --touch
+npm run test:hosted -- --split
+npm run test:regions -- --auto --players=10 --natural --steady --seconds=6 --rtt=40 --gate
+npm run test:regions -- --auto --players=32 --instant --combat --rtt=40 --gate
+npm run bench:regions -- --players=100 --gate
 npm run test:bench-ui
 npm run test:load -- --players=10 --seconds=15
 ```
 
-The network suite includes `npm run test:resilience` for interrupted joins, silent links and split groups. Use `npm run test:resilience -- --worker` to repeat these cases against the local Cloudflare emulator. Run `npm run test:background` for hidden and frozen tabs in a real Chromium window and `npm run test:joins` for 98 simultaneous arrivals. The Worker tests use local mocks for TURN. They cover elections, setup limits, version checks and rejecting invalid messages. See [the load-test commands and results](docs/multiplayer.md) for the larger scenarios. To check a running deployment, use the commands below.
+The network, placement, authority and rewind suites retain the earlier shared simulation for regression testing. The area and first-room tests exercise the production rules. The network suite includes `npm run test:resilience` for interrupted joins, silent links and split groups. Use `npm run test:resilience -- --worker` to repeat these cases against the local Cloudflare emulator. Run `npm run test:background` for hidden and frozen tabs in a real Chromium window and `npm run test:joins` for 98 simultaneous arrivals. The Worker tests use local mocks for TURN. They cover elections, setup limits, version checks and rejecting invalid messages. See [the load-test commands and results](docs/multiplayer.md) for the larger scenarios. To check a running deployment, use the commands below.
 
 ```sh
 site=https://blockandhorde.com/
 npm run test:share -- "$site"
+npm run test:map -- "$site"
 npm run test:qr -- "$site"
 npm run test:mobile -- "$site"
 npm run test:guide -- "$site"
@@ -239,7 +308,7 @@ npm run test:cloud -- "$site" --relay
 npm run test:cloud -- "$site" --touch
 ```
 
-The QR test decodes screenshots from different screen sizes and opens the scanned link in a second browser session. The mobile test checks manual aim and text selection in a phone-sized browser. Chromium also tests pinch, two-thumb play, cancelled touches and menu scrolling. The music test measures the music and effects separately and checks that the controls keep their settings after a reload.
+The QR test decodes screenshots from different screen sizes and opens the scanned link in a second browser session. The mobile test checks manual aim and text selection in a phone-sized browser. Local runs also check equipment hit areas, wall previews, grenade distance and bazooka release. Chromium also tests pinch, two-thumb play, cancelled touches and menu scrolling. The music test measures the music and effects separately and checks that the controls keep their settings after a reload.
 
 The cloud tests create and close a fresh room. They require a direct connection by default. Pass `--relay` to force real TURN traffic or `--touch` to test a guest building and firing with mobile controls. You can combine both options. Set `BROWSER=webkit` to use WebKit for the mobile or music test, or for the guest in a cloud or live QR test.
 

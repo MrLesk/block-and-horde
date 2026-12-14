@@ -6,7 +6,7 @@ import { serve } from "../scripts/serve.mjs";
 import { crowd } from "./crowd.mjs";
 import { BAZOOKA, equipment } from "../src/game.ts";
 
-const server = await serve({ port: 0, test: true });
+const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
 const build = pathToFileURL(resolve("dist/index.html")).href;
 const browser = await { chromium, firefox, webkit }[process.env.BROWSER ?? "chromium"].launch();
@@ -373,7 +373,7 @@ try {
   await view(b, "waiting");
   await same(a, b);
   console.log("Live WebRTC invitation, code join, movement, departure, scaling and shared restart passed");
-  assert(signal.includes("offer") && signal.every((name) => name === "offer" || name === "pulse"));
+  assert(signal.includes("offer") && signal.every((name) => ["offer", "pulse", "release"].includes(name)));
 
   // Run the real renderer and two real clients against the same dense snapshot.
   // Rejoining assigns a new ID. Keep the actual players in the stress test.

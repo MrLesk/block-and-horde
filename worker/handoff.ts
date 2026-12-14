@@ -7,6 +7,8 @@ export type Peer = {
   id: number;
   counter?: number;
   token?: string;
+  proof?: string;
+  detached?: boolean;
   since?: number;
   attempt?: number;
   grants?: { start: number; count: number };
@@ -32,8 +34,8 @@ export type Endpoint = {
 };
 type Setup = { iceServers?: { urls: string[] }[]; turn?: boolean };
 
-// All metadata lives in socket attachments, so a Worker wake-up does not
-// reset an election. One socket carries the directory, even during a vote.
+// Once guests have returned, election metadata lives in socket attachments.
+// One socket carries the directory, even during a vote.
 export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
   const members = peers.filter((p) => p.peer.standby);
   if ((owner.version ?? 1) < 3 || !members.length) {
@@ -185,6 +187,7 @@ function promote(owner: Peer, all: Endpoint[], setup: Setup) {
       term,
       phase: "offer",
       token: guest.peer.token,
+      proof: guest.peer.proof,
       grants: guest.peer.grants,
       standby: guest.peer.standby,
       compact: guest.peer.compact,

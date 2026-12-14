@@ -1,0 +1,335 @@
+{
+  "kind": "local-webrtc",
+  "native": 0,
+  "protocol": 9,
+  "local": true,
+  "rendered": 10,
+  "directLimit": 9,
+  "units": {
+    "tps": "simulated steps per second",
+    "view": "game ticks seen per second",
+    "updates": "camera updates per second",
+    "controls": "local controls submitted per second, minimum, median and maximum across the group",
+    "replies": "distinct input confirmations per second, minimum, median and maximum across the group",
+    "frameP95": "95th percentile animation frame interval in ms per rendered page, median and worst page",
+    "ackP95": "95th percentile input confirmation in ms per peer, min/median/p95/max across peers",
+    "KB": "decimal KB per second on game channels including app framing, before WebRTC overhead",
+    "metrics": "timed sample only, separate from setup, admission and recovery",
+    "timerLag": "extra ms waiting for the local link simulator to run after its deadline, p50/p95/p99, capped at 250"
+  },
+  "browser": "chromium",
+  "flags": [
+    "--auto",
+    "--players=32",
+    "--instant",
+    "--steady",
+    "--combat",
+    "--slow-viewer",
+    "--rtt=40",
+    "--seconds=6"
+  ],
+  "owners": [
+    {
+      "id": 3,
+      "worker": 1,
+      "tps": 30,
+      "view": 30,
+      "updates": 18,
+      "acks": 93,
+      "controls": 30,
+      "replies": 15,
+      "tx": 52.9,
+      "rx": 22.4,
+      "pps": 424,
+      "buffer": 1250,
+      "p95": 17,
+      "ack": 124,
+      "stalls": 0,
+      "room": 0
+    },
+    {
+      "id": 5,
+      "worker": 0,
+      "tps": 30,
+      "view": 30,
+      "updates": 17,
+      "acks": 88,
+      "controls": 30,
+      "replies": 15,
+      "tx": 43.9,
+      "rx": 22.7,
+      "pps": 346,
+      "buffer": 445,
+      "p95": 17,
+      "ack": 141.8,
+      "stalls": 0,
+      "room": 0
+    },
+    {
+      "id": 6,
+      "worker": 3,
+      "tps": 30,
+      "view": 30,
+      "updates": 17,
+      "acks": 93,
+      "controls": 30,
+      "replies": 15,
+      "tx": 47.7,
+      "rx": 22.3,
+      "pps": 388,
+      "buffer": 608,
+      "p95": 17,
+      "ack": 132.2,
+      "stalls": 0,
+      "room": 0
+    },
+    {
+      "id": 10,
+      "worker": 2,
+      "tps": 30,
+      "view": 30,
+      "updates": 17,
+      "acks": 92,
+      "controls": 30,
+      "replies": 15,
+      "tx": 48.1,
+      "rx": 21.9,
+      "pps": 363,
+      "buffer": 429,
+      "p95": 17,
+      "ack": 138.8,
+      "stalls": 0,
+      "room": 0
+    }
+  ],
+  "snapshots": [
+    {
+      "players": 32,
+      "kills": 648,
+      "wood": 93,
+      "wave": 1,
+      "zombies": 760,
+      "regions": 4
+    }
+  ],
+  "version": "149.0.7827.55",
+  "lobbyStarts": 1,
+  "health": [],
+  "summary": {
+    "timerLag": [
+      2,
+      5,
+      7
+    ],
+    "players": 32,
+    "visible": 10,
+    "processes": 1,
+    "rtt": 40,
+    "jitter": 6,
+    "stall": 0,
+    "mode": "split",
+    "seconds": 6,
+    "areas": 4,
+    "guestCount": 28,
+    "tps": [
+      30,
+      30,
+      30
+    ],
+    "view": [
+      30,
+      30,
+      31
+    ],
+    "updates": [
+      16,
+      17,
+      18
+    ],
+    "controls": [
+      30,
+      30,
+      30
+    ],
+    "replies": [
+      13,
+      15,
+      17
+    ],
+    "owner": {
+      "id": 1,
+      "worker": -1,
+      "tps": 0,
+      "view": 30,
+      "updates": 17,
+      "acks": 90,
+      "controls": 30,
+      "replies": 15,
+      "tx": 0.3,
+      "rx": 3.8,
+      "pps": 30,
+      "buffer": 9,
+      "p95": 16,
+      "ack": 196.8,
+      "stalls": 0,
+      "room": 0,
+      "controlKB": 0.09
+    },
+    "ackP95": [
+      124,
+      181.4,
+      219.5,
+      655.8
+    ],
+    "frameP95": [
+      17,
+      17
+    ],
+    "stalls": 0,
+    "workerKB": [
+      47.7,
+      52.9
+    ],
+    "guestKB": [
+      4,
+      4.3
+    ],
+    "messages": 2361
+  },
+  "highDelay": {
+    "outgoingExtraMs": 460,
+    "ackP95": 655.8,
+    "backlogged": 180,
+    "maxLead": 24,
+    "immediate": 166
+  },
+  "map": {
+    "version": 1,
+    "owner": 1,
+    "seats": 32,
+    "ownerSteps": 0,
+    "visiblePlayers": 16,
+    "regions": [
+      {
+        "area": 0,
+        "tick": 208,
+        "steps": 208,
+        "backlog": 0,
+        "copies": 3,
+        "lag": 0,
+        "players": 9,
+        "zombies": 164,
+        "walls": 2,
+        "crossings": 27,
+        "shots": 390,
+        "inputs": 1455,
+        "changes": 401,
+        "received": 163229,
+        "sent": 324948,
+        "stalls": 0,
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 42,
+          "bottom": 30
+        },
+        "id": 5,
+        "backups": [
+          3,
+          10,
+          6
+        ]
+      },
+      {
+        "area": 1,
+        "tick": 208,
+        "steps": 208,
+        "backlog": 0,
+        "copies": 3,
+        "lag": 0,
+        "players": 7,
+        "zombies": 204,
+        "walls": 1,
+        "crossings": 29,
+        "shots": 396,
+        "inputs": 1853,
+        "changes": 383,
+        "received": 161600,
+        "sent": 394846,
+        "stalls": 0,
+        "rect": {
+          "left": 0,
+          "top": 30,
+          "right": 42,
+          "bottom": 60
+        },
+        "id": 3,
+        "backups": [
+          10,
+          6,
+          5
+        ]
+      },
+      {
+        "area": 2,
+        "tick": 208,
+        "steps": 208,
+        "backlog": 0,
+        "copies": 3,
+        "lag": 0,
+        "players": 10,
+        "zombies": 190,
+        "walls": 2,
+        "crossings": 16,
+        "shots": 435,
+        "inputs": 1649,
+        "changes": 332,
+        "received": 158420,
+        "sent": 354267,
+        "stalls": 0,
+        "rect": {
+          "left": 42,
+          "top": 0,
+          "right": 84,
+          "bottom": 30
+        },
+        "id": 10,
+        "backups": [
+          6,
+          5,
+          3
+        ]
+      },
+      {
+        "area": 3,
+        "tick": 208,
+        "steps": 208,
+        "backlog": 0,
+        "copies": 3,
+        "lag": 0,
+        "players": 6,
+        "zombies": 202,
+        "walls": 2,
+        "crossings": 19,
+        "shots": 361,
+        "inputs": 1646,
+        "changes": 332,
+        "received": 159862,
+        "sent": 354000,
+        "stalls": 0,
+        "rect": {
+          "left": 42,
+          "top": 30,
+          "right": 84,
+          "bottom": 60
+        },
+        "id": 6,
+        "backups": [
+          5,
+          3,
+          10
+        ]
+      }
+    ]
+  }
+}

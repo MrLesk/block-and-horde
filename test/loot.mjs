@@ -26,7 +26,31 @@ const click = (p, action) =>
     .first()
     .click();
 const world = (p) => p.evaluate(() => lab.game.w);
-const ready = (p) => p.waitForFunction(() => lab.view === "waiting");
+// The private camera no longer contains another player's bonus timer.
+// A late arrival in this small room keeps a separate recovery copy.
+const ready = (p, count = 2) =>
+  p.waitForFunction(
+    (n) =>
+      lab.view === "waiting" &&
+      lab.room.regions.runtime?.totals?.count === n &&
+      lab.room.regions.runtime?.stats.replicated > 0,
+    count,
+  );
+async function saved(p, n) {
+  return p.evaluate(async (n) => {
+    const until = performance.now() + 10000;
+    while (performance.now() < until) {
+      const s = lab.room?.regions,
+        g = s?.runtime;
+      if (s?.paused && g?.settled && g.totals?.count === n) {
+        const world = (await g.audit()).copies.find((c) => c.area === 0)?.data.w;
+        if (world?.players.length === n && s.runtime === g) return world;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+    throw Error("No settled recovery copy");
+  }, n);
+}
 const hint = (p, text) =>
   p.waitForFunction((s) => document.querySelector("#hint").innerText.includes(s), text);
 async function dragRight(p, selector) {
@@ -78,57 +102,71 @@ try {
   await click(host, "host");
   const invite = await host.locator("#invite").inputValue();
   await click(host, "start");
-  // The first walker falls east of the second player's spawn.
-  await host.evaluate(() => (lab.game.w.seed = 32));
+  // The first drop is south of the second player's spawn.
+  await host.waitForFunction(() => lab.view === "game" && lab.room.regions.runtime?.primary);
+  await host.evaluate(() => lab.room.regions.runtime.audit({ seed: 32 }));
   await click(host, "skip");
   await host.keyboard.down("Space");
   await host.waitForFunction(() => lab.game.w.crates.length === 1);
   await host.keyboard.up("Space");
   await hint(host, "gold crates");
   const start = await world(host);
-  assert.equal(start.kills, 1);
+  await host.waitForFunction(() => lab.game.w.kills >= 1);
+  assert.equal((await world(host)).kills, 1);
   assert.ok(start.crates[0].end - start.tick <= CRATE_TICKS);
   await click(host, "pause");
   const guest = await open(false, invite);
   await ready(guest);
-  assert.deepEqual(await world(guest), await world(host), "late join must have the unclaimed crate");
+  assert.deepEqual(
+    (await world(guest)).crates,
+    (await world(host)).crates,
+    "late join must see the unclaimed crate",
+  );
+  assert.deepEqual(await saved(guest, 2), await saved(host, 2));
   await click(host, "resume");
   await guest.waitForFunction(() => lab.view === "game");
   await guest.keyboard.press("2");
   await guest.keyboard.down("Space");
-  await guest.keyboard.down("KeyD");
-  await guest.waitForFunction(() => lab.game.w.players[1].rapid > 0);
-  await guest.keyboard.up("KeyD");
+  // Move to the column of the drop first. Wait for the authoritative
+  // position so a slow browser can take an extra tick to turn.
+  await guest.keyboard.down("KeyA");
+  await guest.waitForFunction(() => lab.game.w.players[0].x <= lab.game.w.crates[0].x + 6);
+  await guest.keyboard.up("KeyA");
+  await guest.keyboard.down("KeyS");
+  await guest.waitForFunction(() => lab.game.w.players.find((p) => p.id === lab.room.id)?.rapid > 0);
+  await guest.keyboard.up("KeyS");
   await guest.keyboard.up("Space");
   await hint(guest, "Rapid fire");
   await click(host, "pause");
   await ready(guest);
-  const collected = await world(host);
+  const collected = await saved(host, 2);
   assert.equal(collected.crates.length, 0);
-  const boost = collected.players[1].rapid;
+  const boost = collected.players.find((p) => p.id === 2).rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
   assert.ok(!collected.players[0].rapid);
-  assert.deepEqual(await world(guest), collected);
+  assert.deepEqual(await saved(guest, 2), collected);
+  assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
   const later = await open(true, invite);
-  await ready(later);
-  assert.deepEqual(await world(later), await world(host), "new player must see the active boost");
-  assert.equal((await world(later)).players[1].rapid, boost);
+  await ready(later, 3);
+  assert.deepEqual(await saved(later, 3), await saved(host, 3), "new backup must keep the active boost");
+  assert.equal((await saved(later, 3)).players.find((p) => p.id === 2).rapid, boost);
+  assert.equal((await world(later)).players.find((p) => p.id === 2)?.rapid, undefined);
   // The original coordinator leaves while the collector still has the boost.
   await host.close();
   for (const p of [guest, later])
     await p.waitForFunction(() => lab.game.w.players.length === 2 && ["waiting", "pause"].includes(lab.view));
   const [leader, other] = (await guest.evaluate(() => lab.room.host)) ? [guest, later] : [later, guest];
   await leader.waitForFunction(() => lab.view === "pause");
-  assert.deepEqual(await world(guest), await world(later));
+  assert.deepEqual(await saved(guest, 2), await saved(later, 2));
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
   await click(leader, "resume");
   await guest.waitForFunction(() => lab.view === "game");
   await guest.keyboard.down("Space");
-  await later.waitForFunction(() => lab.game.w.players.find((p) => p.id === 2).rapid === 0);
+  await guest.waitForFunction(() => lab.game.w.players.find((p) => p.id === 2).rapid === 0);
   await guest.keyboard.up("Space");
   await click(leader, "pause");
   await ready(other);
-  assert.deepEqual(await world(other), await world(leader));
+  assert.deepEqual(await saved(other, 2), await saved(leader, 2));
   assert.deepEqual(errors, []);
   console.log(
     "Guest pickup, third player joining during rapid fire, coordinator exit and boost expiry passed",

@@ -3,7 +3,7 @@ import { Miniflare } from "miniflare";
 
 // Run the same room Worker as the public site. External relay requests only
 // reach the test stub, and are disabled by default.
-export async function localSignalWorker(turn = false) {
+export async function localSignalWorker(turn = false, html) {
   const script = await build({
     entryPoints: ["worker/index.ts"],
     bundle: true,
@@ -11,6 +11,21 @@ export async function localSignalWorker(turn = false) {
     external: ["cloudflare:workers"],
     write: false,
   });
+  // Give the browser a real same-origin document. A page fulfilled by
+  // Playwright may lack the address space of the loopback web server.
+  const modules = { "index.js": { type: "esm", contents: script.outputFiles[0].text } };
+  if (html)
+    modules["site.js"] = {
+      type: "esm",
+      contents: `import app from "./index.js";
+      export { SignalRoom } from "./index.js";
+      export default { fetch(request, env, ctx) {
+        if (new URL(request.url).pathname === "/") {
+          return new Response(${JSON.stringify(html)}, { headers: { "content-type": "text/html; charset=utf-8" } });
+        }
+        return app.fetch(request, env, ctx);
+      } };`,
+    };
   const calls = [];
   const worker = new Miniflare({
     cf: false,
@@ -20,8 +35,8 @@ export async function localSignalWorker(turn = false) {
           name: "block-and-horde-test",
           compatibilityDate: "2026-12-01",
           manifest: {
-            mainModule: "index.js",
-            modules: { "index.js": { type: "esm", contents: script.outputFiles[0].text } },
+            mainModule: html ? "site.js" : "index.js",
+            modules,
           },
           exports: { SignalRoom: { type: "durable-object", storage: "sqlite" } },
           env: {

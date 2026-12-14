@@ -1,0 +1,614 @@
+import {
+  COLS,
+  ROWS,
+  W,
+  H,
+  S,
+  grid,
+  rocketPoint,
+  isSlot,
+  isStructure,
+  variants,
+  PISTOL,
+  PULSE,
+  SHOTGUN,
+  BAZOOKA,
+  MINIGUN,
+  GRENADE,
+  type World,
+  type Effect,
+  type Player,
+  type Zombie,
+  type Wall,
+  type Grenade,
+  type Gun,
+  type Slot,
+  type Structure,
+} from "../game.ts";
+import { MAX_PLAYERS } from "../session.ts";
+import { Reader, Writer, diff, readRows, type Rows, type RowTemplate } from "./codec.ts";
+import { tile, pixelTile, tileCenter, type Data } from "./state.ts";
+import type { Rect } from "./layout.ts";
+import { readActor, writeActor, stride, walk } from "./appearance.ts";
+
+// Visibility uses fixed 7 x 6 tile pages. Changing authority boundaries
+// doesn't change page addresses or the way the camera selects them.
+const ACROSS = 12,
+  DOWN = 10;
+export const PAGES = ACROSS * DOWN;
+export const page = (x: number, y: number) =>
+  Math.min(ACROSS - 1, Math.max(0, Math.floor(x / 7))) +
+  ACROSS * Math.min(DOWN - 1, Math.max(0, Math.floor(y / 6)));
+export const pointPage = (p: { x: number; y: number }) => page(grid(p.x), grid(p.y));
+export const pageRect = (p: number): Rect => {
+  const left = (p % ACROSS) * 7,
+    top = Math.floor(p / ACROSS) * 6;
+  return { left, top, right: left + 7, bottom: top + 6 };
+};
+export type Pages = Map<number, Rows>;
+export type Patch = { page: number; full: boolean; data: Uint8Array };
+export type Stage = { tick: number; patches: Patch[]; events: Effect[] };
+export type Picture = Pick<World, "players" | "zombies" | "walls" | "crates" | "grenades" | "rockets">;
+export function blank(): Picture {
+  return { players: [], zombies: [], walls: [], crates: [], grenades: [], rockets: [] };
+}
+export const PLAYER = 0,
+  ZOMBIE = 1,
+  WALL = 2,
+  CRATE = 3,
+  TOSS = 4,
+  ROCKET = 5;
+const until = (t: number, duration: number) => (duration ? t + duration : 0);
+const left = (t: number, deadline: number) => Math.max(0, deadline - t);
+export const key = (type: number, id: number) => id * 8 + type;
+export const identity = (k: number) => Math.floor(k / 8);
+export const kind = (k: number) => k % 8;
+export function rowsFor(pages: Pages, index: number) {
+  let rows = pages.get(index);
+  if (!rows) pages.set(index, (rows = new Map()));
+  return rows;
+}
+
+// A paused countdown is stored as a negative duration. Encoding an
+// absolute deadline for a timer that isn't ticking would change every
+// player's row on every single frame of the opening build break.
+const timer = (tick: number, n: number, paused: boolean) => (paused && n ? -n - 1 : until(tick, n));
+const timeLeft = (tick: number, n: number) => (n < 0 ? -n - 1 : left(tick, n));
+export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?: World) {
+  return [
+    p.x,
+    p.y,
+    p.walk,
+    sample,
+    p.face,
+    p.health,
+    timer(t, p.inv, !p.health || w?.wave === 0),
+    p.cool,
+    p.slot,
+    p.gun,
+    p.ammo,
+    p.grenades,
+    p.shells,
+    p.rockets,
+    p.belt,
+    p.revive,
+    p.kills,
+    p.rapid === undefined ? -1 : timer(t, p.rapid, !p.health || !!w?.intermission),
+    generation,
+  ];
+}
+export function zombieRow(z: Zombie, t: number) {
+  return [tile(z.x, z.y), z.from, z.moved, t + z.delay, z.hp, until(t, z.hit), z.kind];
+}
+
+// Absolute deadlines make untouched timers free. A walker that is waiting
+// 20 steps does not need to be sent 20 times.
+export function picture(w: World, m: Data) {
+  const pages: Pages = new Map(),
+    t = w.tick;
+  for (const p of w.players)
+    rowsFor(pages, pointPage(p)).set(
+      key(PLAYER, p.id),
+      playerRow(p, t, m.samples[p.id], m.generations[p.id], w),
+    );
+  for (const z of w.zombies) rowsFor(pages, page(z.x, z.y)).set(key(ZOMBIE, z.id), zombieRow(z, t));
+  for (const b of w.walls)
+    rowsFor(pages, page(b.x, b.y)).set(key(WALL, tile(b.x, b.y)), [
+      +b.vertical,
+      b.kind,
+      b.hp,
+      b.pressure,
+      b.who,
+      b.fuse,
+    ]);
+  for (const b of w.crates) rowsFor(pages, pointPage(b)).set(key(CRATE, pixelTile(b.x, b.y)), [b.end]);
+  let i = 0;
+  for (const g of w.grenades)
+    rowsFor(pages, pointPage(g)).set(key(TOSS, i++), [g.who, g.x, g.y, g.tx, g.ty, g.end]);
+  i = 0;
+  for (const r of w.rockets)
+    rowsFor(pages, pointPage(rocketPoint(r, t))).set(key(ROCKET, i++), [
+      r.who,
+      r.x,
+      r.y,
+      r.tx,
+      r.ty,
+      r.end,
+      r.start,
+    ]);
+  return pages;
+}
+const lengths = [19, 7, 6, 1, 6, 7];
+export function valid(k: number, a: number[]) {
+  const type = kind(k),
+    id = identity(k);
+  if (lengths[type] !== a.length || !a.every(Number.isSafeInteger)) throw Error("Invalid entity");
+  if (type === PLAYER) {
+    if (
+      !id ||
+      id > 0xffffffff ||
+      a[0] < 0 ||
+      a[0] >= W ||
+      a[1] < 0 ||
+      a[1] >= H ||
+      a[3] < -1 ||
+      a[3] > 65535 ||
+      a[5] < 0 ||
+      a[5] > 100 ||
+      !isSlot(a[8]) ||
+      !isSlot(a[9]) ||
+      isStructure(a[9]) ||
+      a[9] === GRENADE
+    )
+      throw Error("Invalid player");
+  } else if (type === ZOMBIE) {
+    if (
+      !id ||
+      a[0] < 0 ||
+      a[0] >= COLS * ROWS ||
+      a[1] < 0 ||
+      a[1] >= COLS * ROWS ||
+      a[4] < 1 ||
+      !variants[a[6]]
+    )
+      throw Error("Invalid zombie");
+  } else if (type === WALL) {
+    if (id >= COLS * ROWS || !isSlot(a[1]) || !isStructure(a[1])) throw Error("Invalid wall");
+  } else if (type === CRATE && id >= COLS * ROWS) throw Error("Invalid crate");
+  else if (
+    (type === ROCKET || type === TOSS) &&
+    (id > MAX_PLAYERS * 4 ||
+      a[1] < 0 ||
+      a[1] >= W ||
+      a[2] < 0 ||
+      a[2] >= H ||
+      a[3] < -W ||
+      a[3] > W * 2 ||
+      a[4] < -H ||
+      a[4] > H * 2)
+  )
+    throw Error("Invalid projectile");
+}
+export function player(id: number, a: number[], tick: number): Player {
+  const p: Player = {
+    id,
+    x: a[0],
+    y: a[1],
+    walk: a[2],
+    face: a[4],
+    health: a[5],
+    inv: timeLeft(tick, a[6]),
+    cool: a[7],
+    slot: a[8] as Slot,
+    gun: a[9] as Gun,
+    ammo: a[10],
+    grenades: a[11],
+    shells: a[12],
+    rockets: a[13],
+    belt: a[14],
+    revive: a[15],
+    kills: a[16],
+  };
+  if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
+  return p;
+}
+export function zombie(id: number, a: number[], tick: number): Zombie {
+  return {
+    id,
+    x: a[0] % COLS,
+    y: Math.floor(a[0] / COLS),
+    from: a[1],
+    moved: a[2],
+    delay: a[3] - tick,
+    hp: a[4],
+    hit: left(tick, a[5]),
+    kind: a[6],
+  };
+}
+export function wall(i: number, a: number[]): Wall {
+  return {
+    x: i % COLS,
+    y: Math.floor(i / COLS),
+    vertical: !!a[0],
+    kind: a[1] as Structure,
+    hp: a[2],
+    pressure: a[3],
+    who: a[4],
+    fuse: a[5],
+  };
+}
+function cast(a: number[]): Grenade {
+  return { who: a[0], x: a[1], y: a[2], tx: a[3], ty: a[4], end: a[5] };
+}
+export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
+  const out = blank();
+  for (const rows of pages.values())
+    for (const [k, a] of rows) {
+      const id = identity(k);
+      switch (kind(k)) {
+        case PLAYER:
+          out.players.push(player(id, a, tick));
+          if (m) {
+            if (a[3] >= 0) m.samples[id] = a[3];
+            if (a[18]) m.generations[id] = a[18];
+          }
+          break;
+        case ZOMBIE:
+          out.zombies.push(zombie(id, a, tick));
+          break;
+        case WALL:
+          out.walls.push(wall(id, a));
+          break;
+        case CRATE:
+          out.crates.push({ ...tileCenter(id), end: a[0] });
+          break;
+        case TOSS:
+          out.grenades.push(cast(a));
+          break;
+        case ROCKET:
+          out.rockets.push({ ...cast(a), start: a[6] });
+          break;
+      }
+    }
+  // Rendering already sorts visible actors by depth. Only a restored
+  // simulation needs stable iteration order for every actor on the map.
+  if (!m) return out;
+  out.players.sort((a, b) => a.id - b.id);
+  out.zombies.sort((a, b) => a.id - b.id);
+  // Page insertion order can differ between a fresh picture and a
+  // standby that received incremental patches. Use a canonical order
+  // when restoring simultaneous events, down to the last tie.
+  const at = (a: { x: number; y: number }, b: { x: number; y: number }) => a.y - b.y || a.x - b.x;
+  const byEnd = (a: Grenade, b: Grenade) =>
+    a.end - b.end || a.who - b.who || at(a, b) || a.ty - b.ty || a.tx - b.tx;
+  out.walls.sort(at);
+  out.crates.sort((a, b) => a.end - b.end || at(a, b));
+  out.grenades.sort(byEnd);
+  out.rockets.sort((a, b) => a.start - b.start || byEnd(a, b));
+  return out;
+}
+
+// For an ordinary zombie step both peers already know the starting
+// tile, deadline and variant. Encode just the move, or a blocked step.
+// Check every implied field, so knockback, hits and clock changes
+// always fall back to explicit values.
+const BLOCKED = 5,
+  MOVE = 7;
+function direction(from: number, to: number) {
+  const x = (to % COLS) - (from % COLS),
+    y = (to - from - x) / COLS;
+  if (Math.abs(x) > 1 || Math.abs(y) > 1) return -1;
+  return (y + 1) * 3 + x + 1;
+}
+function shifted(cell: number, code: number) {
+  const x = (cell % COLS) + (code % 3) - 1,
+    y = Math.floor(cell / COLS) + Math.floor(code / 3) - 1;
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) throw Error("Outside the map");
+  return y * COLS + x;
+}
+// A new view can include fresh or already moving zombies. The first
+// range holds fresh spawns. The other nine add a previous direction.
+const SPAWNS = COLS * ROWS * 8;
+export const initial: RowTemplate = {
+  write(out, id, a) {
+    if (kind(id) === PLAYER) {
+      // Only a public appearance has this exact set of private defaults.
+      // Keep the generation that identifies its latest border crossing.
+      if (
+        a.length !== 19 ||
+        a[3] !== -1 ||
+        a[7] ||
+        a[10] ||
+        a[11] ||
+        a[12] ||
+        a[13] ||
+        a[14] ||
+        a[16] ||
+        a[17] !== -1 ||
+        a[2] < 0 ||
+        a[2] >= 24 ||
+        Math.abs(a[4]) !== 1 ||
+        a[15] < 0 ||
+        a[15] > 255
+      )
+        return false;
+      out.uint(id).byte(3);
+      writeActor(out, a);
+      out.uint(a[18]);
+      return true;
+    }
+    if (kind(id) !== ZOMBIE || a.length !== 7 || a[6] >= 8 || a[5] !== 0) return false;
+    const type = variants[a[6]];
+    if (!type || a[4] !== type.hp) return false;
+    const fresh = a[0] === a[1] && a[2] === -30;
+    const offset = fresh ? 0 : direction(a[0], a[1]) + 1;
+    if (!fresh && (!offset || a[3] !== a[2] + type.stepTicks)) return false;
+    out
+      .uint(id)
+      .byte(3)
+      .uint(offset * SPAWNS + a[0] * 8 + a[6])
+      .int(a[3]);
+    return true;
+  },
+  read(input, id) {
+    if (kind(id) === PLAYER) {
+      const row = readActor(input);
+      row[18] = input.uint();
+      return row;
+    }
+    if (kind(id) !== ZOMBIE) throw Error("Invalid initial state");
+    const at = input.uint(SPAWNS * 10 - 1),
+      cell = (at % SPAWNS) >> 3,
+      variant = at & 7;
+    const type = variants[variant];
+    if (!type) throw Error("Invalid initial variant");
+    const due = input.int(),
+      dir = Math.floor(at / SPAWNS) - 1;
+    const fresh = dir < 0;
+    return [
+      cell,
+      fresh ? cell : shifted(cell, dir),
+      fresh ? -30 : due - type.stepTicks,
+      due,
+      type.hp,
+      0,
+      variant,
+    ];
+  },
+  change(id, row, old, mask) {
+    if (
+      kind(id) === PLAYER &&
+      row.length === 19 &&
+      !(mask & ~46) &&
+      row[2] >= 0 &&
+      row[2] < 24 &&
+      Math.abs(row[4]) === 1
+    ) {
+      const code = stride(old, row);
+      return code < 0 ? 0 : 5 + 2 * code;
+    }
+    if (
+      mask > 30 ||
+      kind(id) !== ZOMBIE ||
+      row.length !== 7 ||
+      row[3] - old[3] !== variants[row[6]]?.stepTicks
+    )
+      return 0;
+    if (mask === 16) return BLOCKED;
+    if (row[1] !== old[0] || row[2] !== old[3]) return 0;
+    const dir = direction(old[0], row[0]);
+    return dir < 0 ? 0 : MOVE + 2 * dir;
+  },
+  advance(id, row, code) {
+    if (kind(id) === PLAYER && row.length === 19 && code >= 5) {
+      walk(row, (code - 5) / 2);
+      return true;
+    }
+    if (kind(id) !== ZOMBIE || row.length !== 7 || code < BLOCKED || code > MOVE + 16) return false;
+    const type = variants[row[6]];
+    if (!type) return false;
+    if (code !== BLOCKED) {
+      const next = shifted(row[0], (code - MOVE) / 2);
+      row[1] = row[0];
+      row[0] = next;
+      row[2] = row[3];
+    }
+    row[3] += type.stepTicks;
+    return true;
+  },
+};
+export function changes(next: Pages, prev: Pages): Patch[] {
+  const patches: Patch[] = [];
+  for (const p of new Set([...next.keys(), ...prev.keys()])) {
+    const out = new Writer();
+    diff(out, next.get(p), prev.get(p), initial);
+    if (out.length) patches.push({ page: p, full: false, data: out.done() });
+  }
+  return patches;
+}
+export function snapshot(pages: Pages, p: number): Patch {
+  const out = new Writer();
+  diff(out, pages.get(p), undefined, initial);
+  return { page: p, full: true, data: out.done() };
+}
+export function apply(pages: Pages, patches: Patch[]) {
+  for (const patch of patches) {
+    if (patch.full) pages.delete(patch.page);
+    const rows = rowsFor(pages, patch.page);
+    readRows(patch.data, rows, valid, false, initial);
+    if (!rows.size) pages.delete(patch.page);
+    if (rows.size > MAX_PLAYERS * 6 + COLS * ROWS) throw Error("Overfull page");
+  }
+}
+
+const names: Effect["type"][] = [
+  "place",
+  "repair",
+  "remove",
+  "break",
+  "hit",
+  "kill",
+  "fire",
+  "toss",
+  "burst",
+  "ouch",
+  "wood",
+  "pickup",
+  "wave",
+  "revive",
+  "down",
+  "error",
+];
+// The most common effects have fixed shapes. Trail positions are four
+// ten-bit integers (two pixels and two signed offsets). This retains
+// exactly the same rounded endpoints as the general format. Zombie hits
+// land at the center of a tile. Reserve 15 for the general form, including
+// any future effect with a longer trail, a subtitle or an off-grid hit.
+const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
+const EXTENDED = 15;
+export function writeEvent(w: Writer, e: Effect) {
+  const tag = names.indexOf(e.type) * 16;
+  if (e.type === "fire") {
+    const gun = guns.indexOf(e.gun!);
+    const x = Math.round(e.x),
+      y = Math.round(e.y);
+    const dx = Math.round(e.tx!) - x + 512,
+      dy = Math.round(e.ty!) - y + 512;
+    if (
+      gun >= 0 &&
+      !e.msg &&
+      !e.burst &&
+      x >= 0 &&
+      x < 1024 &&
+      y >= 0 &&
+      y < 1024 &&
+      dx >= 0 &&
+      dx < 1024 &&
+      dy >= 0 &&
+      dy < 1024
+    ) {
+      w.byte(tag + gun + (e.pellet ? guns.length : 0)).uint(e.who ?? 0);
+      w.byte(x).byte(y).byte(dx).byte(dy);
+      w.byte((x >> 8) | ((y >> 8) << 2) | ((dx >> 8) << 4) | ((dy >> 8) << 6));
+      return;
+    }
+    w.byte(tag + EXTENDED);
+  } else if (e.type === "hit" || e.type === "kill") {
+    const { x, y } = e,
+      kind = e.kind!;
+    if (
+      !e.msg &&
+      !e.pellet &&
+      e.tx === undefined &&
+      kind >= 0 &&
+      kind < 7 &&
+      x >= 0 &&
+      x < W &&
+      y >= 0 &&
+      y < H &&
+      x % S === S / 2 &&
+      y % S === S / 2
+    ) {
+      w.byte(tag + kind + (e.burst ? 8 : 0))
+        .uint(e.who ?? 0)
+        .uint(pixelTile(x, y));
+      if (e.burst) w.int(e.burst.tx).int(e.burst.ty);
+      return;
+    }
+    w.byte(tag + EXTENDED);
+  }
+  const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!e.burst << 2) | (+!!e.pellet << 3);
+  w.byte(tag + flags)
+    .int(Math.round(e.x))
+    .int(Math.round(e.y))
+    .uint(e.who ?? 0);
+  if (flags & 1) w.int(Math.round(e.tx!)).int(Math.round(e.ty!));
+  if (e.type === "fire") w.byte(e.gun!);
+  if (e.type === "kill" || e.type === "hit") w.byte(e.kind!);
+  if (e.type === "burst") w.byte(e.radius!);
+  if (flags & 2) w.text(e.msg!);
+  if (e.burst) w.int(e.burst.tx).int(e.burst.ty);
+}
+export function readEvent(r: Reader) {
+  let flags = r.byte();
+  const type = names[flags >> 4],
+    code = flags & 15;
+  if (type === "fire" || type === "hit" || type === "kill") {
+    if (code !== EXTENDED) {
+      const who = r.uint(0xffffffff);
+      if (type === "fire") {
+        if (code >= 2 * guns.length) throw Error("Invalid trail");
+        const a = r.byte(),
+          b = r.byte(),
+          c = r.byte(),
+          d = r.byte(),
+          hi = r.byte();
+        const x = a + ((hi & 3) << 8),
+          y = b + ((hi & 12) << 6);
+        const e: Effect = {
+          type,
+          x,
+          y,
+          tx: x + c + ((hi & 48) << 4) - 512,
+          ty: y + d + ((hi & 192) << 2) - 512,
+          gun: guns[code % guns.length],
+        };
+        if (code >= guns.length) e.pellet = true;
+        if (who) e.who = who;
+        return e;
+      }
+      const kind = code & 7;
+      if (!variants[kind]) throw Error("Invalid hit");
+      const e: Effect = { type, ...tileCenter(r.uint(COLS * ROWS - 1)), kind };
+      if (who) e.who = who;
+      if (code & 8) e.burst = { who, tx: r.int(), ty: r.int() };
+      return e;
+    }
+    flags = r.byte();
+    if (names[flags >> 4] !== type) throw Error("Invalid effect extension");
+  }
+  const x = r.int(),
+    y = r.int(),
+    who = r.uint(0xffffffff);
+  const event: Effect = { type, x, y };
+  if (who) event.who = who;
+  if (flags & 1) {
+    event.tx = r.int();
+    event.ty = r.int();
+  }
+  if (type === "fire") {
+    const gun = r.byte();
+    if (!isSlot(gun) || isStructure(gun) || gun === GRENADE) throw Error("Invalid effect");
+    event.gun = gun;
+  }
+  if (type === "kill" || type === "hit") {
+    event.kind = r.byte();
+    if (!variants[event.kind]) throw Error("Invalid effect");
+  }
+  if (type === "burst") event.radius = r.byte();
+  if (flags & 2) event.msg = r.text(200);
+  if (flags & 4) event.burst = { who, tx: r.int(), ty: r.int() };
+  if (flags & 8) event.pellet = true;
+  return event;
+}
+export function packStage(w: Writer, s: Stage) {
+  w.uint(s.tick).uint(s.patches.length);
+  for (const p of s.patches) w.byte(p.page + (p.full ? 128 : 0)).bytes(p.data);
+  w.uint(s.events.length);
+  for (const e of s.events) writeEvent(w, e);
+}
+export function readStage(r: Reader): Stage {
+  const tick = r.uint(0xffffffff);
+  const changes = r.uint(PAGES),
+    patches: Patch[] = [],
+    events: Effect[] = [];
+  for (let i = 0; i < changes; i++) {
+    const tag = r.byte(),
+      index = tag & 127;
+    if (index >= PAGES) throw Error("Invalid page address");
+    patches.push({ page: index, full: tag >= 128, data: r.bytes() });
+  }
+  const n = r.uint(10000);
+  for (let i = 0; i < n; i++) events.push(readEvent(r));
+  return { tick, patches, events };
+}

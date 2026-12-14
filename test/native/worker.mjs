@@ -1,26 +1,30 @@
 // Optional local load generator. Uses the same Room, input codec and prediction
 // as browser peers, with a native WebRTC implementation and no browser UI.
-import { RTCPeerConnection } from "node-datachannel/polyfill";
+import { RTCDataChannel, RTCPeerConnection } from "node-datachannel/polyfill";
 import { WebSocket } from "ws";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { checkTransport, watchTransport } from "./coverage.mjs";
 import { browserTimers } from "./timers.mjs";
+import { instrument } from "../rtc.mjs";
+import { inspectGroup } from "../region-group.mjs";
 const url = new URL(process.argv[2]);
 assert.equal(url.hostname, "127.0.0.1");
 // Confine the native driver to this computer. The loopback interface can
-// carry larger packets, reducing fragmentation across thousands of sockets.
-// Browser connections and public TURN trials keep their usual settings.
+// carry larger packets for the older transport test. Areas also send
+// large peer-to-browser images, so keep WebRTC's default MTU for those.
 class LoopbackConnection extends RTCPeerConnection {
   constructor(options) {
-    super({ ...options, bindAddress: "127.0.0.1", mtu: 4000 });
+    super({ ...options, bindAddress: "127.0.0.1", ...(process.argv[3] === "regions" ? {} : { mtu: 4000 }) });
   }
 }
 const timers = browserTimers();
 Object.assign(globalThis, {
+  RTCDataChannel,
   RTCPeerConnection: LoopbackConnection,
   WebSocket,
   window: Object.assign(Object.create(globalThis), { setTimeout: timers.setTimeout }),
+  document: { hidden: false },
   clearTimeout: timers.clearTimeout,
   location: url,
   __SIGNAL__: "",
@@ -40,11 +44,25 @@ function sampleDuePeers() {
   timers.check(now);
   for (const p of peers) p.sample(now);
 }
+// A busy batch of data-channel callbacks can also delay local controls
+// during an area run. Check the same real deadlines between callbacks.
+if (process.argv[3] === "regions") {
+  const { rtt = 0, jitter = 0, stall = 0 } = JSON.parse(process.argv[4] ?? "{}");
+  if (rtt || jitter || stall) instrument({ relay: false, rtt, jitter, stall, audio: true });
+  const dispatch = RTCDataChannel.prototype.dispatchEvent;
+  RTCDataChannel.prototype.dispatchEvent = function (event) {
+    const result = dispatch.call(this, event);
+    if (event.type === "message") sampleDuePeers();
+    return result;
+  };
+}
 process.on("disconnect", () => process.exit(0));
-process.on("message", async ({ op, id, code, n, transportOnly, tick, layout }) => {
+process.on("message", async ({ op, id, code, n, transportOnly, tick, layout, action, target }) => {
   try {
     const start = Date.now();
-    if (op === "add") {
+    if (op === "regions") {
+      process.send({ id, rows: await inspectGroup({ action, target }) });
+    } else if (op === "add") {
       const first = peers.length;
       addPeers(code, n, transportOnly, layout);
       if (transportOnly)

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -116,7 +116,9 @@ async function fingerprint(paths, cwd = ".") {
 }
 async function gameId(cwd = ".") {
   return fingerprint(
-    (await readdir(join(cwd, "src"))).map((s) => "src/" + s),
+    (await readdir(join(cwd, "src"), { recursive: true, withFileTypes: true }))
+      .filter((s) => s.isFile())
+      .map((s) => relative(cwd, join(s.parentPath, s.name))),
     cwd,
   );
 }

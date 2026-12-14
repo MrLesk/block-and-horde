@@ -6,9 +6,9 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const remote = process.argv.find((s) => s.startsWith("--site="))?.slice(7);
 const relay = process.argv.includes("--relay");
-const server = remote ? null : await serve({ port: 0, test: true });
+const server = remote ? null : await serve({ port: 0, test: "previous" });
 const url = remote ?? "http://127.0.0.1:" + server.address().port + "/";
-const html = remote && (await bundle({ test: true, hosted: true }));
+const html = remote && (await bundle({ test: "previous", hosted: true }));
 const browser = await chromium.launch();
 const players = new Map();
 const errors = [];
@@ -31,6 +31,7 @@ async function join(name, whileVoting) {
             "bye",
             "turn",
             "restart",
+            "release",
             "leader",
             "claim",
             "standby",

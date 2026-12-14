@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:"
+    />
+    <title>Block &amp; Horde · Simulation benchmark</title>
+    <!-- Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+==========================================================-
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+==========================================================-
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting == in part or in whole == any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+ -->
+    <style>
+      @font-face {
+        font-family: Jersey;
+        src: url(data:font/woff2;base64,d09GMgABAAAAADPcABEAAAAAsUQAADN4AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGoEcG4ReHIUGBmAAhHIIPAmcDBEICoKbJIH+WguDSgABNgIkA4cQBCAFhDwHhiAMgScbCKAlbFwtDLqDH0mFj5BrZtRGbFKbzFTVY3JjDKxBrbsDsSCykEWOGoLQaORoQSaRhaqMa4IWPLAVpab4JR0+OIuW3qYmq6jYLE76MqF9YYh+8kfr+ckXN/KzNov/4KgDzS4UPLYgbvpo+UGChu72Gdg28ic5eW14HvC095O269RRmXwCOvJgo0TIWs7egzFA+ox75JJratHIClkjCbyo/asrL9RUCozeT2UKkUOyd/cQ9IPSUlFvUaurRr5jAlJX7vhs2RaYPqwwlMRFFdZMiqbI/6azvmy5UnsicOwQWyGm1REI0kjtQ5ktpb579nZh3u67z3EtrJXa4QWFDABqE+wFyNgd4JkAkSYERuoK8G74CfwaBelL6tArq8fXKlOVDCT7/wjOHmfP+pVqfb2XmSUUBNEcrtQT/rrq3GZ/D+OBK6tNHsJn1EmIoY1iCBBfO9GqfAFxZ+4qwb/3yi9HREREXRVPVIcOf/gI4KlgTdN39sBo8JbqJ0BS/2YedqW+uRzsXNr/v+nqS9+tEqCGb8RY+v+/uzNe3/iTex9EG2SboWf00Hsq1aoKCVAhGESbP9Cz3QjauDN69UqaoqTZwzT0tGG+79YY3+ssdI+jx8Iaa4LEmyDazayJjQ3CDTeLbBptnO+xprJOGgGLsbipkmN0vn7Scfl79z8BBR+g5XbqYyrSENIY0u12Cdu4cjmP+T+P0aotLiqdagR1UK8+F1PNUhGcdD4+d9u2hiepyS0AJK10LoKCic1/rqNRcEUwItjiguCGG4IHAQiBwgmRIglxShJKK00oqxqhpoaExhoTmkompMom5MoltNGW0F4XQjfdCD30JRzkIMJl7qAiCGBEQbjMdUAAGyFKUGqMt4/XTG2vf2yPCR2AYOFzTWBEKtbTCl8xGCkG7y7tQ9wrO6IkN89OJhoe3Eq0MpJyf5EexXuER85TsA94drDFnhEHXLClDxyv98QJn77XhQDpSqXpZvqafhDqlSeMlDOPpAfct55AoMuFG9zhSPskxOpNYry+lJlM7s2Zb+zYC4czEPWmr0R98F2Nnde+RQgAM9QvC9MrZO6RGOORw3SDKzGwL3fAhKnXC++N+uKPSgXVGKipFnt1NeTAJXD1ErlRLgMYZWpmeG+EDmaUGd9qEcKizcy6eCDnO3K/0mRWVa9GRL3BzyvXW2FwuLne4udDYr3dO3FH3eZ6x8MtwkHQ7VTRoW+9rmIIZyxSSX12Q9ZNu47UuL1t2ZZKO7PMqxR7vLXbV8R0lWGO0l6ZdqaNaQUGSw30rTVJ5ySmVCKikwjf2c1a5pOukVL8kVTwDNjgv7if4UzXY/n+3iOY+EgKvij4kchghV2nQzgjBmlGVhaa25fBtvM6ntzx+BBWrXF3DF5pfrAJQZiLok8IAWzXC9YXJ5Pjwejl0q3op1UEZw80dEifJrXWb6hnR6GpXiiUtx0p9wwIZmjqGXAkwbKLAHW2oryDWGYd+MacFe4RkXx8nRKciehBHa/WAQWvDyyvKZZ8m8sGQp5n14P/+e3vJjiIFnTocv5Hga4wPcAUAMVcvAc0FECBlnBFJVmvTkn9yVyBhg5f4pXV3xKWsYaNbGUne7CIIkXTvDiu3FbuqqLqVKPmqnlr/lrQzbBuOW1tYL8QtlgAjSLKsZBlrGA9W9nObg44djTrRVWvdNE8Nd/XLus0lHcH6YnyF6FFLIH47/Xf8F//78q/y/9OP5wM8LBP6pT6Ja8H8+/vQKgAzB4CT3kLvOczXwGko82nI9nJ94M9iZnsZAFHucQedrGSVcznJFNZyhQWMo3pnOcs55jNbgQbtthzwBU33PEQqo0HoBEoWLRYceIVUVQppZWR7m/IWhaxjous4B4V1FBTbXU10lgT3pxHkmQpUqXLVyhh0D7TtVm5ux56W81h1nCB/z/sLI5wnH3cZT99bOUAjznEXubyhL62MQcDCjqM6LHCmh0uOOKEMz544oU3JoKECxEqUpjTRCipmOJKKEcM7VRRUSXVVFZVdbU0VE99DbTWXAst1ZEmW4ZMubKcIUcXHXXSWU8FeomSZzNbWM9GNrGBzezpTJceUl5Lh+nIzC9Cea+YYSnc/xiSvgQKwrUfKbB1A/7zLcqXvzxrmVVRwxLp2lMw460KKixnMjV5S7gncOkHQMCDq4koSViyJIGKFfuoIsX8XIzGYNQxwhHwV8xClLtsPuAz+fEK9BpqPV2cE5+tBkEQeHDMLx7nNTMHfwyNHhMzQ9wQQZHw2YRw5hc6xJEwGsIzRIcx7kV/Ooqz3q+vIXPwwxmx9Wso3vPx0WxEeeItRVMPf9eRM83rHXi2/zrDlMPW+47WvSKriThnkbNWP2a4wrVCH3bBEul1viI9Ew6C6IX+bjRQY30zVTUrwaSXzwgXnjClroa93FBjrXptGm+CsDQ+wY0EC9V5VCJHFTzS70TGuTitKVGMQGzGOajwfU/FcFQNZ/JWiWY15UvdL5AzlZWFQw8+16w5dbxLpfQ/T1Cy7YNhjtR/g1fIya5kElsHPuyb+aF6UasgO/JEjqGEnca5aiqUGi8HEKYYqbtqhhMQ9CtFCosl0XKYin0raRRAD/Dz2Q2GBZwrZEH73dBnj6TTQfMDH7nCzhrkUWdR1uvhiZEjBE5sBoySETG/0A5kJmMniVmxizVM0USz/de34js2z40CAO0N8uOzebRznxfEyb63xrBaWFhvgGZBmPBd7GsGKdEMYIBvHp2apwynDLbgQgZjhUIugxfkUXGDYZmMyBAPSDNM/Q+RPGqYbh37jN/1+py+j2R1QJEtB37r6D5v8jczkhylGcL8ZCDsqonmjiHnequiYLoceIDgakRxAxTNfZ8vXTWx6dIrGXMiaFvJSe+zxoSE1ECqXZUBPmGQpgI+ExVk+s6bASJGT8QJgwEh9PgdFqNr70GYHHuGDYcR/YajzyCaOYTrZBJBCCIwcg49ij5tonmOqg7/cUxBa8ZphphTMzEZCCUNAaUMEaUNjDKGhLKGjHKGgtYMFa0b2phTCfWrUp5tHXtBQ/ScKMfXpD1d8dh3r73dZcW+/1wj1doq4GDcQjS/vMdKwQZ5IFAAAgYQ2AACJhCwgMAmECgCgS0gYAOZLFVoZyvaqQpMztCNL7vprKAZS3z9NeNS7pTcKWqWKTBBJCsSP8q3enCjMMhRhd5Vsl+esO1sq7KdJRSb+JeK0KpemsDmyRrFO9DlOl1TTSbhPCIHhla3JsT/AwCA8Tf5mGsohvNzpUHRYgJ9mMBlP/5l1KTNrVezNWyCiM9i923TLEDcRNOUCEaifGgjve5JPxXhp0Zw9zXc0EIoFrX5zE5FiK8SXR6bdzLk0bMXRvTwcpFKArSpRV5PdxCNr22UDWdZAmdysiY78OeYPCLmX2w9St87kZ3WOZJhfYYyDpT5tSqC0NEFaQXMw1wo8ThvB/CYMZsIIudrPxIFiatZMo4fjUGdjxcrV+cBFg24yYqcDsgdnoi7lsxIyWOJ2DoBw8yIjoloTZgB7XI9GjIIFCRLDUvbOu/qu9RNA2OKR8QRzA305EwoyQcTrnyDVuxSyw4IQLJwb142vXkb6xY6gVqms0gJY77n3jwT4lklwv9ufM83Pb3DrJIUTGD/8OgJ7vfNhXq02mQXRR3kdYfve2jOmo/cAlvfY16xU46267hit0xEYX4tMbWGzaDMG7rJcnK+Aq8IKOnDkd48et54du4uaNHIR9/Vu1XWsemGN3o+/5uYMBjjwRJ2x1Y+mjxXClYhor0x6JSEZPa9flWwcsuQ8POHg2zsmncGSO6BSCjesN+Yw/2nVQYUjaya28RRxfaIjq+D+ER4AuOUJso5qWZznsfrjNNqYDPUaqCJIahptwDNDEHNe6E2tDAEtewWoJUhM1uX50B1ALMpKKFHgERTUNIFIJBsCkrpESDVFJEWDmoa6ThDGd0CZBqCsnqhDmQbgnK6Bcg1ROZBghpGPslRQY8AhaagNheAQFtTULseAdqbsrNDmakwebJjK88qT7FOUFV0vuAkg2pbu5RZzKhrh5jdOgR1H6KiR+gRqwg9YxVFL0WfoDd7Qn06BPXtENRviEpP0D9WCQbEKsHAWCUYxBQa3CFoSIegoUNUVjAsVhmGxyrDiFhlGMkUGtUhaHSHTI6J2Wy7qv2a0+CzWaeoNS+kZwIv1ZUvxpwXNWS7+qE+W00QiwUH+P0ekSQnQVa/lEsq3NYjbaLZM+nSm2pZCSKpy8or/3vOfLbVLnc2lDdAbW3TmjmoYZiWWqnq5kjQsBb6WkGmAgEG6B4HIIiKClyrbC4UWEwU3KqvKMINs1AD6N6Zxw95C+R+R4kafxgIuAzhyqxcOWfNPTM9O8UKkXESJ7GvGJTX2Ar3pgDfpqAfShNqf4cFSV7Fent3Q0fPfuOzIkQjQLGLI6QVHlJjBYOUonFg795FBcQjk3JV3MOHu1SpE12S9yozKTkuX4T3v2auiuryV4+a/U4cOLegrY69a3WjEtSFeDJ8UxI2EjK6IWaqrvS3G9AOd8PsUpS8uKxCPKM/vEbwy1QavoLQ1O87X/bkIW209XmWcTHc8J0b3T2rGYOrTMKx9i1uTB28IKCLX7+0/wIw/mZ2zEHk2wzebWoeSdF6bZcQejTsZjqudd+JDM8UWDSCMMec9UIUMKezCB5UISvJjVI+Do3dfNmHXL8yWwaorVMbSNg11wScsUQJXQZgELw7rqsk1FsmN0hmZsebLCXJvFx1mONKiZv9P9fQHxr0nG67zxV6FQ9VXYTQWv6uBU3G+NTMwthsz5YFJHO9jcdxcK/KClBYk/FgmXPjaezooLocjVrLO/9jI6YLZWTAsrjK+yImqcYwgYSt5m16ArU5eRDd2zC0LDyJCEXN4bXybvIlvzVvQyPR6pxTigIFMb4KkMdomo0NxA6XWAE0iAMGRX/ljl0ebgvxFeYoDMp9+ZProBG19xUP4XP6KA3Mzc0w/9QuA0dxGcMsqlLHTRPbsWwsSE211EeddP6s9zdRqiNtzin2reUXCyQaINbBwAa2TVf81TLxoCBUtnIbS0sqAKmJ1jWpHMQ0xDTXlg9RaexXVW+zci1koPYUvuXeqFK2nPF2XDiCmOyPwiBBuBijSW+O/vgZMNBd/pBfeuK0eZQ6WwGt6YvIcy7S3GU+XhLafpJc+DwaGVD5UARjd5Zb8lkT8UpjwHcFwPwuApHeoCFfb+ZCodHXkt7svc65sETOtxvY53LLtuHDknJHtKTbcgbXI+pW7GBPUKzrltWnicVXTgXXauUdhA0UFofG4PmA1fImyuOxLSsfc1EkfKby7E+DPhaqkxIHRVcTg6gbb/KaSxKGWLVIg2mhZb3GM5ZiHle0Y/Z/7PNE+M1k2Ldzsjj/+Fv+wlIHZnIkuqQpNKqSTlTKJhjzxZ94TDOCcQpoldKYmUxhe/Sg47T6G9JV2GoUbs8/1U1VIIkiBS5qtZJla5TmLjEzq3nmw9lguRWvAVu7K52Atxjx9uWssiaRX/uEhVsWCiCCytKQcBSFgQmhnJiJnvnKCQPICjhdDfLQZyi3LXW2Q9LTcryJ/dtDXkSzdrVZ7jkGrPdFJM1ftJZcszbrNR8+x5LWqhlFjpebINhytd9aHNOMyHeZrAFnSW03GkszWC23UvImKLtN71DLiMXzcg9YCOm9Zarw5C9TMQjWtRKUldkUVKrU9GCeaPOCTbA7su5+O8D0VeahfbtTPrQ52DaVhr51n9ucnQvimpvi52TA82Z8iH6UYl8d1VkDp4/pqEwhfQe9mPg0WlRQhbvUhuzChbIzA/WFNtrEEpYgtLroQ9t3CTLNY5wan40hcKhW1cXa4JNXKr9w3CIjbpmmHiyWsTUAXNEdaxlzaJyIDVIiteXF+xsUTYvEc5QGy52zVLRmrp6agSm3LevDHiasW2KXNMIkHP9ijRV/a7/f58pkuiyvbUd9b52WA3V54SwuhiQ5fWxmO7pXJExFCigJBzAeczMTJUIj888QUJ+hJBrqmBNNJE3c/ecG/4kST5Sm0nFiZ9xEhZAfG8lsjNSUZipNAENU+7cPnwUR1Kd5uyJCql0aEeL2JbujNbh57eDmoGv01gOiVLNapM5kmdWth7bd79C273yA/zbY8gOVGqDjYBUl+yuRCy07nR84FAZD65czuKVq0VRddpPddLOKAwxQb2i9sqwZcfdoiMiSfXvQ5E2NrVNI2y05+IEfcxvvrOshvlvnwejLz/wRNpEUrXuruRce/ek6EXgsaFezmLK9/GTYcpKCfvfG1aPNzB2bvcXqRBGccB0g5t17UTcjgjLm5juLkVtDcZZJ+42bZyGRmKOIyfEhASKVSJn3AYI4yTLHGw6MCwBs2PBGOen3ok+G3SJui0LdSZLAJd3svk2VEDO00KxYH9+4at3BZmunK9w1hfdGZ57moeWTgf29dmdko9bOIbTvfkqqqcI6DGxPwYUL2uUnZTE25PChEPPqfWfej3v2X575UPKHDzkZ0wt2WdhYsiKTuHeJ6pRZvVHGZo+d+oUnHj5k3eFJSV7GJ9QOmmwytKyyTdVQZYzyHOqLyOBZyjPjiit8EkiFbBCFbZAtOzDiLk4txoXdwht7xFS8CmVkF344PVsKA5q9HbuWdOC8T6+1YBbznonqkrx/HP3Ah36ak8yqwvN9seYvWYL8dqUFhFD5pq02Sais9GA46TD3eftyfH6mZAiFmc2p22ICAjJAXPaxtsinwUOsVxeUONLiWXdJ0U7pEYTgqo8xiIF0dLYqrXOfqwUQgRJjfOKQqE7tDk5EylhFdQ432RqhI6XCHH5uYqJK/by7piMqP57hLu8l4rtexGPKGa4JlyNTNTZAIilZaFXuU+W9llKZqEACqqOy77qicOIHGWC97o0aIsrWjP3TmcViQfDWcTgizrrNTtE+0NsELix6PmKF907b9LrBA5+zzk5rajF+nu8/LC31Q3qNq9b9hFTEtLB6Q11xydf4z/WA4/bd1a0Rb6comMiHfuikOT1VI9OJuKgMYeGC0hlT6EmWGz75LCSll0KRJtxHta/J6KQA2LaCpRf7PDfVMFzvbnMVtAdUb2LLo9VPtcYmr0dKbxN+J0rNfR7mCC3ufZhRJ2D1KgAqVDJnUPWJ0pPrDZo226DtQxWHaN/wpdkZR5QcJiRMcUguHgyAwxWdhegChevq4E9iUoHtiuMUHg6Cj6xwH5jJ5EosY9agt4XjeJ5b3QPWXUsSVBcDAJP7fiIxYIGGgGbq+BLzkeB2C9P5N18HLDzXsSYfggjPiWM+JdofqO1vYW8MVefIF+OnGsLHx+7IHHxPBi/AidVwVUzekQwJbptf3CVNKZ91sZtKjzh4/TPRDRD4REYrCERcRvTi58nrsLyKDIUfAyc4ar0WQGa/OPMgiRKimnuxqgfwScFKkz1owiaxAqEE4jCSZeECGpUTRKYTan735ej1ExCR3gzvPprfezW8tO8jOjkWVW14h7CT6btYJT7udxCNiutfcb3VwsaN/8zS0x3EimaZ6evzX+tiMJXi3+t4RqderzAeIS5MOCCwRPePo4nehP7sct9Qlpc/dd9GxJxsGaWMcl/UlNKp5KW5+2dLB3LK38M6TNcicZaEA+yECJXCHvNFZOU942O8660OPn6gjxT53GcrNMwSEGLFE3mbU2AVpVX78XT4McCWihg1H8ESvcmKdlaAKJq6DXESHZp4XXLiJ02mJ/Qt3s03L7neiztWC5Ibe8O/m0RN6kU2tbmLEJVY65dDIT3vmlhRz9AQmZM/vfSnCMCEmyGuX5TXUIZcGLUY40UJUcLiT+BR/xJd94rE+91P+iNz+40JkydjsHqkM7ORKi0I18jgiHRh6JZ5dZDBFHGfR3PkVn0sXsg1YWLsenwg8AO6LJ2Y6srowXUxIoqEg6tk5JEuamh6aUNrbpfb5IuXnB0qvbOISfl6mVXML5BG5qmzHx2L3jo8ecDpvqvpsZ06PnYZ95eShspN6ap0GRfK+FW8ypGCvCCplPdjp9MPNjjetCcthzc+KlXQdK0/VuGST2OYeXaGIaUXMeI2MyQSHF0xPofhA+YqY1WQGHjJ/xGvckG1wVnLxVXe3tBtoS9ZQlfEslQQmeGDWaXkJRXxIF333HrQu7MqEUXmOcrXcKo3v3D+6zWSHUwmDxm/7US0O5ZaWlEH2NMihbar9rkQykp0xpx1GJIYdpE5EPZhFfPSppOYnOlRFFTfIZxUktKAnL8y+CtVz60t63gIJv8FkIuNl0RyIGZR7Iw0wwilDFjUqfSpeNWC8aWcxE2OkrpX3tXa/QwklZVXXjaRy8hQnIyyqQkkj0zbKfYWpy1NksJbcbItuy4sctqjzO2LPMgsicazxbhYlosgnyIu5v1++FvRsmAay5TwxSKZ36vVfqHHpeW6CtXEKFqOi7pZ5rFzG1fHq2Lma5oVWgI/Hjfy8CHlv7aG8iYqS6/s9SHwsKrZxWenupEtu+8Mkuho/sH6B/pP6yIghJ2oYifQAwr0Y7/XxfwPvrKJIY0lS+kGYsixD5DXd6sm+xrp5T0AhIcmhC3c6/f3v/e/etlyzWUKP/3KPn1QgIpeHoQfkQm/cp783B2oZap95tz13bWEA2q4vEdm5eFTylbu5JeFwP8DwPLPLf8SaAIBQa+xhe9/ZV8WaIRjNV+/N7okrkdx47rEtbswtWXqiRAg8VxSvKcVM963R4DWtkZO6beWeXc1iYLSrp+s1/DDr9P/79/9daBQPHhSeIjvPQh0Be4zk6/cLnnrHizzZelFStd3r2/lgFku7wsxzo8Q87zN95qHxdy+Qj/gc6OxHHur2BI+OsaXL7+3HVAyYFKCFgoX2juH7DIV2Pnj86+3dAJW8LMokd4V3znWxa19IecuUUONr7riSkrLI8yybAsRe7ncnmoy4LY3pEeMzftcVsGr9wOiObYesGEx7dVzmnIfUUUu7u7nzYRIenhIaUsau1/wzqBQiW7r+EkGemMfXTSKIDHl6xdIzae+UG+8vtVr94rL+nbpK6WQxPuXFt/t1+9Gzusjwrpu6/1FaZtOuvG9DXxhyMo5ytw1pCmmLcjVatBDhuGM8cVreVImGP/PB+9GLocmOKxbvMEkoEJ9CIPz5jqBZv1UqfgDwm/+ntHMiYDNCrDQo66ClLU47D9TZpEHqGxyr9auWpg8gI0Z7ZznNM3PHgl00TwkFRKRhx9YpuWfwlu3lI7juA7Y0A4mS52fB7QX8/SC29Zkh8dem5hsg3vzbp0Wgj0BUUoXHgcILjp9Ln1A0U3vNali3gacurfwgrHGU9bFMfwkua5GxLDecKX4c4ZM5+E6hZroACP2QGSHmG12r9nM4mBAO5wvA5ZrwuPjMAsLBhJFZZOKK0g7uvGulPDhR7fYjc4EeYJcw9wasJMqcs1QcXebuxNXAYV2vIWm7Yb8lVposbZulmw2jey26DDyW6J2y1I3Mt1tauKOMlu3w+ADt0hlBteZZjUrC6FaR3YpT0SaY89xN16zblMbluXEJlh3o2whAFIWzLBP+UjeHnfhh3ibM2op+STzATtBzajmFQ9nK0bqUs1GljbWXAacvIn2tdESa4IqgfYBhDo9qoqeySB7GP6+iEvC974yGrBnWN4MZ0irRRiErxIrAqa03gFH9dA+kkQwKUwcZGsjj0zJjzeEDVuzwgSDoy1m09llBExQbvSKEyH8uLRpAE7YB7iXJqyS6Ij7iXyfUeQsuH32wvEBLW5R761B5can19RPNUWKraLOr8pQaKWvZskhIWJHJ/nQjQUxPpeZWtBUVhs0YkCglR23N50PZ9HxqwwjZtnBDgw08a3PdmZnAHco8igb9SYQqVduciRxqYMaP6jat3CI62h48lAz+zu9lj8RBtVObHXebMyMdoRoDRIjT+4xuesvm/oIU+tW71LAfjMgj1vShOhjOCNfin9iFiyIC7BcZccPOJ3oywv0fc8q/uW98Sk113Iu5HnOz03LwFEPAOKYVVlePGc9K9ccZnbygLbWPL/g3jQbIKGGvSI3tz93/ErszMu0zOfBtG3Tcz6AVIpis3aLpbuWuGOWl60+YHLGa06dCSvGmQa0d5m2F3xkmsJ4R7V6nJqgo3UY6NffqT8l7eNW0o3qWqyJnfvlLNRWWj1XyrKUp0EDjx3u4YzJxW4344MHJPdw07l9U8hyccqANrayvKAR4i350hJK/cGLzTl/Ahfw0gk2j62fu8VhubrlcxZmtim0rmg8oMXLezIREQzoeu636/SAY9qme83rAh0OuN037wY0Kkik3fo1dXjGelku63mO5XpdnpYJSimTjyEXnkuEqrbHOsrJWQa087JcX3CTdWL9zURy3qUzEwMQT4EQfej6AJwVOWeHG15QuIRyzXYm1w9oQ4gYEFj2hWyv/XCoee3cee8a92u5/tlIVzMguGZzOuEYuhKpr9kRHfOCIM9gpS/4GB7CMTU3dSomZLIHwD3aEqu2w3a7tXvNbspbGQOWb5JjIeZ2Gy2IDzuLcBZdVwPMKmqHTOcHFjuwgn2ZGdFPfo+cq8nCHjBoNu2GlLzrECTppLFUFEm4FdbD2gaZhHhSLRiNy+JS3LpY+IEEfyetB8EQcPaI8JAgIzJJjp4KEQboo7CfQTcyV4qd2Vk5E6Na0IS0KFC8zc3y6e1wVgZg47UUgUPrap3tL8FCTPMcT+tTlck5HQgU0emoEAKAThFqw0jDtqQ4D6jfIuS2ZMTtTEDVdNl1nRjcJ7EaLuiLmXC+Vnc6DOr1ujp49qp4e5i2OqRVG7yrA4LFK+zxX1FBi4meMeFpYL0i7CFZlIgFOe+0itqAIBWJj1etOaoP9L2cmKQSVnlvPdG+9EafWS8ST5UzwRl8CsxQzmxZg9p3ed9IB9FzM0B7hKhYr+agacULB7TPc37Bh9+sYZRTWxo6o3hwwDJRDAriYXrCXWGzW9rnnZYjBgSeUdhzclxCeSI3cnzNKE60OVrPeB8OGZPtS3k+gCaW3YbtTc4GNCq4hVF1pjpzsVmvqfse7SqaZECySn4BuVSepNSKkyHTcldQoKWjBdbFDdDxpI8evujzk1nUAe3LLAMG86rDo7UBp19QB7TabDZiuxdwp+BJhiMBN6Ar6oax5SqEI0ESbCLs2IMoBoX0W6RdLM7vKpY5LN3Z6OrsOjOrWGgxkMNk89Z6+IkhxH4vt6dQBzTC0408RM82bqZcdgsp1tS1C/Macx8xGYLas9s8lNc1W1gP2lqJf27anhohBtmFU4Cyp+p82IUfZ7OJvpnvelrK2KhclXM7AvVZqYg9kibYGLzzUNm63JTd1Cem2QOBfRhVVQ19KlENBSlCL6qxCmmNRQqwrmqX2nYHSp7WUNIb65Zr4pzX+L0S7mbiiLHZz757kD+rk4fERCudxdXcHmAj/3C+/RRbxPYRIB2eZNpeCyLLwTnlug1vXQyon2c6/w4A4bcegfPiPhlqwitNCvwDqfNBCafrAQMPEqkW1zFBQoSeIB7pmbq6nHat7SBRl7VUX7sw1Qld4zV06tlB03wb0E60+oLgW4AnH4AHcXsUjcIoPXVxsD803l/fT+hdijnA+5xlRkNrLQpWKz66k77mpK0VJfjdxDSX6dMgIVAmi8MRASqp4qrfLtigJQau2vxPf2QCrRBRXxPI3M/Om0UeawjEOBxnxmBppR/JjHzVRkwt4g4PUpmLy0bZPaZ+yJDWeB/hoX5vfPvgY0BvMZqb9KoLpS6FdMIxOIqqBnbvNfoj6ixOx+Y+YqzNG99FveHbArYX2q9pIcQaPgNWmLLplVxbGEwnHsWWw9UIpre1qj0aOD6KuW58++DrpGjjaaewZUUoNLHl90CVEpRzwiMEf7JM23UlJbEbWUIsFevcQmKItnAx4LThwwD92+xNTGHfAiuySg7oAPQhEQ+r2EY4qxTsU6sbcJqQeWse7OkiN1YVn/8q22WbKyfwOSo3EiiF866F4+26o8jSHJnuwdhT+M69xaHwn19HB0XCghJ3qkqY3OLruXEyyhWI13uLpNJmBJgqTUI9ittG2N6Wet3njjfet65kt5miZ6N0RCMtVKHA/Nii1+pehoJYGtRSH8Xp2cGNb6t4B/8tRsjre68CuIc2ApolETOWHlgOLZ+TojdytDx92wjEOh51eHphO0nTE544atcOoTMfUa3BLs2CGUNB8y/htGpMod0e+Ea2q4cGiey6KJ4U8bEqzzmmoXMm/4ay55oa3LQeomox1k2DKLoyMUskItiGMKJlAhR1HRVUNTML+nYNr6rYPVvYH/TngQrMp0yF2hPdODrYHiCjgYAkQ1XwcHAgv9dv/aR/z7Wga/FeQ4O6PmC4ZnTYdagl/cxTzG0iwzfLJj3VlAPn7MANjvjl+txR5QA9O2V+cZqbujx+vpFeX52kYG6mNlU95mlcOp6ZXmDXR64K5FUynkpwwz0voM51nlpJIuQ5rBiwmAsxewTQQ7pP+p/PVRxuQspv2DlKSZ+6IKG2iTGZTBSCXJVMDK0GPHgYcIjiIv4EwHkjhrlFn5Ex3dJD4evb7yiJIBKTs4HgGQwxcWHmQ7ltojOvKKTuvww5MCLX9wFgwx90BUVWbNQdmvdxP8iEkYGGU/iMMo2omqq6WwQn+prVKRKUFA0zeyGlfHgzFwsFfhzdME71NwruOVrVHCNKdyDnRL6CVCMsOQ+QxkoxNfoZIybeBcjMkKZF46tVt1RgiTgHNLxHKsc5YMrjzP510z7vtAxpQPDLZVxVItR3ngXwUMyy7ywvKX2D19jW/PByVVk+vS0UDAhIMTIUIwiOPj3iFqbgauhwfxT99ffqaNr4f9Y7RBdKOpHBJ0eprnQ9msq2CZEvo8LLffKdoGgB3UZr8vZ5Dmi3ML+gnnAh96ANHvEIPkynmJ1/rvEzGFjWvFCjXjq82M62IoQvo2Yh07GGQmvpXm/0pf2sNUjPeT/g9g9+fkFjBiF5anvn21afzOVzQDyPjnlJc1dDPDy2GicI2BdeOIS2A8yWB1zLDQHLHveUdwNuP++mF9SLKsP4HusTpuZPJZiGF1Sx8KQR8tRokS8A4HN7hY3WViA/Fj3LJtJ1kJcXnKZJfAF+o62PRgecghEviG4bYfJ88HmeOjdzz1kAwn/aYBDfdMJaQN6NjEMFGR/adMBzjP+7VcL/17rK8vmmU/SEN40HBwtqA0SaL2NXCHs0MB7so0ZeGzm8MRdaVscmuiroKFefmypaGBpUoZZqm9JJvW2aKmHBe0IeskYKT4JKq11Bg7buv5Lw3J0fyS3OL+k6vd0q24Cl5mWHbW+YBtycFkec75wn7/YJj6Q+5ZigjAcYCs9xSJiFd7UGKnec+XuFQAxfLVJPkSnmpQMpMhHRRUHEkg5IlDanCeUAWi2bEoT/RhkYt0k+eA0jLnFKQNCbkHwsAC+nKYOF1LpoWg7VbsgLKUDBoCfeUZzl7yIkZYK5+7gDXxMDTwYxvMDh4fwgbMIXdJ4U4V+GmLCOU/V0zDr3esSRWdgN1JZrDyBeBBRnaVzcTWhHlIfhfabOkgaUWR+OSCSimwWKKrLTVI1c1lvXhMQet54AjivF3jDQYUUo2Z2jgkpK7NFwcp3SIDwB+yCK2qTO5QW75Yw1m3bU7oI6IGCI/I/sJfcKDoWP6qFBTO6ZUpIsqKE1wxj+/lc3nvCJTrzTE6XIRhTsXS9KKzw/HGedfE0EJrBOC1OW1MG6WDTO0HwExLT7siJAwmIlsXVCVClu2dfZ3O8W1wHF9q/CWkwdrkFIZ2T1ihN+WppbsDc6WdxUnt08aelugL+8ZZIKvQseUpGXeuoj/DuzoctFouTOk7vQAP7UGxJiGlCa7lzpHkgZ6ZPqJoXyNXiZ6LVstzIMCB45brir55JTGZBoRU4DJebSEZPiDolSH65mds/rtWxXFBsQiLJGsa0k9tM98GOyBfyVpNZpWina18v24MM/hqoJWU4Y8UZBXK+cA1DFczHRbZV50fkzssClHLIwSp4uUT/n261WIwcD2kDoCxqS71FpcnmU0gBRla7XAjN9gQLH5bilq+6jzjvZzvXReSY5GBwLRbXbnIkQ8EDndiOYMQuRZn4A2f7d/tUDvo9/fpP5tSMALtl/ijSFFvEfO3EuM0LtMk/RuzMA0TPuyCO8iNg23cXwYAl7mwwZbtSO5OKA5Rs/Rz7d4DHtgFwVVDs1UCOBGVIZI+S0qSP7vJybzBzcqBJdGtAOGAfgZfIyAmzYutfy5FyoqJeBQDBglNixxJHiGje3mB7o5vc8uCDrMnNGtzt88AjDRXmd5S/zNCC9M1KEgG7am7lRSgCC/5BqrYa88bpRISr/0AQC7XsDwr8nF75vT2hPw3kMgHdOgCMB1oTnsalhFY4v7gfoZ0G665dWMDpnIGy/vM/ocOEFOX5KNDcgWFVY8zvnWm3FEwAPDHlB95x11x/V/8ck/F5URRemXayr6KVSd0wncqnhulOBqY3tWM30f5rfKK7/b1P8+P4a1d+YnE/9wFZqMe1nuIVSnfQr1B/OTYnKfpkyEQX/uETO4YgRwjXfXzbqtWql7L5ibvxoA3/HXrzahRpM+0Xi9/gK+B9PLxC+z4yQ+wp+MP2oWakofYM//qFU1n/siLgjinNXuV/9BX70x732OH6I985V/KSWh9674VzD43och0mr8aNk4iDUEupAQZ48ja6MWNWRJWVfFxVUkqlEI/bUiU3aPxIfiave9bdmzOHodA2zwIHPCR/x++l+Y2Kdp9MdcFlPC7cv9da9+/BlN3MU34rvdmJYW/j04O3y9k/n7NjofgR5fd2VZ9R5NR/7rXCqA/6DhBUDPmKN/ckEv0u/DCxQYdoJ3hLeelyRjaVK6frKuaU5G/FcB7VOjyDTtEV3bhCo71LGVWx4AIbDnIopZnveX/FdfxL8JueEacaAo9HZKEyVcUqxO4AwoW+ElZ7Bd8CE1g/kyu1Ntm634J/4Z+gNM42NKGMkFpyO/oavBrRF07MDpRKnE9Zm2y9uZlL6Rrao60UufaddWNlqx/bGfWO6GZgceAuz+PZdzZsuJ5vGAbd7QR3QmD1ZxAOpecLqqhZyiP+hZKdMkb0TWS3v9AT+7lzZDrBsHzVrLW61POC6JvpY93pZluxmOuqBn65KRRf9/2ATs8gJoq9uS9oTYaLNwT5+ba+clzh3PS0HXGn5IOiRJ/6YGOeeg3wDAhLIIuyZglT2AY1EUnwnSsS9fEkfaWl2hzwLpeu2zuOAIGQJ3SgkMvtCMk8obV+JMSl8H5i1AzKav7PPjJTy055j2zMR4RJD90Av+87sCZvR2UYV014yIT2v+MiBcYMo2py3q4z+T7Jcr/eapxgp/19vDZpsDrsPvMB/qyckkRD2CCtLQ+n2wmluUxdeTsVVd1DUz8Gcr2EQzBhAKXjiIyD0WigrtMiCWV4EDjcbtYEoL6iL9fqG9ia8M+dtFGoQ0zMjjYTwcwETGGF7ZLY7yqlBpTQqi+g3bVNQGVB3Dmd47X9vct0FtuFrOVqA6Ab5Q9k8PairtMrf0IaNcesrfLssipXoC/LlKqus/ygORR0s7SvMlM5V3OrcVs4e/2yTG8w52xmf48193GNo/bytqrJ79icR/aAqKiMljcDZaaY8BVz0zqvooAkcohTrJ8WIrglBY6yuGHcwkVQGtD1JfkF9vPOOkcpYctcvXuHJ4MTcCwEkYgotS7vczlpS/cz89kFXXmWsMjLEtjPi1UXAu6TmdLViB8xhP0HEHzHXfUbD8XAfG3k/WyOdMhsXLI013FqKAAm9B95h73vofmiT39XcPnNSGAacKrwboNkcEHP9k+f/t01CymF/vK7u+6zqamdoYq3fsYJOs+y3lR9zok79kdmd4LzfJR1/FyZcK5d+nZTiESVDVqkfkrM/4o8UcOy88imlfDP3KsB6bL4U87TftT++f+9zX2evOXqrJaeo97H/fDnol3/z+lV4n/uqdEjHSfrqLBKL4FT3U3PkegYJX9DGY/t3NUmxSJDf12xpfPv1zfTxxEwgu9BgjJ0P8nttVVQpTTsDgeT3AjXhrTPymgGmDYNhMjcDCvs7p6gvjJkUlL1/ZVDIHSFRUYLGP22Qp/xHztyg/TYzPknKdmbAUsyGvVHMFfQUv93hfBrZ6+nMA1DlDhpHm1bl7/ZsVeV4mdBM0m4OGbI+M304pgIfPRWKDfBNkf0wAgDxl18tvB6BP9/auajoewIe1s3+BniyzNywBPwfpduoywEGFAAE/tmgzB8EXSUOyuZePVXMuF9MvaBDSxZX7BU3D/JIdUuMY9m2V2w2yWHrvZ9WloSNDV1ULWuiSqtT7SOX+A8epv7tInIYo4pTbdPcVey7wXBw1cJ7KJw2w1wfZn08qI4qrU/+yvP6FMd2BB5th5Qle27H6RCHsdFXhkM+2kbYw19ceijqI3RYFXlEK1YafY86lEFguViSFByShtddSxQq/HhE/UyApXDo2GYW8u5zgMKmWXrP8aDpPwwI8JQW9AAotDKLccBdkx0AYCSXiuiswVYJUlcLzuJ4tYJJlKtVSjl7tY4gq6/W00Krqw1olMqYmushX9f+hTvqohzxmQ7s/Dnay9VBe121VSCrk+ni9o/TQWd56lGz8yv3UlQRsZqN5OmWekOGzlqZZIGHjIZn4mSmyOSVRwuWyU3JdGPTHeQrCDKtEaG7VaaM/uWXEKe0WCVlKylTZDipla9HUwN82TXSWCM1lYeptnSZqE5Hik13ViCPqmmNYor8q04jGi0OkJNpzlAuUV4vHcuRJjqzTOEms7SyKlqZT5/sUvkS7+UpMK7UTaY4WTpoF5juIktuaC9HdpuGuThW1+NjFUIuR1JY+EnnUsy8/c5/CoQ4JQonyLSOLOuZSKgw2cK9IkKOk5zmDJGiRIupumrv81wgNmpdVV/9XMVc5BJ5rjCJDWykuHeUULLiqpWvco181ymrHOWbkTdUNLKAZwql187CqtIO7qC219TR8duXO6lb6dRT36Cr7npERzcNoxdDpVYze2qmlz78R6O3RfSziebe00JLrYyiNbP+BjKIASRIlCTZW3aTYh7zcakXi9Zh9b8RH3zxGBiZmFlY2Thx5gLlihUz4/DDnzXoWEKQxRxhBPYMOFM5zuKCI5vZQjW22JEqXSVVHOUYW9nGdnawitXs5wB6bASzNpLhjGE0YxlCmqFYiSvDmI6JD3xkJxqBAshQlVHcxF08xFO8xFt8xFf8xJ/xVDeOm9zjFre5b3jtcD0/+vkjT7evP3Pd2tCtumXtKdWrVrm6mCqB0Uq1iZgNofxG36ofl3KHrz8ana6/eFKtey8lhXIdPjK5n/2MXdDls1/Jtf+wIjX8YYWrKsScvG+/yMar47OWlyIkH38KfHiVOcN/io/Av+KClH7RVbelXd/Pf/7of/LZoc2XP/24PP/Hz758xxIKNW8i4bY/nu5pCacsk1HWmbXHgfo0/HCy2UUWGZ/wIle/WeVxE1bV3nyEqHnHu8kmNtDjadjfWO1PPYhgK5F1jDV/UaHGa0hGNr1glSezj7KNiNEbI1BFjUuzKVzucmcciOhSilnHU2wf7dzZIKaoH7EM26gbt0npqt/12XVqDAEAAA==);
+      }
+      :root {
+        --ink: #fff1d2;
+        --text: #e8e2f5;
+        --dim: #bdb2d5;
+        --gold: #ffce55;
+        --blue: #8adefc;
+        --green: #84edcb;
+        --low: #ffae93;
+        --border: #4b425e;
+        --pad: clamp(16px, 3vw, 34px);
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #110e1b;
+        color: var(--text);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      header {
+        width: min(calc(100% - 44px), 1070px);
+        margin: auto;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 26px 0 18px;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .wordmark,
+      h1,
+      h2,
+      .head,
+      button {
+        color: var(--ink);
+        font:
+          normal 28px/0.98 Jersey,
+          monospace;
+      }
+      .wordmark::before {
+        content: "";
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin: 0 16px 6px 0;
+        background: var(--gold);
+        box-shadow: 6px 6px var(--green);
+      }
+      em {
+        font-style: normal;
+        color: var(--gold);
+      }
+      .eyebrow {
+        font:
+          bold 12px/1.35 ui-monospace,
+          monospace;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--green);
+      }
+      h1 {
+        font-size: clamp(48px, 6.6vw, 78px);
+        margin: 32px 0 12px;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        max-width: 780px;
+        font-size: clamp(16px, 2.1vw, 19px);
+        color: var(--text);
+        margin-bottom: 28px;
+      }
+      p {
+        margin: 8px 0 12px;
+      }
+      h2 {
+        font-size: clamp(31px, 4vw, 44px);
+        margin: 7px 0 10px;
+      }
+      section {
+        margin: 24px 0;
+        background: #201b2f;
+        border: 1px solid var(--border);
+        border-top: 4px solid #6f5f8c;
+        box-shadow: 0 6px #090813;
+        padding: var(--pad);
+      }
+      .heading {
+        display: flex;
+        align-items: start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      section .eyebrow {
+        color: var(--gold);
+      }
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      button {
+        font-size: 22px;
+        cursor: pointer;
+        background: #342c47;
+        box-shadow: 0 3px #100d19;
+        border: 1px solid #5b506e;
+        padding: 9px 14px;
+        min-height: 44px;
+      }
+      button[aria-pressed="true"] {
+        color: #241726;
+        background: var(--gold);
+        border-color: #ffe69c;
+        box-shadow: 0 3px #b75b21;
+      }
+      button:hover {
+        border-color: var(--ink);
+      }
+      :focus-visible {
+        outline: 2px solid white;
+        outline-offset: 3px;
+      }
+      #cases,
+      #metric {
+        margin: 14px 0 21px;
+      }
+      .caption {
+        color: var(--dim);
+        font-size: 15px;
+        max-width: 870px;
+      }
+      .plot {
+        padding: 10px 0 14px;
+        display: grid;
+        gap: 16px;
+      }
+      .reading {
+        display: grid;
+        grid-template-columns: 154px minmax(0, 1fr) 120px 190px;
+        gap: 12px;
+        align-items: center;
+      }
+      .label {
+        font-weight: bold;
+        font-size: 15px;
+        color: var(--color);
+      }
+      .reading:nth-child(1) {
+        --color: var(--blue);
+      }
+      .reading:nth-child(2) {
+        --color: var(--gold);
+      }
+      .reading:nth-child(3) {
+        --color: var(--green);
+      }
+      .track {
+        height: 20px;
+        position: relative;
+        background: repeating-linear-gradient(90deg, #433851 0, #433851 1px, #151122 1px, #151122 10%);
+      }
+      .track span {
+        position: absolute;
+        background: var(--color);
+        top: 0;
+        bottom: 0;
+        border-bottom: 4px solid #0003;
+      }
+      .head {
+        font-size: 27px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .status {
+        font-size: 14px;
+        text-align: right;
+        color: var(--dim);
+      }
+      .more {
+        color: var(--low);
+      }
+      .less {
+        color: var(--green);
+      }
+      details {
+        border-top: 1px solid var(--border);
+        margin-top: 16px;
+        padding-top: 12px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--gold);
+        font-weight: 600;
+        min-height: 32px;
+        padding: 4px 0;
+      }
+      table {
+        width: 100%;
+        margin: 16px 0 8px;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      td,
+      th {
+        text-align: right;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 4px;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      th {
+        color: var(--dim);
+      }
+      #comparison table {
+        font-size: 15px;
+        margin-block: 18px;
+      }
+      #comparison tbody th {
+        font-weight: 500;
+        color: var(--ink);
+      }
+      #comparison tbody tr:hover {
+        background: #2c263e;
+      }
+      #comparison tr > :nth-child(2) {
+        color: var(--blue);
+      }
+      #comparison td {
+        white-space: nowrap;
+      }
+      #comparison small {
+        display: inline-block;
+        min-width: 4.7em;
+        margin-left: 0.5em;
+        font-size: 13px;
+      }
+      @media (max-width: 850px) {
+        #comparison small {
+          display: block;
+          margin: 0;
+          font-size: 12px;
+        }
+        #comparison table {
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 620px) {
+        #comparison table,
+        #comparison thead,
+        #comparison tbody {
+          display: block;
+        }
+        #comparison tr {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          align-items: stretch;
+        }
+        #comparison tbody th {
+          grid-column: 1/-1;
+          border: none;
+          padding: 10px 0 0;
+        }
+        #comparison td,
+        #comparison thead th {
+          text-align: center;
+          font-size: 13px;
+          padding: 6px 0;
+        }
+        #comparison tr > :nth-child(2) {
+          text-align: left;
+        }
+        #comparison thead th:first-child {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        #comparison thead th {
+          align-content: end;
+        }
+      }
+      #native-workload {
+        background: #342c47;
+        color: var(--ink);
+        border: 1px solid #75678d;
+        padding: 5px 12px;
+        min-height: 44px;
+        margin: 10px 0;
+        font: inherit;
+        cursor: pointer;
+        max-width: 100%;
+      }
+      #native-options {
+        margin: 18px 0 12px;
+      }
+      #native table {
+        font-size: 15px;
+        margin-bottom: 18px;
+      }
+      #native th:first-child {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      #native td {
+        white-space: nowrap;
+      }
+      #native td:nth-child(2) {
+        color: var(--blue);
+      }
+      #native td:nth-child(3) {
+        color: var(--gold);
+      }
+      #native tr:hover {
+        background: #2c263e;
+      }
+      #native td small {
+        display: inline-block;
+        min-width: 76px;
+        color: var(--dim);
+        margin-left: 10px;
+      }
+      #native-note {
+        margin: 14px 0;
+        color: var(--ink);
+      }
+      @media (max-width: 620px) {
+        #native table {
+          font-size: 13px;
+        }
+        #native td small {
+          display: block;
+          margin-left: 0;
+          min-width: 0;
+        }
+        #native th:first-child {
+          max-width: 7em;
+        }
+        #native td {
+          white-space: normal;
+        }
+      }
+      @media (max-width: 380px) {
+        #native table {
+          font-size: 12px;
+        }
+        #native th:first-child {
+          max-width: 5.7em;
+        }
+      }
+      .warn {
+        padding: 12px 16px;
+        background: #372531;
+        border-left: 3px solid var(--low);
+        font-size: 15px;
+      }
+      .warn:empty {
+        display: none;
+      }
+      footer {
+        margin: 35px 0 54px;
+        color: var(--dim);
+        font-size: 15px;
+      }
+      footer strong {
+        color: var(--ink);
+      }
+      @media (max-width: 900px) {
+        .reading {
+          grid-template-columns: 146px 1fr 112px;
+        }
+        .status {
+          grid-column: 2/4;
+          text-align: left;
+          margin-top: -8px;
+        }
+      }
+      @media (max-width: 620px) {
+        main,
+        header {
+          width: calc(100% - 24px);
+        }
+        .wordmark {
+          font-size: 23px;
+        }
+        header {
+          padding: 17px 0 13px;
+        }
+        .eyebrow {
+          font-size: 10px;
+          letter-spacing: 0.08em;
+        }
+        h1 {
+          margin-top: 26px;
+        }
+        section {
+          padding: 15px;
+        }
+        .reading {
+          grid-template-columns: 1fr auto;
+          gap: 5px 8px;
+        }
+        .track,
+        .status {
+          grid-column: 1/3;
+          grid-row: 2;
+        }
+        .track {
+          height: 16px;
+        }
+        .status {
+          grid-row: 3;
+          margin-top: 1px;
+          font-size: 13px;
+        }
+        .label {
+          font-size: 14px;
+        }
+        .head {
+          font-size: 23px;
+        }
+        button {
+          font-size: 20px;
+          padding: 7px 10px;
+        }
+        table {
+          font-size: 12px;
+        }
+        th,
+        td {
+          padding: 7px 2px;
+        }
+        .caption {
+          font-size: 14px;
+        }
+        .heading {
+          gap: 4px;
+        }
+        .lead {
+          margin-bottom: 18px;
+        }
+        .plot {
+          gap: 12px;
+        }
+        .options {
+          gap: 8px 6px;
+        }
+        #cases {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: stretch;
+        }
+        #cases button {
+          padding: 7px 4px;
+          text-wrap: balance;
+        }
+        #cases button:last-child:nth-child(odd) {
+          grid-column: 1/-1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="wordmark">BLOCK <em>&amp;</em> HORDE</span><span class="eyebrow">Local benchmark</span>
+    </header>
+    <main>
+      <h1>
+        Can <em>Rust</em><span id="native-name" hidden> or <em>Bun</em></span> speed up the game?
+      </h1>
+      <p class="lead">
+        Compare the current TypeScript game with two Rust experiments compiled to WebAssembly (WASM). Both use
+        Rust to find paths. In the horde version, Rust also decides how zombies move and attack.
+      </p>
+      <noscript
+        >Open this file with JavaScript enabled for the recorded results. All data is stored in this
+        file.</noscript
+      >
+      <section id="comparison" hidden>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">Median time in microseconds</div>
+            <h2>Baseline, Rust and Bun AOT</h2>
+          </div>
+          <div class="options" id="baseline" role="group" aria-label="Baseline runtime"></div>
+        </div>
+        <p>
+          The baseline uses the current TypeScript game. The Rust column moves pathfinding and zombie
+          decisions to WASM. Bun compiles the game ahead of time (AOT), with or without Rust.
+        </p>
+        <div aria-live="polite">
+          <p id="baseline-note" class="caption"></p>
+          <table aria-label="Median microseconds and change from the TypeScript baseline">
+            <thead>
+              <tr>
+                <th scope="col">Workload</th>
+                <th scope="col">Baseline</th>
+                <th scope="col">Rust</th>
+                <th scope="col">Bun AOT</th>
+                <th scope="col">AOT + Rust</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-rows"></tbody>
+          </table>
+        </div>
+        <p class="caption">
+          Median microseconds (µs) per step or route query. A minus sign means less time. Each percentage
+          compares column medians with the baseline. The charts below compare paired rounds. Multiplayer rows
+          replay one participant’s work and exclude network delay.
+        </p>
+      </section>
+      <section>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">01 &nbsp; / &nbsp; Same inputs</div>
+            <h2>Time spent on one step</h2>
+          </div>
+          <div class="options" id="engine" role="group" aria-label="Browser engine"></div>
+        </div>
+        <div class="options" id="cases" role="group" aria-label="Workload"></div>
+        <div aria-live="polite">
+          <p id="description"></p>
+          <div class="plot" id="cost"></div>
+          <p class="caption" id="cost-note"></p>
+        </div>
+        <details>
+          <summary>Compare each round in microseconds</summary>
+          <div id="times"></div>
+          <p class="caption" id="sample-count"></p>
+        </details>
+      </section>
+      <section>
+        <div class="heading">
+          <div>
+            <div class="eyebrow">02 &nbsp; / &nbsp; Local WebRTC matches</div>
+            <h2>How soon does a reply arrive?</h2>
+          </div>
+          <div class="options" id="size" role="group" aria-label="Room size"></div>
+        </div>
+        <p>
+          Each player keeps moving and firing. A reply confirms an input. We measure the time it took for 95%
+          of each player’s replies to arrive. Players see their own movement earlier because the game predicts
+          it locally.
+        </p>
+        <div class="options" id="metric" role="group" aria-label="Player comparison"></div>
+        <div aria-live="polite">
+          <div class="plot" id="delay"></div>
+          <p class="caption" id="net-note"></p>
+          <div id="warnings" class="warn"></div>
+        </div>
+        <details>
+          <summary>Compare each match in milliseconds</summary>
+          <div id="matches"></div>
+          <p class="caption" id="rate"></p>
+        </details>
+      </section>
+      <section id="native" hidden>
+        <div class="eyebrow">03 &nbsp; / &nbsp; Bun · Native app only</div>
+        <h2>Does compiling ahead of time help?</h2>
+        <p>
+          These programs run directly on the test computer. A web page cannot run them. Bun normally compiles
+          busy code as the program runs (JIT). Its experimental compiler does that work ahead of time (AOT).
+          Both builds use the same recordings as the browsers.
+        </p>
+        <div class="options" id="native-options" role="group" aria-label="Bun simulation"></div>
+        <div aria-live="polite">
+          <p id="native-note"></p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Workload</th>
+                <th scope="col">JIT (µs)</th>
+                <th scope="col">AOT (µs)</th>
+                <th scope="col">AOT time</th>
+              </tr>
+            </thead>
+            <tbody id="native-rows"></tbody>
+          </table>
+        </div>
+        <p class="caption" id="native-system"></p>
+        <p id="native-search" hidden></p>
+        <details>
+          <summary>Compare each native round in microseconds</summary>
+          <label for="native-workload">Workload &nbsp;</label>
+          <select id="native-workload"></select>
+          <div id="native-rounds"></div>
+        </details>
+      </section>
+      <footer>
+        <p id="system"></p>
+        <p>
+          <strong>Reading the charts</strong> &nbsp; A shorter bar means less time. Each chart starts at zero
+          and uses its own scale. One millisecond equals 1,000 microseconds. The game has about 33
+          milliseconds for each of its 30 steps per second.
+        </p>
+        <p>
+          All tests ran on one computer. The browser replays exclude network waiting and drawing. The live
+          matches use real local browser connections with added delay. Conditions on different devices and
+          over the internet can vary.
+        </p>
+      </footer>
+    </main>
+    <script type="application/json" id="raw">
+      {"version":9,"cpu":"Apple M5","replay":{"chromium":{"version":"149.0.7827.55","rows":{"routes":[[74.99999999223898,73.43750000776102,77.08333333721384,75.26041666278616,70.83333334109436,70.8333333216918,69.53125000776102,71.87500000388052,71.61458333333333,76.04166667442769,77.34375000776102,69.7916666783082],[47.135416651144624,47.3958333216918,47.13541667054718,46.875,46.875,47.39583334109435,47.3958333216918,46.3541666783082,46.875,46.3541666783082,47.3958333216918,46.875],[46.875,46.875,46.61458332945282,47.916666662786156,47.13541667054718,47.13541667054718,47.3958333216918,46.875,47.3958333216918,46.614583348855376,46.875,47.13541667054718]],"horde":[[15.533333336313566,15.333333333333332,16.533333331346512,19.1333333303531,17.733333334326744,15.066666667660078,14.733333334326744,15.59999999900659,15.800000001986822,18.199999998013176,16.59999999900659,15.333333333333332],[12.400000000993412,12.533333336313566,13.266666665673256,15.59999999900659,15.133333335320154,12.666666666666666,12.666666666666666,12.59999999900659,13.133333335320154,15.59999999900659,13.933333332339922,12.266666665673256],[10.399999996026358,10.466666663686436,11,12.1333333303531,12.133333335320154,10.333333333333334,10.666666666666666,10.333333333333334,10.866666664679844,11.933333332339922,12.066666667660076,10.533333331346512]],"team":[[778.8888889054457,762.7777778026131,751.666666691502,787.7777778026131,778.8888889054457,770.5555555307203,773.3333333498902,775.5555555638339,747.2222222222223,792.2222222305006,767.2222222305006,766.6666666666667],[737.777777802613,756.6666666832234,719.4444444444445,756.1111111193895,760.5555555472772,746.6666666583882,745.5555555721124,745.5555555307203,713.333333366447,753.8888888640536,743.8888888806105,743.8888888806105],[741.1111111028326,740.0000000165569,726.1111110862757,757.7777777694994,747.7777777860563,736.1111111111112,733.8888888971672,746.6666666997803,725,742.7777777943346,744.4444444444445,732.7777777694994]],"split":[[229.99999999172158,222.2222222222222,212.77777780261303,237.22222219738694,239.44444445272288,238.3333333250549,226.66666669150192,234.44444441960917,223.88888891372417,232.77777776949935,229.99999999172158,236.11111111111111],[207.2222222470575,204.4444444278876,191.1111111442248,210.55555554727715,211.11111111111111,207.2222222470575,207.77777776949935,201.66666665010982,190.55555553899873,209.99999998344316,210.00000002483526,206.11111111938953],[203.33333334161173,201.11111112766798,189.99999997516474,212.22222223877907,208.33333333333334,203.88888886405363,207.2222222056654,203.33333334161173,193.3333333581686,209.4444444196092,206.11111111938953,203.88888890544573]],"crowd":[[220.5555555721124,212.77777780261303,207.2222222056654,231.6666666418314,236.6666666749451,231.11111111938953,213.33333332505492,224.444444436166,206.11111111938953,225.55555556383396,231.11111111938953,225.55555556383396],[210.55555554727715,207.77777776949935,194.9999999668863,220.00000000827845,221.11111109455425,207.77777781089145,213.88888888888889,208.33333333333334,195.00000000827842,222.2222222222222,220.55555553072028,207.2222222056654],[207.77777776949935,202.22222221394378,195.55555553072028,217.22222223050065,223.88888887233205,205.55555555555554,214.44444445272288,206.6666666418314,197.77777778605622,216.1111111028327,222.2222222222222,209.4444444196092]],"traffic":[[302.77777777777777,292.7777777943346,287.22222223877907,315.55555558039083,324.44444443616607,317.7777777943346,294.44444444444446,302.2222222139438,286.666666633553,311.11111111111114,326.11111108627586,315.5555555389987],[304.99999999172155,304.4444444278876,286.66666667494513,316.1111111028327,323.88888891372414,313.88888888888886,307.22222224705746,300,290.00000001655684,313.88888888888886,325.555555563834,309.9999999834431],[303.8888888640536,292.7777777943346,286.1111111111111,312.22222219738694,320.00000000827845,317.2222222305007,309.9999999834431,302.77777777777777,291.6666666666667,316.66666666666663,318.3333333167765,314.44444445272285]],"largeSplit":[[341.1111111028327,342.7777777943346,342.2222222305006,340.5555555803908,342.7777777529425,341.6666666666667,342.7777777943346,363.3333333250549,333.88888889716736,341.6666666666667,339.4444444113308,331.11111111938953],[329.9999999917216,333.3333333333333,325.555555563834,331.6666666832235,329.4444444278876,326.1111111276679,369.44444444444446,331.6666666832235,317.7777777943346,322.22222222222223,325.555555563834,321.11111109455425],[329.9999999917216,333.88888889716736,328.33333330021964,333.3333333333333,334.99999998344316,329.4444444278876,344.44444444444446,338.8888888888889,370.55555553072026,327.22222221394384,325.555555563834,321.66666665838824]],"largeCrowd":[[500.83333328366274,517.5000000124176,483.3333333333333,498.3333333705862,513.3333332836628,492.5000000124176,499.166666654249,534.9999999627471,479.1666666666667,489.1666666915019,506.66666664183134,478.3333333830039],[492.5000000124176,500,472.5000000248353,509.1666666790843,498.3333333705862,482.4999999875824,520.8333333333334,497.4999999627471,463.33333334575093,472.4999999627471,482.5000000496705,458.3333333333333],[526.666666691502,504.16666666666663,487.5,489.1666666915019,502.4999999751647,479.1666666666667,487.5,500,501.666666691502,477.5000000372529,484.9999999627471,469.1666666418314]],"largeTraffic":[[910.0000000248352,904.1666666666666,928.3333333209157,895.8333333333334,912.5,933.3333333333334,923.3333333705862,941.6666666666666,976.666666691502,880.0000000124177,878.3333333209157,946.6666666790843],[903.333333383004,908.3333333333334,919.1666666418314,905.8333332960804,980.8333333581686,973.333333308498,905.8333333581686,949.166666654249,900.833333345751,880.8333332960804,881.6666667039195,891.6666666666667],[904.1666666666666,906.6666667039196,928.3333333209157,901.666666691502,914.9999999751647,929.9999999503294,909.9999999627471,902.5000000372529,1024.166666654249,880.8333332960804,884.1666666790843,908.3333333333334]]}},"webkit":{"version":"26.5","rows":{"routes":[[52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336,52.083333333333336],[52.08333333333341,52.083333333333336,54.68750000000119,54.6875,54.68749999999941,54.6875,52.083333333333336,54.68750000000119,54.68749999999881,54.6875,54.68750000000059,54.6875],[52.083333333333336,57.291666666665485,52.083333333333336,54.6875,54.6875,54.6875,52.083333333333336,54.6875,52.083333333333336,54.6875,54.6875,54.6875]],"horde":[[17.333333333333293,17.333333333333332,22.666666666666668,21.333333333333332,34.666666666666664,17.333333333333332,17.333333333333332,17.333333333333332,22.000000000000306,21.333333333333332,33.333333333333336,17.333333333333332],[18,18,23.333333333333336,22,34,18,18,18,23.33333333333303,22,35.333333333333336,18.666666666666515],[11.999999999999963,13.333333333333314,14.66666666666697,14,19.333333333333183,12,12,13.333333333333314,14,14,19.333333333333336,12]],"team":[[905.5555555555555,900,872.2222222222216,1255.5555555555554,1266.6666666666642,911.1111111111111,888.8888888888877,877.7777777777777,866.6666666666667,1238.888888888889,1283.3333333333335,905.5555555555555],[866.6666666666667,872.2222222222223,894.4444444444445,1244.4444444444446,1272.2222222222222,922.2222222222223,866.6666666666654,855.5555555555555,866.6666666666667,1238.888888888889,1255.5555555555554,922.2222222222223],[844.4444444444445,866.6666666666679,844.4444444444445,1250,1238.888888888889,905.5555555555555,850,861.1111111111123,849.9999999999994,1233.3333333333335,1238.888888888889,922.2222222222247]],"split":[[366.66666666666663,366.66666666666663,377.777777777779,327.77777777777715,305.55555555556066,288.88888888888886,366.66666666666663,372.22222222222223,372.22222222222223,316.66666666666606,311.11111111111114,250],[344.44444444444446,344.44444444444446,377.77777777777777,338.8888888888889,300,272.22222222222473,338.8888888888889,344.44444444444446,372.22222222222354,327.77777777777777,294.44444444444446,277.7777777777803],[361.1111111111111,377.77777777777777,372.22222222222223,327.77777777777777,300,277.7777777777803,366.66666666666663,372.22222222221967,372.22222222222223,333.3333333333333,294.44444444444446,277.77777777777777]],"crowd":[[322.22222222222473,327.7777777777752,333.3333333333333,300,316.66666666666663,322.22222222222223,322.22222222222223,283.3333333333333,333.3333333333333,300,316.66666666666663,255.55555555555554],[327.7777777777803,327.77777777777777,344.44444444444446,311.1111111111105,344.44444444444446,316.66666666666663,327.77777777777777,327.77777777777777,333.3333333333359,311.11111111111114,344.4444444444441,311.1111111111086],[333.3333333333333,333.3333333333333,327.7777777777803,311.11111111111114,349.9999999999997,316.66666666666663,333.3333333333333,333.3333333333333,333.3333333333333,305.5555555555549,338.8888888888889,311.11111111111114]],"traffic":[[516.6666666666667,416.6666666666667,422.22222222222223,472.22222222222223,488.88888888888886,399.9999999999997,427.77777777777777,416.6666666666692,411.1111111111111,477.7777777777778,494.44444444444446,388.8888888888889],[427.77777777777777,416.6666666666667,427.77777777777777,477.7777777777778,494.4444444444457,405.55555555555617,422.22222222222223,427.77777777777777,427.77777777777777,477.7777777777778,494.44444444444446,399.9999999999994],[427.77777777777777,427.77777777777527,422.22222222222223,483.3333333333346,494.4444444444457,405.55555555555554,427.77777777777777,427.77777777777777,422.2222222222248,483.3333333333333,494.4444444444457,405.555555555555]],"largeSplit":[[377.77777777777777,366.66666666666663,377.777777777779,383.33333333333337,366.66666666666663,383.33333333333337,383.33333333333366,361.1111111111111,388.8888888888889,400,361.1111111111111,411.1111111111111],[388.8888888888889,366.66666666666663,388.88888888889016,388.8888888888889,361.1111111111086,400,383.33333333333337,355.55555555555554,388.88888888889016,405.5555555555552,372.22222222222223,438.88888888889016],[405.55555555555554,361.11111111111364,388.8888888888889,388.8888888888889,388.8888888888889,383.33333333333337,383.33333333333337,394.44444444444446,383.33333333333456,399.9999999999997,411.1111111111086,383.33333333333337]],"largeCrowd":[[500,549.9999999999995,533.3333333333295,508.3333333333333,541.6666666666666,566.6666666666704,500,533.3333333333334,541.6666666666704,508.3333333333333,516.6666666666667,541.6666666666666],[508.3333333333333,550,550,516.6666666666647,533.3333333333334,566.6666666666704,508.3333333333333,525,558.3333333333334,541.6666666666666,574.9999999999995,575],[508.3333333333333,525,550,508.3333333333333,525,550,508.3333333333333,541.6666666666666,541.6666666666666,500,583.3333333333328,541.6666666666666]],"largeTraffic":[[900,925,983.3333333333333,891.6666666666667,900,975,891.6666666666667,883.3333333333314,991.6666666666667,900,899.9999999999982,1075],[908.3333333333334,900,958.3333333333334,933.3333333333371,908.3333333333334,958.3333333333334,916.6666666666666,891.6666666666686,1050,916.6666666666666,908.3333333333334,991.6666666666667],[941.6666666666666,899.9999999999982,975.0000000000018,908.3333333333334,908.3333333333334,983.3333333333333,891.6666666666686,916.6666666666666,966.6666666666666,891.6666666666667,1066.6666666666667,1025]]}}},"rtc":{"20":[[{"typical":172.9,"slow":187.6,"frame":10,"minRate":30,"failures":[]},{"typical":173,"slow":193.6,"frame":10,"minRate":30,"failures":[]},{"typical":176.3,"slow":189.5,"frame":10,"minRate":30,"failures":[]},{"typical":177,"slow":195.5,"frame":10,"minRate":30,"failures":[]},{"typical":177.8,"slow":191.4,"frame":10,"minRate":30,"failures":[]},{"typical":175.6,"slow":192.5,"frame":10,"minRate":30,"failures":[]}],[{"typical":171.1,"slow":193.2,"frame":10,"minRate":30,"failures":[]},{"typical":175.8,"slow":194,"frame":10,"minRate":30,"failures":[]},{"typical":184.1,"slow":193.1,"frame":10,"minRate":30,"failures":[]},{"typical":175.2,"slow":193.8,"frame":10,"minRate":30,"failures":[]},{"typical":182.5,"slow":193.5,"frame":10,"minRate":30,"failures":[]},{"typical":178.8,"slow":189.6,"frame":10,"minRate":30,"failures":[]}],[{"typical":171.8,"slow":190.1,"frame":10,"minRate":30,"failures":[]},{"typical":174,"slow":184.5,"frame":10,"minRate":30,"failures":[]},{"typical":175,"slow":192.1,"frame":10,"minRate":30,"failures":[]},{"typical":176.2,"slow":194.6,"frame":10,"minRate":30,"failures":[]},{"typical":175.2,"slow":190.7,"frame":10,"minRate":30,"failures":[]},{"typical":174,"slow":197.8,"frame":10,"minRate":30,"failures":[]}]],"100":[[{"typical":217.1,"slow":358.2,"frame":10,"minRate":30,"failures":[]},{"typical":202.7,"slow":305.9,"frame":10,"minRate":30,"failures":[]},{"typical":203.9,"slow":295.2,"frame":10,"minRate":30,"failures":[]},{"typical":219.3,"slow":327.6,"frame":10,"minRate":30,"failures":[]},{"typical":207.9,"slow":317.9,"frame":10,"minRate":30,"failures":[]},{"typical":218.8,"slow":371.4,"frame":10,"minRate":30,"failures":[]}],[{"typical":204.7,"slow":292.3,"frame":10,"minRate":30,"failures":[]},{"typical":213.1,"slow":319.4,"frame":10,"minRate":30,"failures":[]},{"typical":212.7,"slow":354,"frame":10,"minRate":30,"failures":[]},{"typical":208.9,"slow":372.4,"frame":10,"minRate":30,"failures":[]},{"typical":208,"slow":298.8,"frame":10,"minRate":30,"failures":[]},{"typical":211.7,"slow":314.6,"frame":10,"minRate":30,"failures":[]}],[{"typical":208.7,"slow":293.1,"frame":10,"minRate":30,"failures":[]},{"typical":226.5,"slow":381.3,"frame":10,"minRate":30,"failures":[]},{"typical":208.5,"slow":282.5,"frame":10,"minRate":30,"failures":[]},{"typical":210.4,"slow":326.2,"frame":10,"minRate":30,"failures":[]},{"typical":219.3,"slow":404.8,"frame":10,"minRate":30,"failures":[]},{"typical":206.7,"slow":327.1,"frame":10,"minRate":30,"failures":[]}]]},"browser":"chromium 149.0.7827.55","sizes":[20,100],"seconds":8,"samples":5,"warmups":3,"rounds":12,"games":6,"captures":{"team":{"players":20,"layout":"split","wave":12,"selection":"decisions","decisions":17488,"areas":1,"peak":1400,"worker":0,"id":1,"steps":180,"frames":179,"sentBytes":1326616,"receivedBytes":33480,"outputs":4526,"hash":3210287194},"split":{"players":100,"layout":"split","wave":1,"selection":"decisions","decisions":1802,"areas":13,"peak":1400,"worker":1,"id":7,"steps":180,"frames":105,"sentBytes":412604,"receivedBytes":278945,"outputs":3860,"hash":2310505442},"traffic":{"players":100,"layout":"crowd","wave":12,"selection":"bytes","decisions":0,"areas":13,"peak":1400,"worker":2,"id":11,"steps":180,"frames":106,"sentBytes":1414620,"receivedBytes":509878,"outputs":6274,"hash":4292764599},"crowd":{"players":100,"layout":"crowd","wave":12,"selection":"decisions","decisions":3106,"areas":13,"peak":1400,"worker":0,"id":2,"steps":180,"frames":99,"sentBytes":739369,"receivedBytes":418879,"outputs":5649,"hash":1246237227},"largeSplit":{"players":1000,"layout":"split","wave":1,"selection":"decisions","decisions":860,"areas":100,"peak":1400,"worker":16,"id":43,"steps":180,"frames":105,"sentBytes":1017148,"receivedBytes":889356,"outputs":10464,"hash":2975528789},"largeTraffic":{"players":1000,"layout":"crowd","wave":1,"selection":"bytes","decisions":0,"areas":100,"peak":1400,"worker":63,"id":35,"steps":120,"frames":75,"sentBytes":2447735,"receivedBytes":976904,"outputs":10943,"hash":2391159975},"largeCrowd":{"players":1000,"layout":"crowd","wave":1,"selection":"decisions","decisions":549,"areas":100,"peak":1400,"worker":25,"id":77,"steps":120,"frames":70,"sentBytes":1372179,"receivedBytes":878744,"outputs":10173,"hash":2203572490}},"native":{"version":"1.5.0-canary.1+ab8007bad","metrics":{"routes":[{"jit":51.3821067708334,"aot":88.97829947916702,"pairs":[[51.243273437500015,88.54633333333332],[52.03917187499959,89.11111197916455],[51.65614062500149,88.88802083333285],[51.33007812500049,88.18207552083379],[51.50000000000077,89.16069791666696],[51.364473958333434,89.01443229166735],[50.79687499999963,91.00944010416671],[51.31304166666636,92.47927343749988],[51.495226562500086,89.23719791666684],[51.399739583333364,88.9421666666667],[51.10340885416539,88.65386197916554],[51.63129166666872,88.62890624999882]],"savedPct":-73.08,"wins":0},{"jit":53.67095312500088,"aot":45.30555598958349,"pairs":[[54.137804687499994,45.171549479166686],[53.32866927083302,45.55707552083277],[53.66286979166782,45.31901041666705],[53.982856770833365,47.76833854166659],[53.513890624999526,45.01247916666647],[53.857747395833634,45.20127864583401],[53.536565104167266,46.689234374999465],[56.12782291666699,45.27278645833318],[53.32834375000021,46.12489322916661],[53.902885416666656,45.396375000000006],[53.67903645833394,44.9237187499989],[53.35102083333491,45.29210156249993]],"savedPct":15.66,"wins":12},{"jit":53.873101562500324,"aot":45.17909114583374,"pairs":[[53.61490885416664,45.18240104166667],[53.22623697916621,44.961263020833066],[52.86990104166733,47.08322656249919],[53.44596354166716,45.67285156250023],[54.13129427083282,46.48350781249988],[53.8233515625007,46.581596354167],[53.92816927083407,44.98448437500002],[60.28244270833305,45.00889843749967],[53.92285156249995,45.00477343750001],[54.839518229166664,45.57541406249999],[53.4813359375003,44.89420572916695],[55.218424479164696,45.1757812500008]],"savedPct":15.89,"wins":12}],"horde":[{"jit":17.015000000000025,"aot":29.745263666666524,"pairs":[[14.121944666666687,29.259583333333314],[14.085027333333338,30.139222],[17.34550000000005,29.861472666666792],[16.819000000000113,29.620416666666642],[20.06394466666643,29.64277800000006],[17.240999999999985,29.68038933333325],[20.21027800000017,29.72222199999972],[19.894277333333473,30.049972000000103],[14.185249999999996,30.1074446666668],[13.768694666666685,29.858610666666664],[14.016027999999997,29.76830533333333],[17.210999999999938,29.690333333333303]],"savedPct":-74.31,"wins":0},{"jit":18.19572233333338,"aot":25.473083666666902,"pairs":[[15.12272199999999,25.210861333333355],[14.913833333333324,25.965806000000004],[19.112750000000233,25.407806000000466],[18.221277999999984,25.724471999999878],[20.738889333333344,25.53836133333334],[18.842083333333296,25.20083333333332],[20.468360666666435,26.109888666666546],[22.0995273333333,24.920972666666636],[15.027611333333274,25.71733333333335],[14.907250000000014,24.921138666666668],[14.745888666666664,25.807138666666674],[18.170166666666773,25.141028000000006]],"savedPct":-39.77,"wins":0},{"jit":13.273485999999895,"aot":15.158653000000111,"pairs":[[12.40894399999998,15.278166666666683],[12.599193999999992,15.268777999999998],[14.757444666666439,15.157861333333738],[13.695749999999862,14.81941666666656],[13.458999999999833,15.159722000000027],[14.16183333333326,14.98152733333336],[13.587916666666692,14.719416666666802],[13.08797199999996,15.445861333333292],[12.794806000000031,14.796111333333252],[12.475749999999987,15.022833333333361],[12.425222,15.361721999999986],[15.131778000000244,15.159444666666484]],"savedPct":-14.14,"wins":0}],"team":[{"jit":712.7319444444447,"aot":710.694791666667,"pairs":[[697.1793944444446,702.8625000000009],[698.2631944444443,717.6877333333323],[705.720138888889,706.0270833333334],[783.5914333333372,723.0858777777788],[821.8497722222208,709.1963000000002],[746.6046277777778,709.6076388888907],[720.279394444444,724.0208333333335],[737.6476833333326,712.4407388888889],[719.7437500000003,729.3071777777792],[701.5180555555554,705.6722222222232],[705.4699055555551,711.7819444444434],[689.3331000000002,703.7821777777777]],"savedPct":-0.56,"wins":4},{"jit":717.7550916666673,"aot":672.729977777778,"pairs":[[715.4981444444439,658.0129666666671],[717.3754611111115,684.7321777777779],[688.3256944444447,672.9666666666667],[769.2960611111074,668.2231444444469],[796.5076388888923,675.1039333333337],[733.9208333333318,674.7233833333338],[744.9775444444463,702.4493055555569],[737.014816666667,672.4932888888892],[718.1347222222232,679.2631944444439],[702.5023166666667,659.9060222222224],[713.8303277777784,655.030327777777],[708.1504611111111,670.7916666666663]],"savedPct":7.05,"wins":12},{"jit":727.7429388888884,"aot":658.5662055555556,"pairs":[[743.5201388888888,645.9749999999999],[694.8222222222221,649.0249999999997],[690.5143555555558,642.3592611111114],[755.3916666666687,656.6256944444452],[765.6990722222215,679.913427777779],[744.2828722222202,664.3356444444432],[794.8919000000009,660.5067166666661],[780.9736111111104,675.4761555555559],[711.965738888888,667.4018500000001],[691.7169000000007,690.7314833333329],[684.0159722222223,650.9648166666668],[682.9486111111117,635.5590277777777]],"savedPct":8.86,"wins":12}],"split":[{"jit":290.0896972222221,"aot":237.2109944444444,"pairs":[[341.1518500000006,241.5701388888869],[327.0101888888891,237.99166666666704],[316.34004444444423,236.8574055555554],[263.83935,237.5645833333334],[232.00786666666318,235.2680555555556],[222.73102222222101,238.65324444444317],[220.620833333333,241.4819444444447],[227.5168944444431,235.1664388888897],[240.69305555555425,242.590044444445],[341.83356666666594,235.56805555555607],[326.82476666666645,235.9923611111109],[321.7856500000001,235.30231666666674]],"savedPct":17.54,"wins":7},{"jit":280.79710555555516,"aot":194.88761388888884,"pairs":[[322.8863388888903,192.63611111111157],[352.57847222222335,194.25138888888998],[320.94930555555516,194.8831000000003],[240.79883888888895,191.78494999999995],[226.11967777777662,194.8921277777774],[227.00277777777652,207.89606666666663],[222.03055555555693,198.90439999999973],[224.89583333333485,197.25254999999987],[234.43495555555577,196.2187500000002],[329.0023166666666,194.29328333333288],[333.2599500000002,191.88866111111085],[320.79537222222143,194.90046111111118]],"savedPct":29.8,"wins":12},{"jit":284.88518611111135,"aot":194.76319722222178,"pairs":[[330.80902777777635,202.33773333333275],[357.21967777777763,194.82963333333348],[321.61157777777845,197.00694444444352],[248.76828888888903,193.77893333333324],[219.47013888888657,199.2942111111107],[228.38981666666567,194.69676111111008],[221.0585611111128,194.00277777777623],[231.39143888889117,195.1467555555559],[231.8175944444445,196.1726833333311],[334.60926111111144,193.33240555555577],[327.39190000000036,190.87430555555457],[321.00208333333364,190.53981666666635]],"savedPct":30.42,"wins":12}],"traffic":[{"jit":341.50694444444474,"aot":281.8187499999997,"pairs":[[340.51319444444437,279.9319444444437],[345.5851833333327,279.93541666666664],[341.34236111111073,280.2527777777792],[331.6372666666666,289.3291666666667],[442.32616111111156,280.7273111111108],[350.58541666666656,286.00555555555553],[328.37986111111,285.8418999999988],[318.84837777777955,282.23356111111065],[328.00741111111114,286.7036999999982],[350.3696777777754,278.4856444444434],[346.4773111111097,284.3756944444446],[341.67152777777875,281.40393888888866]],"savedPct":17.84,"wins":12},{"jit":340.7542805555563,"aot":279.96967500000034,"pairs":[[340.94745000000125,279.1636555555543],[357.48541666666574,279.34560000000045],[345.9048611111105,281.3581000000012],[422.861572222223,279.1407444444442],[334.4939833333336,282.90555555555557],[340.56111111111136,277.6648166666667],[318.4622666666655,289.9259277777775],[318.16875000000033,279.72615555555524],[324.3564833333317,280.5004666666668],[347.92245555555485,284.0074055555558],[346.11782222222143,277.88611111111294],[340.44374999999843,280.21319444444543]],"savedPct":18.25,"wins":12},{"jit":341.7512722222215,"aot":281.42789444444315,"pairs":[[343.55578888888783,282.69953333333183],[341.0979166666645,300.5449055555548],[339.0213000000004,278.8972222222216],[428.52383888888926,283.4770833333329],[330.1780055555557,277.4055555555555],[354.7138888888889,277.1884277777775],[323.5888888888894,281.20671111110926],[318.7027777777783,283.62615555555647],[329.2692111111112,281.649077777777],[392.49977222222145,313.5678277777768],[342.8467555555547,277.3636555555539],[342.4046277777784,280.9641166666678]],"savedPct":17.72,"wins":12}],"crowd":[{"jit":277.4015055555555,"aot":224.16909722222158,"pairs":[[289.15972222222183,223.54629444444578],[291.5745333333335,225.2439777777782],[293.17615555555676,223.05092777777796],[234.16736111111115,224.422222222222],[265.6432888888892,223.8430555555556],[234.94559999999686,226.3840277777793],[227.72569444444142,227.10324444444473],[220.68472222222226,223.91597222222117],[231.26736111111214,229.44907222222355],[310.3122722222224,222.82638888888818],[290.9548611111126,227.70416666666682],[291.8749999999995,223.67754444444472]],"savedPct":18.74,"wins":11},{"jit":260.1936333333324,"aot":203.5863416666675,"pairs":[[283.32939999999985,201.0858777777786],[310.70741111111096,200.7851833333335],[283.2550944444443,203.53703888888882],[230.22638888888878,204.84629444444457],[242.25809999999987,207.07754999999995],[221.28495555555472,208.95393333333533],[222.48055555555766,206.93911666666688],[221.5622666666655,203.63564444444617],[237.76805555555458,204.43217777777693],[289.49560555555666,202.20323888888993],[278.12916666666496,200.51759444444443],[287.1321722222218,202.0662055555552]],"savedPct":21.21,"wins":12},{"jit":269.2874999999991,"aot":201.61574166666645,"pairs":[[288.2506944444458,201.23171111111128],[303.2143499999999,200.6597222222227],[284.7539333333316,201.77013888888823],[233.65948888888903,204.0967611111114],[253.82106666666664,195.9898111111111],[230.0937499999994,205.64861111110986],[227.0016222222239,202.94305555555638],[223.62314999999802,203.39559999999892],[230.96921111111138,201.46134444444465],[308.05138888888956,226.0071777777777],[293.7594888888902,200.48541666666577],[292.23588333333186,201.18194444444399]],"savedPct":24.71,"wins":12}],"largeSplit":[{"jit":342.0671277777773,"aot":315.3634250000007,"pairs":[[350.78217222222366,313.3439833333341],[348.8157388888895,315.0048611111111],[334.5912055555548,315.78657222222415],[333.9129611111111,314.55740555555474],[375.01041666666623,340.63750000000005],[342.3828666666661,318.3810166666667],[335.69097222222223,311.45393888888896],[311.29676111110916,316.570833333334],[319.0252333333319,318.3585611111135],[347.562272222222,311.0613388888876],[343.4694444444429,313.21898333333394],[341.75138888888847,315.72198888889034]],"savedPct":7.42,"wins":11},{"jit":341.80104166666626,"aot":292.1638888888866,"pairs":[[363.29768888889095,299.45787222222106],[348.8437499999994,290.34166666666704],[342.17824444444386,293.1513888888908],[326.3919000000012,290.21041666666684],[326.765972222222,287.66296111111086],[341.4238388888887,287.53449444444453],[337.5659722222224,310.10717777777785],[315.0932888888848,292.5874999999956],[337.14212777778005,291.3768555555559],[344.5631944444434,293.3284722222223],[342.5303222222232,293.6113388888872],[345.94768333333326,291.74027777777764]],"savedPct":14.3,"wins":12},{"jit":341.6359944444442,"aot":290.9059000000001,"pairs":[[341.85624999999817,293.1030055555564],[344.8391222222224,299.6648166666672],[342.3787055555572,289.4680555555548],[324.5217611111116,290.27476666666666],[314.2006944444448,292.18171111111184],[334.45671666666686,291.53703333333345],[353.6053222222222,286.77916666666664],[307.0937500000026,322.4604166666672],[322.03866111111284,289.22546666666574],[377.11573888888984,306.3918999999992],[353.5928277777783,287.67060555555616],[341.4157388888902,287.9601833333355]],"savedPct":13.68,"wins":11}],"largeTraffic":[{"jit":860.2053791666681,"aot":750.456595833333,"pairs":[[886.6083333333336,762.576391666668],[876.0211749999978,760.4031249999935],[884.7569499999963,747.9229166666642],[842.4093750000036,745.8180583333349],[796.6770833333309,816.0225666666634],[856.5624999999992,750.7802083333331],[791.2663249999999,807.830900000001],[785.4340249999988,738.7444416666672],[832.4173583333334,748.8868083333339],[868.7746583333364,759.5947916666622],[894.8013916666621,750.132983333333],[863.8482583333371,748.4611083333334]],"savedPct":12.46,"wins":10},{"jit":838.253125,"aot":752.3279500000001,"pairs":[[858.8868083333333,752.4159750000005],[865.4576333333353,752.2399249999997],[859.3447916666644,758.0642333333344],[777.8069416666654,800.992366666666],[821.2906250000021,745.8069416666642],[814.4364583333338,748.7892333333339],[795.4277833333341,849.440283333333],[800.5583333333334,750.3868083333335],[799.4743,733.0524333333334],[868.7809000000016,754.3986083333303],[866.8114583333287,738.7718750000014],[855.2156249999977,755.0277833333325]],"savedPct":10.45,"wins":10},{"jit":845.736283333333,"aot":749.5800333333345,"pairs":[[867.1013833333367,751.2076416666636],[940.2086833333366,749.0972250000027],[868.6746583333312,751.2222166666675],[771.0531249999993,751.7701416666645],[791.8492999999975,749.2062500000013],[810.0430499999977,789.0864583333307],[831.7861083333337,757.5833333333321],[806.0590249999999,746.5395833333332],[812.9399333333329,742.844791666667],[898.0322916666637,746.9885416666633],[859.6864583333323,748.7472166666672],[860.0031249999953,749.9538166666678]],"savedPct":10.86,"wins":12}],"largeCrowd":[{"jit":498.2095458333352,"aot":441.98055416666574,"pairs":[[519.4427083333343,443.8923666666673],[508.39756666667125,439.01215000000013],[507.9614583333334,442.4229166666654],[492.9329833333327,437.7125000000016],[480.9930583333312,487.29339999999866],[467.90312499999993,443.31388333333354],[451.8625000000005,440.5843749999993],[469.30104166666666,431.5225750000001],[454.6097166666641,447.0305499999995],[503.4861083333377,443.40416666666823],[505.5298583333373,438.4142416666653],[507.83298333333283,441.5381916666661]],"savedPct":11.57,"wins":11},{"jit":485.0097166666681,"aot":419.7328124999975,"pairs":[[517.7399333333293,418.58263333333525],[560.8131999999994,419.29062499999645],[501.397216666669,421.0878499999998],[446.2274333333312,420.4041666666664],[455.53610833333096,447.98645833333427],[468.6222166666672,412.2305500000001],[456.6517333333337,433.44965],[466.08610833333347,446.87291666666675],[442.4510416666711,417.6128416666643],[510.0534750000028,417.82256666667007],[522.4350749999985,420.17499999999853],[507.3934000000009,412.60416666666515]],"savedPct":14.03,"wins":12},{"jit":500.0210083333333,"aot":418.1067708333321,"pairs":[[506.61389166666595,418.66249999999735],[522.5138833333328,420.84062500000147],[511.25625000000053,413.46388333333454],[439.00035000000344,411.7211833333329],[445.2697916666655,419.9197916666682],[450.1152749999998,419.0204916666668],[496.3725666666676,417.55104166666683],[467.5055583333332,410.9138833333333],[440.4864583333316,421.46284999999654],[513.7708333333345,419.3701333333327],[505.7180583333358,410.96180833333545],[503.6694499999991,412.54200833333243]],"savedPct":16.62,"wins":12}]},"search":{"jit":52.96180598958333,"aot":43.710231770833346,"savedPct":17.5,"wins":12}}}
+    </script>
+    <script>
+      const get = (id) => document.getElementById(id);
+      const data = JSON.parse(get("raw").textContent);
+      const types = ["TypeScript", "Rust routes", "Rust horde"];
+      const cases = {
+        horde: "1,000 zombies",
+        team: "20 players",
+        split: "100 in two camps",
+        crowd: "100 in one crowd",
+        traffic: "Most traffic at 100",
+        routes: "Route finding",
+        ...(data.captures.largeSplit
+          ? {
+              largeSplit: "1,000 in two camps",
+              largeCrowd: "1,000 in one crowd",
+              largeTraffic: "Most traffic at 1,000",
+            }
+          : {}),
+      };
+      const engines = { chromium: "Chromium", webkit: "WebKit", firefox: "Firefox" };
+      const median = (list) => {
+        const sorted = list.slice().sort((a, b) => a - b);
+        return (sorted[Math.floor((list.length - 1) / 2)] + sorted[Math.floor(list.length / 2)]) / 2;
+      };
+      const fmt = (n, d = 1) =>
+        n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+      const options = (id, names, current, change) => {
+        for (const [key, name] of names) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = name;
+          button.setAttribute("aria-pressed", String(key === current));
+          button.onclick = () => {
+            for (const node of get(id).children) node.setAttribute("aria-pressed", String(node === button));
+            change(key);
+          };
+          get(id).append(button);
+        }
+      };
+      function plot(id, table, rows, units) {
+        const values = rows.map(median);
+        const maximum = Math.max(...values) || 1;
+        const scale = units === "µs" ? 2 : 1;
+        get(id).innerHTML = values
+          .map((n, i) => {
+            const percent = median(rows[i].map((x, r) => 100 * (1 - x / rows[0][r])));
+            const wins = rows[i].filter((x, r) => x < rows[0][r]).length;
+            const change =
+              Math.abs(percent) < 0.05
+                ? "Tied"
+                : fmt(Math.abs(percent)) + "% " + (percent > 0 ? "less" : "more");
+            const tip =
+              units === "µs" ? change : fmt(Math.min(...rows[i])) + " – " + fmt(Math.max(...rows[i])) + " ms";
+            const detail =
+              units === "µs"
+                ? i
+                  ? tip + " · " + wins + "/" + rows[i].length + " wins"
+                  : "Current game"
+                : tip;
+            const color = units === "µs" && Math.abs(percent) >= 0.05 ? (percent > 0 ? "less" : "more") : "";
+            return `<div class="reading">
+          <span class="label">${types[i]}</span><div class="track" aria-hidden="true"><span style="width:${(n * 100) / maximum}%"></span></div>
+          <span class="head">${fmt(n, scale)} ${units}</span><span class="status ${color}">${detail}</span></div>`;
+          })
+          .join("");
+        get(table).innerHTML =
+          `<table><thead><tr><th>Round</th>${types.map((t) => "<th>" + t + "</th>").join("")}</tr></thead><tbody>${rows[0]
+            .map(
+              (_, r) =>
+                "<tr><td>" +
+                (r + 1) +
+                "</td>" +
+                rows.map((row) => "<td>" + fmt(row[r], scale) + "</td>").join("") +
+                "</tr>",
+            )
+            .join("")}</tbody></table>`;
+      }
+      let engine = Object.keys(data.replay)[0],
+        task = "horde",
+        size = data.sizes.at(-1),
+        metric = "typical";
+      options(
+        "engine",
+        Object.keys(data.replay).map((e) => [e, engines[e]]),
+        engine,
+        (k) => {
+          engine = k;
+          cpu();
+        },
+      );
+      options("cases", Object.entries(cases), task, (k) => {
+        task = k;
+        cpu();
+      });
+      options(
+        "size",
+        data.sizes.map((n) => [n, n + " players"]),
+        size,
+        (k) => {
+          size = k;
+          rooms();
+        },
+      );
+      options(
+        "metric",
+        [
+          ["typical", "Typical player"],
+          ["slow", "Slowest player"],
+          ["frame", "Slowest screen"],
+        ],
+        metric,
+        (k) => {
+          metric = k;
+          rooms();
+        },
+      );
+      function cpu() {
+        const e = data.replay[engine],
+          c = data.captures[task];
+        const count = (n) => fmt(n, 0);
+        if (task === "horde")
+          get("description").textContent =
+            "Two moving players and 1,000 zombies. Each batch runs the game simulation for 150 steps, ten times.";
+        else if (task === "routes")
+          get("description").textContent =
+            "One player moves to a new tile on every query. Each query finds a direct route and a detour around walls. Both Rust versions use the same search.";
+        else {
+          const pick =
+            c.selection === "bytes" ? "handled the most traffic" : "made the most zombie decisions";
+          const layout = c.areas === 1 ? "one area" : `${c.areas} areas`;
+          get("description").textContent =
+            `We simulated ${count(c.players)} players across ${layout} in wave ${c.wave}. We replayed one browser that ${pick}. ` +
+            `It made ${count(c.decisions)} decisions in ${c.steps} steps. We checked all ${count(c.outputs)} outgoing messages byte for byte.`;
+        }
+        const rows = e.rows[task];
+        plot("cost", "times", rows, "µs");
+        const ms = (median(rows[0]) - median(rows[2])) / 1000;
+        const unit = task === "routes" ? "query" : "step";
+        const difference =
+          Math.abs(ms) < 0.00005
+            ? `The median times for Rust horde and TypeScript were equal to four decimal places in milliseconds.`
+            : `The median for Rust horde was ${fmt(Math.abs(ms), 4)} ms ${ms > 0 ? "shorter" : "longer"} per ${unit} than TypeScript.`;
+        get("cost-note").textContent =
+          difference +
+          " We compare each Rust time with TypeScript in the same round, then take the middle percentage. A win means the Rust version finished sooner.";
+        get("sample-count").textContent =
+          `${engines[engine]} ${e.version} · ${data.rounds} rounds. Each result is the median of ${data.samples} timed batches after ${data.warmups} warmups. We rotate the order and use a fresh page for each version.`;
+      }
+      function rooms() {
+        const rows = data.rtc[size];
+        const all = rows.flat();
+        plot(
+          "delay",
+          "matches",
+          rows.map((samples) => samples.map((s) => s[metric])),
+          "ms",
+        );
+        const faster = rows[2].filter((r, i) => r[metric] < rows[0][i][metric]).length;
+        get("net-note").textContent =
+          (metric === "frame"
+            ? "For the slowest screen, 95% of animation frames arrived within the time shown for that match."
+            : metric === "slow"
+              ? "We take the highest player time in each match."
+              : "We take the middle player time in each match.") +
+          ` Rust horde was faster than TypeScript in ${faster} of ${data.games} rounds. The bars show the median across those rounds. The ranges show the lowest and highest results.`;
+        const rate = Math.min(...all.map((x) => x.minRate));
+        get("rate").textContent =
+          `All ${all.length} matches used ${size} automated players. ${Math.min(10, size)} drew the game. Each link had 40 ms of added round-trip delay and up to 6 ms of variation each way. The slowest area ran at ${rate} steps per second.`;
+        const issues = [];
+        rows.forEach((samples, i) =>
+          samples.forEach((r, j) => {
+            if (r.failures.length)
+              issues.push(
+                types[i] + " in round " + (j + 1) + " missed a target (" + r.failures.join(", ") + ").",
+              );
+          }),
+        );
+        get("warnings").textContent = issues.join(" ");
+      }
+      if (data.native) {
+        get("comparison").hidden = false;
+        const baselines = Object.keys(data.replay).map((key) => [key, engines[key]]);
+        function compare(key) {
+          const native = key === "jit";
+          get("baseline-note").textContent = native
+            ? "All four builds run as native apps. The first two use Bun’s normal just-in-time compiler (JIT)."
+            : `Baseline and Rust run in ${engines[key]}. Both AOT versions run as native apps on the same computer.`;
+          const rows = [
+            "horde",
+            "team",
+            "split",
+            "crowd",
+            "largeSplit",
+            "largeCrowd",
+            "traffic",
+            "largeTraffic",
+            "routes",
+          ];
+          get("comparison-rows").innerHTML = rows
+            .filter((k) => cases[k])
+            .map((k) => {
+              const [ts, , rust] = data.native.metrics[k];
+              const time = (i) => median(data.replay[key].rows[k][i]);
+              const base = native ? ts.jit : time(0);
+              const cell = (us) => {
+                const delta = 100 * (us / base - 1);
+                const tied = Math.abs(delta) < 0.05;
+                const sign = tied ? "" : delta < 0 ? "−" : "+";
+                const style = tied ? "" : delta < 0 ? "less" : "more";
+                return `<td>${fmt(us, 2)}<small class="${style}">${sign}${fmt(Math.abs(delta))}%</small></td>`;
+              };
+              return `<tr><th scope="row">${cases[k]}</th><td>${fmt(base, 2)}</td>${cell(native ? rust.jit : time(2))}${cell(ts.aot)}${cell(rust.aot)}</tr>`;
+            })
+            .join("");
+        }
+        options("baseline", [...baselines, ["jit", "Bun JIT"]], baselines[0][0], compare);
+        compare(baselines[0][0]);
+        get("native").hidden = false;
+        get("native-name").hidden = false;
+        const field = get("native-workload");
+        for (const [k, name] of Object.entries(cases)) field.add(new Option(name, k));
+        field.value = "split";
+        const showNative = (i) => {
+          const rounds = () => {
+            const pairs = data.native.metrics[field.value][i].pairs;
+            get("native-rounds").innerHTML =
+              `<table><thead><tr><th>Round</th><th>Bun JIT</th><th>Bun AOT</th></tr></thead><tbody>${pairs
+                .map(
+                  ([jit, aot], r) =>
+                    `<tr><td>${r + 1}</td><td>${fmt(jit, 2)}</td><td>${fmt(aot, 2)}</td></tr>`,
+                )
+                .join("")}</tbody></table>`;
+          };
+          field.onchange = rounds;
+          rounds();
+          get("native-note").textContent = [
+            "The original TypeScript simulation runs in both builds.",
+            "Both builds use Rust for route finding. The AOT build also compiles the embedded WASM module ahead of time.",
+            "Both builds use Rust for routes and zombie decisions. The AOT build also compiles the embedded WASM module ahead of time.",
+          ][i];
+          get("native-rows").innerHTML = Object.entries(cases)
+            .map(([key, title]) => {
+              const { jit, aot, savedPct, wins } = data.native.metrics[key][i];
+              const tied = Math.abs(savedPct) < 0.05;
+              const change = tied
+                ? "Tied"
+                : fmt(Math.abs(savedPct)) + "% " + (savedPct > 0 ? "less" : "more");
+              const color = tied ? "" : savedPct > 0 ? "less" : "more";
+              return `<tr><th scope="row">${title}</th>
+              <td>${fmt(jit, 2)}</td><td>${fmt(aot, 2)}</td>
+              <td class="${color}">${change}<small>${wins}/${data.rounds} wins</small></td></tr>`;
+            })
+            .join("");
+        };
+        options(
+          "native-options",
+          types.map((name, i) => [i, name]),
+          2,
+          showNative,
+        );
+        showNative(2);
+        if (data.native.search) {
+          const { jit, aot, wins, savedPct } = data.native.search;
+          const change =
+            Math.abs(savedPct) < 0.05
+              ? "about the same time"
+              : fmt(Math.abs(savedPct)) + "% " + (savedPct > 0 ? "less" : "more") + " time";
+          get("native-search").hidden = false;
+          get("native-search").textContent =
+            `We also timed the WASM route finder on its own. AOT took ${change} and won ${wins} of ${data.rounds} rounds. The median for a pair of searches was ${fmt(jit, 2)} µs with JIT and ${fmt(aot, 2)} µs with AOT.`;
+        }
+        get("native-system").textContent =
+          `Bun ${data.native.version} · Median microseconds per step or route query. Each percentage compares paired runs. A win means the AOT build took less time. Startup and compilation time are excluded.`;
+      }
+      get("system").textContent =
+        "Block & Horde · Protocol " +
+        data.version +
+        " · " +
+        data.cpu +
+        " · " +
+        data.browser.replace(/^chromium/, "Chromium").replace(/^webkit/, "WebKit") +
+        " for live matches · " +
+        data.seconds +
+        " seconds measured per match.";
+      cpu();
+      rooms();
+    </script>
+  </body>
+</html>

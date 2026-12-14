@@ -18,7 +18,7 @@ const peers = (
     define: { __SIGNAL__: '""', __STUN__: '""' },
   })
 ).outputFiles[0].text;
-const server = await serve({ port: 0, test: true });
+const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
 const browser = await chromium.launch();
 const errors = [];
@@ -32,12 +32,14 @@ async function tab() {
 
 async function disconnect(lead, rewind) {
   const host = await tab();
-  await host.goto(url);
+  // This scenario deliberately drops an ordered step from the shared
+  // clock. Independent area games use their own replica recovery tests.
+  await host.goto(url + "?shards=0");
   await host.click("[data-act=coop]");
   await host.click("[data-act=host]");
   const code = await host.locator("#code").textContent();
   const next = await tab();
-  await next.goto(url + "#room=" + code);
+  await next.goto(url + "?shards=0#room=" + code);
   await next.waitForFunction(() => lab.room?.registered);
   const elected = await next.evaluate(() => {
     window.results = { fullCopies: 0, fullBytes: 0 };

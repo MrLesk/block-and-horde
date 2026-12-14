@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { serve } from "../scripts/serve.mjs";
+
+// Exercise later unlocks in the test build without waiting through five waves.
+export async function checkTouchActions(browser) {
+  const server = await serve({ port: 0, test: true });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(4000);
+  const cdp = browser.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const tap = (selector) => page.locator(selector).first().tap();
+  const pick = (slot) => tap('[data-slot="' + slot + '"]');
+  const center = async (selector) => {
+    const { x, y, width, height } = await page.locator(selector).boundingBox();
+    return { id: 1, x: x + width / 2, y: y + height / 2 };
+  };
+  const hint = (text) =>
+    page.waitForFunction((s) => document.querySelector("#hint").textContent.includes(s), text);
+  const preview = () => page.evaluate(() => lab.controls.read(lab.game.w.players[0], false));
+  const stock = () =>
+    page.evaluate(() => {
+      const { grenades, rockets } = lab.game.w.players[0];
+      return [grenades, rockets];
+    });
+  const settle = async () => {
+    const tick = await page.evaluate(() => lab.game.w.tick);
+    await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
+  };
+  try {
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    await tap("[data-act=solo]");
+    await pick(2);
+    await hint("Horizontal");
+    await tap("#turn");
+    await hint("Vertical");
+    assert.equal((await preview()).vertical, true);
+    if (cdp) {
+      // A wall follows the captured finger and commits only at the final position.
+      const here = { id: 1, x: 195, y: 430 };
+      const there = { ...here, x: 260, y: 422 };
+      await touch("touchStart", here);
+      await hint("Space blocked");
+      await touch("touchMove", there);
+      await hint("Release to place");
+      assert.ok((await preview()).ax > 30);
+      assert.equal(await page.evaluate(() => lab.game.w.wood), 12);
+      await touch("touchCancel");
+      await settle();
+      assert.equal(await page.evaluate(() => lab.game.w.wood), 12);
+      await touch("touchStart", here);
+      await touch("touchMove", there);
+      await touch("touchEnd");
+      await page.waitForFunction(() => lab.game.w.wood === 10);
+      assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).vertical), true);
+    }
+
+    await page.evaluate(() => {
+      Object.assign(lab.game.w, { wave: 6, intermission: 0, spawning: 1, countdown: 99999 });
+    });
+    await page.locator('[data-slot="9"]').waitFor();
+    await pick(3);
+    for (const [width, height] of [
+      [320, 568],
+      [360, 780],
+      [512, 320],
+      [568, 320],
+      [667, 375],
+      [740, 360],
+      [844, 390],
+      [932, 430],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const misses = await page.evaluate(() => {
+        const failed = [];
+        for (const slot of document.querySelectorAll("#slots button")) {
+          const r = slot.getBoundingClientRect();
+          if (r.width < 44 || r.height < 44) failed.push(slot.title + " too small");
+          for (const x of [r.left + 1, r.right - 1])
+            for (const y of [r.top + 1, r.bottom - 1])
+              if (document.elementFromPoint(x, y)?.closest("button") !== slot) failed.push(slot.title);
+        }
+        const label = document.querySelector("#selected");
+        if (label.scrollWidth > label.clientWidth + 1) failed.push("clipped name or supply");
+        return failed;
+      });
+      assert.deepEqual(misses, [], "equipment at " + width + "x" + height + ": " + misses.join(", "));
+    }
+
+    if (cdp) {
+      // Touch near the edge while steering, then slide out before lifting.
+      const left = await center("#stick");
+      left.x += 25;
+      const slot = await page.locator('[data-slot="1"]').boundingBox();
+      const finger = { x: slot.x + 2, y: slot.y + 2, id: 2 };
+      await touch("touchStart", left);
+      await touch("touchStart", left, finger);
+      await touch("touchMove", left, { ...finger, x: finger.x - 15 });
+      assert.equal(await page.locator("#item").textContent(), "Pulse");
+      assert.equal((await preview()).dx, 1);
+      await touch("touchEnd");
+      await settle();
+    }
+
+    const pad = await center("#attack");
+    const start = async (offset = 0) => {
+      if (cdp) return touch("touchStart", { ...pad, x: pad.x + offset });
+      await page.mouse.move(pad.x + offset, pad.y);
+      await page.mouse.down();
+    };
+    const drag = (x, y) =>
+      cdp
+        ? touch("touchMove", { ...pad, x: pad.x + x, y: pad.y + y })
+        : page.mouse.move(pad.x + x, pad.y + y);
+    const lift = () => (cdp ? touch("touchEnd") : page.mouse.up());
+
+    await pick(4);
+    await hint("Tap ground");
+    await start();
+    await drag(0, -22);
+    await hint("Release to throw");
+    const near = await preview();
+    await drag(0, -54);
+    await page.waitForFunction((y) => lab.controls.read(lab.game.w.players[0], false).ay < y, near.ay);
+    const far = await preview();
+    assert.ok(far.ay < near.ay && near.ay < 0);
+    assert.deepEqual(await stock(), [3, 5]);
+    await lift();
+    await page.waitForFunction(() => lab.game.w.grenades.length === 1);
+    assert.equal(
+      await page.evaluate(() => {
+        const g = lab.game.w.grenades[0];
+        return g.ty - g.y;
+      }),
+      far.ay,
+    );
+    await settle();
+    assert.deepEqual(await stock(), [2, 5]);
+    if (cdp) {
+      await touch("touchStart", { id: 1, x: 240, y: 395 });
+      await touch("touchMove", { id: 1, x: 210, y: 310 });
+      await hint("Release to throw");
+      assert.deepEqual(await stock(), [2, 5]);
+      await touch("touchCancel");
+      await settle();
+      assert.deepEqual(await stock(), [2, 5]);
+      await touch("touchStart", { id: 1, x: 240, y: 395 });
+      await touch("touchMove", { id: 1, x: 210, y: 310 });
+      await page.waitForFunction(() => lab.controls.read(lab.game.w.players[0], false).ay < -60);
+      const target = await preview();
+      await touch("touchEnd");
+      await page.waitForFunction(() => lab.game.w.players[0].grenades === 1);
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const g = lab.game.w.grenades.at(-1);
+          return [g.tx - g.x, g.ty - g.y];
+        }),
+        [target.ax, target.ay],
+      );
+    }
+    await page.touchscreen.tap(188, 420);
+    await settle();
+    const remaining = cdp ? 0 : 1;
+    assert.deepEqual(await stock(), [remaining, 5]);
+
+    await pick(7);
+    await start(-24);
+    await settle();
+    await lift();
+    await settle();
+    assert.deepEqual(await stock(), [remaining, 5]);
+    await start();
+    await drag(48, 0);
+    await drag(0, 0);
+    await lift();
+    await settle();
+    assert.deepEqual(await stock(), [remaining, 5]);
+    await start(-24);
+    await drag(-44, 0);
+    await drag(0, -60);
+    await hint("Center to cancel");
+    await settle();
+    assert.equal((await preview()).fire, 0);
+    assert.deepEqual(await stock(), [remaining, 5]);
+    await lift();
+    await page.waitForFunction(() => lab.game.w.players[0].rockets === 4);
+    assert.equal(await page.evaluate(() => lab.arena.aim.get(1)?.y), -1);
+    await page.waitForFunction(() => !lab.game.w.players[0].cool);
+    await start();
+    await drag(50, 0);
+    if (cdp) await touch("touchCancel");
+    else {
+      await page.keyboard.press("Escape");
+      await lift();
+      await tap("[data-act=resume]");
+    }
+    await settle();
+    assert.deepEqual(await stock(), [remaining, 4]);
+    if (cdp) {
+      // Changing slots during a pull must not fire either item on release.
+      await start();
+      await drag(-36, 0);
+      await hint("Center to cancel");
+      await touch("touchStart", { ...pad, x: pad.x - 36 }, { ...(await center('[data-slot="1"]')), id: 2 });
+      await lift();
+      await settle();
+      assert.equal(await page.locator("#item").textContent(), "Pulse");
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].ammo), 60);
+      assert.deepEqual(await stock(), [remaining, 4]);
+    }
+    assert.deepEqual(errors, []);
+    console.log("Touch targets, building previews, grenade distance and bazooka release passed");
+  } finally {
+    await page.close();
+    server.close();
+  }
+}

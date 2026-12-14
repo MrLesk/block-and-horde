@@ -1,4 +1,14 @@
-import { H, W, cooldownStep, idle, isSlot, type Command, type Frame, type World } from "./game.ts";
+import {
+  ACTIVE_LIMIT,
+  H,
+  W,
+  cooldownStep,
+  idle,
+  isSlot,
+  type Command,
+  type Frame,
+  type World,
+} from "./game.ts";
 import { AREA_COUNT } from "./area-address.ts";
 import { CHILDREN } from "./session.ts";
 
@@ -8,7 +18,32 @@ export const INPUT = 0xb1,
   STEP = 0xb2,
   MAX_STEP_BYTES = 65536;
 export type Sample = Command & { sample?: number; facingOnly?: boolean; area?: number };
-export type Step = { type: "step"; seq: number; inputs: Frame; skip: boolean; hash?: number; ack?: number };
+export type Step = {
+  type: "step";
+  seq: number;
+  inputs: Frame;
+  skip: boolean;
+  hash?: number;
+  ack?: number;
+  moves?: Uint8Array;
+};
+
+// Context supplies the ordered roster. No entity IDs need to travel.
+export function packMoves(data: Uint8Array, offset: number, moves: Uint8Array) {
+  for (let i = 0; i < moves.length; i += 2) data[offset++] = moves[i] | ((moves[i + 1] ?? 0) << 4);
+  return offset;
+}
+export function unpackMoves(data: Uint8Array, offset: number, count: number) {
+  if (!count || count > ACTIVE_LIMIT || offset + Math.ceil(count / 2) > data.length) return;
+  const moves = new Uint8Array(count);
+  for (let i = 0; i < count; i += 2) {
+    const b = data[offset++];
+    if ((b & 15) > 13 || b >> 4 > (i + 1 < count ? 13 : 0)) return;
+    moves[i] = b & 15;
+    if (i + 1 < count) moves[i + 1] = b >> 4;
+  }
+  return moves;
+}
 const buttons = (c: Command) =>
   (c.dx + 1) |
   ((c.dy + 1) << 2) |
@@ -84,6 +119,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 // gets the complete packet if it, or a child behind it, needs a correction.
 // When many links need different corrections, add only that link's list.
 const ROUTED_OFFSETS = 8,
+  HORDE_MOVES = 16,
   MAX_OFFSETS = 1 + CHILDREN;
 export class RoutedStep {
   readonly common: Bytes;
@@ -134,12 +170,20 @@ class StepWriter {
   private pos = 0;
   private last = 0;
   begin(capacity: number, step: Step, full: boolean) {
+    const moves = step.moves;
+    if (moves?.length) capacity += 2 + Math.ceil(moves.length / 2);
     if (this.data.length < capacity) this.data = new Uint8Array(capacity * 2);
     this.pos = this.last = 0;
     this.data[this.pos++] = STEP;
-    this.data[this.pos++] = +step.skip | (+full << 1) | (+(step.hash !== undefined) << 2);
+    this.data[this.pos++] =
+      +step.skip | (+full << 1) | (+(step.hash !== undefined) << 2) | (moves?.length ? HORDE_MOVES : 0);
     this.uint32(step.seq);
     if (step.hash !== undefined) this.uint32(step.hash);
+    if (moves?.length) {
+      this.data[this.pos++] = moves.length;
+      this.data[this.pos++] = moves.length >> 8;
+      this.pos = packMoves(this.data, this.pos, moves);
+    }
   }
   copyPrefix(other: StepWriter) {
     if (this.data.length < other.data.length) this.data = new Uint8Array(other.data.length);
@@ -302,7 +346,7 @@ export class StepDecoder {
   }
   // The frame is borrowed until the next decode. Apply it synchronously.
   decode(data: Uint8Array, own: number): Step | undefined {
-    if (data.length < 6 || data.length > MAX_STEP_BYTES || data[0] !== STEP || data[1] > 15) return;
+    if (data.length < 6 || data.length > MAX_STEP_BYTES || data[0] !== STEP || data[1] > 31) return;
     let pos = 2;
     const uint32 = () => (data[pos++] | (data[pos++] << 8) | (data[pos++] << 16) | (data[pos++] << 24)) >>> 0;
     const seq = uint32(),
@@ -317,6 +361,13 @@ export class StepDecoder {
     else if (this.tick + 1 !== seq) return;
     this.tick = -1;
     const hash = flags & 4 ? uint32() : undefined;
+    let moves;
+    if (flags & HORDE_MOVES) {
+      const count = data[pos++] | (data[pos++] << 8);
+      moves = unpackMoves(data, pos, count);
+      if (!moves) return;
+      pos += Math.ceil(count / 2);
+    }
     let id = 0,
       removal = false;
     while (pos < end) {
@@ -368,6 +419,7 @@ export class StepDecoder {
       seq,
       skip: !!(flags & 1),
       inputs: this.frame,
+      ...(moves && { moves }),
       hash,
       ack: this.frame[own] ? (seq + this.offset) & 65535 : undefined,
     };

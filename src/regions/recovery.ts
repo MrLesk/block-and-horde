@@ -1,0 +1,105 @@
+import { Game, COLS, type World } from "../game.ts";
+import { Directory } from "./layout.ts";
+import { Sector } from "./sector.ts";
+import { rowCount, score, type Copy, type Letter } from "./state.ts";
+
+// Run only when changing the layout or returning to the small-room game.
+// No in-flight transfer can be discarded. The sender retains a letter until
+// the recipient has saved both its effect and its sequence on a second peer.
+export function settleCopies(d: Directory, parts: Copy[]) {
+  if (parts.length !== d.layout.regions.length || !parts[0]?.m.ledger) throw Error("Incomplete recovery");
+  const sectors = parts.map((p, i) => new Sector(i, d, p));
+  for (let n = 0; n < parts.length * 8 + 32; n++) {
+    const inbox: Letter[][] = parts.map(() => []);
+    for (const s of sectors)
+      for (const e of s.mail.batch().out) {
+        if (e.from !== s.area || !inbox[e.to]) throw Error("Bad retained message");
+        inbox[e.to].push(e);
+      }
+    const space = sectors.map((s) => rowCount(s.w, s.m).space);
+    for (const s of sectors) {
+      s.receive(inbox[s.area], { players: [], zombies: [], crates: [], focus: [], space });
+      s.settle();
+    }
+    if (!inbox.some((row) => row.length)) {
+      for (const s of sectors) {
+        const { m } = s;
+        for (const [to, seq] of Object.entries(m.sent))
+          if ((parts[+to].m.seen[s.area] ?? 0) !== seq) throw Error("Missing transfer");
+        if (s.mail.delayed) throw Error("Unresolved wave transition");
+        if (Object.keys(m.jobs).length || Object.keys(m.locks).length) throw Error("Incomplete construction");
+        m.out = [];
+      }
+      return sectors;
+    }
+  }
+  throw Error("Unresolved transfers");
+}
+
+export function fold(d: Directory, parts: Copy[], roster: number[]): World {
+  const sectors = settleCopies(d, parts);
+  const first = sectors[0],
+    b = first.m.ledger!;
+  for (const s of sectors) first.waves.counted(s.area, rowCount(s.w, s.m));
+  // Final kill rewards may have been earned after the last report.
+  first.settle();
+  const totals = score(first.w, first.m, roster.length);
+  const tick = Math.max(...sectors.map((s) => s.w.tick));
+  const w: World = {
+    ...first.w,
+    tick,
+    wood: totals.wood,
+    kills: totals.kills,
+    nextId: b.nextId,
+    spawning: 0,
+    spawned: 0,
+    players: [],
+    zombies: [],
+    walls: [],
+    crates: [],
+    grenades: [],
+    rockets: [],
+  };
+  const cells = new Set<number>(),
+    zombies = new Set<number>(),
+    players = new Set<number>();
+  let last = -Infinity;
+  for (const s of sectors) {
+    const src = s.w,
+      delta = tick - src.tick;
+    if (src.wave !== w.wave || !!src.intermission !== !!w.intermission)
+      throw Error("Missing wave transition");
+    if (src.lastDrop !== undefined) last = Math.max(last, src.lastDrop + delta);
+    for (const p of src.players) {
+      if (players.has(p.id)) throw Error("Two copies of a player");
+      players.add(p.id);
+      if (roster.includes(p.id)) w.players.push({ ...p });
+    }
+    for (const z of src.zombies) {
+      const cell = z.x + COLS * z.y;
+      if (cells.has(cell) || zombies.has(z.id)) throw Error("Duplicate zombie");
+      cells.add(cell);
+      zombies.add(z.id);
+      w.zombies.push({ ...z, moved: z.moved + delta });
+    }
+    for (const b of src.walls) w.walls.push({ ...b, fuse: b.fuse ? b.fuse + delta : 0, pressure: 0 });
+    for (const c of src.crates) w.crates.push({ ...c, end: c.end + delta });
+    for (const g of src.grenades) w.grenades.push({ ...g, end: g.end + delta });
+    for (const r of src.rockets) w.rockets.push({ ...r, start: r.start + delta, end: r.end + delta });
+    w.spawning += src.spawning;
+  }
+  w.spawned = b.ordinal - w.spawning;
+  if (w.spawning + w.zombies.length !== totals.left) throw Error("Incomplete wave budget");
+  if (Number.isFinite(last)) w.lastDrop = last;
+  w.crates.sort((a, b) => a.end - b.end || a.y - b.y || a.x - b.x);
+  w.walls.sort((a, b) => a.y - b.y || a.x - b.x);
+  w.grenades.sort((a, b) => a.end - b.end || a.who - b.who);
+  w.rockets.sort((a, b) => a.start - b.start || a.who - b.who);
+  w.players.sort((a, b) => a.id - b.id);
+  w.zombies.sort((a, b) => a.id - b.id);
+  const game = new Game([], 0, w);
+  for (const id of roster)
+    if (!players.has(id) && !w.over && !game.addPlayer(id)) throw Error("No room on map");
+  if (!w.players.some((p) => p.health)) w.over = true;
+  return w;
+}

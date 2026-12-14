@@ -64,15 +64,23 @@ test("a coordinator loses authority before the service may replace it", (t) => {
   assert.equal(beat.valid, false);
 });
 
-test("guests perform no periodic signaling on a healthy channel and bound failure reports", (t) => {
-  const { beat, advance, sent, socket } = fixture(t);
+test("guests monitor WebRTC without a signaling socket and bound failure reports", (t) => {
+  const { beat, advance, sent } = fixture(t);
   let reports = 0;
-  beat.attach(socket, false, Date.now(), () => reports++);
+  let checks = 0;
+  beat.attach(
+    undefined,
+    false,
+    Date.now(),
+    () => reports++,
+    () => checks++,
+  );
   for (let i = 0; i < 40; i++) {
     advance(PULSE_INTERVAL);
     beat.seen();
   }
   assert.deepEqual(sent, []);
+  assert.ok(checks >= 40);
   assert.equal(reports, 0);
   advance(FENCE_MS + 1);
   assert.equal(reports, 1);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 
-const server = await serve({ port: 0, test: true });
+const server = await serve({ port: 0, test: "previous" });
 const browser = await chromium.launch();
 const url = "http://127.0.0.1:" + server.address().port + "/";
 const errors = [];

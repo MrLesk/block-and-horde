@@ -1,0 +1,183 @@
+{
+  "kind": "local-endpoint-replay",
+  "config": {
+    "protocol": 10,
+    "players": 1000,
+    "ticks": 120,
+    "layout": "crowd",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "areas": 100,
+  "browser": "chromium",
+  "concurrentRenderedGames": 1,
+  "method": "Three separate replays. An in-memory simulation records one step of delay per direction. Each replay uses real local WebRTC links for one browser. Remote endpoints send recorded messages. No public traffic, room management, HUD or audio.",
+  "selection": "Viewer and non-wave owner with the highest total game bytes, plus the owner responsible for the team counters.",
+  "units": {
+    "interval": "animation frame interval in ms",
+    "game": "JS ms per step including receiving, simulating, saving and encoding",
+    "draw": "JS ms per canvas draw",
+    "late": "ms behind the 30 Hz schedule at step end",
+    "delivery": "ms from starting a loopback batch until the last incoming message arrived",
+    "bytes": "binary game messages before transport framing",
+    "peakPlayers": "fighters present in one local view including the margins"
+  },
+  "endpoints": [
+    {
+      "role": "viewer",
+      "id": 998,
+      "worker": -1,
+      "links": 1,
+      "checked": 121,
+      "actual": {
+        "steps": 0,
+        "commits": 0,
+        "frames": 82,
+        "receivedBytes": 139788,
+        "sentBytes": 1085
+      },
+      "setupMs": 131,
+      "elapsedMs": 4003,
+      "periodMs": 33.333333333333336,
+      "peakPlayers": 624,
+      "peakZombies": 427,
+      "peakTick": 43,
+      "renders": 460,
+      "interval": {
+        "median": 8.3,
+        "p95": 10,
+        "p99": 10.3,
+        "max": 16.8
+      },
+      "game": {
+        "median": 0.3,
+        "p95": 0.7,
+        "p99": 2,
+        "max": 2.3
+      },
+      "draw": {
+        "median": 0.8,
+        "p95": 1.3,
+        "p99": 1.8,
+        "max": 14.8
+      },
+      "late": {
+        "median": 2.57,
+        "p95": 4.3,
+        "p99": 5.03,
+        "max": 5.13
+      },
+      "delivery": {
+        "median": 0.3,
+        "p95": 3,
+        "p99": 3.4,
+        "max": 3.4
+      }
+    },
+    {
+      "role": "area",
+      "id": 35,
+      "worker": 63,
+      "links": 33,
+      "checked": 10880,
+      "actual": {
+        "steps": 120,
+        "commits": 91,
+        "frames": 75,
+        "receivedBytes": 966392,
+        "sentBytes": 2392964
+      },
+      "setupMs": 215,
+      "elapsedMs": 4003,
+      "periodMs": 33.333333333333336,
+      "peakPlayers": 679,
+      "peakZombies": 159,
+      "peakTick": 107,
+      "renders": 465,
+      "interval": {
+        "median": 8.3,
+        "p95": 9.8,
+        "p99": 10.3,
+        "max": 10.4
+      },
+      "game": {
+        "median": 2.1,
+        "p95": 3.4,
+        "p99": 6.2,
+        "max": 6.5
+      },
+      "draw": {
+        "median": 0.8,
+        "p95": 1,
+        "p99": 1.3,
+        "max": 6.7
+      },
+      "late": {
+        "median": 3.13,
+        "p95": 4.47,
+        "p99": 6.5,
+        "max": 7.67
+      },
+      "delivery": {
+        "median": 1.7,
+        "p95": 2.1,
+        "p99": 2.8,
+        "max": 8.3
+      }
+    },
+    {
+      "role": "wave",
+      "id": 82,
+      "worker": 0,
+      "links": 22,
+      "checked": 11463,
+      "actual": {
+        "steps": 120,
+        "commits": 60,
+        "frames": 72,
+        "receivedBytes": 735996,
+        "sentBytes": 1041592
+      },
+      "setupMs": 193,
+      "elapsedMs": 4003,
+      "periodMs": 33.333333333333336,
+      "peakPlayers": 607,
+      "peakZombies": 302,
+      "peakTick": 42,
+      "renders": 453,
+      "interval": {
+        "median": 8.3,
+        "p95": 9.7,
+        "p99": 10.3,
+        "max": 10.4
+      },
+      "game": {
+        "median": 1.4,
+        "p95": 2.8,
+        "p99": 3.9,
+        "max": 8.2
+      },
+      "draw": {
+        "median": 0.8,
+        "p95": 1.1,
+        "p99": 1.3,
+        "max": 10
+      },
+      "late": {
+        "median": 2.1,
+        "p95": 3.4,
+        "p99": 4.33,
+        "max": 8.87
+      },
+      "delivery": {
+        "median": 1.3,
+        "p95": 1.7,
+        "p99": 1.8,
+        "max": 12.3
+      }
+    }
+  ],
+  "chromium": "149.0.7827.55"
+}

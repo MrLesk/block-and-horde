@@ -1,0 +1,718 @@
+import {
+  Game,
+  COLS,
+  S,
+  W,
+  HZ,
+  GRENADE,
+  BAZOOKA,
+  BLAST_WALL,
+  SPIKES,
+  PULSE,
+  SHOTGUN,
+  MINIGUN,
+  CRATE_TICKS,
+  coord,
+  grid,
+  terrain,
+  equipment,
+  cleared,
+  rocketPoint,
+  canDrop,
+  dropsCrate,
+  living,
+  type Player,
+  type Zombie,
+  type Wall,
+  type Crate,
+  type Command,
+  type Frame,
+  type Effect,
+  type Gun,
+  type Impact,
+} from "../game.ts";
+import type { Sample } from "../wire.ts";
+import { Directory, contains, distance, type Rect } from "./layout.ts";
+import { Construction } from "./building.ts";
+import { Waves, spawn } from "./waves.ts";
+import {
+  Mail,
+  tile,
+  pixelTile,
+  tileCenter,
+  type Action,
+  type Copy,
+  type Data,
+  type Gift,
+  type Letter,
+  type Ray,
+} from "./state.ts";
+
+export type Fringe = {
+  players: Player[];
+  zombies: Zombie[];
+  crates: Crate[];
+  focus: number[];
+  space?: number[];
+};
+export const emptyFringe = (): Fringe => ({ players: [], zombies: [], crates: [], focus: [] });
+const playerTile = (p: Player) => pixelTile(p.x, p.y);
+
+// Only the entities in w are writable. Neighbor observations are never
+// appended to w. They can influence collision checks or cause a message,
+// but cannot be damaged, collected or used to spend someone else's stock.
+export class Sector extends Game {
+  readonly area: number;
+  readonly bounds: Rect;
+  readonly d: Directory;
+  readonly m: Data;
+  readonly mail: Mail;
+  readonly works: Construction;
+  readonly waves: Waves;
+  private fringe = emptyFringe();
+  private credit = 0;
+  private blast = 0;
+  private areaBlast = false;
+  private boundaryZombies: Zombie[] = [];
+  private origins = new Map<number, number>();
+  private sentReport = false;
+  private offered = -1;
+  readonly stats = { arrivals: 0, departures: 0, shots: 0, remoteHits: 0, claims: 0 };
+  constructor(area: number, d: Directory, copy: Copy) {
+    super([], 0, copy.w);
+    this.d = d;
+    this.area = area;
+    this.bounds = d.layout.regions[area];
+    this.m = copy.m;
+    this.mail = new Mail(area, this.m, this.w);
+    this.works = new Construction(this, this.mail, d, (id, g) => this.give(id, g));
+    this.waves = new Waves(this.w, this.mail, d);
+    for (const wall of Object.values(this.m.edges)) this.indexWall(wall);
+  }
+  get copy(): Copy {
+    return { w: this.w, m: this.m };
+  }
+  private local(id: number) {
+    return this.w.players.find((p) => p.id === id);
+  }
+  private nearbyAreas(x: number, y: number, r: number, visit: (area: number) => void) {
+    const rects = this.d.layout.regions;
+    for (let i = 0; i < rects.length; i++)
+      if (i !== this.area && distance(rects[i], grid(x), grid(y)) * S <= r + 2 * S) visit(i);
+  }
+  private give(who: number, gift: Gift) {
+    if (!who || !this.d.seats.has(who)) return;
+    const p = this.local(who);
+    if (!p) {
+      const area = this.m.next[who];
+      if (area !== undefined && area !== this.area) this.mail.post(area, { k: "award", who, gift });
+      return;
+    }
+    switch (gift.k) {
+      case "credit":
+        p.kills += gift.n;
+        return;
+      case "pickup":
+        this.pickup(p, gift.x, gift.y);
+        return;
+      case "bite":
+        if (!p.inv && p.health && Math.abs(p.x - gift.x) <= 22 && Math.abs(p.y - gift.y) <= 22)
+          super.bite(p, gift.damage);
+        return;
+      case "error":
+        this.events.push({ who, type: "error", x: p.x, y: p.y, msg: gift.msg });
+        return;
+    }
+  }
+  build(p: Player, c: Command) {
+    this.works.request(p, c);
+  }
+  remove(wall: Wall) {
+    this.works.publish(wall, false);
+    super.remove(wall);
+  }
+  protected bite(p: Player, damage: number, z?: Zombie) {
+    if (this.local(p.id) === p) super.bite(p, damage, z);
+    else if (p.id > 0 && z)
+      this.mail.post(this.d.player(p), {
+        k: "award",
+        who: p.id,
+        gift: { k: "bite", damage, x: coord(z.x), y: coord(z.y) },
+      });
+  }
+  strike(wall: Wall, z: Zombie, force: number) {
+    const dst = this.d.at(wall.x, wall.y);
+    this.credit = wall.who;
+    if (dst === this.area) super.strike(wall, z, force);
+    else {
+      this.mail.post(dst, { k: "strike", tile: tile(wall.x, wall.y), force });
+      if (wall.kind === SPIKES) this.damageZombie(z, equipment[SPIKES].damage, this.local(wall.who));
+    }
+    this.credit = 0;
+  }
+  private pressure(i: number, force: number) {
+    const b = this.barriers[i];
+    if (!b || tile(b.x, b.y) !== i || this.d.at(b.x, b.y) !== this.area) return;
+    if (b.kind === BLAST_WALL) this.light(b);
+    else if ((b.hp -= force) <= 0) {
+      this.remove(b);
+      this.events.push({ type: "break", x: coord(b.x), y: coord(b.y) });
+    }
+  }
+  protected removeCrate(index: number) {
+    const c = this.w.crates[index];
+    super.removeCrate(index);
+    this.mail.post(0, { k: "spent", cell: pixelTile(c.x, c.y) });
+  }
+  protected collect(p: Player) {
+    const n = this.w.crates.length;
+    super.collect(p);
+    if (n !== this.w.crates.length) return;
+    // The crate owner checks an observed position from another owner. A
+    // regular client never names the crate or claims its own reward.
+    for (const b of this.fringe.crates) {
+      if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 > (S - 2) ** 2) continue;
+      this.mail.post(this.d.player(b), {
+        k: "claim",
+        who: p.id,
+        x: p.x,
+        y: p.y,
+        cell: pixelTile(b.x, b.y),
+        expires: b.end,
+      });
+      break;
+    }
+  }
+  private claim(op: Extract<Action, { k: "claim" }>) {
+    if (!this.d.seats.has(op.who)) return;
+    const i = this.w.crates.findIndex((b) => pixelTile(b.x, b.y) === op.cell && b.end === op.expires);
+    if (i < 0) return;
+    const c = this.w.crates[i];
+    if (c.end <= this.w.tick || (c.x - op.x) ** 2 + (c.y - op.y) ** 2 > (S - 2) ** 2) return;
+    this.removeCrate(i);
+    this.give(op.who, { k: "pickup", x: c.x, y: c.y });
+    this.stats.claims++;
+  }
+  // Roll locally. Only a successful roll or the first local kill can
+  // request a team slot. A large explosion sends at most one candidate.
+  protected rewards(z: Zombie, x: number, y: number) {
+    const { w } = this;
+    if (this.offered === w.tick || !canDrop(w)) return;
+    const lucky = dropsCrate(w.seed, z.id, z.kind);
+    if (w.kills !== 1 && !lucky) return;
+    if (w.crates.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < (3 * S) ** 2)) return;
+    this.offered = w.tick;
+    const cell = this.m.holds[z.from] === z.id ? z.from : pixelTile(x, y);
+    this.mail.post(0, { k: "offer", cell, lucky });
+  }
+  private offer(area: number, cell: number, lucky: boolean) {
+    const b = this.m.ledger!,
+      { w } = this;
+    if (this.d.tiles[cell] !== area || !canDrop(w, b.supplies.length)) return;
+    if (!lucky && (b.credited > 0 || w.lastDrop !== undefined)) return;
+    const { x, y } = tileCenter(cell);
+    for (const other of b.supplies) {
+      const o = tileCenter(other);
+      if ((x - o.x) ** 2 + (y - o.y) ** 2 < (3 * S) ** 2) return;
+    }
+    b.supplies.push(cell);
+    w.lastDrop = w.tick;
+    this.mail.post(area, { k: "drop", cell });
+  }
+  damageZombie(z: Zombie, damage: number, owner: Player | undefined, burst?: Impact) {
+    if (z.hp <= 0) return;
+    if (this.blast) {
+      const ids = (this.m.blasts[z.id] ??= []);
+      if (ids.includes(this.blast)) return;
+      ids.push(this.blast);
+      if (ids.length > 16) ids.shift();
+    }
+    const who = owner?.id ?? burst?.who ?? this.credit;
+    super.damageZombie(z, damage, owner, burst);
+    if (who && !owner) {
+      const e = this.events[this.events.length - 1];
+      if (e.type === "kill" || e.type === "hit") e.who = who;
+      if (z.hp <= 0) this.give(who, { k: "credit", n: 1 });
+    }
+    if (z.hp <= 0) {
+      // Knockback can start a crossing before a second hit in the same
+      // step. There will be no destination to release the original cell.
+      this.release(z.from, z.id);
+      delete this.m.blasts[z.id];
+      this.m.cap++;
+    }
+  }
+  private detonate(
+    hit: Impact,
+    kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL,
+    token: number,
+    remote: boolean,
+  ) {
+    this.blast = token;
+    this.areaBlast = true;
+    const before = this.events.length;
+    super.explode(hit, kind);
+    this.areaBlast = false;
+    this.blast = 0;
+    // The origin publishes the single shared audiovisual effect.
+    if (remote && this.events.length > before && this.events[this.events.length - 1].type === "burst")
+      this.events.pop();
+  }
+  explode(hit: Impact, kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL) {
+    const token = ++this.m.serial * this.d.layout.regions.length + this.area;
+    const b = { who: hit.who, tx: hit.tx, ty: hit.ty };
+    this.detonate(b, kind, token, false);
+    this.nearbyAreas(hit.tx, hit.ty, equipment[kind].radius + S, (to) =>
+      this.mail.post(to, { k: "blast", token, hit: b, kind }),
+    );
+  }
+  protected nearby(x: number, y: number, r: number) {
+    const visible = super.nearby(x, y, r);
+    if (this.areaBlast || !this.boundaryZombies.length) return visible;
+    return visible.concat(this.boundaryZombies);
+  }
+  // Clip a hitscan ray at each border. Only the next intersected owner
+  // receives the unspent part. The narrow read-only strip catches shots
+  // skimming a corner without sending every zombie to the shooter.
+  shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
+    if (preview) return super.shoot(p, gun, ux, uy, pellet, preview);
+    const end = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
+    const ray: Ray = {
+      who: p.id,
+      x: p.x,
+      y: p.y,
+      gun,
+      ux,
+      uy,
+      start: 0,
+      end,
+      left: gun === PULSE || gun === MINIGUN ? 2 : 1,
+      skip: -1,
+    };
+    const reach = this.cast(ray);
+    this.events.push({
+      type: "fire",
+      who: p.id,
+      x: p.x,
+      y: p.y,
+      tx: p.x + ux * reach,
+      ty: p.y + uy * reach,
+      gun,
+      pellet,
+    });
+    this.stats.shots++;
+  }
+  private cast(ray: Ray): number {
+    const { x, y, ux, uy, gun, who, start, end, left, skip } = ray;
+    const b = this.bounds;
+    const endX = ux === 0 ? Infinity : ((ux > 0 ? b.right : b.left) * S - x) / ux;
+    const endY = uy === 0 ? Infinity : ((uy > 0 ? b.bottom : b.top) * S - y) / uy;
+    const stop = Math.max(start, Math.min(endX, endY, end));
+    const candidates = this.trace({ x, y }, ux, uy, end);
+    const { first, second } = this.hits(
+      this.boundaryZombies.length ? candidates.concat(this.boundaryZombies) : candidates,
+      x,
+      y,
+      ux,
+      uy,
+      stop,
+      gun,
+      start,
+      skip,
+    );
+    const hits = second && left > 1 ? [second, first!] : first ? [first] : [];
+    for (const z of hits) {
+      const to = this.d.at(z.x, z.y);
+      // A held tile can also belong to a crossing accepted by a
+      // neighbor whose receipt has not reached us yet. Only the exact
+      // local object may take a hit during the remainder of this step.
+      if (to === this.area || (this.m.holds[z.from] === z.id && this.w.zombies.includes(z))) {
+        this.credit = who;
+        this.impact(z, this.local(who), gun, ux, uy);
+        this.credit = 0;
+      } else this.mail.post(to, { k: "impact", z: z.id, x: z.x, y: z.y, who, gun, ux, uy });
+    }
+    if (hits.length === left) {
+      const z = hits[0];
+      return (coord(z.x) - x) * ux + (coord(z.y) - y) * uy;
+    }
+    if (stop < end) {
+      const next = this.d.at(grid(x + ux * (stop + 1e-5)), grid(y + uy * (stop + 1e-5)));
+      if (next !== this.area)
+        this.mail.post(next, {
+          k: "ray",
+          ray: { ...ray, start: stop, left: left - hits.length, skip: first?.id ?? skip },
+        });
+    }
+    return end;
+  }
+  private hit(op: Extract<Action, { k: "impact" }>) {
+    const z = this.w.zombies.find((z) => z.id === op.z);
+    if (z && z.hp > 0 && Math.max(Math.abs(op.x - z.x), Math.abs(op.y - z.y)) <= 1) {
+      this.credit = op.who;
+      this.impact(z, this.local(op.who), op.gun, op.ux, op.uy);
+      this.credit = 0;
+      this.stats.remoteHits++;
+    } else if (!z) {
+      const f = this.m.departed[op.z];
+      if (f && f[1] > this.w.tick) this.mail.post(f[0], op);
+    }
+  }
+  move(p: Player, c: Command) {
+    const x = p.x,
+      y = p.y;
+    super.move(p, c);
+    if (this.d.player(p) === this.area) return;
+    // Players can overlap. Reserve the return tile for every crossing,
+    // before knockback or this step's horde can fill it. The ordered
+    // mailbox makes each acceptance or rejection release exactly once.
+    this.origins.set(p.id, x + y * W);
+    const held = pixelTile(x, y);
+    this.m.holds[held] = (this.m.holds[held] ?? 0) - 1;
+  }
+  shift(z: Zombie, i: number) {
+    // At most one outstanding crossing per actor. Keep the original
+    // return cell until the destination accepts or rejects the transfer.
+    if (this.m.holds[z.from] === z.id || this.m.holds[i] !== undefined) return;
+    super.shift(z, i);
+    if (this.d.tiles[i] !== this.area) {
+      this.m.holds[z.from] = z.id;
+      this.crowd[z.from] = -1;
+    }
+  }
+  private release(cell: number, actor: number) {
+    const held = this.m.holds[cell];
+    if (actor < 0 && held < -1) {
+      this.m.holds[cell]++;
+      return;
+    }
+    if (actor < 0 ? held === -1 : held === actor) {
+      delete this.m.holds[cell];
+      if (this.crowd[cell] === -1) this.crowd[cell] = 0;
+    }
+  }
+  private blocked(i: number) {
+    return (
+      terrain[i] || this.crowd[i] || this.barriers[i] || this.m.locks[i] || this.m.holds[i] !== undefined
+    );
+  }
+  private arrive(from: number, op: Extract<Action, { k: "arrive" }>) {
+    const p = op.p,
+      m = this.m;
+    if (!this.d.seats.has(p.id)) {
+      if (op.back !== undefined) this.mail.post(from, { k: "free", cell: op.held, actor: -p.id });
+      else this.release(op.held, -p.id);
+      return;
+    }
+    if (this.local(p.id)) throw Error("Player already owned");
+    if (op.back !== undefined) {
+      if (this.blocked(playerTile(p))) {
+        const back = { ...p, x: op.back % W, y: Math.floor(op.back / W) };
+        m.next[p.id] = from;
+        this.mail.post(from, { ...op, p: back, back: undefined, generation: op.generation + 1 });
+        return;
+      }
+      this.mail.post(from, { k: "free", cell: op.held, actor: -p.id });
+    } else this.release(op.held, -p.id);
+    // A transfer across the wave boundary still earns exactly one refill.
+    if (!op.rest && op.wave <= cleared(this.w)) this.refill(p, op.wave);
+    this.w.players.push(p);
+    this.w.players.sort((a, b) => a.id - b.id);
+    m.next[p.id] = this.area;
+    m.generations[p.id] = op.generation;
+    if (op.sample !== undefined) m.samples[p.id] = op.sample;
+    this.sentReport = true;
+    this.stats.arrivals++;
+  }
+  private acceptZombie(from: number, op: Extract<Action, { k: "zombie" }>) {
+    const z = op.z,
+      i = tile(z.x, z.y);
+    if (this.w.zombies.some((other) => other.id === z.id)) throw Error("Zombie already owned");
+    if (op.back !== undefined) {
+      if (this.blocked(i) || this.w.players.some((p) => playerTile(p) === i)) {
+        const back = { ...z, x: op.back % COLS, y: Math.floor(op.back / COLS), from: op.back };
+        this.mail.post(from, { ...op, z: back, back: undefined });
+        this.m.departed[z.id] = [from, this.w.tick + HZ];
+        return;
+      }
+      this.mail.post(from, { k: "free", cell: op.back, actor: z.id });
+    } else this.release(i, z.id);
+    z.moved = this.w.tick - op.age;
+    this.crowd[i] = z.id;
+    this.w.zombies.push(z);
+    delete this.m.departed[z.id];
+    if (op.stamps) this.m.blasts[z.id] = op.stamps;
+  }
+  private depart() {
+    const { w, m } = this;
+    for (let i = w.players.length - 1; i >= 0; i--) {
+      const p = w.players[i],
+        to = this.d.player(p);
+      if (to === this.area) continue;
+      const back = this.origins.get(p.id)!;
+      const held = pixelTile(back % W, Math.floor(back / W));
+      const generation = (m.generations[p.id] ?? 0) + 1;
+      m.next[p.id] = to;
+      this.mail.post(to, {
+        k: "arrive",
+        p: { ...p },
+        back,
+        held,
+        sample: m.samples[p.id],
+        generation,
+        wave: w.wave,
+        rest: !!w.intermission,
+      });
+      delete m.samples[p.id];
+      delete m.generations[p.id];
+      w.players.splice(i, 1);
+      this.sentReport = true;
+      this.stats.departures++;
+    }
+    for (let i = w.zombies.length - 1; i >= 0; i--) {
+      const z = w.zombies[i],
+        to = this.d.at(z.x, z.y);
+      if (to === this.area) continue;
+      const back = z.from;
+      m.holds[back] = z.id;
+      this.mail.post(to, { k: "zombie", z: { ...z }, back, age: w.tick - z.moved, stamps: m.blasts[z.id] });
+      m.departed[z.id] = [to, w.tick + HZ];
+      delete m.blasts[z.id];
+      w.zombies.splice(i, 1);
+    }
+    for (let i = w.rockets.length - 1; i >= 0; i--) {
+      const r = w.rockets[i],
+        to = this.d.player(rocketPoint(r, w.tick));
+      if (to === this.area) continue;
+      this.mail.post(to, { k: "rocket", r: { ...r }, tick: w.tick });
+      w.rockets.splice(i, 1);
+    }
+  }
+  private apply = (from: number, op: Action) => {
+    const { w, m, mail, works, waves } = this;
+    switch (op.k) {
+      case "spawn":
+        return this.enter(op.who, op.left);
+      case "arrive":
+        return this.arrive(from, op);
+      case "zombie":
+        return this.acceptZombie(from, op);
+      case "free":
+        return this.release(op.cell, op.actor);
+      case "rocket": {
+        const dt = w.tick - op.tick;
+        w.rockets.push({ ...op.r, start: op.r.start + dt, end: op.r.end + dt });
+        return;
+      }
+      case "award":
+        return this.give(op.who, op.gift);
+      case "ray":
+        this.cast(op.ray);
+        return;
+      case "impact":
+        return this.hit(op);
+      case "blast":
+        return this.detonate(op.hit, op.kind, op.token, true);
+      case "offer":
+        return this.offer(from, op.cell, op.lucky);
+      case "drop": {
+        if (from !== 0 || this.d.tiles[op.cell] !== this.area) throw Error("Invalid crate grant");
+        if (this.barriers[op.cell] || m.locks[op.cell]) {
+          mail.post(0, { k: "spent", cell: op.cell });
+          return;
+        }
+        w.crates.push({ ...tileCenter(op.cell), end: w.tick + CRATE_TICKS });
+        w.lastDrop = w.tick;
+        return;
+      }
+      case "spent": {
+        const supplies = m.ledger!.supplies;
+        if (this.d.tiles[op.cell] !== from) throw Error("Invalid crate release");
+        const i = supplies.indexOf(op.cell);
+        if (i >= 0) supplies.splice(i, 1);
+        return;
+      }
+      case "claim":
+        return this.claim(op);
+      case "construct":
+        return works.start(op.who, op.x, op.y, op.c);
+      case "reserve":
+        mail.post(from, { k: "lock", key: op.key, yes: works.reserve(op.key, op.project) });
+        return;
+      case "lock":
+        return works.reply(from, op.key, op.yes);
+      case "release":
+        return works.unlock(op.key);
+      case "borrow":
+        return works.borrow(from, op.key, op.need);
+      case "pledge":
+        return works.pledge(from, op.key, op.n);
+      case "edge": {
+        const before = m.edges[op.tile];
+        if (before) this.indexWall(before, false);
+        if (op.wall) {
+          this.indexWall(op.wall);
+          m.edges[op.tile] = op.wall;
+        } else delete m.edges[op.tile];
+        return;
+      }
+      case "strike":
+        return this.pressure(op.tile, op.force);
+      case "income":
+        m.coins += op.n;
+        return;
+      case "count":
+        return waves.counted(from, op.report);
+      case "budget":
+        if (op.fresh) this.events.push({ type: "wave", x: 0, y: 0 });
+        return waves.budget(op);
+      case "rehome":
+        // Free capacity expires at the wave boundary. A delayed donation
+        // has no spawn IDs and cannot add to the following wave's cap.
+        if (!op.count && op.wave < w.wave) return;
+        if (op.wave !== w.wave) throw Error("Expired spawn tickets");
+        if (op.count > 0) m.ids.unshift([op.next, op.ordinal, op.count, op.hops]);
+        m.cap += op.slots;
+        w.spawning += op.count;
+        if (w.spawning === op.count) w.countdown = 0;
+        return;
+      case "drain":
+        m.drain = op.revision;
+        return;
+      case "ready":
+        return waves.ready(from, op.revision);
+      case "clear":
+        if (waves.clear(op.wave)) for (const p of w.players) this.refill(p);
+        return;
+      case "check":
+        return waves.check(op.check, op.count);
+      case "checked":
+        return waves.checked(from, op.check, op.down);
+      case "end":
+        w.over = true;
+        return;
+    }
+  };
+  private prepare(fringe: Fringe) {
+    this.fringe = fringe;
+    this.works.space = fringe.space;
+    const { w, m } = this;
+    this.crowd.fill(0);
+    for (const z of w.zombies) this.crowd[tile(z.x, z.y)] = z.id;
+    for (const i in m.holds) if (!this.crowd[+i]) this.crowd[+i] = -1;
+    for (const i in m.locks) if (!this.crowd[+i]) this.crowd[+i] = -1;
+    this.boundaryZombies = [];
+    for (const z of fringe.zombies) {
+      if (contains(this.bounds, z.x, z.y) || distance(this.bounds, z.x, z.y) > 3) continue;
+      const i = tile(z.x, z.y);
+      this.crowd[i] = z.id;
+      this.boundaryZombies.push(z);
+    }
+    for (const i in m.departed) if (m.departed[i][1] <= w.tick) delete m.departed[i];
+  }
+  private targets() {
+    const list = living(this.w);
+    const seen = new Set(list.map((p) => p.id));
+    for (const p of this.fringe.players) if (p.health && !seen.has(p.id)) list.push(p);
+    if (!list.length) {
+      for (const i of this.fringe.focus)
+        if (i >= 0 && this.d.tiles[i] !== this.area)
+          list.push({ ...tileCenter(i), health: 1, id: 0, inv: 1 } as Player);
+    }
+    return list;
+  }
+  // Applying pending mail is also used during recovery. It consumes no
+  // extra movement steps and never grants another shot or another spawn.
+  receive(incoming: Letter[], fringe = emptyFringe()) {
+    this.prepare(fringe);
+    this.mail.receive(incoming, this.apply);
+    this.mail.flush(this.apply);
+    this.w.zombies = this.w.zombies.filter((z) => z.hp > 0);
+  }
+  settle() {
+    this.mail.flush(this.apply);
+    this.depart();
+    this.w.wood = this.m.coins;
+  }
+  run(inputs: Frame | (() => Frame), incoming: Letter[] = [], fringe = emptyFringe()) {
+    this.events = [];
+    this.receive(incoming, fringe);
+    if (this.w.over) return;
+    // A transfer received this step can already have controls waiting.
+    // Only the area which accepted the player may apply them.
+    const frame = typeof inputs === "function" ? inputs() : inputs;
+    const { w, m } = this;
+    this.origins.clear();
+    for (const p of w.players) {
+      const c = frame[p.id] as Sample | undefined;
+      if (c?.sample !== undefined) m.samples[p.id] = c.sample;
+      if (m.drain && c) frame[p.id] = { ...c, fire: 0, action: c.action === 3 ? 0 : c.action };
+    }
+    this.advancePlayers(frame, w.players.concat(fringe.players));
+    this.mail.flush(this.apply);
+    if (!w.intermission) {
+      const targets = this.targets();
+      spawn(
+        w,
+        this.mail,
+        this.d,
+        targets,
+        this.crowd,
+        this.barriers,
+        fringe.space ?? [],
+        (n) => this.random(n),
+        (i, id, ordinal) => this.spawnAt(i, id, ordinal),
+      );
+      if (targets.length && w.zombies.length) {
+        this.horde(undefined, targets);
+        w.zombies = w.zombies.filter((z) => z.hp > 0);
+      }
+    }
+    this.settle();
+    this.waves.report(this.sentReport);
+    this.sentReport = false;
+    this.mail.flush(this.apply);
+    this.waves.tick();
+    this.mail.flush(this.apply);
+    w.wood = m.coins;
+  }
+  join(id: number, area: number, defer = false) {
+    this.m.next[id] = area;
+    if (!defer && this.area === area) this.enter(id);
+    this.waves.admit();
+    this.mail.flush(this.apply);
+    return true;
+  }
+  // The host's camp may sit in a very small region. The next owner can
+  // accept an arrival without the room inspecting a single map tile.
+  enter(id: number, left = this.d.layout.regions.length) {
+    if (!this.d.seats.has(id) || this.local(id) || this.w.over) return;
+    const { w, m } = this;
+    const { peak, spawning, countdown } = w;
+    const ok = this.addPlayer(id, (x, y) => {
+      if (!contains(this.bounds, x, y) || m.holds[tile(x, y)] !== undefined || m.locks[tile(x, y)])
+        return false;
+      return !this.fringe.players.some((p) => Math.abs(p.x - coord(x)) < S && Math.abs(p.y - coord(y)) < S);
+    });
+    w.peak = peak;
+    w.spawning = spawning;
+    w.countdown = countdown;
+    if (ok) {
+      m.next[id] = this.area;
+      this.sentReport = true;
+      return;
+    }
+    if (left <= 1) throw Error("No spawn cell");
+    const next = (this.area + 1) % this.d.layout.regions.length;
+    m.next[id] = next;
+    this.mail.post(next, { k: "spawn", who: id, left: left - 1 });
+  }
+  drop(id: number) {
+    this.waves.cancelCheck();
+    this.w.players = this.w.players.filter((p) => p.id !== id);
+    delete this.m.samples[id];
+    delete this.m.next[id];
+    delete this.m.generations[id];
+    this.sentReport = true;
+  }
+}
