@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Directory, targetRegions, validLayout, assign } from "../src/regions/layout.ts";
+import { Directory, targetRegions, validLayout, assign, firstArea, whole } from "../src/regions/layout.ts";
 import { editLayout, settled, validSeal, reshape, sealed } from "../src/regions/resize.ts";
 import { transferBytes, unpackTransfer, replaceWorkers } from "../src/regions/replacement.ts";
 import { fold } from "../src/regions/recovery.ts";
-import { ACTIVE_LIMIT, Game } from "../src/game.ts";
+import { ACTIVE_LIMIT, Game, coord } from "../src/game.ts";
 import { splitWorld } from "../src/regions/state.ts";
 import { startingWorld } from "./workload.ts";
 import { MAX_PLAYERS } from "../src/session.ts";
@@ -103,6 +103,23 @@ test("several donors can double the area count in one pause", () => checkResize(
 test("a partial batch moves only the requested number of areas", () => checkResize(36, true, 3, 5));
 test("merging a quiet pair preserves players, zombies, rankings and team supplies", () =>
   checkResize(27, false));
+
+test("a proposed border keeps nearby pairs together when both cuts split the work evenly", () => {
+  const ids = [1, 2, 3, 4];
+  const [camp] = splitWorld(new Game(ids).w, new Directory(firstArea(1, ids, [])));
+  function checkPairs(...positions) {
+    camp.w.players.forEach((p, i) => {
+      p.x = coord(positions[i][0]);
+      p.y = coord(positions[i][1]);
+    });
+    const { cut } = sealed(0, 1, camp, whole, true);
+    assert.deepEqual(cut.half[0].people, [1, 2]);
+    assert.deepEqual(cut.half[1].people, [3, 4]);
+  }
+  // Both center lines put two players on each side. Only one runs through both pairs.
+  checkPairs([41, 10], [42, 10], [41, 49], [42, 49]);
+  checkPairs([12, 29], [12, 30], [71, 29], [71, 30]);
+});
 
 test("an absent primary is replaced in the same slot and can leave its seat offline", () => {
   const l = new Lab(20),

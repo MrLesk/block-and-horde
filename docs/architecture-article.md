@@ -70,6 +70,10 @@ We can give each street its own area owner. One browser can handle the east whil
 
 A crowded intersection can cost more to run than half an empty highway. The game counts players and zombies across the map. It makes smaller rectangles where there’s more work. This lets two nearby players share a firefight even when different browsers run the two sides of the street.
 
+Imagine a border between the camp wall and a supply crate. Even a short run for supplies now means transferring your character between browsers twice, once on the way out and once on the way back.
+
+Once the arena is split, a crowd gathering at the camp won’t move a border on its own. When a growing room needs more areas, each area owner [compares possible borders](https://github.com/MrLesk/block-and-horde/blob/cb6bf82e6ce178e4c3b2eca8193342139dfe370f/src/regions/resize.ts#L61-L86). The busiest areas split first. If two options divide the work about equally, we favor the one with fewer players along it.
+
 ### Which browser gets each area?
 
 At 21 players the room looks for enough capable browsers to split. It checks for a visible tab, a direct connection and two good performance readings. The starting limits are a round trip of at most 90 milliseconds and under 16 milliseconds of work. A slower phone can still join the game.
@@ -298,7 +302,9 @@ The test I want to run next is the one that made me start building this. Give fr
 
 ### Further reading
 
-The two questions behind the area map come up in other systems too. [How ScyllaDB distributes data with tablets](https://www.scylladb.com/2024/06/17/how-tablets/) explores where to draw boundaries. [Grain placement in Microsoft Orleans](https://learn.microsoft.com/en-us/dotnet/orleans/grains/grain-placement) explores how to choose a machine for a job.
+[How ScyllaDB distributes data with tablets](https://www.scylladb.com/2024/06/17/how-tablets/) explores where to draw boundaries as a database grows.
+
+In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/orleans_repartioner_rebalancer_coexistence/), Ledjon Behluli explains why spreading work evenly across machines can lead to more network traffic. Microsoft Orleans tracks which parts of an app talk to each other most often so it can keep them on the same machine. We use player positions to estimate where a border would cause extra transfers.
 
 ---
 
