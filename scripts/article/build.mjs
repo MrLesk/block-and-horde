@@ -174,8 +174,9 @@ function replay(table) {
       },
     )
     .join("\n");
-  return `<fieldset id="replay" class="race switcher"><legend>Replay the race</legend><p class="hint">You’re P10. Start at 12 and pick the next step. Each row tests a different browser leaving at that moment.</p>
- ${buttons}<div class="panes" aria-live="polite" aria-atomic="true">${panels}</div></fieldset>
+  return `<div id="replay" class="race"><fieldset class="switcher">
+ <legend>Replay the race</legend><p class="hint">You’re P10. Start at 12 and pick the next step. Each row tests a different browser leaving at that moment.</p>
+ ${buttons}<div class="panes" aria-live="polite" aria-atomic="true">${panels}</div></fieldset></div>
  <div class="print-log">${table}</div>`;
 }
 

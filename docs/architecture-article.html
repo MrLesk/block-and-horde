@@ -625,23 +625,24 @@ figcaption {
 .results tbody th {
   font-weight: 600;
 }
+/* Keep the border outside the fieldset so its legend stays on the dark panel. */
 .race {
   padding: 1.35rem 1.65rem 1.5rem;
   border: 3px solid var(--deep);
   box-shadow: 4px 5px #cec2ac;
   background: var(--night);
   color: white;
+  scroll-margin-top: 3rem;
+}
+.race .switcher {
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
-  scroll-margin-top: 3rem;
 }
 .race legend {
   font: 2.4rem/1 var(--pixel);
-  color: var(--night);
-  float: left;
-  grid-column: 1/-1;
   color: #fff1d2;
   padding: 0;
+  margin-bottom: 0.25rem;
 }
 .race .hint {
   grid-column: 1/-1;
@@ -650,7 +651,7 @@ figcaption {
   line-height: 1.43;
   margin: 0 0 0.8rem;
 }
-.race > label {
+.race label {
   font-size: 1.72rem;
 }
 .panes {
@@ -982,8 +983,10 @@ footer a {
   }
   .race {
     padding: 1rem 0.88rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 1.45rem 0 1.8rem;
+  }
+  .race .switcher {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
   }
   .race legend {
@@ -992,7 +995,7 @@ footer a {
   .race .hint {
     font-size: 0.96rem;
   }
-  .race > label {
+  .race label {
     font-size: 1.55rem;
   }
   .readout {
@@ -1434,7 +1437,8 @@ footer a {
 <p>The interesting part is what happens if a browser disappears before you see the result.</p>
 <h3>What survives a disconnect?</h3>
 <p><a href="#replay">Try the replay</a> from step 12. The heart shows what you see in the uninterrupted game. Below it are two separate tests. At the selected step we restore the match once without the room owner, then start over and restore it without the east owner. The rows show how much health you and your friend have after each recovery.</p>
-<fieldset id="replay" class="race switcher"><legend>Replay the race</legend><p class="hint">You’re P10. Start at 12 and pick the next step. Each row tests a different browser leaving at that moment.</p>
+<div id="replay" class="race"><fieldset class="switcher">
+ <legend>Replay the race</legend><p class="hint">You’re P10. Start at 12 and pick the next step. Each row tests a different browser leaving at that moment.</p>
  <input class="choice" type="radio" name="step" id="step-12" aria-label="Step 12" checked><label for="step-12">12</label><input class="choice" type="radio" name="step" id="step-13" aria-label="Step 13"><label for="step-13">13</label><input class="choice" type="radio" name="step" id="step-14" aria-label="Step 14"><label for="step-14">14</label><input class="choice" type="radio" name="step" id="step-15" aria-label="Step 15"><label for="step-15">15</label><input class="choice" type="radio" name="step" id="step-16" aria-label="Step 16"><label for="step-16">16</label><input class="choice" type="radio" name="step" id="step-17" aria-label="Step 17"><label for="step-17">17</label><input class="choice" type="radio" name="step" id="step-26" aria-label="Step 26"><label for="step-26">26</label><input class="choice" type="radio" name="step" id="step-28" aria-label="Step 28"><label for="step-28">28</label><div class="panes" aria-live="polite" aria-atomic="true"><div id="result-12" data-place="east" data-shown="52" data-east="52,52,1" data-room="52,52,1">
   <div class="readout"><span>Step 12</span><span>Your screen <svg class="icon heart" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd" shape-rendering="crispEdges"><path d="M2 2h4v1h1v1h2V3h1V2h4v1h1v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V9H1V8H0V4h1V3h1z"/></svg> <strong>52</strong></span></div>
   <h3>Both players move</h3><p>P9 and P10 are each one tile away. The crate is still there.</p>
@@ -1482,7 +1486,7 @@ footer a {
   <h3>You’re in the west</h3><p>The west runs your character now. One P10 has the extra health, even after a failure.</p>
   <p class="recover-title">Health after recovery at step 28</p>
   <div class="row-score"><span>Room owner leaves</span><span class="hp">P9<b>52</b></span><span class="win">P10<b>77</b></span></div>
-  <div class="row-score"><span>East owner leaves</span><span class="hp">P9<b>52</b></span><span class="win">P10<b>77</b></span></div></div></div></fieldset>
+  <div class="row-score"><span>East owner leaves</span><span class="hp">P9<b>52</b></span><span class="win">P10<b>77</b></span></div></div></div></fieldset></div>
  <div class="print-log"><table class="results" aria-label="Replay of the crate race"><thead><tr><th scope="col">Step</th><th scope="col">Location of player 10</th><th scope="col">Health shown to 10</th><th scope="col">Room owner leaves</th><th scope="col">East owner leaves</th></tr></thead><tbody><tr><th scope="row">12</th><td>east</td><td>52</td><td>Crate available</td><td>Crate available</td></tr>
 <tr><th scope="row">13</th><td>east</td><td>52</td><td>Crate available</td><td>Crate available</td></tr>
 <tr><th scope="row">14</th><td>east</td><td>52</td><td>Player 10 gets 77</td><td>Player 9 gets 77</td></tr>

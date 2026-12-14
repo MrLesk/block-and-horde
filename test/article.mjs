@@ -116,6 +116,11 @@ try {
       await fits(section + " details");
       await details.locator("summary").click();
     }
+    const replay = await page.locator("#replay").boundingBox();
+    const title = await page.locator("#replay legend").boundingBox();
+    const hint = await page.locator("#replay .hint").boundingBox();
+    assert.ok(title.y >= replay.y + 12, "Replay title touches the top border at " + width);
+    assert.ok(title.y + title.height <= hint.y && Math.abs(title.x - hint.x) < 1, "Misaligned replay title");
     for (const { step, displayed, hostLost9, hostLost10, restored9, restored10 } of frames) {
       const button = page.locator('label[for="step-' + step + '"]');
       assert.ok((await button.boundingBox()).height >= 44);

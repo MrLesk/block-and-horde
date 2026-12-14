@@ -590,23 +590,24 @@ figcaption {
 .results tbody th {
   font-weight: 600;
 }
+/* Keep the border outside the fieldset so its legend stays on the dark panel. */
 .race {
   padding: 1.35rem 1.65rem 1.5rem;
   border: 3px solid var(--deep);
   box-shadow: 4px 5px #cec2ac;
   background: var(--night);
   color: white;
+  scroll-margin-top: 3rem;
+}
+.race .switcher {
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
-  scroll-margin-top: 3rem;
 }
 .race legend {
   font: 2.4rem/1 var(--pixel);
-  color: var(--night);
-  float: left;
-  grid-column: 1/-1;
   color: #fff1d2;
   padding: 0;
+  margin-bottom: 0.25rem;
 }
 .race .hint {
   grid-column: 1/-1;
@@ -615,7 +616,7 @@ figcaption {
   line-height: 1.43;
   margin: 0 0 0.8rem;
 }
-.race > label {
+.race label {
   font-size: 1.72rem;
 }
 .panes {
@@ -947,8 +948,10 @@ footer a {
   }
   .race {
     padding: 1rem 0.88rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 1.45rem 0 1.8rem;
+  }
+  .race .switcher {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
   }
   .race legend {
@@ -957,7 +960,7 @@ footer a {
   .race .hint {
     font-size: 0.96rem;
   }
-  .race > label {
+  .race label {
     font-size: 1.55rem;
   }
   .readout {
