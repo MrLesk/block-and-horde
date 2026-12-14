@@ -302,4 +302,4 @@ The two questions behind the area map come up in other systems too. [How ScyllaD
 
 ---
 
-This article describes version 10 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map)
+This article describes version 10 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

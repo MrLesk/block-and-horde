@@ -1,6 +1,10 @@
 # Block & Horde
 
-One endless 2D zombie siege. Play solo or invite friends mid-wave. The fighters are the objective. A wall buys time, and the crowd behind it keeps growing.
+[Play in your browser](https://blockandhorde.com/) · [Run locally](#develop) · [Architecture](https://blockandhorde.com/architecture) · [MIT license](LICENSE)
+
+Build a camp, fight endless waves of zombies and invite friends mid-wave. Block & Horde is a browser game written in TypeScript. Players’ browsers share the work of running one arena over WebRTC. No dedicated game server is needed.
+
+![Three players defend a camp while zombies surround the barricades.](docs/article/siege.png)
 
 Choose **Behind the game** on the home screen to read [How we built a peer-to-peer multiplayer game that scales with its players](https://blockandhorde.com/architecture). See how players’ browsers share one arena, inspect a recorded 100-player match and replay two possible disconnections during a race for a crate. The [offline edition](docs/architecture-article.html) has the same controls. See the [manuscript](docs/architecture-article.md), [runnable experiment](docs/examples/area-crate.mjs) and [measurements](docs/regions.md#version-10-on-one-computer).
 
@@ -8,7 +12,7 @@ Open the [interactive architecture map](https://blockandhorde.com/map) from **Ma
 
 ## Play
 
-Open [the live game](https://blockandhorde.com/) on both devices for co-op. For offline play, open [the standalone game](dist/index.html) in a browser after building. The single HTML file includes the game, cover, fonts and sounds. A player needs no installation or account.
+Open [the live game](https://blockandhorde.com/) on both devices for co-op. For offline play, run `npm run build` after [installing the dependencies](#develop) and open `dist/index.html` in a browser. The single HTML file includes the game, cover, fonts and sounds. A player needs no installation or account.
 
 Open the [Field guide](https://blockandhorde.com/#guide) next to **How to play** to compare zombies, weapons and defenses. Select any row for a larger preview and a tip. Copy the address to share that entry. The guide also works offline.
 
@@ -219,9 +223,9 @@ Edit the game and invite cards in [share.ts](src/share.ts). Run `npm run cards` 
 
 Edit the [article manuscript](docs/architecture-article.md) and the [illustrations and layout](scripts/article/). Run `npm run article:capture` if the game art or camp scenes change. Run `npm run article` to regenerate the diagrams and standalone page, then `npm run cards -- --article` to update just its share preview. The hosted build reads this standalone page. The article tests in `npm test` compare the published examples to the game rules and saved measurements. Run `npm run test:article` for browser checks or `npm run test:article -- https://blockandhorde.com/architecture` for the deployed page. Set `BROWSER=webkit` to use Playwright WebKit.
 
-The [Worker configuration](cloudflare.config.ts) connects `blockandhorde.com` and `www.blockandhorde.com` as Cloudflare Custom Domains. Both serve the same game and share rooms with the [original workers.dev address](https://block-and-horde.pirate-labs.workers.dev/). The Cloudflare zone's **Use HTTPS for Block and Horde** redirect rule upgrades HTTP on those two custom hostnames.
+If you’re hosting a fork, give the Worker a unique name in [cloudflare.config.ts](cloudflare.config.ts). Replace `domains` with your own hostnames or remove that setting to use the Worker’s `workers.dev` address. Update the public links and sharing metadata for your site.
 
-With the Cloudflare CLI signed in to the same account, run `npm run deploy` to rebuild and publish updates to all three addresses. Check `dist/` for unrelated files before publishing. To check a build without publishing, run `npm run deploy -- --dry-run`.
+Sign in to your Cloudflare account and run `npm run deploy -- --dry-run` to check the build. Check `dist/` for unrelated files before publishing. Run `npm run deploy` to rebuild and publish the game, article and map.
 
 Run `npm run dev:cloud` to test the Worker locally. Direct play works without a TURN key. Cloudflare STUN helps browsers discover their addresses. A pair first tries a direct WebRTC connection. If it is still closed two seconds after the exchange of connection details, the coordinator can ask for temporary TURN credentials. If neither side has a possible address, it can skip the two-second wait. A fresh WebRTC channel then uses Cloudflare TURN. There is no gameplay fallback over WebSockets.
 
@@ -235,7 +239,7 @@ Room codes allow anyone with the code to join. The Worker limits connection atte
 
 **TURN is billed separately.** [Cloudflare's TURN pricing](https://developers.cloudflare.com/realtime/turn/faq/) lists $0.05 per GB after the monthly 1,000 GB allowance shared with the Realtime SFU. The Workers and Durable Objects limits do not cover TURN. Direct-first negotiation, temporary credentials, and limits on setup attempts help reduce use. They do not impose a dollar cap. Monitor actual TURN usage in Cloudflare. Application payload counters exclude transport overhead and retries.
 
-As of December 12, 2026, the production account has two [Cloudflare spending limits](https://developers.cloudflare.com/billing/manage/spend-management/), $5 each for Workers and Durable Objects above the included usage. These settings are shared with other apps in the same account. They are managed separately from the deployment. Reaching either limit can interrupt other sites until the next billing period. The $5 base plan, stored data and other services are separate. Enforcement can lag, so the limits do not guarantee a maximum invoice.
+Review [Cloudflare spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) before hosting a public game. Configure them separately in your account. Other apps in the same account can also be affected.
 
 ## Other static hosting
 
@@ -318,4 +322,8 @@ The benchmark measures just the simulation with 1,000 active zombies of all five
 
 This is a fresh playable version. The current brief takes priority over [the earlier requirements](docs/business-requirements.md), including features in that document that are still planned. The scope is one arena, five zombie types, six weapons, four wall types, solo and browser co-op. The earlier full release checklist and missing linked documents are outside this milestone.
 
-[Title art and prompt](assets/README.md). Jersey 10 and Silkscreen are bundled from Fontsource with their open font licenses embedded in the HTML.
+## License
+
+The [MIT license](LICENSE) covers the Block & Horde source code, documentation and original game assets, including the [title art](assets/README.md). You can use, modify and distribute them, including commercially. Keep the copyright and permission notice with copies or substantial portions.
+
+Third-party components keep their own licenses. The game embeds the notices for Jersey 10, Silkscreen and uqr. The [Groma viewer](assets/atlas/LICENSE) has its own MIT notice.

@@ -251,8 +251,8 @@ const fontCSS = fonts
       `@font-face{font-family:${family};src:url(${uri("node_modules/@fontsource/" + id + "/files/" + id + "-latin-400-normal.woff2", "font/woff2")}) format("woff2");font-display:swap}`,
   )
   .join("\n");
-const licenses = fonts
-  .map(([, id]) => file("node_modules/@fontsource/" + id + "/LICENSE").replaceAll("--", "=="))
+const licenses = ["LICENSE", ...fonts.map(([, id]) => "node_modules/@fontsource/" + id + "/LICENSE")]
+  .map((path) => file(path).replaceAll("--", "=="))
   .join("\n");
 const markup = `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns# article: https://ogp.me/ns/article#">

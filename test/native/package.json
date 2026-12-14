@@ -1,5 +1,6 @@
 {
   "name": "block-and-horde-load-peers",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "devDependencies": {

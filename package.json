@@ -2,6 +2,9 @@
   "name": "block-and-horde",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "homepage": "https://blockandhorde.com/",
+  "repository": "github:MrLesk/block-and-horde",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

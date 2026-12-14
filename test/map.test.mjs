@@ -44,6 +44,7 @@ test("six public walkthroughs follow real relationships and use the same descrip
     snapshot: { world },
   } = readSnapshot(files.get("atlas/index.html").toString());
   const page = files.get("map.html");
+  assert.ok(page.includes((await readFile("LICENSE", "utf8")).trim()), "Map must carry the game license");
   const guide = JSON.parse(
     page.match(/<script type="application\/json" id="guide-data">(.+?)<\/script>/s)[1],
   );

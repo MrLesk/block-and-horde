@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { crateReplay } from "../docs/examples/area-crate.mjs";
@@ -8,6 +9,8 @@ import { GAME_VERSION } from "../src/version.ts";
 const server = process.argv[2] ? null : await serve({ port: 0 });
 const site = process.argv[2] || "http://127.0.0.1:" + server.address().port;
 const canonical = "https://blockandhorde.com";
+const source = "https://github.com/MrLesk/block-and-horde";
+const license = (await readFile(new URL("../LICENSE", import.meta.url), "utf8")).trim();
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ javaScriptEnabled: false });
@@ -26,7 +29,14 @@ try {
     const response = await page.goto(url);
     assert.equal(response.status(), 200);
     assert.equal(page.url(), url);
-    assert.match((await response.text()).slice(0, 4096), /name="twitter:image:alt"/);
+    const body = await response.text();
+    assert.match(body.slice(0, 4096), /name="twitter:image:alt"/);
+    if (card !== "invite") {
+      assert.ok(body.includes(license), "Missing project license in " + card);
+      const code = page.getByRole("link", { name: /GitHub/ });
+      assert.equal(await code.getAttribute("href"), source);
+      assert.ok(await code.isVisible());
+    }
     const meta = await page
       .locator("head meta")
       .evaluateAll((tags) => tags.map((tag) => [tag.getAttribute("property") || tag.name, tag.content]));
@@ -129,7 +139,25 @@ try {
   // must still navigate, and moving to the article must not open a game.
   const reader = await browser.newPage({ viewport: { width: 568, height: 320 } });
   reader.on("websocket", (ws) => sockets.push(ws.url()));
-  await reader.addInitScript(() => localStorage.setItem("bh-best", "123"));
+  // Keep the smoke test local, including when a link opens a new tab.
+  await reader
+    .context()
+    .route(source, (route) => route.fulfill({ contentType: "text/html", body: "GitHub" }));
+  await reader.goto(new URL("/", site).href);
+  await reader.evaluate(() => document.fonts.ready);
+  const code = reader.getByRole("link", { name: /GitHub/ });
+  await reader.setViewportSize({ width: 480, height: 320 });
+  const guide = await reader.locator(".home-links").boundingBox();
+  const story = await reader.locator(".story-links").boundingBox();
+  assert.ok(guide.x + guide.width <= story.x || guide.y + guide.height <= story.y, "menu overlaps links");
+  const [github] = await Promise.all([reader.waitForEvent("popup"), code.press("Enter")]);
+  await github.waitForURL(source);
+  assert.equal(await github.evaluate(() => window.opener), null);
+  assert.equal(await github.evaluate(() => document.referrer), "");
+  await github.close();
+  assert.ok(await reader.locator("#home").isVisible());
+  await reader.setViewportSize({ width: 568, height: 320 });
+  await reader.addInitScript(() => localStorage.setItem("bh-best", "12345"));
   await reader.goto(new URL("/", site).href);
   const link = reader.getByRole("link", { name: "Behind the game" });
   await reader.evaluate(() => document.fonts.ready);
@@ -141,9 +169,14 @@ try {
   assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await reader.locator("article nav a.play").click();
   await link.waitFor();
+  await reader.evaluate(() => document.fonts.ready);
+  const score = await reader.locator("#best").boundingBox();
+  assert.ok(score.x + score.width <= (await link.boundingBox()).x, "score overlaps links in portrait");
+  await code.click({ trial: true });
   await reader.locator("[data-act=solo]").click();
   await reader.locator("#hud").waitFor();
   assert.equal(await link.isVisible(), false);
+  assert.equal(await code.isVisible(), false);
   assert.deepEqual(sockets, []);
   console.log("PASS article navigation, phone layout and return to play without a room");
 } finally {

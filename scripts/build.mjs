@@ -53,9 +53,12 @@ export async function bundle({ test = false, hosted = false } = {}) {
       await data("font/woff2", "node_modules/@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2"),
     );
   const licenses = await Promise.all(
-    ["@fontsource/jersey-10", "@fontsource/silkscreen", "uqr"].map((name) =>
-      text("node_modules/" + name + "/LICENSE"),
-    ),
+    [
+      "LICENSE",
+      "node_modules/@fontsource/jersey-10/LICENSE",
+      "node_modules/@fontsource/silkscreen/LICENSE",
+      "node_modules/uqr/LICENSE",
+    ].map(text),
   );
   const script = result.outputFiles[0].text.replaceAll("</script", "<\\/script");
   return (await text("src/index.html"))

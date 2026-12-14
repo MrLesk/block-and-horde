@@ -72,12 +72,13 @@ export async function mapPage(files) {
     snapshot: { world },
   } = readSnapshot(files.get("atlas/index.html").toString());
   const text = (path) => readFile(path, "utf8");
-  const [template, styles, script, jersey, silk, license1, license2] = await Promise.all([
+  const [template, styles, script, jersey, silk, ...licenses] = await Promise.all([
     text("src/map/index.html"),
     text("src/map/style.css"),
     text("src/map/guide.js"),
     readFile("node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2"),
     readFile("node_modules/@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2"),
+    text("LICENSE"),
     text("node_modules/@fontsource/jersey-10/LICENSE"),
     text("node_modules/@fontsource/silkscreen/LICENSE"),
   ]);
@@ -116,10 +117,7 @@ export async function mapPage(files) {
     .replace("<!-- TEXT_VERSION -->", () => plain)
     .replace("MAP_DATA", () => guide)
     .replace("/* MAP_JS */", () => script.replaceAll("</script", "<\\/script"))
-    .replace(
-      "</head>",
-      () => "<!--\n" + [license1, license2].join("\n").replaceAll("--", "==") + "\n-->\n</head>",
-    );
+    .replace("</head>", () => "<!--\n" + licenses.join("\n").replaceAll("--", "==") + "\n-->\n</head>");
 }
 
 export async function mapFiles() {

@@ -284,7 +284,7 @@ function show(layer: string) {
   el("overlay").hidden = layer === "game" || layer === "home";
   el("utility").hidden = !el("overlay").hidden;
   el("best").hidden = layer !== "home" || !best;
-  el("best").innerHTML = icon("cup") + " Best wave " + best;
+  el("best").innerHTML = icon("cup") + '<span><span class="best-prefix">Best </span>wave ' + best + "</span>";
   if (el("overlay").hidden) el("panel").replaceChildren();
   if (layer === "game") {
     document.getSelection()?.removeAllRanges();
