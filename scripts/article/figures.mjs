@@ -59,6 +59,49 @@ ${arrows}${content}
 </svg>`;
 }
 
+// An illustrated camp, with the same scene under three possible assignments.
+// The measured cut of the arena belongs in the later 100-player section.
+function shared() {
+  const yellow = "#ffd061",
+    green = "#86f1cb",
+    purple = "#c5aeff",
+    sky = "#88caff";
+  const border = "#151125";
+  const window = (cx, name, color) => {
+    const x = cx - 86;
+    const dots = [0, 1, 2]
+      .map((n) => `<rect x="${x + 9 + n * 11}" y="341" width="6" height="6" fill="${border}"/>`)
+      .join("");
+    return (
+      `<path d="M${cx} 298v35" fill="none" stroke="${color}" stroke-width="5"/>
+      <rect x="${x - 3}" y="332" width="178" height="91" fill="${border}"/>
+      <rect x="${x}" y="335" width="172" height="85" fill="${color}"/>
+      <rect x="${x + 3}" y="353" width="166" height="64" fill="#241d36"/>${dots}` +
+      spr("fighter", x + 7, 361, 40) +
+      text(x + 104, 393, "Browser " + name, 21, color, 700)
+    );
+  };
+  const cell = (x, w, letter, color) =>
+    `<rect x="${x + 1.5}" y="4" width="${w - 3}" height="293" stroke="${border}" fill="none" stroke-width="8"/>
+    <rect x="${x + 1.5}" y="4" width="${w - 3}" height="293" stroke="${color}" fill="none" stroke-width="4"/>` +
+    window(x + w / 2, letter, color);
+  const split = (replaced) =>
+    cell(3, 198, "B", green) +
+    cell(201, 198, replaced ? "E" : "C", replaced ? sky : yellow) +
+    cell(399, 198, "D", purple);
+  return figure(
+    "shared",
+    600,
+    426,
+    "One fight shared across browsers",
+    "A view of the camp. Browser A can run a small room alone. In a larger match B, C and D can each run a different stretch of road. If C leaves, E can take over the middle.",
+    `<image x="3" y="2" width="594" height="297" href="${data("siege.png")}" style="image-rendering:pixelated"/>
+    <g class="assignment solo" display="none">${cell(3, 594, "A", yellow)}</g>
+    <g class="assignment split">${split(false)}</g>
+    <g class="assignment transfer" display="none">${split(true)}</g>`,
+  );
+}
+
 // This is the recorded cut of the map, including the narrow strip at the
 // entrance to the west camp. No player or zombie positions are invented.
 function mapLayers() {
@@ -240,34 +283,31 @@ function race() {
 }
 function crossing() {
   const heads = [
-    [64, "Camera", lilac],
-    [230, "East", mint],
-    [396, "West", blue],
+    [74, "You", "Draw the game", lilac],
+    [247, "East", "Send your view", mint],
+    [420, "West", "Take over", blue],
   ].map(
-    ([x, label, color]) =>
-      frame(x - 56, 7, 112, 40, color) +
-      text(x, 34, label, 19) +
-      line(`M${x} 51V354`, 'stroke-dasharray="4 5"', muted),
+    ([x, label, detail, color]) =>
+      frame(x - 67, 5, 134, 63, color) +
+      text(x, 30, label, 20) +
+      text(x, 52, detail, 15, ink, 500) +
+      line(`M${x} 75V377`, 'stroke-dasharray="4 5"', muted),
   );
   const arrow = (x, y, end, label) =>
-    connector("crossing", `M${x} ${y}H${end}`) +
-    (Math.abs(end - x) > 200
-      ? '<rect x="145" y="' + (y - 25) + '" width="170" height="20" fill="#f5f2ea"/>'
-      : "") +
-    text((x + end) / 2, y - 9, label, 16, ink, 500);
+    connector("crossing", `M${x} ${y}H${end}`) + text((x + end) / 2, y - 9, label, 16, ink, 500);
   return figure(
     "crossing",
-    460,
-    365,
-    "Who handles the next move?",
-    "The camera browser first forwards input to the east. It starts sending moves to the west during the handoff. The east saves the departure. The west saves the arrival, acknowledges the transfer, and confirms the new location to the camera.",
+    494,
+    385,
+    "Messages as you cross the border",
+    "Your browser sends controls to the east. The east saves the departure, then sends the player to the west. The west saves the arrival and replies. The east continues to receive controls, forward them to the west and supply your view.",
     heads.join("") +
-      arrow(64, 92, 230, "Move west") +
-      arrow(230, 140, 64, "Crossing") +
-      arrow(64, 188, 396, "Queue new controls") +
-      arrow(230, 236, 396, "Transfer 8") +
-      arrow(396, 284, 230, "Saved 8") +
-      arrow(396, 332, 64, "I have player 10"),
+      arrow(74, 114, 247, "Send controls") +
+      arrow(247, 164, 420, "Transfer player") +
+      arrow(420, 214, 247, "Arrival saved") +
+      arrow(74, 264, 247, "New controls") +
+      arrow(247, 314, 420, "Forward controls") +
+      arrow(247, 364, 74, "Update screen"),
   );
 }
 function view() {
@@ -336,7 +376,7 @@ function recovery() {
     271,
     "How a room changes owners",
     "The remaining browsers reconnect for an election. The winner gets a new term number. Surviving area records let the team restore the game.",
-    station(12, 4, 1, "Reconnect", "The room service collects votes.", "#fae1cb") +
+    station(12, 4, 1, "Reconnect", "Guest browsers vote automatically.", "#fae1cb") +
       connector("election", "M42 71V98") +
       station(12, 99, 2, "Choose a room owner", "A new term cancels old instructions.", "#e4dcf9") +
       connector("election", "M42 166V193") +
@@ -388,6 +428,7 @@ function timing() {
 }
 export function illustrations() {
   const files = {
+    shared: shared(),
     zones: mapLayers(),
     friends: friends(),
     growth: growth(),

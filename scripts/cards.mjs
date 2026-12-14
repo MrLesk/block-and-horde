@@ -36,21 +36,21 @@ try {
   await page.setContent(await articlePage());
   await page.addStyleTag({
     content: `
-      header nav, .intro > p, .kicker, .reading, footer, .map-notes, .switcher label { display:none }
+      header nav, .intro > p, .kicker, .reading, footer, .owners-note, .switcher label { display:none }
       header { height:630px; padding:0 62px; display:grid; border:0 }
-      .opening { padding:0; width:100%; gap:40px; grid-template-columns: 1.06fr 1fr }
-      .wordmark { font-size: 49px; justify-content: flex-start; margin:0 0 42px; text-decoration:none; color:var(--mint) }
+      .opening { padding:0; width:100%; gap:36px; grid-template-columns: 1.06fr 1fr }
+      .wordmark { font-size: 49px; justify-content: flex-start; margin:0 0 32px; text-decoration:none; color:var(--mint) }
       .wordmark img { width:52px; }
-      h1 { font-size:90px; margin:0 }
-      .byline { font: 36px/1 Jersey,sans-serif; color:var(--gold); margin-top:42px }
-      .map-drawing { border-width:5px; box-shadow:6px 8px #170f23 }
+      h1 { font-size:66px; margin:0; line-height:.92 }
+      .byline { font: 32px/1 Jersey,sans-serif; color:var(--mint); margin-top:30px }
+      .fight { margin:0 }
     `,
   });
   await page.evaluate(async () => {
     document.querySelector(".intro").prepend(document.querySelector(".wordmark"));
-    document.querySelector(".byline").textContent = "1,378 zombies · 13 areas · One arena";
+    document.querySelector(".byline").textContent = "One arena · No dedicated game server";
     await document.fonts.ready;
-    await document.images[0].decode();
+    await Promise.all([...document.images].map((image) => image.decode()));
   });
   await capture("architecture");
 } finally {

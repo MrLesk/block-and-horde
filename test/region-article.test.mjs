@@ -152,8 +152,10 @@ test("the camp arithmetic, join example and placement scores follow the game rul
   }
 });
 
-test("the opening map and the article describe the same 100-player pause", async () => {
-  const { map, snapshots, protocol, local } = await measured(100);
+test("the area map and the article describe the same 100-player pause", async () => {
+  const { map, snapshots, protocol, local, flags, lobbyStarts } = await measured(100);
+  assert.ok(flags.includes("--instant"));
+  assert.equal(lobbyStarts, 1);
   const md = await read("architecture-article.md");
   const svg = await read("article/zones.svg");
   assert.equal(protocol, GAME_VERSION);
@@ -174,7 +176,7 @@ test("the opening map and the article describe the same 100-player pause", async
     );
   }
   assert.equal(snapshots[0].zombies, 1378);
-  assert.ok(md.includes("1,378 zombies") && md.includes("zero steps"));
+  assert.ok(md.includes("1,378 zombies") && md.toLowerCase().includes("zero steps"));
   assert.ok(map.regions.every((r) => r.id !== map.owner));
   assert.equal(map.regions.find((r) => r.id === 7).zombies, 212);
   assert.equal(map.regions.find((r) => r.id === 7).players, 0);
@@ -206,6 +208,9 @@ test("the article routes a message through a real pair of links in the recorded 
   assert.deepEqual([links, all], [61, 78]);
   const md = await read("architecture-article.md");
   assert.ok(md.includes("needed " + links + " links") && md.includes("would take " + all));
+  const guests = map.seats - workers.length;
+  assert.ok(md.includes(links + guests + " gameplay links"));
+  assert.ok(md.includes(((map.seats * (map.seats - 1)) / 2).toLocaleString("en-US") + " links"));
 });
 
 test("the two speed tables use the right percentile and retain the missed 200-player run", async () => {

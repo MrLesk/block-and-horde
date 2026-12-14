@@ -72,8 +72,8 @@ summary:focus-visible,
   z-index: 4;
 }
 header a:focus-visible,
-.race .choice:focus-visible + label,
-.zones .choice:focus-visible + label {
+header .choice:focus-visible + label,
+.race .choice:focus-visible + label {
   outline-color: white;
 }
 .sr,
@@ -212,7 +212,7 @@ a.play:hover {
   margin-bottom: 1.35rem;
 }
 h1 {
-  font: 400 clamp(3.55rem, 6.1vw, 5.1rem)/0.87 var(--pixel);
+  font: 400 clamp(3.28rem, 5.38vw, 4.65rem)/0.9 var(--pixel);
   letter-spacing: -0.012em;
   text-shadow: 0 5px var(--deep);
   margin-bottom: 1.48rem;
@@ -282,12 +282,38 @@ h1 em {
     inset 0 -4px #e59a3d,
     inset 0 3px #ffeaab;
 }
+.ownership .switcher,
 .zones {
   gap: 0 3px;
+  color: #f8f2ff;
 }
+.ownership .switcher > label,
 .zones > label {
   border: 0;
-  color: #f8f2ff;
+}
+.fight {
+  grid-column: 1/-1;
+  margin-top: 6px;
+  filter: drop-shadow(3px 4px #120f21);
+}
+.fight svg {
+  width: 100%;
+}
+.owners-note span,
+.fight .assignment {
+  display: none;
+}
+.owners-note {
+  grid-column: 1/-1;
+  color: #e7e1ef;
+  margin: 0.85rem 0 0;
+  font-size: 1.04rem;
+  line-height: 1.44;
+  text-wrap: pretty;
+  min-height: 4.32em;
+}
+.zone-view {
+  max-width: 39rem;
 }
 .map-drawing {
   grid-column: 1/-1;
@@ -309,7 +335,7 @@ h1 em {
 }
 .map-notes {
   grid-column: 1/-1;
-  color: #ded6e9;
+  color: #5d5765;
   margin: 1.08rem 0.1em 0;
   line-height: 1.46;
   font-size: 0.99rem;
@@ -624,6 +650,13 @@ figcaption {
   font-size: 1.05rem;
   line-height: 1.5;
 }
+.story .panes .recover-title {
+  color: var(--mint);
+  font-size: 1rem;
+  font-weight: 600;
+  min-height: 0;
+  margin: 1.15rem 0 0.45rem;
+}
 .row-score {
   display: grid;
   grid-template-columns: 1.35fr 1fr 1fr;
@@ -709,7 +742,7 @@ footer a {
     font-size: 1.1rem;
   }
   h1 {
-    font-size: clamp(3.2rem, 8.4vw, 4.6rem);
+    font-size: clamp(3.2rem, 8.05vw, 4.5rem);
   }
   .kicker {
     margin-bottom: 1.1rem;
@@ -792,7 +825,7 @@ footer a {
     gap: 1.5rem;
   }
   h1 {
-    font-size: clamp(2.94rem, 11.9vw, 4.2rem);
+    font-size: clamp(2.62rem, 11.4vw, 4.05rem);
     line-height: 0.91;
     margin-bottom: 1.15rem;
   }
@@ -808,6 +841,7 @@ footer a {
     font-size: 0.82rem;
     gap: 0.44rem;
   }
+  .owners-note,
   .map-notes {
     font-size: 0.915rem;
     min-height: 4.4em;
@@ -816,8 +850,9 @@ footer a {
   .zones {
     gap: 0 2px;
   }
+  .ownership .switcher > label,
   .zones label {
-    font-size: 1.4rem;
+    font-size: clamp(1.09rem, 5.3vw, 1.4rem);
   }
   .contents summary {
     font-size: 1rem;
@@ -1051,6 +1086,19 @@ footer a {
   .print-log,
   .diagram.horde svg {
     display: block;
+  }
+  .ownership {
+    break-inside: avoid;
+  }
+  .owners-note {
+    color: var(--ink);
+    min-height: 0;
+    text-align: center;
+  }
+  .fight {
+    margin: auto;
+    max-width: 125mm;
+    filter: none;
   }
   .map-drawing {
     max-width: 110mm;

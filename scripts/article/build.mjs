@@ -24,8 +24,9 @@ function image(path, alt, style = "") {
 }
 const names = [
   ["the-game", "The game"],
-  ["the-first-area-covers-the-whole-map", "Three friends"],
+  ["the-first-area-covers-the-whole-map", "Connecting friends"],
   ["when-the-arena-splits", "Splitting the map"],
+  ["who-runs-the-fight", "100 players"],
   ["when-is-a-pickup-safe-to-show", "Backups"],
   ["two-players-one-crate", "The crate race"],
   ["what-the-browsers-tell-each-other", "Crossing a border"],
@@ -42,6 +43,27 @@ for (const [id, svg] of Object.entries(diagrams)) output("docs/article/" + id + 
 const rules = [];
 function option(group, id, label, selected, aria = label) {
   return `<input class="choice" type="radio" name="${group}" id="${id}" aria-label="${aria}"${selected ? " checked" : ""}><label for="${id}">${label}</label>`;
+}
+function ownership(caption) {
+  const cases = [
+    ["solo", "Small room", "In a small room the browser that invites everyone runs the whole arena."],
+    ["split", "Busy room", caption],
+    [
+      "transfer",
+      "One leaves",
+      "Browser C leaves. A backup lets E take over the camp. B and D can keep their streets.",
+    ],
+  ];
+  for (const [id] of cases)
+    rules.push(
+      `#${id}:checked ~ .fight .assignment.${id},#${id}:checked ~ .owners-note .${id}{display:block}`,
+    );
+  return `<figure class="ownership"><fieldset class="switcher">
+  <legend class="sr">How the work changes as players join and leave</legend>
+  ${cases.map(([id, label]) => option("room", id, label, id === "split")).join("")}
+  <div class="fight">${diagrams.shared}</div>
+  <div class="owners-note" aria-live="polite">${cases.map(([id, , msg]) => `<span class="${id}">${msg}</span>`).join("")}</div>
+  </fieldset></figure>`;
 }
 function zones(caption) {
   const opts = [
@@ -109,11 +131,11 @@ const story = {
   12: ["Both players move", "P9 and P10 are each one tile away. The crate is still there."],
   13: [
     "The east picks P10",
-    "The east has changed your health in memory. It hasn’t recorded the award yet, so either recovery leaves the crate available.",
+    "You won the race, but the latest record still shows the crate. Both tests rebuild the game from that record.",
   ],
   14: [
-    "Two possible winners",
-    "The east has record 8 with your award. Its backups still have record 7. The west has saved P9’s claim.",
+    "The result depends on who leaves",
+    "Only the east has recorded your win. If it disappears now, your friend’s saved request wins instead.",
   ],
   15: ["The copies catch up", "All three backups now have record 8. Their replies are still on the way."],
   16: [
@@ -134,7 +156,7 @@ function replay(table) {
   const frames = crateReplay();
   assert.equal(frames.length, Object.keys(story).length);
   const buttons = frames
-    .map(({ step }) => option("step", "step-" + step, step, step === 14, "Step " + step))
+    .map(({ step }, i) => option("step", "step-" + step, step, i === 0, "Step " + step))
     .join("");
   const row = (name, a, b) =>
     `<div class="row-score"><span>${name}</span>${[a, b].map((hp, i) => `<span class="${hp === 77 ? "win" : "hp"}">P${i + 9}<b>${hp}</b></span>`).join("")}</div>`;
@@ -144,14 +166,15 @@ function replay(table) {
         rules.push(`#step-${step}:checked ~ .panes #result-${step}{display:block}`);
         const [title, copy] = story[step];
         return `<div id="result-${step}" data-place="${writer}" data-shown="${displayed}" data-east="${restored9},${restored10},${crates}" data-room="${hostLost9},${hostLost10},${hostLostCrates}">
-  <div class="readout"><span>Step ${step}</span><span>On your screen ${icon("heart")} <strong>${displayed}</strong></span></div>
+  <div class="readout"><span>Step ${step}</span><span>Your screen ${icon("heart")} <strong>${displayed}</strong></span></div>
   <h3>${title}</h3><p>${copy}</p>
+  <p class="recover-title">Health after recovery at step ${step}</p>
   ${row("Room owner leaves", hostLost9, hostLost10)}
   ${row("East owner leaves", restored9, restored10)}</div>`;
       },
     )
     .join("\n");
-  return `<fieldset id="replay" class="race switcher"><legend>Replay the race</legend><p class="hint">Pick a step to see how much health each player keeps.</p>
+  return `<fieldset id="replay" class="race switcher"><legend>Replay the race</legend><p class="hint">You’re P10. Start at 12 and pick the next step. Each row tests a different browser leaving at that moment.</p>
  ${buttons}<div class="panes" aria-live="polite" aria-atomic="true">${panels}</div></fieldset>
  <div class="print-log">${table}</div>`;
 }
@@ -186,15 +209,15 @@ const tokens = marked
 const [headline, lead, context, hero, tagline] = tokens;
 const title = escape(headline.text);
 const description =
-  "Build a camp, fight the horde and follow one match as 13 players share the work. Explore the real map and replay a pickup after two different crashes.";
-const imgAlt = "A map from Block &amp; Horde shows how 13 players ran a 100-player zombie fight.";
+  "How we built Block &amp; Horde without a dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.";
+const imgAlt = "Three players’ browsers run different stretches of the same road in Block &amp; Horde.";
 const copy = (token) => marked.parser([token]).trim();
 const caption = (t) => {
   assert.equal(t.tokens[0].type, "em");
   return marked.parseInline(t.tokens[0].text);
 };
-assert.equal(hero.tokens[0].href, "article/zones.svg");
-const map = zones(caption(tagline));
+assert.equal(hero.tokens[0].href, "article/shared.svg");
+const opening = ownership(caption(tagline));
 const links = names
   .map(([id, label], i) => `<li><a href="#${id}"><span>0${i + 1}</span> ${label}</a></li>`)
   .join("");
@@ -280,12 +303,12 @@ ${rules.join("\n")}
 </nav>
 <div class="opening"><div class="intro">
 <div class="kicker">Behind the game</div>
-<h1>${title.replace("100 players", "<em>100 players</em>")}</h1>
+<h1>${title.replace("peer-to-peer", "<em>peer-to-peer</em>")}</h1>
 ${copy(lead)}
 ${copy(context)}
 <div class="byline">By Alex <span>·</span> <time datetime="2026-12-13">13 Dec 2026</time> <span>·</span> Updated 14 Dec</div>
 </div>
-${map}
+${opening}
 </div></header>
 <div class="reading">
 <aside><div class="rail"><h2>In this article</h2><ol>${links}</ol><a class="to-map" href="${origin}/map">Explore the map ${icon("play")}</a></div>

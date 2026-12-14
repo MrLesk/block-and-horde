@@ -2,7 +2,7 @@
 
 One endless 2D zombie siege. Play solo or invite friends mid-wave. The fighters are the objective. A wall buys time, and the crowd behind it keeps growing.
 
-Choose **Behind the game** on the home screen to read [Who runs the fight when 100 players join?](https://blockandhorde.com/architecture). Build a camp with two friends, explore the 13 areas of a recorded test and replay a race for a crate when two different browsers disconnect. The [offline edition](docs/architecture-article.html) has the same controls. See the [manuscript](docs/architecture-article.md), [runnable experiment](docs/examples/area-crate.mjs) and [measurements](docs/regions.md#version-10-on-one-computer).
+Choose **Behind the game** on the home screen to read [How we built a peer-to-peer multiplayer game that scales with its players](https://blockandhorde.com/architecture). See how players’ browsers share one arena, inspect a recorded 100-player match and replay two possible disconnections during a race for a crate. The [offline edition](docs/architecture-article.html) has the same controls. See the [manuscript](docs/architecture-article.md), [runnable experiment](docs/examples/area-crate.mjs) and [measurements](docs/regions.md#version-10-on-one-computer).
 
 Open the [interactive architecture map](https://blockandhorde.com/map) from **Map** on the home screen. The six walkthroughs follow a friend joining, the arena splitting, two players claiming a crate, a border crossing, construction and a change of host. [Jump to the crate decision](https://blockandhorde.com/map?flow=claim-a-crate&step=3).
 

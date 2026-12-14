@@ -16,7 +16,11 @@ try {
   for (const [path, card, title] of [
     ["/", "home", /^Block & Horde/],
     ["/join/ABC234", "invite", /^Join .*Block & Horde/],
-    ["/architecture", "architecture", /^Who runs the fight when 100 players join\?$/],
+    [
+      "/architecture",
+      "architecture",
+      /^How we built a peer-to-peer multiplayer game that scales with its players$/,
+    ],
   ]) {
     const url = new URL(path, site).href;
     const response = await page.goto(url);
@@ -80,6 +84,7 @@ try {
       await jump.click();
       assert.equal(new URL(page.url()).hash, "#replay");
       assert.ok(await page.locator("#replay").evaluate((el) => el.getBoundingClientRect().top < innerHeight));
+      assert.ok(await page.locator("#result-12").isVisible());
       const steps = crateReplay();
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 720 });

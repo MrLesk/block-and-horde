@@ -34,6 +34,10 @@ export function areaCrate() {
   const [west, , east] = match.owners;
   assert.equal(west.id, 3);
   assert.equal(east.id, 4);
+  // In the published diagram the east owner also supplies P10’s camera.
+  const seats = new Map(match.layout.seats);
+  assert.equal(match.layout.workers[seats.get(10)], east.id);
+  assert.equal(match.layout.workers[seats.get(9)], west.id);
   assert.equal(west.sector.bounds.right, 42);
   assert.equal(east.sector.bounds.left, 42);
   const records = [];

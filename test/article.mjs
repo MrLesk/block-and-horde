@@ -25,8 +25,20 @@ try {
   if (url.startsWith("http")) assert.equal(result.status(), 200);
   await page.evaluate(() => document.fonts.ready);
   if (output) await mkdir(output, { recursive: true });
-  assert.equal(await page.locator("article h1").textContent(), "Who runs the fight when 100 players join?");
+  assert.equal(
+    await page.locator("article h1").textContent(),
+    "How we built a peer-to-peer multiplayer game that scales with its players",
+  );
   assert.equal(await page.locator("article script").count(), 0);
+  assert.equal(await page.locator(".story > section").count(), 9);
+  assert.ok(await page.locator("header .assignment.split").isVisible());
+  assert.ok(await page.locator("#result-12").isVisible());
+  assert.ok(await page.locator("#who-runs-the-fight #area-map").isVisible());
+  assert.match(
+    await page.locator("#who-runs-the-fight h2").textContent(),
+    /Who runs the fight when 100 players join\?/,
+  );
+  assert.ok(await page.locator("#two-players-one-crate #replay").isVisible());
   assert.deepEqual(
     await page.evaluate(() =>
       [...document.querySelectorAll("a[href^='#']")]
@@ -61,6 +73,24 @@ try {
         "Overflow in " + name + " at " + width,
       );
     await fits("article");
+    for (const [view, browsers] of [
+      ["solo", ["A"]],
+      ["transfer", ["B", "E", "D"]],
+      ["split", ["B", "C", "D"]],
+    ]) {
+      const label = page.locator('label[for="' + view + '"]');
+      assert.ok((await label.boundingBox()).height >= 44);
+      await label.click();
+      assert.equal(await label.evaluate((el) => getComputedStyle(el).color), "rgb(18, 15, 33)");
+      assert.equal(await page.locator("header .assignment:visible").count(), 1);
+      assert.deepEqual(
+        await page.locator("header .assignment:visible text").allTextContents(),
+        browsers.map((b) => "Browser " + b),
+      );
+      assert.ok(await page.locator(".owners-note ." + view).isVisible());
+      await fits(view);
+      if (view === "transfer") await screen("handover", page.locator(".ownership"));
+    }
     for (const name of ["owners", "players", "zombies"]) {
       await page.locator('label[for="' + name + '"]').click();
       assert.deepEqual(
@@ -79,10 +109,13 @@ try {
       assert.ok(await page.locator(".camp-stage." + name + " img").isVisible());
       await fits(name);
     }
-    await page.locator(".story details summary").click();
-    assert.ok(await page.locator(".story details table").isVisible());
-    await fits("score calculation");
-    await page.locator(".story details summary").click();
+    for (const section of ["#when-the-arena-splits", "#how-fast-does-it-feel"]) {
+      const details = page.locator(section + " details");
+      await details.locator("summary").click();
+      assert.ok(await details.locator("table").isVisible());
+      await fits(section + " details");
+      await details.locator("summary").click();
+    }
     for (const { step, displayed, hostLost9, hostLost10, restored9, restored10 } of frames) {
       const button = page.locator('label[for="step-' + step + '"]');
       assert.ok((await button.boundingBox()).height >= 44);
@@ -97,7 +130,12 @@ try {
       if (step === 14) await screen("replay", page.locator(".race"));
       await fits("replay " + step);
     }
-    console.log("PASS", engine.name(), width, "3 map layers, 3 camp scenes, scoring, 8 replay steps");
+    console.log(
+      "PASS",
+      engine.name(),
+      width,
+      "3 assignments, 3 map layers, 3 camp scenes, both tables, 8 replay steps",
+    );
     if (shots && [1366, 390].includes(width)) {
       for (const id of [
         "friends",
