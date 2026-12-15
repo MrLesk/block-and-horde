@@ -1176,6 +1176,9 @@ function effects(was: number, ack?: number) {
     hint("Run over gold crates for health, ammo and rapid fire", 4000);
   }
   if (!was && game.w.intermission) {
+    // Drop combat holds and pending releases before build time. Keep the
+    // selected item and wall orientation, and accept fresh input immediately.
+    controls.clear();
     notice("Wave clear", 1300);
     showReward(game.w.wave);
     const full = game.w.wood >= plankLimit(game.w);
@@ -1621,8 +1624,13 @@ document.addEventListener("visibilitychange", () => {
     arena.last = 0;
   }
 });
-window.addEventListener("resize", () => arena.resize());
+window.addEventListener("resize", () => {
+  // The sticks and ground preview were measured against the old viewport.
+  controls.clear();
+  arena.resize();
+});
 window.addEventListener("pagehide", () => {
+  controls.clear();
   sound.updateMusic(null, own(), true);
   room?.close();
 });

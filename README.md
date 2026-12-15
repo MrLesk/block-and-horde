@@ -43,6 +43,8 @@ When you go down, the camera follows a living teammate. Use the arrows to switch
 
 On touch screens, keep moving with the left stick while you tap equipment. Most guns fire as you drag the right stick. Release it or move it back to the center to stop.
 
+When a wave ends, movement and firing stop. Lift and press again to move during build time. You keep your selected item and wall direction.
+
 With the bazooka or a grenade selected, drag the right stick to aim and release to fire once. Slide back to the center to cancel. A longer pull throws a grenade farther. The dotted arc and circle show where it will land and the area it will hit. You can also tap the ground or drag directly on the map and lift to throw.
 
 When building, the gold outline shows the wall direction. Tap the turn arrow to rotate it. Tap nearby to build, or drag to preview the spot before you lift. Green means you can place or repair there. Red means you can't. Dragging the right stick while building switches back to your last gun.
@@ -312,7 +314,7 @@ npm run test:cloud -- "$site" --relay
 npm run test:cloud -- "$site" --touch
 ```
 
-The QR test decodes screenshots from different screen sizes and opens the scanned link in a second browser session. The mobile test checks manual aim and text selection in a phone-sized browser. Local runs also check equipment hit areas, wall previews, grenade distance and bazooka release. Chromium also tests pinch, two-thumb play, cancelled touches and menu scrolling. The music test measures the music and effects separately and checks that the controls keep their settings after a reload.
+The QR test decodes screenshots from different screen sizes and opens the scanned link in a second browser session. The mobile test checks manual aim and text selection in a phone-sized browser. Local runs also check held controls across wave changes, equipment hit areas, wall previews, grenade distance and bazooka release. Chromium also tests pinch, two-thumb play, interrupted touches, screen rotation and menu scrolling. The music test measures the music and effects separately and checks that the controls keep their settings after a reload.
 
 The cloud tests create and close a fresh room. They require a direct connection by default. Pass `--relay` to force real TURN traffic or `--touch` to test a guest building and firing with mobile controls. You can combine both options. Set `BROWSER=webkit` to use WebKit for the mobile or music test, or for the guest in a cloud or live QR test.
 

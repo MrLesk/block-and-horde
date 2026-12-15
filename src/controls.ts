@@ -43,8 +43,61 @@ function preventTouchZoom() {
   });
 }
 
+// Only an ordinary release on the captured control can commit a gesture.
+// A lost capture, an interrupted touch or a release elsewhere just cancels it.
+function bindHold(element: HTMLElement, finish: (up?: PointerEvent) => void) {
+  let id: number | null = null;
+  let touch = false;
+  const end = (up?: PointerEvent) => {
+    if (id === null) return;
+    const previous = id;
+    id = null;
+    if (element.hasPointerCapture(previous)) element.releasePointerCapture(previous);
+    finish(up);
+  };
+  const stop = (e: PointerEvent) => {
+    if (e.pointerId === id)
+      end(e.type === "pointerup" && e.button === 0 && e.target === element ? e : undefined);
+  };
+  window.addEventListener("pointerup", stop, true);
+  window.addEventListener("pointercancel", stop, true);
+  element.addEventListener("lostpointercapture", stop);
+  // With two buttons down, releasing the first sends pointermove.
+  element.addEventListener("pointermove", (e) => {
+    if (id === e.pointerId && e.pointerType !== "touch" && !(e.buttons & 1)) end();
+  });
+  // Recover a missing pointer release without disturbing the other thumb.
+  const touchEnded = (e: TouchEvent) => {
+    if (touch && !e.targetTouches.length) end();
+  };
+  element.addEventListener("touchend", touchEnded, { passive: true });
+  element.addEventListener("touchcancel", touchEnded, { passive: true });
+  return {
+    get id() {
+      return id;
+    },
+    start(e: PointerEvent) {
+      if (id !== null) {
+        // A new press can reuse the ID of a gesture whose release was lost.
+        if (id !== e.pointerId && element.hasPointerCapture(id)) return false;
+        end();
+      }
+      // Capture can fail if the browser has already cancelled this pointer.
+      try {
+        element.setPointerCapture(e.pointerId);
+      } catch (error) {
+        if (error instanceof DOMException) return false;
+        throw error;
+      }
+      id = e.pointerId;
+      touch = e.pointerType === "touch";
+      return true;
+    },
+    cancel: () => end(),
+  };
+}
+
 // Each stick owns one finger, even when it slides past the edge of the pad.
-// Ignore other touches until that finger lifts or the game cancels the gesture.
 function bindStick(
   id: string,
   active: () => boolean,
@@ -53,7 +106,6 @@ function bindStick(
 ) {
   const pad = document.getElementById(id)!;
   const knob = pad.firstElementChild as HTMLElement;
-  let pointer: number | null = null;
   let startX = 0,
     startY = 0,
     dragged = false;
@@ -61,7 +113,6 @@ function bindStick(
     cy = 0,
     radius = 0;
   const move = (e: PointerEvent) => {
-    if (pointer !== e.pointerId) return;
     const dx = e.clientX - cx,
       dy = e.clientY - cy;
     if (Math.hypot(e.clientX - startX, e.clientY - startY) >= 9) dragged = true;
@@ -70,15 +121,16 @@ function bindStick(
     // Clamp only the knob. A longer pull can reach a more distant target.
     update(dx / radius, dy / radius, dragged);
   };
-  const reset = () => {
-    const previous = pointer;
-    pointer = null;
-    if (previous !== null && pad.hasPointerCapture(previous)) pad.releasePointerCapture(previous);
+  const hold = bindHold(pad, (up) => {
+    if (up && release && active()) {
+      move(up);
+      release();
+    }
     knob.style.transform = "";
     update(0, 0, false);
-  };
+  });
   pad.onpointerdown = (e) => {
-    if (!active() || pointer !== null || e.button !== 0) return;
+    if (!active() || e.button !== 0 || !hold.start(e)) return;
     e.preventDefault();
     unlock();
     const r = pad.getBoundingClientRect();
@@ -88,23 +140,12 @@ function bindStick(
     startX = e.clientX;
     startY = e.clientY;
     dragged = false;
-    pointer = e.pointerId;
-    pad.setPointerCapture(pointer);
     move(e);
   };
-  pad.onpointermove = move;
-  const end = (e: PointerEvent) => {
-    if (pointer !== e.pointerId) return;
-    if (release && e.type === "pointerup" && active()) {
-      move(e);
-      release();
-    }
-    reset();
+  pad.onpointermove = (e) => {
+    if (hold.id === e.pointerId) move(e);
   };
-  pad.onpointerup = end;
-  pad.onpointercancel = end;
-  pad.onlostpointercapture = end;
-  return reset;
+  return hold.cancel;
 }
 
 export class Controls {
@@ -112,10 +153,10 @@ export class Controls {
   arena: Arena;
   touch = matchMedia("(pointer:coarse)").matches;
   mouse: Point | null = null;
-  manual = false;
+  private press: ReturnType<typeof bindHold>;
+  private ground = false;
   private stickAim: Point | null = null;
   private releasedAim: Point | null = null;
-  private groundPointer: number | null = null;
   private resetMove: () => void;
   private resetAim: () => void;
   slot: Slot = PISTOL;
@@ -127,7 +168,10 @@ export class Controls {
     return isStructure(this.slot);
   }
   get aiming() {
-    return this.stickAim ? "stick" : this.groundPointer !== null ? "ground" : null;
+    return this.stickAim ? "stick" : this.ground ? "ground" : null;
+  }
+  get manual() {
+    return !this.ground && this.press.id !== null;
   }
   vertical = false;
   salvage = false;
@@ -155,10 +199,22 @@ export class Controls {
     }
     const finger = (e: PointerEvent) => this.touch && e.pointerType === "touch";
     const move = (e: PointerEvent) => {
-      if (finger(e) && e.pointerId !== this.groundPointer) return;
       this.mouse = { x: e.clientX, y: e.clientY };
     };
-    canvas.addEventListener("pointermove", move);
+    this.press = bindHold(canvas, (up) => {
+      if (this.ground) {
+        // Sliding onto a control abandons the preview, even under capture.
+        if (up && active() && document.elementFromPoint(up.clientX, up.clientY) === canvas) {
+          move(up);
+          this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
+        }
+        this.ground = false;
+        this.mouse = null;
+      } else if (!up && this.tap === 1) this.tap = 0;
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!finger(e) || e.pointerId === this.press.id) move(e);
+    });
     // A trackpad can send a stream of small deltas from a single swipe.
     let lastWheel = -Infinity,
       wheelDelta = 0;
@@ -186,44 +242,22 @@ export class Controls {
       if (finger(e)) {
         if ((!this.build && this.slot !== GRENADE) || this.stickAim) return;
         // A two-finger pinch on the map should never spend supplies.
-        if (this.groundPointer !== null) return this.cancelGround();
+        if (this.ground) return this.press.cancel();
+        if (!this.press.start(e)) return;
         this.resetAim();
-        this.groundPointer = e.pointerId;
-        canvas.setPointerCapture(e.pointerId);
+        this.ground = true;
         move(e);
         return;
       }
       move(e);
-      canvas.setPointerCapture(e.pointerId);
       if (this.build || e.button === 2) {
         this.request(this.salvage ? 2 : 1);
       } else if (e.button === 0 && this.slot === GRENADE) {
         this.request(3);
-      } else if (e.button === 0) {
-        this.manual = true;
+      } else if (e.button === 0 && this.press.start(e)) {
         this.tap = 1;
       }
     });
-    const up = (e: PointerEvent) => {
-      if (this.groundPointer === e.pointerId) {
-        // A quick tap and a drag both commit the last preview, once. Sliding
-        // onto a control or losing capture abandons the placement.
-        if (
-          e.type === "pointerup" &&
-          active() &&
-          document.elementFromPoint(e.clientX, e.clientY) === canvas
-        ) {
-          move(e);
-          this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
-        }
-        this.cancelGround();
-        return;
-      }
-      if (e.button === 0 || e.type === "pointercancel") this.manual = false;
-    };
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
-    canvas.addEventListener("lostpointercapture", up);
     window.addEventListener("keydown", (e) => {
       if (!active() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === "Space" && this.touch) return;
@@ -270,7 +304,7 @@ export class Controls {
       }
       change();
     });
-    window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+    window.addEventListener("keyup", (e) => this.keys.delete(e.code), true);
     window.addEventListener("blur", () => this.clear());
     this.resetMove = bindStick("stick", active, (x, y) => {
       const length = Math.max(1, Math.hypot(x, y));
@@ -280,7 +314,7 @@ export class Controls {
     let bounds: { up: number; down: number } | null = null;
     this.resetAim = bindStick(
       "attack",
-      () => active() && this.groundPointer === null,
+      () => active() && !this.ground,
       (x, y, dragged) => {
         const length = Math.hypot(x, y);
         const grenade = this.slot === GRENADE;
@@ -320,24 +354,15 @@ export class Controls {
       },
     );
   }
-  private cancelGround() {
-    if (this.groundPointer === null) return;
-    const pointer = this.groundPointer;
-    this.groundPointer = null;
-    this.mouse = null;
-    const canvas = this.arena.canvas;
-    if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
-  }
   toggleSalvage() {
-    this.cancelGround();
+    if (this.ground) this.press.cancel();
     this.salvage = !this.salvage;
   }
   clear() {
     this.keys.clear();
-    this.manual = false;
+    this.press.cancel();
     this.resetMove();
     this.resetAim();
-    this.cancelGround();
     this.releasedAim = null;
     this.tap = 0;
     this.target = null;
@@ -372,12 +397,11 @@ export class Controls {
     this.slot = slot;
     this.salvage = false;
     if (this.touch) {
-      this.cancelGround();
       this.releasedAim = null;
       this.mouse = null;
     }
     if (this.touch || this.build || slot === GRENADE) {
-      this.manual = false;
+      this.press.cancel();
       this.resetAim();
     }
     this.tap = 0;

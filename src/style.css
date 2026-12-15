@@ -437,6 +437,7 @@ h1 {
 #hud {
   --bar-bottom: max(53px, env(safe-area-inset-bottom));
   --bar-height: 67px;
+  --two-row-height: 112px;
   pointer-events: none;
   text-shadow: 2px 2px #100d18;
 }
@@ -1471,7 +1472,7 @@ kbd {
   }
   #hud:not([hidden]) ~ #utility #music {
     position: absolute;
-    left: 0;
+    right: 0;
     top: 45px;
   }
   .mix button {
@@ -1661,9 +1662,11 @@ kbd {
     bottom: calc(var(--pad-bottom) + var(--pad-size) + 9px);
   }
 }
-@media (pointer: coarse) and (max-width: 680px) {
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 740px) {
   #mobile {
-    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 42px);
+    /* Reserve the second row before the first unlock. Neither stick should
+       move under a thumb when the equipment bar grows. */
+    --pad-bottom: calc(var(--bar-bottom) + var(--two-row-height) + 42px);
   }
 }
 @media (pointer: coarse) and (max-width: 680px) and (max-height: 740px) {
@@ -1727,7 +1730,7 @@ kbd {
   (max-width: 680px) and (pointer: fine),
   (pointer: coarse) and (orientation: portrait) and (max-width: 900px) {
   #hud.expanded {
-    --bar-height: 112px;
+    --bar-height: var(--two-row-height);
   }
   #hud.expanded #slots {
     display: grid;
@@ -1768,6 +1771,14 @@ kbd {
   #unlock .icon {
     width: 34px;
     height: 34px;
+  }
+}
+/* Leave the salvage button accessible while a new item is on screen. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 610px) and (max-width: 410px),
+  (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 620px) {
+  #hud #unlock {
+    left: calc(50% - 32px);
+    max-width: calc(100% - 84px);
   }
 }
 @media (max-height: 500px) {
@@ -1872,7 +1883,7 @@ kbd {
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-width: 559px) {
   #mobile {
-    --pad-bottom: max(30px, env(safe-area-inset-bottom));
+    --pad-bottom: calc(var(--bar-bottom) + 28px);
     --pad-size: 80px;
     --pad-inset: 8px;
     --tool-size: 42px;

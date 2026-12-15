@@ -16,9 +16,9 @@ export async function checkTouchActions(browser) {
   const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   const tap = (selector) => page.locator(selector).first().tap();
   const pick = (slot) => tap('[data-slot="' + slot + '"]');
-  const center = async (selector) => {
+  const center = async (selector, id = 1) => {
     const { x, y, width, height } = await page.locator(selector).boundingBox();
-    return { id: 1, x: x + width / 2, y: y + height / 2 };
+    return { id, x: x + width / 2, y: y + height / 2 };
   };
   const hint = (text) =>
     page.waitForFunction((s) => document.querySelector("#hint").textContent.includes(s), text);
@@ -32,9 +32,98 @@ export async function checkTouchActions(browser) {
     const tick = await page.evaluate(() => lab.game.w.tick);
     await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
   };
+  const neutral = async () => {
+    const { dx, dy, fire, action } = await preview();
+    assert.deepEqual([dx, dy, fire, action], [0, 0, 0, 0]);
+    assert.equal(await page.evaluate(() => lab.controls.aiming), null);
+    assert.deepEqual(
+      await page.locator(".joystick b").evaluateAll((knobs) => knobs.map((k) => k.style.transform)),
+      ["", ""],
+    );
+  };
   try {
     await page.goto("http://127.0.0.1:" + server.address().port);
     await tap("[data-act=solo]");
+    // Let the real step finish wave one while both thumbs are still down.
+    // The first unlock adds a second equipment row in portrait.
+    await page.evaluate(() => {
+      Object.assign(lab.game.w, { wave: 1, intermission: 0, spawning: 1, countdown: 99999 });
+    });
+    await pick(1);
+    const stick = await center("#stick");
+    const attack = await center("#attack", 2);
+    const right = { ...stick, x: stick.x + 36 };
+    const shooting = { ...attack, y: attack.y - 36 };
+    if (cdp) {
+      await touch("touchStart", stick, attack);
+      await touch("touchMove", right, shooting);
+      assert.equal((await preview()).fire, 1);
+    } else {
+      await page.mouse.move(right.x, right.y);
+      await page.mouse.down();
+    }
+    assert.equal((await preview()).dx, 1);
+    await page.evaluate(() => (lab.game.w.spawning = 0));
+    await page.locator("#hud.expanded #unlock").waitFor();
+    assert.deepEqual(await center("#stick"), stick);
+    assert.deepEqual(await center("#attack", 2), attack);
+    await neutral();
+    const position = () => page.evaluate(() => lab.game.w.players.map(({ x, y }) => [x, y]));
+    const stopped = await position();
+    if (cdp) {
+      await touch("touchMove", stick, attack);
+      await touch("touchEnd");
+    } else {
+      await page.mouse.move(stick.x, stick.y);
+      await page.mouse.up();
+    }
+    await settle();
+    await neutral();
+    assert.deepEqual(await position(), stopped);
+    assert.equal((await preview()).slot, 1);
+    if (cdp) {
+      // Simulate the browser reporting a touch ending without its pointerup.
+      // Only that stick should reset. A new gesture must work immediately.
+      await touch("touchStart", right, shooting);
+      assert.equal((await preview()).dx, 1);
+      await page.locator("#stick").evaluate((pad) => pad.dispatchEvent(new TouchEvent("touchend")));
+      assert.equal((await preview()).dx, 0);
+      assert.equal((await preview()).fire, 1);
+      await touch("touchEnd");
+      await neutral();
+      await touch("touchStart", right);
+      assert.equal((await preview()).dx, 1);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await settle();
+      await neutral();
+      await touch("touchEnd");
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    // The unlock and next-wave buttons must leave the small-screen controls free.
+    await pick(2);
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const [first, second] of [
+        ["#unlock", "#salvage"],
+        ["#skip", "#music"],
+      ]) {
+        const a = await page.locator(first).boundingBox();
+        const b = await page.locator(second).boundingBox();
+        assert.ok(
+          a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+          first + " overlaps " + second + " at " + width + "x" + height,
+        );
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    console.log("Wave clear, stable stick positions and fresh input after an interrupted drag passed");
+    await page.evaluate(() => {
+      lab.launch();
+      Object.assign(lab.game.w, { wave: 4, intermission: 0, spawning: 1, countdown: 99999 });
+    });
     await pick(2);
     await hint("Horizontal");
     await tap("#turn");
@@ -53,10 +142,21 @@ export async function checkTouchActions(browser) {
       await touch("touchCancel");
       await settle();
       assert.equal(await page.evaluate(() => lab.game.w.wood), 12);
+      // A wall in preview at wave clear must not be built by the old finger.
+      await touch("touchStart", there);
+      await hint("Release to place");
+      await page.evaluate(() => (lab.game.w.spawning = 0));
+      await page.locator("#unlock").waitFor();
+      await neutral();
+      const planks = await page.evaluate(() => lab.game.w.wood);
+      await touch("touchEnd");
+      await settle();
+      assert.equal(await page.evaluate(() => lab.game.w.wood), planks);
+      assert.equal((await preview()).vertical, true);
       await touch("touchStart", here);
       await touch("touchMove", there);
       await touch("touchEnd");
-      await page.waitForFunction(() => lab.game.w.wood === 10);
+      await page.waitForFunction((n) => lab.game.w.wood === n - 2, planks);
       assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).vertical), true);
     }
 
@@ -207,13 +307,29 @@ export async function checkTouchActions(browser) {
       await start();
       await drag(-36, 0);
       await hint("Center to cancel");
-      await touch("touchStart", { ...pad, x: pad.x - 36 }, { ...(await center('[data-slot="1"]')), id: 2 });
+      await touch("touchStart", { ...pad, x: pad.x - 36 }, await center('[data-slot="1"]', 2));
       await lift();
       await settle();
       assert.equal(await page.locator("#item").textContent(), "Pulse");
       assert.equal(await page.evaluate(() => lab.game.w.players[0].ammo), 60);
       assert.deepEqual(await stock(), [remaining, 4]);
     }
+    // Keep an aim held through the entire break. Lifting in the next wave
+    // must not spend any of the newly refilled ammunition.
+    await pick(7);
+    await start();
+    await drag(36, 0);
+    await hint("Center to cancel");
+    await page.evaluate(() => (lab.game.w.spawning = 0));
+    await page.waitForFunction(() => lab.game.w.intermission > 0);
+    await neutral();
+    const refilled = await stock();
+    await page.evaluate(() => document.querySelector("#skip").click());
+    await page.waitForFunction(() => lab.game.w.wave === 7);
+    await lift();
+    await settle();
+    await neutral();
+    assert.deepEqual(await stock(), refilled);
     assert.deepEqual(errors, []);
     console.log("Touch targets, building previews, grenade distance and bazooka release passed");
   } finally {

@@ -93,6 +93,30 @@ try {
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator("#number").textContent(), "Build time");
   assert.match(await a.locator("#left").textContent(), /Wave 1 in 1\ds/);
+  const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0], false));
+  // The left button can be released without a pointerup while the right is down.
+  await a.mouse.move(840, 350);
+  await a.mouse.down();
+  assert.equal((await command()).fire, 1);
+  await a.mouse.down({ button: "right" });
+  await a.mouse.up();
+  assert.equal((await command()).fire, 0);
+  await a.mouse.up({ button: "right" });
+  assert.equal((await command()).fire, 0);
+
+  // If capture is interrupted, the final pointerup can land over another element.
+  await a.evaluate(() => {
+    const canvas = lab.arena.canvas;
+    canvas.addEventListener("gotpointercapture", (e) => canvas.releasePointerCapture(e.pointerId), {
+      once: true,
+    });
+  });
+  await a.mouse.down();
+  await a.mouse.move(820, 350);
+  await a.locator("#pause").hover();
+  assert.equal((await command()).fire, 0);
+  await a.mouse.up();
+  assert.equal((await command()).fire, 0);
   assert.equal(await a.locator("#skip").textContent(), "Start wave 1");
   await a.mouse.click(640, 450, { button: "right" });
   await a.waitForFunction(() => lab.game.w.wood === 10 && lab.game.w.walls.length === 8);
@@ -216,6 +240,9 @@ try {
   assert.equal(await a.evaluate(() => lab.game.w.wave), 1);
   await a.keyboard.down("Space");
   await a.waitForFunction(() => lab.game.w.intermission > 0, null, { timeout: 25000 });
+  assert.equal((await command()).fire, 0, "holding Space must not carry fire into build time");
+  await a.keyboard.down("Space");
+  assert.equal((await command()).fire, 0, "a repeated keydown must not restart a cleared hold");
   await a.locator("#unlock").waitFor({ state: "visible" });
   assert.match(await a.locator("#unlock").textContent(), /Shotgun/);
   await a.locator("#unlock").click();
@@ -228,6 +255,16 @@ try {
   await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 2);
   await a.keyboard.up("Space");
+  await a.keyboard.down("KeyW");
+  await a.mouse.move(840, 350);
+  await a.mouse.down();
+  assert.equal((await command()).dy, -1);
+  assert.equal((await command()).fire, 1);
+  await a.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  assert.equal((await command()).dy, 0);
+  assert.equal((await command()).fire, 0);
+  await a.mouse.up();
+  await a.keyboard.up("KeyW");
   await a.keyboard.press("Escape");
   await click(a, "home");
   console.log("Movement, live build, salvage, loss, restart and wave change passed");
