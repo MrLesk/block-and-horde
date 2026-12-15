@@ -95,7 +95,12 @@ try {
   });
   w.players[1].belt = w.players[4].belt = 1;
   w.players[2].health = 77;
-  await host.evaluate((w) => lab.launch(w), w);
+  await host.evaluate((w) => {
+    // Give the three backups a lower ping so local timing cannot put the
+    // phone in a backup slot. This test exercises a guest without a worker.
+    for (const [id, peer] of lab.room.peers) peer.ms = id === 5 ? 50 : 5;
+    lab.launch(w);
+  }, w);
   await Promise.all(
     pages.map((p) =>
       p.waitForFunction(
