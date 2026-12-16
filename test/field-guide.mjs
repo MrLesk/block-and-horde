@@ -32,7 +32,8 @@ async function open(address, touch = false) {
 
 const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
-  if ("bite" in item) return [item.hp, item.bite, rate(item.stepTicks), item.drop + "%"];
+  if ("bite" in item)
+    return [item.hp, item.bite, rate(item.stepTicks / (item.name === "Colossus" ? 2 : 1)), item.drop + "%"];
   if ("cost" in item) return [item.cost, item.hp, item.repair ? "+" + item.repair : "—", item.salvage];
   return [
     "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
@@ -51,7 +52,7 @@ try {
   assert.equal(await page.textContent(preview), "Walker");
   const sprites = new Set();
   for (const [tab, items] of Object.entries({
-    zombies: variants,
+    zombies: [...variants].sort((a, b) => a.wave - b.wave),
     weapons: equipment.filter((item) => !("cost" in item)),
     defenses: equipment.filter((item) => "cost" in item),
   })) {

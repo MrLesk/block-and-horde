@@ -1,3 +1,4 @@
+import { COLOSSUS, LASHER, BLOATER, wideCells } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -611,4 +612,141 @@ test("an abandoned rejected crossing releases its origin when the player leaves"
   a.receive(mail);
   assert.deepEqual(a.m.holds, {});
   assert.equal(a.w.players.length, 0);
+});
+
+test("a Colossus crosses as one actor with four return cells, even during failure", () => {
+  for (const obstructed of [true, false]) {
+    let id;
+    const h = setup((w) => {
+      w.wave = 10;
+      fighter(w.players[0], 28, 30);
+      fighter(w.players[1], 48, 30);
+      const z = zombie(w, 40, 30, 36, 1);
+      z.kind = COLOSSUS;
+      id = z.id;
+    });
+    h.step();
+    const [a, b] = h.sectors;
+    const ticket = a.m.out.find((e) => e.op.k === "zombie");
+    assert.equal(ticket.op.z.x, 42);
+    for (const offset of wideCells) assert.equal(a.m.holds[40 + 30 * 84 + offset], id);
+    assert.equal(h.recovered().zombies.filter((z) => z.id === id).length, 1);
+    // The last destination cell becomes occupied while the transfer is in flight.
+    if (obstructed) fighter(b.w.players[0], 43, 31);
+    for (let n = 0; n < 4; n++) {
+      h.step({}, true);
+      const copy = h.recovered().zombies.filter((z) => z.id === id);
+      assert.equal(copy.length, 1);
+      assert.equal(copy[0].x, obstructed ? 40 : 42);
+    }
+    assert.equal(Object.keys(a.m.holds).length, 0);
+    const owner = obstructed ? a : b;
+    assert.equal(owner.crowd.filter((value) => value === id).length, 4);
+    assert.equal(a.w.zombies.concat(b.w.zombies).filter((z) => z.id === id).length, 1);
+  }
+});
+
+test("special attacks cross a border once and respect the edge of a barricade", () => {
+  for (const [kind, x, damage] of [
+    [LASHER, 40, 12],
+    [COLOSSUS, 40, 42],
+  ])
+    for (const protectedByWall of [false, true]) {
+      const h = setup((w) => {
+        fighter(w.players[0], 28, 30);
+        fighter(w.players[1], 43, 30);
+        const z = zombie(w, x, 30, kind === LASHER ? 2 : 36, 1);
+        z.kind = kind;
+        if (protectedByWall) new Game([], 0, w).place(42, 30);
+      });
+      h.step({}, true);
+      h.step({}, true);
+      const event = h.sectors[1].events.find((e) => e.type === "ouch");
+      if (!protectedByWall && kind === LASHER) assert.deepEqual([event.tx, event.ty], [coord(40), coord(30)]);
+      h.steps(3);
+      const w = h.recovered();
+      assert.equal(w.players.find((p) => p.id === 2).health, 100 - (protectedByWall ? 0 : damage));
+      if (protectedByWall && kind === COLOSSUS) assert.equal(w.walls[0].hp, equipment[BARRICADE].hp - 120);
+    }
+});
+
+test("Bloater chains keep one kill credit per zombie across a border and a recovery", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 39, 30);
+    fighter(w.players[1], 46, 30);
+    zombie(w, 41, 30, 1).kind = BLOATER;
+    zombie(w, 43, 30, 3).kind = BLOATER;
+    zombie(w, 45, 30, 1);
+  });
+  h.step({ 1: { ...idle(), fire: 1, ax: 120 } }, true);
+  for (let n = 0; n < 5; n++) {
+    const copy = h.recovered();
+    assert.equal(copy.kills, 3);
+    assert.deepEqual(
+      copy.players.map((p) => [p.health, p.kills]),
+      [
+        [100, 3],
+        [100, 0],
+      ],
+    );
+    h.step({}, true);
+  }
+});
+
+test("one giant in wave ten across split areas, including a late join and duplicate mail", () => {
+  const h = setup((w) => {
+    w.wave = 9;
+    w.zombies = [];
+    w.spawned = 0;
+    w.intermission = 1;
+  });
+  h.steps(6);
+  h.d.seats.set(3, 1);
+  for (const s of h.sectors) assert.equal(s.join(3, 1), true);
+  h.steps(25);
+  const w = h.recovered();
+  assert.equal(w.wave, 10);
+  assert.equal(w.zombies.filter((z) => z.kind === COLOSSUS).length, 1);
+  assert.equal(w.spawning + w.zombies.length, waveBudget(10, 3));
+});
+
+test("a build request cannot cover a neighboring player's edge", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 41, 30).x += 5;
+    fighter(w.players[1], 46, 30);
+  });
+  h.step({ 2: { ...idle(), slot: BARRICADE, action: 1, ax: -48 } });
+  h.steps(3);
+  assert.equal(h.recovered().walls.length, 0);
+});
+
+test("a giant pushes four smaller zombies across an area boundary before freeing the return cells", () => {
+  const ids = [];
+  const h = setup((w) => {
+    w.wave = 10;
+    fighter(w.players[0], 28, 30);
+    fighter(w.players[1], 48, 30);
+    zombie(w, 40, 30, 36, 1).kind = COLOSSUS;
+    for (const offset of wideCells)
+      ids.push(zombie(w, 42 + (offset % 84), 30 + Math.floor(offset / 84), 1, 50).id);
+  });
+  const expected = h.initial.zombies.map((z) => z.id);
+  for (let n = 0; n < 6; n++) {
+    h.step({}, true);
+    const copy = h.recovered();
+    assert.deepEqual(
+      copy.zombies.map((z) => z.id),
+      expected,
+    );
+    assert.equal(copy.zombies.find((z) => z.kind === COLOSSUS).x, 42);
+    for (const [k, id] of ids.entries()) {
+      const other = copy.zombies.find((z) => z.id === id);
+      assert.equal(other.x + other.y * 84, 40 + 30 * 84 + wideCells[k]);
+    }
+    assert.equal(copy.kills, 0);
+  }
+  assert.deepEqual(
+    h.sectors.map((s) => Object.keys(s.m.holds)),
+    [[], []],
+  );
 });

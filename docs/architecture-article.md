@@ -24,11 +24,13 @@ Suppose a fourth player joins when half the wave is gone. You have 57 Walkers le
 
 Every four team kills earn a plank until your reserve is full. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
-![Walkers, Runners, Brutes, Armored zombies and Ravagers, in order of appearance.](article/horde.svg)
+![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
 *A Walker on wave 30 is as slow as a Walker on wave one. What changes is the mix. A Runner can slip through a gap while a Brute tears down the wall beside it.*
 
-If you fall, you can watch a surviving teammate. A friend can bring you back by staying close for two seconds without taking a hit. Clear the wave and everyone gets back up. When the last player falls, the run ends.
+A Lasher can reach you from three tiles away. Put a wall in its path. A Bloater bursts when it dies and can take a whole group with it. In wave ten, a Colossus arrives. It takes up four tiles and can smash two blocks at once.
+
+If you fall, the camera stays with you for four seconds before switching to a surviving teammate. A friend can bring you back by staying close for two seconds without taking a hit. Clear the wave and everyone gets back up. When the last player falls, the run ends.
 
 [Play a round](https://blockandhorde.com/) · [Meet the horde in the field guide](https://blockandhorde.com/#guide)
 

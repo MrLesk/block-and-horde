@@ -93,19 +93,26 @@ Repairing a damaged wall costs one plank. Right-clicking with a weapon selected 
 
 ## Zombie waves
 
-Each type keeps the same stats for the whole game. A new type starts with a 4% share of spawns. Its share grows by three percentage points per wave up to the limit below. Walkers fill all remaining places. Larger waves keep adding more zombies after the mix reaches its limits.
+Each type keeps the same stats for the whole game. Most new types start with a 4% share of spawns. Their shares grow by three percentage points per wave up to the limits below. The Colossus has its own count for the whole team. Walkers fill all remaining places. Larger waves keep adding more zombies after the mix reaches its limits.
 
 | First wave | Zombie | Steps per cell at 30 steps per second | Health | Bite | Wall damage | Maximum share | Crate chance |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Walker | 20 | 1 | 10 | 4 | All remaining places | 2% |
 | 3 | Runner | 8 | 1 | 8 | 4 | 26% | 5% |
+| 4 | Lasher | 18 | 2 | 12 | 6 | 5% | 7% |
 | 5 | Brute | 23 | 3 | 24 | 24 | 17% | 9% |
+| 7 | Bloater | 21 | 3 | 18 | 14 | 6% | 12% |
 | 8 | Armored | 18 | 5 | 14 | 8 | 18% | 13% |
+| 10 | Colossus | 42 for two cells | 36 | 42 | 120 | One more every five waves | 100% |
 | 12 | Ravager | 10 | 3 | 20 | 10 | 23% | 18% |
 
 After the guaranteed first drop, these chances apply when there is room for a crate. Solo drops are at least eight seconds apart. A larger group gets a shorter wait. Four players wait at least four seconds. Crates must be at least three cells apart.
 
-Brutes and Armored zombies resist knockback. By wave 19, special types account for 84 of every 100 spawns. Zombies can take short detours around abandoned walls. They still attack walls near players and push through a closed perimeter.
+- **Lashers** can hit from three cells away. A wall stops their tentacles.
+- **Bloaters** burst when they die. The burst deals three damage to zombies within three cells. It can start a chain of Bloaters and blast walls. Players and ordinary walls are safe.
+- **Colossi** occupy two cells by two cells. A swing can damage two blocks in the front row. Wave 10 brings one, wave 15 brings two, wave 20 brings three and so on. If the arena has no safe space for a giant, a Brute takes its place.
+
+Brutes, Armored zombies, Bloaters and Colossi resist knockback. Zombies can take short detours around abandoned walls. They still attack walls near players and push through a closed perimeter.
 
 Wave one has 38 walkers per player. Later waves grow more slowly for groups above six. A new teammate adds to the remaining wave immediately when the team grows beyond its previous high for the wave. Departures reduce the difficulty from the next wave.
 
@@ -338,7 +345,7 @@ The QR test decodes screenshots from different screen sizes and opens the scanne
 
 The cloud tests create and close a fresh room. They require a direct connection by default. Pass `--relay` to force real TURN traffic or `--touch` to test a guest building and firing with mobile controls. You can combine both options. Set `BROWSER=webkit` to use WebKit for the mobile or music test, or for the guest in a cloud or live QR test.
 
-The benchmark measures just the simulation with 1,000 active zombies of all five types. The browser test builds the offline file, runs it, then serves a test-only build on a temporary local port. It exercises solo play, wave rewards, equipment switching, ammo, building, invites, co-op, live joins and departures, a forced state mismatch, loss of signaling, restarts, touch controls and a four-second dense crowd run. The latter uses two local browser sessions with invulnerable scripted players. Its frame counts measure browser animation callbacks. Actual screen presentation, longer sessions, remote connections and low-end hardware need separate testing.
+The benchmark measures just the simulation with 1,000 active zombies. The browser test builds the offline file, runs it, then serves a test-only build on a temporary local port. It exercises solo play, wave rewards, equipment switching, ammo, building, invites, co-op, live joins and departures, a forced state mismatch, loss of signaling, restarts, touch controls and a four-second dense crowd run. The latter uses two local browser sessions with invulnerable scripted players. Its frame counts measure browser animation callbacks. Actual screen presentation, longer sessions, remote connections and low-end hardware need separate testing.
 
 ## Scope of this build
 

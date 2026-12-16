@@ -21,7 +21,7 @@ WebAssembly (WASM) lets a browser run compiled Rust alongside JavaScript. We tri
 
 - **TypeScript** runs the current simulation, compiled to JavaScript.
 - **Rust routes** calculates which player to follow and the distance to reach them, including paths around walls.
-- **Rust horde** also decides how each zombie moves, bites or hits a barricade. JavaScript applies the actions in order. Other zombies can see each change immediately, including a move into another area.
+- **Rust horde** also decides ordinary one-cell movement, bites and hits on barricades. JavaScript applies actions in order. In version 12 it finishes the current Rust batch before it handles a Colossus stride or a Lasher attack. The next batch sees the resulting positions and health. The measurements below predate these new enemies.
 
 The game still handles controls, timers, damage, building, loot, waves, backups and network messages in TypeScript. Each browser in charge of an area gets its own Rust memory. The module used 448 KiB per instance and was 7,625 bytes before compression or 3,762 bytes with gzip. These are the module's sizes alone. The extra JavaScript that connects it to the game also has a cost.
 

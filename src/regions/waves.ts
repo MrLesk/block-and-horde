@@ -1,3 +1,4 @@
+import { canFitGiant, COLOSSUS, zombieKind } from "../infected.ts";
 import {
   ACTIVE_LIMIT,
   BREAK_TICKS,
@@ -265,7 +266,7 @@ export function spawn(
   blocked: unknown[],
   space: number[],
   random: (n: number) => number,
-  place: (cell: number, id: number, ordinal: number) => void,
+  place: (cell: number, id: number, ordinal: number, kind: number) => void,
 ) {
   const m = post.data;
   if (--w.countdown > 0) return;
@@ -324,6 +325,27 @@ export function spawn(
       const priority = near < 10 ? near : near < 12 ? 40 : near <= 19 ? 64 : 32;
       (choices[priority] ??= []).push(i);
     }
+  // The cut lines are even, so the four cells stay under one owner.
+  function giantSpot() {
+    const free = (i: number) =>
+      d.tiles[i] === post.area &&
+      !crowd[i] &&
+      !terrain[i] &&
+      !blocked[i] &&
+      !m.locks[i] &&
+      m.holds[i] === undefined &&
+      dist[(i % COLS) - r.left + (Math.floor(i / COLS) - r.top) * width] >= preferred;
+    for (let n = choices.length - 1; n >= preferred; n--) {
+      const options = choices[n];
+      if (!options?.length) continue;
+      const start = random(options.length);
+      for (let k = 0; k < options.length; k++) {
+        const cell = options[(start + k) % options.length];
+        if (canFitGiant(cell, free)) return cell;
+      }
+    }
+    return -1;
+  }
   // Sample a live hint even when no ticket is available here. Otherwise
   // a region with all the spare slots could go undiscovered indefinitely.
   function available() {
@@ -351,12 +373,12 @@ export function spawn(
     }
     return winner;
   };
-  function redirect(to: number) {
+  function redirect(to: number, single = false) {
     const ticket = m.ids[0];
     const [next, ordinal, total, hops] = ticket;
     // Leave the rest in place. Sending every ID when the last active
     // slot filled caused the whole wave to circulate around the ring.
-    const count = Math.min(total, Math.max(1, Math.min(m.cap || rate, rate * 2)));
+    const count = single ? 1 : Math.min(total, Math.max(1, Math.min(m.cap || rate, rate * 2)));
     const slots = Math.min(m.cap, count);
     m.cap -= slots;
     if (count === total) m.ids.shift();
@@ -404,13 +426,30 @@ export function spawn(
         break;
       }
     }
-    const options = choices[choices.length - 1];
-    const k = random(options.length);
-    const i = options[k];
-    options[k] = options[options.length - 1];
-    options.pop();
     const ticket = m.ids[0];
-    place(i, ticket[0]++, ticket[1]++);
+    let kind = zombieKind(w.wave, ticket[1]);
+    let i = kind === COLOSSUS ? giantSpot() : -1;
+    if (i < 0) {
+      // Give a giant its own chance in the next area before spending
+      // its ticket as a Brute if the entire map is packed.
+      if (kind === COLOSSUS) {
+        if (hops < areas - 1) {
+          redirect((post.area + 1) % areas, true);
+          break;
+        }
+        kind = 2;
+      }
+      const options = choices[choices.length - 1];
+      const k = random(options.length);
+      i = options[k];
+      options[k] = options[options.length - 1];
+      options.pop();
+      if (crowd[i]) {
+        n--;
+        continue;
+      }
+    }
+    place(i, ticket[0]++, ticket[1]++, kind);
     w.spawned++;
     m.cap--;
     if (!--ticket[2]) m.ids.shift();

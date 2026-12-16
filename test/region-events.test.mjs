@@ -1,6 +1,7 @@
+import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, coord, grid, idle, BARRICADE, PULSE, GRENADE } from "../src/game.ts";
+import { Game, GORE, coord, grid, idle, BARRICADE, PULSE, GRENADE } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -29,10 +30,13 @@ function examples() {
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
     { k: "impact", z: z.id, x: z.x, y: z.y, ...aim },
     { k: "blast", token: 33, hit, kind: GRENADE },
+    { k: "blast", token: 34, hit, kind: GORE },
     ...[
       { k: "credit", n: 1 },
       { k: "pickup", x, y },
       { k: "bite", x, y, damage: 14 },
+      { k: "bite", x, y, damage: 12, kind: LASHER },
+      { k: "bite", x, y, damage: 42, kind: COLOSSUS },
       { k: "error", msg: "Space blocked" },
     ].map((gift) => ({ k: "award", gift, who })),
     { k: "spawn", who, left: 100 },
@@ -118,7 +122,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     }
   }
   for (const type of ["hit", "kill"])
-    for (let kind = 0; kind < 5; kind++) {
+    for (let kind = 0; kind < 7; kind++) {
       const event = { type, x: coord(83), y: coord(59), who: 41, kind };
       check(event, 4);
       check({ ...event, burst: { who: 41, tx: 112, ty: 230 } });
@@ -126,7 +130,10 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
       check({ ...event, y: coord(0), msg: "Hit" });
       check({ type, x: coord(0), y: coord(0), kind }, 3);
     }
+  check({ type: "slam", x: coord(42), y: coord(35) }, 3);
+  check({ type: "kill", x: 516, y: 348, who: 12, kind: 7 });
+  check({ type: "down", x: 516, y: 348, tx: 510, ty: 354, who: 12 });
   assert.throws(() => readEvent(new Reader(new Uint8Array([0x6a, 5]))), /trail/);
-  assert.throws(() => readEvent(new Reader(new Uint8Array([0x47, 5]))), /hit/);
+  assert.throws(() => readEvent(new Reader(new Uint8Array([0x57, 5]))), /hit/);
   assert.throws(() => readEvent(new Reader(new Uint8Array([0x6f, 0x45]))), /extension/);
 });

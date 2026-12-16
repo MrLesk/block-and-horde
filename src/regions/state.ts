@@ -12,9 +12,7 @@ import {
   type Wall,
   type World,
   type Zombie,
-  type GRENADE,
-  type BAZOOKA,
-  type BLAST_WALL,
+  type BlastKind,
 } from "../game.ts";
 import { mix } from "../areas.ts";
 import { Directory, contains, distance, size } from "./layout.ts";
@@ -82,7 +80,7 @@ export type Ledger = {
 export type Gift =
   | { k: "credit"; n: number }
   | { k: "pickup"; x: number; y: number }
-  | { k: "bite"; x: number; y: number; damage: number }
+  | { k: "bite"; x: number; y: number; damage: number; kind?: number }
   | { k: "error"; msg: string };
 export type Action =
   | { k: "spawn"; who: number; left: number }
@@ -101,7 +99,7 @@ export type Action =
   | { k: "rocket"; r: Rocket; tick: number }
   | { k: "ray"; ray: Ray }
   | { k: "impact"; z: number; x: number; y: number; who: number; gun: Gun; ux: number; uy: number }
-  | { k: "blast"; token: number; hit: Impact; kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL }
+  | { k: "blast"; token: number; hit: Impact; kind: BlastKind }
   | { k: "award"; who: number; gift: Gift }
   | { k: "offer"; cell: number; lucky: boolean }
   | { k: "drop"; cell: number }
@@ -261,9 +259,12 @@ export function splitWorld(w: World, d: Directory): Copy[] {
   const quotas = quota(d, w.spawning, counts);
   let next = w.nextId,
     ordinal = w.spawned;
+  const { pendingSpawns, ...base } = w;
+  let range = 0,
+    used = 0;
   const parts: Copy[] = regions.map((r, a) => {
     const part: World = {
-      ...w,
+      ...base,
       seed: mix(w.seed ^ (a + 1)),
       kills: 0,
       wood: money[a],
@@ -276,6 +277,20 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       rockets: w.rockets.filter((b) => d.player(rocketPoint(b, w.tick)) === a).map((b) => ({ ...b })),
       crates: w.crates.filter((b) => d.player(b) === a).map((b) => ({ ...b })),
     };
+    // Consume any gaps from a recovered world before the ordinary tail.
+    const ids: Data["ids"] = [];
+    for (let left = quotas[a]; left > 0;) {
+      const gap = pendingSpawns?.[range];
+      const n = gap ? Math.min(left, gap[1] - used) : left;
+      ids.push([next, gap ? gap[0] + used : ordinal, n, 0]);
+      next += n;
+      ordinal += n;
+      left -= n;
+      if (gap && (used += n) === gap[1]) {
+        range++;
+        used = 0;
+      }
+    }
     const m: Data = {
       seen: {},
       sent: {},
@@ -292,7 +307,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       edges: {},
       coins: money[a],
       spent: 0,
-      ids: quotas[a] ? [[next, ordinal, quotas[a], 0]] : [],
+      ids,
       cap: caps[a],
       opening: 0,
       drain: 0,
@@ -302,8 +317,6 @@ export function splitWorld(w: World, d: Directory): Copy[] {
     };
     for (const b of w.walls)
       if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= 2) m.edges[tile(b.x, b.y)] = { ...b };
-    next += quotas[a];
-    ordinal += quotas[a];
     return { w: part, m };
   });
   parts[0].m.ledger = {

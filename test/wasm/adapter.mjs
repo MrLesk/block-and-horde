@@ -2,6 +2,7 @@
 // No prototype patches, feature flags, dependencies or changes in production.
 // We intentionally use the private derived fields here. The parity tests
 // catch changes to routing, fields, timing or the order of effects.
+import { COLOSSUS, LASHER } from "../../src/infected.ts";
 import { modes } from "./stats.mjs";
 import {
   COLS,
@@ -104,19 +105,8 @@ export function attach(game, mode, module, audit) {
     if (players.length > N || w.zombies.length > N) throw Error("Batch too large");
     for (const wall of w.walls) wall.pressure = 0;
     let count = 0;
-    // Timers stay with game objects. Only pack the zombies actually due
-    // this step. Effects on another actor are always applied in input order.
-    for (const z of w.zombies) {
-      if (z.hit) z.hit--;
-      if (--z.delay > 0) continue;
-      z.delay = variants[z.kind].stepTicks;
-      const i = count * 3;
-      input[i] = z.x + z.y * COLS;
-      input[i + 1] = z.id;
-      input[i + 2] = z.delay;
-      due[count++] = z;
-    }
-    if (count) {
+    const flush = () => {
+      if (!count) return;
       game.paths(players);
       people = players;
       for (let i = 0; i < players.length; i++) {
@@ -131,7 +121,32 @@ export function attach(game, mode, module, audit) {
         audit.actorBytes += (players.length + count) * 12;
       }
       core.simulate(count, w.tick, game.distantWalls ? radius : 0, players.length);
+      count = 0;
+    };
+    // Timers stay with game objects. Only pack the zombies actually due
+    // this step. Effects on another actor are always applied in input order.
+    for (const z of w.zombies) {
+      if (z.hp <= 0) continue;
+      if (z.hit) z.hit--;
+      if (--z.delay > 0) continue;
+      z.delay = variants[z.kind].stepTicks;
+      // The kernel makes single-cell decisions. Commit earlier actions
+      // before resolving a special turn so the next batch sees its edits.
+      if (z.kind === COLOSSUS || z.kind === LASHER) {
+        flush();
+        if (z.kind === COLOSSUS) {
+          game.stomp(z, players);
+          continue;
+        }
+        if (game.lash(z, players)) continue;
+      }
+      const i = count * 3;
+      input[i] = z.x + z.y * COLS;
+      input[i + 1] = z.id;
+      input[i + 2] = z.delay;
+      due[count++] = z;
     }
+    flush();
     for (let i = w.walls.length - 1; i >= 0; i--) {
       const wall = w.walls[i];
       if (!wall.fuse && wall.pressure && (wall.hp -= wall.pressure) <= 0) {
@@ -139,6 +154,7 @@ export function attach(game, mode, module, audit) {
         game.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
       }
     }
+    game.burstBloaters();
   };
 }
 

@@ -1,4 +1,5 @@
-// Version 12 changes the time between waves and which gun takes over when ammo runs out.
+// Version 12 adds special attacks, four-cell zombies and aligned area splits.
+// It also changes the time between waves and which gun takes over when ammo runs out.
 // Version 11 uses single-tile defenses and removes rotation and cross-area wall reservations.
 // Version 10 adds spectator views, target changes and automatic gun selection.
 // Version 9 adds independent region clocks, replica logs and local views.

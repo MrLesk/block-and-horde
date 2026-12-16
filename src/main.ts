@@ -1,3 +1,4 @@
+import { COLOSSUS, LASHER, BLOATER } from "./infected.ts";
 import { renderSVG } from "uqr";
 import { marque, decorate, embers, icon } from "./art.ts";
 import {
@@ -603,7 +604,13 @@ function announceWave(wave: number) {
     return hint("Drag the right stick to fire", 3000);
   const next = equipment.find((item) => item.after === wave);
   const newType = variants.find((v) => v.wave === wave);
-  if (wave > 1 && newType) hint(newType.name + " spotted!", 2600);
+  if (newType === variants[COLOSSUS]) {
+    notice(controls.touch ? "" : "Colossus!", 1500);
+    hint(controls.touch ? "Colossus! It smashes two blocks" : "It can smash two blocks at once", 3000);
+    sound.colossus();
+  } else if (newType === variants[LASHER]) hint("Lasher! Block its reach with a wall", 3000);
+  else if (newType === variants[BLOATER]) hint("Bloater! Pop it near other zombies", 3000);
+  else if (wave > 1 && newType) hint(newType.name + " spotted!", 2600);
   else if (next) hint(next.name + " unlocks after this wave", 2400);
 }
 function enter() {

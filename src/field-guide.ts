@@ -1,3 +1,4 @@
+import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
 import { equipment, HZ, S, variants } from "./game.ts";
 import { pose } from "./render.ts";
@@ -18,18 +19,24 @@ const traits = {
   Runner: "The fastest zombie. Watch for gaps.",
   Brute: "Smashes walls and resists knockback.",
   Armored: "High health. Resists knockback.",
-  Ravager: "Fast, with the best odds of a crate.",
+  Ravager: "Fast, with a vicious bite and long claws.",
+  Lasher: "Reaches three tiles. Stay behind a wall.",
+  Bloater: "Bursts on death. Hurts zombies within three tiles.",
+  Colossus: "Two tiles wide. Smashes two blocks at once.",
 };
 
 function zombies(): Entry[] {
-  return variants.map((z, art) => ({
-    name: z.name,
-    when: "Wave " + z.wave,
-    art,
-    stats: [z.hp, z.bite, pace(z.stepTicks), z.drop + "%"],
-    trait: z.force + " base wall damage",
-    tip: traits[z.name],
-  }));
+  return debutOrder.map((art) => {
+    const z = variants[art];
+    return {
+      name: z.name,
+      when: "Wave " + z.wave,
+      art,
+      stats: [z.hp, z.bite, pace(z.stepTicks / (art === COLOSSUS ? 2 : 1)), z.drop + "%"],
+      trait: z.force + " base wall damage",
+      tip: traits[z.name],
+    };
+  });
 }
 
 type Item = (typeof equipment)[number];
@@ -93,7 +100,7 @@ const sections = [
     icon: "skull",
     headings: ["Zombie", "HP", "Bite", "Speed", "Loot"],
     entries: zombies,
-    note: "Speed is in tiles per second. Your first kill always drops a crate. Later drops have a short delay.",
+    note: "Speed is in tiles per second. Your first kill drops a crate. All later drops need space and a short delay.",
   },
   {
     name: "Weapons",

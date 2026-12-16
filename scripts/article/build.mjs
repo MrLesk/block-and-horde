@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { marked } from "marked";
 import { icon } from "../../src/art.ts";
-import { variants } from "../../src/game.ts";
 import { crateReplay } from "../../docs/examples/area-crate.mjs";
-import { illustrations, report, traits } from "./figures.mjs";
+import { illustrations, report, traits, lineup } from "./figures.mjs";
 
 const origin = "https://blockandhorde.com";
 const file = (path) => readFileSync(path, "utf8");
@@ -117,7 +116,7 @@ function camp(caption) {
 }
 
 function hordeList() {
-  return `<ul class="mobile-lineup">${variants.map(({ name, wave }, i) => `<li>${image("article/" + name.toLowerCase() + ".png", "")}<b>${name}</b><span>Wave ${wave}</span><small>${traits[i]}</small></li>`).join("")}</ul>`;
+  return `<ul class="mobile-lineup">${lineup.map(({ name, wave }, i) => `<li>${image("article/" + name.toLowerCase() + ".png", "")}<b>${name}</b><span>Wave ${wave}</span><small>${traits[i]}</small></li>`).join("")}</ul>`;
 }
 
 function visual(path, alt, caption) {

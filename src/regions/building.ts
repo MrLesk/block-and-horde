@@ -1,5 +1,6 @@
 import {
   canReachBlock,
+  overlapsPlayer,
   coord,
   grid,
   equipment,
@@ -63,7 +64,7 @@ export class Construction {
     const item = equipment[kind];
     if (item.after > cleared(w)) return this.error(who, "Still locked");
     if (wall && wall.hp >= item.hp) return this.error(who, "Already repaired");
-    if (!wall && (m.holds[cell] !== undefined || !this.game.canPlace(x, y)))
+    if (!wall && (m.holds[cell] !== undefined || overlapsPlayer(x, y, px, py) || !this.game.canPlace(x, y)))
       return this.error(who, "Space blocked");
     const key = ++m.serial * this.d.layout.regions.length + this.post.area;
     m.locks[cell] = key;
@@ -135,7 +136,9 @@ export class Construction {
     const m = this.post.data;
     const b = this.game.barriers[tile(x, y)];
     const item = equipment[kind];
-    const valid = repair ? b && !b.fuse && b.kind === kind && b.hp < item.hp : !b;
+    const valid = repair
+      ? b && !b.fuse && b.kind === kind && b.hp < item.hp
+      : !b && !this.game.occupiedByPlayer(x, y);
     const at = { who, x: coord(x), y: coord(y) };
     if (!valid || reserved < cost) {
       m.coins += reserved;

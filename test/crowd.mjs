@@ -1,4 +1,5 @@
-import { Game, terrain, COLS, ROWS, CX, CY, variants, zombieKind } from "../src/game.ts";
+import { COLOSSUS, canFitGiant } from "../src/infected.ts";
+import { Game, terrain, COLS, ROWS, CX, CY, zombieKind } from "../src/game.ts";
 
 export function crowd(ids = [1, 2]) {
   const g = new Game(ids, 500);
@@ -12,21 +13,9 @@ export function crowd(ids = [1, 2]) {
       y = g.random(ROWS - 2) + 1,
       i = x + y * COLS;
     if (terrain[i] || g.crowd[i] || g.barriers[i] || Math.hypot(x - CX, y - CY) < 6) continue;
-    const id = g.w.nextId++;
-    const kind = zombieKind(g.w.wave, g.w.spawned++);
-    const type = variants[kind];
-    g.w.zombies.push({
-      id,
-      kind,
-      x,
-      y,
-      from: i,
-      moved: -30,
-      delay: g.random(type.stepTicks) + 1,
-      hp: type.hp,
-      hit: 0,
-    });
-    g.crowd[i] = id;
+    const kind = zombieKind(g.w.wave, g.w.spawned);
+    if (kind === COLOSSUS && !canFitGiant(i, (j) => !terrain[j] && !g.crowd[j] && !g.barriers[j])) continue;
+    g.spawnAt(i, g.w.nextId++, g.w.spawned++, kind);
   }
   g.w.spawning = 0;
   return g.w;

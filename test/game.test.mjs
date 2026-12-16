@@ -1,3 +1,4 @@
+import { COLOSSUS, occupy, wideCells } from "../src/infected.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -52,16 +53,18 @@ function clear(g) {
 function zombie(g, x, y, hp = 1, kind = 0) {
   const id = g.w.nextId++;
   g.w.zombies.push({ id, kind, x, y, from: x + y * COLS, moved: 0, delay: 1, hp, hit: 0 });
-  g.crowd[x + y * COLS] = id;
+  occupy(g.crowd, g.w.zombies.at(-1));
 }
 function verify(g) {
   const occupied = new Set();
   for (const z of g.w.zombies) {
     const i = z.y * COLS + z.x;
     assert.ok(z.x > 0 && z.y > 0 && z.x < COLS - 1 && z.y < ROWS - 1);
-    assert.ok(!occupied.has(i) && !terrain[i] && !g.barriers[i]);
-    assert.equal(g.crowd[i], z.id);
-    occupied.add(i);
+    for (const offset of z.kind === COLOSSUS ? wideCells : [0]) {
+      assert.ok(!occupied.has(i + offset) && !terrain[i + offset] && !g.barriers[i + offset]);
+      assert.equal(g.crowd[i + offset], z.id);
+      occupied.add(i + offset);
+    }
   }
   assert.equal(g.crowd.filter(Boolean).length, occupied.size);
   assert.equal(g.barriers.filter(Boolean).length, g.w.walls.length);
@@ -205,6 +208,31 @@ test("a zombie pushed into a player's edge cannot trap a retreat or let the play
   assert.equal(p.y, CY * S + 3);
   g.move(p, { ...idle(), dy: 1 });
   assert.equal(p.y, CY * S + 6);
+});
+test("a late wall can touch a player without pinning a diagonal or a step back", () => {
+  for (const [dx, dy] of [
+    [0, -1],
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+  ]) {
+    const g = new Game();
+    clear(g);
+    const p = g.w.players[0];
+    const x = coord(CX) + (dx === 1 ? 5 : dx * 6),
+      y = coord(CY) + (dy === 1 ? 5 : dy * 6);
+    p.x = x;
+    p.y = y;
+    // A neighbor's barrier can arrive after the player moved into its edge.
+    g.place(CX + dx, CY + dy);
+    g.move(p, { ...idle(), dx, dy });
+    assert.deepEqual([p.x, p.y], [x, y]);
+    g.move(p, { ...idle(), dx: -dx || 1, dy: -dy || 1 });
+    assert.deepEqual([p.x, p.y], [x + 2 * (-dx || 1), y + 2 * (-dy || 1)]);
+    for (let i = 0; i < 5; i++) g.move(p, { ...idle(), dx: -dx, dy: -dy });
+    for (let i = 0; i < 10; i++) g.move(p, { ...idle(), dx, dy });
+    assert.ok((p.x - x) * dx + (p.y - y) * dy < 0);
+  }
 });
 test("building respects space, charges resources, blocks movement and permits salvage", () => {
   const g = new Game();
@@ -642,11 +670,11 @@ test("new zombie variants arrive gradually and late waves have more of each spec
     for (let i = 0; i < 100; i++) counts[zombieKind(wave, i)]++;
     return counts;
   };
-  assert.deepEqual(mix(1), [100, 0, 0, 0, 0]);
+  assert.deepEqual(mix(1), [100, 0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(mix(2), mix(1));
   assert.deepEqual(
     variants.map((v) => v.wave),
-    [1, 3, 5, 8, 12],
+    [1, 3, 5, 8, 12, 4, 7, 10],
   );
   assert.ok(variants[0].stepTicks >= 2 * variants[1].stepTicks);
   assert.equal(variants[1].stepTicks, 8);
@@ -655,7 +683,7 @@ test("new zombie variants arrive gradually and late waves have more of each spec
   for (const [kind, type] of variants.entries()) {
     if (kind) {
       assert.equal(mix(type.wave - 1)[kind], 0);
-      assert.equal(mix(type.wave)[kind], 4);
+      assert.equal(mix(type.wave)[kind], kind === COLOSSUS ? 1 : 4);
       assert.ok(late[kind] > mix(type.wave)[kind]);
     }
     const g = new Game();
@@ -684,17 +712,18 @@ test("each zombie keeps its health, pace, bite and wall damage at debut and in w
       g.w.countdown = 100;
       const p = g.w.players[0];
       p.inv = 0;
-      zombie(g, CX + 1, CY, type.hp, kind);
+      zombie(g, CX + (kind === COLOSSUS ? 2 : 1), CY, type.hp, kind);
       g.step({});
       assert.equal(p.health, 100 - type.bite);
       assert.equal(g.w.zombies[0].delay, type.stepTicks);
       clear(g);
       g.place(CX, CY + 1);
-      zombie(g, CX + 1, CY + 1, type.hp, kind);
+      if (kind === COLOSSUS) zombie(g, CX, CY + 2, type.hp, kind);
+      else zombie(g, CX + 1, CY + 1, type.hp, kind);
       g.step({});
       assert.equal(g.w.walls[0].hp, WALL_HP - type.force);
       clear(g);
-      zombie(g, CX + 5, CY, type.hp, kind);
+      zombie(g, CX + (kind === COLOSSUS ? 6 : 5), CY, type.hp, kind);
       g.step({});
       const z = g.w.zombies[0],
         first = z.moved;
@@ -1103,7 +1132,8 @@ test("every first kill drops a crate at the victim, even when it finishes a wave
 
 test("stronger zombies have higher independent chances before spacing and capacity limits", () => {
   let prior = 0;
-  for (const [kind, type] of variants.entries()) {
+  for (const kind of [0, 1, 5, 2, 6, 3, 4, COLOSSUS]) {
+    const type = variants[kind];
     let count = 0;
     for (let id = 1; id <= 50000; id++) if (dropsCrate(98242, id, kind)) count++;
     assert.ok(count > prior);

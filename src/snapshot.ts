@@ -1,3 +1,4 @@
+import { COLOSSUS, canFitGiant } from "./infected.ts";
 import { COLS, ROWS, GRENADE, isSlot, isStructure, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
 
@@ -76,6 +77,19 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     (packed.lastDrop !== undefined && !Number.isSafeInteger(packed.lastDrop))
   )
     return;
+  if (packed.pendingSpawns !== undefined) {
+    if (!Array.isArray(packed.pendingSpawns) || !packed.pendingSpawns.length) return;
+    let end = 0,
+      total = 0;
+    for (const range of packed.pendingSpawns) {
+      if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger)) return;
+      const [first, count] = range;
+      if (first < end || count < 1) return;
+      end = first + count;
+      total += count;
+    }
+    if (total > packed.spawning || end > packed.spawned + total) return;
+  }
   const world = { ...packed } as Record<string, unknown>;
   for (const { table, columns } of layout) {
     const rows = packed[table];
@@ -106,7 +120,9 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     ids.add(p.id);
   }
   if (
-    result.zombies.some((z) => !variants[z.kind]) ||
+    result.zombies.some(
+      (z) => !variants[z.kind] || (z.kind === COLOSSUS && !canFitGiant(z.x + COLS * z.y, () => true)),
+    ) ||
     result.walls.some((b) => !isSlot(b.kind) || !isStructure(b.kind))
   )
     return;

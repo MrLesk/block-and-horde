@@ -9,6 +9,8 @@ groma:
     - scanner: typescript
       file: src/render.ts
     - scanner: typescript
+      file: src/zombie-art.ts
+    - scanner: typescript
       file: src/scenery.ts
     - scanner: typescript
       file: src/loot.ts
@@ -24,4 +26,4 @@ groma:
 description: Draws the fight around one player.
 ---
 
-The browser draws the nearby floor, camp, characters, crates and effects. It blends positions between updates. The number of frames you see can differ from the 30 game steps a second. In co-op it can draw a fight that another browser is running.
+The browser draws the nearby floor, camp, characters, crates and effects. It blends positions between updates. The arena and the Field Guide use the same zombie sprites. The number of frames you see can differ from the 30 game steps a second. In co-op it can draw a fight that another browser is running.

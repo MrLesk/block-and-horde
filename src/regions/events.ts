@@ -1,4 +1,5 @@
-import { BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, isSlot, isStructure } from "../game.ts";
+import { LASHER, COLOSSUS } from "../infected.ts";
+import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer } from "./codec.ts";
@@ -60,7 +61,10 @@ function writeGift(b: Writer, g: Gift) {
       b.byte(1).uint(g.x).uint(g.y);
       break;
     case "bite":
-      b.byte(2).uint(g.x).uint(g.y).uint(g.damage);
+      b.byte(g.kind === LASHER ? 4 : g.kind === COLOSSUS ? 5 : 2)
+        .uint(g.x)
+        .uint(g.y)
+        .uint(g.damage);
       break;
     case "error":
       b.byte(3).text(g.msg);
@@ -68,13 +72,23 @@ function writeGift(b: Writer, g: Gift) {
   }
 }
 function readGift(r: Reader): Gift {
-  switch (r.byte()) {
+  const tag = r.byte();
+  switch (tag) {
     case 0:
       return { k: "credit", n: r.uint() };
     case 1:
       return { k: "pickup", x: r.uint(W - 1), y: r.uint(H - 1) };
     case 2:
       return { k: "bite", x: r.uint(W - 1), y: r.uint(H - 1), damage: r.uint() };
+    case 4:
+    case 5:
+      return {
+        k: "bite",
+        x: r.uint(W - 1),
+        y: r.uint(H - 1),
+        damage: r.uint(),
+        kind: tag === 4 ? LASHER : COLOSSUS,
+      };
     case 3:
       return { k: "error", msg: r.text(200) };
     default:
@@ -311,7 +325,8 @@ function readAction(r: Reader): Action {
       const token = r.uint(),
         hit = { who: r.uint(0xffffffff), tx: r.int(), ty: r.int() },
         kind = r.byte();
-      if (kind !== BAZOOKA && kind !== BLAST_WALL && kind !== GRENADE) throw Error("Invalid blast");
+      if (kind !== BAZOOKA && kind !== BLAST_WALL && kind !== GRENADE && kind !== GORE)
+        throw Error("Invalid blast");
       return { k, token, hit, kind };
     }
     case "spawn":

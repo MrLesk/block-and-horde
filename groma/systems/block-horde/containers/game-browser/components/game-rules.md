@@ -10,6 +10,10 @@ groma:
       file: src/regions/sector.ts
     - scanner: typescript
       file: src/game.ts
+    - scanner: typescript
+      file: src/infected.ts
+    - scanner: typescript
+      file: src/grid.ts
   technology: Local game simulation
   color: orange
   icon: crate
@@ -17,6 +21,8 @@ description: Resolves movement, zombies, hits and pickups on the owning side.
 ---
 
 The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. At 52 health a player who gets the gold crate reaches 77.
+
+A Colossus has one identity and fills four tiles. It moves two tiles at once. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.
 
 ## Relationships
 

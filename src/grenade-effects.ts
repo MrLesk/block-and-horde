@@ -1,4 +1,4 @@
-import { equipment, GRENADE, rocketPoint, type Grenade, type Rocket } from "./game.ts";
+import { equipment, gore, GRENADE, rocketPoint, type Grenade, type Rocket } from "./game.ts";
 import { surface } from "./scenery.ts";
 
 const { radius, flight } = equipment[GRENADE];
@@ -8,7 +8,7 @@ const size = radius + 16;
 const steps = 16;
 
 // Paint the flash, rolling smoke and sparks once on a coarse pixel grid.
-function burstFrame(index: number) {
+function burstFrame(index: number, toxic: boolean) {
   const c = surface(size, size);
   const t = index / steps;
   const center = size / 2;
@@ -20,6 +20,21 @@ function burstFrame(index: number) {
     }
   }
   const spread = 1 - (1 - t) ** 4;
+  if (toxic) {
+    // Splashes and airborne droplets, kept distinct from fire and smoke.
+    for (let i = 0; i < 18; i++) {
+      const a = (i * circle) / 18;
+      const d = (radius / 2) * (0.55 + ((i * 3) % 7) * 0.075) * spread;
+      const x = Math.round(Math.cos(a) * d),
+        y = Math.round(Math.sin(a) * d + 18 * t * (t - 0.8));
+      const r = 1 + (6 - (i % 4)) * (1 - t);
+      blob(x, y, r + 1, "#30303b");
+      blob(x, y, r, "#699b29");
+      blob(x, y - 1, r * 0.68, i % 3 ? "#c8ed29" : "#f5ff8b");
+    }
+    if (t < 0.44) blob(0, 0, 13 * (1 - t / 0.44), "#f3ff7e");
+    return c.canvas;
+  }
   const edge = (radius * spread) / 2;
   for (let i = 0; i < 12; i++) {
     const angle = (i * circle) / 12;
@@ -51,7 +66,8 @@ function burstFrame(index: number) {
 
 export function drawBurst(c: CanvasRenderingContext2D, x: number, y: number, t: number, reach: number) {
   const index = Math.min(steps - 1, Math.floor(t * steps));
-  const frame = (frames[index] ??= burstFrame(index));
+  const toxic = reach === gore.radius;
+  const frame = (frames[index + (toxic ? steps : 0)] ??= burstFrame(index, toxic));
   c.globalAlpha = Math.min(1, (1 - t) * 1.6);
   const scaled = Math.round((size * reach) / radius);
   c.drawImage(frame, x - scaled, y - scaled, scaled * 2, scaled * 2);

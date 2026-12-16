@@ -1,13 +1,25 @@
 // The simulation only uses fixed steps and integers. Snapshots contain plain JSON.
 // The cells used for navigation and crowd occupancy are independent of the camera.
-export const HZ = 30,
-  S = 12,
-  COLS = 84,
-  ROWS = 60,
-  W = COLS * S,
-  H = ROWS * S,
-  CX = COLS / 2,
-  CY = ROWS / 2;
+import { S, COLS, ROWS, W, H, CX, CY, coord, grid, idx, inMap } from "./grid.ts";
+import {
+  LASHER,
+  BLOATER,
+  COLOSSUS,
+  variants,
+  zombieKind,
+  dropsCrate,
+  wideCells,
+  canFitGiant,
+  center,
+  hitRadius,
+  occupy,
+  ColossusPath,
+  obstruction,
+} from "./infected.ts";
+export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
+export { variants, zombieKind, dropsCrate } from "./infected.ts";
+
+export const HZ = 30;
 export const OPENING_TICKS = 15 * HZ,
   BREAK_TICKS = 10 * HZ;
 export const CRATE_TICKS = 12 * HZ,
@@ -136,6 +148,8 @@ export const isStructure = (slot?: Slot): slot is Structure =>
   slot !== undefined && "cost" in equipment[slot];
 export const isSlot = (value: unknown): value is Slot =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < equipment.length;
+export const overlapsPlayer = (x: number, y: number, px: number, py: number) =>
+  Math.abs(px - coord(x)) < 11 && Math.abs(py - coord(y)) < 11;
 export const cleared = (w: World) => w.wave - (w.intermission ? 0 : 1);
 export const hasSupply = (p: Player, slot: Slot) => {
   const item = equipment[slot];
@@ -153,31 +167,6 @@ export function lowerGun(p: Player, from: Slot, completed: number): Gun {
 // The controls and network encoder also need to know if a shot can fire this tick.
 export const cooldownStep = (p: Player) => (p.rapid ? 2 : 1);
 
-// Timings are in simulation steps per cell. Only the mix changes between waves.
-export const variants = [
-  { name: "Walker", wave: 1, stepTicks: 20, hp: 1, bite: 10, force: 4, heavy: false, share: 0, drop: 2 },
-  { name: "Runner", wave: 3, stepTicks: 8, hp: 1, bite: 8, force: 4, heavy: false, share: 26, drop: 5 },
-  { name: "Brute", wave: 5, stepTicks: 23, hp: 3, bite: 24, force: 24, heavy: true, share: 17, drop: 9 },
-  { name: "Armored", wave: 8, stepTicks: 18, hp: 5, bite: 14, force: 8, heavy: true, share: 18, drop: 13 },
-  { name: "Ravager", wave: 12, stepTicks: 10, hp: 3, bite: 20, force: 10, heavy: false, share: 23, drop: 18 },
-] as const;
-// Mix the zombie ID with the current seed without consuming a spawn roll.
-export function dropsCrate(seed: number, id: number, kind: number) {
-  const key = seed ^ Math.imul(id, 0x9e3779b1);
-  const mix = Math.imul(key ^ (key >>> 16), 0x45d9f3b);
-  return ((mix ^ (mix >>> 16)) >>> 0) % 100 < variants[kind].drop;
-}
-export function zombieKind(wave: number, spawned: number) {
-  // Spread the percentages through each group of 100, including small opening groups.
-  let roll = (spawned * 37 + 3) % 100;
-  for (let kind = 1; kind < variants.length; kind++) {
-    const type = variants[kind];
-    if (wave < type.wave) break;
-    roll -= Math.min(type.share, 4 + 3 * (wave - type.wave));
-    if (roll < 0) return kind;
-  }
-  return 0;
-}
 export type Prop = {
   x: number;
   y: number;
@@ -262,6 +251,11 @@ export type Wall = {
 export type Grenade = { who: number; x: number; y: number; tx: number; ty: number; end: number };
 export type Rocket = Grenade & { start: number };
 export type Crate = { x: number; y: number; end: number };
+// A Bloater's death uses the normal blast rules, including cross-area credit.
+export const GORE = 10;
+export type BlastKind = typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
+export const gore = { radius: 3 * S, damage: 3 };
+export const payload = (kind: BlastKind) => (kind === GORE ? gore : equipment[kind]);
 export type Impact = Pick<Grenade, "who" | "tx" | "ty">;
 export type Command = {
   slot?: Slot;
@@ -281,6 +275,9 @@ export type World = {
   peak: number;
   spawning: number;
   spawned: number;
+  // Gaps in the spawn sequence after merging areas that ran at different
+  // speeds. Each pair is the first unspent ordinal and the length of a run.
+  pendingSpawns?: [number, number][];
   countdown: number;
   intermission: number;
   kills: number;
@@ -312,6 +309,7 @@ export type Effect = {
     | "fire"
     | "toss"
     | "burst"
+    | "slam"
     | "ouch"
     | "wood"
     | "pickup"
@@ -340,8 +338,6 @@ export type Plan = {
   existing?: Wall;
   error?: string;
 };
-export const coord = (g: number) => g * S + S / 2;
-export const grid = (c: number) => Math.floor(c / S);
 export function rocketPoint(r: Rocket, tick: number) {
   const t = Math.min(1, (tick - r.start) / (r.end - r.start));
   return { x: Math.round(r.x + (r.tx - r.x) * t), y: Math.round(r.y + (r.ty - r.y) * t) };
@@ -350,10 +346,8 @@ export const grenadeTarget = (p: Player, c: Command) => ({
   x: Math.max(S, Math.min(W - S - 1, p.x + c.ax)),
   y: Math.max(S, Math.min(H - S - 1, p.y + c.ay)),
 });
-const idx = (x: number, y: number) => x + COLS * y;
 const cell = (p: Player) => idx(grid(p.x), grid(p.y));
 const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
-const inMap = (x: number, y: number) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1;
 // Test the snapped tile's center. Sliding within a tile must not change its range.
 export const canReachBlock = (px: number, py: number, x: number, y: number) =>
   inMap(x, y) && (coord(x) - px) ** 2 + (coord(y) - py) ** 2 <= BUILD_RANGE ** 2;
@@ -453,7 +447,7 @@ export class Game {
       crates: [],
     };
     if (snapshot) {
-      for (const z of snapshot.zombies) this.crowd[idx(z.x, z.y)] = z.id;
+      for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
     } else {
       // Keep the starter camp's three runs. Each block can be repaired or salvaged on its own.
@@ -474,7 +468,7 @@ export class Game {
     this.indexed = false;
     this.detourRoutes = undefined;
     this.sources = "";
-    for (const z of w.zombies) this.crowd[idx(z.x, z.y)] = z.id;
+    for (const z of w.zombies) occupy(this.crowd, z);
     for (const wall of w.walls) this.barriers[wallCell(wall)] = wall;
   }
   random(n: number) {
@@ -581,6 +575,7 @@ export class Game {
     w.peak = w.players.length;
     w.spawning = waveBudget(w.wave, w.peak);
     w.spawned = 0;
+    delete w.pendingSpawns;
     w.intermission = 0;
     w.countdown = 0;
     this.events.push({ type: "wave", x: 0, y: 0 });
@@ -664,15 +659,46 @@ export class Game {
         list[k] = list[list.length - 1];
         list.pop();
       }
-      this.spawnAt(spot, w.nextId++, w.spawned++);
+      // A previous Colossus may already occupy a cached fallback cell.
+      if (this.crowd[spot]) {
+        n--;
+        continue;
+      }
+      const range = w.pendingSpawns?.[0];
+      const ordinal = range?.[0] ?? w.spawned;
+      let kind = zombieKind(w.wave, ordinal);
+      if (kind === COLOSSUS) {
+        const d = safety ?? this.spawnDistances(targets);
+        const x = spot % COLS,
+          y = Math.floor(spot / COLS);
+        let best = Infinity;
+        const free = (cell: number) =>
+          !terrain[cell] && !this.barriers[cell] && !this.crowd[cell] && d[cell] >= SAFE_DISTANCE;
+        for (let b = 2; b < ROWS - 2; b += 2)
+          for (let a = 2; a < COLS - 2; a += 2) {
+            const s = (a - x) ** 2 + (b - y) ** 2;
+            const i = idx(a, b);
+            if (s < best && canFitGiant(i, free)) {
+              best = s;
+              spot = i;
+            }
+          }
+        // Never block a saturated wave waiting for a 2x2 opening.
+        if (best === Infinity) kind = 2;
+      }
+      this.spawnAt(spot, w.nextId++, ordinal, kind);
+      w.spawned++;
+      if (range) {
+        range[0]++;
+        if (!--range[1]) w.pendingSpawns!.shift();
+        if (!w.pendingSpawns!.length) delete w.pendingSpawns;
+      }
     }
   }
-  protected spawnAt(spot: number, id: number, ordinal: number) {
+  protected spawnAt(spot: number, id: number, ordinal: number, kind = zombieKind(this.w.wave, ordinal)) {
     const w = this.w,
-      kind = zombieKind(w.wave, ordinal),
       type = variants[kind];
-    this.crowd[spot] = id;
-    w.zombies.push({
+    const z: Zombie = {
       id,
       kind,
       x: spot % COLS,
@@ -682,8 +708,13 @@ export class Game {
       delay: this.random(type.stepTicks) + 1,
       hp: type.hp,
       hit: 0,
-    });
+    };
+    occupy(this.crowd, z);
+    w.zombies.push(z);
     w.spawning--;
+  }
+  occupiedByPlayer(x: number, y: number) {
+    return this.w.players.some((p) => overlapsPlayer(x, y, p.x, p.y));
   }
   // Shared by local previews, solo play and the area that owns the target tile.
   canPlace(x: number, y: number) {
@@ -694,7 +725,7 @@ export class Game {
       !this.barriers[i] &&
       !this.crowd[i] &&
       !this.w.crates.some((b) => grid(b.x) === x && grid(b.y) === y) &&
-      !this.w.players.some((o) => Math.abs(o.x - coord(x)) < 11 && Math.abs(o.y - coord(y)) < 11)
+      !this.occupiedByPlayer(x, y)
     );
   }
   plan(p: Player, c: Command): Plan {
@@ -752,10 +783,13 @@ export class Game {
       for (let u = grid(x - 4); u <= grid(x + 4); u++)
         for (let v = grid(y - 4); v <= grid(y + 4); v++) {
           const i = idx(u, v);
-          if (!inMap(u, v) || terrain[i] || this.barriers[i]) return false;
-          // Knockback can put a zombie on a tile already touching the player's
-          // edge. Block movement into it, but let the player retreat or slide off.
-          if (this.crowd[i] && ((u - grid(p.x)) * (x - p.x) > 0 || (v - grid(p.y)) * (y - p.y) > 0))
+          if (!inMap(u, v) || terrain[i]) return false;
+          // Knockback or a late border update can leave a moving player's
+          // edge inside a blocked tile. Allow retreat and sideways movement.
+          if (
+            (this.crowd[i] || this.barriers[i]) &&
+            ((u - grid(p.x)) * (x - p.x) > 0 || (v - grid(p.y)) * (y - p.y) > 0)
+          )
             return false;
         }
       return true;
@@ -778,11 +812,18 @@ export class Game {
   private byTile: (Zombie | undefined)[] = new Array(COLS * ROWS);
   private playerCounts = new Uint16Array(COLS * ROWS);
   private candidates: Zombie[] = [];
+  private giants: Zombie[] = [];
   private indexCombat() {
     this.indexed = this.w.players.length >= 8 && this.w.zombies.length >= 64;
     if (!this.indexed) return;
     this.byTile.fill(undefined);
-    for (const z of this.w.zombies) this.byTile[idx(z.x, z.y)] = z;
+    // A wide target can intersect a ray outside the normal three-cell
+    // search. Check each rare giant once, regardless of its four cells.
+    this.giants.length = 0;
+    for (const z of this.w.zombies) {
+      if (z.kind === COLOSSUS) this.giants.push(z);
+      else this.byTile[idx(z.x, z.y)] = z;
+    }
     this.playerCounts.fill(0);
     for (const p of this.w.players) this.playerCounts[cell(p)]++;
   }
@@ -794,6 +835,7 @@ export class Game {
       maxY = Math.min(ROWS - 2, grid(y + r));
     const list = this.candidates;
     list.length = 0;
+    for (const z of this.giants) if (z.hp > 0) list.push(z);
     for (let gy = minY; gy <= maxY; gy++) {
       const row = gy * COLS;
       for (let gx = minX; gx <= maxX; gx++) {
@@ -819,6 +861,7 @@ export class Game {
       high = Math.min((horizontal ? COLS : ROWS) - 2, grid(Math.max(a, end) + 9));
     const list = this.candidates;
     list.length = 0;
+    for (const z of this.giants) if (z.hp > 0) list.push(z);
     for (let i = low; i <= high; i++) {
       const j = grid(b + (coord(i) - a) * slope);
       if (j < 0 || j >= (horizontal ? ROWS : COLS)) continue;
@@ -856,8 +899,8 @@ export class Game {
       ay = 0;
       let nearestId = Infinity;
       for (const z of this.nearby(p.x, p.y, AUTO_RANGE)) {
-        const dx = coord(z.x) - p.x,
-          dy = coord(z.y) - p.y,
+        const dx = center(z, "x") - p.x,
+          dy = center(z, "y") - p.y,
           d2 = dx * dx + dy * dy;
         if (z.hp <= 0 || d2 > nearest || (d2 === nearest && z.id >= nearestId)) continue;
         const d = Math.sqrt(d2) || 1;
@@ -939,8 +982,8 @@ export class Game {
       near = max,
       far = max;
     for (const z of candidates) {
-      const dx = coord(z.x) - x,
-        dy = coord(z.y) - y;
+      const dx = center(z, "x") - x,
+        dy = center(z, "y") - y;
       const along = dx * ux + dy * uy;
       if (
         z.hp <= 0 ||
@@ -948,7 +991,7 @@ export class Game {
         along < start ||
         along > far ||
         (along === far && (!second || z.id >= second.id)) ||
-        Math.abs(dx * uy - dy * ux) > 9
+        Math.abs(dx * uy - dy * ux) > hitRadius(z)
       )
         continue;
       // Preserve the original spawn-order tie break even when querying by tile.
@@ -986,24 +1029,31 @@ export class Game {
     }
   }
   // All player attacks share this zombie-only damage and scoring rule.
-  damageZombie(z: Zombie, damage: number, owner: Player | undefined, burst?: Impact) {
+  damageZombie(
+    z: Zombie,
+    damage: number,
+    owner: Player | undefined,
+    burst?: Impact,
+    credit = owner?.id ?? burst?.who,
+  ) {
     if (z.hp <= 0) return;
     const w = this.w,
-      x = coord(z.x),
-      y = coord(z.y);
+      x = center(z, "x"),
+      y = center(z, "y");
     z.hp -= damage;
     z.hit = 4;
     this.events.push({
       type: z.hp > 0 ? "hit" : "kill",
       x,
       y,
-      who: owner?.id ?? burst?.who,
+      who: credit,
       burst,
       kind: z.kind,
       zombie: z.id,
     });
     if (z.hp > 0) return;
-    this.crowd[idx(z.x, z.y)] = 0;
+    occupy(this.crowd, z, 0);
+    if (z.kind === BLOATER) this.bursts.push({ who: credit ?? 0, tx: x, ty: y });
     if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
     w.kills++;
     if (owner) owner.kills++;
@@ -1080,9 +1130,17 @@ export class Game {
   light(wall: Wall) {
     if (!wall.fuse) wall.fuse = this.w.tick + equipment[BLAST_WALL].fuse;
   }
-  explode(hit: Impact, kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL) {
+  private bursts: Impact[] = [];
+  protected burstBloaters() {
+    // Defer until the current volley ends. A chain can append new deaths
+    // without recursing or overwriting the spatial query in progress.
+    if (!this.bursts.length) return;
+    for (const hit of this.bursts) this.explode(hit, GORE);
+    this.bursts.length = 0;
+  }
+  explode(hit: Impact, kind: BlastKind) {
     const w = this.w,
-      { radius, damage } = equipment[kind];
+      { radius, damage } = payload(kind);
     const { tx: x, ty: y, who } = hit;
     const owner = w.players.find((p) => p.id === who);
     const before = w.kills,
@@ -1091,7 +1149,8 @@ export class Game {
     // A tile query must award drops in the same order as a full scan.
     if (this.indexed && canDrop(w)) targets.sort((a, b) => a.id - b.id);
     for (const z of targets) {
-      if ((coord(z.x) - x) ** 2 + (coord(z.y) - y) ** 2 <= radius ** 2)
+      const extra = z.kind === COLOSSUS ? S / 2 : 0;
+      if ((center(z, "x") - x) ** 2 + (center(z, "y") - y) ** 2 <= (radius + extra) ** 2)
         this.damageZombie(z, damage, owner, hit);
     }
     // Only blast walls react. Each link gets its own short, visible countdown.
@@ -1121,10 +1180,10 @@ export class Game {
       let contact = Infinity;
       for (const z of this.nearby(from.x, from.y, 28)) {
         if (z.hp <= 0) continue;
-        const x = coord(z.x) - from.x,
-          y = coord(z.y) - from.y;
+        const x = center(z, "x") - from.x,
+          y = center(z, "y") - from.y;
         const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
-        if (t < contact && (x - dx * t) ** 2 + (y - dy * t) ** 2 <= 9 ** 2) contact = t;
+        if (t < contact && (x - dx * t) ** 2 + (y - dy * t) ** 2 <= hitRadius(z) ** 2) contact = t;
       }
       if (contact === Infinity && w.tick < r.end) continue;
       const t = Math.min(1, contact);
@@ -1137,6 +1196,7 @@ export class Game {
       this.remove(wall);
       this.explode({ who: wall.who, tx: coord(wall.x), ty: coord(wall.y) }, BLAST_WALL);
     }
+    this.burstBloaters();
   }
   strike(wall: Wall, z: Zombie, force: number) {
     wall.pressure += force;
@@ -1152,14 +1212,14 @@ export class Game {
   shift(z: Zombie, i: number) {
     z.from = idx(z.x, z.y);
     z.moved = this.w.tick;
-    this.crowd[z.from] = 0;
-    if (this.indexed) {
+    occupy(this.crowd, z, 0);
+    if (this.indexed && z.kind !== COLOSSUS) {
       this.byTile[z.from] = undefined;
       this.byTile[i] = z;
     }
     z.x = i % COLS;
     z.y = Math.floor(i / COLS);
-    this.crowd[i] = z.id;
+    occupy(this.crowd, z);
   }
   // The horde shares one field of distances to living players. Only compute
   // an alternate route if someone left walls behind away from the camp.
@@ -1202,6 +1262,7 @@ export class Game {
   // Read only. An area coordinator can evaluate its slice against a confirmed
   // world without advancing timers, spending resources or moving any entity.
   zombieAction(z: Zombie, tick: number) {
+    if (z.kind === COLOSSUS) return 0;
     const i = idx(z.x, z.y),
       type = variants[z.kind];
     // Take short detours around abandoned barricades. At the camp, or
@@ -1291,6 +1352,91 @@ export class Game {
       b = i + dirs[(d - 3) % 4];
     return !terrain[a] && !terrain[b] && !this.barriers[a] && !this.barriers[b];
   }
+  private lash(z: Zombie, targets: Player[]) {
+    const x = coord(z.x),
+      y = coord(z.y);
+    let victim: Player | undefined,
+      nearest = (3 * S) ** 2 + 1;
+    for (const p of targets) {
+      if (!p.health || p.inv || !p.id) continue;
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (
+        d >= nearest ||
+        obstruction(z.x, z.y, grid(p.x), grid(p.y), (i) => !!(terrain[i] || this.barriers[i])) >= 0
+      )
+        continue;
+      victim = p;
+      nearest = d;
+    }
+    if (!victim) return false;
+    this.bite(victim, variants[LASHER].bite, z);
+    return true;
+  }
+  // Check all four cells before moving anyone. The vacated footprint
+  // gives each displaced zombie a unique, already clear landing tile.
+  protected displaced(step: number) {
+    const list: Zombie[] = [];
+    for (const offset of wideCells) {
+      const id = this.crowd[step + offset];
+      if (!id) continue;
+      const small = this.w.zombies.find((z) => z.id === id);
+      if (!small || small.kind === COLOSSUS || !small.hp) return;
+      list.push(small);
+    }
+    return list;
+  }
+  protected shove(z: Zombie, delta: number) {
+    z.from = idx(z.x, z.y);
+    z.moved = this.w.tick;
+    z.x = (z.from + delta) % COLS;
+    z.y = Math.floor((z.from + delta) / COLS);
+    z.delay = Math.max(z.delay, Math.ceil(variants[z.kind].stepTicks / 2));
+  }
+  protected giantStep(z: Zombie, step: number) {
+    const small = this.displaced(step);
+    if (!small) return;
+    const back = idx(z.x, z.y);
+    this.shift(z, step);
+    if (idx(z.x, z.y) !== step) return;
+    for (const other of small) {
+      this.shove(other, back - step);
+      occupy(this.crowd, other);
+    }
+  }
+  private slam(z: Zombie, wall: Wall, other?: Wall) {
+    this.events.push({ type: "slam", x: coord(wall.x), y: coord(wall.y) });
+    this.strike(wall, z, variants[COLOSSUS].force);
+    if (other && z.hp > 0) this.strike(other, z, variants[COLOSSUS].force);
+  }
+  private giantPath?: ColossusPath;
+  private stomp(z: Zombie, targets: Player[]) {
+    this.giantPath ??= new ColossusPath(terrain);
+    const { target, step } = this.giantPath.route(z, targets, this.crowd);
+    const type = variants[COLOSSUS];
+    if (target) {
+      const tx = grid(target.x),
+        ty = grid(target.y);
+      const x = Math.max(z.x, Math.min(z.x + 1, tx)),
+        y = Math.max(z.y, Math.min(z.y + 1, ty));
+      const blocked = obstruction(x, y, tx, ty, (i) => !!this.barriers[i]);
+      if (blocked >= 0) this.slam(z, this.barriers[blocked]!);
+      else if (!target.inv && target.id) this.bite(target, type.bite, z);
+    } else if (step !== undefined) {
+      // Swing at the front rank, up to two blocks. Never clip through
+      // the back rank while it is still intact.
+      const delta = step - idx(z.x, z.y);
+      const ahead = delta / 2,
+        across = Math.abs(delta) === 2 ? COLS : 1;
+      const face = step + (delta < 0 ? -ahead : 0);
+      for (const row of [face, face + ahead]) {
+        const a = this.barriers[row],
+          b = this.barriers[row + across];
+        if (a) return this.slam(z, a, b);
+        if (b) return this.slam(z, b);
+      }
+      this.giantStep(z, step);
+    }
+  }
   horde(orders?: HordeTurn | Uint8Array, targets = living(this.w)) {
     const w = this.w;
     const replay = orders instanceof Uint8Array ? orders : undefined;
@@ -1302,10 +1448,18 @@ export class Game {
     for (const z of w.zombies) {
       const i = idx(z.x, z.y),
         type = variants[z.kind];
+      if (z.hp <= 0) continue;
       if (z.hit) z.hit--;
       if (--z.delay > 0) continue;
       z.delay = type.stepTicks;
       const proposed = replay ? replay[n++] : live?.pick(z);
+      // These turns use geometry beyond the single-cell movement code.
+      // Re-evaluate them identically on live and replayed steps.
+      if (z.kind === COLOSSUS || (z.kind === LASHER && this.lash(z, targets))) {
+        if (z.kind === COLOSSUS) this.stomp(z, targets);
+        live?.record(0, false);
+        continue;
+      }
       let action: number;
       if (proposed !== undefined && this.legal(i, proposed)) {
         action = proposed;
@@ -1319,10 +1473,11 @@ export class Game {
         live?.record(action, false);
       }
       if (action === CONTACT) {
+        const x = coord(z.x),
+          y = coord(z.y);
         for (const p of targets) {
-          if (p.health <= 0 || Math.abs(p.x - coord(z.x)) > 18 || Math.abs(p.y - coord(z.y)) > 18) continue;
-          if (this.ray(coord(z.x), coord(z.y), (p.x - coord(z.x)) / 12, (p.y - coord(z.y)) / 12, 12) < 12)
-            continue;
+          if (p.health <= 0 || Math.abs(p.x - x) > 18 || Math.abs(p.y - y) > 18) continue;
+          if (this.ray(x, y, (p.x - x) / S, (p.y - y) / S, S) < S) continue;
           const side = idx(z.x, grid(p.y)),
             other = idx(grid(p.x), z.y);
           // At a corner the target can be one diagonal step away but behind
@@ -1353,11 +1508,17 @@ export class Game {
         this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
       }
     }
+    this.burstBloaters();
   }
-  protected bite(p: Player, damage: number, _z?: Zombie) {
+  protected bite(p: Player, damage: number, z?: Pick<Zombie, "x" | "y" | "kind">) {
     p.health = Math.max(0, p.health - damage);
     p.inv = 18;
-    this.events.push({ type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id });
+    const event: Effect = { type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id };
+    if (z?.kind === LASHER) {
+      event.tx = coord(z.x);
+      event.ty = coord(z.y);
+    }
+    this.events.push(event);
   }
   // The prediction path uses a copy of one player and collects cosmetic
   // events only. Inventory, construction, kills and health stay authoritative.
@@ -1493,6 +1654,11 @@ export function checksum(w: World) {
     +w.over,
   ])
     add(n);
+  if (w.pendingSpawns)
+    for (const [first, count] of w.pendingSpawns) {
+      add(first);
+      add(count);
+    }
   // A standby reconstructs rows from individual fields. Hash the schema
   // in a fixed order, independent of how each JavaScript object was built.
   for (const p of w.players) {

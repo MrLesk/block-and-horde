@@ -1,5 +1,6 @@
 import {
   BUILD_RANGE,
+  gore,
   COLS,
   Game,
   H,
@@ -32,6 +33,8 @@ import {
 import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { defenses } from "./defenses.ts";
+import { COLOSSUS, LASHER } from "./infected.ts";
+import { colors, undead, raised } from "./zombie-art.ts";
 import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
@@ -58,101 +61,6 @@ const body = [
   "  #h##hh#       ",
   "  ### ###       ",
 ];
-const walker = [
-  "   #####    ",
-  "  #hHgHH#   ",
-  " #HGGGGgH#  ",
-  " #GggGGGg#  ",
-  " #g##gg##g# ",
-  " #g#egge#g# ",
-  " #gggGggg#  ",
-  "  #gg###g#  ",
-  "  #hgtt##   ",
-  " #TtTtt#gg# ",
-  " #TtTt#ggg# ",
-  " #tTttt##   ",
-  "  #pppp#    ",
-  "  #p##p#    ",
-  "  ### ##    ",
-];
-const runner = [
-  "    ## ##     ",
-  "   #TT#TT#    ",
-  "   #tTTtt##   ",
-  "   #HGGGgg#   ",
-  "  #ggggGGgg#  ",
-  "  #gg##gg###  ",
-  "  #gg#egg#e#  ",
-  "   #ggg###g#  ",
-  "  ##hg#ww##   ",
-  " #TtTTt##gg## ",
-  "#TtTTt#ggggg# ",
-  "#ttTttt####   ",
-  " #pppp#       ",
-  " #p##p#       ",
-  " ## ###       ",
-];
-const brute = [
-  "     #######      ",
-  "    #hGGGGgh#     ",
-  "   #hGGGgGGGg#    ",
-  "   #GGgggggGg#    ",
-  "   #gg##ggg##g#   ",
-  "   #hg###gg###g#  ",
-  "   #hg#e#gg#e#g#  ",
-  "   #hgggGGgggg#   ",
-  "  ##ggg######g#   ",
-  " #TT#gg#w#w#w#    ",
-  "#TtTt#hggggg#gg#  ",
-  "#GGg#t#####T#GGg# ",
-  "#Gggg#tTtTT#gGGg# ",
-  "#gggg#TttT#ggggh# ",
-  " #hgh#tttt#hggg#  ",
-  "  ###pppppp####   ",
-  "   #ppp##ppp#     ",
-  "   #hhh##hhh#     ",
-  "   #### ####      ",
-];
-const armored = [
-  "    #######   ",
-  "   #wwTTTTt#  ",
-  "  #wTTTTTttt# ",
-  "  #TTTTttttt# ",
-  "  #tttTTTTTT##",
-  "  #t##########",
-  "  #t#g#egg#e# ",
-  "  #t#gggGggg# ",
-  "   #hg####g#  ",
-  "  #TT#gggg#   ",
-  " #wTTt####T#  ",
-  " #TttTtTT#gg# ",
-  " #ttt#tt#ggg# ",
-  "  #TTtTTt###  ",
-  "  #pppppp#    ",
-  "  #tt##tt#    ",
-  "  ### ###     ",
-];
-const ravager = [
-  "   ##  ##      ",
-  "  #eT##e# ##   ",
-  "  #TteTT##e#   ",
-  "   #tTTtTt#    ",
-  "   #hGGGGgg#   ",
-  "  #hggGGggGg#  ",
-  "  #gg###gg###  ",
-  "  #gg#eegg#e#  ",
-  "  #hgggGGggg#  ",
-  " ###gg#####g#  ",
-  "#eTT#h#w#w##   ",
-  " #TtT#hgg#T### ",
-  "#tttte###ggGg# ",
-  " #TTtTtT#ggg#  ",
-  "  #ttttt####   ",
-  "  #ppppp#      ",
-  "  #pp##p#      ",
-  "  ### ###      ",
-];
-const undead = [walker, runner, brute, armored, ravager];
 const ink = "#141424";
 // Cache the outlined icons at the same pixel scale as the character art.
 const blocks = new Map<Structure, HTMLCanvasElement>();
@@ -177,13 +85,6 @@ const markers = new Map(
     return [badge, c.canvas] as const;
   }),
 );
-const colors = [
-  ["#93ad55", "#bcce6c", "#466349", "#54435b", "#935060"],
-  ["#94c566", "#d0ef83", "#466349", "#b6362d", "#ff6130"],
-  ["#779e4c", "#b3cf5c", "#3c5936", "#543366", "#a16ab4"],
-  ["#83b070", "#a9cf81", "#435640", "#3f5570", "#7aacc5"],
-  ["#af73a0", "#e7a5a8", "#704463", "#8d2537", "#ff4830"],
-];
 function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
   const hero = kind < 0;
   const [g, G, h, t, T] = colors[Math.max(0, kind)];
@@ -202,23 +103,50 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
         p: "#282438",
         P: "#604757",
       }
-    : { "#": ink, h, H: h, g, G, t, T, p: "#3d3748", e: "#ffbe28", w: "#fff2cc" };
-  const ctx = surface(21, 24);
+    : {
+        "#": ink,
+        h,
+        H: h,
+        g,
+        G,
+        t,
+        T,
+        p: "#3d3748",
+        P: "#5b5467",
+        e: "#ffb128",
+        E: "#fffcbd",
+        w: "#fff2cc",
+        a: "#cfaa7f",
+        n: "#f6ff90",
+        C: "#49516a",
+        c: "#8297a4",
+        R: "#ed3830",
+        r: "#711634",
+      };
+  const big = kind === COLOSSUS;
+  const width = big ? 42 : 21,
+    height = big ? 48 : 24;
+  const ctx = surface(width, height);
   if (flip) {
-    ctx.translate(21, 0);
+    ctx.translate(width, 0);
     ctx.scale(-1, 1);
   }
-  const grid = hero ? body : undead[kind];
-  const offset = hero ? 4 : Math.ceil((21 - grid[0].length) / 2);
+  const windup = big && stride === 2;
+  const grid = hero ? body : windup ? raised : undead[kind];
+  if (windup) stride = 0;
+  const offset = hero ? 4 : Math.ceil((width - Math.max(...grid.map((row) => row.length))) / 2);
   grid.forEach((row, j) => {
     const foot = j >= grid.length - 3;
     for (let i = 0; i < row.length; i++) {
       const mark = row[i];
       if (!pal[mark]) continue;
       ctx.fillStyle = flash && mark !== "#" ? "#ffedbc" : pal[mark];
-      const off = foot && stride ? (i + offset <= 10 ? -stride : stride) : 0;
-      const flail = !hero && j >= grid.length - 6 && i + offset > 12 ? stride : 0;
-      ctx.fillRect(i + offset + off, 22 - grid.length + j + flail - (stride && !foot ? 1 : 0), 1, 1);
+      const dx = i + offset;
+      const off = foot && stride ? (dx <= Math.floor(width / 2) ? -stride : stride) : 0;
+      const hand = big ? j >= 19 && dx < width / 4 : j >= grid.length - 6 && dx > 12;
+      const curl = kind === LASHER && (mark === "T" || mark === "t" || mark === "#") && (dx < 4 || dx > 15);
+      const flail = !hero && (hand || curl) ? stride : 0;
+      ctx.fillRect(dx + off, height - 2 - grid.length + j + flail - (stride && !foot ? 1 : 0), 1, 1);
     }
   });
   return ctx.canvas;
@@ -250,6 +178,7 @@ export class Arena {
   labels: Float[] = [];
   bursts: (Burst & { radius: number })[] = [];
   tumbles: Tumble[] = [];
+  lashes: (Burst & { tx: number; ty: number })[] = [];
   flash = 0;
   shake = 0;
   last = 0;
@@ -313,6 +242,7 @@ export class Arena {
     this.labels = [];
     this.bursts = [];
     this.tumbles = [];
+    this.lashes = [];
     this.last = 0;
     this.flash = 0;
     this.shake = 0;
@@ -344,11 +274,21 @@ export class Arena {
       if (e.who === own) this.labels.push({ x, y: y - 16, msg: e.msg!, start: now, color: "#fff293" });
       return;
     }
+    if ((type === "ouch" || type === "down") && e.tx !== undefined && e.ty !== undefined) {
+      if (this.lashes.length >= 24) this.lashes.shift();
+      this.lashes.push({ x: e.tx, y: e.ty - 9, tx: x, ty: y - 6, start: now });
+    }
     if (type === "burst") {
       if (this.bursts.length >= 24) this.bursts.shift();
       this.bursts.push({ x, y, start: now, radius: e.radius! });
       if (e.msg) this.labels.push({ x, y: y - 10, msg: e.msg, start: now, color: "#ffe077" });
-      if (x >= this.x && x <= this.x + this.canvas.width && y >= this.y && y <= this.y + this.canvas.height)
+      if (
+        e.radius !== gore.radius &&
+        x >= this.x &&
+        x <= this.x + this.canvas.width &&
+        y >= this.y &&
+        y <= this.y + this.canvas.height
+      )
         this.shake = now + 140;
       return;
     }
@@ -417,9 +357,14 @@ export class Arena {
         start: now,
       });
     }
-    if (!blood && !["place", "remove", "break", "repair"].includes(type)) return;
+    if (type === "slam" && this.visible(e)) this.shake = now + 95;
+    if (!blood && !["place", "remove", "break", "repair", "slam"].includes(type)) return;
     const colors = blood ? ["#ec4d34", "#af1e2d", "#711933", "#ff9255"] : ["#ffc969", "#ed9852", "#9d5234"];
-    for (let i = 0; i < (e.burst ? 3 : type === "kill" || type === "break" ? 12 : 5); i++) {
+    for (
+      let i = 0;
+      i < (e.burst ? 3 : type === "kill" || type === "break" || type === "slam" ? 12 : 5);
+      i++
+    ) {
       this.particles.push({
         x,
         y: y - 5,
@@ -593,7 +538,8 @@ export class Arena {
       c.translate(Math.round(f.x + f.dx * t), Math.round(f.y + f.dy * t - 8 - 115 * t * (1 - t)));
       c.rotate(Math.sign(f.dx) * t * Math.PI * 1.6);
       c.globalAlpha = Math.min(1, (1 - t) * 3);
-      c.drawImage(pose(f.kind, f.dx, 1, t < 0.09), -10, -14);
+      const sprite = pose(f.kind, f.dx, 1, t < 0.09);
+      c.drawImage(sprite, -Math.floor(sprite.width / 2), -Math.round((sprite.height * 7) / 12));
       c.restore();
     }
     const building = isStructure(input.slot) && !paused && local.health > 0;
@@ -625,10 +571,17 @@ export class Arena {
     const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
     for (const z of w.zombies) {
       const frac = Math.min(1, Math.max(0, time - z.moved) / (variants[z.kind].stepTicks * 0.7));
-      const x = Math.round(coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);
+      const extra = z.kind === COLOSSUS ? S / 2 : 0;
+      const x = Math.round(extra + coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);
       const fy = Math.floor(z.from / COLS);
-      const y = Math.round(coord(fy) + (z.y - fy) * S * frac);
-      if (x < this.x - 14 || x > this.x + V + 14 || y < this.y - 5 || y > this.y + U + 20) continue;
+      const y = Math.round(extra + coord(fy) + (z.y - fy) * S * frac);
+      if (
+        x < this.x - 14 - extra ||
+        x > this.x + V + 14 + extra ||
+        y < this.y - 5 - extra ||
+        y > this.y + U + 20 + extra * 4
+      )
+        continue;
       actors.push({ x, y, z });
     }
     for (let i = 0; i < w.players.length; i++) {
@@ -645,7 +598,12 @@ export class Arena {
       if (index !== -1) actors.push(actors.splice(index, 1)[0]);
     }
     c.fillStyle = "#11132285";
-    for (const { x, y, p } of actors) {
+    for (const { x, y, p, z } of actors) {
+      if (z?.kind === COLOSSUS) {
+        c.fillRect(x - 16, y - 6, 32, 12);
+        c.fillRect(x - 11, y - 8, 22, 17);
+        continue;
+      }
       c.fillRect(x - 5, y - 2, p ? 15 : 12, 4);
       c.fillRect(x - 3, y + 2, 9, 1);
     }
@@ -659,7 +617,20 @@ export class Arena {
         const face = z.from % COLS === z.x ? Math.sign(local.x - x) : z.x - (z.from % COLS);
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
-        c.drawImage(pose(z.kind, face, stride, z.hit > 0), x - 10, y - 21);
+        const big = z.kind === COLOSSUS;
+        const windup = big && !this.reduced && z.delay > 0 && z.delay <= 9;
+        const image = pose(z.kind, face, windup ? 2 : stride, z.hit > 0);
+        c.drawImage(image, x - Math.floor(image.width / 2), y - image.height + 3 + (big ? S / 2 : 0));
+        if (big) {
+          c.fillStyle = ink;
+          c.fillRect(x - 17, y - 38, 34, 5);
+          c.fillStyle = "#592237";
+          c.fillRect(x - 16, y - 37, 32, 3);
+          c.fillStyle = z.hit ? "#ffedbc" : "#fc4937";
+          c.fillRect(x - 16, y - 37, Math.ceil((32 * z.hp) / variants[COLOSSUS].hp), 3);
+          c.fillStyle = ink;
+          for (let t = -8; t < 16; t += 8) c.fillRect(x + t, y - 37, 1, 3);
+        }
       } else if (p) {
         if (!p.health) {
           c.fillStyle = "#371d30";
@@ -808,6 +779,27 @@ export class Arena {
           c.fillStyle = marker;
           c.fillRect(x - 7, y + 6, Math.round(p.health * 0.14), 1);
         }
+      }
+    }
+    if (this.lashes.length) {
+      this.lashes = this.lashes.filter((f) => now - f.start < 240);
+      for (const f of this.lashes) {
+        const t = Math.max(0, (now - f.start) / 240);
+        const reach = this.reduced ? 1 : Math.min(1, 1.35 - t);
+        const tx = f.x + (f.tx - f.x) * reach,
+          ty = f.y + (f.ty - f.y) * reach;
+        c.beginPath();
+        c.moveTo(f.x, f.y);
+        c.quadraticCurveTo((f.x + tx) / 2, (f.y + ty) / 2 - 12 * (1 - t), tx, ty);
+        c.strokeStyle = ink;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = "#ff5ab2";
+        c.lineWidth = 2;
+        c.stroke();
+        c.lineWidth = 1;
+        c.fillStyle = "#fff1bc";
+        c.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
       }
     }
     if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);

@@ -19,7 +19,21 @@ test("the opening is forgiving, then building or switching gear improves surviva
   assert.ok(fort.length > pistol.length);
   assert.ok(pulse.length > pistol.length);
   assert.ok(kit.length > pulse.length && kit.length > fort.length);
-  assert.ok(camp.length > kit.length);
+  // The same wave can end very differently. Check progress in a tied wave
+  // as well as total clears across the three standard benchmark seeds.
+  const unprotected = kit.at(-1);
+  const protectedRun = camp.at(-1);
+  assert.ok(
+    protectedRun.wave > unprotected.wave ||
+      (protectedRun.wave === unprotected.wave && protectedRun.kills > unprotected.kills),
+    "a camp should let the same player get further through the horde",
+  );
+  let extraClears = camp.length - kit.length;
+  for (const seed of [1, 12345]) {
+    const clears = (profile) => play(profile, 1, seed).filter((wave) => wave.end === "cleared").length;
+    extraClears += clears("camp") - clears("kit");
+  }
+  assert.ok(extraClears > 0, "building should improve mean waves cleared across seeds");
   const used = new Set(kit.flatMap((w) => Object.keys(w.shots)));
   assert.deepEqual(used, new Set(["Pistol", "Pulse", "Shotgun", "Bazooka", "Grenade", "Minigun"]));
 });

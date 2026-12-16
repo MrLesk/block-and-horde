@@ -1,11 +1,12 @@
+import { COLOSSUS, LASHER, center, occupy, canFitGiant, wideCells } from "../infected.ts";
 import {
   Game,
   COLS,
   S,
   W,
   HZ,
-  GRENADE,
-  BAZOOKA,
+  payload,
+  type BlastKind,
   BLAST_WALL,
   SPIKES,
   PULSE,
@@ -14,6 +15,7 @@ import {
   CRATE_TICKS,
   coord,
   grid,
+  overlapsPlayer,
   terrain,
   equipment,
   cleared,
@@ -115,14 +117,24 @@ export class Sector extends Game {
       case "pickup":
         this.pickup(p, gift.x, gift.y);
         return;
-      case "bite":
-        if (!p.inv && p.health && Math.abs(p.x - gift.x) <= 22 && Math.abs(p.y - gift.y) <= 22)
-          super.bite(p, gift.damage);
+      case "bite": {
+        // Allow one step of movement while the bite crosses a border.
+        const reach = gift.kind === COLOSSUS || gift.kind === LASHER ? 3 * S + 4 : 22;
+        if (!p.inv && p.health && Math.abs(p.x - gift.x) <= reach && Math.abs(p.y - gift.y) <= reach)
+          super.bite(
+            p,
+            gift.damage,
+            gift.kind === LASHER ? { kind: LASHER, x: grid(gift.x), y: grid(gift.y) } : undefined,
+          );
         return;
+      }
       case "error":
         this.events.push({ who, type: "error", x: p.x, y: p.y, msg: gift.msg });
         return;
     }
+  }
+  occupiedByPlayer(x: number, y: number) {
+    return super.occupiedByPlayer(x, y) || this.fringe.players.some((p) => overlapsPlayer(x, y, p.x, p.y));
   }
   build(p: Player, c: Command) {
     this.works.request(p, c);
@@ -137,7 +149,13 @@ export class Sector extends Game {
       this.mail.post(this.d.player(p), {
         k: "award",
         who: p.id,
-        gift: { k: "bite", damage, x: coord(z.x), y: coord(z.y) },
+        gift: {
+          k: "bite",
+          damage,
+          x: center(z, "x"),
+          y: center(z, "y"),
+          ...(z.kind === LASHER || z.kind === COLOSSUS ? { kind: z.kind } : {}),
+        },
       });
   }
   strike(wall: Wall, z: Zombie, force: number) {
@@ -228,10 +246,8 @@ export class Sector extends Game {
       if (ids.length > 16) ids.shift();
     }
     const who = owner?.id ?? burst?.who ?? this.credit;
-    super.damageZombie(z, damage, owner, burst);
+    super.damageZombie(z, damage, owner, burst, who);
     if (who && !owner) {
-      const e = this.events[this.events.length - 1];
-      if (e.type === "kill" || e.type === "hit") e.who = who;
       if (z.hp <= 0) this.give(who, { k: "credit", n: 1 });
     }
     if (z.hp <= 0) {
@@ -242,12 +258,7 @@ export class Sector extends Game {
       this.m.cap++;
     }
   }
-  private detonate(
-    hit: Impact,
-    kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL,
-    token: number,
-    remote: boolean,
-  ) {
+  private detonate(hit: Impact, kind: BlastKind, token: number, remote: boolean) {
     this.blast = token;
     this.areaBlast = true;
     const before = this.events.length;
@@ -258,11 +269,11 @@ export class Sector extends Game {
     if (remote && this.events.length > before && this.events[this.events.length - 1].type === "burst")
       this.events.pop();
   }
-  explode(hit: Impact, kind: typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL) {
+  explode(hit: Impact, kind: BlastKind) {
     const token = ++this.m.serial * this.d.layout.regions.length + this.area;
     const b = { who: hit.who, tx: hit.tx, ty: hit.ty };
     this.detonate(b, kind, token, false);
-    this.nearbyAreas(hit.tx, hit.ty, equipment[kind].radius + S, (to) =>
+    this.nearbyAreas(hit.tx, hit.ty, payload(kind).radius + S, (to) =>
       this.mail.post(to, { k: "blast", token, hit: b, kind }),
     );
   }
@@ -334,7 +345,7 @@ export class Sector extends Game {
     }
     if (hits.length === left) {
       const z = hits[0];
-      return (coord(z.x) - x) * ux + (coord(z.y) - y) * uy;
+      return (center(z, "x") - x) * ux + (center(z, "y") - y) * uy;
     }
     if (stop < end) {
       const next = this.d.at(grid(x + ux * (stop + 1e-5)), grid(y + uy * (stop + 1e-5)));
@@ -348,7 +359,11 @@ export class Sector extends Game {
   }
   private hit(op: Extract<Action, { k: "impact" }>) {
     const z = this.w.zombies.find((z) => z.id === op.z);
-    if (z && z.hp > 0 && Math.max(Math.abs(op.x - z.x), Math.abs(op.y - z.y)) <= 1) {
+    if (
+      z &&
+      z.hp > 0 &&
+      Math.max(Math.abs(op.x - z.x), Math.abs(op.y - z.y)) <= (z.kind === COLOSSUS ? 2 : 1)
+    ) {
       this.credit = op.who;
       this.impact(z, this.local(op.who), op.gun, op.ux, op.uy);
       this.credit = 0;
@@ -370,14 +385,21 @@ export class Sector extends Game {
     const held = pixelTile(x, y);
     this.m.holds[held] = (this.m.holds[held] ?? 0) - 1;
   }
+  protected giantStep(z: Zombie, step: number) {
+    // Only the destination knows which neighbors still need to move.
+    if (this.d.tiles[step] !== this.area) this.shift(z, step);
+    else super.giantStep(z, step);
+  }
   shift(z: Zombie, i: number) {
     // At most one outstanding crossing per actor. Keep the original
     // return cell until the destination accepts or rejects the transfer.
     if (this.m.holds[z.from] === z.id || this.m.holds[i] !== undefined) return;
     super.shift(z, i);
     if (this.d.tiles[i] !== this.area) {
-      this.m.holds[z.from] = z.id;
-      this.crowd[z.from] = -1;
+      for (const offset of z.kind === COLOSSUS ? wideCells : [0]) {
+        this.m.holds[z.from + offset] = z.id;
+        this.crowd[z.from + offset] = -1;
+      }
     }
   }
   private release(cell: number, actor: number) {
@@ -387,8 +409,12 @@ export class Sector extends Game {
       return;
     }
     if (actor < 0 ? held === -1 : held === actor) {
-      delete this.m.holds[cell];
-      if (this.crowd[cell] === -1) this.crowd[cell] = 0;
+      for (const offset of actor > 0 ? wideCells : [0]) {
+        const i = cell + offset;
+        if (this.m.holds[i] !== held) continue;
+        delete this.m.holds[i];
+        if (this.crowd[i] === -1) this.crowd[i] = 0;
+      }
     }
   }
   private blocked(i: number) {
@@ -429,16 +455,38 @@ export class Sector extends Game {
       i = tile(z.x, z.y);
     if (this.w.zombies.some((other) => other.id === z.id)) throw Error("Zombie already owned");
     if (op.back !== undefined) {
-      if (this.blocked(i) || this.w.players.some((p) => playerTile(p) === i)) {
+      const giant = z.kind === COLOSSUS;
+      const free = (cell: number) =>
+        this.d.tiles[cell] === this.area &&
+        !terrain[cell] &&
+        !this.barriers[cell] &&
+        !this.m.locks[cell] &&
+        this.m.holds[cell] === undefined &&
+        !this.w.players.some((p) => playerTile(p) === cell);
+      const small = giant && canFitGiant(i, free) ? this.displaced(i) : undefined;
+      if (giant ? !small : !free(i) || this.crowd[i]) {
         const back = { ...z, x: op.back % COLS, y: Math.floor(op.back / COLS), from: op.back };
         this.mail.post(from, { ...op, z: back, back: undefined });
         this.m.departed[z.id] = [from, this.w.tick + HZ];
         return;
       }
+      if (small?.length) {
+        // Deliver displaced actors to the four reserved cells BEFORE
+        // releasing the giant's hold on the same ordered channel.
+        if (op.back !== z.from || !canFitGiant(op.back, (cell) => this.d.tiles[cell] === from))
+          throw Error("Invalid giant return cells");
+        for (const other of small) {
+          this.w.zombies.splice(this.w.zombies.indexOf(other), 1);
+          this.shove(other, op.back - i);
+          this.mail.post(from, { k: "zombie", z: other, age: 0, stamps: this.m.blasts[other.id] });
+          this.m.departed[other.id] = [from, this.w.tick + HZ];
+          delete this.m.blasts[other.id];
+        }
+      }
       this.mail.post(from, { k: "free", cell: op.back, actor: z.id });
     } else this.release(i, z.id);
     z.moved = this.w.tick - op.age;
-    this.crowd[i] = z.id;
+    occupy(this.crowd, z);
     this.w.zombies.push(z);
     delete this.m.departed[z.id];
     if (op.stamps) this.m.blasts[z.id] = op.stamps;
@@ -591,14 +639,13 @@ export class Sector extends Game {
     this.works.space = fringe.space;
     const { w, m } = this;
     this.crowd.fill(0);
-    for (const z of w.zombies) this.crowd[tile(z.x, z.y)] = z.id;
+    for (const z of w.zombies) occupy(this.crowd, z);
     for (const i in m.holds) if (!this.crowd[+i]) this.crowd[+i] = -1;
     for (const i in m.locks) if (!this.crowd[+i]) this.crowd[+i] = -1;
     this.boundaryZombies = [];
     for (const z of fringe.zombies) {
       if (contains(this.bounds, z.x, z.y) || distance(this.bounds, z.x, z.y) > 3) continue;
-      const i = tile(z.x, z.y);
-      this.crowd[i] = z.id;
+      occupy(this.crowd, z);
       this.boundaryZombies.push(z);
     }
     for (const i in m.departed) if (m.departed[i][1] <= w.tick) delete m.departed[i];
@@ -620,6 +667,7 @@ export class Sector extends Game {
     this.prepare(fringe);
     this.mail.receive(incoming, this.apply);
     this.mail.flush(this.apply);
+    this.burstBloaters();
     this.w.zombies = this.w.zombies.filter((z) => z.hp > 0);
   }
   settle() {
@@ -654,7 +702,7 @@ export class Sector extends Game {
         this.barriers,
         fringe.space ?? [],
         (n) => this.random(n),
-        (i, id, ordinal) => this.spawnAt(i, id, ordinal),
+        (i, id, ordinal, kind) => this.spawnAt(i, id, ordinal, kind),
       );
       if (targets.length && w.zombies.length) {
         this.horde(undefined, targets);

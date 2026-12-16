@@ -1,3 +1,4 @@
+import { COLOSSUS } from "../src/infected.ts";
 import { chromium, webkit } from "playwright";
 import { nativeWorker } from "./native/client.mjs";
 import { inspectGroup } from "./region-group.mjs";
@@ -389,7 +390,9 @@ async function startRoom() {
   for (const p of w.players) p.inv = 5000;
   const g = new Game([], 0, w);
   if (process.argv.includes("--combat")) {
-    g.w.wave = 1;
+    const wave = Number(opt("wave", 1));
+    assert.ok(Number.isInteger(wave) && wave >= 1 && wave <= 100, "Invalid --wave");
+    g.w.wave = wave;
     g.startWave();
     w.spawning = 5000;
   }
@@ -839,6 +842,9 @@ async function inspect(host, expected) {
   );
   assert.deepEqual(b, a);
   assert.equal(a.players.length, expected);
+  const restored = new Game([], 0, a);
+  const slotsUsed = a.zombies.reduce((n, z) => n + (z.kind === COLOSSUS ? 4 : 1), 0);
+  assert.equal(restored.crowd.filter(Boolean).length, slotsUsed, "restored zombie cells overlap");
   const snapshot = {
     players: a.players.length,
     kills: a.kills,

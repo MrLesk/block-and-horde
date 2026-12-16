@@ -1,7 +1,7 @@
 // Static diagrams are readable in the Markdown edition. The website
 // embeds the same diagrams with a few controls that work without scripts.
 import { readFileSync } from "node:fs";
-import { variants } from "../../src/game.ts";
+import { variants, debutOrder } from "../../src/infected.ts";
 import { partition, targetRegions } from "../../src/regions/layout.ts";
 import { startingWorld } from "../../test/workload.ts";
 
@@ -236,23 +236,35 @@ function clock() {
   );
 }
 
-export const traits = ["Slow", "Fastest", "Breaks walls", "5 health", "Fast &amp; tough"];
-function lineup() {
-  const people = variants.map(({ wave, name }, i) => {
-    const x = 58 + i * 116;
+export const lineup = debutOrder.map((i) => variants[i]);
+export const traits = [
+  "Slow",
+  "Fastest",
+  "Long reach",
+  "Breaks walls",
+  "Chain bursts",
+  "5 health",
+  "Two tiles wide",
+  "Fast &amp; tough",
+];
+function hordeFigure() {
+  const people = lineup.map(({ wave, name }, i) => {
+    const x = 73 + (i % 4) * 145,
+      y = Math.floor(i / 4) * 176;
+    const size = name === "Colossus" ? 98 : 72;
     return (
-      text(x, 23, "Wave " + wave, 17, muted, 500) +
-      spr(name.toLowerCase(), x - 42, 28, 84) +
-      text(x, 146, name, 21) +
-      text(x, 169, traits[i], 16, muted, 400)
+      text(x, y + 21, "Wave " + wave, 17, muted, 500) +
+      spr(name.toLowerCase(), x - size / 2, y + 116 - (size * 24) / 21, size) +
+      text(x, y + 135, name, 21) +
+      text(x, y + 157, traits[i], 16, muted, 400)
     );
   });
   return figure(
     "horde",
     580,
-    182,
-    "Five zombie types arrive in waves",
-    "Walkers start on wave one. Runners, Brutes, Armored zombies and Ravagers first appear in waves 3, 5, 8 and 12.",
+    344,
+    "Eight zombies in order of appearance",
+    lineup.map((z) => z.name + " in wave " + z.wave).join(", ") + ".",
     people.join(""),
   );
 }
@@ -434,7 +446,7 @@ export function illustrations() {
     growth: growth(),
     quorum: quorum(),
     clock: clock(),
-    horde: lineup(),
+    horde: hordeFigure(),
     tiles: race(),
     crossing: crossing(),
     watch: view(),

@@ -20,6 +20,9 @@ export const MAX_REGIONS = 100;
 export const playersPerRegion = 8;
 export const targetRegions = (players: number) =>
   Math.min(MAX_REGIONS, Math.max(2, Math.ceil(players / playersPerRegion)));
+// Every 2x2 footprint belongs to exactly one area, including during a split.
+export const areaBoundary = (i: number, length: number, steps: number) =>
+  2 * Math.round((i * length) / (2 * steps));
 export const whole = { left: 0, top: 0, right: COLS, bottom: ROWS };
 export const contains = (r: Rect, x: number, y: number) =>
   x >= r.left && x < r.right && y >= r.top && y < r.bottom;
@@ -48,18 +51,17 @@ export function partition(w: World, count: number) {
       const i = x + y * stride;
       load[i] += background + load[i - 1] + load[i - stride] - load[i - stride - 1];
     }
-  const corner = (x: number, y: number) =>
-    load[Math.ceil((x * COLS) / X) + Math.ceil((y * ROWS) / Y) * stride];
+  const corner = (x: number, y: number) => load[areaBoundary(x, COLS, X) + areaBoundary(y, ROWS, Y) * stride];
   const weight = (l: number, t: number, r: number, b: number) =>
     corner(r, b) + corner(l, t) - corner(l, b) - corner(r, t);
   const rects: Rect[] = [];
   function cut(l: number, t: number, r: number, b: number, n: number) {
     if (n === 1) {
       rects.push({
-        left: Math.ceil((l * COLS) / X),
-        top: Math.ceil((t * ROWS) / Y),
-        right: Math.ceil((r * COLS) / X),
-        bottom: Math.ceil((b * ROWS) / Y),
+        left: areaBoundary(l, COLS, X),
+        top: areaBoundary(t, ROWS, Y),
+        right: areaBoundary(r, COLS, X),
+        bottom: areaBoundary(b, ROWS, Y),
       });
       return;
     }
@@ -223,7 +225,7 @@ export function validLayout(value: Layout, owner: number) {
     const r = regions[i];
     if (
       !r ||
-      ![r.left, r.right, r.top, r.bottom].every(Number.isInteger) ||
+      ![r.left, r.right, r.top, r.bottom].every((n) => Number.isInteger(n) && n % 2 === 0) ||
       r.left < 0 ||
       r.top < 0 ||
       r.right > COLS ||

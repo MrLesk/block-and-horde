@@ -1,3 +1,4 @@
+import { COLOSSUS, canFitGiant, wideCells } from "../infected.ts";
 import { Game, COLS, type World } from "../game.ts";
 import { Directory } from "./layout.ts";
 import { Sector } from "./sector.ts";
@@ -77,8 +78,12 @@ export function fold(d: Directory, parts: Copy[], roster: number[]): World {
     }
     for (const z of src.zombies) {
       const cell = z.x + COLS * z.y;
-      if (cells.has(cell) || zombies.has(z.id)) throw Error("Duplicate zombie");
-      cells.add(cell);
+      if (
+        zombies.has(z.id) ||
+        (z.kind === COLOSSUS ? !canFitGiant(cell, (c) => !cells.has(c)) : cells.has(cell))
+      )
+        throw Error("Duplicate zombie");
+      for (const offset of z.kind === COLOSSUS ? wideCells : [0]) cells.add(cell + offset);
       zombies.add(z.id);
       w.zombies.push({ ...z, moved: z.moved + delta });
     }
@@ -89,6 +94,19 @@ export function fold(d: Directory, parts: Copy[], roster: number[]): World {
     w.spawning += src.spawning;
   }
   w.spawned = b.ordinal - w.spawning;
+  // A faster area can spend ticket 64 before another spends ticket 0.
+  // Keep the holes, or a recovery could skip a Colossus or spawn it twice.
+  const ranges = parts.flatMap((part) => part.m.ids).sort((a, b) => a[1] - b[1]);
+  const pending: [number, number][] = [];
+  for (const [, first, count] of ranges) {
+    const prev = pending.at(-1);
+    if (prev && prev[0] + prev[1] === first) prev[1] += count;
+    else pending.push([first, count]);
+  }
+  // The unbroken tail already follows from the count of spawns consumed.
+  const tail = pending.at(-1);
+  if (tail && tail[0] + tail[1] === b.ordinal) pending.pop();
+  if (pending.length) w.pendingSpawns = pending;
   if (w.spawning + w.zombies.length !== totals.left) throw Error("Incomplete wave budget");
   if (Number.isFinite(last)) w.lastDrop = last;
   w.crates.sort((a, b) => a.end - b.end || a.y - b.y || a.x - b.x);

@@ -135,9 +135,9 @@ test("the camp arithmetic, join example and placement scores follow the game rul
   );
   assert.deepEqual(
     variants.map((z) => z.wave),
-    [1, 3, 5, 8, 12],
+    [1, 3, 5, 8, 12, 4, 7, 10],
   );
-  assert.deepEqual([variants[0].drop, variants.at(-1).drop], [2, 18]);
+  assert.deepEqual([variants[0].drop, variants[4].drop, variants[7].drop], [2, 18, 100]);
   const md = await read("architecture-article.md");
   assert.ok(md.includes("adds 19") && md.includes("76 Walkers"));
   const key = mix(roomSalt("ABC234"));

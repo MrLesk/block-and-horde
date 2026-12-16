@@ -1,4 +1,4 @@
-import { BAZOOKA, MINIGUN, PULSE, SHOTGUN, type Effect, type World } from "./game.ts";
+import { gore, BAZOOKA, MINIGUN, PULSE, SHOTGUN, type Effect, type World } from "./game.ts";
 import { Music, musicCue, type Cue } from "./music.ts";
 export function saved(key: string) {
   try {
@@ -104,6 +104,15 @@ export function reward() {
 export function defeat() {
   for (let k = 0; k < 4; k++) tone([330, 247, 165, 110][k], 62, 0.65, 0.3, "triangle", k * 0.14);
 }
+export function colossus() {
+  // A low double footfall followed by a ragged growl.
+  for (const start of [0, 0.38]) {
+    tone(120, 32, 0.48, 0.52, "triangle", start);
+    tone(1100, 70, 0.36, 0.4, "noise", start);
+  }
+  tone(114, 38, 1.5, 0.2, "sawtooth", 0.48);
+  tone(146, 41, 1.25, 0.13, "sawtooth", 0.56);
+}
 export function effect(e: Effect, own: number) {
   const strength = e.who === own ? 1 : 0.4;
   switch (e.type) {
@@ -119,6 +128,12 @@ export function effect(e: Effect, own: number) {
       tone(380, 660, 0.11, 0.1 * strength, "triangle");
       break;
     case "burst":
+      if (e.radius === gore.radius) {
+        tone(410, 46, 0.34, 0.3 * strength, "triangle");
+        tone(2180, 110, 0.22, 0.34 * strength, "noise");
+        tone(540, 115, 0.14, 0.12 * strength, "triangle", 0.075);
+        break;
+      }
       tone(3300, 100, 0.32, 0.64 * strength, "noise");
       tone(145, 33, 0.48, 0.65 * strength, "triangle");
       tone(780, 52, 0.38, 0.48 * strength, "noise", 0.055);
@@ -159,6 +174,7 @@ export function effect(e: Effect, own: number) {
       break;
     case "ouch":
     case "down":
+      if (e.tx !== undefined) tone(120, 1480, 0.14, 0.28 * strength, "noise");
       tone(160, 42, 0.35, 0.15 * strength, "sawtooth");
       tone(480, 70, 0.21, 0.6 * strength, "noise");
       break;
@@ -171,6 +187,11 @@ export function effect(e: Effect, own: number) {
       break;
     case "wood":
       tone(720, 1150, 0.09, 0.07, "square", 0.055);
+      break;
+    case "slam":
+      tone(155, 30, 0.44, 0.8, "triangle");
+      tone(740, 52, 0.33, 0.48, "noise");
+      tone(103, 46, 0.18, 0.22, "sawtooth", 0.035);
       break;
     case "break":
       tone(1980, 132, 0.35, 0.45, "noise");

@@ -1,6 +1,7 @@
 // Fixed strategies that play from Build Time using ordinary Game commands.
 // No free ammo, health, time skips, injected kills or pre-built fortresses.
 import assert from "node:assert/strict";
+import { center } from "../src/infected.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -57,8 +58,8 @@ function fight(g, p, profile, tick) {
     y = 0,
     close = 0;
   for (const z of g.w.zombies) {
-    const dx = coord(z.x) - p.x,
-      dy = coord(z.y) - p.y;
+    const dx = center(z, "x") - p.x,
+      dy = center(z, "y") - p.y;
     const d2 = dx * dx + dy * dy;
     if (d2 <= (8 * S) ** 2) close++;
     if (d2 >= nearest || d2 > (16 * S) ** 2) continue;

@@ -1,3 +1,4 @@
+import { COLOSSUS } from "../src/infected.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Game, coord, idle, variants, GRENADE, PISTOL } from "../src/game.ts";
@@ -377,11 +378,11 @@ test("the short starting state is lossless for every zombie variant and falls ba
   const before = new Map(),
     active = new Map();
   for (const [kind, type] of variants.entries()) {
-    const cell = kind ? 5039 : 0;
+    const cell = kind === COLOSSUS ? 42 + 30 * 84 : kind ? 5039 : 0;
     const fresh = [cell, cell, -30, 3540 + kind, type.hp, 0, kind];
     before.set((kind + 1) * 8 + 1, fresh);
     active.set((kind + 1) * 8 + 1, [
-      cell ? cell - 1 : 1,
+      kind === COLOSSUS ? cell - 2 : cell ? cell - 1 : 1,
       cell,
       3540 + kind,
       3540 + kind + type.stepTicks,
@@ -505,7 +506,7 @@ test("every variant and direction saves the exact tile, previous tile and deadli
     assert.equal(encode(before, [cell, cell, -30, due, type.hp, 0, kind]), 2);
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++) {
-        const next = cell + dx + 84 * dy;
+        const next = cell + (dx + 84 * dy) * (kind === COLOSSUS ? 2 : 1);
         const after = [next, cell, t, due, type.hp, 0, kind];
         assert.equal(encode(before, after), 2);
         assert.ok(encode(undefined, after) < 10);
@@ -514,6 +515,10 @@ test("every variant and direction saves the exact tile, previous tile and deadli
         assert.ok(encode(before, [next, cell, t, due, type.hp, t + 3, kind]) > 2);
         if (type.hp > 1) assert.ok(encode(before, [next, cell, t, due, type.hp - 1, t + 3, kind]) > 2);
       }
+    if (kind === COLOSSUS) {
+      assert.throws(() => encode(before, [cell + 1, cell, t, due, type.hp, 0, kind]), /Invalid zombie/);
+      continue;
+    }
     // Crossing a row is not a one-tile horizontal step.
     assert.ok(encode([83, 83, -30, t, type.hp, 0, kind], [84, 83, t, due, type.hp, 0, kind]) > 2);
   }

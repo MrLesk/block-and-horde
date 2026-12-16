@@ -1,3 +1,4 @@
+import { COLOSSUS, canFitGiant } from "../infected.ts";
 import {
   COLS,
   ROWS,
@@ -162,7 +163,8 @@ export function valid(k: number, a: number[]) {
       a[1] < 0 ||
       a[1] >= COLS * ROWS ||
       a[4] < 1 ||
-      !variants[a[6]]
+      !variants[a[6]] ||
+      (a[6] === COLOSSUS && !canFitGiant(a[0], () => true))
     )
       throw Error("Invalid zombie");
   } else if (type === WALL) {
@@ -286,15 +288,17 @@ export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
 // always fall back to explicit values.
 const BLOCKED = 5,
   MOVE = 7;
-function direction(from: number, to: number) {
+function direction(from: number, to: number, variant: number) {
   const x = (to % COLS) - (from % COLS),
     y = (to - from - x) / COLS;
-  if (Math.abs(x) > 1 || Math.abs(y) > 1) return -1;
-  return (y + 1) * 3 + x + 1;
+  const size = variant === COLOSSUS ? 2 : 1;
+  if (Math.abs(x) > size || Math.abs(y) > size || x % size || y % size) return -1;
+  return (y / size + 1) * 3 + x / size + 1;
 }
-function shifted(cell: number, code: number) {
-  const x = (cell % COLS) + (code % 3) - 1,
-    y = Math.floor(cell / COLS) + Math.floor(code / 3) - 1;
+function shifted(cell: number, code: number, variant: number) {
+  const size = variant === COLOSSUS ? 2 : 1;
+  const x = (cell % COLS) + ((code % 3) - 1) * size,
+    y = Math.floor(cell / COLS) + (Math.floor(code / 3) - 1) * size;
   if (x < 0 || x >= COLS || y < 0 || y >= ROWS) throw Error("Outside the map");
   return y * COLS + x;
 }
@@ -333,7 +337,7 @@ export const initial: RowTemplate = {
     const type = variants[a[6]];
     if (!type || a[4] !== type.hp) return false;
     const fresh = a[0] === a[1] && a[2] === -30;
-    const offset = fresh ? 0 : direction(a[0], a[1]) + 1;
+    const offset = fresh ? 0 : direction(a[0], a[1], a[6]) + 1;
     if (!fresh && (!offset || a[3] !== a[2] + type.stepTicks)) return false;
     out
       .uint(id)
@@ -359,7 +363,7 @@ export const initial: RowTemplate = {
     const fresh = dir < 0;
     return [
       cell,
-      fresh ? cell : shifted(cell, dir),
+      fresh ? cell : shifted(cell, dir, variant),
       fresh ? -30 : due - type.stepTicks,
       due,
       type.hp,
@@ -388,7 +392,7 @@ export const initial: RowTemplate = {
       return 0;
     if (mask === 16) return BLOCKED;
     if (row[1] !== old[0] || row[2] !== old[3]) return 0;
-    const dir = direction(old[0], row[0]);
+    const dir = direction(old[0], row[0], row[6]);
     return dir < 0 ? 0 : MOVE + 2 * dir;
   },
   advance(id, row, code) {
@@ -400,7 +404,7 @@ export const initial: RowTemplate = {
     const type = variants[row[6]];
     if (!type) return false;
     if (code !== BLOCKED) {
-      const next = shifted(row[0], (code - MOVE) / 2);
+      const next = shifted(row[0], (code - MOVE) / 2, row[6]);
       row[1] = row[0];
       row[0] = next;
       row[2] = row[3];
@@ -458,7 +462,14 @@ const names: Effect["type"][] = [
 // any future effect with a longer trail, a subtitle or an off-grid hit.
 const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
 const EXTENDED = 15;
+// Hit code 7 is free. Colossus hits are between tiles and always use
+// extended coordinates. A wall slam only needs the impacted tile.
+const SLAM = names.indexOf("hit") * 16 + 7;
 export function writeEvent(w: Writer, e: Effect) {
+  if (e.type === "slam") {
+    w.byte(SLAM).uint(pixelTile(e.x, e.y));
+    return;
+  }
   const tag = names.indexOf(e.type) * 16;
   if (e.type === "fire") {
     const gun = guns.indexOf(e.gun!);
@@ -523,6 +534,7 @@ export function writeEvent(w: Writer, e: Effect) {
 }
 export function readEvent(r: Reader) {
   let flags = r.byte();
+  if (flags === SLAM) return { type: "slam", ...tileCenter(r.uint(COLS * ROWS - 1)) } as Effect;
   const type = names[flags >> 4],
     code = flags & 15;
   if (type === "fire" || type === "hit" || type === "kill") {
@@ -550,7 +562,7 @@ export function readEvent(r: Reader) {
         return e;
       }
       const kind = code & 7;
-      if (!variants[kind]) throw Error("Invalid hit");
+      if (kind >= 7 || !variants[kind]) throw Error("Invalid hit");
       const e: Effect = { type, ...tileCenter(r.uint(COLS * ROWS - 1)), kind };
       if (who) e.who = who;
       if (code & 8) e.burst = { who, tx: r.int(), ty: r.int() };
