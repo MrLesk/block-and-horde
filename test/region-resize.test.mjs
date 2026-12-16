@@ -74,7 +74,7 @@ function checkResize(players, grow, regions = targetRegions(players), expected =
     "rockets",
     "wave",
     "kills",
-    "wood",
+    "packs",
     "peak",
     "nextId",
     "spawned",
@@ -89,8 +89,8 @@ function checkResize(players, grow, regions = targetRegions(players), expected =
       .sort(([a], [b]) => a - b);
   assert.deepEqual(tickets(pieces), tickets(l.owners.map((o) => o.copy(o.worker))));
   assert.equal(
-    pieces.reduce((n, c) => n + c.m.coins, 0),
-    original.wood,
+    pieces.flatMap((c) => c.w.players).reduce((n, p) => n + p.wood, 0),
+    original.players.reduce((n, p) => n + p.wood, 0),
   );
   assert.equal(
     pieces.reduce((n, c) => n + c.m.cap + c.w.zombies.length, 0),
@@ -203,7 +203,10 @@ test("more volunteers can take a full roster to 100 areas without losing any sta
     const check = fold(next, structuredClone(parts), ids);
     assert.deepEqual(check.players, w.players);
     assert.equal(check.spawning, w.spawning);
-    assert.equal(check.wood, w.wood);
+    assert.deepEqual(
+      check.players.map((p) => p.wood),
+      w.players.map((p) => p.wood),
+    );
     assert.equal(
       parts.reduce((n, c) => n + c.m.cap + c.w.zombies.length, 0),
       ACTIVE_LIMIT,

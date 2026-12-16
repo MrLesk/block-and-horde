@@ -1,3 +1,4 @@
+import { areaResults } from "../match.ts";
 import { LEASE_MS } from "../session.ts";
 import { AreaClock, type Drain } from "./clock.ts";
 import { Directory } from "./layout.ts";
@@ -192,6 +193,9 @@ function handle(c: Command) {
     case "leave":
       rt.leave(c.id);
       break;
+    case "friendly":
+      if (rt.sector) rt.sector.w.friendlyFire = c.enabled;
+      break;
     case "skip":
       rt.sector?.waves.early();
       break;
@@ -213,6 +217,9 @@ function handle(c: Command) {
     case "seal":
       stop = c.drain;
       break;
+    case "scores":
+      scope.postMessage({ op: "scores", rows: areaResults(rt) });
+      return;
     case "inspect":
       scope.postMessage({ op: "inspection", value: reading(rt) });
       return;

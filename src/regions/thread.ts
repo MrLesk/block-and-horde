@@ -1,3 +1,4 @@
+import type { ResultRow } from "../match.ts";
 import { camera, Viewer } from "./interest.ts";
 import { MAX_FRAME } from "./codec.ts";
 import { receiveView, runtimeStats, type RuntimePort } from "./runtime.ts";
@@ -114,6 +115,7 @@ export class Coordinator {
   private archive?: Archive;
   private finish?: () => void;
   frozen?: Promise<void>;
+  private scores: ((rows: ResultRow[]) => void)[] = [];
   private reports: ((v?: Reading) => void)[] = [];
   private tests: ((a: Archive) => void)[] = [];
 
@@ -211,6 +213,9 @@ export class Coordinator {
       }
       case "sealed":
         return this.hooks.sealed(res.id, res.value);
+      case "scores":
+        this.scores.shift()?.(res.rows);
+        return;
       case "inspection":
         this.reports.shift()?.(res.value);
         return;
@@ -275,6 +280,9 @@ export class Coordinator {
   spectate(direction: -1 | 1) {
     this.post({ op: "spectate", direction });
   }
+  friendlyFire(enabled: boolean) {
+    this.post({ op: "friendly", enabled });
+  }
   skip() {
     this.post({ op: "skip" });
   }
@@ -305,6 +313,11 @@ export class Coordinator {
   }
   drain(drain: Drain) {
     this.post({ op: "seal", drain });
+  }
+  results(done: (rows: ResultRow[]) => void) {
+    if (this.closed || this.stopping) return;
+    this.scores.push(done);
+    this.post({ op: "scores" });
   }
   inspect(done: (value?: Reading) => void) {
     if (this.closed || this.stopping) return;
@@ -347,6 +360,7 @@ export class Coordinator {
     clearTimeout(this.watchdog);
     this.finish?.();
     this.finish = undefined;
+    this.scores.length = 0;
     this.reports.length = 0;
     for (const resolve of this.tests.splice(0)) resolve({ copies: [] });
   }

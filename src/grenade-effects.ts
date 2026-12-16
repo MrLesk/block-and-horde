@@ -3,7 +3,6 @@ import { surface } from "./scenery.ts";
 
 const { radius, flight } = equipment[GRENADE];
 const circle = Math.PI * 2;
-const frames: HTMLCanvasElement[] = [];
 const size = radius + 16;
 const steps = 16;
 
@@ -64,10 +63,13 @@ function burstFrame(index: number, toxic: boolean) {
   return c.canvas;
 }
 
+// Build the two short sequences with the other sprites, before play.
+const frames = Array.from({ length: 2 * steps }, (_, i) => burstFrame(i % steps, i >= steps));
+
 export function drawBurst(c: CanvasRenderingContext2D, x: number, y: number, t: number, reach: number) {
   const index = Math.min(steps - 1, Math.floor(t * steps));
   const toxic = reach === gore.radius;
-  const frame = (frames[index + (toxic ? steps : 0)] ??= burstFrame(index, toxic));
+  const frame = frames[index + (toxic ? steps : 0)];
   c.globalAlpha = Math.min(1, (1 - t) * 1.6);
   const scaled = Math.round((size * reach) / radius);
   c.drawImage(frame, x - scaled, y - scaled, scaled * 2, scaled * 2);

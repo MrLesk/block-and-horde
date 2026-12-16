@@ -1,3 +1,4 @@
+import { roleSprite, type Role } from "./roles.ts";
 import {
   BUILD_RANGE,
   gore,
@@ -34,7 +35,9 @@ import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { defenses } from "./defenses.ts";
 import { COLOSSUS, LASHER } from "./infected.ts";
-import { colors, undead, raised } from "./zombie-art.ts";
+import { colors, undead, raised, snarl, chomp } from "./zombie-art.ts";
+import { Bites, windingUp } from "./bite-effects.ts";
+import { RescueArrow } from "./rescue.ts";
 import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
@@ -85,6 +88,8 @@ const markers = new Map(
     return [badge, c.canvas] as const;
   }),
 );
+const READY = 2,
+  ATTACK = 3;
 function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
   const hero = kind < 0;
   const [g, G, h, t, T] = colors[Math.max(0, kind)];
@@ -131,10 +136,27 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
     ctx.translate(width, 0);
     ctx.scale(-1, 1);
   }
-  const windup = big && stride === 2;
-  const grid = hero ? body : windup ? raised : undead[kind];
-  if (windup) stride = 0;
+  const ready = stride === READY,
+    attacking = stride === ATTACK;
+  const grid = hero
+    ? body
+    : big && ready
+      ? raised
+      : kind === 0 && ready
+        ? snarl
+        : kind === 0 && attacking
+          ? chomp
+          : undead[kind];
+  if (ready || attacking) stride = 0;
   const offset = hero ? 4 : Math.ceil((width - Math.max(...grid.map((row) => row.length))) / 2);
+  if (attacking) {
+    // A one-pixel rim keeps the lunging attacker visible in a packed group.
+    ctx.fillStyle = "#ff482f";
+    grid.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++)
+        if (row[i] === "#") ctx.fillRect(i + offset - 1, height - 3 - grid.length + j, 3, 3);
+    });
+  }
   grid.forEach((row, j) => {
     const foot = j >= grid.length - 3;
     for (let i = 0; i < row.length; i++) {
@@ -157,6 +179,20 @@ export function pose(kind: number, face: number, step: number, flash: boolean) {
   if (!sheets.has(key)) sheets.set(key, sprite(kind, face < 0, step, flash));
   return sheets.get(key)!;
 }
+// Stamp a small prepainted patch for each casualty, even during a chain.
+const splashes = Array.from({ length: 10 }, (_, i) => {
+  const c = surface(23, 13);
+  for (let j = 0; j < 20; j++) {
+    c.fillStyle = i < 8 ? (j % 3 ? "#652435ad" : "#922631c0") : "#543627";
+    c.fillRect(
+      Math.floor(Math.random() * 18),
+      Math.floor(Math.random() * 10),
+      1 + Math.floor(Math.random() * 5),
+      1 + Math.floor(Math.random() * 3),
+    );
+  }
+  return c.canvas;
+});
 type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number };
 type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun };
 type Float = { x: number; y: number; color: string; msg: string; start: number };
@@ -178,7 +214,8 @@ export class Arena {
   labels: Float[] = [];
   bursts: (Burst & { radius: number })[] = [];
   tumbles: Tumble[] = [];
-  lashes: (Burst & { tx: number; ty: number })[] = [];
+  readonly bites = new Bites();
+  readonly rescue = new RescueArrow();
   flash = 0;
   shake = 0;
   last = 0;
@@ -215,6 +252,7 @@ export class Arena {
     this.resize();
   }
   resize() {
+    this.rescue.resize();
     this.viewWidth = this.canvas.parentElement?.clientWidth || window.innerWidth;
     // Give the player room above the two rows on short phones. Extend the
     // canvas upward so the network camera and rendering keep the same center.
@@ -242,7 +280,8 @@ export class Arena {
     this.labels = [];
     this.bursts = [];
     this.tumbles = [];
-    this.lashes = [];
+    this.bites.clear();
+    this.rescue.target = undefined;
     this.last = 0;
     this.flash = 0;
     this.shake = 0;
@@ -274,14 +313,12 @@ export class Arena {
       if (e.who === own) this.labels.push({ x, y: y - 16, msg: e.msg!, start: now, color: "#fff293" });
       return;
     }
-    if ((type === "ouch" || type === "down") && e.tx !== undefined && e.ty !== undefined) {
-      if (this.lashes.length >= 24) this.lashes.shift();
-      this.lashes.push({ x: e.tx, y: e.ty - 9, tx: x, ty: y - 6, start: now });
-    }
+    if (type === "ouch" || type === "down") this.bites.add(e, own, now);
     if (type === "burst") {
       if (this.bursts.length >= 24) this.bursts.shift();
       this.bursts.push({ x, y, start: now, radius: e.radius! });
-      if (e.msg) this.labels.push({ x, y: y - 10, msg: e.msg, start: now, color: "#ffe077" });
+      if (e.msg && this.labels.length < 12)
+        this.labels.push({ x, y: y - 10, msg: e.msg, start: now, color: "#ffe077" });
       if (
         e.radius !== gore.radius &&
         x >= this.x &&
@@ -330,16 +367,8 @@ export class Arena {
       this.shake = now + 115;
     }
     if (type === "kill" || type === "break") {
-      const floor = this.stains;
-      for (let j = 0; j < 20; j++) {
-        floor.fillStyle = blood ? (j % 3 ? "#652435ad" : "#922631c0") : "#543627";
-        floor.fillRect(
-          Math.floor(x + Math.random() * 18 - 9),
-          Math.floor(y + Math.random() * 10 - 5),
-          1 + Math.floor(Math.random() * 5),
-          1 + Math.floor(Math.random() * 3),
-        );
-      }
+      const stamp = blood ? (x * 7 + y * 13 + (x >> 3)) & 7 : 8 + ((x + y) & 1);
+      this.stains.drawImage(splashes[stamp], x - 9, y - 5);
     }
     if (this.dense && type === "wood") return;
     if (["wood", "place", "repair", "remove", "revive", "break"].includes(type)) {
@@ -479,6 +508,7 @@ export class Arena {
     labelFor: (id: number) => string,
     predicted?: Player,
     guest = false,
+    roleFor?: (id: number) => Role,
   ) {
     const { touch, targeting, salvage, plan, watching } = preview;
     const dt = this.last ? Math.max(0, Math.min(50, now - this.last)) : 16;
@@ -618,15 +648,33 @@ export class Arena {
       this.nameY.fill(-100);
     }
     let hovered: { id: number; x: number; y: number; badge: Badge } | undefined;
+    this.bites.expire(now);
     for (const { x, y, z, p } of actors) {
       if (z) {
-        const face = z.from % COLS === z.x ? Math.sign(local.x - x) : z.x - (z.from % COLS);
+        const big = z.kind === COLOSSUS;
+        const hit = this.bites.attacker(z);
+        const ready = !hit && !this.reduced && (big ? z.delay > 0 && z.delay <= 9 : windingUp(g, z, local));
+        const face = hit
+          ? hit.dx
+          : ready || z.from % COLS === z.x
+            ? Math.sign(local.x - x)
+            : z.x - (z.from % COLS);
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
-        const big = z.kind === COLOSSUS;
-        const windup = big && !this.reduced && z.delay > 0 && z.delay <= 9;
-        const image = pose(z.kind, face, windup ? 2 : stride, z.hit > 0);
-        c.drawImage(image, x - Math.floor(image.width / 2), y - image.height + 3 + (big ? S / 2 : 0));
+        const image = pose(z.kind, face, hit ? ATTACK : ready ? READY : stride, z.hit > 0);
+        let left = x - Math.floor(image.width / 2),
+          top = y - image.height + 3 + (big ? S / 2 : 0);
+        if (hit && !this.reduced) {
+          const age = Math.max(0, now - hit.start);
+          const reach =
+            (big ? 7 : z.kind === LASHER ? 2 : 4) * Math.min(1, 0.4 + age / 60, (230 - age) / 150);
+          left += Math.round(hit.dx * reach);
+          top += Math.round(hit.dy * reach);
+        } else if (ready && !big) {
+          left -= face * 2;
+          top -= 1;
+        }
+        c.drawImage(image, left, top);
         if (big) {
           c.fillStyle = ink;
           c.fillRect(x - 17, y - 38, 34, 5);
@@ -646,8 +694,7 @@ export class Arena {
           c.fillRect(x - 4, y - 13, 9, 3);
           c.fillStyle = "#4bf790";
           c.fillRect(x - 8, y - 4, Math.floor((16 * p.revive) / REVIVE_TICKS), 2);
-          if (!dense || (local.x - x) ** 2 + (local.y - y) ** 2 < 36 ** 2)
-            this.text("Revive", x, y - 18, "#ffcee0");
+          if ((local.x - x) ** 2 + (local.y - y) ** 2 < 36 ** 2) this.text("Revive", x, y - 18, "#ffcee0");
           continue;
         }
         const my = p.id === own;
@@ -758,6 +805,8 @@ export class Arena {
             c.fillRect(x - 3, y + 1, 7, 3);
             c.fillStyle = marker;
             c.fillRect(x - 2, y + 2, 5, 1);
+            const role = roleFor?.(p.id);
+            if (role === "host" || role === "both") c.drawImage(roleSprite(role), x - 6, y - 31, 12, 10);
             if (badge && viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
               hovered = { id: p.id, x, y, badge };
             }
@@ -778,34 +827,13 @@ export class Arena {
         c.fillRect(px - 1, py - 25, 3, 2);
         c.fillRect(px, py - 23, 1, 1);
         if (w.players.length > 1) {
-          this.nameTag(labelFor(p.id), x, y, marker, badge, side);
+          this.nameTag(labelFor(p.id), x, y, marker, badge, side, roleFor?.(p.id));
           this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
           c.fillStyle = ink;
           c.fillRect(x - 8, y + 5, 16, 3);
           c.fillStyle = marker;
           c.fillRect(x - 7, y + 6, Math.round(p.health * 0.14), 1);
         }
-      }
-    }
-    if (this.lashes.length) {
-      this.lashes = this.lashes.filter((f) => now - f.start < 240);
-      for (const f of this.lashes) {
-        const t = Math.max(0, (now - f.start) / 240);
-        const reach = this.reduced ? 1 : Math.min(1, 1.35 - t);
-        const tx = f.x + (f.tx - f.x) * reach,
-          ty = f.y + (f.ty - f.y) * reach;
-        c.beginPath();
-        c.moveTo(f.x, f.y);
-        c.quadraticCurveTo((f.x + tx) / 2, (f.y + ty) / 2 - 12 * (1 - t), tx, ty);
-        c.strokeStyle = ink;
-        c.lineWidth = 4;
-        c.stroke();
-        c.strokeStyle = "#ff5ab2";
-        c.lineWidth = 2;
-        c.stroke();
-        c.lineWidth = 1;
-        c.fillStyle = "#fff1bc";
-        c.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
       }
     }
     if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);
@@ -839,6 +867,9 @@ export class Arena {
       c.fillStyle = f.color;
       c.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
+    if (viewer.health && !watching && !paused && this.rescue.target)
+      this.rescue.draw(c, now, center, this.rescue.target, this, (this.cropTop * U) / this.viewHeight);
+    this.bites.draw(c, now, this.reduced, center);
     this.areaOverlay?.(c, "labels");
     this.labels = this.labels.filter((a) => now - a.start < 700);
     for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
@@ -849,10 +880,20 @@ export class Arena {
         Math.round(center.y),
         "#ffda59",
         badges[pathFor(watching.id)],
+        undefined,
+        roleFor?.(watching.id),
       );
     } else if (dense && viewer.health) {
       if (hovered)
-        this.nameTag(labelFor(hovered.id), hovered.x, hovered.y, hovered.badge.color, hovered.badge);
+        this.nameTag(
+          labelFor(hovered.id),
+          hovered.x,
+          hovered.y,
+          hovered.badge.color,
+          hovered.badge,
+          undefined,
+          roleFor?.(hovered.id),
+        );
       const x = Math.round(center.x),
         y = Math.round(center.y);
       c.fillStyle = ink;
@@ -908,15 +949,24 @@ export class Arena {
       c.globalAlpha = 1;
     }
   }
-  private nameTag(label: string, x: number, y: number, color: string, badge?: Badge, side?: number) {
+  private nameTag(
+    label: string,
+    x: number,
+    y: number,
+    color: string,
+    badge?: Badge,
+    side?: number,
+    role?: Role,
+  ) {
     this.ctx.font = "12px Jersey";
     // Reserve the icon and its gap as part of the name. A single hovered
     // or watched name in a crowd doesn't need collision avoidance.
-    const offset = badge ? 7 : 0;
+    const offset = (badge ? 7 : 0) + (role ? 6 : 0);
     const half = Math.ceil(Math.min(64, this.ctx.measureText(label).width) / 2) + 2 + offset;
     let baseline = y - 25;
     if (side !== undefined) [x, baseline] = this.placeName(x, y, half, side);
     if (badge) this.ctx.drawImage(markers.get(badge)!, x - half + 1, baseline - 10);
+    if (role) this.ctx.drawImage(roleSprite(role), x - half + (badge ? 14 : 0), baseline - 10, 12, 10);
     this.text(label, x + offset, baseline, color, 64);
   }
   private placeName(x: number, y: number, half: number, side: number) {

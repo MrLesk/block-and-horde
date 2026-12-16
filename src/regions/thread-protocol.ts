@@ -1,3 +1,4 @@
+import type { ResultRow } from "../match.ts";
 import type { Sample } from "../wire.ts";
 import type { Drain } from "./clock.ts";
 import type { Layout } from "./layout.ts";
@@ -28,7 +29,8 @@ export type Command =
   | { op: "spectate"; direction: -1 | 1 }
   | { op: "join"; id: number; via: number; area: number }
   | { op: "enter" | "leave" | "mute"; id: number }
-  | { op: "skip" | "resume" | "inspect" | "ping" }
+  | { op: "friendly"; enabled: boolean }
+  | { op: "skip" | "resume" | "inspect" | "scores" | "ping" }
   | { op: "scout"; id: number; growing: boolean }
   | { op: "seal"; drain: Drain }
   | { op: "freeze"; live: boolean }
@@ -48,6 +50,7 @@ export type Response =
   | { op: "ready" }
   | { op: "delivery"; packets: Delivery[]; progress?: Progress; received: number; bytes: number }
   | { op: "sealed"; id: number; value: Seal }
+  | { op: "scores"; rows: ResultRow[] }
   | { op: "inspection"; value?: Reading }
   | { op: "frozen" | "test"; value: Archive }
   | { op: "error"; reason: string; archive?: Archive };

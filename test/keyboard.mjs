@@ -60,5 +60,66 @@ export async function checkKeyboard(a) {
   assert.equal((await command()).dx, 0);
   await a.evaluate(() => delete document.hasFocus);
   await a.keyboard.up("ArrowLeft");
+  await a.evaluate(() => {
+    lab.launch();
+    Object.assign(lab.game.w, { wave: 1, intermission: 0, spawning: 1, countdown: 1000 });
+  });
+  await a.keyboard.down("KeyD");
+  await a.keyboard.down("ArrowDown");
+  const path = await a.evaluate(() => {
+    const p = lab.game.w.players[0];
+    const path = [[p.x, p.y]];
+    lab.game.w.spawning = 0;
+    for (let i = 0; i < 6; i++) {
+      if (i === 3) lab.game.w.intermission = 1;
+      lab.step();
+      path.push([p.x, p.y]);
+    }
+    return path;
+  });
+  for (let i = 1; i < path.length; i++) {
+    assert.deepEqual(
+      path[i],
+      path[i - 1].map((v) => v + 2),
+      "no missed step at either wave boundary",
+    );
+  }
+  await a.keyboard.up("KeyD");
+  assert.equal((await command()).dy, 1);
+  await a.keyboard.up("ArrowDown");
+  assert.equal((await command()).dy, 0);
+  // The desktop inventory leaves the center open for aiming. All ten
+  // targets stay clickable and clear of the active ammo and key hints.
+  const original = a.viewportSize();
+  for (const [width, height] of [
+    [1280, 720],
+    [960, 550],
+    [720, 480],
+  ]) {
+    await a.setViewportSize({ width, height });
+    await a.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    const fit = await a.evaluate(() => {
+      const rect = (id) => document.getElementById(id).getBoundingClientRect();
+      const left = rect("weapons"),
+        stock = rect("selected"),
+        right = rect("defenses");
+      return {
+        aligned: left.top === right.top && left.top === stock.top && left.height <= 74,
+        separate: left.right < stock.left && stock.right < right.left && right.right <= innerWidth,
+        targets: [...document.querySelectorAll("#slots button")].filter((button) => {
+          const b = button.getBoundingClientRect();
+          return (
+            b.width >= 40 &&
+            b.bottom <= innerHeight &&
+            button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+          );
+        }).length,
+      };
+    });
+    assert.deepEqual(fit, { aligned: true, separate: true, targets: 10 }, "desktop inventory at " + width);
+  }
+  await a.setViewportSize(original);
   await a.evaluate(() => lab.launch());
 }

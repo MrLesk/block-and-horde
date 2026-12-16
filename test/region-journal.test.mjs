@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Game, FORTIFIED, coord, idle, checksum } from "../src/game.ts";
 import { Directory, assign } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
-import { rowCount, splitWorld } from "../src/regions/state.ts";
+import { splitWorld } from "../src/regions/state.ts";
 import { fold } from "../src/regions/recovery.ts";
 import { Journal, Standby, WINDOW } from "../src/regions/journal.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
@@ -122,7 +122,7 @@ test("the latest standby can complete a player handoff even if either leader van
       );
       assert.equal(w.players.length, 2);
       assert.equal(w.players[0].x, coord(41) + 5 + (t ? 3 : 0));
-      assert.equal(w.wood, 24);
+      assert.ok(w.players.every((p) => p.wood === 24));
     }
     pending = next;
     acks = replies;
@@ -162,7 +162,7 @@ test("unchanged walker timers cost no public bytes and a dense region is recover
   assert.equal(checksum(x), checksum(y));
 });
 
-test("100 areas can pay for one of two competing walls in one round trip with five donors", () => {
+test("100 areas settle competing personal purchases and a refund after recovery", () => {
   const regions = Array.from({ length: 100 }, (_, i) => ({
     left: Math.floor((i % 10) * 8.4),
     right: Math.floor(((i % 10) + 1) * 8.4),
@@ -178,43 +178,25 @@ test("100 areas can pay for one of two competing walls in one round trip with fi
     ],
   });
   const w = new Game([1, 2], 421).w;
-  w.wood = 5;
+  for (const p of w.players) p.wood = 5;
   w.walls = [];
   for (const [i, p] of w.players.entries()) {
     p.x = coord(3);
     p.y = coord(2 + 6 * i);
   }
   const parts = splitWorld(w, d);
-  const donors = [70, 80, 90, 98, 99];
-  for (const [i, part] of parts.entries()) part.m.coins = part.w.wood = Number(donors.includes(i));
-  const space = parts.map((p) => rowCount(p.w, p.m).space);
-  const areas = [0, 10, ...donors].map((a) => new Sector(a, d, parts[a]));
-  const [a, b] = areas;
-  for (const s of [a, b]) {
-    s.run({ [s.w.players[0].id]: { ...idle(), action: 1, slot: FORTIFIED, ay: 24 } }, [], {
-      players: [],
-      zombies: [],
-      crates: [],
-      focus: [],
-      space,
-    });
-    const pending = Object.values(s.m.jobs)[0];
-    assert.equal(pending.waiting.length, 5);
-    assert.deepEqual(pending.waiting.slice().sort(), donors);
-  }
-  function round() {
-    const out = areas.flatMap((s) => s.mail.batch().out);
-    for (const s of areas)
-      s.receive(
-        out.filter((e) => e.to === s.area),
-        { players: [], zombies: [], crates: [], focus: [], space },
-      );
-    return out.map((e) => e.op);
-  }
-  const requests = round();
-  assert.equal(requests.filter((e) => e.k === "borrow").length, 10);
-  // A checkpoint after the donors paid but before either builder saw
-  // a reply must restore both the locks and each transfer exactly once.
+  const a = new Sector(0, d, parts[0]),
+    b = new Sector(10, d, parts[10]);
+  // Both players order the block at (3,6). Only the owning area
+  // commits it. Recover with the rejected buyer's refund still in flight.
+  a.run({ 1: { ...idle(), action: 1, slot: FORTIFIED, ay: 48 } });
+  b.run({ 2: { ...idle(), action: 1, slot: FORTIFIED, ay: -24 } });
+  const requests = a.mail.batch().out.filter((e) => e.to === 10);
+  assert.equal(requests.filter((e) => e.op.k === "construct").length, 1);
+  assert.deepEqual([a.w.players[0].wood, b.w.players[0].wood], [0, 0]);
+  b.receive([...requests, ...requests]);
+  b.settle();
+  assert.equal(b.m.out.filter((e) => e.op.gift?.k === "refund").length, 1);
   const snapshot = parts.map((part) => {
     const j = new Journal(),
       copy = new Standby();
@@ -222,18 +204,12 @@ test("100 areas can pay for one of two competing walls in one round trip with fi
     return copy.snapshot();
   });
   const result = fold(d, snapshot, [1, 2]);
-  assert.equal(result.wood, 0);
+  assert.deepEqual(
+    result.players.map((p) => p.wood),
+    [5, 0],
+  );
   assert.equal(result.walls.length, 1);
-  const replies = round().filter((e) => e.k === "pledge");
-  assert.equal(replies.length, 10);
-  assert.equal(
-    replies.reduce((n, r) => n + r.n, 0),
-    5,
-  );
-  assert.equal(a.w.walls.length + b.w.walls.length, 1);
-  assert.ok(
-    parts.every((p) => !p.m.coins && !Object.keys(p.m.locks).length && !Object.keys(p.m.jobs).length),
-  );
+  assert.equal(result.walls[0].who, 2);
 });
 
 test("a camera can reuse one exact saved page after newer changes without going beyond the window", () => {

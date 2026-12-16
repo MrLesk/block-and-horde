@@ -19,7 +19,8 @@ import {
 export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
 export { variants, zombieKind, dropsCrate } from "./infected.ts";
 
-export const HZ = 30;
+import { ACTIVE_LIMIT, HZ, openingPack, waveBudget, wavePace } from "./wave-budget.ts";
+export { ACTIVE_LIMIT, HZ, waveBudget };
 export const WALK_STEP = 3;
 export const OPENING_TICKS = 15 * HZ,
   BREAK_TICKS = 10 * HZ;
@@ -28,13 +29,13 @@ export const CRATE_TICKS = 12 * HZ,
   CRATE_HEALTH = 25,
   RAPID_TICKS = 5 * HZ;
 export const WALL_HP = 360,
-  BUILD_RANGE = 88,
-  ACTIVE_LIMIT = 1400;
+  BUILD_RANGE = 88;
 const AUTO_RANGE = 10 * S,
   SAFE_DISTANCE = 10,
   CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
-export const KILLS_PER_PLANK = 4,
+export const KILLS_PER_PLANK = 5,
   PLANKS_PER_PLAYER = 24,
+  PLANK_LIMIT = 2 * PLANKS_PER_PLAYER,
   CLEAR_PLANKS = 6,
   REVIVE_TICKS = 2 * HZ;
 export const PISTOL = 0,
@@ -60,6 +61,8 @@ export const equipment = [
     stock: "ammo",
     capacity: 60,
     refill: 32,
+    crate: 32,
+    shared: 4,
   },
   { name: "Barricade", icon: "barricade", after: 0, cost: 2, hp: WALL_HP, repair: 190, salvage: 1 },
   { name: "Fortified wall", icon: "fortified", after: 0, cost: 5, hp: 1000, repair: 300, salvage: 2 },
@@ -70,6 +73,8 @@ export const equipment = [
     stock: "grenades",
     capacity: 3,
     refill: 1,
+    crate: 2,
+    shared: 0,
     flight: 14,
     radius: 5 * S,
     damage: 3,
@@ -87,6 +92,8 @@ export const equipment = [
     stock: "shells",
     capacity: 20,
     refill: 10,
+    crate: 10,
+    shared: 1,
   },
   {
     name: "Spike wall",
@@ -112,6 +119,8 @@ export const equipment = [
     stock: "rockets",
     capacity: 5,
     refill: 2,
+    crate: 2,
+    shared: 0,
   },
   {
     name: "Blast wall",
@@ -137,6 +146,8 @@ export const equipment = [
     stock: "belt",
     capacity: 180,
     refill: 84,
+    crate: 84,
+    shared: 10,
   },
 ] as const;
 export type Slot = Gun | Structure | typeof GRENADE;
@@ -227,8 +238,13 @@ export type Player = {
   walk: number;
   revive: number;
   kills: number;
+  built: number;
+  looted: number;
+  wood: number;
+  packs: number;
   rapid?: number;
 };
+export type Builder = Pick<Player, "id" | "x" | "y" | "wood" | "built">;
 export type Zombie = {
   id: number;
   kind: number;
@@ -282,7 +298,7 @@ export type World = {
   countdown: number;
   intermission: number;
   kills: number;
-  wood: number;
+  packs: number;
   nextId: number;
   over: boolean;
   players: Player[];
@@ -292,13 +308,29 @@ export type World = {
   rockets: Rocket[];
   crates: Crate[];
   lastDrop?: number;
+  lastTier?: number;
+  combo?: { start: number; kills: number };
+  friendlyFire: boolean;
 };
 export const crateLimit = (w: World) => Math.min(16, 2 + w.peak);
-// Shorten the gap for groups, even if a friend just joined. A crate can
-// never pay for its own immediate replacement in a chain of explosions.
-export const canDrop = (w: World, active = w.crates.length) =>
+// A quick streak can earn two extra drops during the ordinary cooldown.
+// Higher tiers can bypass the timer once, never the spacing or live limit.
+export function crateTier(w: World) {
+  // Checkpoints and neighboring areas can share the previous window.
+  const prior = w.combo && w.tick - w.combo.start < 2 * HZ ? w.combo : undefined;
+  const n = (prior?.kills ?? 0) + 1;
+  w.combo = { start: prior?.start ?? w.tick, kills: n };
+  return n >= 16 ? 2 : n >= 6 ? 1 : 0;
+}
+export const canDrop = (w: World, active = w.crates.length, tier = 0) =>
   active < crateLimit(w) &&
-  (w.lastDrop === undefined || w.tick - w.lastDrop >= CRATE_GAP / Math.sqrt(w.peak));
+  (w.lastDrop === undefined ||
+    tier > (w.lastTier ?? 0) ||
+    w.tick - w.lastDrop >= CRATE_GAP / Math.sqrt(w.peak));
+export function recordDrop(w: World, tier: number) {
+  w.lastDrop = w.tick;
+  w.lastTier = tier;
+}
 export type Effect = {
   type:
     | "place"
@@ -378,15 +410,6 @@ class Routes {
 }
 const directRoutes = new Routes();
 export const wallCell = (w: Pick<Wall, "x" | "y">) => idx(w.x, w.y);
-// Every fighter brings the full opening wave. Beyond six players, the extra
-// horde grows with the perimeter of a group sharing the same arena.
-export function waveBudget(wave: number, players: number) {
-  const extra = Math.floor((wave - 1) * 10 + Math.pow(wave - 1, 1.67) * 1.6);
-  return 38 * players + Math.floor(extra * Math.min(players, Math.sqrt(6 * players)));
-}
-// Only new rewards stop at this limit. Salvage still returns wood and a
-// smaller team keeps everything it saved before someone left.
-export const plankLimit = (w: World) => PLANKS_PER_PLAYER * (1 + w.peak);
 export const living = (w: World) => w.players.filter((p) => p.health > 0);
 
 export function cleanInput(c: Partial<Command> | null): Command {
@@ -437,7 +460,8 @@ export class Game {
       countdown: 0,
       intermission: OPENING_TICKS,
       kills: 0,
-      wood: PLANKS_PER_PLAYER,
+      packs: 0,
+      friendlyFire: false,
       nextId: 1,
       over: false,
       players: [],
@@ -554,6 +578,10 @@ export class Game {
       walk: 0,
       revive: 0,
       kills: 0,
+      built: 0,
+      looted: 0,
+      wood: PLANKS_PER_PLAYER,
+      packs: w.packs,
     });
     if (w.players.length > w.peak) {
       // A late join increases the remaining load immediately, without replaying the elapsed wave.
@@ -580,7 +608,7 @@ export class Game {
     w.intermission = 0;
     w.countdown = 0;
     this.events.push({ type: "wave", x: 0, y: 0 });
-    const opening = Math.min(w.spawning, (16 + Math.min(68, w.wave * 4)) * w.peak, ACTIVE_LIMIT);
+    const opening = Math.min(w.spawning, openingPack(w.wave, w.peak));
     this.spawnBatch(opening, true);
   }
   // Chessboard distance to the nearest living player. Two sweeps are enough
@@ -729,7 +757,7 @@ export class Game {
       !this.occupiedByPlayer(x, y)
     );
   }
-  plan(p: Player, c: Command): Plan {
+  plan(p: Builder, c: Command): Plan {
     const x = grid(p.x + c.ax),
       y = grid(p.y + c.ay);
     const kind = isStructure(c.slot) ? c.slot : BARRICADE;
@@ -741,39 +769,43 @@ export class Game {
       if (existing.fuse) return { ...existing, existing, error: "Already triggered" };
       const error =
         c.action === 2
-          ? undefined
+          ? existing.who && existing.who !== p.id
+            ? "Only the builder can salvage"
+            : undefined
           : existing.hp >= equipment[existing.kind].hp
             ? "Already repaired"
-            : this.w.wood < 1
+            : p.wood < 1
               ? "Need 1 plank"
               : undefined;
       return { ...existing, existing, error };
     }
     if (c.action === 2) return { ...plan, error: "Aim at a wall" };
     const cost = equipment[kind].cost;
-    if (this.w.wood < cost) return { ...plan, error: "Need " + cost + " planks" };
-    if (!this.canPlace(x, y)) return { ...plan, error: "Space blocked" };
+    if (p.wood < cost) return { ...plan, error: "Need " + cost + " planks" };
+    if (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)) return { ...plan, error: "Space blocked" };
     return plan;
   }
   build(p: Player, c: Command) {
+    const msg = this.construct(p, c);
+    if (msg) this.events.push({ type: "error", x: p.x, y: p.y, who: p.id, msg });
+  }
+  construct(p: Builder, c: Command) {
     const { x, y, kind, existing, error } = this.plan(p, c);
     const item = equipment[kind];
     const at = { x: coord(x), y: coord(y), who: p.id };
-    if (error) {
-      this.events.push({ ...at, type: "error", msg: error });
-      return;
-    }
+    if (error) return error;
     if (existing && c.action === 2) {
       this.remove(existing);
-      this.w.wood += item.salvage;
+      p.wood += item.salvage;
       this.events.push({ ...at, type: "remove", msg: "+" + item.salvage });
     } else if (existing) {
       existing.hp = Math.min(item.hp, existing.hp + item.repair);
-      this.w.wood--;
+      p.wood--;
       this.events.push({ ...at, type: "repair" });
     } else {
       this.place(x, y, kind, p.id);
-      this.w.wood -= item.cost;
+      p.wood -= item.cost;
+      p.built++;
       this.events.push({ ...at, type: "place", msg: "-" + item.cost });
     }
   }
@@ -951,7 +983,7 @@ export class Game {
   }
   shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
     const max = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
-    const { first, second, reach } = this.hits(this.trace(p, ux, uy, max), p.x, p.y, ux, uy, max, gun);
+    const { first, second, reach } = this.hits(this.trace(p, ux, uy, max), p.x, p.y, ux, uy, max, gun, p.id);
     (preview ?? this.events).push({
       type: "fire",
       gun,
@@ -974,12 +1006,13 @@ export class Game {
     uy: number,
     max: number,
     gun: Gun,
+    who: number,
     start = 0,
     skip = -1,
   ) {
     const pierces = gun === PULSE || gun === MINIGUN;
-    let first: Zombie | undefined,
-      second: Zombie | undefined,
+    let first: Zombie | Player | undefined,
+      second: Zombie | Player | undefined,
       near = max,
       far = max;
     for (const z of candidates) {
@@ -1008,10 +1041,32 @@ export class Game {
         second = z;
       }
     }
+    // A player belongs to exactly one area. Only that area can accept
+    // a hit. Do not spend a hit on the shooter or a downed teammate.
+    if (this.w.friendlyFire)
+      for (const p of this.w.players) {
+        if (!p.health || p.id === who) continue;
+        const dx = p.x - x,
+          dy = p.y - y,
+          along = dx * ux + dy * uy;
+        if (along <= 0 || along < start || along >= far || Math.abs(dx * uy - dy * ux) > 6) continue;
+        if (along < near) {
+          if (pierces) {
+            far = near;
+            second = first;
+          }
+          near = along;
+          first = p;
+        } else if (pierces) {
+          far = along;
+          second = p;
+        }
+      }
     const reach = second ? far : first ? near : max;
-    return { first, second, reach };
+    return { first, second, reach, near };
   }
-  protected impact(z: Zombie, p: Player | undefined, gun: Gun, ux: number, uy: number) {
+  protected impact(z: Zombie | Player, p: Player | undefined, gun: Gun, ux: number, uy: number) {
+    if ("health" in z) return this.friendlyHit(z, equipment[gun].damage);
     const w = this.w;
     this.damageZombie(z, equipment[gun].damage, p);
     if (z.hp > 0 && !variants[z.kind].heavy) {
@@ -1028,6 +1083,11 @@ export class Game {
         this.shift(z, ni);
       z.delay += 3;
     }
+  }
+  // Teammate damage cannot score kills or earn rewards. A short grace
+  // period makes a single volley or chain of explosions count once.
+  private friendlyHit(p: Player, damage: number) {
+    if (p.health && !p.inv) this.hurt(p, damage * 10, 9);
   }
   // All player attacks share this zombie-only damage and scoring rule.
   damageZombie(
@@ -1057,24 +1117,29 @@ export class Game {
     if (z.kind === BLOATER) this.bursts.push({ who: credit ?? 0, tx: x, ty: y });
     if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
     w.kills++;
-    if (owner) owner.kills++;
-    this.rewards(z, x, y, burst);
+    if (owner && this.creditKills(owner, 1) && !burst)
+      this.events.push({ type: "wood", x, y, who: owner.id });
+    this.rewards(z, x, y);
   }
-  protected rewards(z: Zombie, x: number, y: number, burst?: Impact) {
+  protected creditKills(p: Player, n: number) {
+    const earned = Math.floor((p.kills + n) / KILLS_PER_PLANK) - Math.floor(p.kills / KILLS_PER_PLANK);
+    p.kills += n;
+    const gain = Math.max(0, Math.min(earned, PLANK_LIMIT - p.wood));
+    p.wood += gain;
+    return gain;
+  }
+  protected rewards(z: Zombie, x: number, y: number) {
     const w = this.w;
+    const tier = crateTier(w);
     // The first kill teaches the pickup. Leave space between subsequent
     // drops so one explosion cannot cover the screen in prizes.
     if (
-      canDrop(w) &&
-      (w.kills === 1 || dropsCrate(w.seed, z.id, z.kind)) &&
+      canDrop(w, w.crates.length, tier) &&
+      (tier || w.kills === 1 || dropsCrate(w.seed, z.id, z.kind)) &&
       !w.crates.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < (3 * S) ** 2)
     ) {
-      w.lastDrop = w.tick;
+      recordDrop(w, tier);
       w.crates.push({ x, y, end: w.tick + CRATE_TICKS });
-    }
-    if (w.kills % KILLS_PER_PLANK === 0 && w.wood < plankLimit(w)) {
-      w.wood++;
-      if (!burst) this.events.push({ type: "wood", x, y });
     }
   }
   protected removeCrate(index: number) {
@@ -1094,15 +1159,26 @@ export class Game {
     const w = this.w;
     const health = Math.min(CRATE_HEALTH, 100 - p.health);
     p.health += health;
-    let ammo = false;
-    for (const item of equipment) {
-      if (!("stock" in item) || item.after > cleared(w) || p[item.stock] === item.capacity) continue;
-      p[item.stock] = Math.min(item.capacity, p[item.stock] + Math.ceil(item.refill / 2));
-      ammo = true;
-    }
+    for (const item of equipment)
+      if ("stock" in item && item.after <= cleared(w)) p[item.stock] += item.crate - item.shared;
+    p.looted++;
+    this.sharePack();
     p.rapid = RAPID_TICKS;
-    const msg = [health ? "+" + health + " HP" : "", ammo ? "+Ammo" : ""].filter(Boolean).join("  ");
-    this.events.push({ type: "pickup", x, y, who: p.id, msg: msg || "Rapid fire!" });
+    const msg = health ? "+" + health + " HP  +Ammo" : "+Ammo";
+    this.events.push({ type: "pickup", x, y, who: p.id, msg });
+  }
+  // Include the collector in the small shared portion. When an avatar
+  // crosses a border, its count prevents both lost and repeated rewards.
+  protected sharePack() {
+    this.w.packs++;
+    for (const p of this.w.players) this.catchUpPacks(p);
+  }
+  protected catchUpPacks(p: Player) {
+    const n = this.w.packs - p.packs;
+    if (n <= 0) return;
+    for (const item of equipment)
+      if ("shared" in item && item.shared && item.after <= cleared(this.w)) p[item.stock] += n * item.shared;
+    p.packs = this.w.packs;
   }
   toss(p: Player, c: Command) {
     if (!p.grenades || this.w.intermission) {
@@ -1145,15 +1221,18 @@ export class Game {
     const { tx: x, ty: y, who } = hit;
     const owner = w.players.find((p) => p.id === who);
     const before = w.kills,
-      wood = w.wood;
+      wood = owner?.wood ?? 0;
     const targets = this.nearby(x, y, radius);
     // A tile query must award drops in the same order as a full scan.
-    if (this.indexed && canDrop(w)) targets.sort((a, b) => a.id - b.id);
+    if (this.indexed) targets.sort((a, b) => a.id - b.id);
     for (const z of targets) {
       const extra = z.kind === COLOSSUS ? S / 2 : 0;
       if ((center(z, "x") - x) ** 2 + (center(z, "y") - y) ** 2 <= (radius + extra) ** 2)
         this.damageZombie(z, damage, owner, hit);
     }
+    if (w.friendlyFire && kind !== GORE)
+      for (const p of w.players)
+        if ((p.x - x) ** 2 + (p.y - y) ** 2 <= radius ** 2) this.friendlyHit(p, damage);
     // Only blast walls react. Each link gets its own short, visible countdown.
     for (const wall of w.walls) {
       if (wall.kind !== BLAST_WALL || wall.fuse) continue;
@@ -1162,7 +1241,7 @@ export class Game {
       if (dx * dx + dy * dy <= radius ** 2) this.light(wall);
     }
     const kills = w.kills - before,
-      planks = w.wood - wood;
+      planks = (owner?.wood ?? 0) - wood;
     let msg = kills > 1 ? kills + " kills" : "";
     if (planks) msg += (msg ? "   " : "") + "+" + planks + (planks === 1 ? " plank" : " planks");
     this.events.push({ type: "burst", x, y, who, radius, msg });
@@ -1179,13 +1258,14 @@ export class Game {
         dy = to.y - from.y;
       // Sweep the full step, so a moving zombie cannot slip between updates.
       let contact = Infinity;
-      for (const z of this.nearby(from.x, from.y, 28)) {
-        if (z.hp <= 0) continue;
-        const x = center(z, "x") - from.x,
-          y = center(z, "y") - from.y;
+      const check = (x: number, y: number, radius: number) => {
         const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
-        if (t < contact && (x - dx * t) ** 2 + (y - dy * t) ** 2 <= hitRadius(z) ** 2) contact = t;
-      }
+        if (t < contact && (x - dx * t) ** 2 + (y - dy * t) ** 2 <= radius ** 2) contact = t;
+      };
+      for (const z of this.nearby(from.x, from.y, 28))
+        if (z.hp > 0) check(center(z, "x") - from.x, center(z, "y") - from.y, hitRadius(z));
+      if (w.friendlyFire)
+        for (const p of w.players) if (p.health && p.id !== r.who) check(p.x - from.x, p.y - from.y, 6);
       if (contact === Infinity && w.tick < r.end) continue;
       const t = Math.min(1, contact);
       this.explode({ who: r.who, tx: from.x + Math.round(dx * t), ty: from.y + Math.round(dy * t) }, BAZOOKA);
@@ -1511,15 +1591,15 @@ export class Game {
     }
     this.burstBloaters();
   }
-  protected bite(p: Player, damage: number, z?: Pick<Zombie, "x" | "y" | "kind">) {
+  protected bite(p: Player, damage: number, z: Zombie) {
+    this.hurt(p, damage, 18, center(z, "x"), center(z, "y"));
+  }
+  protected hurt(p: Player, damage: number, grace: number, tx?: number, ty?: number) {
     p.health = Math.max(0, p.health - damage);
-    p.inv = 18;
-    const event: Effect = { type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id };
-    if (z?.kind === LASHER) {
-      event.tx = coord(z.x);
-      event.ty = coord(z.y);
-    }
-    this.events.push(event);
+    p.inv = grace;
+    // Keep the source of the accepted attack. The closest zombie on a
+    // later camera frame may be a different one, especially in a crowd.
+    this.events.push({ type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id, tx, ty });
   }
   // The prediction path uses a copy of one player and collects cosmetic
   // events only. Inventory, construction, kills and health stay authoritative.
@@ -1601,10 +1681,10 @@ export class Game {
     }
     if (w.spawning && --w.countdown <= 0) {
       // Space larger packs out slightly when their size increases.
-      const extra = Math.floor(w.wave / 5);
-      const batch = Math.min(w.spawning, w.peak * (1 + extra), ACTIVE_LIMIT - w.zombies.length);
+      const pace = wavePace(w.wave);
+      const batch = Math.min(w.spawning, w.peak * pace.batch, ACTIVE_LIMIT - w.zombies.length);
       this.spawnBatch(batch);
-      w.countdown = Math.max(3, 10 - w.wave + 2 * extra);
+      w.countdown = pace.interval;
     }
     const before = w.kills;
     this.horde(orders);
@@ -1621,13 +1701,14 @@ export class Game {
       !w.walls.some((a) => a.fuse)
     ) {
       w.intermission = BREAK_TICKS;
-      w.wood += Math.max(0, Math.min(CLEAR_PLANKS, plankLimit(w) - w.wood));
       for (const p of w.players) this.refill(p);
     }
   }
   protected refill(p: Player, wave = this.w.wave) {
+    p.wood += Math.max(0, Math.min(CLEAR_PLANKS, PLANK_LIMIT - p.wood));
+    // Only the free refill has a ceiling. Never take away a crate bonus.
     for (const item of equipment)
-      if ("stock" in item && item.after <= wave)
+      if ("stock" in item && item.after <= wave && p[item.stock] < item.capacity)
         p[item.stock] = Math.min(item.capacity, p[item.stock] + item.refill);
     p.health = Math.min(100, p.health ? p.health + 22 : 60);
     p.revive = 0;
@@ -1650,7 +1731,11 @@ export function checksum(w: World) {
     w.countdown,
     w.intermission,
     w.kills,
-    w.wood,
+    w.packs,
+    w.lastTier ?? 0,
+    w.combo?.start ?? -1,
+    w.combo?.kills ?? 0,
+    Number(w.friendlyFire),
     w.nextId,
     +w.over,
   ])
@@ -1680,6 +1765,10 @@ export function checksum(w: World) {
     add(p.walk);
     add(p.revive);
     add(p.kills);
+    add(p.built);
+    add(p.looted);
+    add(p.wood);
+    add(p.packs);
     if (p.rapid !== undefined) add(p.rapid);
   }
   for (const g of w.grenades) {

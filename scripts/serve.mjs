@@ -10,7 +10,7 @@ export async function serve({
   port = Number(process.env.PORT || 5173),
   host = process.env.HOST || "127.0.0.1",
 } = {}) {
-  let page = await bundle({ test, hosted: true });
+  let page = await bundle({ test, hosted: true, ranked: false });
   const cards = new Set(cardNames.map((name) => "/share/" + name + ".jpg"));
   let atlas;
   const server = createServer(async (req, res) => {
@@ -80,7 +80,7 @@ export async function serve({
     const watcher = watch("src", { recursive: true }, () => {
       // The map also embeds files from src, including its overlay controls.
       atlas = undefined;
-      bundle({ hosted: true })
+      bundle({ hosted: true, ranked: false })
         .then((next) => {
           page = next;
         })

@@ -1,7 +1,9 @@
+import type { Rescue } from "./spectate.ts";
 import { type Effect, type Player, W, H } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, writeRow, readRows, type Rows } from "./codec.ts";
 import {
+  PLAYER_FIELDS,
   player,
   valid,
   initial,
@@ -122,6 +124,7 @@ class VisibleRows {
   readonly list: Visible[] = [];
   frame = 0;
   previous = 0;
+  count = 0;
   private readonly actors: boolean;
   constructor(actors = false) {
     this.actors = actors;
@@ -131,6 +134,7 @@ class VisibleRows {
     // uncommitted additions without changing the last sent picture.
     while (this.list.length > this.previous) this.entries.delete(this.list.pop()!.id);
     this.frame++;
+    this.count = 0;
     return this;
   }
   get(id: number) {
@@ -150,6 +154,7 @@ class VisibleRows {
   }
   set(id: number, source: number[], shift = 0) {
     const prior = this.entries.get(id);
+    if (prior?.seen !== this.frame) this.count++;
     if (prior) {
       prior.seen = this.frame;
       // The publisher sends immutable rows. Keep the time at which we
@@ -184,16 +189,16 @@ class VisibleRows {
       this.list.push(cell);
     }
   }
-  write(out: Writer) {
+  write(out: Writer, replace: boolean) {
     let keep = 0;
     for (const c of this.list) {
       if (c.seen !== this.frame) {
-        if (c.before) out.uint(c.id).byte(0);
+        if (!replace && c.before) out.uint(c.id).byte(0);
         this.entries.delete(c.id);
         continue;
       }
-      if (c.row !== c.before) {
-        writeRow(out, c.id, c.row, c.before, initial);
+      if (replace || c.row !== c.before) {
+        writeRow(out, c.id, c.row, replace ? undefined : c.before, initial);
         c.before = c.row;
       }
       this.list[keep++] = c;
@@ -208,6 +213,7 @@ export type CameraSample = {
   rest: number;
   me: number[];
   watching?: number;
+  rescue?: Rescue;
   spectateIn?: number;
   canCycle?: boolean;
   people: Rows | VisibleRows;
@@ -224,9 +230,23 @@ export class VisualSender {
     return { people: this.people.start(), objects: this.objects.start() };
   }
   private tick = 0;
+  private rescue?: Rescue;
   encode(tag: number, c: CameraSample) {
     const t = Math.max(this.tick, c.tick);
-    const out = new Writer(256).byte(tag).uint(t).uint(c.wave).uint(c.rest);
+    // The low bit announces a changed marker. No extra bytes in combat
+    // while everyone is alive or the same friend is waiting for help.
+    const changed =
+      c.rescue?.id !== this.rescue?.id || c.rescue?.x !== this.rescue?.x || c.rescue?.y !== this.rescue?.y;
+    const out = new Writer(256)
+      .byte(tag)
+      .uint(t)
+      .uint(c.wave)
+      .uint(2 * c.rest + Number(changed));
+    if (changed) {
+      this.rescue = c.rescue;
+      out.uint(c.rescue?.id ?? 0);
+      if (c.rescue) out.uint(c.rescue.x).uint(c.rescue.y);
+    }
     for (const n of c.me) out.int(n);
     // Live players pay no extra bytes. The local row stays the viewer's
     // own, including during a revive far away from the spectated player.
@@ -288,11 +308,14 @@ export class VisualSender {
     }
     people.finish(keep);
     this.tick = t;
-    out.uint(c.events.length);
+    // A nearly cleared camera is cheaper to describe from scratch.
+    // The low bit resets objects only. Player movement stays continuous.
+    const replace = this.objects.previous >= 24 && this.objects.count * 5 <= this.objects.previous;
+    out.uint(c.events.length * 2 + Number(replace));
     for (const e of c.events) writeEvent(out, e);
     // All non-player changes share a single patch. No per-area header or
     // remove/recreate pair each time a zombie crosses a page boundary.
-    this.objects.write(out);
+    this.objects.write(out, replace);
     return out.done();
   }
 }
@@ -316,6 +339,7 @@ export class VisualReceiver {
   ack?: number;
   me?: Player;
   watching = 0;
+  rescue?: Rescue;
   spectateIn = 0;
   canCycle = false;
   events: Effect[] = [];
@@ -326,8 +350,14 @@ export class VisualReceiver {
     const t = r.uint(0xffffffff);
     if (t < this.tick) throw Error("View went backwards");
     this.wave = r.uint();
-    this.rest = r.uint();
-    const row = Array.from({ length: 19 }, () => r.int());
+    const rest = r.uint();
+    this.rest = Math.floor(rest / 2);
+    if (rest % 2) {
+      const id = r.uint(0xffffffff);
+      if (id === this.id) throw Error("Invalid rescue target");
+      this.rescue = id ? { id, x: r.uint(W - 1), y: r.uint(H - 1) } : undefined;
+    }
+    const row = Array.from({ length: PLAYER_FIELDS }, () => r.int());
     valid(this.id * 8, row);
     this.me = player(this.id, row, t);
     const target = this.me.health ? 0 : r.uint(0x1ffffffff);
@@ -358,7 +388,9 @@ export class VisualReceiver {
       if (!id || id === this.id || this.people.has(id)) throw Error("Duplicate actor");
       this.people.set(id, readActor(r));
     }
-    const n = r.uint(1024);
+    const header = r.uint(2049);
+    if (header & 1) this.objects.clear();
+    const n = header >> 1;
     for (let i = 0; i < n; i++) {
       const e = readEvent(r);
       if (this.events.length < 1024) this.events.push(e);

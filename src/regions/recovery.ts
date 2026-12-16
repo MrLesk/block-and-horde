@@ -28,7 +28,6 @@ export function settleCopies(d: Directory, parts: Copy[]) {
         for (const [to, seq] of Object.entries(m.sent))
           if ((parts[+to].m.seen[s.area] ?? 0) !== seq) throw Error("Missing transfer");
         if (s.mail.delayed) throw Error("Unresolved wave transition");
-        if (Object.keys(m.jobs).length || Object.keys(m.locks).length) throw Error("Incomplete construction");
         m.out = [];
       }
       return sectors;
@@ -42,14 +41,11 @@ export function fold(d: Directory, parts: Copy[], roster: number[]): World {
   const first = sectors[0],
     b = first.m.ledger!;
   for (const s of sectors) first.waves.counted(s.area, rowCount(s.w, s.m));
-  // Final kill rewards may have been earned after the last report.
-  first.settle();
   const totals = score(first.w, first.m, roster.length);
   const tick = Math.max(...sectors.map((s) => s.w.tick));
   const w: World = {
     ...first.w,
     tick,
-    wood: totals.wood,
     kills: totals.kills,
     nextId: b.nextId,
     spawning: 0,
@@ -70,7 +66,12 @@ export function fold(d: Directory, parts: Copy[], roster: number[]): World {
       delta = tick - src.tick;
     if (src.wave !== w.wave || !!src.intermission !== !!w.intermission)
       throw Error("Missing wave transition");
-    if (src.lastDrop !== undefined) last = Math.max(last, src.lastDrop + delta);
+    if (src.lastDrop !== undefined && src.lastDrop + delta > last) {
+      last = src.lastDrop + delta;
+      w.lastTier = src.lastTier;
+    }
+    if (src.combo && (!w.combo || w.combo.start < src.combo.start + delta))
+      w.combo = { ...src.combo, start: src.combo.start + delta };
     for (const p of src.players) {
       if (players.has(p.id)) throw Error("Two copies of a player");
       players.add(p.id);

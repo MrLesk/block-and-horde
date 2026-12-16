@@ -32,21 +32,10 @@ export type Ray = {
   skip: number;
 };
 export type Project = Pick<Wall, "x" | "y" | "who" | "kind">;
-export type Build = {
-  key: number;
-  project: Project;
-  repair: boolean;
-  cost: number;
-  waiting: number[];
-  reserved: number;
-  donors: number[];
-  retry: boolean;
-};
 export type LocalCount = {
-  // kills and spending are cumulative in this layout. A crossing never
-  // changes either value, even if one of the reports arrives much later.
+  // Kills are cumulative in this layout. A crossing never
+  // changes this value, even if one of the reports arrives much later.
   kills: number;
-  spent: number;
   down: number;
   users: number;
   focus: number;
@@ -59,7 +48,6 @@ export type Score = {
   count: number;
   kills: number;
   left: number;
-  wood: number;
   over: boolean;
   endedAt?: number;
 };
@@ -67,8 +55,6 @@ export type Ledger = {
   counts: LocalCount[];
   base: number;
   goal: number;
-  credited: number;
-  planks: number;
   nextId: number;
   ordinal: number;
   revision: number;
@@ -78,7 +64,9 @@ export type Ledger = {
   waiting: number[];
 };
 export type Gift =
+  | { k: "placed" }
   | { k: "credit"; n: number }
+  | { k: "refund"; n: number }
   | { k: "pickup"; x: number; y: number }
   | { k: "bite"; x: number; y: number; damage: number; kind?: number }
   | { k: "error"; msg: string };
@@ -101,17 +89,15 @@ export type Action =
   | { k: "impact"; z: number; x: number; y: number; who: number; gun: Gun; ux: number; uy: number }
   | { k: "blast"; token: number; hit: Impact; kind: BlastKind }
   | { k: "award"; who: number; gift: Gift }
-  | { k: "offer"; cell: number; lucky: boolean }
-  | { k: "drop"; cell: number }
+  | { k: "offer"; cell: number; lucky: boolean; tier: number }
+  | { k: "drop"; cell: number; tier: number }
   | { k: "spent"; cell: number }
   | { k: "claim"; who: number; x: number; y: number; cell: number; expires: number }
-  | { k: "construct"; who: number; x: number; y: number; c: Command }
-  | { k: "borrow"; key: number; need: number }
-  | { k: "pledge"; key: number; n: number }
+  | { k: "construct"; who: number; x: number; y: number; wood: number; c: Command }
+  | { k: "pack" }
   | { k: "edge"; tile: number; wall?: Wall }
   | { k: "strike"; tile: number; force: number }
   | { k: "count"; report: LocalCount }
-  | { k: "income"; n: number }
   | { k: "budget"; wave: number; peak: number; next: number; count: number; ordinal: number; fresh: boolean }
   | { k: "rehome"; next: number; count: number; ordinal: number; wave: number; hops: number; slots: number }
   | { k: "drain"; revision: number }
@@ -141,11 +127,7 @@ export type Data = {
   // A grenade in range of an in-flight zombie must not damage it twice.
   blasts: Record<number, number[]>;
   serial: number;
-  jobs: Record<number, Build>;
-  locks: NumberMap;
   edges: Record<number, Wall>;
-  coins: number;
-  spent: number;
   ids: [number, number, number, number][];
   // Each living or in-flight zombie uses one slot. Only its death can
   // free that slot, even if it dies far from where it was spawned.
@@ -164,13 +146,9 @@ export const pixelTile = (x: number, y: number) => tile(grid(x), grid(y));
 export const tileCenter = (i: number) => ({ x: coord(i % COLS), y: coord(Math.floor(i / COLS)) });
 // The low four bits are the best available spawn distance, capped
 // at ten. The next two indicate pending spawns and free active slots.
-// The upper bits advertise available planks up to one wall's cost.
-// Stale hints cannot grant a spawn slot or spend a plank.
 export const TICKETS = 16,
   SLOTS = 32,
-  MAX_PLEDGE = 5;
-export const offeredPlanks = (space: number) => space >>> 6;
-export const MAX_HINT = MAX_PLEDGE * 64 + 63;
+  MAX_HINT = 63;
 export const rowCount = (w: World, m: Data): LocalCount => {
   let living = 0,
     focus = -1;
@@ -182,15 +160,10 @@ export const rowCount = (w: World, m: Data): LocalCount => {
     }
   return {
     kills: w.kills,
-    spent: m.spent,
     down: w.players.length - living,
     users: w.players.length,
     focus,
-    space:
-      m.clearance |
-      (w.spawning ? TICKETS : 0) |
-      (m.cap > 0 ? SLOTS : 0) |
-      (Math.min(m.coins, MAX_PLEDGE) << 6),
+    space: m.clearance | (w.spawning ? TICKETS : 0) | (m.cap > 0 ? SLOTS : 0),
     busy:
       w.spawning +
       w.zombies.length +
@@ -201,26 +174,20 @@ export const rowCount = (w: World, m: Data): LocalCount => {
 };
 export function score(w: World, m: Data, count: number): Score {
   const b = m.ledger!;
-  let kills = b.base,
-    wood = b.planks;
-  for (const area of b.counts) {
-    kills += area.kills;
-    wood -= area.spent;
-  }
+  let kills = b.base;
+  for (const area of b.counts) kills += area.kills;
   return {
     wave: w.wave,
     peak: w.peak,
     count,
     kills,
-    wood: Math.max(0, wood),
     left: Math.max(0, b.goal - kills),
     over: w.over,
     ...(w.over ? { endedAt: w.tick } : {}),
   };
 }
 
-// Largest remainder apportionment. Keep the sum exact, including a one
-// plank reward and the last spawn of a wave.
+// Largest remainder apportionment. Keep the sum exact, including the last spawn of a wave.
 export function distribute(total: number, weights: number[]) {
   const sum = weights.reduce((a, b) => a + b, 0);
   const values = weights.map((w) => (sum ? (w * total) / sum : total / weights.length));
@@ -254,8 +221,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
     starts[p.id] = d.player(p);
     counts[starts[p.id]]++;
   }
-  const money = distribute(w.wood, counts),
-    caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), regions.map(size));
+  const caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), regions.map(size));
   const quotas = quota(d, w.spawning, counts);
   let next = w.nextId,
     ordinal = w.spawned;
@@ -267,7 +233,6 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       ...base,
       seed: mix(w.seed ^ (a + 1)),
       kills: 0,
-      wood: money[a],
       spawning: quotas[a],
       spawned: 0,
       players: w.players.filter((p) => starts[p.id] === a).map((p) => ({ ...p })),
@@ -302,11 +267,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       departed: {},
       blasts: {},
       serial: 0,
-      jobs: {},
-      locks: {},
       edges: {},
-      coins: money[a],
-      spent: 0,
       ids,
       cap: caps[a],
       opening: 0,
@@ -323,8 +284,6 @@ export function splitWorld(w: World, d: Directory): Copy[] {
     counts: parts.map((p) => rowCount(p.w, p.m)),
     base: w.kills,
     goal: w.kills + w.spawning + w.zombies.length,
-    credited: w.kills,
-    planks: w.wood,
     nextId: next,
     ordinal,
     revision: 0,

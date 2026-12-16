@@ -62,9 +62,9 @@ try {
   assert.equal(await late.evaluate(() => lab.room.names.label(4)), "River");
   // A single broken copy must be repaired without resetting its neighbours.
   await child.evaluate(() => {
-    lab.game.w.wood += 2000;
+    lab.game.w.players[0].wood += 2000;
   });
-  await child.waitForFunction(() => lab.game.w.wood < 2000);
+  await child.waitForFunction(() => lab.game.w.players[0].wood < 2000);
   await host.keyboard.press("Escape");
   await child.waitForFunction(() => lab.view === "waiting");
   const before = await host.evaluate(() => ({ ...lab.game.w.players.find((p) => p.id === 4) }));

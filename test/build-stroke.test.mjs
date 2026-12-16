@@ -36,7 +36,7 @@ test("fast swipes fill each tile once, including corners, before and after relea
     [-2, -1],
     [-1, 0],
   ]);
-  assert.equal(game.w.wood, 8);
+  assert.equal(game.w.players[0].wood, 8);
   assert.deepEqual(paint(game, stroke), []);
 });
 
@@ -54,14 +54,14 @@ test("crossing a damaged wall or a player skips that square and only an explicit
     [2, 0],
   ]);
   assert.equal(old.hp, 30);
-  assert.equal(game.w.wood, 18);
+  assert.equal(game.w.players[0].wood, 18);
   stroke.end();
   stroke.begin(BARRICADE, point(-1, 0));
   assert.deepEqual(paint(game, stroke), [[-1, 0]]);
   stroke.extend(point(-1, 0));
   assert.deepEqual(paint(game, stroke), []);
   assert.ok(old.hp > 30 && old.hp < WALL_HP);
-  assert.equal(game.w.wood, 17);
+  assert.equal(game.w.players[0].wood, 17);
 });
 
 test("a touch preview is free until dragged, and interruptions discard unplaced blocks", () => {
@@ -84,6 +84,6 @@ test("a touch preview is free until dragged, and interruptions discard unplaced 
     [2, 2],
     [3, 2],
   ]);
-  assert.equal(game.w.wood, 4);
+  assert.equal(game.w.players[0].wood, 4);
   assert.ok(game.w.walls.slice(-4).every((w) => w.kind === FORTIFIED));
 });

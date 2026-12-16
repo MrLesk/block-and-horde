@@ -62,6 +62,7 @@ const paths = [
   ["cross-a-border", "turn", "blue"],
   ["build-across-areas", "hammer", "yellow"],
   ["replace-the-host", "restart", "pink"],
+  ["save-a-score", "cup", "yellow"],
 ];
 const escape = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");

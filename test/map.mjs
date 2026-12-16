@@ -153,6 +153,7 @@ async function checkTouchZoom(page) {
       .locator('#map [data-id="game-site"]')
       .first()
       .evaluate((el) => el.getBoundingClientRect().width);
+  let fittedWidth;
   for (const labelFirst of [true, false]) {
     await page.waitForFunction(() => {
       const { current, target } = document.querySelector("#atlas").contentWindow.camera;
@@ -161,14 +162,22 @@ async function checkTouchZoom(page) {
     await pin.waitFor();
     const box = await pin.boundingBox();
     const label = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const map = { id: 2, x: label.x + 75, y: label.y };
+    // The exported layout can move a second label onto the same row.
+    // Aim into the iframe so we always exercise both input paths.
+    const delta = await page.evaluate(({ x, y }) => {
+      const frame = document.querySelector("#atlas");
+      return [75, -75, 96, -96].find((d) => document.elementFromPoint(x + d, y) === frame);
+    }, label);
+    assert.ok(delta, "Map surface is reachable beside the label");
+    const map = { id: 2, x: label.x + delta, y: label.y };
     const first = labelFirst ? label : map;
     const second = labelFirst ? map : label;
     const width = await mapWidth();
+    fittedWidth ??= width;
     await touch("touchStart", first);
     await touch("touchStart", first, second);
     for (let i = 1; i <= 5; i++)
-      await touch("touchMove", first, { ...second, x: second.x + (labelFirst ? i : -i) * 7 });
+      await touch("touchMove", first, { ...second, x: second.x + (labelFirst ? i : -i) * delta * 0.09 });
     await touch("touchEnd");
     await page.waitForFunction((width) => {
       const map = document.querySelector("#atlas").contentDocument;
@@ -177,6 +186,13 @@ async function checkTouchZoom(page) {
     assert.equal(await page.evaluate(() => visualViewport.scale), 1);
     assert.equal(page.url(), site + "/map");
     await page.locator('[data-camera="fit"]').tap();
+    // Fit is sent to the iframe by postMessage. Wait for the drawing to
+    // return to its original scale before measuring the next pinch.
+    await page.waitForFunction((initial) => {
+      const map = document.querySelector("#atlas").contentDocument;
+      const rect = map.querySelector('#map [data-id="game-site"]').getBoundingClientRect();
+      return Math.abs(rect.width - initial) < 0.1;
+    }, fittedWidth);
   }
   await session.detach();
   console.log("PASS touch pinch starting on either the label or the map without zooming the page");
@@ -192,8 +208,8 @@ try {
     await staticPage.locator('link[rel="canonical"]').getAttribute("href"),
     "https://blockandhorde.com/map",
   );
-  assert.equal(await staticPage.locator("noscript details").count(), 6);
-  assert.equal(await staticPage.locator("noscript li").count(), 46);
+  assert.equal(await staticPage.locator("noscript details").count(), 7);
+  assert.equal(await staticPage.locator("noscript li").count(), 51);
   const imageURL = await staticPage.locator('meta[property="og:image"]').getAttribute("content");
   const cover = await staticPage.request.get(site + new URL(imageURL).pathname);
   assert.equal(cover.status(), 200);

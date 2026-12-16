@@ -88,12 +88,25 @@ try {
       if (pixels[i] === 255 && pixels[i + 1] === 207 && pixels[i + 2] === 61) gold++;
     return gold > 12;
   });
+  const before = (await world(phone)).players[0].ammo;
   await dragRight(phone, "#stick");
   await phone.waitForFunction(() => lab.game.w.players[0].rapid > 0);
   await phone.mouse.up();
   await hint(phone, "Rapid fire");
   assert.equal((await world(phone)).crates.length, 0);
-  assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
+  assert.ok(before + 32 > 60);
+  assert.equal((await world(phone)).players[0].ammo, before + 32);
+  assert.equal(await phone.locator("#amount.bonus").textContent(), String(before + 32));
+  await click(phone, "pause");
+  const toggle = (p) => p.locator('[data-act="friendly"]');
+  assert.equal(await toggle(phone).getAttribute("aria-checked"), "false");
+  await toggle(phone).tap();
+  assert.equal((await world(phone)).friendlyFire, true);
+  await click(phone, "resume");
+  await phone.locator("#friendly-badge").waitFor();
+  await click(phone, "pause");
+  await click(phone, "restart");
+  assert.equal((await world(phone)).friendlyFire, false);
   await phone.close();
   console.log("Phone aim, offscreen crate marker, movement, ammo and rapid-fire display passed");
 
@@ -140,16 +153,66 @@ try {
   await click(host, "pause");
   await ready(guest);
   const collected = await saved(host, 2);
-  assert.equal(collected.crates.length, 0);
+  assert.ok(
+    !collected.crates.some(
+      (c) => c.x === start.crates[0].x && c.y === start.crates[0].y && c.end === start.crates[0].end,
+    ),
+    "the contested crate was consumed",
+  );
+  assert.equal(collected.packs, 1);
+  assert.deepEqual(
+    collected.players.map((p) => p.looted),
+    [0, 1],
+  );
+  for (const p of [guest, host]) {
+    await p.waitForFunction(() =>
+      [...document.querySelectorAll("#match-board tbody tr")].some((row) => row.cells[4].textContent === "1"),
+    );
+    const crates = p.locator('#match-board [data-sort="3"]');
+    await crates.click();
+    assert.equal(await p.locator("#match-board tr:first-child td:last-child").textContent(), "1");
+    assert.equal(
+      await p.locator("#match-board tbody tr:first-child").evaluate((row) => row.classList.contains("mine")),
+      p === guest,
+    );
+    await crates.click();
+    assert.equal(await p.locator("#match-board tr:first-child td:last-child").textContent(), "0");
+  }
+  assert.equal(
+    collected.players.find((p) => p.id === 1).ammo,
+    64,
+    "the other player gets the smaller top-up",
+  );
   const boost = collected.players.find((p) => p.id === 2).rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
+  assert.equal(collected.players.find((p) => p.id === 2).grenades, 5, "a full stock still gets two grenades");
   assert.ok(!collected.players[0].rapid);
   assert.deepEqual(await saved(guest, 2), collected);
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
+  assert.ok(await toggle(guest).isDisabled());
+  await click(host, "friendly");
+  await guest.waitForFunction(() => lab.game.w.friendlyFire);
+  assert.equal(await toggle(guest).getAttribute("aria-checked"), "true");
   const later = await open(true, invite);
   await ready(later, 3);
+  assert.equal(await toggle(later).getAttribute("aria-checked"), "true");
   assert.deepEqual(await saved(later, 3), await saved(host, 3), "new backup must keep the active boost");
-  assert.equal((await saved(later, 3)).players.find((p) => p.id === 2).rapid, boost);
+  for (const p of [host, guest, later]) {
+    await p.waitForFunction(
+      () =>
+        document.querySelectorAll("#match-board tbody tr").length === 3 &&
+        !document.querySelector("#match-board tbody").textContent.includes("–"),
+    );
+  }
+  assert.deepEqual(
+    await later
+      .locator("#match-board .mine")
+      .evaluate((tr) => [...tr.cells].slice(2).map((c) => c.textContent)),
+    ["0", "0", "0"],
+  );
+  const afterJoin = await saved(later, 3);
+  assert.equal(afterJoin.players.find((p) => p.id === 2).rapid, boost);
+  assert.equal(afterJoin.players.find((p) => p.id === 3).ammo, 60, "joining does not replay old bonuses");
   assert.equal((await world(later)).players.find((p) => p.id === 2)?.rapid, undefined);
   // The original coordinator leaves while the collector still has the boost.
   await host.close();
@@ -159,6 +222,12 @@ try {
   await leader.waitForFunction(() => lab.view === "pause");
   assert.deepEqual(await saved(guest, 2), await saved(later, 2));
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
+  assert.equal((await world(guest)).players.find((p) => p.id === 2).grenades, 5, "surplus survives takeover");
+  assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");
+  assert.ok(await toggle(leader).isEnabled());
+  await click(leader, "friendly");
+  await other.waitForFunction(() => !lab.game.w.friendlyFire);
+  assert.equal(await toggle(other).getAttribute("aria-checked"), "false");
   await click(leader, "resume");
   await guest.waitForFunction(() => lab.view === "game");
   await guest.keyboard.down("Space");

@@ -30,7 +30,7 @@ try {
     "How we built a peer-to-peer multiplayer game that scales with its players",
   );
   assert.equal(await page.locator("article script").count(), 0);
-  assert.equal(await page.locator(".story > section").count(), 9);
+  assert.equal(await page.locator(".story > section").count(), 10);
   assert.ok(await page.locator("header .assignment.split").isVisible());
   assert.ok(await page.locator("#result-12").isVisible());
   assert.ok(await page.locator("#who-runs-the-fight #area-map").isVisible());

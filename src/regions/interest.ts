@@ -1,3 +1,4 @@
+import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
 import { type Directory, intersects, distance, type Rect, MAX_REGIONS } from "./layout.ts";
 import {
@@ -105,7 +106,31 @@ function visibleRows(rows: Rows | undefined, seats: Map<number, number>, target:
   for (const [k, a] of rows) {
     if (kind(k) !== PLAYER || seats.get(identity(k)) === target) continue;
     out ??= new Map(rows);
-    out.set(k, [a[0], a[1], a[2], -1, a[4], a[5], a[6], 0, a[8], a[9], 0, 0, 0, 0, 0, a[15], 0, -1, a[18]]);
+    out.set(k, [
+      a[0],
+      a[1],
+      a[2],
+      -1,
+      a[4],
+      a[5],
+      a[6],
+      0,
+      a[8],
+      a[9],
+      0,
+      0,
+      0,
+      0,
+      0,
+      a[15],
+      0,
+      -1,
+      a[18],
+      0,
+      0,
+      0,
+      0,
+    ]);
   }
   return out ?? rows;
 }
@@ -158,9 +183,9 @@ export class Publisher {
         if (!mask || !has(mask, p.page)) continue;
         let edits = personal.get(id);
         if (!edits) personal.set(id, (edits = new Map()));
-        edits.set(p.page, viewers.size === 1 ? p : this.patch(p.page, rows, id));
+        edits.set(p.page, viewers.size === 1 ? p : this.patch(p.page, rows, id, p.full));
       }
-      return this.patch(p.page, rows, -1);
+      return this.patch(p.page, rows, -1, p.full);
     });
     this.current.pages = pages;
     this.current.tick = stage.tick;
@@ -186,11 +211,11 @@ export class Publisher {
           group.push(id);
           continue;
         }
-        const mine = patches.map((p) => edits.get(p.page) ?? p).filter((p) => p.data.length);
+        const mine = patches.map((p) => edits.get(p.page) ?? p).filter((p) => p.full || p.data.length);
         if (mine.length || events.length) this.post([id], update(this.area, this.current, mine, events));
       }
       if (!group.length) continue;
-      const common = patches.filter((p) => p.data.length);
+      const common = patches.filter((p) => p.full || p.data.length);
       if (common.length || events.length) this.post(group, update(this.area, this.current, common, events));
     }
   }
@@ -219,6 +244,7 @@ type Spectator = {
   wire: VisualSender;
 };
 export type Subscriptions = Tracking & {
+  rescue?: (changes: Map<number, Rescue | undefined>) => void;
   busyViewer?: (id: number) => boolean;
   request: (area: number, mask: Mask) => void;
   deliver: (id: number, encode: (tag: number) => Uint8Array<ArrayBuffer>) => void;
@@ -323,6 +349,7 @@ export class Access {
   private readonly bounds?: Rect;
   private readonly cb: Subscriptions;
   readonly living: Living;
+  private fallen = new Map<number, Rescue>();
   constructor(d: Directory, own: number, cb: Subscriptions) {
     this.directory = d;
     this.own = own;
@@ -402,6 +429,7 @@ export class Access {
     return true;
   }
   leave(id: number) {
+    this.fallen.delete(id);
     if (this.living.leave(id)) this.wakeSpectators();
     if (this.clients.delete(id)) {
       this.ready = true;
@@ -448,6 +476,11 @@ export class Access {
   private wakeSpectators() {
     this.ready = true;
     for (const lens of this.clients.values()) if (lens.me?.[5] === 0) lens.ready = true;
+  }
+  rescue(peer: number, id: number, position?: Rescue) {
+    if (this.directory.seats.get(id) !== peer || peer === this.own) return;
+    if (position) this.fallen.set(id, position);
+    else this.fallen.delete(id);
   }
   location(peer: number, id: number, page: number) {
     if (this.living.receive(peer, id, page)) this.wakeSpectators();
@@ -499,6 +532,7 @@ export class Access {
     // the same step must never make the viewers start watching each other.
     let watching: Set<number> | undefined;
     let updated = false;
+    let rescues: Map<number, Rescue | undefined> | undefined;
     for (const [id, lens] of this.clients) {
       if (lens.muted) continue;
       if (lens.ready) {
@@ -506,6 +540,12 @@ export class Access {
         // Keep the live view around a fallen player until the countdown ends.
         // A restored spectator has no new death to announce.
         if (me) {
+          if (this.fallen.has(id) !== !me[5]) {
+            const position = me[5] ? undefined : { id, x: me[0], y: me[1] };
+            if (position) this.fallen.set(id, position);
+            else this.fallen.delete(id);
+            (rescues ??= new Map()).set(id, position);
+          }
           if (me[5]) lens.watchAt = undefined;
           else if (this.living.page(id) !== undefined)
             lens.watchAt = this.sectors[lens.area].tick + SPECTATE_TICKS;
@@ -514,6 +554,7 @@ export class Access {
       }
       if (lens.me?.[5] === 0) watching ??= new Set();
     }
+    if (rescues) this.cb.rescue?.(rescues);
     if (updated && watching) this.wakeSpectators();
     for (const [id, lens] of this.clients) {
       const me = lens.me;
@@ -565,6 +606,7 @@ export class Access {
       lens.pending = false;
       const frame = sample(id, lens, this.sectors, this.directory, focus);
       if (!frame) continue;
+      if (me[5] && this.fallen.size) frame.rescue = nearestRescue(this.fallen.values(), me[0], me[1]);
       frame.spectateIn = spectateIn;
       frame.canCycle = !!target && this.living.ids.length > 1;
       this.cb.deliver(id, (tag) => lens.wire.encode(tag, frame));
@@ -604,6 +646,7 @@ export type LocalView = {
   events: Effect[];
   ack?: number;
   watching?: Player;
+  rescue?: Rescue;
   spectateIn?: number;
   canCycle?: boolean;
 };
@@ -618,7 +661,8 @@ const complete = (p: Picture): World => ({
   countdown: 0,
   intermission: 0,
   kills: 0,
-  wood: 0,
+  packs: 0,
+  friendlyFire: false,
   nextId: 1,
   over: false,
 });
@@ -666,8 +710,8 @@ export class Viewer {
     this.dirty = false;
     const w = complete(raw.snapshot());
     w.tick = s.endedAt ?? raw.tick;
-    w.wood = s.wood;
     w.kills = s.kills;
+    w.packs = raw.me.packs;
     w.peak = s.peak;
     w.over = s.over;
     w.wave = s.over ? s.wave : raw.wave;
@@ -678,6 +722,7 @@ export class Viewer {
     const events = raw.events;
     raw.events = [];
     const frame: LocalView = { w, events, ack: raw.ack };
+    if (raw.rescue && raw.me.health && !w.over) frame.rescue = raw.rescue;
     if (raw.spectateIn && !w.over) frame.spectateIn = raw.spectateIn;
     if (raw.watching && !w.over) {
       frame.watching = w.players.find((p) => p.id === raw.watching && p.health > 0);

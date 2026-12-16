@@ -9,6 +9,23 @@ import { PAGES } from "./scene.ts";
 // there is anyone else to watch.
 export const DOWN = PAGES;
 export const SPECTATE_TICKS = 4 * HZ;
+export type Rescue = { id: number; x: number; y: number };
+
+// Only a change of state is sent between view peers. A downed player
+// cannot move. Each camera receives at most one marker, never the list.
+export function nearestRescue(points: Iterable<Rescue>, x: number, y: number) {
+  let nearest: Rescue | undefined,
+    best = Infinity;
+  for (const p of points) {
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d < best || (d === best && nearest && p.id < nearest.id)) {
+      best = d;
+      nearest = p;
+    }
+  }
+  return nearest;
+}
+
 export type Tracking = {
   observe: (peer: number, targets?: number[]) => void;
   report: (peer: number, changes: Map<number, number>) => void;

@@ -1,4 +1,5 @@
-import { HZ, grid, type Frame, type Effect } from "../game.ts";
+import { HZ, grid, W, H, type Frame, type Effect } from "../game.ts";
+import { combatEffects } from "../effects.ts";
 import { InputBuffer } from "../input-buffer.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { encodeInput, decodeInput, type Sample } from "../wire.ts";
@@ -31,7 +32,8 @@ const REPLICA = 5,
   REUSE = 17,
   CYCLE = 18,
   OBSERVE = 19,
-  LIVING = 20;
+  LIVING = 20,
+  RESCUE = 21;
 export const traffic = [
   "",
   "input",
@@ -54,6 +56,7 @@ export const traffic = [
   "spectate",
   "spectator interest",
   "living players",
+  "rescue markers",
 ];
 type Bytes = Uint8Array<ArrayBuffer>;
 export type RuntimePort = {
@@ -89,7 +92,6 @@ function writeScore(k: number, s: Score) {
     .uint(s.count)
     .uint(s.kills)
     .uint(s.left)
-    .uint(s.wood)
     .uint(s.endedAt ?? 0);
 }
 function readScore(r: Reader): Score {
@@ -99,7 +101,6 @@ function readScore(r: Reader): Score {
     count: r.uint(),
     kills: r.uint(),
     left: r.uint(),
-    wood: r.uint(),
   };
   const endedAt = r.uint();
   return endedAt ? { ...score, over: true, endedAt } : { ...score, over: false };
@@ -216,6 +217,15 @@ export class Runtime {
         if (targets) for (const id of targets) out.uint(id);
         this.send(peer, out.done());
       },
+      rescue: (changes) => {
+        if (d.layout.workers.length === 1) return;
+        const out = write(RESCUE);
+        for (const [id, p] of changes) out.uint(id).uint(p ? 1 + p.x + p.y * W : 0);
+        this.multicast(
+          d.layout.workers.map((_, i) => i),
+          out.done(),
+        );
+      },
       report: (peer, changes) => {
         const out = write(LIVING);
         for (const [id, page] of changes) out.uint(id).byte(page);
@@ -321,7 +331,7 @@ export class Runtime {
     const valid =
       tag === TALLY
         ? from === 0
-        : tag === PUBLISH && data[3 + n] === from && from < this.d.layout.regions.length;
+        : tag === RESCUE || (tag === PUBLISH && data[3 + n] === from && from < this.d.layout.regions.length);
     if (n < 2 || n >= workers.length || !valid) throw Error("Invalid multicast");
     const targets = new Set(data.subarray(2, 2 + n));
     if (targets.size !== n) throw Error("Duplicate subscription");
@@ -661,6 +671,15 @@ export class Runtime {
         r.end();
         return this.access!.living.observe(from, enabled ? targets : undefined);
       }
+      case RESCUE: {
+        for (let n = 0; r.remaining && n < MAX_PLAYERS; n++) {
+          const id = r.uint(0xffffffff),
+            pos = r.uint(W * H) - 1;
+          this.access!.rescue(from, id, pos < 0 ? undefined : { id, x: pos % W, y: Math.floor(pos / W) });
+        }
+        r.end();
+        return;
+      }
       case LIVING: {
         for (let n = 0; r.remaining && n < MAX_PLAYERS; n++)
           this.access!.location(from, r.uint(0xffffffff), r.byte());
@@ -760,7 +779,7 @@ export class Runtime {
               .done(),
           );
       }
-    this.effects.push(...s.events);
+    this.effects.push(...combatEffects(s.events));
     this.inbox.length = 0;
     this.stats.steps++;
     this.stats.peakPlayers = Math.max(this.stats.peakPlayers, s.w.players.length);
@@ -877,7 +896,7 @@ export class Runtime {
       s.settle();
       s.waves.report(true, true);
       s.settle();
-      this.effects.push(...s.events);
+      this.effects.push(...combatEffects(s.events));
       this.dirty = true;
     }
     this.checkpoint();
@@ -885,8 +904,6 @@ export class Runtime {
       this.lastSeal === this.journal.latest ||
       this.journal.backlog ||
       s.mail.delayed ||
-      Object.keys(s.m.jobs).length ||
-      Object.keys(s.m.locks).length ||
       Object.keys(s.m.holds).length
     )
       return;
@@ -902,7 +919,7 @@ export class Runtime {
       s.receive(this.inbox, this.access!.neighbors(this.focus, this.space));
       this.inbox.length = 0;
       s.settle();
-      this.effects.push(...s.events);
+      this.effects.push(...combatEffects(s.events));
       this.dirty = true;
     }
     if (!(this.dirty || this.staged) || !this.sector || this.journal.backlog >= WINDOW) return;

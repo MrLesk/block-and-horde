@@ -1,15 +1,13 @@
+import { openingPack, wavePace } from "../wave-budget.ts";
 import { canFitGiant, COLOSSUS, zombieKind } from "../infected.ts";
 import {
   ACTIVE_LIMIT,
   BREAK_TICKS,
-  CLEAR_PLANKS,
   COLS,
-  KILLS_PER_PLANK,
   ROWS,
   grid,
   terrain,
   waveBudget,
-  plankLimit,
   type Player,
   type World,
 } from "../game.ts";
@@ -60,12 +58,11 @@ export class Waves {
     const c = rowCount(w, this.post.data),
       p = this.last;
     this.previous = w.tick;
-    if (final && p && p.kills === c.kills && p.spent === c.spent) return;
+    if (final && p && p.kills === c.kills) return;
     if (
       p &&
       !force &&
       p.kills === c.kills &&
-      p.spent === c.spent &&
       p.down === c.down &&
       p.users === c.users &&
       !!p.busy === !!c.busy &&
@@ -83,15 +80,6 @@ export class Waves {
     if (!prior || c.kills < prior.kills) throw Error("Non-monotonic kill count");
     b.counts[area] = c;
     if (c.users !== prior.users || c.down !== prior.down) this.cancelCheck();
-    if (c.kills === prior.kills) return;
-    const s = score(this.w, m, this.d.seats.size);
-    const earned = Math.floor(s.kills / KILLS_PER_PLANK) - Math.floor(b.credited / KILLS_PER_PLANK);
-    b.credited = s.kills;
-    const coins = Math.max(0, Math.min(earned, plankLimit(this.w) - s.wood));
-    if (coins > 0) {
-      b.planks += coins;
-      this.post.post(area, { k: "income", n: coins });
-    }
   }
   private grant(total: number, wave: number, peak: number, fresh: boolean) {
     const b = this.post.data.ledger!;
@@ -168,10 +156,7 @@ export class Waves {
       m.cap = distribute(ACTIVE_LIMIT, this.d.layout.regions.map(size))[this.post.area];
       m.opening = Math.min(
         b.count,
-        Math.ceil(
-          (Math.min(ACTIVE_LIMIT, (16 + Math.min(68, w.wave * 4)) * b.peak) * b.count) /
-            waveBudget(w.wave, b.peak),
-        ),
+        Math.ceil((openingPack(w.wave, b.peak) * b.count) / waveBudget(w.wave, b.peak)),
       );
     } else if (b.wave !== w.wave) throw Error("Wrong wave ticket");
     w.peak = b.peak;
@@ -227,16 +212,6 @@ export class Waves {
       b.ready = [];
       this.everyone({ k: "drain", revision: ++b.revision });
     } else if (b.ready.length === this.n) {
-      const coins = Math.max(0, Math.min(CLEAR_PLANKS, plankLimit(w) - score(w, m, n).wood));
-      b.planks += coins;
-      if (coins)
-        this.post.post(
-          Math.max(
-            0,
-            b.counts.findIndex((c) => c.users),
-          ),
-          { k: "income", n: coins },
-        );
       this.everyone({ k: "clear", wave: w.wave });
     }
   }
@@ -270,8 +245,7 @@ export function spawn(
 ) {
   const m = post.data;
   if (--w.countdown > 0) return;
-  const extra = Math.floor(w.wave / 5);
-  const interval = Math.max(3, 10 - w.wave + 2 * extra);
+  const { batch: packSize, interval } = wavePace(w.wave);
   // Large groups spend their share in smaller, more frequent batches.
   // This also spreads pathfinding and visual changes over more steps.
   const crowded = w.peak >= DENSE_TEAM;
@@ -280,7 +254,7 @@ export function spawn(
   const areas = d.layout.regions.length;
   // A sparse perimeter can hold most of the vacant slots. Scale its
   // rate by its share of the capacity. The global active cap stays exact.
-  const share = (w.peak * (1 + extra) * cadence) / interval;
+  const share = (w.peak * packSize * cadence) / interval;
   const rate = Math.max(
     Math.ceil(share / areas),
     Math.ceil(m.cap * Math.min(1, (share * (crowded ? 2 : 1)) / ACTIVE_LIMIT)),
@@ -316,7 +290,6 @@ export function spawn(
         crowd[i] ||
         terrain[i] ||
         blocked[i] ||
-        m.locks[i] ||
         m.holds[i] !== undefined
       )
         continue;
@@ -332,7 +305,6 @@ export function spawn(
       !crowd[i] &&
       !terrain[i] &&
       !blocked[i] &&
-      !m.locks[i] &&
       m.holds[i] === undefined &&
       dist[(i % COLS) - r.left + (Math.floor(i / COLS) - r.top) * width] >= preferred;
     for (let n = choices.length - 1; n >= preferred; n--) {

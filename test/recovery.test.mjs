@@ -61,7 +61,7 @@ test("stale, damaged and incomplete histories fall back to a full repair", () =>
       proof.recent[8] = "A".repeat(90000);
     },
     ({ w }) => {
-      w.wood += 100;
+      w.players[0].wood += 100;
     },
     ({ proof }) => {
       proof.hash ^= 1;

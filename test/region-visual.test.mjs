@@ -543,7 +543,7 @@ test("public player pages retain border generation and facing without dropping a
       assert.deepEqual(rows.get(id), b);
       return w.length;
     };
-  const before = [345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145];
+  const before = [345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0];
   assert.ok(encode(undefined, before) < 18);
   for (const face of [-1, 1])
     for (const dx of [-3, 0, 3])
@@ -554,7 +554,7 @@ test("public player pages retain border generation and facing without dropping a
         after[2] = (after[2] + n) % 24;
         after[4] = face;
         assert.ok(encode(before, after) <= 3);
-        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17]) {
+        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22]) {
           const privateRow = after.slice();
           privateRow[k] = 501;
           assert.ok(encode(undefined, privateRow) > 18);
@@ -570,6 +570,70 @@ test("public player pages retain border generation and facing without dropping a
     () => readRows(new Writer().uint(id).uint(453).done(), rows, valid, false, initial),
     /stride/,
   );
+});
+
+test("a chain that clears hundreds of zombies sends survivors and keeps the next camera delta valid", () => {
+  const send = new VisualSender(),
+    receive = new VisualReceiver(1);
+  const [a, b] = new Game([1, 2], 44).w.players;
+  const objects = new Map();
+  for (let i = 1; i <= 265; i++) objects.set(i * 8 + 1, [i + 200, i + 200, -30, 100, 1, 0, 0]);
+  const frame = (tick) => {
+    const bytes = send.encode(3, {
+      tick,
+      people: new Map([[2, playerRow(b, tick)]]),
+      objects,
+      me: playerRow(a, tick),
+      wave: 8,
+      rest: 0,
+      events: [],
+    });
+    receive.apply(new Reader(bytes.subarray(1)));
+    const pic = receive.snapshot();
+    assert.equal(pic.zombies.length, objects.size);
+    assert.deepEqual(
+      pic.players.map((p) => p.x),
+      [a.x, b.x],
+    );
+    return bytes.length;
+  };
+  assert.ok(frame(1) > 1000);
+  for (let i = 1; i <= 264; i++) objects.delete(i * 8 + 1);
+  a.x += 3;
+  b.x -= 3;
+  assert.ok(frame(2) < 100, "one survivor fits in a short packet");
+  assert.equal(receive.snapshot().zombies[0].id, 265);
+  objects.set(265 * 8 + 1, [466, 465, 3, 111, 1, 0, 0]);
+  frame(3);
+  assert.equal(receive.snapshot().zombies[0].x, 466 % 84);
+  objects.clear();
+  frame(4);
+});
+
+test("cleared pages also reach subscribers with no personal edits", () => {
+  const d = new Directory({
+    workers: [1, 2],
+    seats: [
+      [1, 0],
+      [2, 1],
+    ],
+    regions: [whole],
+  });
+  const pages = [new Map(), new Map()];
+  const pub = new Publisher(d, 0, (targets, s) => {
+    for (const t of targets) apply(pages[t], s.patches);
+  });
+  for (const id of [0, 1]) pub.subscribe(id, maskFor(whole));
+  const rows = new Map();
+  for (let i = 1; i <= 36; i++) rows.set(i * 8 + 1, [i, i, -30, 100, 1, 0, 0]);
+  const before = new Map([[0, rows]]);
+  pub.commit({ tick: 1, events: [], patches: changes(before, new Map()) }, before, 8, 0);
+  for (const p of pages) assert.deepEqual(p, before);
+  const empty = new Map(),
+    patches = changes(empty, before);
+  assert.deepEqual(patches, [{ page: 0, full: true, data: new Uint8Array(0) }]);
+  pub.commit({ tick: 2, events: [], patches }, empty, 8, 0);
+  for (const p of pages) assert.equal(p.size, 0);
 });
 
 test("ten thousand changing actor and object IDs leave only the current camera in memory", () => {

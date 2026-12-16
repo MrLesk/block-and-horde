@@ -474,16 +474,24 @@ export class Controls {
     this.cancelRow();
     this.salvage = !this.salvage;
   }
-  clear() {
-    this.keys.clear();
-    this.stopRepeats();
+  finishWave() {
+    // Movement is continuous through build time. Keep both the physical
+    // hold and its release tracking, including the movement stick's capture.
+    // Cancel pending shots and placements so a late lift cannot spend stock.
+    this.keys.delete("Space");
+    if (this.repeating === "Space") this.stopRepeats();
     this.press.cancel();
     this.stroke.cancel();
-    this.moveStick.cancel();
     this.aimStick.cancel();
     this.releasedAim = null;
     this.tap = 0;
     this.target = null;
+  }
+  clear() {
+    this.finishWave();
+    this.keys.clear();
+    this.stopRepeats();
+    this.moveStick.cancel();
   }
   reset() {
     this.clear();

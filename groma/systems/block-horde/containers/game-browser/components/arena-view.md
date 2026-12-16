@@ -20,6 +20,12 @@ groma:
       symbol: Motion
     - scanner: typescript
       file: src/grenade-effects.ts
+    - scanner: typescript
+      file: src/effects.ts
+    - scanner: typescript
+      file: src/bite-effects.ts
+    - scanner: typescript
+      file: src/rescue.ts
   technology: Canvas 2D
   color: yellow
   icon: display
@@ -27,3 +33,5 @@ description: Draws the fight around one player.
 ---
 
 The browser draws the nearby floor, camp, characters, crates and effects. It blends positions between updates. The arena and the Field Guide use the same zombie sprites. The number of frames you see can differ from the 30 game steps a second. In co-op it can draw a fight that another browser is running.
+
+A zombie leans in to attack. A hit leaves a brief claw mark on the side it came from. A small arrow points to a fallen friend. During a chain of explosions the game limits the clouds and debris it draws. Every kill still counts.

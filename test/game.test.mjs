@@ -35,7 +35,7 @@ import {
   variants,
   zombieKind,
   waveBudget,
-  plankLimit,
+  PLANK_LIMIT,
   KILLS_PER_PLANK,
   WALL_HP,
   wallCell,
@@ -101,7 +101,10 @@ test("the team can build before wave one and keep its work without receiving a r
   guest.step({});
   assert.equal(w.wave, 1);
   assert.equal(w.intermission, 0);
-  assert.equal(w.wood, 22);
+  assert.deepEqual(
+    w.players.map((p) => p.wood),
+    [24, 24],
+  );
   assert.equal(w.players[0].ammo, equipment[PULSE].capacity);
   assert.ok(w.walls.includes(wall));
   assert.equal(w.spawning + w.zombies.length, 76);
@@ -117,7 +120,7 @@ test("skipping build time starts wave one with the players still present", () =>
   assert.equal(g.w.peak, 1);
   assert.equal(g.w.wave, 1);
   assert.equal(g.w.zombies.length + g.w.spawning, 38);
-  assert.equal(g.w.wood, 24);
+  assert.equal(g.w.players[0].wood, 24);
 });
 test("the last kill starts ten full seconds of building, including the final step", () => {
   const g = new Game();
@@ -239,22 +242,22 @@ test("building respects space, charges resources, blocks movement and permits sa
   clear(g);
   const c = { ...idle(), ax: 36, action: 1 },
     p = g.w.players[0];
-  const wood = g.w.wood;
+  const wood = g.w.players[0].wood;
   g.build(p, { ...c, ax: 0 });
   g.build(p, { ...c, ax: 240 });
-  assert.equal(g.w.wood, wood);
+  assert.equal(g.w.players[0].wood, wood);
   g.build(p, c);
-  assert.equal(g.w.wood, wood - 2);
+  assert.equal(g.w.players[0].wood, wood - 2);
   const wall = g.w.walls[0];
   wall.hp -= 220;
   g.build(p, c);
   assert.equal(wall.hp, WALL_HP - 30);
-  assert.equal(g.w.wood, wood - 3);
+  assert.equal(g.w.players[0].wood, wood - 3);
   for (let n = 0; n < 20; n++) g.move(p, { ...idle(), dx: 1 });
   assert.ok(p.x < coord(CX + 3) - 8);
   g.build(p, { ...c, ax: coord(CX + 3) - p.x, action: 2 });
   assert.equal(g.w.walls.length, 0);
-  assert.equal(g.w.wood, wood - 2);
+  assert.equal(g.w.players[0].wood, wood - 2);
   zombie(g, CX + 5, CY);
   g.build(p, { ...c, ax: coord(CX + 5) - p.x });
   assert.equal(g.w.walls.length, 0);
@@ -271,7 +274,7 @@ test("all four defenses fit side by side, restore and change one tile at a time"
     g.build(p, action);
     verify(g);
   }
-  assert.equal(g.w.wood, 24 - 2 - 5 - 4 - 5);
+  assert.equal(g.w.players[0].wood, 24 - 2 - 5 - 4 - 5);
   const copy = new Game([], 0, structuredClone(g.w));
   const [builder] = copy.w.players;
   const [wood, steel, spikes, blast] = copy.w.walls;
@@ -286,7 +289,7 @@ test("all four defenses fit side by side, restore and change one tile at a time"
   copy.build(builder, { ...actions[1], action: 2 });
   assert.equal(copy.barriers[wallCell(steel)], undefined);
   assert.deepEqual(copy.w.walls, [wood, spikes, blast]);
-  assert.equal(copy.w.wood, 8 - 1 + equipment[FORTIFIED].salvage);
+  assert.equal(copy.w.players[0].wood, 8 - 1 + equipment[FORTIFIED].salvage);
   assert.equal(copy.plan(builder, actions[1]).error, undefined);
   verify(copy);
 });
@@ -527,6 +530,57 @@ test("manual and automatic attacks pass through teammates and both wall types wi
   }
 });
 
+test("friendly fire uses confirmed hits and never pays for a fallen teammate", () => {
+  const g = new Game([1, 2]);
+  clear(g);
+  const [a, b] = g.w.players;
+  assert.equal(g.w.friendlyFire, false);
+  g.w.friendlyFire = true;
+  b.x = coord(CX + 2);
+  b.y = a.y;
+  a.inv = b.inv = 0;
+  b.health = 10;
+  zombie(g, CX + 6, CY);
+  const wood = a.wood;
+  g.shoot(a, PISTOL, 1, 0, false, []);
+  assert.equal(b.health, 10, "prediction cannot cause damage");
+  g.shoot(a, PISTOL, 1, 0);
+  assert.equal(b.health, 0);
+  assert.equal(a.health, 100);
+  assert.equal(a.wood, wood);
+  assert.equal(a.kills, 0);
+  assert.equal(g.w.kills, 0);
+  assert.equal(g.w.zombies[0].hp, 1);
+  assert.equal(g.events.filter((e) => e.type === "down" && e.who === b.id && e.tx === undefined).length, 1);
+  g.shoot(a, PISTOL, 1, 0);
+  assert.equal(g.w.kills, 1, "a downed player no longer blocks shots");
+});
+
+test("friendly fire includes your own explosions and respects protection and switching off", () => {
+  for (const kind of [GRENADE, BAZOOKA, BLAST_WALL]) {
+    const g = new Game([1, 2]);
+    clear(g);
+    const [a, b] = g.w.players;
+    b.x = coord(CX + 1);
+    b.y = a.y;
+    a.inv = 0;
+    b.inv = 1;
+    const blast = { who: a.id, tx: a.x, ty: a.y };
+    g.w.friendlyFire = true;
+    g.explode(blast, kind);
+    assert.equal(a.health, 100 - equipment[kind].damage * 10);
+    assert.equal(b.health, 100, "spawn protection");
+    b.inv = 0;
+    g.explode(blast, kind);
+    assert.equal(a.health, b.health, "the same volley cannot hurt the same player twice");
+    a.inv = b.inv = 0;
+    g.w.friendlyFire = false;
+    g.explode(blast, kind);
+    assert.equal(b.health, 100 - equipment[kind].damage * 10);
+    assert.equal(a.health, b.health);
+  }
+});
+
 test("a guest grenade damages only zombies in the circle and survives a mid-flight snapshot", () => {
   const g = new Game([1, 2]);
   clear(g);
@@ -538,7 +592,7 @@ test("a guest grenade damages only zombies in the circle and survives a mid-flig
   g.place(CX + 3, CY, FORTIFIED);
   g.place(CX - 3, CY);
   const walls = structuredClone(g.w.walls);
-  const wood = g.w.wood;
+  const wood = g.w.players[0].wood;
   for (const [x, y] of [
     [-4, 0],
     [4, 0],
@@ -580,7 +634,8 @@ test("a guest grenade damages only zombies in the circle and survives a mid-flig
   assert.deepEqual(g.w.walls, walls);
   assert.equal(g.w.kills, 8);
   assert.equal(b.kills, 8);
-  assert.equal(g.w.wood, wood + 2);
+  assert.equal(b.wood, wood + 1);
+  assert.equal(a.wood, wood);
   assert.deepEqual(
     g.w.zombies.map((z) => z.hp),
     [2, 1],
@@ -596,7 +651,7 @@ test("overlapping grenade hits pay once even if the first player has left", () =
     const [a, b] = g.w.players;
     for (let i = -3; i < 5; i++) zombie(g, CX + i, CY + 2);
     for (const z of g.w.zombies) z.delay = 100;
-    const wood = g.w.wood;
+    const wood = g.w.players[0].wood;
     g.step({
       1: { ...idle(), action: 3 },
       2: { ...idle(), action: 3, ax: a.x - b.x, ay: a.y - b.y },
@@ -607,7 +662,8 @@ test("overlapping grenade hits pay once even if the first player has left", () =
     assert.equal(g.events.filter((e) => e.type === "kill").length, 8);
     assert.equal(b.kills, 0);
     if (!leave) assert.equal(a.kills, 8);
-    assert.equal(g.w.wood, wood + 2 + 6);
+    assert.equal(b.wood, wood + 6);
+    if (!leave) assert.equal(a.wood, wood + 1 + 6);
     assert.equal(g.w.intermission, 10 * HZ);
     assert.equal(g.w.grenades.length, 0);
     verify(g);
@@ -647,20 +703,20 @@ test("fortified walls charge their own cost, repair and salvage even after a slo
   const p = g.w.players[0],
     spec = equipment[FORTIFIED];
   const c = { ...idle(), slot: FORTIFIED, ax: 48, action: 1 };
-  g.w.wood = spec.cost - 1;
+  g.w.players[0].wood = spec.cost - 1;
   g.build(p, c);
   assert.equal(g.w.walls.length, 0);
-  g.w.wood = spec.cost + 1;
+  g.w.players[0].wood = spec.cost + 1;
   g.build(p, c);
   const wall = g.w.walls[0];
   assert.ok(wall.hp > WALL_HP * 2);
-  assert.equal(g.w.wood, 1);
+  assert.equal(g.w.players[0].wood, 1);
   wall.hp -= 100;
   g.build(p, { ...c, slot: BARRICADE });
   assert.equal(wall.hp, spec.hp);
-  assert.equal(g.w.wood, 0);
+  assert.equal(g.w.players[0].wood, 0);
   g.build(p, { ...c, slot: PISTOL, action: 2 });
-  assert.equal(g.w.wood, spec.salvage);
+  assert.equal(g.w.players[0].wood, spec.salvage);
   assert.equal(g.w.walls.length, 0);
 });
 
@@ -715,6 +771,9 @@ test("each zombie keeps its health, pace, bite and wall damage at debut and in w
       zombie(g, CX + (kind === COLOSSUS ? 2 : 1), CY, type.hp, kind);
       g.step({});
       assert.equal(p.health, 100 - type.bite);
+      const hit = g.events.find((event) => event.type === "ouch");
+      const extra = kind === COLOSSUS ? S / 2 : 0;
+      assert.deepEqual([hit.tx, hit.ty], [coord(g.w.zombies[0].x) + extra, coord(CY) + extra]);
       assert.equal(g.w.zombies[0].delay, type.stepTicks);
       clear(g);
       g.place(CX, CY + 1);
@@ -790,10 +849,10 @@ test("every clear unlocks one slot in the break, with no early access or carryov
       ax: 48,
       ...("cost" in item ? { action: 1 } : { fire: 1 }),
     };
-    const wood = w.wood;
+    const wood = w.players[1].wood;
     g.step({ 2: cmd });
     assert.equal(w.players[1].slot, PISTOL);
-    assert.equal(w.wood, wood + 6);
+    assert.equal(w.players[1].wood, wood + 6);
     assert.equal(w.walls.length + w.rockets.length, 0);
     assert.ok(!g.events.some((e) => e.type === "fire"));
     assert.equal(cleared(w), item.after);
@@ -802,7 +861,7 @@ test("every clear unlocks one slot in the break, with no early access or carryov
     assert.equal(w.players[1].slot, slot);
     if ("cost" in item) {
       assert.equal(w.walls[0].kind, slot);
-      assert.equal(w.wood, wood + 6 - item.cost);
+      assert.equal(w.players[1].wood, wood + 6 - item.cost);
     } else assert.equal(w.players[1][item.stock], item.capacity);
     g.step({}, true);
     assert.equal(cleared(w), item.after);
@@ -852,7 +911,7 @@ test("a spike wall takes wear, hurts its attacker once and credits its builder",
   g.step({ 1: cmd });
   assert.equal(wall.hp, equipment[SPIKES].hp);
   g.step({ 1: { ...cmd, action: 2 } });
-  assert.equal(g.w.wood, 24 - equipment[SPIKES].cost - 1 + equipment[SPIKES].salvage);
+  assert.equal(g.w.players[0].wood, 24 - equipment[SPIKES].cost - 1 + equipment[SPIKES].salvage);
   verify(g);
 });
 
@@ -926,7 +985,7 @@ test("blast walls chain in order, never double-pay, and survive a builder leavin
   assert.deepEqual(bursts, [fuse, 2 * fuse, 3 * fuse]);
   assert.equal(w.walls.length, 0);
   assert.equal(w.kills, 4);
-  assert.equal(w.wood, 24 + 1 + 6);
+  assert.equal(w.players[0].wood, 24 + 6);
   assert.equal(w.players[0].kills, 0);
   assert.equal(w.players[0].health, 100);
   verify(g);
@@ -1060,7 +1119,7 @@ test("a spike wall cannot pay for itself forever, even against lone walkers", ()
   const g = new Game();
   clear(g);
   g.w.wave = 3;
-  const start = g.w.wood;
+  const start = g.w.players[0].wood;
   const [p] = g.w.players;
   const cmd = { ...idle(), slot: SPIKES, ax: 2 * S, action: 1 };
   g.build(p, cmd);
@@ -1072,39 +1131,56 @@ test("a spike wall cannot pay for itself forever, even against lone walkers", ()
   }
   assert.equal(g.w.walls.length, 0);
   assert.equal(p.kills, 14);
-  assert.ok(g.w.wood < start);
+  assert.ok(g.w.players[0].wood < start);
   assert.ok(equipment[SPIKES].repair < KILLS_PER_PLANK * variants[0].force);
 });
 
-test("planks stop accumulating at the team limit, then resume after spending", () => {
+test("personal planks stop at 48 and reward only the builder's kills after spending", () => {
   const g = new Game([1, 2]);
   clear(g);
-  const w = g.w;
-  assert.equal(plankLimit(w), 72);
-  w.wood = 71;
+  const [a, b] = g.w.players;
+  a.wood = PLANK_LIMIT - 1;
   g.step({});
-  assert.equal(w.wood, 72);
+  assert.deepEqual([a.wood, b.wood], [48, 30]);
   g.leave(2);
-  g.step({}, true);
-  assert.equal(plankLimit(w), 48);
-  assert.equal(w.wood, 72);
+  g.addPlayer(3);
+  assert.deepEqual(
+    g.w.players.map((p) => p.wood),
+    [48, 24],
+  );
   clear(g);
-  g.step({});
-  assert.equal(w.wood, 72, "a smaller group keeps the planks it had");
-  clear(g);
-  w.wood = plankLimit(w);
-  w.spawning = 1;
-  w.countdown = 100;
-  for (let i = 0; i < 8; i++) {
-    if (i === 4) {
-      assert.equal(w.wood, 48);
-      g.build(w.players[0], { ...idle(), slot: BARRICADE, ax: -3 * S, action: 1 });
+  for (let i = 0; i < 10; i++) {
+    if (i === 5) {
+      assert.equal(a.wood, 48);
+      g.build(a, { ...idle(), slot: BARRICADE, ax: -3 * S, action: 1 });
     }
     zombie(g, CX + 4, CY);
-    g.damageZombie(w.zombies.pop(), 1, w.players[0]);
-    if (i === 6) assert.equal(w.wood, 46);
+    g.damageZombie(g.w.zombies.pop(), 1, a);
+    if (i === 8) assert.equal(a.wood, 46);
   }
-  assert.equal(w.wood, 47);
+  assert.deepEqual(
+    g.w.players.map((p) => p.wood),
+    [47, 24],
+  );
+});
+test("repair is open to everyone but salvage belongs to the builder", () => {
+  const g = new Game([1, 2]);
+  clear(g);
+  const [a, b] = g.w.players;
+  const build = { ...idle(), slot: BARRICADE, ax: 48, action: 1 };
+  g.build(a, build);
+  const wall = g.w.walls[0];
+  const other = { ...build, ax: coord(wall.x) - b.x, ay: coord(wall.y) - b.y };
+  wall.hp -= 50;
+  g.build(b, other);
+  assert.equal(wall.hp, WALL_HP);
+  assert.deepEqual([a.wood, b.wood], [22, 23]);
+  g.build(b, { ...other, action: 2 });
+  assert.equal(g.events.at(-1).msg, "Only the builder can salvage");
+  assert.deepEqual(g.w.walls, [wall]);
+  g.build(a, { ...build, action: 2 });
+  assert.deepEqual([a.wood, b.wood], [23, 23]);
+  assert.equal(g.w.walls.length, 0);
 });
 
 test("every first kill drops a crate at the victim, even when it finishes a wave", () => {
@@ -1163,7 +1239,7 @@ test("a real barrier stops a pickup, and an unclaimed drop expires at twelve sec
   assert.ok(!p.rapid);
 });
 
-test("the first living player to run over a crate gets one capped refill for unlocked gear", () => {
+test("the first living player to run over a crate gets the full ammo bonus for unlocked gear", () => {
   const g = new Game([1, 2, 3]);
   clear(g);
   const w = g.w;
@@ -1192,23 +1268,56 @@ test("the first living player to run over a crate gets one capped refill for unl
   assert.equal(g.events.filter((e) => e.type === "pickup").length, 1);
   assert.equal(w.crates.length, 0);
   assert.equal(first.health, 52 + CRATE_HEALTH);
-  assert.equal(first.ammo, 16);
-  assert.equal(first.grenades, 1);
-  assert.equal(first.shells, 20);
-  assert.equal(first.rockets, 1);
+  assert.equal(first.ammo, 32);
+  assert.equal(first.grenades, 2);
+  assert.equal(first.shells, 29);
+  assert.equal(first.rockets, 2);
   assert.equal(first.belt, 0, "locked equipment gets nothing");
   assert.equal(first.rapid, RAPID_TICKS);
   assert.ok(!down.rapid && !second.rapid);
-  assert.equal(second.ammo, 0);
+  assert.equal(second.ammo, 4);
   assert.equal(second.health, 52);
   // A second pickup refreshes the timer without stacking or overhealing.
   w.wave = 6;
   w.crates.push({ x: coord(CX + 2), y: first.y, end: CRATE_TICKS });
   for (let i = 0; i < 4; i++) g.step({ 2: step });
   assert.equal(first.health, 100);
-  assert.equal(first.belt, 42);
+  assert.equal(first.belt, 84);
+  assert.equal(first.shells, 39);
+  assert.equal(second.ammo, 8);
+  assert.equal(second.shells, 21);
+  assert.equal(second.belt, 10);
+  assert.equal(second.grenades + second.rockets, 0);
   assert.equal(first.rapid, RAPID_TICKS);
   assert.equal(second.health, 52);
+});
+
+test("crate ammo stacks for every unlocked weapon and wave refills never reduce a stockpile", () => {
+  const g = new Game([1, 2]);
+  clear(g);
+  const w = g.w;
+  w.wave = 8;
+  const [rich, low] = w.players;
+  const supplies = equipment.filter((e) => "stock" in e);
+  for (const item of supplies) {
+    rich[item.stock] = item.capacity;
+    low[item.stock] = item.capacity - 1;
+  }
+  for (let i = 0; i < 30; i++) g.pickup(rich, rich.x, rich.y);
+  const stockpile = (item) => item.capacity + 30 * item.crate;
+  for (const item of supplies) assert.equal(rich[item.stock], stockpile(item));
+  for (const item of supplies) {
+    assert.equal(low[item.stock], item.capacity - 1 + 30 * item.shared);
+    low[item.stock] = item.capacity - 1;
+  }
+  g.step({});
+  assert.ok(w.intermission);
+  for (const item of supplies) {
+    assert.equal(rich[item.stock], stockpile(item));
+    assert.equal(low[item.stock], item.capacity);
+  }
+  g.refill(rich);
+  for (const item of supplies) assert.equal(rich[item.stock], stockpile(item));
 });
 
 test("rapid fire lasts five combat seconds for manual aim and Space, then returns to normal", () => {
@@ -1268,7 +1377,35 @@ test("rapid fire doubles even the fastest gun, stops at empty and never doubles 
   assert.equal(g.events.filter((e) => e.type === "fire").length, 1);
 });
 
-test("loot cannot chain off the same blast and a new teammate shortens the gap immediately", () => {
+test("fast combos get a few spaced crates, slow kills roll normally, and the cooldown resets", () => {
+  const run = (gap) => {
+    const g = new Game();
+    clear(g);
+    const w = g.w;
+    for (let i = 0; i < 32; i++) {
+      while (dropsCrate(w.seed, w.nextId, 0)) w.nextId++;
+      zombie(g, CX + 3 + 4 * (i % 4), CY + Math.floor(i / 4));
+      g.damageZombie(w.zombies.pop(), 1, w.players[0]);
+      w.tick += gap;
+    }
+    return g;
+  };
+  assert.equal(run(3 * HZ).w.crates.length, 1);
+  const g = run(0);
+  assert.equal(g.w.crates.length, 3);
+  g.w.crates = [];
+  for (let i = 0; i < 25; i++) {
+    zombie(g, CX + 4, CY);
+    g.damageZombie(g.w.zombies.pop(), 1, g.w.players[0]);
+  }
+  assert.equal(g.w.crates.length, 0, "emptying the arena does not bypass the cooldown");
+  g.w.tick += 8 * HZ;
+  zombie(g, CX + 5, CY, 1, COLOSSUS);
+  g.damageZombie(g.w.zombies.pop(), 1, g.w.players[0]);
+  assert.equal(g.w.crates.length, 1);
+});
+
+test("two lucky rolls share a cooldown and a new teammate shortens the gap immediately", () => {
   const g = new Game();
   clear(g);
   const w = g.w;

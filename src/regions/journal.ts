@@ -1,5 +1,5 @@
 import { readLetters, writeLetters } from "./events.ts";
-import type { World, Effect, Structure } from "../game.ts";
+import type { World, Effect } from "../game.ts";
 import { Reader, Writer, diff, readRows, type Rows } from "./codec.ts";
 import {
   apply,
@@ -47,8 +47,11 @@ function metadata({ w, m }: Copy) {
     +w.over,
     w.lastDrop ?? -1,
     m.serial,
-    m.coins,
-    m.spent,
+    w.packs,
+    w.lastTier ?? -1,
+    w.combo?.start ?? 0,
+    w.combo?.kills ?? 0,
+    Number(w.friendlyFire),
     m.cap,
     m.opening,
     m.drain,
@@ -66,46 +69,28 @@ function metadata({ w, m }: Copy) {
   for (const key in m.holds) r.set(+key * 16 + 3, [m.holds[key]]);
   for (const key in m.departed) r.set(+key * 16 + 4, m.departed[key].slice());
   for (const key in m.blasts) r.set(+key * 16 + 5, m.blasts[key].slice());
-  for (const key in m.locks) r.set(+key * 16 + 6, [m.locks[key]]);
   for (const key in m.edges) {
     const b = m.edges[key];
     r.set(+key * 16 + 7, [b.kind, b.hp, b.pressure, b.who, b.fuse]);
   }
   const b = m.ledger;
   if (b) {
-    r.set(16, [b.base, b.goal, b.credited, b.planks, b.nextId, b.ordinal, b.revision, b.check]);
+    r.set(16, [b.base, b.goal, b.nextId, b.ordinal, b.revision, b.check]);
     for (const a of b.waiting) r.set(a * 16 + 13, [1]);
     for (let i = 0; i < b.counts.length; i++) {
       const c = b.counts[i];
-      r.set(i * 16 + 8, [c.kills, c.spent, c.down, c.users, c.focus, c.busy, c.space]);
+      r.set(i * 16 + 8, [c.kills, c.down, c.users, c.focus, c.busy, c.space]);
     }
     for (const [i, cell] of b.supplies.entries()) r.set(i * 16 + 12, [cell]);
     for (const a of b.ready) r.set(a * 16 + 9, [1]);
   }
   for (let i = 0; i < m.ids.length; i++) r.set(i * 16 + 10, m.ids[i].slice());
-  for (const key in m.jobs) {
-    const j = m.jobs[key],
-      p = j.project;
-    r.set(+key * 16 + 11, [
-      p.x,
-      p.y,
-      p.who,
-      p.kind,
-      +j.repair,
-      j.cost,
-      j.reserved,
-      +j.retry,
-      j.waiting.length,
-      ...j.waiting,
-      ...j.donors,
-    ]);
-  }
   return r;
 }
 
 function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
   const head = rows.get(0);
-  if (!head || head.length !== 21) throw Error("Missing replica header");
+  if (!head || head.length !== 24) throw Error("Missing replica header");
   const [
     tick,
     seed,
@@ -120,8 +105,11 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
     over,
     lastDrop,
     serial,
-    coins,
-    spent,
+    packs,
+    lastTier,
+    comboStart,
+    comboKills,
+    friendlyFire,
     cap,
     opening,
     drain,
@@ -143,11 +131,7 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
     departed: {},
     blasts: {},
     serial,
-    jobs: {},
-    locks: {},
     edges: {},
-    coins,
-    spent,
     ids: [],
     cap,
     opening,
@@ -161,15 +145,13 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
     m.ledger = {
       base: b[0],
       goal: b[1],
-      credited: b[2],
-      planks: b[3],
-      nextId: b[4],
-      ordinal: b[5],
-      revision: b[6],
+      nextId: b[2],
+      ordinal: b[3],
+      revision: b[4],
       counts: [],
       ready: [],
       supplies: [],
-      check: b[7],
+      check: b[5],
       waiting: [],
     };
   for (const [key, a] of rows) {
@@ -191,21 +173,17 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
       case 5:
         m.blasts[k] = a.slice();
         break;
-      case 6:
-        m.locks[k] = a[0];
-        break;
       case 7:
         m.edges[k] = wall(k, a);
         break;
       case 8:
         m.ledger!.counts[k] = {
           kills: a[0],
-          spent: a[1],
-          down: a[2],
-          users: a[3],
-          focus: a[4],
-          busy: a[5],
-          space: a[6],
+          down: a[1],
+          users: a[2],
+          focus: a[3],
+          busy: a[4],
+          space: a[5],
         };
         break;
       case 9:
@@ -219,18 +197,6 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
         break;
       case 12:
         m.ledger!.supplies[k] = a[0];
-        break;
-      case 11:
-        m.jobs[k] = {
-          key: k,
-          project: { x: a[0], y: a[1], who: a[2], kind: a[3] as Structure },
-          repair: !!a[4],
-          cost: a[5],
-          reserved: a[6],
-          retry: !!a[7],
-          waiting: a.slice(9, 9 + a[8]),
-          donors: a.slice(9 + a[8]),
-        };
         break;
     }
   }
@@ -246,7 +212,10 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
     kills,
     nextId,
     over: !!over,
-    wood: coins,
+    packs,
+    ...(lastTier >= 0 ? { lastTier } : {}),
+    ...(comboKills ? { combo: { start: comboStart, kills: comboKills } } : {}),
+    friendlyFire: !!friendlyFire,
     ...(lastDrop >= 0 ? { lastDrop } : {}),
     ...readPicture(pages, tick, m),
   };

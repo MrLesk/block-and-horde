@@ -1,3 +1,4 @@
+import type { Run } from "./leaderboard.ts";
 import { BALLOT_WINDOW, HISTORY_STEPS, VOTE_MS } from "../src/session.ts";
 
 // The service only arbitrates room membership. A vote can compare how many
@@ -5,6 +6,7 @@ import { BALLOT_WINDOW, HISTORY_STEPS, VOTE_MS } from "../src/session.ts";
 export type Peer = {
   session: string;
   id: number;
+  run?: Run;
   counter?: number;
   token?: string;
   proof?: string;
@@ -57,6 +59,7 @@ export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
     }
     if (entry === carrier) {
       next.counter = owner.counter;
+      if (owner.run) next.run = owner.run;
       next.version = owner.version;
       if (owner.debug) next.debug = true;
       next.vacancy = {
@@ -224,6 +227,7 @@ function install(owner: Peer, leader: Endpoint, all: Endpoint[], setup: Setup, f
     term,
     counter,
     version,
+    ...(owner.run ? { run: owner.run } : {}),
     token: leader.peer.token,
     since: Date.now(),
     ...options,

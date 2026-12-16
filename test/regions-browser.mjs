@@ -848,7 +848,7 @@ async function inspect(host, expected) {
   const snapshot = {
     players: a.players.length,
     kills: a.kills,
-    wood: a.wood,
+    wood: a.players[0].wood,
     wave: a.wave,
     zombies: a.zombies.length,
     regions: plan.regions.length,

@@ -240,7 +240,7 @@ try {
     // copies at the very same revision must still beat it.
     await latest.evaluate(() => {
       lab.room.cb.rank = () => 15;
-      lab.game.w.wood += 1000;
+      lab.game.w.players[0].wood += 1000;
     });
     await Promise.all(
       [...players.values()].map((p) =>

@@ -21,6 +21,8 @@ import {
   cleared,
   rocketPoint,
   canDrop,
+  crateTier,
+  recordDrop,
   dropsCrate,
   living,
   type Player,
@@ -112,7 +114,13 @@ export class Sector extends Game {
     }
     switch (gift.k) {
       case "credit":
-        p.kills += gift.n;
+        if (this.creditKills(p, gift.n)) this.events.push({ type: "wood", x: p.x, y: p.y, who });
+        return;
+      case "placed":
+        p.built++;
+        return;
+      case "refund":
+        p.wood += gift.n;
         return;
       case "pickup":
         this.pickup(p, gift.x, gift.y);
@@ -121,11 +129,7 @@ export class Sector extends Game {
         // Allow one step of movement while the bite crosses a border.
         const reach = gift.kind === COLOSSUS || gift.kind === LASHER ? 3 * S + 4 : 22;
         if (!p.inv && p.health && Math.abs(p.x - gift.x) <= reach && Math.abs(p.y - gift.y) <= reach)
-          super.bite(
-            p,
-            gift.damage,
-            gift.kind === LASHER ? { kind: LASHER, x: grid(gift.x), y: grid(gift.y) } : undefined,
-          );
+          this.hurt(p, gift.damage, 18, gift.x, gift.y);
         return;
       }
       case "error":
@@ -143,9 +147,9 @@ export class Sector extends Game {
     this.works.publish(wall, false);
     super.remove(wall);
   }
-  protected bite(p: Player, damage: number, z?: Zombie) {
+  protected bite(p: Player, damage: number, z: Zombie) {
     if (this.local(p.id) === p) super.bite(p, damage, z);
-    else if (p.id > 0 && z)
+    else if (p.id > 0)
       this.mail.post(this.d.player(p), {
         k: "award",
         who: p.id,
@@ -211,31 +215,37 @@ export class Sector extends Game {
     this.give(op.who, { k: "pickup", x: c.x, y: c.y });
     this.stats.claims++;
   }
-  // Roll locally. Only a successful roll or the first local kill can
-  // request a team slot. A large explosion sends at most one candidate.
+  protected sharePack() {
+    // One small ordered notification per area, independent of player count.
+    this.mail.post(0, { k: "pack" });
+  }
+  // At most one proposal for each streak milestone per step. Area zero
+  // checks spacing and cooldown for the whole arena, including other fights.
   protected rewards(z: Zombie, x: number, y: number) {
     const { w } = this;
-    if (this.offered === w.tick || !canDrop(w)) return;
-    const lucky = dropsCrate(w.seed, z.id, z.kind);
+    const tier = crateTier(w);
+    const offer = w.tick * 3 + tier;
+    if (this.offered === offer || !canDrop(w, w.crates.length, tier)) return;
+    const lucky = !!tier || dropsCrate(w.seed, z.id, z.kind);
     if (w.kills !== 1 && !lucky) return;
     if (w.crates.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < (3 * S) ** 2)) return;
-    this.offered = w.tick;
+    this.offered = offer;
     const cell = this.m.holds[z.from] === z.id ? z.from : pixelTile(x, y);
-    this.mail.post(0, { k: "offer", cell, lucky });
+    this.mail.post(0, { k: "offer", cell, lucky, tier });
   }
-  private offer(area: number, cell: number, lucky: boolean) {
+  private offer(area: number, cell: number, lucky: boolean, tier: number) {
     const b = this.m.ledger!,
       { w } = this;
-    if (this.d.tiles[cell] !== area || !canDrop(w, b.supplies.length)) return;
-    if (!lucky && (b.credited > 0 || w.lastDrop !== undefined)) return;
+    if (this.d.tiles[cell] !== area || !canDrop(w, b.supplies.length, tier)) return;
+    if (!lucky && (b.base > 0 || w.lastDrop !== undefined)) return;
     const { x, y } = tileCenter(cell);
     for (const other of b.supplies) {
       const o = tileCenter(other);
       if ((x - o.x) ** 2 + (y - o.y) ** 2 < (3 * S) ** 2) return;
     }
     b.supplies.push(cell);
-    w.lastDrop = w.tick;
-    this.mail.post(area, { k: "drop", cell });
+    recordDrop(w, tier);
+    this.mail.post(area, { k: "drop", cell, tier });
   }
   damageZombie(z: Zombie, damage: number, owner: Player | undefined, burst?: Impact) {
     if (z.hp <= 0) return;
@@ -320,7 +330,7 @@ export class Sector extends Game {
     const endY = uy === 0 ? Infinity : ((uy > 0 ? b.bottom : b.top) * S - y) / uy;
     const stop = Math.max(start, Math.min(endX, endY, end));
     const candidates = this.trace({ x, y }, ux, uy, end);
-    const { first, second } = this.hits(
+    const { first, second, near, reach } = this.hits(
       this.boundaryZombies.length ? candidates.concat(this.boundaryZombies) : candidates,
       x,
       y,
@@ -328,11 +338,16 @@ export class Sector extends Game {
       uy,
       stop,
       gun,
+      who,
       start,
       skip,
     );
     const hits = second && left > 1 ? [second, first!] : first ? [first] : [];
     for (const z of hits) {
+      if ("health" in z) {
+        this.impact(z, this.local(who), gun, ux, uy);
+        continue;
+      }
       const to = this.d.at(z.x, z.y);
       // A held tile can also belong to a crossing accepted by a
       // neighbor whose receipt has not reached us yet. Only the exact
@@ -343,16 +358,18 @@ export class Sector extends Game {
         this.credit = 0;
       } else this.mail.post(to, { k: "impact", z: z.id, x: z.x, y: z.y, who, gun, ux, uy });
     }
-    if (hits.length === left) {
-      const z = hits[0];
-      return (center(z, "x") - x) * ux + (center(z, "y") - y) * uy;
-    }
+    if (hits.length === left) return left === 1 ? near : reach;
     if (stop < end) {
       const next = this.d.at(grid(x + ux * (stop + 1e-5)), grid(y + uy * (stop + 1e-5)));
       if (next !== this.area)
         this.mail.post(next, {
           k: "ray",
-          ray: { ...ray, start: stop, left: left - hits.length, skip: first?.id ?? skip },
+          ray: {
+            ...ray,
+            start: stop,
+            left: left - hits.length,
+            skip: first && !("health" in first) ? first.id : skip,
+          },
         });
     }
     return end;
@@ -418,9 +435,7 @@ export class Sector extends Game {
     }
   }
   private blocked(i: number) {
-    return (
-      terrain[i] || this.crowd[i] || this.barriers[i] || this.m.locks[i] || this.m.holds[i] !== undefined
-    );
+    return terrain[i] || this.crowd[i] || this.barriers[i] || this.m.holds[i] !== undefined;
   }
   private arrive(from: number, op: Extract<Action, { k: "arrive" }>) {
     const p = op.p,
@@ -442,6 +457,7 @@ export class Sector extends Game {
     } else this.release(op.held, -p.id);
     // A transfer across the wave boundary still earns exactly one refill.
     if (!op.rest && op.wave <= cleared(this.w)) this.refill(p, op.wave);
+    this.catchUpPacks(p);
     this.w.players.push(p);
     this.w.players.sort((a, b) => a.id - b.id);
     m.next[p.id] = this.area;
@@ -460,7 +476,6 @@ export class Sector extends Game {
         this.d.tiles[cell] === this.area &&
         !terrain[cell] &&
         !this.barriers[cell] &&
-        !this.m.locks[cell] &&
         this.m.holds[cell] === undefined &&
         !this.w.players.some((p) => playerTile(p) === cell);
       const small = giant && canFitGiant(i, free) ? this.displaced(i) : undefined;
@@ -562,15 +577,15 @@ export class Sector extends Game {
       case "blast":
         return this.detonate(op.hit, op.kind, op.token, true);
       case "offer":
-        return this.offer(from, op.cell, op.lucky);
+        return this.offer(from, op.cell, op.lucky, op.tier);
       case "drop": {
         if (from !== 0 || this.d.tiles[op.cell] !== this.area) throw Error("Invalid crate grant");
-        if (this.barriers[op.cell] || m.locks[op.cell]) {
+        if (this.barriers[op.cell]) {
           mail.post(0, { k: "spent", cell: op.cell });
           return;
         }
         w.crates.push({ ...tileCenter(op.cell), end: w.tick + CRATE_TICKS });
-        w.lastDrop = w.tick;
+        if (this.area !== 0) recordDrop(w, op.tier);
         return;
       }
       case "spent": {
@@ -583,11 +598,12 @@ export class Sector extends Game {
       case "claim":
         return this.claim(op);
       case "construct":
-        return works.start(op.who, op.x, op.y, op.c);
-      case "borrow":
-        return works.borrow(from, op.key, op.need);
-      case "pledge":
-        return works.pledge(from, op.key, op.n);
+        return works.start(op.who, op.x, op.y, op.wood, op.c);
+      case "pack":
+        if (this.area === 0) {
+          for (let i = 1; i < this.d.layout.regions.length; i++) mail.post(i, { k: "pack" });
+        } else if (from !== 0) throw Error("Invalid team ammo grant");
+        return super.sharePack();
       case "edge": {
         const before = m.edges[op.tile];
         if (before) this.indexWall(before, false);
@@ -599,9 +615,6 @@ export class Sector extends Game {
       }
       case "strike":
         return this.pressure(op.tile, op.force);
-      case "income":
-        m.coins += op.n;
-        return;
       case "count":
         return waves.counted(from, op.report);
       case "budget":
@@ -636,12 +649,10 @@ export class Sector extends Game {
   };
   private prepare(fringe: Fringe) {
     this.fringe = fringe;
-    this.works.space = fringe.space;
     const { w, m } = this;
     this.crowd.fill(0);
     for (const z of w.zombies) occupy(this.crowd, z);
     for (const i in m.holds) if (!this.crowd[+i]) this.crowd[+i] = -1;
-    for (const i in m.locks) if (!this.crowd[+i]) this.crowd[+i] = -1;
     this.boundaryZombies = [];
     for (const z of fringe.zombies) {
       if (contains(this.bounds, z.x, z.y) || distance(this.bounds, z.x, z.y) > 3) continue;
@@ -673,7 +684,6 @@ export class Sector extends Game {
   settle() {
     this.mail.flush(this.apply);
     this.depart();
-    this.w.wood = this.m.coins;
   }
   run(inputs: Frame | (() => Frame), incoming: Letter[] = [], fringe = emptyFringe()) {
     this.events = [];
@@ -715,7 +725,6 @@ export class Sector extends Game {
     this.mail.flush(this.apply);
     this.waves.tick();
     this.mail.flush(this.apply);
-    w.wood = m.coins;
   }
   join(id: number, area: number, defer = false) {
     this.m.next[id] = area;
@@ -731,8 +740,7 @@ export class Sector extends Game {
     const { w, m } = this;
     const { peak, spawning, countdown } = w;
     const ok = this.addPlayer(id, (x, y) => {
-      if (!contains(this.bounds, x, y) || m.holds[tile(x, y)] !== undefined || m.locks[tile(x, y)])
-        return false;
+      if (!contains(this.bounds, x, y) || m.holds[tile(x, y)] !== undefined) return false;
       return !this.fringe.players.some((p) => Math.abs(p.x - coord(x)) < S && Math.abs(p.y - coord(y)) < S);
     });
     w.peak = peak;

@@ -1,3 +1,11 @@
+import {
+  areaResults,
+  MatchResults,
+  validFinish,
+  validResults,
+  type ResultRow,
+  type Finished,
+} from "../match.ts";
 import type { Room } from "../room.ts";
 import type { Admin } from "../authority.ts";
 import { isPath, type Path } from "../connection.ts";
@@ -36,6 +44,7 @@ export type RegionCallbacks = {
   restore: (w: World, roster: number[], paused: boolean) => void;
   member: (id: number, join: boolean) => void;
   pause: (paused: boolean) => void;
+  scores?: (rows: ResultRow[], final?: Finished) => void;
 };
 type Phase = "idle" | "connect" | "lock" | "run" | "freeze";
 type Pending = { via: number; area: number; at: number; waiting?: Set<number>; returning?: boolean };
@@ -107,6 +116,7 @@ export class Regions {
   private ready = false;
   private restart = false;
   private paused = false;
+  private friendlyFire = false;
   private seeded?: World;
   private first = true;
   private readonly areaClock = new AreaClock();
@@ -126,6 +136,8 @@ export class Regions {
   private recovery?: Recovery;
   private survey?: { data: Survey; done: (s?: RegionReport) => void; request: number; timer: number };
   private request = 0;
+  private collecting?: { data: MatchResults; request: number; timer: number; final?: Finished };
+  private pausedScores?: ResultRow[];
   report?: RegionReport;
   private lastFrame = 0;
   private firstProgress = new Map<number, { at: number; index: number }>();
@@ -237,6 +249,7 @@ export class Regions {
       n = w.players.length;
     this.policy.reset();
     if (!this.allowed || w.over) return false;
+    this.friendlyFire = w.friendlyFire;
     const pool = this.readyPlayers;
     const count = Math.min(this.policy.target(n), pool.length);
     const split = n >= this.policy.startAt && count >= 2;
@@ -403,6 +416,7 @@ export class Regions {
       names: layout.regions.length === 1 ? r.names.snapshot() : undefined,
       paths: packPaths(layout.seats, r.paths),
       paused: restart ? this.paused : false,
+      friendlyFire: this.friendlyFire,
       restart,
       sources,
       change,
@@ -670,6 +684,7 @@ export class Regions {
       view: (v) => {
         if (this.runtime !== runtime) return;
         this.lastFrame = Date.now();
+        v.w.friendlyFire = this.friendlyFire;
         r.cb.regions!.view(v, this.first, this.first ? [...runtime.d.seats.keys()] : [], this.paused);
         if (this.waitingView?.sent) {
           const { request } = this.waitingView;
@@ -843,6 +858,7 @@ export class Regions {
     clearTimeout(this.timer);
     r.beginRegions();
     this.runtime = this.locked;
+    this.applyFriendlyFire();
     this.locked = undefined;
     this.seeded = undefined;
     this.retained = undefined;
@@ -877,6 +893,7 @@ export class Regions {
     // clock or a viewer needs periodic screen and link updates from here.
     const inline = this.runtime instanceof Runtime && this.runtime.worker >= 0;
     this.interval = window.setInterval(() => this.clock(), inline ? 9 : 30);
+    if (r.host && this.paused) this.collectScores();
     if (r.host)
       for (const id of this.holding) {
         this.holding.delete(id);
@@ -923,13 +940,7 @@ export class Regions {
         const w = this.root.cb.world?.(),
           me = rt.view.position;
         if (!w?.over || !me) return;
-        const roster = this.roster;
-        this.cancel();
-        this.root.cb.regions!.restore(
-          { ...w, players: [me], walls: [], zombies: [], crates: [], rockets: [], grenades: [] },
-          roster,
-          false,
-        );
+        if (!this.collecting?.final) this.collectScores({ wave: w.wave, kills: w.kills, tick: w.tick });
       }
     } catch (error) {
       this.fault("clock " + String(error));
@@ -1124,6 +1135,75 @@ export class Regions {
   spectate(direction: -1 | 1) {
     if (this.running && !this.paused) this.runtime?.spectate(direction);
   }
+  // One short report per active area, only at pause or game over. The
+  // room owner can be a viewer with no local simulation of its own.
+  private collectScores(final?: Finished) {
+    const d = this.directory,
+      rt = this.runtime;
+    if (!this.root.host || !this.running || !d || !rt) return;
+    this.cancelScores();
+    const owners = d.layout.workers.slice(0, d.layout.regions.length);
+    const request = ++this.request;
+    this.collecting = {
+      request,
+      final,
+      data: new MatchResults(owners),
+      timer: window.setTimeout(() => this.finishScores(request), 1600),
+    };
+    for (const id of owners) {
+      if (id === this.root.id) this.readScores(rt, (rows) => this.areaScores(id, request, rows));
+      else this.post(id, { op: "scores", request });
+    }
+  }
+  private readScores(rt: Endpoint, send: (rows: ResultRow[]) => void) {
+    const take = (rows: ResultRow[]) => {
+      if (this.runtime === rt && this.running) send(rows);
+    };
+    if (rt instanceof Coordinator) rt.results(take);
+    else take(areaResults(rt));
+  }
+  private areaScores(from: number, request: number, rows: ResultRow[]) {
+    const c = this.collecting;
+    if (c?.request === request && c.data.accept(from, rows)) this.finishScores(request);
+  }
+  private cancelScores() {
+    if (this.collecting) clearTimeout(this.collecting.timer);
+    this.collecting = undefined;
+    this.pausedScores = undefined;
+  }
+  private finishScores(request: number) {
+    const c = this.collecting,
+      d = this.directory;
+    if (c?.request !== request) return;
+    this.cancelScores();
+    if (!this.root.host || !this.running || !d || !this.root.canOrder) return;
+    const final = c.final,
+      rows = c.data.list(d.seats.keys());
+    if (!final) {
+      if (!this.paused) return;
+      // A new admission may already be awaiting its spawn on the next tick.
+      const ids = new Set(rows.map((row) => row[0]));
+      for (const [id, join] of this.late)
+        if (!join.returning && !ids.has(id) && d.seats.has(id)) rows.push([id, 0, 0, 0]);
+      this.pausedScores = rows;
+    }
+    // Send the complete result before closing the area links. The guest
+    // can keep reading it even if the owner leaves on the result screen.
+    this.all({ op: "scores-team", rows, final });
+    this.root.cb.regions!.scores?.(rows, final);
+    if (final) {
+      const w = this.root.cb.world?.(),
+        me = this.runtime?.view.position;
+      if (!w?.over || !me) return;
+      const roster = this.roster;
+      this.cancel();
+      this.root.cb.regions!.restore(
+        { ...w, players: [me], walls: [], zombies: [], crates: [], rockets: [], grenades: [] },
+        roster,
+        false,
+      );
+    }
+  }
   inspect(done: (report?: RegionReport) => void) {
     const d = this.directory;
     if (!this.root.host || !this.paused || !this.running || !d || this.survey) return;
@@ -1175,12 +1255,26 @@ export class Regions {
     this.control(command);
     return true;
   }
+  // Rules travel once on the same ordered channel as pause/resume.
+  // Reapply them after taking over a copy made before the pause.
+  private applyFriendlyFire() {
+    const rt = this.runtime;
+    if (rt instanceof Coordinator) rt.friendlyFire(this.friendlyFire);
+    else if (rt?.sector) rt.sector.w.friendlyFire = this.friendlyFire;
+  }
   private control(command: Admin) {
+    if (command === "friendly-on" || command === "friendly-off") {
+      this.friendlyFire = command === "friendly-on";
+      this.applyFriendlyFire();
+      this.root.cb.action?.(command);
+      return;
+    }
     if (command === "skip") {
       if (this.runtime instanceof Coordinator) this.runtime.skip();
       else this.runtime?.sector?.waves.early();
       return;
     }
+    if (command !== "pause" && command !== "resume") return;
     this.paused = command === "pause";
     if (this.runtime instanceof Coordinator) this.runtime.sync(this.until(), this.paused);
     if (!this.paused) {
@@ -1193,6 +1287,8 @@ export class Regions {
       this.candidates.resume(this.lastFrame);
     }
     this.root.cb.regions!.pause(this.paused);
+    if (this.paused && this.root.host) this.collectScores();
+    else if (!this.paused) this.cancelScores();
   }
 
   private reserve(id: number, via: number, path?: Path) {
@@ -1232,6 +1328,7 @@ export class Regions {
       early: this.policy.early,
       late: true,
       paused: this.paused,
+      friendlyFire: this.friendlyFire,
       names: r.names.snapshot(),
       paths: packPaths(layout.seats, r.paths),
     });
@@ -1248,6 +1345,11 @@ export class Regions {
     else if (this.runtime!.worker >= 0) this.post(r.leaderId, { op: "admitted", id });
     this.stats.joins++;
     this.resize = 0;
+    // A new seat can join a paused match. Its counters start at zero
+    // without polling all the simulation workers a second time.
+    if (this.paused && this.pausedScores && !this.pausedScores.some((row) => row[0] === id)) {
+      this.pausedScores.push([id, 0, 0, 0]);
+    }
     r.cb.regions!.member(id, true);
   }
   private admitted(from: number, id: number) {
@@ -1308,6 +1410,10 @@ export class Regions {
     this.rejoining.delete(id);
     this.redirected.delete(id);
     this.directory?.seats.delete(id);
+    if (this.pausedScores) {
+      const row = this.pausedScores.findIndex((item) => item[0] === id);
+      if (row >= 0) this.pausedScores.splice(row, 1);
+    }
     if (this.directory?.layout.away)
       this.directory.layout.away = this.directory.layout.away.filter((v) => v !== id);
     this.links?.remove(id);
@@ -1404,6 +1510,7 @@ export class Regions {
       early: this.policy.early,
       late: true,
       paused: this.paused,
+      friendlyFire: this.friendlyFire,
       names: this.root.names.snapshot(),
       paths: packPaths(layout.seats, this.root.paths),
     });
@@ -1448,6 +1555,7 @@ export class Regions {
           names: this.root.names.snapshot(),
           paths: packPaths(seats, this.root.paths),
           paused: this.paused,
+          friendlyFire: this.friendlyFire,
         });
       } else this.recover("returning seat");
     } else if (!this.active) this.cancel();
@@ -1472,12 +1580,15 @@ export class Regions {
         d.seats.set(id, via);
         this.admit(id, via, 0);
       }
+    if (this.friendlyFire !== msg.friendlyFire)
+      this.control(msg.friendlyFire ? "friendly-on" : "friendly-off");
     if (this.paused !== msg.paused) this.control(msg.paused ? "pause" : "resume");
     r.cb.connection();
     r.register();
     this.post(r.leaderId, { op: "refreshed", request: msg.request });
   }
   private pauseLinks(live = false) {
+    this.cancelScores();
     this.cancelBoot();
     if (this.runtime instanceof Coordinator) this.runtime.freeze(live);
     this.draining = undefined;
@@ -1721,6 +1832,7 @@ export class Regions {
     const r = this.root,
       roster = this.roster,
       paused = this.paused;
+    w.friendlyFire = this.friendlyFire;
     // Membership may change during negotiation of the replacement links.
     const game = new Game([], 0, w);
     const keep = new Set(roster);
@@ -1778,12 +1890,14 @@ export class Regions {
     this.reset();
   }
   reset() {
+    this.cancelScores();
     this.finishReport();
     this.report = undefined;
     this.links?.close(this.root.closed);
     this.phase = "idle";
     this.restart = false;
     this.paused = false;
+    this.friendlyFire = false;
     this.cancelBoot();
     if (this.runtime instanceof Coordinator) this.runtime.close();
     if (this.retained instanceof Coordinator) this.retained.close();
@@ -1864,6 +1978,8 @@ export class Regions {
         return this.readyFrom(from, msg.id);
       case "sealed":
         return this.newBoundary(from, msg.id, msg.value);
+      case "scores-area":
+        return this.areaScores(from, msg.request, msg.rows);
       case "reading": {
         const survey = this.survey;
         if (!survey || msg.request !== survey.request || !this.runtime) return;
@@ -1891,6 +2007,8 @@ export class Regions {
         if (seat?.waiting?.size === 0) {
           if (seat.returning) this.stats.reattached++;
           this.late.delete(from);
+          if (this.paused && this.pausedScores)
+            this.post(from, { op: "scores-team", rows: this.pausedScores });
         }
         return;
       }
@@ -1960,6 +2078,7 @@ export class Regions {
       this.epoch = msg.epoch;
       this.policy.early = msg.early === true;
       this.paused = msg.paused === true;
+      this.friendlyFire = msg.friendlyFire === true;
       restorePaths(msg.layout.seats, msg.paths, r.leaderId, r.paths);
       if ((msg.late || msg.layout.regions.length === 1) && msg.names)
         r.names.restore(
@@ -2018,6 +2137,19 @@ export class Regions {
       case "continue":
         if (this.draining?.id === msg.id) this.deferResize();
         return;
+      case "scores":
+        if (this.running && this.runtime?.primary && finite(msg.request)) {
+          this.readScores(this.runtime, (rows) =>
+            this.post(r.leaderId, { op: "scores-area", request: msg.request, rows }),
+          );
+        }
+        return;
+      case "scores-team":
+        if (validResults(msg.rows) && (msg.final ? validFinish(msg.final) : this.paused)) {
+          if (!msg.final) this.pausedScores = msg.rows;
+          r.cb.regions!.scores?.(msg.rows, msg.final);
+        }
+        return;
       case "inspect": {
         if (this.paused && this.running && this.runtime && finite(msg.request)) {
           this.read(this.runtime, (value) =>
@@ -2037,7 +2169,10 @@ export class Regions {
         return;
       case "admin":
         if (this.running) this.control(msg.command);
-        else if (this.phase === "lock" && msg.command !== "skip") this.paused = msg.command === "pause";
+        else if (msg.command === "friendly-on" || msg.command === "friendly-off")
+          this.friendlyFire = msg.command === "friendly-on";
+        else if (this.phase === "lock" && (msg.command === "pause" || msg.command === "resume"))
+          this.paused = msg.command === "pause";
         return;
       case "access":
         if (finite(msg.id) && finite(msg.via)) this.access(msg.id, msg.via);

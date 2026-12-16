@@ -100,21 +100,21 @@ const sections = [
     icon: "skull",
     headings: ["Zombie", "HP", "Bite", "Speed", "Loot"],
     entries: zombies,
-    note: "Speed is in tiles per second. Your first kill drops a crate. All later drops need space and a short delay.",
+    note: "Speed is in tiles per second. The first kill drops a crate. Get 6 or 16 kills in two seconds for extra chances.",
   },
   {
     name: "Weapons",
     icon: "target",
-    headings: ["Weapon", "Damage", "Shots/s", "Ammo", "Refill"],
+    headings: ["Weapon", "Damage", "Shots/s", "Start", "Refill"],
     entries: () => gear(false),
-    note: "Fire rate uses manual aim. Ammo refills after each wave.",
+    note: "Shots/s uses manual aim. Each wave refills up to the starting amount. Crate ammo stacks without a limit.",
   },
   {
     name: "Defenses",
     icon: "hammer",
     headings: ["Defense", "Planks", "HP", "Repair", "Salvage"],
     entries: () => gear(true),
-    note: "Each defense fills one square. Repair for one plank or salvage it for your team.",
+    note: "Each defense fills one square. Spend a plank to repair any wall. Only you can salvage walls you build.",
   },
 ];
 

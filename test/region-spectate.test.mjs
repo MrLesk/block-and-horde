@@ -105,6 +105,34 @@ test("a living player cannot move their game camera and no spectator data flows 
   }
 });
 
+test("only the nearest downed friend is marked across distant cameras until revived or gone", () => {
+  const l = new Lab(8, "split", { regions: 2, screen: [350, 260], edit: quiet });
+  step(l, 12);
+  const me = fighter(l, 1),
+    remote = fighter(l, 2),
+    near = fighter(l, 3);
+  assert.equal(l.views.get(1).rescue, undefined);
+  assert.ok(Math.abs(me.x - remote.x) > 260);
+  remote.health = 0;
+  step(l, 10);
+  const point = ({ id, x, y }) => ({ id, x, y });
+  assert.deepEqual(l.views.get(1).rescue, point(remote));
+  assert.ok(
+    l.views.get(1).w.players.every((p) => p.id !== 2),
+    "a distant marker needs no extra camera pages",
+  );
+  assert.equal(l.views.get(2).rescue, undefined);
+  near.health = 0;
+  step(l, 10);
+  assert.deepEqual(l.views.get(1).rescue, point(near));
+  near.health = 60;
+  step(l, 10);
+  assert.deepEqual(l.views.get(1).rescue, point(remote));
+  remote.health = 60;
+  step(l, 10);
+  assert.equal(l.views.get(1).rescue, undefined);
+});
+
 test("a lethal bite keeps the live camera on your character for four seconds before watching a survivor", () => {
   const l = new Lab(2, "split", {
     regions: 1,
@@ -132,6 +160,8 @@ test("a lethal bite keeps the live camera on your character for four seconds bef
   for (let i = 0; i < 18 && !l.views.get(1)?.spectateIn; i++) step(l, 1);
   const start = l.views.get(1);
   assert.equal(start.spectateIn, SPECTATE_TICKS);
+  const hit = start.events.find((e) => e.type === "down");
+  assert.deepEqual([hit.tx, hit.ty], [coord(17), coord(30)]);
   l.clients.get(1).spectate(1);
   step(l, SPECTATE_TICKS - 1);
   const last = l.views.get(1);

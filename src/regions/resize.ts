@@ -296,7 +296,7 @@ export function editLayout(
   const homes = new Map<number, number>();
   const counts = summaries.map((c, i) => {
     for (const id of c.people) homes.set(id, i);
-    return { users: c.people.length, down: c.down, focus: -1, kills: 0, spent: 0, busy: c.busy, space: 0 };
+    return { users: c.people.length, down: c.down, focus: -1, kills: 0, busy: c.busy, space: 0 };
   });
   const free = ACTIVE_LIMIT - summaries.reduce((sum, c) => sum + c.zombies, 0);
   if (free < 0) return;
@@ -349,6 +349,7 @@ function moved(w: World, tick: number): World {
     ...w,
     tick,
     ...(w.lastDrop === undefined ? {} : { lastDrop: w.lastDrop + dt }),
+    ...(w.combo && { combo: { ...w.combo, start: w.combo.start + dt } }),
     zombies: w.zombies.map((z) => ({ ...z, moved: z.moved + dt })),
     walls: w.walls.map((b) => ({ ...b, fuse: b.fuse ? b.fuse + dt : 0 })),
     grenades: w.grenades.map((g) => ({ ...g, end: g.end + dt })),
@@ -361,12 +362,14 @@ function combine(left: World, right: World): World {
   const t = Math.max(left.tick, right.tick);
   const a = moved(left, t),
     b = moved(right, t);
-  const latest = Math.max(a.lastDrop ?? -1, b.lastDrop ?? -1);
+  const latest = (a.lastDrop ?? -1) >= (b.lastDrop ?? -1) ? a : b;
+  const combo = (a.combo?.start ?? -1) >= (b.combo?.start ?? -1) ? a.combo : b.combo;
   return {
     ...a,
     seed: mix(a.seed ^ b.seed),
     spawned: a.spawned + b.spawned,
-    ...(latest < 0 ? {} : { lastDrop: latest }),
+    ...(latest.lastDrop !== undefined && { lastDrop: latest.lastDrop, lastTier: latest.lastTier }),
+    ...(combo && { combo }),
     players: a.players.concat(b.players).sort((a, b) => a.id - b.id),
     zombies: a.zombies.concat(b.zombies),
     walls: a.walls.concat(b.walls),
@@ -402,7 +405,6 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
   // the recipient already stored the effect of every such message.
   let w = part.w,
     ids = before.ids,
-    coins = before.coins,
     opening = before.opening;
   if (growing && index >= 0) {
     const right = Number(area === other);
@@ -410,11 +412,9 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
     const sizes = [size(d.layout.regions[keep]), size(d.layout.regions[other])];
     ids = cutTickets(ids, distribute(part.w.spawning, sizes)[0], !!right);
     opening = distribute(opening, sizes)[right];
-    coins = distribute(coins, [counts[keep].users, counts[other].users])[right];
     if (right) w = { ...w, seed: mix(w.seed ^ area), spawned: 0 };
   } else if (donor) {
     w = combine(w, donor.w);
-    coins += donor.m.coins;
     ids = ids.concat(donor.m.ids);
     opening += donor.m.opening;
   }
@@ -429,13 +429,10 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
     holds: {},
     departed: {},
     blasts: {},
-    jobs: {},
-    locks: {},
     edges: {},
     serial: 0,
     ids,
-    coins,
-    spent: 0,
+
     cap,
     opening,
     drain: 0,
@@ -457,12 +454,9 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
     const prior = before.ledger;
     if (!prior) throw Error("Missing team counters");
     const base = prior.base + prior.counts.reduce((sum, c) => sum + c.kills, 0);
-    const planks = prior.planks - prior.counts.reduce((sum, c) => sum + c.spent, 0);
-    if (base !== prior.credited) throw Error("Uncredited rewards");
     m.ledger = {
       ...prior,
       base,
-      planks,
       revision: prior.revision + 1,
       ready: [],
       check: 0,
@@ -470,5 +464,5 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
       counts: counts.map((c) => ({ ...c })),
     };
   }
-  return { w: { ...w, kills: 0, wood: coins, spawning: ids.reduce((sum, c) => sum + c[2], 0) }, m };
+  return { w: { ...w, kills: 0, spawning: ids.reduce((sum, c) => sum + c[2], 0) }, m };
 }

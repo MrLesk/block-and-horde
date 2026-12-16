@@ -14,7 +14,6 @@ import {
   toolbar,
   REVIVE_TICKS,
   PISTOL,
-  PLANKS_PER_PLAYER,
   PULSE,
   RAPID_TICKS,
   checksum,
@@ -26,7 +25,7 @@ import {
   idle,
   isSlot,
   isStructure,
-  plankLimit,
+  PLANK_LIMIT,
   variants,
   type Frame,
   type World,
@@ -34,13 +33,19 @@ import {
   type Player,
   type Slot,
 } from "./game.ts";
+import { combatEffects } from "./effects.ts";
 import { InputBuffer } from "./input-buffer.ts";
 import { areaOf } from "./area-address.ts";
 import { mapView, liveMap, regionMap, selectRegion, saveReport, showPreview } from "./placement-view.ts";
 import { Prediction } from "./prediction.ts";
-import { chooseTarget, SPECTATE_TICKS } from "./regions/spectate.ts";
+import { chooseTarget, nearestRescue, SPECTATE_TICKS } from "./regions/spectate.ts";
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
+import { beginSolo, finishSolo, leaderboard } from "./leaderboard.ts";
+import { finish } from "./results.ts";
+import { resultRow, type ResultRow } from "./match.ts";
+import { MatchBoard } from "./match-board.ts";
+import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls } from "./controls.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
@@ -52,7 +57,10 @@ import * as sound from "./audio.ts";
 declare const __TEST__: boolean;
 declare const __PREVIOUS__: boolean;
 declare const __HOSTED__: boolean;
+declare const __RANKED__: boolean;
 const hosted = typeof __HOSTED__ !== "undefined" && __HOSTED__ && location.protocol !== "file:";
+const ranked = hosted && typeof __RANKED__ !== "undefined" && __RANKED__;
+let soloRun: ReturnType<typeof beginSolo> | undefined;
 const options = new URLSearchParams(location.search);
 let preview = options.get("placement") === "1";
 // Historical comparisons are available to the test driver only. A
@@ -161,6 +169,29 @@ const debugLabel = (id: number) => {
   const name = id === own() ? "YOU" : room?.names.label(id);
   return "P" + id + (id === room?.leaderId ? " HOST" : name ? " " + name : "");
 };
+const roles = (id: number): Role => (room ? roleOf(id, room.leaderId, room.regions.directory?.layout) : "");
+const matchBoard = new MatchBoard();
+let matchRows: ResultRow[] | undefined;
+let lastRole: Role = "";
+function newMatch() {
+  matchRows = undefined;
+  matchBoard.reset();
+}
+function updateScores(final = false) {
+  if (!game || (!final && !paused)) return;
+  const ids = room ? roster : game.w.players.map((p) => p.id);
+  const local = own();
+  const values = matchRows ?? game.w.players.filter((p) => !game!.viewOnly || p.id === local).map(resultRow);
+  matchBoard.update(
+    ids,
+    local,
+    (id) => (id === local && !room ? playerName || "YOU" : labelFor(id)),
+    roles,
+    values,
+    final,
+  );
+}
+
 let playerName = cleanName(sound.saved("name"));
 const nameField =
   '<label class="nickname"><span>Name</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
@@ -180,6 +211,7 @@ function bindNameField() {
     playerName = name;
     sound.save("name", name);
     room?.setName(name);
+    updateScores();
   };
   field.oninput = (e) => {
     clearTimeout(timer);
@@ -292,8 +324,13 @@ function homeLink() {
 
 function show(layer: string) {
   document.getElementById("player-name")?.blur();
-  if (layer === "field" || view === "field")
-    document.title = layer === "field" ? "Field Guide · " + homeTitle : homeTitle;
+  if (layer === "field" || layer === "leaderboard" || view === "field" || view === "leaderboard")
+    document.title =
+      layer === "field"
+        ? "Field Guide · " + homeTitle
+        : layer === "leaderboard"
+          ? "Leaderboard · " + homeTitle
+          : homeTitle;
   // A combat notice must not cover controls or the map after opening a menu.
   if (view === "game" && layer !== "game") el("toast").hidden = true;
   view = layer;
@@ -324,11 +361,17 @@ function modal(layer: string, title: string, content: string) {
   if (layer === "pause" || layer === "waiting") {
     el("panel").insertAdjacentHTML(
       "beforeend",
-      '<div class="mix">' +
+      '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage"><span>Friendly fire <small>Includes self-damage</small></span><b></b></button>' +
+        '<div class="mix">' +
         nameField +
         '<button data-act="music"></button><button data-act="audio"></button></div>',
     );
+    friendlySwitch();
     audioButtons();
+  }
+  if (layer === "over" || (paused && (layer === "pause" || layer === "waiting"))) {
+    updateScores(layer === "over");
+    matchBoard.mount(el("panel"));
   }
   bindNameField();
   el("overlay").scrollTop = 0;
@@ -348,7 +391,11 @@ function hint(text: string, duration = 1500) {
   el("hint").textContent = text;
   hintUntil = performance.now() + duration;
 }
-function supply(player: Player, wood: number) {
+function ammoText(count: number, limit: number) {
+  return count > limit ? String(count) : count + " / " + limit;
+}
+function supply(player: Player) {
+  const wood = player.wood;
   const slot = controls.slot;
   const item = equipment[slot];
   setText("grenade-count", player.grenades);
@@ -360,11 +407,12 @@ function supply(player: Player, wood: number) {
     low = wood < equipment[slot].cost;
   } else if ("stock" in item) {
     const left = player[item.stock];
-    amount = left + " / " + item.capacity;
+    amount = ammoText(left, item.capacity);
     low = left <= Math.max(1, Math.floor(item.capacity / 6));
   }
   setText("amount", amount);
   el("amount").classList.toggle("low", low);
+  el("amount").classList.toggle("bonus", "stock" in item && player[item.stock] > item.capacity);
 }
 function guide(attempt?: Slot) {
   if (attempt !== undefined && !controls.available(attempt)) {
@@ -389,7 +437,7 @@ function guide(attempt?: Slot) {
   setText("resource", isStructure(slot) ? "Cost" : "Ammo");
   el("amount").classList.toggle("infinite", slot === PISTOL);
   const player = game?.w.players.find((p) => p.id === own());
-  if (game && player) supply(player, game.w.wood);
+  if (game && player) supply(player);
   const span = (key: string, name: string) => "<span><kbd>" + key + "</kbd> " + name + "</span>";
   el("guide").innerHTML = controls.build
     ? span("Click", "Build / repair") +
@@ -462,21 +510,20 @@ function how() {
       line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
       line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
       line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
-      "<p>Each defense takes one square. The number on each block shows how many you can build with the team’s planks.</p>" +
+      "<p>Each defense takes one square. The number on each block shows how many you can build with your planks. You can repair a friend's wall, but only its builder can salvage it.</p>" +
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
       equipment[PULSE].refill +
-      " shots back per wave. Friendly fire is off.</p>" +
+      " shots back per wave. Crate ammo stacks without a limit. You keep any extra between waves.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
       CRATE_TICKS / HZ +
       " seconds for health, ammo and " +
       RAPID_TICKS / HZ +
-      " seconds of rapid fire. Only the first player there gets it.</p><p>Every " +
+      " seconds of rapid fire. Teammates get a little ammo too. Quick kills earn extra drops.</p><p>Earn one plank for every " +
       KILLS_PER_PLANK +
-      " team kills earn a plank. Save up to " +
-      PLANKS_PER_PLAYER * 2 +
-      " solo, plus " +
-      PLANKS_PER_PLAYER +
-      " per friend. Repairs cost one plank.</p>" +
+      " zombies you kill. Save up to " +
+      PLANK_LIMIT +
+      ". Repairs cost one plank.</p>" +
+      "<p>Follow the pink arrow to revive a teammate. The host can turn on friendly fire in Pause. That also lets your own blasts hurt you.</p>" +
       "<hr><p>Clear waves to unlock gear for the whole team. A new run resets your gear.</p>" +
       equipment
         .map((item, i) =>
@@ -488,6 +535,20 @@ function how() {
       "<p>Blast walls explode when attacked. Space them close together to set off a chain.</p>" +
       button("back", "Got it", "", "gold"),
   );
+}
+function friendlySwitch() {
+  const button = el("panel").querySelector<HTMLButtonElement>('[data-act="friendly"]');
+  if (!button || !game) return;
+  const on = game.w.friendlyFire;
+  button.setAttribute("aria-checked", String(on));
+  button.disabled = !canManage();
+  button.querySelector("b")!.textContent = on ? "On" : "Off";
+}
+function setFriendlyFire(enabled: boolean) {
+  if (!game) return;
+  game.w.friendlyFire = enabled;
+  friendlySwitch();
+  if (room && !room.regions.active && room.play.host) state();
 }
 function pauseMenu() {
   const owner = manager();
@@ -539,8 +600,32 @@ function resume() {
   if (!paused) show("game");
   else pauseMenu();
 }
-function end() {
-  if (!game || view === "over") return;
+async function publishResult(w: World, status: HTMLElement) {
+  // A camera may show only the player being followed. Capture the full
+  // room roster and current names synchronously before anyone leaves.
+  const score = finish(w, room ? roster : [1], room?.names, playerName);
+  let place: number | undefined;
+  try {
+    place = room ? await room.finishRun(score) : await finishSolo(soloRun, score);
+  } catch {
+    // Leaderboard availability never blocks the result or a rematch.
+  }
+  status.textContent =
+    place === undefined ? "Score unavailable" : place > 0 ? "Global rank #" + place : "Outside the top 1,000";
+}
+function end(complete = false) {
+  if (!game) return;
+  if (view === "over") {
+    // A surviving guest may be elected to start the next match. Leave
+    // the names, roles and order of the finished game untouched.
+    const waiting = document.getElementById("rematch-wait");
+    if (waiting && room?.host && room.canOrder)
+      waiting.outerHTML = button("restart", "Fight again", "restart", "gold");
+    return;
+  }
+  // Wait for the pause/end snapshot from every area. The last visible
+  // camera alone cannot tell us what teammates elsewhere contributed.
+  if (!complete && game.viewOnly && room?.regions.running) return;
   const w = game.w;
   if (!debugRoom) {
     best = Math.max(best, w.wave);
@@ -565,14 +650,23 @@ function end() {
       (debugRoom
         ? "<p>Debug games do not count toward your best wave.</p>"
         : '<div class="rule">Best wave <b>' + best + "</b></div>") +
+      (ranked && !debugRoom
+        ? '<a class="link rankings" id="rank-result" href="/#leaderboard" target="_blank" rel="noopener noreferrer">' +
+          icon("cup") +
+          "<span>Leaderboard</span></a>"
+        : "") +
       "<hr>" +
-      (canManage() ? button("restart", "Fight again", "restart", "gold") : "<p>Waiting for a rematch.</p>") +
+      (canManage()
+        ? button("restart", "Fight again", "restart", "gold")
+        : '<p id="rematch-wait">Waiting for a rematch.</p>') +
       (preview && room?.placement.latest ? link("report", "Save area report") : "") +
       '<div class="row result">' +
       link("score", "Copy result") +
       homeLink() +
       "</div>",
   );
+  if (ranked && !debugRoom && host() && w.over && w.wave > 0)
+    void publishResult(w, el("rank-result").querySelector("span")!);
 }
 function closeRoom() {
   debugRoom?.close();
@@ -581,6 +675,8 @@ function closeRoom() {
   room = null;
 }
 function home() {
+  newMatch();
+  soloRun = undefined;
   closeRoom();
   roster = [1];
   game = null;
@@ -614,6 +710,7 @@ function announceWave(wave: number) {
   else if (next) hint(next.name + " unlocks after this wave", 2400);
 }
 function enter() {
+  newMatch();
   room?.placement.reset();
   controls.reset();
   reward.hidden = true;
@@ -637,6 +734,7 @@ function enter() {
   } else if (wave && intermission >= HZ * 3) showReward(wave);
 }
 function preparing() {
+  newMatch();
   game = null;
   paused = skip = false;
   waiting = true;
@@ -652,10 +750,10 @@ function start(opening?: World) {
   const ids = debugRoom && owner ? [owner.id, ...owner.paths.keys()] : [...roster];
   const fresh = new Game(ids, crypto.getRandomValues(new Uint32Array(1))[0], opening);
   if (debugRoom && !opening) fresh.w.intermission = DEBUG_BUILD_TICKS;
-  if (owner?.regions.enabled) {
-    if (owner.regions.start(fresh.w)) return preparing();
-    return toast("Reconnecting…");
-  }
+  if (owner?.regions.enabled && !owner.regions.start(fresh.w)) return toast("Reconnecting…");
+  soloRun = ranked && !room ? beginSolo() : undefined;
+  if (ranked && !debugRoom) owner?.beginRun();
+  if (owner?.regions.enabled) return preparing();
   game = fresh;
   paused = false;
   enter();
@@ -708,6 +806,7 @@ function inviteQR(url: string) {
 }
 const healthLabels = new Map<number, HTMLElement>();
 function updateTeam() {
+  if (view !== "over") updateScores();
   const team = el("teammates");
   if (document.getElementById("players")) {
     const count = room && !room.host && !game ? room.lobbyCount : roster.length;
@@ -731,6 +830,7 @@ function updateTeam() {
     row.innerHTML = badgeIcon(badge) + '<span></span><span class="connection"></span>';
     const name = document.createElement("bdi");
     name.textContent = labelFor(id);
+    row.children[1].innerHTML = roleIcon(roles(id));
     row.children[1].append(name);
     const connection = row.children[2];
     connection.textContent = badge.label + (ms === undefined ? "" : " · " + ms + " ms");
@@ -795,6 +895,12 @@ function lobby(quick = false) {
   }
 }
 function failed(reason: string) {
+  if (view === "over" && game?.w.over) {
+    closeRoom();
+    const waiting = document.getElementById("rematch-wait");
+    if (waiting) waiting.textContent = "The host left.";
+    return;
+  }
   const wasHost = host(),
     survivor = own();
   if (reason === "replaced" && room) retryCode = room.code;
@@ -872,12 +978,14 @@ function transfer(members?: number[]) {
   waiting = true;
   skip = false;
   if (game) debugRoom?.transfer();
-  modal(
-    "transfer",
-    debugRoom ? "Host change" : "Reconnecting",
-    (debugRoom ? "<p>Connecting to P" + room.leaderId + "…</p>" : "<p>Keeping your place in the game…</p>") +
-      link("home", "Leave game"),
-  );
+  if (view !== "over")
+    modal(
+      "transfer",
+      debugRoom ? "Host change" : "Reconnecting",
+      (debugRoom
+        ? "<p>Connecting to P" + room.leaderId + "…</p>"
+        : "<p>Keeping your place in the game…</p>") + link("home", "Leave game"),
+    );
   if (!members) return;
   const live = new Set([own(), ...members]);
   const retained = roster.filter((id) => live.has(id));
@@ -913,6 +1021,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
   }
   closeRoom();
   retryCode = asHost ? "" : code;
+  let converting = asHost && game && !game.w.over ? soloRun : undefined;
   modal(
     "connect",
     asHost ? "Creating game" : "Joining game",
@@ -926,6 +1035,14 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
         debugRoom = new DebugRoom(room, arena, resizeGame, invite(), toast);
       }
       if (room?.host) room.names.set(own(), playerName);
+      if (room?.host && room.ready && converting) {
+        const pending = converting,
+          hostRoom = room;
+        converting = undefined;
+        void pending.then((ticket) => {
+          if (room === hostRoom && pending === soloRun) hostRoom.beginRun(ticket);
+        });
+      }
       if (room?.host && (view === "connect" || view === "lobby")) lobby(quick && view === "connect");
       if (room?.host && !room.ready) toast("New invitations are unavailable");
     },
@@ -995,7 +1112,9 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
           state(undefined, false, !game.w.over);
           if (game.w.over) end();
         }
-      } else if (event === "skip") skip = true;
+      } else if (event === "friendly-on" || event === "friendly-off")
+        setFriendlyFire(event === "friendly-on");
+      else if (event === "skip") skip = true;
       else {
         paused = event === "pause";
         guestInputs.clear();
@@ -1035,6 +1154,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
           }
           if (paused) pauseMenu();
         }
+        arena.rescue.target = frame.rescue;
         effects(was, frame.ack);
         const me = frame.w.players.find((p) => p.id === own());
         if (me && !frame.w.over) prediction.reconcile(game, me, frame.ack, lastStep);
@@ -1061,7 +1181,19 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
         updateTeam();
         playerChange(labelFor(id) + (join ? " joined" : " left"));
       },
+      scores: (rows, final) => {
+        matchRows = rows;
+        if (!game) return;
+        if (final) {
+          game.w.over = true;
+          game.w.wave = final.wave;
+          game.w.kills = final.kills;
+          game.w.tick = final.tick;
+          end(true);
+        } else updateScores();
+      },
       pause: (held) => {
+        if (!held) matchRows = undefined;
         paused = held;
         prediction.reset();
         nextStep = performance.now();
@@ -1166,6 +1298,7 @@ function receive(id: number, msg: Packet) {
     else updateTeam();
     if (paused) {
       if (view !== "waiting") pauseMenu();
+      else friendlySwitch();
     } else if (view !== "pause") show("game");
   } else if (msg.type === "member") {
     if (msg.joined) {
@@ -1246,9 +1379,20 @@ function effects(was: number, ack?: number) {
   if (game.w.tick % 6 === 0 || !!was !== !!game.w.intermission) updateMusic();
   lastStep = performance.now();
   const myId = own();
+  if (!game.viewOnly && game.w.players.length > 1) {
+    const me = game.w.players.find((p) => p.id === myId);
+    arena.rescue.target = me?.health
+      ? nearestRescue(
+          game.w.players.filter((p) => !p.health),
+          me.x,
+          me.y,
+        )
+      : undefined;
+  } else if (!game.viewOnly) arena.rescue.target = undefined;
   arena.beginEffects(game.w.players.length);
   let remoteSounds = 0;
-  for (const e of game.events) {
+  for (const e of game.viewOnly ? game.events : combatEffects(game.events)) {
+    if (e.type === "wood" && e.who !== myId) continue;
     if (e.who === myId && prediction.played(e, ack)) continue;
     const focus = watching && e.type === "fire" ? watching : myId;
     if (e.who !== focus && e.type !== "wave" && !arena.visible(e)) continue;
@@ -1260,7 +1404,6 @@ function effects(was: number, ack?: number) {
       hintUntil = 0;
     }
     if (e.type === "error" && e.who === own()) hint(e.msg!);
-    if (e.type === "down" && e.who !== myId && canPlay()) toast("Stay close and avoid hits to revive");
   }
   if (!sawCrate && game.w.crates.length) {
     sawCrate = true;
@@ -1268,11 +1411,9 @@ function effects(was: number, ack?: number) {
   }
   if (!was && game.w.intermission) {
     notice("", 0);
-    // Drop combat holds and pending releases before build time. Keep the
-    // selected item and accept fresh input immediately.
-    controls.clear();
+    controls.finishWave();
     showReward(game.w.wave);
-    const full = game.w.wood >= plankLimit(game.w);
+    const full = (game.w.players.find((p) => p.id === myId)?.wood ?? 0) >= PLANK_LIMIT;
     hint((full ? "Planks full" : "+" + CLEAR_PLANKS + " planks") + "   /   Health and ammo bonus", 2000);
   }
   if (game.w.over) end();
@@ -1345,6 +1486,13 @@ function touchHint(plan?: Plan) {
 }
 function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (preview && view === "game") showPreview(room?.placement.latest);
+  const role = roles(own());
+  if (role !== lastRole) {
+    const badge = el("your-role");
+    badge.innerHTML = roleIcon(role);
+    badge.title = badge.firstElementChild?.getAttribute("aria-label") ?? "";
+    lastRole = role;
+  }
   const player = w.players.find((p) => p.id === own()) ?? w.players[0];
   const previous = controls.slot,
     previousGun = controls.gun;
@@ -1357,10 +1505,11 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     }
   }
   if (w.intermission < HZ * 3 || (controls.build && controls.aiming === "ground")) reward.hidden = true;
-  supply(player, w.wood);
+  supply(player);
   setText("hp", player.health || "Down");
   setText("kills", w.kills);
-  setText("wood", w.wood);
+  el("friendly-badge").hidden = !w.friendlyFire;
+  setText("wood", player.wood);
   const pct = player.health + "%";
   const hp = el("health").firstElementChild as HTMLElement;
   if (hp.style.width !== pct) hp.style.width = pct;
@@ -1414,7 +1563,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
         : controls.build
           ? controls.salvage
             ? "Tap a wall to salvage"
-            : ("stock" in gun ? gun.name + " " + player[gun.stock] + " / " + gun.capacity + "   ·   " : "") +
+            : ("stock" in gun ? gun.name + " " + ammoText(player[gun.stock], gun.capacity) + "   ·   " : "") +
               ("tip" in item ? item.tip : "Repair for 1 plank")
           : opening
             ? controls.touch
@@ -1453,6 +1602,7 @@ function paint(now: number) {
       debugRoom ? debugLabel : labelFor,
       predicted,
       !orders(),
+      roles,
     );
     hud(game.w, now, command.ay, plan);
   }
@@ -1493,15 +1643,27 @@ async function action(act: string) {
     case "help":
       how();
       break;
+    case "leaderboard":
+      history.pushState({ fromMenu: true }, "", "#leaderboard");
+      followLocation();
+      break;
+    case "scores-retry":
+      void leaderboard(el("scores"), ranked);
+      break;
     case "field":
       history.pushState({ fromMenu: true }, "", "#guide");
       followLocation();
       break;
+    case "scores-close":
     case "field-close":
       if (history.state?.fromMenu) history.back();
       else {
         home();
-        el("home").querySelector<HTMLElement>('[data-act="field"]')?.focus();
+        el("home")
+          .querySelector<HTMLElement>(
+            act === "scores-close" ? '[data-act="leaderboard"]' : '[data-act="field"]',
+          )
+          ?.focus();
       }
       break;
     case "home":
@@ -1511,6 +1673,15 @@ async function action(act: string) {
       if (returnTo === "pause") pauseMenu();
       else show("home");
       break;
+    case "friendly": {
+      if (!game || !paused || !canManage() || view !== "pause") return;
+      if (owner && !owner.canOrder) return toast("Reconnecting…");
+      const enabled = !game.w.friendlyFire;
+      const command = enabled ? "friendly-on" : "friendly-off";
+      if (owner?.regions.admin(command) || owner?.authority.admin(command)) return;
+      if (!debugRoom) setFriendlyFire(enabled);
+      break;
+    }
     case "pause":
       pauseMenu();
       break;
@@ -1719,6 +1890,7 @@ document.addEventListener("keydown", (e) => {
     else if (view === "placement") pauseMenu();
     else if (view === "help") void action("back");
     else if (view === "field") void action("field-close");
+    else if (view === "leaderboard") void action("scores-close");
     else if (view === "lobby" && game) pauseMenu();
     else if (view === "connect" && game) void action("cancel");
     else if (["coop", "debug", "lobby", "connect", "fail"].includes(view)) home();
@@ -1771,6 +1943,22 @@ function followLocation() {
   if (game || room) return;
   if (location.hash === "#debug" && location.protocol !== "file:") return debugMenu();
   if (view === "debug") show("home");
+  if (location.hash === "#leaderboard") {
+    modal(
+      "leaderboard",
+      "Leaderboard",
+      close("scores-close") +
+        '<div class="score-rules"><strong>Global top 100</strong><span>Highest wave wins. Team kills break ties.</span></div>' +
+        '<div id="scores" tabindex="0" role="region" aria-label="Game rankings"></div>' +
+        '<p class="score-note">We keep the best 1,000 games and their final teams. Only the host’s name is public.</p>',
+    );
+    void leaderboard(el("scores"), ranked);
+    return;
+  }
+  if (view === "leaderboard") {
+    show("home");
+    el("home").querySelector<HTMLElement>('[data-act="leaderboard"]')?.focus();
+  }
   if ((view === "home" || view === "field") && /^#guide(\/|$)/.test(location.hash)) {
     modal("field", "Field guide", close("field-close") + '<div id="field"></div>');
     fieldGuide(el("field"));

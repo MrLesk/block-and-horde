@@ -25,7 +25,7 @@ export async function coordinatorSource(test = false) {
   });
   return result.outputFiles[0].text;
 }
-export async function bundle({ test = false, hosted = false } = {}) {
+export async function bundle({ test = false, hosted = false, ranked = hosted } = {}) {
   const result = await build({
     entryPoints: ["src/main.ts"],
     format: "iife",
@@ -38,6 +38,7 @@ export async function bundle({ test = false, hosted = false } = {}) {
       __TEST__: JSON.stringify(!!test),
       __PREVIOUS__: JSON.stringify(test === "previous"),
       __HOSTED__: JSON.stringify(hosted),
+      __RANKED__: JSON.stringify(ranked),
       __SIGNAL__: JSON.stringify(process.env.SIGNAL_URL || ""),
       __STUN__: JSON.stringify(process.env.STUN_URL || ""),
     },

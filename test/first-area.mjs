@@ -168,6 +168,31 @@ async function check(n) {
   const recover = (copy) => fold(d, [copy], [...d.seats.keys()]);
   const world = recover(main.data);
   assert.equal(world.players.length, n);
+  const expected = world.players
+    .slice()
+    .sort((a, b) => a.id - b.id)
+    .map((p) => [p.kills, p.built, p.looted]);
+  await Promise.all(
+    [...tabs.values()].map(async (p) => {
+      await p.waitForFunction(
+        (n) =>
+          document.querySelectorAll("#match-board tbody tr").length === n &&
+          !document.querySelector("#match-board tbody")?.textContent.includes("–"),
+        n,
+        { timeout: 5000 },
+      );
+      const rows = await p.evaluate(() =>
+        [...document.querySelectorAll("#match-board tbody tr")].map((tr) => [
+          tr.classList.contains("mine") ? lab.room.id : Number(tr.querySelector("bdi").textContent.slice(1)),
+          ...[...tr.cells].slice(2).map((c) => Number(c.textContent.replaceAll(",", ""))),
+        ]),
+      );
+      assert.deepEqual(
+        rows.sort((a, b) => a[0] - b[0]).map((r) => r.slice(1)),
+        expected,
+      );
+    }),
+  );
   for (const p of parts.filter((p) => p !== main)) {
     assert.equal(p.steps, 0);
     if (p.work < 0) assert.equal(p.data, undefined);
@@ -248,19 +273,22 @@ try {
   const { x, y } = await tileAt(guest, 5, 2);
   const { count, wood } = await guest.evaluate(() => ({
     count: lab.game.w.walls.length,
-    wood: lab.game.w.wood,
+    wood: lab.game.w.players[0].wood,
   }));
   await guest.keyboard.press("KeyB");
   await guest.mouse.click(x, y);
   await host.waitForFunction(
     ({ count, wood }) =>
-      lab.game.w.walls.length === count + 1 && lab.game.w.wood === wood - 2 && lab.game.w.wave === 0,
+      lab.game.w.walls.length === count + 1 && lab.game.w.players[0].wood === wood && lab.game.w.wave === 0,
     { count, wood },
   );
-  await guest.waitForFunction((count) => lab.game.w.walls.length === count + 1, count);
+  await guest.waitForFunction(
+    ({ count, wood }) => lab.game.w.walls.length === count + 1 && lab.game.w.players[0].wood === wood - 2,
+    { count, wood },
+  );
   await guest.keyboard.press("KeyX");
-  await host.waitForFunction(
-    ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.wood === wood - 1,
+  await guest.waitForFunction(
+    ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.players[0].wood === wood - 1,
     { count, wood },
   );
   // The host is two tiles south and east of this guest. Pass one row below.
@@ -274,7 +302,9 @@ try {
     [host, guest].map((p) =>
       p.waitForFunction(
         ({ count, wood }) =>
-          lab.game.w.walls.length === count + 5 && lab.game.w.wood === wood - 11 && lab.game.w.wave === 0,
+          lab.game.w.walls.length === count + 5 &&
+          lab.game.w.players[0].wood === wood - (lab.room.host ? 0 : 11) &&
+          lab.game.w.wave === 0,
         { count, wood },
       ),
     ),

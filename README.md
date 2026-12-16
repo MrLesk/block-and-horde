@@ -8,7 +8,7 @@ Build a camp, fight endless waves of zombies and invite friends mid-wave. Block 
 
 Choose **Behind the game** on the home screen to read [How we built a peer-to-peer multiplayer game that scales with its players](https://blockandhorde.com/architecture). See how players’ browsers share one arena, inspect a recorded 100-player match and replay two possible disconnections during a race for a crate. The [offline edition](docs/architecture-article.html) has the same controls. See the [manuscript](docs/architecture-article.md), [runnable experiment](docs/examples/area-crate.mjs) and [measurements](docs/regions.md#version-10-on-one-computer).
 
-Open the [interactive architecture map](https://blockandhorde.com/map) from **Map** on the home screen. The six walkthroughs follow a friend joining, the arena splitting, two players claiming a crate, a border crossing, construction and a change of host. [Jump to the crate decision](https://blockandhorde.com/map?flow=claim-a-crate&step=3).
+Open the [interactive architecture map](https://blockandhorde.com/map) from **Map** on the home screen. The seven walkthroughs follow a friend joining, the arena splitting, two players claiming a crate, a border crossing, construction, a change of host and [a score reaching the leaderboard](https://blockandhorde.com/map?flow=save-a-score). [Jump to the crate decision](https://blockandhorde.com/map?flow=claim-a-crate&step=3).
 
 ## Play
 
@@ -16,7 +16,7 @@ Open [the live game](https://blockandhorde.com/) on both devices for co-op. For 
 
 Open the [Field guide](https://blockandhorde.com/#guide) next to **How to play** to compare zombies, weapons and defenses. Select any row for a larger preview and a tip. Copy the address to share that entry. The guide also works offline.
 
-A regular run starts with **15 seconds of Build Time**. Use the team's 24 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. After each wave, **Build time** returns with a 10-second countdown.
+A regular run starts with **15 seconds of Build Time**. Use your 24 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. After each wave, **Build time** returns with a 10-second countdown.
 
 Use the music note to turn the soundtrack on or off. The speaker controls sound effects. Both switches are also in the pause menu. The browser remembers each setting separately.
 
@@ -58,7 +58,7 @@ On desktop, use precise aim for longer range and a faster firing rate. Auto-fire
 | Slot | Item | Rules |
 | --- | --- | --- |
 | 1 | Pistol | Unlimited ammo. Hits one zombie per shot. |
-| 2 | Pulse | Hits up to two zombies in a line for 2 damage each. Holds 60 shots and gets 32 back per wave. |
+| 2 | Pulse | Hits up to two zombies in a line for 2 damage each. Starts with 60 shots and gets 32 back per wave. |
 | 3 | Grenade | Each player starts with 3 and gets 1 back after each wave, up to 3. |
 | 7 | Barricade | Costs 2 planks, has 360 health and repairs for 190. Salvage returns 1 plank. |
 | 8 | Fortified wall | Costs 5 planks, has 1,000 health and repairs for 300. Salvage returns 2 planks. |
@@ -69,7 +69,7 @@ The first zombie your team kills always drops a [gold crate](docs/gold-crate.png
 
 Run over the crate within **12 seconds** to claim it. You cannot reach through a barricade. Leave a gap or salvage a section to get out. The first player there gets up to **25 health**, ammo for unlocked gear and **five seconds of double fire rate**. The boost works even at full health and ammo. Another pickup refreshes it to five seconds. Build breaks pause the boost, but crates on the ground still expire.
 
-Each pickup can restore 16 Pulse shots, 5 shells, 1 grenade, 1 rocket and 42 minigun rounds, up to the normal limits. The brown boxes already on the map are scenery.
+The collector gets **32 Pulse shots, 10 shells, 2 grenades, 2 rockets and 84 minigun rounds**. Each teammate gets 4 Pulse shots, 1 shell and 10 minigun rounds. Both rewards apply only to unlocked gear. Joining a game gives no credit for earlier pickups. **Crate ammo stacks without a limit.** The free refill between waves stops at the starting amount. You keep any extra. The brown boxes already on the map are scenery.
 
 ### Wave rewards
 
@@ -79,15 +79,15 @@ A late joiner gets the current set with full ammo. Restarting resets the team to
 
 | Clear wave | Key | Unlock | In play |
 | --- | --- | --- | --- |
-| 1 | 4 | Shotgun | A wide spread of seven pellets at close range. Each pellet stops at the first zombie. Holds 20 shells and gets 10 back per wave. |
+| 1 | 4 | Shotgun | A wide spread of seven pellets at close range. Each pellet stops at the first zombie. Starts with 20 shells and gets 10 back per wave. |
 | 2 | 9 | Spike wall | Costs 4 planks, has 56 health and repairs for 14. Each zombie attacking it takes 1 damage. Salvage returns 2 planks. |
-| 3 | 5 | Bazooka | A rocket bursts at the target, the first zombie or solid scenery. Deals 5 damage within six cells. Holds 5 rockets and gets 2 back per wave. |
+| 3 | 5 | Bazooka | A rocket bursts at the target, the first zombie or solid scenery. Deals 5 damage within six cells. Starts with 5 rockets and gets 2 back per wave. |
 | 4 | 0 | Blast wall | Costs 5 planks. A zombie attack or nearby explosion starts a 0.3-second countdown. Deals 4 damage within five cells and triggers nearby blast walls. Salvage returns 2 planks before it triggers. |
-| 5 | 6 | Minigun | Rapid fire hits up to two zombies in a line for 1 damage each. Holds 180 rounds and gets 84 back per wave. |
+| 5 | 6 | Minigun | Rapid fire hits up to two zombies in a line for 1 damage each. Starts with 180 rounds and gets 84 back per wave. |
 
-Friendly fire is off. Players and ordinary walls are safe from team attacks. Grenades and rockets can trigger blast walls. A grenade clears the marked area after a short delay. It deals 3 damage to each zombie inside, so a healthy Armored zombie can survive the burst. Holding auto-fire still uses the last selected gun. G works while building and keeps the selected item. Empty slots are skipped until they refill.
+Friendly fire starts off. During a run the host can use **Pause → Friendly fire** to let teammates hurt each other. It also lets your own explosions hurt you, including in solo. Everyone sees the setting. The switch survives a host change and resets for the next game. Ordinary walls are safe. Grenades and rockets can trigger blast walls. A grenade clears the marked area after a short delay. It deals 3 damage to each zombie inside, so a healthy Armored zombie can survive the burst. Holding auto-fire still uses the last selected gun. G works while building and keeps the selected item. Empty slots are skipped until they refill.
 
-Four team kills earn one shared plank. Clear a wave for health, ammo, up to six planks and ten seconds to rebuild. Plank rewards pause at 48 solo, plus 24 per friend. Spending below that limit resumes rewards. Salvage still returns wood and the team keeps its savings if a player leaves.
+Every player starts with 24 planks and earns one plank per five personal kills. Clear a wave for health, ammo, up to six planks per person and ten seconds to rebuild. Free plank rewards pause at 48 per player. Spending below that limit resumes rewards. Only the builder can salvage their wall and get the planks back. The starting walls have no owner. Anyone can repair a wall with their own planks.
 
 Repairing a damaged wall costs one plank. Right-clicking with a weapon selected builds a basic barricade or repairs an existing wall. You can fire over every type of wall. A packed crowd breaks a wall faster.
 
@@ -106,7 +106,7 @@ Each type keeps the same stats for the whole game. Most new types start with a 4
 | 10 | Colossus | 42 for two cells | 36 | 42 | 120 | One more every five waves | 100% |
 | 12 | Ravager | 10 | 3 | 20 | 10 | 23% | 18% |
 
-After the guaranteed first drop, these chances apply when there is room for a crate. Solo drops are at least eight seconds apart. A larger group gets a shorter wait. Four players wait at least four seconds. Crates must be at least three cells apart.
+After the guaranteed first drop, these chances apply when there is room for a crate. The normal wait is eight seconds solo or four seconds for a team of four. A streak of 6 kills in two seconds in one area can earn an extra crate during that wait. Reaching 16 in the same window can earn another. The spacing and live crate limits still apply. Crates must be at least three cells apart.
 
 - **Lashers** can hit from three cells away. A wall stops their tentacles.
 - **Bloaters** burst when they die. The burst deals three damage to zombies within three cells. It can start a chain of Bloaters and blast walls. Players and ordinary walls are safe.
@@ -116,9 +116,21 @@ Brutes, Armored zombies, Bloaters and Colossi resist knockback. Zombies can take
 
 Wave one has 38 walkers per player. Later waves grow more slowly for groups above six. A new teammate adds to the remaining wave immediately when the team grows beyond its previous high for the wave. Departures reduce the difficulty from the next wave.
 
+## Match leaderboard
+
+Pause the game as host to show **This game** to everyone. At game over each browser keeps its own copy until the team starts a new match or the player returns to the menu. Select a heading to sort by name, kills, blocks placed or crates collected. Select it again to reverse the order. The **You** shortcut finds your row on longer lists.
+
+A small gold crown marks the host and a mint one marks an area coordinator. A gold crown with a mint center marks someone doing both jobs. Players who only keep backups have no crown.
+
+## Global leaderboard
+
+Open **[Leaderboard](https://blockandhorde.com/#leaderboard)** from the main menu. Finished solo and co-op runs compete by highest wave reached, then team kills. The earlier finish wins an exact tie. Time survived and player count are shown for context. Reordering the top 100 keeps each game’s official rank. Debug games, local files and abandoned runs do not rank.
+
+We keep the best 1,000 games and display 100. The private record includes the player numbers and optional names of everyone still in the game when it ends, including spectators. The public list shows only the final host’s name or player number. The host sees the new rank on the result screen. Player devices run the simulation, so these are community scores. The service checks the submission and basic game limits, but a modified browser can still cheat.
+
 ## Co-op
 
-Recovering from a bite or a revive delays your next rescue. Once you recover, stay close to a fallen friend for two seconds without taking a hit. Clearing a wave brings fallen teammates back too.
+A small pink arrow points to the nearest fallen teammate, even off screen. Recovering from a bite or a revive delays your next rescue. Once you recover, stay close to a fallen friend for two seconds without taking a hit. Clearing a wave brings fallen teammates back too.
 
 Open **Play co-op → Create game**. Friends can scan the QR code with a phone camera, open the invite link or enter the six-character game code. **Pause → Invite friends** shows the same options during a run. Your browser creates the QR code from the invite link. It appears on the public site and on shared LAN addresses. Offline files and localhost links only work on the same device, so those lobbies skip the QR code.
 
@@ -178,7 +190,7 @@ Run `npm run bench:balance` for repeatable solo, two-player and four-player runs
 
 ### Measure multiplayer changes
 
-Version 12 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
+Version 13 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
 
 Co-op uses a [Web Worker](docs/regions.md#inside-one-browser) to run an area or keep its backups on a separate browser thread. Run `npm run test:coordinator` to test a busy page, worker startup, recovery and the offline build. Run `npm run test:first -- --mixed --abrupt --rematch` to test a handoff from Chromium to WebKit. Set `BROWSER=webkit` to reverse the roles.
 
@@ -252,6 +264,13 @@ Edit the [article manuscript](docs/architecture-article.md) and the [illustratio
 
 If you’re hosting a fork, give the Worker a unique name in [cloudflare.config.ts](cloudflare.config.ts). Replace `domains` with your own hostnames or remove that setting to use the Worker’s `workers.dev` address. Update the public links and sharing metadata for your site.
 
+For a new deployment, create the leaderboard once and apply the [database migration](migrations/0001_leaderboard.sql). Use the database ID from the first command in the second command. The D1 binding in [cloudflare.config.ts](cloudflare.config.ts) selects this database by name.
+
+```sh
+npx cf d1 create --name block-and-horde-scores
+npx cf d1 migrations apply "$SCORES_ID" --dir migrations
+```
+
 Sign in to your Cloudflare account and run `npm run deploy -- --dry-run` to check the build. Check `dist/` for unrelated files before publishing. Run `npm run deploy` to rebuild and publish the game, article and map.
 
 Run `npm run dev:cloud` to test the Worker locally. Direct play works without a TURN key. Cloudflare STUN helps browsers discover their addresses. A pair first tries a direct WebRTC connection. If it is still closed two seconds after the exchange of connection details, the coordinator can ask for temporary TURN credentials. If neither side has a possible address, it can skip the two-second wait. A fresh WebRTC channel then uses Cloudflare TURN. There is no gameplay fallback over WebSockets.
@@ -261,6 +280,8 @@ For a separate deployment, configure `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` as W
 Room codes allow anyone with the code to join. The Worker limits connection attempts to 48 per minute per IP at each Cloudflare location. Each room also limits the rate and size of incoming messages.
 
 ### Costs
+
+The hosted leaderboard uses [Cloudflare D1](https://developers.cloudflare.com/d1/platform/pricing/). Its usage is separate from the spending limits on Workers and Durable Objects. The public query reads up to 100 results when someone opens the board. The game sends a final result once. Scores below the cutoff skip the insert. The 1,000-game limit bounds retained games, not the number of requests.
 
 [Static asset requests are free](https://developers.cloudflare.com/workers/platform/pricing/). WebSocket setup and elections use [Durable Object requests and active time](https://developers.cloudflare.com/durable-objects/platform/pricing/). The object stores one small record per disconnected guest until they return or leave. Only the coordinator keeps a WebSocket open during normal play. Its check every two seconds uses a [WebSocket auto-response](https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse). Guests use WebRTC for both game updates and idle checks.
 
@@ -274,7 +295,7 @@ Review [Cloudflare spending limits](https://developers.cloudflare.com/billing/ma
 
 For invitations between devices, route `/signal` to a WebSocket service running [the signaling handler](scripts/signal.mjs) or an equivalent implementation. The development server is a local example. A separate service address can be baked into the file with `SIGNAL_URL=wss://example.org/signal npm run build`. The URL must be public and contain no secrets. No session data survives a service restart. A static site without signaling can use another tab of the same browser over BroadcastChannel where supported.
 
-The WebSocket setup uses [game version 12](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
+The WebSocket setup uses [game version 13](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
 
 1. The creator opens `/signal?room=ABC234&role=host&v=10`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
 2. The owner receives `hello` and sends an `offer`. Each guest returns an `answer`. The service identifies the guest by its socket. A direct peer can negotiate on behalf of assigned children. A bounded `restart` request lets the owner move a broken link.
@@ -307,6 +328,7 @@ npm run test:qr
 npm run test:mobile
 npm run test:guide
 npm run test:loot
+npm run test:leaderboard
 npm run test:music
 npm run test:network
 npm run bench:repair

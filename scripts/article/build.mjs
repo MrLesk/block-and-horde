@@ -30,6 +30,7 @@ const names = [
   ["two-players-one-crate", "The crate race"],
   ["what-the-browsers-tell-each-other", "Crossing a border"],
   ["when-the-room-owner-leaves", "Losing the host"],
+  ["the-leaderboard", "Leaderboard"],
   ["how-fast-does-it-feel", "Performance"],
 ];
 const check = process.argv.includes("--check");
@@ -99,7 +100,7 @@ function camp(caption) {
       "build",
       "Build",
       "A team of three finishes the perimeter. A green outline shows the next barricade.",
-      "Before wave one you share 24 planks. The green outline shows where the next block will go.",
+      "Before wave one each player gets 24 planks. The green outline shows where the next block will go.",
     ],
     ["siege", "Defend", "Three friends in a camp under attack, with a supply crate outside.", caption],
     [
@@ -219,7 +220,10 @@ const caption = (t) => {
 assert.equal(hero.tokens[0].href, "article/shared.svg");
 const opening = ownership(caption(tagline));
 const links = names
-  .map(([id, label], i) => `<li><a href="#${id}"><span>0${i + 1}</span> ${label}</a></li>`)
+  .map(
+    ([id, label], i) =>
+      `<li><a href="#${id}"><span>${String(i + 1).padStart(2, "0")}</span> ${label}</a></li>`,
+  )
   .join("");
 const body = [];
 let index = 0;
@@ -229,7 +233,9 @@ for (let i = 5; i < tokens.length; i++) {
   if (t.type === "heading" && t.depth === 2) {
     const [id] = names[index++];
     if (index > 1) body.push("</section>");
-    body.push(`<section id="${id}"><h2><span aria-hidden="true">0${index}</span> ${escape(t.text)}</h2>`);
+    body.push(
+      `<section id="${id}"><h2><span aria-hidden="true">${String(index).padStart(2, "0")}</span> ${escape(t.text)}</h2>`,
+    );
   } else if (first?.type === "image") {
     body.push(visual(first.href, first.text, caption(tokens[++i])));
   } else if (t.type === "table") {

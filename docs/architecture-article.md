@@ -10,19 +10,19 @@ We had a place to host **Block & Horde** and a way to introduce browsers to each
 
 ## Fifteen seconds to build a camp
 
-You and two friends land at a crossroads with a few wooden walls. You share 24 planks. A basic barricade costs two and fills one square. In 15 seconds the first wave will arrive.
+You and two friends land at a crossroads with a few wooden walls. You each start with 24 planks. A basic barricade costs two and fills one square. In 15 seconds the first wave will arrive.
 
 I wanted the players to shape the battlefield. The first decision is whether to close the gap in the camp or leave an escape route.
 
 ![Three friends defend a camp while a gold supply crate waits outside.](article/siege.png)
 
-*You can fire over your walls without hurting your friends. A crowd pressing on the same wall will break it faster.*
+*You can fire over your walls. Friendly fire starts off. A crowd pressing on the same wall will break it faster.*
 
 The first wave sends 38 Walkers per player. With two friends that’s **114 zombies**. Your pistol never runs out of ammo. Your faster gun has 60 rounds. You also have three grenades.
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
-Every four team kills earn a plank until your reserve is full. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
+Every five zombies you kill earn you a plank until your reserve is full. Anyone can use their own planks to repair a wall. Only the builder can take it apart. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 ![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
@@ -30,7 +30,7 @@ Every four team kills earn a plank until your reserve is full. Between waves you
 
 A Lasher can reach you from three tiles away. Put a wall in its path. A Bloater bursts when it dies and can take a whole group with it. In wave ten, a Colossus arrives. It takes up four tiles and can smash two blocks at once.
 
-If you fall, the camera stays with you for four seconds before switching to a surviving teammate. A friend can bring you back by staying close for two seconds without taking a hit. Clear the wave and everyone gets back up. When the last player falls, the run ends.
+If you fall, the camera stays with you for four seconds before switching to a surviving teammate. A small arrow guides a friend to you. Staying close for two seconds without taking a hit brings you back. Clear the wave and everyone gets back up. When the last player falls, the run ends.
 
 [Play a round](https://blockandhorde.com/) · [Meet the horde in the field guide](https://blockandhorde.com/#guide)
 
@@ -162,11 +162,11 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, extra supplies and five seconds of rapid fire. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill and five seconds of rapid fire. Everyone else gets a few rounds. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
-*The first kill guarantees a drop. When another crate can appear, the odds are 2% for a Walker and 18% for a Ravager.*
+*The first kill guarantees a drop. A Walker has a 2% chance and a Ravager has an 18% chance when the usual timer allows it. A quick streak can earn two extra crates.*
 
 We set up this race with 32 simulated players. **You’re P10. Your friend is P9.** The line between two areas runs right beside the crate.
 
@@ -229,7 +229,9 @@ The camera asks for changes to **map blocks**, each seven tiles wide and six hig
 
 Neighboring owners share positions near the edge so a zombie can chase you across it. If you build on the other side of the line, the owner of the square you picked checks that it’s free. It holds that square while it pays for the block, so two players can’t build there at once.
 
-The team shares a wave count and a stock of planks. One area keeps the totals. Each area spends its share locally and asks the others for more when it runs short.
+Planks travel with your character. Suppose you have two left and try to build across a border. The browser running your area sets your two planks aside. The area that owns the square decides who gets to build. If your friend claimed it first, the unused planks come back to you, even if you have moved again.
+
+Ammo from a crate travels differently. One area sends a single pickup notice to each of the others. Each area adds a few rounds to its own players’ unlocked guns. Your character carries a count of the pickups already credited, so crossing a border during the award still pays you once.
 
 [Track a boundary crossing](https://blockandhorde.com/map?flow=cross-a-border) · [Place a block in the next area](https://blockandhorde.com/map?flow=build-across-areas)
 
@@ -250,6 +252,22 @@ Play can pause while the new owner checks the surviving records. If the group ha
 There are limits. Backups live in memory. A solo player has the only copy. Losing too many browsers or contact with the room service for too long can end a match. Friends also have to trust one another. A player who changes the code running on their device can cheat.
 
 [Watch the room choose a new owner](https://blockandhorde.com/map?flow=replace-the-host)
+
+## One score for the whole team
+
+The last player falls. Your screen might show just one corner of the map. Where does the full list of players come from?
+
+A 21-player match might be running in three areas. Your camera may see just two people. Sorting the players on your screen would miss most of the team.
+
+When the host pauses or the game ends, each area sends one list of player numbers, kills, blocks built and crates collected. A player crossing a border can appear in both lists. Adding the two entries would double the score. Each counter only goes up during a match, so the host keeps the higher value for each one. The host sends the merged table to everyone before closing the area connections. You can still sort the results after the host leaves.
+
+The room already knows who joined and who left. The host at the end pairs that list with the final wave, team kills and time survived. People watching after they died still count. When the host changes, the new host inherits the same run ID. A rematch gets a new one.
+
+The host sends the result through its existing connection to the room service. A solo player gets a signed start time and sends the result straight to the site. Both paths use the same checks, including whether the reported waves could have produced that many kills. They cannot prove that a modified browser played fairly.
+
+[The leaderboard](https://blockandhorde.com/#leaderboard) keeps the best 1,000 games in Cloudflare D1, a hosted SQL database. The site reads the top 100 by wave, then team kills. Earlier finishes win exact ties. The database keeps the final player list with each result. The public query returns the host’s name, team size and game stats. The fight can continue even if the scoreboard goes offline.
+
+[Follow a score to the leaderboard](https://blockandhorde.com/map?flow=save-a-score)
 
 ## What we learned from the load tests
 
@@ -312,4 +330,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 12 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 13 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

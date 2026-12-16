@@ -124,7 +124,7 @@ try {
   assert.equal((await command()).fire, 0);
   assert.equal(await a.locator("#skip").textContent(), "Start wave 1");
   await a.mouse.click(640, 450, { button: "right" });
-  await a.waitForFunction(() => lab.game.w.wood === 22 && lab.game.w.walls.length === 22);
+  await a.waitForFunction(() => lab.game.w.players[0].wood === 22 && lab.game.w.walls.length === 22);
   await a.keyboard.press("Escape");
   const remaining = await a.evaluate(() => lab.game.w.intermission);
   await a.waitForTimeout(140);
@@ -132,10 +132,10 @@ try {
   await click(a, "resume");
   await a.keyboard.press("Enter");
   await a.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.zombies.length > 0);
-  assert.equal(await a.evaluate(() => lab.game.w.wood), 22);
+  assert.equal(await a.evaluate(() => lab.game.w.players[0].wood), 22);
   await a.mouse.move(640, 450);
   await a.keyboard.press("x");
-  await a.waitForFunction(() => lab.game.w.wood === 23);
+  await a.waitForFunction(() => lab.game.w.players[0].wood === 23);
   assert.equal(await a.locator("#slots button:not(.locked)").count(), 5);
   assert.deepEqual(
     await a
@@ -215,7 +215,7 @@ try {
   await a.mouse.move(640, 285);
   await a.keyboard.press("KeyQ");
   await a.mouse.click(640, 285);
-  await a.waitForFunction(() => lab.game.w.wood === 21);
+  await a.waitForFunction(() => lab.game.w.players[0].wood === 21);
   assert.equal(
     await a.evaluate(() => {
       const wall = lab.game.w.walls.at(-1);
@@ -225,9 +225,9 @@ try {
   );
   await a.keyboard.press("KeyE");
   await selected(a, "Barricade", "2 planks");
-  assert.equal(await a.evaluate(() => lab.game.w.wood), 21);
+  assert.equal(await a.evaluate(() => lab.game.w.players[0].wood), 21);
   await a.keyboard.press("KeyX");
-  await a.waitForFunction(() => lab.game.w.wood === 22);
+  await a.waitForFunction(() => lab.game.w.players[0].wood === 22);
   await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("Escape");
   await a.keyboard.press("Escape");
@@ -387,8 +387,8 @@ try {
   assert.equal(await b.evaluate(() => lab.game.w.intermission > 0), true);
   assert.equal(await b.locator("#slots button:not(.locked)").count(), 5);
   // Make one copy wrong and verify that the peers repair it without a restart.
-  await b.evaluate(() => (lab.game.w.wood = 9999));
-  await b.waitForFunction(() => lab.game.w.tick > 65 && lab.game.w.wood !== 9999);
+  await b.evaluate(() => (lab.game.w.players[0].wood = 9999));
+  await b.waitForFunction(() => lab.game.w.tick > 65 && lab.game.w.players[0].wood !== 9999);
   assert.equal(await a.locator("#teammates bdi").textContent(), "Blue Fox");
   // A third player joins during build time. Keep real channels and simulate only
   // the STUN candidate metadata that a second network would provide.
@@ -554,12 +554,12 @@ try {
   await touch.locator("#touchbuild").tap();
   assert.equal(await touch.evaluate(() => lab.controls.build), true);
   await touch.touchscreen.tap(195, 380);
-  await touch.waitForFunction(() => lab.game.w.wood === 22);
+  await touch.waitForFunction(() => lab.game.w.players[0].wood === 22);
   assert.equal(await touch.locator("#blocks-2").textContent(), "11");
   await touch.locator('[data-slot="3"]').tap();
   await selected(touch, "Fortified wall", "5 planks");
   await touch.touchscreen.tap(260, 422);
-  await touch.waitForFunction(() => lab.game.w.wood === 17);
+  await touch.waitForFunction(() => lab.game.w.players[0].wood === 17);
   // Fast forward to a real wave-clear event, then use the touch reward and wall.
   await touch.evaluate(() => {
     const g = lab.game;
@@ -572,7 +572,7 @@ try {
   await selected(touch, "Blast wall", "5 planks");
   await touch.touchscreen.tap(130, 422);
   await touch.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 8));
-  await touch.waitForFunction(() => lab.game.w.wood === 18);
+  await touch.waitForFunction(() => lab.game.w.players[0].wood === 18);
   await touch.locator('[data-slot="6"]').tap();
   await selected(touch, "Spike wall", "4 planks");
   await touch.locator('[data-slot="7"]').tap();

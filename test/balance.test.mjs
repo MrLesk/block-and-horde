@@ -51,7 +51,8 @@ test("a supply run pays off with both aim modes and staying put never earns a cr
     ["manual", "manual-loot"],
   ]) {
     const stationary = play(hold, 1, 42);
-    const moving = play(run, 1, 42);
+    // A player who keeps the surplus can now pass the old 18-wave test horizon.
+    const moving = play(run, 1, 42, 32);
     assert.ok(stationary[0].drops > 0 && moving[0].drops > 0);
     assert.ok(stationary.every((wave) => !wave.pickups));
     assert.ok(moving.some((wave) => wave.pickups));

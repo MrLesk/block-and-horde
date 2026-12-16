@@ -8,7 +8,7 @@ groma:
   technology: Cloudflare Workers and static assets
   color: pink
   icon: globe
-description: Opens a game or an invite from a link.
+description: Delivers the game, shared invites and the global leaderboard.
 ---
 
-The site serves the game, guide and architecture pages. Invite links get a preview of their own. Players can start a solo game without opening a room.
+The site serves the game, guide and architecture pages. Invite links get a preview of their own. Players can start a solo game without opening a room. A finished game can earn a place on the leaderboard. The site only shares the host name, team size and game stats.

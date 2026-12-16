@@ -4,8 +4,8 @@ import { decodeInput, encodeInput, type Sample } from "../wire.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer } from "./codec.ts";
 import { MAX_REGIONS } from "./layout.ts";
-import { PLAYER, ZOMBIE, player, zombie, valid, playerRow, zombieRow } from "./scene.ts";
-import { MAX_PLEDGE, MAX_HINT, type Action, type Gift, type Letter, type Project } from "./state.ts";
+import { PLAYER_FIELDS, PLAYER, ZOMBIE, player, zombie, valid, playerRow, zombieRow } from "./scene.ts";
+import { MAX_HINT, type Action, type Gift, type Letter, type Project } from "./state.ts";
 
 // Use the same lossless format for an in-flight action on the wire and
 // in both replicas. A shot keeps its exact direction across every border.
@@ -26,11 +26,9 @@ const kinds = [
   "spent",
   "claim",
   "construct",
-  "borrow",
-  "pledge",
+  "pack",
   "edge",
   "strike",
-  "income",
   "budget",
   "rehome",
   "drain",
@@ -54,6 +52,12 @@ function readProject(r: Reader): Project {
 }
 function writeGift(b: Writer, g: Gift) {
   switch (g.k) {
+    case "placed":
+      b.byte(7);
+      break;
+    case "refund":
+      b.byte(6).byte(g.n);
+      break;
     case "credit":
       b.byte(0).uint(g.n);
       break;
@@ -89,6 +93,10 @@ function readGift(r: Reader): Gift {
         damage: r.uint(),
         kind: tag === 4 ? LASHER : COLOSSUS,
       };
+    case 7:
+      return { k: "placed" };
+    case 6:
+      return { k: "refund", n: r.uint(5) };
     case 3:
       return { k: "error", msg: r.text(200) };
     default:
@@ -143,7 +151,7 @@ function writeAction(b: Writer, op: Action) {
       break;
     case "count": {
       const a = op.report;
-      b.uint(a.kills).int(a.spent).uint(a.down).uint(a.users).int(a.focus).uint(a.busy).uint(a.space);
+      b.uint(a.kills).uint(a.down).uint(a.users).int(a.focus).uint(a.busy).uint(a.space);
       break;
     }
     case "rocket": {
@@ -158,9 +166,11 @@ function writeAction(b: Writer, op: Action) {
       b.uint(op.who).byte(op.left);
       break;
     case "offer":
-      b.uint(op.cell).byte(+op.lucky);
+      b.uint(op.cell).byte(+op.lucky).byte(op.tier);
       break;
     case "drop":
+      b.uint(op.cell).byte(op.tier);
+      break;
     case "spent":
       b.uint(op.cell);
       break;
@@ -171,14 +181,11 @@ function writeAction(b: Writer, op: Action) {
       b.uint(op.who)
         .uint(op.x)
         .uint(op.y)
+        .byte(op.wood)
         .byte(Number((op.c as Sample).sample !== undefined))
         .raw(encodeInput(op.c));
       break;
-    case "borrow":
-      b.uint(op.key).byte(op.need);
-      break;
-    case "pledge":
-      b.uint(op.key).byte(op.n);
+    case "pack":
       break;
     case "edge":
       b.uint(op.tile).byte(+!!op.wall);
@@ -189,9 +196,6 @@ function writeAction(b: Writer, op: Action) {
       break;
     case "strike":
       b.uint(op.tile).uint(op.force);
-      break;
-    case "income":
-      b.uint(op.n);
       break;
     case "budget":
       b.uint(op.wave).uint(op.peak).uint(op.next).uint(op.count).uint(op.ordinal).byte(+op.fresh);
@@ -234,7 +238,7 @@ function readAction(r: Reader): Action {
   switch (k) {
     case "arrive": {
       const id = r.uint(0xffffffff),
-        row = Array.from({ length: 19 }, () => r.int());
+        row = Array.from({ length: PLAYER_FIELDS }, () => r.int());
       valid(id * 8 + PLAYER, row);
       const back = r.uint(W * H) - 1;
       return {
@@ -299,7 +303,6 @@ function readAction(r: Reader): Action {
         k,
         report: {
           kills: r.uint(),
-          spent: r.int(),
           down: r.uint(MAX_PLAYERS),
           users: r.uint(MAX_PLAYERS),
           focus: r.int(),
@@ -332,8 +335,9 @@ function readAction(r: Reader): Action {
     case "spawn":
       return { k, who: r.uint(0xffffffff), left: r.uint(MAX_REGIONS) };
     case "offer":
-      return { k, cell: r.uint(maxCell), lucky: !!r.uint(1) };
+      return { k, cell: r.uint(maxCell), lucky: !!r.uint(1), tier: r.uint(2) };
     case "drop":
+      return { k, cell: r.uint(maxCell), tier: r.uint(2) };
     case "spent":
       return { k, cell: r.uint(maxCell) };
     case "claim":
@@ -349,16 +353,15 @@ function readAction(r: Reader): Action {
       const who = r.uint(0xffffffff),
         x = r.uint(W - 1),
         y = r.uint(H - 1),
+        wood = r.uint(5),
         has = r.uint(1),
         c = decodeInput(r.raw(8));
       if (!c || !(c.action === 1 || c.action === 2)) throw Error("Invalid construction request");
       if (!has) delete c.sample;
-      return { k, who, x, y, c };
+      return { k, who, x, y, wood, c };
     }
-    case "borrow":
-      return { k, key: r.uint(), need: r.uint(MAX_PLEDGE) };
-    case "pledge":
-      return { k, key: r.uint(), n: r.uint(MAX_PLEDGE) };
+    case "pack":
+      return { k };
     case "edge": {
       const tile = r.uint(maxCell);
       if (!r.uint(1)) return { k, tile };
@@ -368,8 +371,6 @@ function readAction(r: Reader): Action {
     }
     case "strike":
       return { k, tile: r.uint(maxCell), force: r.uint() };
-    case "income":
-      return { k, n: r.uint() };
     case "budget":
       return {
         k,

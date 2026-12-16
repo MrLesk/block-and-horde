@@ -34,7 +34,7 @@ test("a compact handoff accepts only matching copies after removing leavers", ()
   replica.w.walls[0].pressure++;
   assert.equal(resumeCheckpoint(replica.w, [2, 3], target), undefined);
   replica.w.walls[0].pressure--;
-  replica.w.wood++;
+  replica.w.players[1].wood++;
   assert.equal(resumeCheckpoint(replica.w, [2, 3], target), undefined);
 });
 

@@ -20,6 +20,7 @@ import {
   type Step,
 } from "./wire.ts";
 import { closeAfterLeave, directWait, isPath, selectedPath, type Path } from "./connection.ts";
+import type { Finish } from "./results.ts";
 import { cleanName, PlayerNames } from "./names.ts";
 import { decodePulse } from "./area-routing.ts";
 import { PlacementObserver } from "./placement-observer.ts";
@@ -86,6 +87,7 @@ export type Signal = {
     | "pass"
     | "busy"
     | "ready"
+    | "ranked"
     | "hello"
     | "bye"
     | "offer"
@@ -100,6 +102,8 @@ export type Signal = {
     | "return"
     | "resumed"
     | "check";
+  request?: number;
+  place?: number;
   token?: string;
   debug?: true;
   count?: number;
@@ -380,6 +384,29 @@ export class Room {
   }
   private resumeKey?: string;
   private retryTimer = 0;
+  private rankRequest = 0;
+  private ranking?: (place?: number) => void;
+
+  // Game traffic stays on WebRTC. Only the current host registers the
+  // start and sends the final scoreboard on its existing room socket.
+  beginRun(solo?: string) {
+    if (this.host && !this.debug && this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: "begin", term: this.term, solo }));
+  }
+  finishRun(score: Finish): Promise<number | undefined> {
+    return new Promise((resolve) => {
+      if (!this.host || this.debug || this.socket?.readyState !== WebSocket.OPEN) return resolve(undefined);
+      this.ranking?.();
+      const request = ++this.rankRequest;
+      const timer = window.setTimeout(() => this.ranking?.(), 10000);
+      this.ranking = (place) => {
+        clearTimeout(timer);
+        this.ranking = undefined;
+        resolve(place);
+      };
+      this.socket.send(JSON.stringify({ type: "finish", term: this.term, request, score }));
+    });
+  }
   private signalRetries = 0;
   private signalDeadline = 0;
   private giveUp = 0;
@@ -998,6 +1025,10 @@ export class Room {
     if (!downstream && s.type === "resumed") return this.restored(s);
     if (!downstream && s.type === "leader") return this.changeLeader(s);
     if (!downstream && s.type !== "ready" && (s.term ?? 0) !== this.term) return;
+    if (s.type === "ranked") {
+      if (!downstream && this.host && s.request === this.rankRequest) this.ranking?.(s.place);
+      return;
+    }
     if (s.type === "standby" && !downstream && s.id === this.id) {
       this.registered = true;
       if (s.detach && !this.host && this.resumeKey) {

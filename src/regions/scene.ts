@@ -96,6 +96,10 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.kills,
     p.rapid === undefined ? -1 : timer(t, p.rapid, !p.health || !!w?.intermission),
     generation,
+    p.wood,
+    p.packs,
+    p.built,
+    p.looted,
   ];
 }
 export function zombieRow(z: Zombie, t: number) {
@@ -132,7 +136,8 @@ export function picture(w: World, m: Data) {
     ]);
   return pages;
 }
-const lengths = [19, 7, 5, 1, 6, 7];
+export const PLAYER_FIELDS = 23;
+const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
     id = identity(k);
@@ -152,6 +157,10 @@ export function valid(k: number, a: number[]) {
       !isSlot(a[8]) ||
       !isSlot(a[9]) ||
       isStructure(a[9]) ||
+      a[19] < 0 ||
+      a[20] < 0 ||
+      a[21] < 0 ||
+      a[22] < 0 ||
       a[9] === GRENADE
     )
       throw Error("Invalid player");
@@ -203,6 +212,10 @@ export function player(id: number, a: number[], tick: number): Player {
     belt: a[14],
     revive: a[15],
     kills: a[16],
+    wood: a[19],
+    packs: a[20],
+    built: a[21],
+    looted: a[22],
   };
   if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
   return p;
@@ -311,7 +324,11 @@ export const initial: RowTemplate = {
       // Only a public appearance has this exact set of private defaults.
       // Keep the generation that identifies its latest border crossing.
       if (
-        a.length !== 19 ||
+        a.length !== PLAYER_FIELDS ||
+        a[19] ||
+        a[20] ||
+        a[21] ||
+        a[22] ||
         a[3] !== -1 ||
         a[7] ||
         a[10] ||
@@ -374,7 +391,7 @@ export const initial: RowTemplate = {
   change(id, row, old, mask) {
     if (
       kind(id) === PLAYER &&
-      row.length === 19 &&
+      row.length === PLAYER_FIELDS &&
       !(mask & ~46) &&
       row[2] >= 0 &&
       row[2] < 24 &&
@@ -396,7 +413,7 @@ export const initial: RowTemplate = {
     return dir < 0 ? 0 : MOVE + 2 * dir;
   },
   advance(id, row, code) {
-    if (kind(id) === PLAYER && row.length === 19 && code >= 5) {
+    if (kind(id) === PLAYER && row.length === PLAYER_FIELDS && code >= 5) {
       walk(row, (code - 5) / 2);
       return true;
     }
@@ -416,9 +433,24 @@ export const initial: RowTemplate = {
 export function changes(next: Pages, prev: Pages): Patch[] {
   const patches: Patch[] = [];
   for (const p of new Set([...next.keys(), ...prev.keys()])) {
+    const old = prev.get(p),
+      rows = next.get(p);
+    // One empty page replaces every removed row after a chain of blasts.
+    if (old?.size && !rows?.size) {
+      patches.push(snapshot(next, p));
+      continue;
+    }
     const out = new Writer();
-    diff(out, next.get(p), prev.get(p), initial);
-    if (out.length) patches.push({ page: p, full: false, data: out.done() });
+    diff(out, rows, old, initial);
+    if (!out.length) continue;
+    if (old && rows && old.size >= 6 && rows.size * 3 <= old.size) {
+      const replacement = snapshot(next, p);
+      if (replacement.data.length < out.length) {
+        patches.push(replacement);
+        continue;
+      }
+    }
+    patches.push({ page: p, full: false, data: out.done() });
   }
   return patches;
 }

@@ -5,7 +5,7 @@ import { DIRECT_LINKS, CHILDREN, LEASE_MS, MAX_PLAYERS } from "./session.ts";
 
 export const DELEGATE_AT = 8,
   RETURN_BELOW = 6;
-export type Admin = "pause" | "resume" | "skip";
+export type Admin = "pause" | "resume" | "skip" | "friendly-on" | "friendly-off";
 export type Transition = Admin | "switch" | "restore";
 type Message = {
   op:
@@ -421,6 +421,10 @@ export class Authority {
       this.losses.delete(id);
       layer.drop(id);
     }
-    if (this.running && (op === "pause" || op === "resume" || op === "skip")) r.cb.action?.(op);
+    if (
+      this.running &&
+      (op === "pause" || op === "resume" || op === "skip" || op === "friendly-on" || op === "friendly-off")
+    )
+      r.cb.action?.(op);
   }
 }

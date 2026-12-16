@@ -20,7 +20,7 @@ groma:
 description: Resolves movement, zombies, hits and pickups on the owning side.
 ---
 
-The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. At 52 health a player who gets the gold crate reaches 77.
+The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the full ammo reward. The rest of the team gets a smaller refill, including players in other areas.
 
 A Colossus has one identity and fills four tiles. It moves two tiles at once. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.
 
@@ -28,6 +28,6 @@ A Colossus has one identity and fills four tiles. It moves two tiles at once. Th
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/building.ts](../../../../../../src/regions/building.ts) | Checks building space | Tile reservations |
+| [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/building.ts](../../../../../../src/regions/building.ts) | Checks building space | Personal supplies |
 | [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/waves.ts](../../../../../../src/regions/waves.ts) | Reports local totals | Team counters |
 | [src/regions/sector.ts](../../../../../../src/regions/sector.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Hands over an action | Transfer number |

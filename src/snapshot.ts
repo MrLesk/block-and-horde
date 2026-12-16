@@ -27,6 +27,10 @@ const fields = {
     walk: 0,
     revive: 0,
     kills: 0,
+    built: 0,
+    looted: 0,
+    wood: 0,
+    packs: 0,
     rapid: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0 },
@@ -48,7 +52,7 @@ const counters = [
   "countdown",
   "intermission",
   "kills",
-  "wood",
+  "packs",
   "nextId",
 ] as const;
 const isGun = (value: unknown) => isSlot(value) && value !== GRENADE && !isStructure(value);
@@ -73,6 +77,10 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     !packed ||
     packed.tick < 0 ||
     typeof packed.over !== "boolean" ||
+    typeof packed.friendlyFire !== "boolean" ||
+    (packed.combo !== undefined &&
+      (!Number.isSafeInteger(packed.combo?.start) || !Number.isSafeInteger(packed.combo.kills))) ||
+    (packed.lastTier !== undefined && ![0, 1, 2].includes(packed.lastTier)) ||
     counters.some((key) => !Number.isSafeInteger(packed[key])) ||
     (packed.lastDrop !== undefined && !Number.isSafeInteger(packed.lastDrop))
   )

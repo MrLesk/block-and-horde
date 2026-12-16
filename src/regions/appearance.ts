@@ -84,5 +84,29 @@ export function readActor(r: Reader) {
   const slot = slots >> 4,
     gun = slots & 15;
   if ((f & 31) > 23 || f >= 64 || hp > 100 || !allowedSlots(slot, gun)) throw Error("Invalid actor");
-  return [x, y, f & 31, -1, f & 32 ? -1 : 1, hp, inv, 0, slot, gun, 0, 0, 0, 0, 0, revive, 0, -1, 0];
+  return [
+    x,
+    y,
+    f & 31,
+    -1,
+    f & 32 ? -1 : 1,
+    hp,
+    inv,
+    0,
+    slot,
+    gun,
+    0,
+    0,
+    0,
+    0,
+    0,
+    revive,
+    0,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ];
 }

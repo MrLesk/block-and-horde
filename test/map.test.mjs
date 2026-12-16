@@ -38,7 +38,7 @@ test("the public Groma export is read-only and excludes game source, history, ta
   assert.ok(html.includes("MIT License") && html.includes('src="./render.js"'));
 });
 
-test("six public walkthroughs follow real relationships and use the same descriptions as the map", async () => {
+test("seven public walkthroughs follow real relationships and use the same descriptions as the map", async () => {
   const files = await mapFiles();
   const {
     snapshot: { world },
@@ -55,7 +55,12 @@ test("six public walkthroughs follow real relationships and use the same descrip
     assert.ok(p.title && p.description && p.overview);
     assert.equal(items.get(p.id).overview, p.overview);
   }
-  assert.equal(guide.flows.length, 6);
+  assert.equal(guide.flows.length, 7);
+  const score = guide.flows.find((f) => f.id === "save-a-score");
+  assert.deepEqual(
+    score.steps.map((s) => s.target),
+    ["room-links", "room-directory", "leaderboard", "cloudflare-d1", "leaderboard"],
+  );
   for (const flow of guide.flows) {
     assert.ok(flow.steps.length > 1 && page.includes('href="/map?flow=' + flow.id + '"'));
     for (const step of flow.steps) {
@@ -71,5 +76,6 @@ test("six public walkthroughs follow real relationships and use the same descrip
   assert.equal(crate.steps[2].target, "game-rules");
   assert.match(crate.steps[2].action, /step 14/);
   const article = await readFile("docs/architecture-article.html", "utf8");
+  assert.ok(article.includes("https://blockandhorde.com/map?flow=" + score.id));
   assert.ok(article.includes("https://blockandhorde.com/map?flow=" + crate.id + "&amp;step=3"));
 });

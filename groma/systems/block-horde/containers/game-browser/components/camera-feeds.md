@@ -24,6 +24,8 @@ description: Sends each player the pages around their character or the teammate 
 
 One browser serves your camera. It requests changes to map blocks, each seven tiles wide and six high. It asks for the screen plus a margin, even across a border. Other players need their visible pose. You also need your own supplies and the number of the latest input that counted.
 
+A downed teammate can be outside your view. The camera gets their location and can point to the nearest teammate who needs help without downloading the fight around them.
+
 When you go down, the camera follows a living teammate. Browsers serving spectators ask each other who is alive. They track changes of map block only for the people being watched. The browser serving your camera keeps your own block too, so it knows when you revive.
 
 ## Relationships

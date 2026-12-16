@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 12 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 13 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -39,6 +39,22 @@ This diagram shows two neighboring areas after the first split. Dotted lines han
 After an online guest connects, the existing room protocol can release the guest's WebSocket. The browser keeps a room link for membership and recovery, sometimes through another player. In one area the existing room links carry the game too. After a split, **one gameplay connection** for a regular player means one extra WebRTC link to a browser serving their view. It can forward controls to another area as the player travels. This keeps moving across a boundary independent of WebRTC setup.
 
 If a guest needed TURN, a service that relays WebRTC packets, its existing temporary settings can also be used for that player's view connection. Area owners need a direct room connection. A failed connection between two area owners during setup can use a common neighbor. No new relay service or paid allocation pool is required. Relay traffic can still have a cost.
+
+## Match scores and player roles
+
+The gold crown marks the current room owner. A mint crown marks an active area owner. One gold crown with a mint center marks someone doing both jobs. A browser keeping a backup alone has no crown. Each browser reads the current assignments from its copy of the room layout.
+
+A player carries three cumulative counters through every transfer and recovery. Kills credit the attacker, blocks credit the builder when a placement succeeds, and crates credit only the collector. A repair, a failed placement or a share of someone else’s ammunition adds nothing to these totals.
+
+When the host pauses or the game ends, [each active area reports its own rows](../src/match.ts) through the existing room connections. An outbound transfer can appear at the old and new owners. For each player the host takes the maximum of each counter, then filters the result by current membership. Reports carry a request number and an assignment version so a late reply from an old pause cannot replace a fresh result. The host waits up to 1.6 seconds for the areas. Missing rows show a dash.
+
+The [local table](../src/match-board.ts) keeps a copy of the final names, roles and totals. Guests can sort it even after losing the host. A rematch starts with a fresh table. Player stats stay in the room. The group result below is a separate submission.
+
+## After the last player falls
+
+The hosted game keeps an ID and start time for the current run in the room owner’s connection record. An election carries them to the new owner. The final owner sends the room roster and match totals once. A player camera contains only nearby characters, so it cannot supply the roster. A solo browser gets a signed start time without opening a room. Both paths leave the simulation in the players’ browsers.
+
+The [score handler](../worker/leaderboard.ts) checks the start time, membership and possible wave totals. D1 stores the top 1,000 runs with their final player numbers and names. The public query selects only host, count, wave, kills and duration for the top 100. A unique run ID prevents a retried result from replacing its original score. These checks do not prove honest play on a modified client.
 
 ## Inside one browser
 
@@ -116,8 +132,11 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
 | A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID. |
-| Two players build near a boundary | Each defense occupies one tile. Its owner holds it while paying for the block. The neighbors receive the block for collision checks. Adjacent blocks can be placed independently. Each area can spend only its own share of the team's planks. When short, it requests specific amounts in parallel from areas advertising spare wood. A stale report can trigger one retry with other areas. |
-| A crate drops | The local owner rolls for a drop. Area zero checks team spacing, cooldown and the global limit. The owner of the crate decides which valid claim wins. |
+| Two players build near a boundary | The player’s area reserves the cost from their own planks. The target area checks the tile, applies the first valid build, tells its neighbors about the wall and returns unused planks to the player. Anyone can pay for a repair. Only the builder can salvage the wall. |
+| A crate drops | The local owner checks the zombie type and counts kills in a two-second window. At 6 and 16 kills a higher tier can pass the usual cooldown once. Area zero enforces the cooldown, minimum distance and total number of crates. |
+| A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health and rapid fire. Area zero sends one short message to each area for the shared ammo. Each player carries the last pickup count applied to them through transfers and recovery. |
+| A teammate falls | Areas announce a change in downed status and the position. Each camera gets only its nearest rescue marker. Reviving or leaving removes it. No offscreen crowd needs to travel with it. |
+| Friendly fire changes | The host sends one ordered instruction on the room links while paused. Area workers apply the setting before resuming. New and returning players get the current value with the area plan. |
 | Starting a wave | Area zero divides a budget into unique ranges of zombie IDs. Every active or traveling zombie consumes a slot. Areas can transfer unused slots and pending spawns. The global limit is 1,400 active zombies. |
 | Ending a wave | Areas send changed counts at roughly five reports per second during combat, with extra reports at transitions. A wave clears after the remaining budget reaches zero and all areas finish pending work. A separate check confirms a team defeat. |
 

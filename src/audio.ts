@@ -139,6 +139,10 @@ export function colossus() {
   tone(114, 38, 1.5, 0.2, "sawtooth", 0.48);
   tone(146, 41, 1.25, 0.13, "sawtooth", 0.56);
 }
+// One sound per kind of explosion is enough when a chain reaches
+// several Bloaters in the same frame, even across consecutive updates.
+let nextBlast = 0,
+  nextCloud = 0;
 export function effect(e: Effect, own: number) {
   const strength = e.who === own ? 1 : 0.4;
   switch (e.type) {
@@ -155,11 +159,15 @@ export function effect(e: Effect, own: number) {
       break;
     case "burst":
       if (e.radius === gore.radius) {
+        if (performance.now() < nextCloud) break;
+        nextCloud = performance.now() + 90;
         tone(410, 46, 0.34, 0.3 * strength, "triangle");
         tone(2180, 110, 0.22, 0.34 * strength, "noise");
         tone(540, 115, 0.14, 0.12 * strength, "triangle", 0.075);
         break;
       }
+      if (performance.now() < nextBlast) break;
+      nextBlast = performance.now() + 45;
       tone(3300, 100, 0.32, 0.64 * strength, "noise");
       tone(145, 33, 0.48, 0.65 * strength, "triangle");
       tone(780, 52, 0.38, 0.48 * strength, "noise", 0.055);

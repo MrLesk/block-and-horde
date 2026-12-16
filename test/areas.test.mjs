@@ -44,13 +44,13 @@ class Copy {
       const { inputs, skip, debit, credit, ack } = this.log[this.applied++];
       if (debit) {
         if (this.sent.has(debit.id)) continue;
-        if (this.game.w.wood < debit.amount) continue;
-        this.game.w.wood -= debit.amount;
+        if (this.game.w.players[0].wood < debit.amount) continue;
+        this.game.w.players[0].wood -= debit.amount;
         this.sent.set(debit.id, debit);
       } else if (credit) {
         if (this.received.has(credit.id)) continue;
         this.received.add(credit.id);
-        this.game.w.wood += credit.amount;
+        this.game.w.players[0].wood += credit.amount;
       } else if (ack) {
         if (this.sent.has(ack)) this.acknowledged.add(ack);
       } else {
@@ -88,9 +88,9 @@ test("area model keeps a majority write if the owner dies before notifying its b
   // Two copies received the build, only A heard it was committed. C missed it.
   assert.ok(first(wall, [a, b], [a]));
   oracle.step(wall.inputs);
-  assert.equal(oracle.w.wood, 22);
+  assert.equal(oracle.w.players[1].wood, 22);
   assert.deepEqual(a.game.w, oracle.w);
-  assert.equal(b.game.w.wood, 24);
+  assert.equal(b.game.w.players[1].wood, 24);
   assert.equal(election(c, 2, [b, c]), undefined, "a stale copy cannot lead");
   const replacement = election(b, 3, [b, c]);
   assert.ok(replacement);
@@ -119,12 +119,12 @@ test("area model pauses a minority, while another camp continues", () => {
   assert.equal(election(b, 2, [b]), undefined);
   for (let i = 0; i < 90; i++) assert.ok(southRun(fighting, south));
   assert.equal(a.game.w.tick, 0);
-  assert.equal(a.game.w.wood, 24);
+  assert.equal(a.game.w.players[1].wood, 24);
   assert.equal(south[0].game.w.tick, 90);
   for (const peer of south) assert.deepEqual(peer.game.w, south[0].game.w);
   const recovered = election(c, 3, [b, c]);
   assert.ok(recovered(wall, [b, c]));
-  assert.equal(b.game.w.wood, 22);
+  assert.equal(b.game.w.players[1].wood, 22);
   assert.deepEqual(b.game.w, c.game.w);
 });
 
@@ -139,15 +139,15 @@ test("area model transfers planks once across two owner losses and a lost acknow
   assert.ok(send({ debit }, [a, b], [a]));
   const retry = election(b, 2, [b, c]);
   assert.ok(retry({ debit }, [b, c]));
-  assert.equal(b.game.w.wood, 20);
-  assert.equal(c.game.w.wood, 20);
+  assert.equal(b.game.w.players[0].wood, 20);
+  assert.equal(c.game.w.players[0].wood, 20);
   // Only a committed source record can be delivered to the destination.
   const credit = b.sent.get(id);
   assert.deepEqual(credit, debit);
   assert.equal(receive({ credit }, [x]), false);
-  assert.equal(x.game.w.wood, 24);
+  assert.equal(x.game.w.players[0].wood, 24);
   assert.ok(receive({ credit }, [x, y], [x]));
-  assert.equal(x.game.w.wood, 28);
+  assert.equal(x.game.w.players[0].wood, 28);
   // The acknowledgement was lost. Resend the same record to a fresh leader.
   const redeliver = election(y, 2, [y, z]);
   assert.ok(redeliver({ credit }, [y, z]));
@@ -157,8 +157,8 @@ test("area model transfers planks once across two owner losses and a lost acknow
   for (const source of [b, c]) {
     assert.ok(source.acknowledged.has(id));
     for (const destination of [y, z]) {
-      assert.equal(source.game.w.wood + destination.game.w.wood, 48);
-      assert.equal(destination.game.w.wood, 28);
+      assert.equal(source.game.w.players[0].wood + destination.game.w.players[0].wood, 48);
+      assert.equal(destination.game.w.players[0].wood, 28);
     }
   }
 });

@@ -39,7 +39,7 @@ const camp = [...ring, [3, 0], [-3, 0], [0, -4], [0, 5]];
 // Spend the opening 24 planks on a closed ring. Repair damaged blocks
 // before adding spikes and blast walls outside the camp.
 function build(g, p) {
-  const wall = g.w.wave && g.w.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;
+  const wall = g.w.wave && p.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;
   for (const [i, [x, y]] of camp.entries()) {
     const slot = i < ring.length ? wall : i < ring.length + 2 ? SPIKES : BLAST_WALL;
     const c = { ...idle(), slot, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
@@ -165,7 +165,7 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
     }
     assert.equal(row.kills + w.zombies.length + w.spawning, row.total);
     row.seconds = +((w.tick - start) / HZ).toFixed(1);
-    row.wood = w.wood;
+    row.wood = w.players.reduce((sum, p) => sum + p.wood, 0);
     row.hp = w.players.map((p) => p.health);
     row.end = w.over ? "lost" : w.intermission ? "cleared" : "timeout";
     waves.push(row);

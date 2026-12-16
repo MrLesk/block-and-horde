@@ -18,6 +18,44 @@ const walker = [
   "..###.##",
 ];
 
+// The Walker pulls its hands up, then opens its jaw and reaches past
+// its usual silhouette. Keep its feet on the same baseline in all poses.
+export const snarl = [
+  "....#####",
+  "...#hHgHH#",
+  "..#HGGGGgH#",
+  "..#GggGGGg#",
+  "..#g##gg##g#",
+  "..#g#Egge#g#",
+  "..#gggGggg#..#",
+  "...#g#ww##..#g#",
+  ".##hg#rr#..#Gg#",
+  "#gg#Tt###.#gg#",
+  "#GggTttt##gg#",
+  ".##TtTtttt##",
+  "...#tTttt#",
+  "....#pppp#",
+  "....#p##p#",
+  "....###.##",
+];
+export const chomp = [
+  ".......#####",
+  "......#hHgHH#",
+  ".....#HGGGGgH#",
+  ".....#GggGGGg#",
+  ".....#g###gg###",
+  ".....#g#Eegg#E#",
+  ".....#ggggGggg#",
+  "....##g##w#w##",
+  "...#Tttg#rRRrr#...#",
+  "..#TtTtt##w#w####Gg#",
+  "..#tTtt#GGgggggggg#",
+  "...#ttt#ggg#######",
+  "....#pppp##",
+  "....#p##p#",
+  "....###.##",
+];
+
 // Long, low silhouette. The loose scarf and claws lean into the run.
 const runner = [
   ".........####",

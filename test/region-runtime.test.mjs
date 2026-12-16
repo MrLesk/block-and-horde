@@ -8,7 +8,7 @@ import {
   waveBudget,
   idle,
   ACTIVE_LIMIT,
-  plankLimit,
+  PLANK_LIMIT,
   CLEAR_PLANKS,
   KILLS_PER_PLANK,
 } from "../src/game.ts";
@@ -212,8 +212,13 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
       expected += waveBudget(++finished, n);
       const w = lab.recover();
       assert.equal(w.kills, expected);
-      const earned = Math.floor(expected / KILLS_PER_PLANK) + CLEAR_PLANKS * finished;
-      assert.equal(w.wood, Math.min(plankLimit(w), lab.initial.wood + earned));
+      for (const p of w.players) {
+        const earned = Math.floor(p.kills / KILLS_PER_PLANK) + CLEAR_PLANKS * finished;
+        assert.equal(
+          p.wood,
+          Math.min(PLANK_LIMIT, lab.initial.players.find((q) => q.id === p.id).wood + earned),
+        );
+      }
       assert.equal(dead.size, expected);
       assert.equal(w.zombies.length + w.spawning, 0);
       assert.equal(w.nextId, expected + 1);

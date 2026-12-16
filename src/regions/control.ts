@@ -1,3 +1,4 @@
+import type { Finished, ResultRow } from "../match.ts";
 import type { Admin } from "../authority.ts";
 import type { Path } from "../connection.ts";
 import type { Layout } from "./layout.ts";
@@ -15,6 +16,7 @@ export type Intent =
       late?: boolean;
       restart?: boolean;
       paused: boolean;
+      friendlyFire: boolean;
       names?: [number, string][];
       paths?: string;
       sources?: number[];
@@ -40,6 +42,7 @@ export type Intent =
       names: [number, string][];
       paths?: string;
       paused: boolean;
+      friendlyFire: boolean;
     }
   | { op: "refreshed"; request: number }
   | { op: "reopen"; id: number; request: number }
@@ -52,6 +55,9 @@ export type Intent =
   | { op: "bridge"; a: number; b: number; via: number }
   | { op: "blocked"; id: number }
   | { op: "access"; id: number; via: number }
+  | { op: "scores"; request: number }
+  | { op: "scores-area"; request: number; rows: ResultRow[] }
+  | { op: "scores-team"; rows: ResultRow[]; final?: Finished }
   | { op: "inspect"; request: number }
   | { op: "reading"; request: number; value: Reading }
   | { op: "scout"; growing: boolean; id: number }

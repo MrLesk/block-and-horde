@@ -123,6 +123,14 @@ test("players racing from both sides of a border win a single crate", () => {
   for (let i = 0; i < 5; i++) {
     const w = h.recovered();
     assert.equal(w.players.filter((p) => p.rapid).length, 1);
+    assert.deepEqual(
+      w.players.map((p) => p.ammo).sort((a, b) => a - b),
+      [4, 32],
+    );
+    assert.deepEqual(
+      w.players.map((p) => p.packs),
+      [1, 1],
+    );
     assert.equal(
       w.players.reduce((n, p) => n + p.health, 0),
       105,
@@ -142,6 +150,10 @@ test("a remote crate claim follows the player without granting the bonus twice",
   for (let i = 0; i < 6; i++) {
     const w = h.recovered();
     assert.equal(w.players[0].health, 65);
+    assert.deepEqual(
+      w.players.map((p) => p.ammo),
+      [92, 64],
+    );
     assert.equal(w.crates.length, 0);
     h.step({}, true);
   }
@@ -154,8 +166,10 @@ test("simultaneous builds from opposite areas on the same tile spend planks once
   h.steps(8);
   const w = h.recovered();
   assert.equal(w.walls.length, 1);
-  assert.equal(w.wood, 22);
-  assert.ok(!h.parts.some((s) => Object.keys(s.m.locks).length));
+  for (const p of w.players) {
+    assert.equal(p.wood, p.id === w.walls[0].who ? 22 : 24);
+    assert.equal(p.built, Number(p.id === w.walls[0].who));
+  }
 });
 
 test("adjoining blocks on either side of an area boundary can both commit", () => {
@@ -165,7 +179,10 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
   h.step({ 1: first, 2: second }, true);
   h.steps(6);
   const w = h.recovered();
-  assert.equal(w.wood, 20);
+  assert.deepEqual(
+    w.players.map((p) => p.wood),
+    [22, 22],
+  );
   assert.equal(w.walls.length, 2);
   for (const s of h.sectors) {
     assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
@@ -177,18 +194,28 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
     assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
     assert.equal(s.barriers[42 + 30 * 84], undefined);
   }
-  assert.equal(h.recovered().wood, 21);
+  assert.deepEqual(
+    h.recovered().players.map((p) => p.wood),
+    [23, 22],
+  );
 });
 
-test("a build in the next area borrows the last plank once and returns one on salvage", () => {
+test("a build in the next area spends personal planks once and protects the owner’s refund", () => {
   const h = setup((w) => {
-    w.wood = 2;
+    w.players[0].wood = 2;
   });
   h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 48 } }, true);
   for (let i = 0; i < 10; i++) {
     const w = h.recovered();
     assert.equal(w.walls.length, 1);
-    assert.equal(w.wood, 0);
+    assert.deepEqual(
+      w.players.map((p) => p.built),
+      [1, 0],
+    );
+    assert.deepEqual(
+      w.players.map((p) => p.wood),
+      [0, 24],
+    );
     h.step({}, true);
   }
   assert.equal(h.sectors[1].barriers[42 + 30 * 84]?.who, 1);
@@ -196,8 +223,21 @@ test("a build in the next area borrows the last plank once and returns one on sa
   assert.equal(h.sectors[0].barriers[41 + 30 * 84], undefined);
   h.step({ 2: { ...idle(), action: 2, slot: BARRICADE, ax: -48, ay: -12 } }, true);
   h.steps(5);
+  assert.equal(h.recovered().walls.length, 1, "a teammate cannot salvage it");
+  h.sectors[1].w.walls[0].hp -= 50;
+  h.step({ 2: { ...idle(), action: 1, slot: BARRICADE, ax: -48, ay: -12 } }, true);
+  h.steps(3);
+  assert.deepEqual(
+    h.recovered().players.map((p) => p.wood),
+    [0, 23],
+  );
+  h.step({ 1: { ...idle(), action: 2, slot: BARRICADE, ax: 48 } }, true);
+  h.steps(5);
   assert.equal(h.recovered().walls.length, 0);
-  assert.equal(h.recovered().wood, 1);
+  assert.deepEqual(
+    h.recovered().players.map((p) => p.wood),
+    [1, 23],
+  );
   assert.ok(!h.sectors[1].barriers[42 + 30 * 84]);
 });
 test("an isolated long shot resolves in distance order across three authorities", () => {
@@ -207,13 +247,17 @@ test("an isolated long shot resolves in distance order across three authorities"
     zombie(w, 56, 30);
     zombie(w, 57, 30);
     w.kills = 7;
+    w.players[0].kills = 3;
   }, 3);
   h.step({ 1: { ...idle(), slot: PULSE, ax: 380, fire: 1 } }, true);
   for (let i = 0; i < 12; i++) {
     const w = h.recovered();
     assert.equal(w.kills, 9);
-    assert.equal(w.players[0].kills, 2);
-    assert.equal(w.wood, 25);
+    assert.equal(w.players[0].kills, 5);
+    assert.deepEqual(
+      w.players.map((p) => p.wood),
+      [25, 24],
+    );
     assert.deepEqual(
       w.zombies.map((z) => z.x),
       [75, 57],
@@ -240,6 +284,40 @@ test("a cross-border explosion, chain reaction and kill awards survive a replay"
     w.players.map((p) => p.health),
     [100, 100],
   );
+});
+
+test("friendly fire applies across area boundaries once, including a player's own blast", () => {
+  for (const on of [false, true]) {
+    const h = setup((w) => {
+      w.friendlyFire = on;
+      fighter(w.players[0], 40, 30);
+      fighter(w.players[1], 43, 30);
+      zombie(w, 47, 30, 1);
+    });
+    h.step({ 1: { ...idle(), slot: PULSE, ax: 200, fire: 1 } }, true);
+    h.steps(3);
+    const w = h.recovered();
+    assert.equal(w.friendlyFire, on);
+    assert.equal(w.players[1].health, on ? 100 - equipment[PULSE].damage * 10 : 100);
+    assert.equal(w.kills, 1);
+    h.steps(10);
+    const a = h.sectors[0].w.players[0];
+    h.sectors[0].w.grenades.push({
+      who: a.id,
+      x: a.x,
+      y: a.y,
+      tx: coord(41),
+      ty: a.y,
+      end: h.sectors[0].w.tick + 1,
+    });
+    h.steps(4);
+    const after = h.recovered();
+    for (const p of after.players)
+      assert.equal(
+        p.health,
+        w.players.find((q) => q.id === p.id).health - (on ? equipment[GRENADE].damage * 10 : 0),
+      );
+  }
 });
 
 test("rocket ownership changes during flight and the impact applies once", () => {
@@ -370,9 +448,9 @@ test("a full entry area passes one new player to the next owner, even on a dupli
   for (const s of h.sectors) s.join(3, 0, true);
   // A temporary reservation prevents placement in the first region.
   const owner = h.sectors[0];
-  for (let i = 0; i < 84 * 60; i++) if (h.d.tiles[i] === 0) owner.m.locks[i] = 9;
+  for (let i = 0; i < 84 * 60; i++) if (h.d.tiles[i] === 0) owner.m.holds[i] = 9;
   owner.enter(3);
-  owner.m.locks = {};
+  owner.m.holds = {};
   h.steps(6);
   assert.equal(owner.local(3), undefined);
   assert.ok(h.sectors[1].local(3));
@@ -407,11 +485,11 @@ test("traveling enemies do not free a second slot, and spawning still works when
     for (let i = 0; i < 84 * 60; i++) {
       const dx = Math.abs((i % 84) - 42),
         dy = Math.abs(Math.floor(i / 84) - 30);
-      if (dx > 2 || dy > 2) s.m.locks[i] = 3;
+      if (dx > 2 || dy > 2) s.m.holds[i] = 3;
     }
   h.steps(48);
   assert.ok(h.parts.some((p) => p.w.zombies.length));
-  for (const s of [a, b]) s.m.locks = {};
+  for (const s of [a, b]) s.m.holds = {};
   for (let t = 0; t < 45; t++) {
     h.step({}, true);
     const copy = settleCopies(h.d, structuredClone(h.parts));
@@ -511,23 +589,20 @@ test("a second hit while a crossing is pending releases the original cell", () =
   assert.equal(result.zombies.length, 1);
 });
 
-test("borrowing locks only the target tile, even before the next step", () => {
+test("a broke builder cannot spend a teammate’s planks in either area", () => {
   const h = setup((w) => {
-    w.wood = 2;
+    w.players[0].wood = 1;
   });
-  const [a, b] = h.sectors;
-  const cell = 41 + 30 * 84;
-  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 36 } }, true);
-  assert.equal(a.crowd[cell], -1);
-  assert.ok(a.m.locks[cell]);
-  assert.equal(a.crowd[cell - 1], 0);
-  assert.equal(b.crowd[cell + 1], 0);
-  assert.deepEqual(Object.keys(b.m.locks), []);
-  h.steps(6);
-  assert.equal(a.crowd[cell], 0);
-  assert.equal(a.m.locks[cell], undefined);
-  assert.equal(a.barriers[cell]?.who, 1);
-  assert.equal(h.recovered().wood, 0);
+  for (const ax of [36, 48]) {
+    h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax } }, true);
+    h.steps(4);
+    const w = h.recovered();
+    assert.equal(w.walls.length, 0);
+    assert.deepEqual(
+      w.players.map((p) => p.wood),
+      [1, 24],
+    );
+  }
 });
 
 test("a delayed crossing receipt cannot make an observed zombie writable again", () => {
@@ -646,6 +721,18 @@ test("a Colossus crosses as one actor with four return cells, even during failur
   }
 });
 
+test("a Walker across the border sends the origin of the killing bite", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 28, 30);
+    fighter(w.players[1], 42, 30).health = 1;
+    zombie(w, 41, 30, 1, 1);
+  });
+  h.step({}, true);
+  h.step({}, true);
+  const event = h.sectors[1].events.find((e) => e.type === "down");
+  assert.deepEqual([event.who, event.tx, event.ty], [2, coord(41), coord(30)]);
+});
+
 test("special attacks cross a border once and respect the edge of a barricade", () => {
   for (const [kind, x, damage] of [
     [LASHER, 40, 12],
@@ -662,7 +749,9 @@ test("special attacks cross a border once and respect the edge of a barricade", 
       h.step({}, true);
       h.step({}, true);
       const event = h.sectors[1].events.find((e) => e.type === "ouch");
-      if (!protectedByWall && kind === LASHER) assert.deepEqual([event.tx, event.ty], [coord(40), coord(30)]);
+      const offset = kind === COLOSSUS ? 6 : 0;
+      if (protectedByWall) assert.equal(event, undefined);
+      else assert.deepEqual([event.tx, event.ty], [coord(40) + offset, coord(30) + offset]);
       h.steps(3);
       const w = h.recovered();
       assert.equal(w.players.find((p) => p.id === 2).health, 100 - (protectedByWall ? 0 : damage));

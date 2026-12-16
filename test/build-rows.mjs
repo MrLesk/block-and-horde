@@ -18,7 +18,7 @@ export function tileAt(page, x, y) {
 }
 
 export async function desktopRows(page) {
-  const waitWood = (wood) => page.waitForFunction((n) => lab.game.w.wood === n, wood);
+  const waitWood = (wood) => page.waitForFunction((n) => lab.game.w.players[0].wood === n, wood);
   const move = async (x, y) => {
     const p = await tileAt(page, x, y);
     await page.mouse.move(p.x, p.y);
@@ -52,7 +52,7 @@ export async function desktopRows(page) {
   await page.mouse.up({ button: "right" });
   const tick = await page.evaluate(() => lab.game.w.tick);
   await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
-  assert.equal(await page.evaluate(() => lab.game.w.wood), 2);
+  assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), 2);
 
   // With every item unlocked, buttons, number keys and cycling must agree.
   await page.evaluate(() => {

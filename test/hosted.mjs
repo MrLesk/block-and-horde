@@ -122,6 +122,52 @@ async function divided(origin) {
     await host.keyboard.up("Space");
     await host.keyboard.press("Shift+F8");
     await host.keyboard.press("Escape");
+    // The host is only a viewer. Each primary submits one small batch
+    // to the match table while the game is paused.
+    const allRows = async (p) => {
+      await p.waitForFunction(
+        () =>
+          document.querySelector("#match-board tr.mine, #match-board tbody tr") &&
+          !document.querySelector("#match-board tbody").innerText.includes("–"),
+        null,
+        { timeout: 8000 },
+      );
+      const read = () =>
+        p.locator("#match-board tbody tr").evaluateAll((rows) =>
+          rows.map((tr) => [
+            tr.querySelector("bdi").textContent,
+            tr.querySelector(".crown")?.dataset.role || "",
+            ...Array.from(tr.cells)
+              .slice(2)
+              .map((cell) => cell.textContent),
+          ]),
+        );
+      const rows = await read();
+      const next = p.getByRole("button", { name: "Next players" });
+      while (await next.isEnabled()) {
+        await next.click();
+        rows.push(...(await read()));
+      }
+      return rows;
+    };
+    const [standings, remote] = await Promise.all([allRows(host), allRows(pages.at(-1))]);
+    assert.equal(standings.length, size);
+    assert.ok(standings.every((row) => row.slice(2).every((s) => /^\d+$/.test(s))));
+    assert.ok(Number(standings[0][2]) > 0);
+    assert.deepEqual(
+      standings.map((r) => r.slice(1)),
+      remote.map((r) => r.slice(1)),
+    );
+    assert.equal(standings.filter((r) => r[1] === "host").length, 1);
+    assert.equal(standings.filter((r) => r[1] === "area").length, targetRegions(size));
+    const crowns = await Promise.all(
+      pages.map((p) => p.locator("#your-role").evaluate((el) => el.firstElementChild?.dataset.role)),
+    );
+    assert.equal(crowns[0], "host");
+    assert.equal(crowns.filter((r) => r === "area").length, targetRegions(size));
+    await host.locator("#match-board .find-me").click();
+    assert.equal(await host.locator("#match-board .mine").count(), 1);
+    console.log("PASS full match table across both pages, all roles and a guest camera");
     await host.click("[data-act=placement]");
     await host.locator("#area-map .regions").waitFor();
     const [file] = await Promise.all([host.waitForEvent("download"), host.click("[data-act=report]")]);
@@ -154,6 +200,29 @@ async function divided(origin) {
       report.regions.length,
       "active areas, one room socket and zero room-owner game steps",
     );
+    if (process.argv.includes("--finish")) {
+      await host.click('#panel [data-act="pause"]');
+      await host.click('[data-act="resume"]');
+      await Promise.all(pages.map((p) => p.locator("#rank-result").waitFor({ timeout: 62000 })));
+      // Opening the last page while paused must not hide the leaders
+      // when the final results arrive.
+      const last = pages.at(-1);
+      const [a, b] = await Promise.all([allRows(host), allRows(last)]);
+      assert.equal(a.length, size);
+      assert.deepEqual(
+        a.map((r) => r.slice(1)),
+        b.map((r) => r.slice(1)),
+      );
+      await host.waitForFunction(() =>
+        document.querySelector("#rank-result")?.innerText.includes("Global rank #"),
+      );
+      const db = await worker.getD1Database("SCORES");
+      const result = await db.prepare("SELECT players,roster FROM games").first();
+      assert.equal(result.players, size);
+      assert.equal(JSON.parse(result.roster).length, size);
+      console.log("PASS final stats and private roster for", size, "players across all areas");
+      assert.deepEqual(errors, []);
+    }
   } finally {
     await browser.close();
   }

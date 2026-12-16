@@ -1,3 +1,4 @@
+import { leaderboard, newRun, recordGame, type ScoreEnv } from "./leaderboard.ts";
 import { DurableObject } from "cloudflare:workers";
 import { claim, vacate, finishVote, passHost, type Endpoint, type Peer } from "./handoff.ts";
 import { invitePage } from "../src/share.ts";
@@ -14,12 +15,13 @@ declare global {
     }
   }
 }
-type Env = { ROOM_LIMIT: RateLimit; TURN_KEY_API_TOKEN?: string; TURN_KEY_ID?: string };
+type Env = ScoreEnv & { ROOM_LIMIT: RateLimit; TURN_KEY_API_TOKEN?: string; TURN_KEY_ID?: string };
 const iceServers = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/leaderboard" || url.pathname === "/api/run") return leaderboard(request, env);
     if (request.method === "GET" || request.method === "HEAD") {
       const html = invitePage(url.pathname);
       if (html)
@@ -46,7 +48,7 @@ function send(ws: WebSocket, message: object) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
 
-// Only connection metadata survives hibernation. The host browser runs the game.
+// Connection metadata and a run ID survive hibernation. Browsers run the game.
 export class SignalRoom extends DurableObject<Env> {
   private seats = new Reservations();
   private detached: DetachedGuests;
@@ -268,11 +270,14 @@ export class SignalRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
-    if (typeof data !== "string" || data.length > 32768) return socket.close(4000, "Invalid message");
+    if (typeof data !== "string") return socket.close(4000, "Invalid message");
     if (this.departed.has(socket)) return;
     const sender = peer(socket);
     if (sender.detached) return;
     const owner = sender.counter !== undefined && !sender.vacancy;
+    // Large final rosters are accepted only from the current host.
+    if (data.length > 32768 && (!owner || !sender.run || data.length > MAX_PLAYERS * 72))
+      return socket.close(4000, "Invalid message");
     // Count rejected packets, too. Each guest has at most two offer/answer exchanges.
     const now = Date.now();
     let traffic = this.traffic.get(socket);
@@ -296,6 +301,38 @@ export class SignalRoom extends DurableObject<Env> {
     }
     const { type, id, sdp, term, rank, revision, compact, playing, digest, detach } = message ?? {};
     if ((term ?? 0) !== (sender.term ?? 0)) return;
+    if (type === "begin" || type === "finish") {
+      if (!owner || sender.debug || this.host() !== socket || (sender.version ?? 1) < 13) return;
+      if (type === "begin") {
+        const solo =
+          typeof message.solo === "string" && message.solo.length <= 128 ? message.solo : undefined;
+        socket.serializeAttachment({ ...sender, run: { ...newRun(), solo } });
+        return;
+      }
+      const run = sender.run;
+      if (!run) return;
+      // Consume the run before awaiting D1. A rematch or a host change
+      // can arrive while the final score is being stored.
+      socket.serializeAttachment({ ...sender, run: undefined });
+      const members = new Set([
+        sender.id,
+        ...this.participants(sender.session, socket).map((p) => p.peer.id),
+        ...this.seats.members(sender.session),
+        ...this.detached.members(),
+      ]);
+      const place = await recordGame(
+        this.env.SCORES,
+        run,
+        message.score,
+        sender.id,
+        members,
+        sender.counter!,
+      ).catch(() => undefined);
+      if (Number.isSafeInteger(message.request))
+        send(socket, { type: "ranked", request: message.request, term, place });
+      return;
+    }
+    if (data.length > 32768) return socket.close(4000, "Invalid message");
     if (type === "claim") {
       const directory = this.host();
       if (directory && sender.standby && peer(directory).vacancy)

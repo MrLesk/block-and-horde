@@ -8,16 +8,16 @@ groma:
   code:
     - scanner: typescript
       file: src/regions/building.ts
-  technology: Tile reservations
+  technology: Personal supplies
   color: orange
   icon: blocks
-description: Checks a single square and pays for a block from the shared supply.
+description: Pays for a block with the builder’s own planks.
 ---
 
-The preview snaps to one square. Its owner checks the distance and available space, then holds that square while it collects the planks. If a player builds across an area boundary, only the target area approves the block. Nearby areas receive its location so they can stop movement through it.
+Your area sets aside enough planks for one block. The area that owns the square checks your reach and the space available. It returns any unused planks, even if you have moved to another area. Anyone can pay to repair a teammate’s block. Only its builder can salvage it.
 
 ## Relationships
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [src/regions/building.ts](../../../../../../src/regions/building.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Reserves the target tile | Build request |
+| [src/regions/building.ts](../../../../../../src/regions/building.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Sends the build and its payment | Build request |

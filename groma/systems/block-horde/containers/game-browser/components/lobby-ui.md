@@ -15,19 +15,28 @@ groma:
     - scanner: typescript
       file: src/field-guide.ts
       symbol: fieldGuide
+    - scanner: typescript
+      file: src/results.ts
+    - scanner: typescript
+      file: src/leaderboard.ts
+    - scanner: typescript
+      file: src/match-board.ts
+    - scanner: typescript
+      file: src/roles.ts
   technology: Browser interface
   color: yellow
   icon: home
 description: Starts a game, shares the room and shows the right controls.
 ---
 
-A player can start alone or invite friends by link, code or QR. The host can start the match, skip build time or pause the team. A friend joining mid-wave gets a view of the current fight. Names are optional.
+A player can start alone or invite friends by link, code or QR. The host can start the match, skip build time or pause the team. A friend joining mid-wave gets a view of the current fight. Names are optional. The host can switch friendly fire and self-damage on or off from the pause menu. A gold crown marks the host. A mint crown marks an area owner. A single gold crown with a mint center means both. The pause and result screens show the team’s kills, blocks built and crates collected. Everyone can sort their own copy. Only a summary goes to the public top 100.
 
 ## Relationships
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [src/main.ts](../../../../../../src/main.ts) | [src/room.ts](../../../../../../src/room.ts) | Joins the room | Room code |
+| [src/main.ts](../../../../../../src/main.ts) | [src/room.ts](../../../../../../src/room.ts) | Joins a room and reports its result | Room code and score |
 | [src/main.ts](../../../../../../src/main.ts) | [src/regions/session.ts](../../../../../../src/regions/session.ts) | Starts the arena | Initial roster |
 | [src/main.ts](../../../../../../src/main.ts) | [src/regions/report.ts](../../../../../../src/regions/report.ts) | Displays the area map | Pause menu |
 | [src/main.ts](../../../../../../src/main.ts) | [src/audio.ts](../../../../../../src/audio.ts) | Plays music and effects | Local audio events |
+| [src/leaderboard.ts](../../../../../../src/leaderboard.ts) | [worker/leaderboard.ts](../../../../../../worker/leaderboard.ts) | Reads the rankings or records a solo game | HTTPS |

@@ -91,7 +91,7 @@ function verify(world, missing = 0) {
     "Missing or duplicate spawn ticket",
   );
   assert.ok(world.zombies.length <= ACTIVE_LIMIT);
-  assert.ok(world.wood >= 0 && world.crates.length <= 16);
+  assert.ok(world.players.every((p) => p.wood >= 0) && world.crates.length <= 16);
   assert.equal(new Set(world.zombies.map((z) => z.id)).size, world.zombies.length);
   assert.equal(new Set(world.players.map((p) => p.id)).size, world.players.length);
 }

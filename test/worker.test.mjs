@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { localSignalWorker } from "./signal-worker.mjs";
+import { localSignalWorker, scoreDatabase } from "./signal-worker.mjs";
 import { WebSocket } from "ws";
 import { GAME_VERSION } from "../src/version.ts";
 
@@ -35,7 +35,7 @@ async function signaling(t, turn = false) {
     return ws;
   }
   if (!turn) t.after(() => assert.deepEqual(calls, [], "Room setup made an external request"));
-  return { connect, origin, calls };
+  return { connect, origin, calls, worker };
 }
 test("invite cards preserve only the validated code and never create or join rooms", async (t) => {
   const { connect, origin } = await signaling(t);
@@ -496,6 +496,56 @@ test("a guest can finish setup while host signaling is reconnecting", { timeout:
   assert.deepEqual(await ack, { type: "standby", id: ready.id, detach: true });
   assert.equal((await gone)[0], 1000);
   assert.deepEqual((await next(enter("host", start.token))).members, [ready.id]);
+});
+
+test(
+  "the host at game over inherits the run and only one finish is accepted",
+  { timeout: 8000 },
+  async (t) => {
+    const { connect, worker, origin } = await signaling(t);
+    const db = await scoreDatabase(worker);
+    const host = connect("host", undefined, undefined, GAME_VERSION);
+    await next(host);
+    const { guest } = await registered(connect, host);
+    const score = { wave: 1, kills: 5, ticks: 60, roster: [[2, "New host"]] };
+    send(host, { type: "begin" });
+    send(guest, { type: "finish", score, request: 1 });
+    const vacancy = next(guest);
+    host.close(1000, "leave");
+    assert.equal((await vacancy).type, "vacant");
+    const election = next(guest);
+    send(guest, { type: "claim", term: 1, rank: 7, revision: 30, playing: true });
+    assert.equal((await election).type, "leader");
+    const receipt = next(guest);
+    send(guest, { type: "finish", term: 0, request: 2, score });
+    send(guest, { type: "finish", term: 1, request: 3, score });
+    send(guest, { type: "finish", term: 1, request: 4, score: { ...score, kills: 17 } });
+    assert.deepEqual(await receipt, { type: "ranked", request: 3, term: 1, place: 1 });
+    const rows = async () => (await fetch(origin + "/api/leaderboard")).json();
+    assert.deepEqual(await rows(), [{ host: "New host", wave: 1, players: 1, kills: 5, seconds: 2 }]);
+    const again = next(guest);
+    send(guest, { type: "begin", term: 1 });
+    send(guest, { type: "finish", term: 1, request: 5, score: { ...score, kills: 12 } });
+    assert.equal((await again).place, 1);
+    assert.deepEqual(
+      (await rows()).map((g) => g.kills),
+      [12, 5],
+    );
+    assert.equal(await db.prepare("SELECT count(DISTINCT run) as n FROM games").first("n"), 2);
+  },
+);
+
+test("debug games cannot publish scores", async (t) => {
+  const { connect, worker } = await signaling(t);
+  const db = await scoreDatabase(worker);
+  const host = connect("host", "LAB234", undefined, GAME_VERSION, undefined, true);
+  assert.equal((await next(host)).debug, true);
+  const seen = next(host);
+  send(host, { type: "begin" });
+  send(host, { type: "finish", request: 1, score: { wave: 1, kills: 1, ticks: 60, roster: [[1, "Debug"]] } });
+  send(host, { type: "pulse" });
+  assert.equal((await seen).type, "alive");
+  assert.equal(await db.prepare("SELECT count(*) as n FROM games").first("n"), 0);
 });
 
 test("the last guest can elect itself after every setup socket has closed", { timeout: 5000 }, async (t) => {

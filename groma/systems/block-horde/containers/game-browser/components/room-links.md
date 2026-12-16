@@ -37,3 +37,4 @@ The owner’s permission lasts 7.5 seconds after its last confirmed check. A dis
 | [src/room.ts](../../../../../../src/room.ts) | [cloudflare.config.ts](../../../../../../cloudflare.config.ts) | Requests a seat | WebSocket upgrade |
 | [Room connections](room-links.md "room-links") | [Cloudflare Realtime](../../../../../externals/cloudflare-realtime.md "cloudflare-realtime") | Finds a route | STUN and TURN |
 | [src/room.ts](../../../../../../src/room.ts) | [src/regions/session.ts](../../../../../../src/regions/session.ts) | Reports membership changes | Room messages |
+| [src/room.ts](../../../../../../src/room.ts) | [worker/index.ts](../../../../../../worker/index.ts) | Sends the start and final score | Host WebSocket |

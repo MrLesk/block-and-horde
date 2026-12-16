@@ -42,9 +42,19 @@ try {
       });
       ws.on("framesent", ({ payload }) => {
         if (
-          !["offer", "answer", "turn", "standby", "claim", "restart", "pulse", "suspect", "release"].includes(
-            JSON.parse(payload).type,
-          )
+          ![
+            "offer",
+            "answer",
+            "turn",
+            "standby",
+            "claim",
+            "restart",
+            "pulse",
+            "suspect",
+            "release",
+            "begin",
+            "finish",
+          ].includes(JSON.parse(payload).type)
         )
           errors.push("Unexpected WebSocket traffic");
       });
@@ -93,8 +103,8 @@ try {
   assert.equal(await guest.locator("#item").textContent(), "Barricade");
   if (touch) await guest.touchscreen.tap(195, 485);
   else await guest.mouse.click(640, 500);
-  await host.waitForFunction(() => document.querySelector("#wood").textContent === "22");
   await guest.waitForFunction(() => document.querySelector("#wood").textContent === "22");
+  assert.equal(await host.locator("#wood").textContent(), "24", "a guest builds from their own supplies");
   await host.click("#skip");
   await guest.waitForFunction(() => document.querySelector("#number").textContent === "Wave 01");
   // The host targets a nearby zombie. Both cameras cover that drop.
