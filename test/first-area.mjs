@@ -34,6 +34,18 @@ async function join() {
   const p = await browser.newPage({ viewport: { width: 980, height: 670 } });
   p.on("pageerror", (e) => errors.push(String(e)));
   p.setDefaultTimeout(22000);
+  await p.addInitScript(() => {
+    window.addEventListener(
+      "keyup",
+      (event) => {
+        if (window.dropW && event.code === "KeyW") {
+          event.stopImmediatePropagation();
+          window.dropW = false;
+        }
+      },
+      true,
+    );
+  });
   await p.addInitScript(instrument, { relay: false, rtt: 40, jitter: 5, audio: false });
   if (relay) await server.install(p, tabs.size === 1);
   await p.goto(invite ?? home);
@@ -272,6 +284,25 @@ try {
   console.log(
     "PASS a guest built and salvaged a barricade, then dragged a five-block row before the first wave",
   );
+  // Drop the guest's real W release before game code sees it. A single
+  // reversal must move both the prediction and the owner away from the wall.
+  const guestId = await guest.evaluate(() => {
+    window.dropW = true;
+    return lab.room.id;
+  });
+  await guest.keyboard.down("KeyW");
+  await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id)?.y === 318, guestId);
+  await guest.keyboard.up("KeyW");
+  assert.equal(await guest.evaluate(() => !window.dropW && lab.controls.keys.has("KeyW")), true);
+  await guest.keyboard.down("KeyS");
+  await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id).y >= 330, guestId);
+  await guest.keyboard.up("KeyS");
+  await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id).walk === 0, guestId);
+  const stoppedY = await host.evaluate((id) => lab.game.w.players.find((p) => p.id === id).y, guestId);
+  await guest.waitForTimeout(300);
+  for (const p of [host, guest])
+    assert.equal(await p.evaluate((id) => lab.game.w.players.find((p) => p.id === id).y, guestId), stoppedY);
+  console.log("PASS guest backed away with S and stayed still on both screens after a missing W release");
   if (args.includes("--lost-save")) await loseReceipt(2);
   await guest.keyboard.down("a");
   await guest.waitForTimeout(330);

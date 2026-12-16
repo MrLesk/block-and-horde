@@ -134,6 +134,14 @@ export async function checkTouchActions(browser) {
     await neutral();
     assert.deepEqual(await position(), stopped);
     assert.equal((await preview()).slot, 1);
+    // Also cover WebKit's pointer path with every release callback suppressed.
+    await page.evaluate(() => (window.dropRelease = true));
+    await page.mouse.move(right.x, right.y);
+    await page.mouse.down();
+    assert.equal((await preview()).dx, 1);
+    await page.mouse.up();
+    await neutral();
+    await page.evaluate(() => (window.dropRelease = false));
     if (cdp) {
       // Simulate the browser reporting a touch ending without its pointerup.
       // Only that stick should reset. A new gesture must work immediately.
