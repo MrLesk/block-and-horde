@@ -755,9 +755,12 @@ export class Room {
         this.quickResume = window.setTimeout(() => this.resume(), 1500);
       }
     } else if (existing) {
+      // Reconnecting can switch to or from TURN. A reserved link already
+      // has its initial label, so the first measurement may not change it.
+      this.broadcast({ type: "path", id, path });
+      this.cb.connection();
       if (this.regions.reconnect(id)) return this.drainAdmissions();
       if (this.authority.layer) this.authority.restore();
-      this.broadcast({ type: "path", id, path });
       this.cb.packet(id, { type: "sync" });
     } else {
       if (!this.regions.joined(id) && !this.authority.joined(id)) this.cb.join(id);
@@ -1220,13 +1223,19 @@ export class Room {
     if (this.peers.get(id) !== link || (!link.online && link.canTurn)) return;
     this.lost(id, link);
   }
+  pingFor(id: number) {
+    // On guests, link 1 always points upstream, even when P1 no longer hosts.
+    if (!this.host && id === 1 && this.leaderId !== 1) return;
+    const link = this.peers.get(id === this.leaderId ? 1 : id);
+    return link?.online ? link.ms : undefined;
+  }
   pathFor(id: number) {
-    if (this.debug && !this.host && id === this.leaderId) {
-      const link = this.peers.get(1);
-      if (link?.viaTurn) return "relayed";
-      if (link?.observed && link.observed !== "direct") return link.observed;
-    }
     const path = this.paths.get(id === this.leaderId ? this.id : id);
+    if (!this.host && id === this.leaderId) {
+      const link = this.peers.get(1);
+      if (link?.viaTurn || link?.observed === "relayed") return "relayed";
+      if ((!path || path === "direct") && link?.observed) return link.observed;
+    }
     return isPath(path) ? path : "direct";
   }
   // Only hosts distribute labels. A guest can submit a change for its own link.
@@ -1799,7 +1808,7 @@ export class Room {
     if (msg.type === "step" || msg.type === "member" || msg.type === "pause" || msg.type === "state")
       this.revision++;
     if (!this.peers.size) return;
-    if (!this.started && (msg.type === "path" || msg.type === "name")) return;
+    if (!this.started && !this.regions.active && (msg.type === "path" || msg.type === "name")) return;
     if (msg.type === "step") {
       this.heartbeat.seen();
       const step = this.encoder.packets(msg, this.branches.parent);

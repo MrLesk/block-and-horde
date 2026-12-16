@@ -549,11 +549,13 @@ h1 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.mate svg {
-  width: 16px;
-  height: 16px;
+.route-icon {
+  width: 18px;
+  height: 18px;
   shape-rendering: crispEdges;
-  filter: drop-shadow(0 2px var(--ink));
+  stroke: var(--ink);
+  stroke-width: 2;
+  paint-order: stroke fill;
 }
 #teammates .connection {
   grid-column: 1 / -1;
@@ -2764,6 +2766,14 @@ html.playing #debug-panel * {
 #debug-players [data-player] > div {
   min-width: 0;
   flex: 1;
+}
+#debug-players .debug-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#debug-players .route-icon {
+  flex: none;
 }
 #debug-players bdi {
   display: block;

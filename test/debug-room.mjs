@@ -221,6 +221,10 @@ async function invited() {
   await b.locator("#debug-toggle").tap();
   const check = async (owner) => {
     await Promise.all([a, b, c].map((p, i) => live(p, owner, 3, 2, i + 1 === owner)));
+    for (const [i, p] of [a, b, c].entries()) {
+      assert.equal(await p.locator("#debug-players .route-icon").count(), 2);
+      assert.equal(await p.locator(`[data-player="${i + 1}"] .route-icon`).count(), 0);
+    }
     await countSockets(1);
   };
   await check(1);

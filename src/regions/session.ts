@@ -1,5 +1,6 @@
 import type { Room } from "../room.ts";
 import type { Admin } from "../authority.ts";
+import { isPath, type Path } from "../connection.ts";
 import { AreaPolicy, OWNER_LIMIT } from "./policy.ts";
 import { Game, checkpointHash, type World } from "../game.ts";
 import { mix, roomSalt } from "../areas.ts";
@@ -26,7 +27,7 @@ import {
   type Preview,
 } from "./resize.ts";
 import { TRANSFER, replaceWorkers, transferable, transferBytes, unpackTransfer } from "./replacement.ts";
-import { sendControl, Messages, type Intent, type Msg } from "./control.ts";
+import { packPaths, restorePaths, sendControl, Messages, type Intent, type Msg } from "./control.ts";
 import { reading, Survey, type RegionReport } from "./report.ts";
 
 export type RegionCallbacks = {
@@ -400,6 +401,7 @@ export class Regions {
       early: this.policy.early,
       layout,
       names: layout.regions.length === 1 ? r.names.snapshot() : undefined,
+      paths: packPaths(layout.seats, r.paths),
       paused: restart ? this.paused : false,
       restart,
       sources,
@@ -1193,12 +1195,12 @@ export class Regions {
     this.root.cb.regions!.pause(this.paused);
   }
 
-  private reserve(id: number, via: number) {
+  private reserve(id: number, via: number, path?: Path) {
     const d = this.directory!;
     d.seats.set(id, via);
     // The guest can introduce itself before the area finishes admitting
     // it. Accept its name and link badge as soon as the owner reserves it.
-    if (!this.root.host && !this.root.paths.has(id)) this.root.paths.set(id, "direct");
+    if (!this.root.host && !this.root.paths.has(id)) this.root.paths.set(id, isPath(path) ? path : "direct");
     if (this.runtime?.worker === via) this.links?.add(id);
   }
   joined(id: number) {
@@ -1231,8 +1233,9 @@ export class Regions {
       late: true,
       paused: this.paused,
       names: r.names.snapshot(),
+      paths: packPaths(layout.seats, r.paths),
     });
-    this.all({ op: "reserve", id, via });
+    this.all({ op: "reserve", id, via, path: r.paths.get(id) });
     this.reserve(id, via);
     return true;
   }
@@ -1402,6 +1405,7 @@ export class Regions {
       late: true,
       paused: this.paused,
       names: this.root.names.snapshot(),
+      paths: packPaths(layout.seats, this.root.paths),
     });
     this.all({ op: "back", id });
     this.back(id);
@@ -1436,11 +1440,13 @@ export class Regions {
         // the original view is still up before considering any remap.
         const request = ++this.request;
         this.returning.set(id, { request, at: Date.now() });
+        const seats = [...d.seats];
         this.post(id, {
           op: "refresh",
           request,
-          seats: [...d.seats],
+          seats,
           names: this.root.names.snapshot(),
+          paths: packPaths(seats, this.root.paths),
           paused: this.paused,
         });
       } else this.recover("returning seat");
@@ -1459,6 +1465,7 @@ export class Regions {
     if (peers.get(r.id) !== rt.service || peers.size !== msg.seats.length) return;
     const ids = [...peers.keys()];
     r.names.restore(msg.names, ids);
+    restorePaths(msg.seats, msg.paths, r.leaderId, r.paths);
     for (const id of [...rt.d.seats.keys()]) if (!peers.has(id)) this.depart(id);
     for (const [id, via] of peers)
       if (!rt.d.seats.has(id)) {
@@ -1466,6 +1473,7 @@ export class Regions {
         this.admit(id, via, 0);
       }
     if (this.paused !== msg.paused) this.control(msg.paused ? "pause" : "resume");
+    r.cb.connection();
     r.register();
     this.post(r.leaderId, { op: "refreshed", request: msg.request });
   }
@@ -1952,6 +1960,7 @@ export class Regions {
       this.epoch = msg.epoch;
       this.policy.early = msg.early === true;
       this.paused = msg.paused === true;
+      restorePaths(msg.layout.seats, msg.paths, r.leaderId, r.paths);
       if ((msg.late || msg.layout.regions.length === 1) && msg.names)
         r.names.restore(
           msg.names,
@@ -2037,7 +2046,7 @@ export class Regions {
         if (this.phase === "connect") this.links?.bridge(msg.a, msg.b, msg.via);
         return;
       case "reserve":
-        if (this.working) this.reserve(msg.id, msg.via);
+        if (this.working) this.reserve(msg.id, msg.via, msg.path);
         return;
       case "admit":
         this.admit(msg.id, msg.via, msg.area);

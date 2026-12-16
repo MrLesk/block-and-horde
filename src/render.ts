@@ -30,11 +30,10 @@ import {
 import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { Motion } from "./motion.ts";
-import { badges, type Path } from "./connection.ts";
+import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
 import { drawCrates } from "./loot.ts";
 
-const markers = new Map(Object.values(badges).map((badge) => [badge, new Path2D(badge.shape)]));
 const body = [
   "    #####       ",
   "  ##hHHhh##     ",
@@ -152,6 +151,20 @@ const ravager = [
 ];
 const undead = [walker, runner, brute, armored, ravager];
 const ink = "#141424";
+// Cache the outlined icons at the same pixel scale as the character art.
+const markers = new Map(
+  Object.values(badges).map((badge) => {
+    const c = surface(13, 13);
+    const shape = new Path2D(badge.shape);
+    c.translate(1, 1);
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.stroke(shape);
+    c.fillStyle = badge.color;
+    c.fill(shape);
+    return [badge, c.canvas] as const;
+  }),
+);
 const colors = [
   ["#93ad55", "#bcce6c", "#466349", "#54435b", "#935060"],
   ["#94c566", "#d0ef83", "#466349", "#b6362d", "#ff6130"],
@@ -613,7 +626,7 @@ export class Arena {
       this.teammateY.fill(-100);
       this.nameY.fill(-100);
     }
-    let hovered: { id: number; x: number; y: number; color: string } | undefined;
+    let hovered: { id: number; x: number; y: number; badge: Badge } | undefined;
     for (const { x, y, z, p } of actors) {
       if (z) {
         const face = z.from % COLS === z.x ? Math.sign(local.x - x) : z.x - (z.from % COLS);
@@ -635,8 +648,8 @@ export class Arena {
         }
         const my = p.id === own;
         const focused = p === local;
-        const badge = focused ? null : badges[pathFor(p.id)];
-        const marker = badge?.color ?? "#ffdc62";
+        const badge = my ? undefined : badges[pathFor(p.id)];
+        const marker = focused || !badge ? "#ffdc62" : badge.color;
         if (dense && focused) {
           c.fillStyle = ink;
           c.fillRect(x - 11, y - 1, 22, 6);
@@ -741,8 +754,8 @@ export class Arena {
             c.fillRect(x - 3, y + 1, 7, 3);
             c.fillStyle = marker;
             c.fillRect(x - 2, y + 2, 5, 1);
-            if (viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
-              hovered = { id: p.id, x, y, color: marker };
+            if (badge && viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
+              hovered = { id: p.id, x, y, badge };
             }
           }
           continue;
@@ -751,32 +764,17 @@ export class Arena {
         // cover the player immediately above, without checking every pair.
         const stacked = w.players.length > 1 && this.teammateY[x] > y - 43;
         const side = stacked ? (this.teammateY[x + 19] > y - 43 ? -1 : 1) : 0;
-        if (side) {
-          c.save();
-          c.translate(19 * side, 7);
-        }
-        if (badge) {
-          const shape = markers.get(badge)!;
-          c.save();
-          c.translate(x - 3, y - 30);
-          c.strokeStyle = ink;
-          c.lineWidth = 2;
-          c.stroke(shape);
-          c.fillStyle = marker;
-          c.fill(shape);
-          c.restore();
-        } else {
-          c.fillStyle = ink;
-          c.fillRect(x - 4, y - 28, 9, 4);
-          c.fillRect(x - 2, y - 24, 5, 2);
-          c.fillStyle = marker;
-          c.fillRect(x - 3, y - 27, 7, 2);
-          c.fillRect(x - 1, y - 25, 3, 2);
-          c.fillRect(x, y - 23, 1, 1);
-        }
+        const px = x + 19 * side,
+          py = y + (side ? 7 : 0);
+        c.fillStyle = ink;
+        c.fillRect(px - 4, py - 28, 9, 4);
+        c.fillRect(px - 2, py - 24, 5, 2);
+        c.fillStyle = marker;
+        c.fillRect(px - 3, py - 27, 7, 2);
+        c.fillRect(px - 1, py - 25, 3, 2);
+        c.fillRect(px, py - 23, 1, 1);
         if (w.players.length > 1) {
-          if (side) c.restore();
-          this.nameTag(labelFor(p.id), x, y, focused, side, marker);
+          this.nameTag(labelFor(p.id), x, y, marker, badge, side);
           this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
           c.fillStyle = ink;
           c.fillRect(x - 8, y + 5, 16, 3);
@@ -820,9 +818,16 @@ export class Arena {
     this.labels = this.labels.filter((a) => now - a.start < 700);
     for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
     if (dense && watching) {
-      this.text(labelFor(watching.id), Math.round(center.x), Math.round(center.y) - 25, "#ffda59", 72);
+      this.nameTag(
+        labelFor(watching.id),
+        Math.round(center.x),
+        Math.round(center.y),
+        "#ffda59",
+        badges[pathFor(watching.id)],
+      );
     } else if (dense && viewer.health) {
-      if (hovered) this.text(labelFor(hovered.id), hovered.x, hovered.y - 23, hovered.color, 64);
+      if (hovered)
+        this.nameTag(labelFor(hovered.id), hovered.x, hovered.y, hovered.badge.color, hovered.badge);
       const x = Math.round(local.x),
         y = Math.round(local.y);
       c.fillStyle = ink;
@@ -876,9 +881,18 @@ export class Arena {
       c.globalAlpha = 1;
     }
   }
-  private nameTag(label: string, x: number, y: number, my: boolean, side: number, color: string) {
+  private nameTag(label: string, x: number, y: number, color: string, badge?: Badge, side?: number) {
     this.ctx.font = "12px Jersey";
-    const half = Math.ceil(Math.min(64, this.ctx.measureText(label).width) / 2) + 2;
+    // Reserve the icon and its gap as part of the name. A single hovered
+    // or watched name in a crowd doesn't need collision avoidance.
+    const offset = badge ? 7 : 0;
+    const half = Math.ceil(Math.min(64, this.ctx.measureText(label).width) / 2) + 2 + offset;
+    let baseline = y - 25;
+    if (side !== undefined) [x, baseline] = this.placeName(x, y, half, side);
+    if (badge) this.ctx.drawImage(markers.get(badge)!, x - half + 1, baseline - 10);
+    this.text(label, x + offset, baseline, color, 64);
+  }
+  private placeName(x: number, y: number, half: number, side: number) {
     if (side) x += side * (half + 10);
     else {
       // Keep wide labels clear of the head of a player in the row above.
@@ -886,14 +900,14 @@ export class Arena {
       if (behind(x - half)) x += half - 7;
       else if (behind(x + half)) x -= half - 7;
     }
-    let baseline = y - (my ? 30 : 33) + (side ? 7 : 0);
+    let baseline = y - 32 + (side ? 7 : 0);
     const left = Math.max(0, x - half),
       right = Math.min(W, x + half);
     // Reserve two rows by column, so adjacent tags stagger without a pairwise search.
     for (let row = 0; row < 2; row++) {
       let blocked = false;
       for (let i = left; i < right; i++) {
-        if (this.nameY[row * W + i] > baseline - 12) {
+        if (this.nameY[row * W + i] > baseline - 14) {
           blocked = true;
           break;
         }
@@ -902,9 +916,9 @@ export class Arena {
         this.nameY.fill(baseline, row * W + left, row * W + right);
         break;
       }
-      baseline -= 12;
+      baseline -= 14;
     }
-    this.text(label, x, baseline, color, 64);
+    return [x, baseline];
   }
   text(label: string, x: number, y: number, color: string, maxWidth?: number) {
     const c = this.ctx;

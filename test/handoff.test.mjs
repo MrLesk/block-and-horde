@@ -4,6 +4,19 @@ import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
 import { Room } from "../src/room.ts";
 import { BALLOT_WINDOW, FENCE_MS, VOTE_MS } from "../src/session.ts";
 
+test("after a handoff the upstream route and ping belong to the new host, not P1", () => {
+  const room = new Room(false, "TEST23", {}, {});
+  room.id = 3;
+  room.leaderId = 2;
+  room.paths.set(1, "lan");
+  room.paths.set(3, "direct");
+  room.peers.set(1, { online: true, viaTurn: true, ms: 56 });
+  assert.equal(room.pathFor(2), "relayed");
+  assert.equal(room.pingFor(2), 56);
+  assert.equal(room.pathFor(1), "lan");
+  assert.equal(room.pingFor(1), undefined);
+});
+
 test("a departing host's reconnect deadline cannot close the next host's link", (t) => {
   const previous = globalThis.window;
   globalThis.window = globalThis;

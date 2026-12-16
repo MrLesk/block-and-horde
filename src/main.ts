@@ -41,7 +41,7 @@ import { fieldGuide } from "./field-guide.ts";
 import { Controls } from "./controls.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
-import { badges } from "./connection.ts";
+import { badgeIcon, badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
 import * as sound from "./audio.ts";
 
@@ -691,15 +691,12 @@ function updateTeam() {
     if (id === own()) continue;
     const path = pathFor(id);
     const badge = badges[path];
-    const ms = room.peers.get(id === room.leaderId ? 1 : id)?.ms;
+    const ms = room.pingFor(id);
     const row = document.createElement("div");
     row.className = "mate";
     row.dataset.path = path;
     row.style.color = badge.color;
-    row.innerHTML =
-      '<svg viewBox="-1 -1 9 9" aria-hidden="true"><path fill="currentColor" d="' +
-      badge.shape +
-      '"/></svg><span></span><span class="connection"></span>';
+    row.innerHTML = badgeIcon(badge) + '<span></span><span class="connection"></span>';
     const name = document.createElement("bdi");
     name.textContent = labelFor(id);
     row.children[1].append(name);

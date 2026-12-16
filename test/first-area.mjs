@@ -7,6 +7,7 @@ import { instrument } from "./rtc.mjs";
 import { driveCommand } from "./workload.ts";
 import { fold } from "../src/regions/recovery.ts";
 import { Directory } from "../src/regions/layout.ts";
+import { badges } from "../src/connection.ts";
 
 assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL);
 const args = process.argv.slice(2);
@@ -106,6 +107,16 @@ async function loseReceipt(n) {
   assert.equal(stayed, n === 2);
   assert.equal(await host.evaluate(() => lab.room.paths.size), n - 1);
   console.log("PASS missing receipts repaired with", n, "members, same game and all seats");
+}
+async function checkRelayIcons() {
+  // P2 joins via TURN. On P2's screen the globe belongs to the host.
+  for (const [id, p] of tabs) {
+    const row = p.locator('#teammates [data-path="relayed"]');
+    const peer = id === 2 ? await p.evaluate(() => lab.room.leaderId) : 2;
+    assert.equal(await row.locator("bdi").textContent(), "P" + peer);
+    assert.equal(await row.locator(".route-icon path").getAttribute("d"), badges.relayed.shape);
+    assert.equal(await p.locator("#teammates .route-icon").count(), tabs.size - 1);
+  }
 }
 async function check(n) {
   await host.keyboard.press("Escape");
@@ -216,7 +227,10 @@ try {
   await host.waitForFunction(() => lab.game.w.tick > 10);
   const guest = await join();
   await live(2);
-  if (relay) await server.inspect(guest, 1, true, 1);
+  if (relay) {
+    await server.inspect(guest, 1, true, 1);
+    await checkRelayIcons();
+  }
   // Place a vertical barricade and salvage it during the opening time.
   const { x, y, count, wood } = await guest.evaluate(() => {
     const { arena, game } = lab,
@@ -260,6 +274,7 @@ try {
   });
   const more = await join();
   await live(3);
+  if (relay) await checkRelayIcons();
   await join();
   await live(4);
   await join();
@@ -288,6 +303,7 @@ try {
   const next = await Promise.all([...tabs.values()].map((p) => p.evaluate(() => lab.room.host)));
   assert.equal(next.filter(Boolean).length, 1);
   host = [...tabs.values()][next.indexOf(true)];
+  if (relay) await checkRelayIcons();
   if (guests) {
     assert.equal(host.context().browser(), guests);
     console.log("PASS handoff from", b.browserType().name(), "to", guests.browserType().name());

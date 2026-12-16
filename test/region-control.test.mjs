@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Messages, sendControl } from "../src/regions/control.ts";
+import { Messages, packPaths, restorePaths, sendControl } from "../src/regions/control.ts";
 
 function parts(msg, all = false, fan = 1) {
   const frames = [];
@@ -17,6 +17,36 @@ function parts(msg, all = false, fan = 1) {
   return frames;
 }
 const stamped = (msg) => ({ ...msg, epoch: 39, term: 12 });
+
+test("the roster carries routes in seat order through a host change", () => {
+  const seats = [
+    [9, 0],
+    [1, 0],
+    [7, 1],
+    [3, 0],
+    [5, 1],
+  ];
+  const observed = new Map([
+    [1, "relayed"],
+    [9, "lan"],
+    [5, "direct"],
+    [3, "online"],
+  ]);
+  const packed = packPaths(seats, observed);
+  assert.equal(Buffer.byteLength(packed), seats.length);
+  const paths = new Map([
+    [7, "lan"],
+    [42, "relayed"],
+  ]);
+  restorePaths(seats, packed, 7, paths);
+  assert.deepEqual(paths, observed);
+  // An older host can omit these labels. Damaged lists cannot shift
+  // a marker to another player or change membership.
+  for (const bad of [undefined, [], packed.slice(1), "x0000", "99999"]) {
+    restorePaths(seats, bad, 7, paths);
+    assert.deepEqual(paths, observed);
+  }
+});
 
 test("a full roster of multibyte names survives WebRTC encoding and reassembly", () => {
   const roster = {

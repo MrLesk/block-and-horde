@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { serve } from "../scripts/serve.mjs";
 import { crowd } from "./crowd.mjs";
+import { badges } from "../src/connection.ts";
 import { BAZOOKA, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: "previous" });
@@ -393,6 +394,11 @@ try {
   for (const p of [a, b, c]) {
     await p.locator('#teammates [data-path="online"]').waitFor({ state: "visible" });
     assert.equal(await p.locator('#teammates [data-path="lan"]').count(), 1);
+    for (const route of ["lan", "online"])
+      assert.equal(
+        await p.locator(`#teammates [data-path="${route}"] .route-icon path`).getAttribute("d"),
+        badges.lan.shape,
+      );
     const online = await p.locator('#teammates [data-path="online"]').textContent();
     assert.ok(online.startsWith("P" + (p === c ? 1 : third)));
   }

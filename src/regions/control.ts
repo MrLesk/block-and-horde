@@ -1,4 +1,5 @@
 import type { Admin } from "../authority.ts";
+import type { Path } from "../connection.ts";
 import type { Layout } from "./layout.ts";
 import type { Description } from "./links.ts";
 import type { Capacity } from "./capacity.ts";
@@ -15,6 +16,7 @@ export type Intent =
       restart?: boolean;
       paused: boolean;
       names?: [number, string][];
+      paths?: string;
       sources?: number[];
       change?: Change;
     }
@@ -31,12 +33,19 @@ export type Intent =
   | { op: "admitted"; id: number }
   | { op: "spawn"; id: number }
   | { op: "landed" }
-  | { op: "refresh"; request: number; seats: [number, number][]; names: [number, string][]; paused: boolean }
+  | {
+      op: "refresh";
+      request: number;
+      seats: [number, number][];
+      names: [number, string][];
+      paths?: string;
+      paused: boolean;
+    }
   | { op: "refreshed"; request: number }
   | { op: "reopen"; id: number; request: number }
   | { op: "back"; id: number }
   | { op: "viewing"; request: number }
-  | { op: "reserve"; id: number; via: number }
+  | { op: "reserve"; id: number; via: number; path?: Path }
   | { op: "leave"; id: number }
   | { op: "lost"; id: number }
   | { op: "quiet"; id: number }
@@ -60,6 +69,25 @@ export type Intent =
   | { op: "copy"; round: number; area: number; data: Copy };
 
 export type Msg = Intent & { epoch: number; term: number };
+
+// A late join or a new host can skip the opening room snapshot. Use the
+// existing seat order so the route list costs one byte per player.
+const routes: readonly Path[] = ["direct", "lan", "online", "relayed"];
+export function packPaths(seats: Layout["seats"], paths: ReadonlyMap<number, Path>) {
+  return seats.map(([id]) => routes.indexOf(paths.get(id) ?? "direct")).join("");
+}
+export function restorePaths(
+  seats: Layout["seats"],
+  packed: unknown,
+  leader: number,
+  paths: Map<number, Path>,
+) {
+  if (typeof packed !== "string" || packed.length !== seats.length || /[^0-3]/.test(packed)) return;
+  paths.clear();
+  seats.forEach(([id], i) => {
+    if (id !== leader) paths.set(id, routes[Number(packed[i])]);
+  });
+}
 
 // Room control is ordered and separate from gameplay. Leave space for
 // the parent address on a branch. UTF-8 bytes matter for player names.

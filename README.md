@@ -119,14 +119,14 @@ A co-op game starts with one area unless a large group is ready to divide the ma
 
 A sudden exit can lose unconfirmed actions. The game may pause while the group finds surviving copies. Losing too many copies at once can end the run. Changing the room owner requires a connection to the room service. If your place expires, use **Try again** to rejoin. When playing from an offline file in two tabs, keep the first one open.
 
-Your own marker is gold. In a small group, check a teammate's marker above their character or beside their health. Crowded games show fewer labels to keep the action visible. A marker describes the player's link to the room or to a teammate forwarding their updates.
+Your own marker is gold. Look beside a teammate's name for a network icon (direct WebRTC) or a globe (via TURN). The icon describes their link to the room or to a teammate forwarding their updates. In crowded games, point your mouse at a teammate to see their name and icon.
 
 | Marker | Connection |
 | --- | --- |
-| Green diamond | **LAN** — the browsers appear to be using a local network. |
-| Blue triangle | **Online** — the players connected directly using an address discovered through STUN. |
-| Purple square | **Relayed** — Cloudflare TURN forwards encrypted WebRTC traffic. |
-| Gray bar | **Direct** — the browsers are connected but the route is unclear. |
+| Green network | **LAN** — the browsers appear to be using a local network. |
+| Blue network | **Online** — the players connected directly using an address discovered through STUN. |
+| Purple globe | **Relayed** — Cloudflare TURN forwards encrypted WebRTC traffic. |
+| Gray network | **Direct** — the browser can't tell whether the direct link is local. |
 
 LAN detection is an estimate based on the [connection the browser selected](https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidate/type). Private networks, VPNs and browser privacy settings can make it hard to tell. The marker updates share only the player number and connection type. Where available, the time in milliseconds measures the round trip from your browser to that player. A relayed connection may add delay. The WebSocket service never carries game inputs or world updates.
 

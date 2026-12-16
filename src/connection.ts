@@ -69,17 +69,25 @@ export function selectedPath(pc: RTCPeerConnection, report?: RTCStatsReport) {
   return { path, ms: Number.isFinite(rtt) ? Math.round(1000 * rtt) : undefined };
 }
 
-// Pixel silhouettes shared by the floating player markers and the team list.
+// 11 × 11 pixel art shared by the canvas and the player lists. The shape
+// distinguishes a TURN relay from a direct link, even without colour.
+const network =
+  "M3 0h5v4H3zM4 1v2h3V1zM5 4h1v1h3v2H8V6H3v1H2V5h3z" + "M0 7h5v4H0zM1 8v2h3V8zM6 7h5v4H6zM7 8v2h3V8z";
+const globe =
+  "M3 0h5v1h1v1h1v1h1v5H10v1H9v1H8v1H3V10H2V9H1V8H0V3h1V2h1V1h1z" +
+  "M3 1v1H2v1H1v5h1v1h1v1h5V9h1V8h1V3H9V2H8V1z" +
+  "M1 5h9v1H1zM3 2h1v7H3zM7 2h1v7H7zM4 1h1v1H4zM6 1h1v1H6zM4 9h1v1H4zM6 9h1v1H6z";
 export const badges = {
-  lan: {
-    label: "LAN",
-    color: "#64ffa7",
-    shape: "M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z",
-  },
-  online: { label: "Online", color: "#70d7ff", shape: "M0 1h7v2H6v1H5v1H4v1H3V5H2V4H1V3H0z" },
-  relayed: { label: "Relayed", color: "#dfafff", shape: "M0 0h7v7H0z" },
-  direct: { label: "Direct", color: "#ded6e0", shape: "M0 2h7v3H0z" },
+  lan: { label: "LAN", color: "#64ffa7", shape: network },
+  online: { label: "Online", color: "#70d7ff", shape: network },
+  relayed: { label: "Relayed", color: "#dfafff", shape: globe },
+  direct: { label: "Direct", color: "#ded6e0", shape: network },
 } as const;
+export type Badge = (typeof badges)[Path];
+
+export function badgeIcon(badge: Badge) {
+  return `<svg class="route-icon" viewBox="-1 -1 13 13" aria-hidden="true"><path fill="${badge.color}" d="${badge.shape}"/></svg>`;
+}
 
 // Offers and answers bundle every advertised candidate. With no candidate
 // from either side there is no route to test. One side alone can still

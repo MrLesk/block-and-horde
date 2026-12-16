@@ -5,7 +5,7 @@ import { badges, classifyPair, selectedPath } from "../src/connection.ts";
 const host = (address) => ({ type: "host", address });
 const local = host("machine.local");
 
-test("local and STUN-assisted connections have distinct markers, even with masked names", () => {
+test("local and STUN-assisted connections have distinct labels, even with masked names", () => {
   for (const address of [
     "192.168.1.2",
     "10.0.0.1",
@@ -25,7 +25,12 @@ test("local and STUN-assisted connections have distinct markers, even with maske
   assert.equal(classifyPair(local, host("172.32.0.2")), "direct");
   assert.equal(classifyPair(host(), host()), "direct");
   assert.equal(classifyPair({}, {}), "direct");
-  assert.equal(new Set(Object.values(badges).map((b) => b.shape)).size, 4);
+});
+
+test("the globe is reserved for TURN, and all direct routes use the network icon", () => {
+  assert.notEqual(badges.relayed.shape, badges.lan.shape);
+  assert.equal(badges.online.shape, badges.lan.shape);
+  assert.equal(badges.direct.shape, badges.lan.shape);
   assert.equal(new Set(Object.values(badges).map((b) => b.color)).size, 4);
 });
 

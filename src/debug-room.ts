@@ -1,4 +1,4 @@
-import { badges } from "./connection.ts";
+import { badgeIcon, badges } from "./connection.ts";
 import { HZ, type World } from "./game.ts";
 import type { Arena } from "./render.ts";
 import type { Room } from "./room.ts";
@@ -363,7 +363,7 @@ export class DebugRoom {
         row = document.createElement("div");
         row.dataset.player = String(id);
         row.innerHTML =
-          '<div><bdi></bdi><small></small></div><button class="pass">Pass</button><button class="drop">Drop</button>';
+          '<div><div class="debug-name"><bdi></bdi></div><small></small></div><button class="pass">Pass</button><button class="drop">Drop</button>';
         const pass = row.querySelector<HTMLButtonElement>(".pass")!,
           drop = row.querySelector<HTMLButtonElement>(".drop")!;
         pass.dataset.pass = drop.dataset.drop = String(id);
@@ -385,10 +385,17 @@ export class DebugRoom {
         primary ? "Runs " + areaName(i) : i >= 0 ? "Backup" : "",
         player && "Test",
       ].filter(Boolean);
-      const link = r.peers.get(r.host ? id : 1);
-      if (!self && (r.host || host) && link?.online) {
-        role.push(badges[link.observed ?? r.pathFor(id)].label);
-        if (link.ms !== undefined) role.push(Math.round(link.ms) + " ms");
+      if (!self) {
+        const path = r.pathFor(id);
+        const badge = badges[path];
+        if (row.dataset.path !== path) {
+          row.dataset.path = path;
+          row.querySelector(".route-icon")?.remove();
+          title.insertAdjacentHTML("beforebegin", badgeIcon(badge));
+        }
+        role.push(badge.label);
+        const ms = r.pingFor(id);
+        if (ms !== undefined) role.push(Math.round(ms) + " ms");
       }
       const detail = role.join(" · ") || "Player";
       const small = row.querySelector("small")!;
