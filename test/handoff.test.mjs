@@ -31,6 +31,46 @@ test("a departing host's reconnect deadline cannot close the next host's link", 
   assert.equal(room.reconnecting(3), false);
 });
 
+test("losing both host channels together never reports an area failure to the lost host", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const room = new Room(false, "TEST23", {}, {});
+  room.id = 2;
+  room.leaderId = 4;
+  const regions = room.regions,
+    links = { peers: new Map() },
+    reports = [];
+  regions.phase = "run";
+  regions.links = links;
+  regions.post = (to, msg) => reports.push([to, msg.id]);
+  room.peers.set(1, { online: true });
+  regions.reportLoss(links, 4);
+  room.peers.delete(1);
+  t.mock.timers.tick(100);
+  assert.deepEqual(reports, []);
+
+  // A new upstream or repaired area also invalidates the old report.
+  room.peers.set(1, { online: true });
+  regions.reportLoss(links, 4);
+  room.peers.set(1, { online: true });
+  t.mock.timers.tick(100);
+  regions.reportLoss(links, 4);
+  links.peers.set(4, {});
+  t.mock.timers.tick(100);
+  assert.deepEqual(reports, []);
+
+  // Losing just the area link still triggers repair. Other peers'
+  // reports do not wait for a room channel check.
+  links.peers.clear();
+  regions.reportLoss(links, 4);
+  regions.reportLoss(links, 3);
+  assert.deepEqual(reports, [[4, 3]]);
+  t.mock.timers.tick(100);
+  assert.deepEqual(reports, [
+    [4, 3],
+    [4, 4],
+  ]);
+});
+
 test("a planned host change needs a complete, ready debug room from one term", () => {
   const owner = { session: "one", id: 1, term: 3, counter: 4, version: 10, debug: true, proof: "first" };
   const guest = { session: "one", id: 4, term: 3, phase: "negotiated", standby: true, proof: "last" };

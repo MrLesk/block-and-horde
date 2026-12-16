@@ -469,8 +469,7 @@ export class Regions {
           return;
         }
         if (!this.running) return this.fault("setup link");
-        if (r.host) this.lost(r.id, id);
-        else this.post(r.leaderId, { op: "lost", id });
+        this.reportLoss(links, id);
       },
       input: (from, data) => {
         if (this.links !== links) return;
@@ -495,8 +494,7 @@ export class Regions {
             // a new baseline only on this link. Keep the fight running.
             rt.view.reset(r.id);
             links.remove(from);
-            if (r.host) this.lost(r.id, from);
-            else this.post(r.leaderId, { op: "lost", id: from });
+            this.reportLoss(links, from);
           } else this.fault("packet " + String(e));
           return;
         }
@@ -1314,6 +1312,27 @@ export class Regions {
     if (!this.root.host) this.root.paths.delete(id);
     this.root.names.set(id, "");
     this.root.cb.regions!.member(id, false);
+  }
+  private reportLoss(links: Links, id: number) {
+    const r = this.root;
+    if (r.host) return this.lost(r.id, id);
+    if (id !== r.leaderId) return this.post(r.leaderId, { op: "lost", id });
+    // Both channels to a missing host can close together. WebKit may
+    // deliver the area close first while the room channel still says
+    // "open". Give it a turn to close before reporting back to that host.
+    const upstream = r.peers.get(1);
+    if (!upstream?.online) return;
+    const epoch = this.epoch;
+    setTimeout(() => {
+      if (
+        this.running &&
+        this.epoch === epoch &&
+        this.links === links &&
+        r.peers.get(1) === upstream &&
+        !links.peers.has(id)
+      )
+        this.post(id, { op: "lost", id });
+    }, 50);
   }
   private lost(from: number, other: number) {
     const d = this.directory;
