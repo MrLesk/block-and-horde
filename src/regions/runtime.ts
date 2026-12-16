@@ -155,7 +155,7 @@ export const runtimeStats = () => ({
 });
 
 type Path = { area: number; generation: number; next?: number };
-type Input = { generation: number; buffer: InputBuffer; expires?: number };
+type Input = { generation: number; buffer: InputBuffer; expires?: number; replay?: boolean };
 
 // A runtime is one real browser. The room code is deliberately absent.
 // Only its control plane can set up routes, change the directory or grant
@@ -469,6 +469,9 @@ export class Runtime {
     // The usual three-command buffer is also a hard limit on an early
     // stream. An abandoned arrival must not retain controls indefinitely.
     if (!owned) input.expires = this.sector!.w.tick + HZ;
+    // Only a handoff replays history. Two ordinary updates can arrive
+    // together when the network jitters, then the next tick has no packet.
+    if (early || r.remaining > 8) input.replay = true;
     while (r.remaining) {
       const c = decodeInput(r.raw(8));
       if (c && after(c.sample, m.samples[id])) input.buffer.push(c, this.sector!.w.tick);
@@ -720,7 +723,8 @@ export class Runtime {
         continue;
       }
       p.expires = undefined;
-      const c = p.buffer.take(s.w.tick, true);
+      const c = p.buffer.take(s.w.tick, p.replay);
+      p.replay = false;
       if (c) frame[id] = c;
     }
     return frame;

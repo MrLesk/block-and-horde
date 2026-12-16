@@ -31,10 +31,36 @@ export function updateMusic(world: World | null, id: number, silent: boolean) {
   cue = silent ? null : musicCue(world, id);
   applyMusic();
 }
+// Guests following a link can reach the arena without clicking a menu.
+// On a cold audio device, opening the context on their first move can
+// block both input and delivery of co-op confirmations for several ticks.
+// Prepare it before joining. No notes or effects start until a gesture.
+let prepared: { context: AudioContext; music?: Music } | undefined;
+function createContext() {
+  try {
+    return new AudioContext();
+  } catch {
+    // Some browsers require a gesture even to construct the context.
+    // If audio is unavailable the player must still be able to move.
+    return undefined;
+  }
+}
+export function prepareInviteAudio() {
+  if (ctx || prepared || (muted && musicMuted) || !window.AudioContext) return;
+  const context = createContext();
+  // Music builds the instrument samples synchronously. Do that work in
+  // the lobby too, but leave playback disconnected until unlock().
+  if (context) prepared = { context, music: musicMuted ? undefined : new Music(context) };
+}
 export function unlock() {
   if ((muted && musicMuted) || !window.AudioContext) return;
   if (!ctx) {
-    ctx = new AudioContext();
+    if (prepared && prepared.context.state !== "closed") {
+      ctx = prepared.context;
+      music = prepared.music;
+    } else ctx = createContext();
+    prepared = undefined;
+    if (!ctx) return;
     bus = ctx.createGain();
     bus.gain.value = 0.42;
     bus.connect(ctx.destination);

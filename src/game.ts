@@ -20,6 +20,7 @@ export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
 export { variants, zombieKind, dropsCrate } from "./infected.ts";
 
 export const HZ = 30;
+export const WALK_STEP = 3;
 export const OPENING_TICKS = 15 * HZ,
   BREAK_TICKS = 10 * HZ;
 export const CRATE_TICKS = 12 * HZ,
@@ -778,7 +779,7 @@ export class Game {
   }
   move(p: Player, c: Command) {
     const start = this.indexed ? cell(p) : 0;
-    const step = c.dx && c.dy ? 2 : 3;
+    const step = c.dx && c.dy ? 2 : WALK_STEP;
     const clear = (x: number, y: number) => {
       for (let u = grid(x - 4); u <= grid(x + 4); u++)
         for (let v = grid(y - 4); v <= grid(y + 4); v++) {

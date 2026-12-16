@@ -5,6 +5,33 @@ import { frameArea, readArea } from "../src/regions/room-frame.ts";
 import { Links } from "../src/regions/links.ts";
 import { Lab } from "./region-lab.mjs";
 import { Room } from "../src/room.ts";
+import { idle } from "../src/game.ts";
+
+test("two players receiving ordinary inputs in pairs advance one acknowledgement per step", () => {
+  const lab = new Lab(2, "bridge", { live: false, regions: 1 });
+  // Both cameras are live before the two browsers start moving. Deliver
+  // two samples just before a tick, then none until the tick after that.
+  for (let i = 0; i < 10; i++) lab.play(() => undefined);
+  const stream = [[], []];
+  for (let i = 0; i < 38; i++) {
+    lab.deliver();
+    for (const [id, client] of lab.clients) {
+      if (i % 2 === 0) for (let j = 0; j < 2; j++) client.submit({ ...idle(), dx: 1, sample: i + j });
+      client.tick();
+      client.draw();
+      const ack = lab.views.get(id)?.ack;
+      if (ack !== undefined) stream[id - 1].push(ack);
+    }
+  }
+  for (const acks of stream) {
+    assert.ok(acks.length >= 30);
+    assert.deepEqual(
+      acks,
+      acks.map((_, i) => i),
+    );
+  }
+  lab.verifyBackups();
+});
 
 test("the first writer can be a replacement owner and backups are distinct passive guests", () => {
   const roster = [4, 2, 7, 9, 10, 19];

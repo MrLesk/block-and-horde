@@ -315,6 +315,7 @@ npm run test:placement
 npm run test:shards
 npm run test:authority
 npm run test:first -- --rematch
+npm run test:pacing
 npm run test:spectate
 npm run test:spectate -- --loopback-turn
 npm run test:hosted -- --touch
@@ -325,6 +326,8 @@ npm run bench:regions -- --players=100 --gate
 npm run test:bench-ui
 npm run test:load -- --players=10 --seconds=15
 ```
+
+Run `npm run test:pacing` to check how smooth the first wave looks in co-op. Two browsers move and shoot with an 8 ms round trip and a 110 ms packet delay every 2.2 seconds. The test measures camera movement and animation separately from frame rate, so it catches a frozen scene even if the browser keeps drawing. Set `BROWSER=webkit` to run the guest in WebKit.
 
 The network, placement, authority and rewind suites retain the earlier shared simulation for regression testing. The area and first-room tests exercise the production rules. The network suite includes `npm run test:resilience` for interrupted joins, silent links and split groups. Use `npm run test:resilience -- --worker` to repeat these cases against the local Cloudflare emulator. Run `npm run test:background` for hidden and frozen tabs in a real Chromium window and `npm run test:joins` for 98 simultaneous arrivals. The Worker tests use local mocks for TURN. They cover elections, setup limits, version checks and rejecting invalid messages. See [the load-test commands and results](docs/multiplayer.md) for the larger scenarios. To check a running deployment, use the commands below.
 

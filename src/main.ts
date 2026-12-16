@@ -1785,6 +1785,7 @@ function followLocation() {
   if (!invitation || !/^[A-Z2-9]{6}$/.test(invitation)) return;
   // Keep the address bar shareable after the invite page opens the game.
   if (hosted) history.replaceState(null, "", "/join/" + invitation);
+  sound.prepareInviteAudio();
   openRoom(false, invitation);
 }
 window.addEventListener("hashchange", followLocation);

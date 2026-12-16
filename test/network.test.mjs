@@ -185,6 +185,66 @@ test("paired updates retain both steps, including a one-frame click and its rele
   assert.equal(released.hash, 131);
 });
 
+test("the co-op camera moves on display frames and never leads its predicted player", () => {
+  for (const fps of [60, 120, 144]) {
+    const motion = new Motion();
+    const player = { id: 2, x: 120, y: 180 };
+    let last = motion.follow(player, 0).x;
+    for (let frame = 0; frame < fps; frame++) {
+      player.x = 120 + 3 * (1 + Math.floor((frame * HZ) / fps));
+      const drawn = motion.follow(player, 1000 / fps);
+      assert.ok(last < drawn.x && drawn.x <= player.x);
+      assert.ok(drawn.x - last <= 2, "no three-pixel jumps during steady movement");
+      assert.equal(drawn.y, player.y);
+      last = drawn.x;
+    }
+    assert.equal(motion.follow(player, 1000 / HZ).x, player.x, "stop against a wall");
+    const other = { ...player, id: 3, x: player.x - 6 };
+    assert.deepEqual(motion.follow(other, 8), other, "no smoothing between teammates");
+    motion.reset();
+    assert.deepEqual(motion.follow(player, 8), player, "new match");
+  }
+});
+
+test("a late save keeps known motion playing, then holds until a new update", () => {
+  const motion = new Motion();
+  const p = { id: 2, x: 60, y: 30 };
+  motion.capture(29, [{ ...p, x: 57 }]);
+  let t = motion.advance(30, 2, 0, 0, true, false);
+  for (let n = 1; n <= 8; n++) {
+    const next = motion.advance(30, 2, (n * 1000) / 60, n / 2, true, false);
+    assert.ok(next > t && next - t < 0.6, "no frozen animation during a 133 ms gap");
+    assert.ok(motion.position(0, p).x <= p.x, "no invented player position");
+    t = next;
+  }
+  for (let n = 9; n <= 24; n++) t = motion.advance(30, 2, (n * 1000) / 60, n / 2, true, false);
+  assert.ok(t < 35, "a disconnected camera cannot run forever");
+  assert.equal(motion.advance(30, 2, 420, 13, true, false), t);
+  assert.equal(motion.advance(30, 2, 450, 13, true, true), 31);
+});
+
+test("a teammate stays in motion through a repeated delay and catches up on a steady link", () => {
+  const motion = new Motion();
+  const p = { id: 2, x: 0, y: 0 };
+  let tick = 0,
+    last = 0;
+  for (let frame = 0; frame <= 600; frame++) {
+    // Drop three views together, then repeat two seconds later.
+    const late = (frame > 60 && frame < 68) || (frame > 180 && frame < 188);
+    if (frame % 2 === 0 && !late) {
+      motion.capture(tick, [p]);
+      tick = frame / 2;
+      p.x = tick * 3;
+    }
+    motion.advance(tick, 2, (frame * 1000) / 60, frame / 2 - tick, true, false);
+    const x = motion.position(0, p).x;
+    assert.ok(x >= last && x <= p.x);
+    if (frame >= 180 && frame <= 188) assert.ok(x > last && x - last < 2);
+    last = x;
+  }
+  assert.ok(p.x - last < 5, "extra buffering should go away after a delay");
+});
+
 test("remote positions progress smoothly with two-step packets and do not blend different players", () => {
   const motion = new Motion();
   const p = { x: 0, y: 0, id: 9 };

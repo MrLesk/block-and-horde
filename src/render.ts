@@ -257,8 +257,8 @@ export class Arena {
   focus(p: Pick<Player, "id" | "x" | "y">, dt: number) {
     const vw = this.canvas.width,
       vh = this.canvas.height;
-    const tx = cameraOrigin(p.x, vw, W),
-      ty = cameraOrigin(p.y - 6, vh, H);
+    const tx = cameraOrigin(Math.round(p.x), vw, W),
+      ty = cameraOrigin(Math.round(p.y) - 6, vh, H);
     // Ease toward the player without moving the crosshair when standing still.
     const blend = this.last && this.focusedId === p.id ? Math.min(1, dt / 60) : 1;
     this.focusedId = p.id;
@@ -492,8 +492,14 @@ export class Arena {
     const dense = w.players.length > 12,
       crowded = w.players.length > 80;
     const time = this.motion.advance(w.tick, w.players.length, now, age, guest, paused);
-    const alpha = time - w.tick;
-    const center = watching ? this.motion.position(-1, watching) : viewer;
+    const center = watching
+      ? this.motion.position(-1, watching)
+      : predicted
+        ? this.motion.follow(
+            viewer,
+            this.last && !paused && this.focusedId === viewer.id ? now - this.last : 0,
+          )
+        : viewer;
     this.focus(center, dt);
     this.last = now;
     const sx = now < this.shake && !this.reduced ? Math.round(Math.random() * 4 - 2) : 0;
@@ -517,7 +523,7 @@ export class Arena {
           c,
           coord(wall.x),
           coord(wall.y),
-          1 - (wall.fuse - w.tick - alpha) / equipment[BLAST_WALL].fuse,
+          Math.max(0, Math.min(1, 1 - (wall.fuse - time) / equipment[BLAST_WALL].fuse)),
         );
     }
     const ax = local.x + input.ax,
@@ -527,10 +533,10 @@ export class Arena {
     if (input.slot === GRENADE && !paused && (!touch || targeting) && local.health) {
       const target = grenadeTarget(local, input);
       drawMarker(c, target.x, target.y);
-      if (touch) drawArc(c, local.x, local.y, target.x, target.y);
+      if (touch) drawArc(c, center.x, center.y, target.x, target.y);
     }
     for (const f of w.grenades)
-      drawMarker(c, f.tx, f.ty, Math.max(0, 1 - (f.end - time) / equipment[GRENADE].flight));
+      drawMarker(c, f.tx, f.ty, Math.max(0, Math.min(1, 1 - (f.end - time) / equipment[GRENADE].flight)));
     this.tumbles = this.tumbles.filter((f) => now - f.start < 460);
     for (const f of this.tumbles) {
       const t = Math.max(0, now - f.start) / 460;
@@ -847,8 +853,8 @@ export class Arena {
     } else if (dense && viewer.health) {
       if (hovered)
         this.nameTag(labelFor(hovered.id), hovered.x, hovered.y, hovered.badge.color, hovered.badge);
-      const x = Math.round(local.x),
-        y = Math.round(local.y);
+      const x = Math.round(center.x),
+        y = Math.round(center.y);
       c.fillStyle = ink;
       c.fillRect(x - 10, y - 35, 21, 11);
       c.fillRect(x - 4, y - 24, 9, 2);
@@ -870,8 +876,8 @@ export class Arena {
         dy = input.ay / length;
       const end = input.slot === BAZOOKA ? Math.max(46, Math.min(84, Math.floor(U / 2) - 60)) : 46;
       for (let distance = end; distance >= 20; distance -= 10) {
-        const x = Math.round(local.x + dx * distance),
-          y = Math.round(local.y - 8 + dy * distance);
+        const x = Math.round(center.x + dx * distance),
+          y = Math.round(center.y - 8 + dy * distance);
         const size = distance === end ? 4 : 1;
         c.fillStyle = ink;
         c.fillRect(x - size - 1, y - 1, size * 2 + 3, 3);

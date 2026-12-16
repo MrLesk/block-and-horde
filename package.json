@@ -42,6 +42,7 @@
     "pretest:coordinator": "npm run build",
     "test:coordinator": "node test/coordinator.mjs",
     "test:first": "node test/first-area.mjs",
+    "test:pacing": "node test/pacing.mjs",
     "test:spectate": "node test/spectate.mjs",
     "test:regions": "node test/regions-browser.mjs",
     "test:wasm": "node --test test/wasm/parity.test.mjs",
