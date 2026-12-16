@@ -639,6 +639,57 @@ kbd {
 #arena:has(+ #hud.down) {
   cursor: default;
 }
+#hud #death {
+  bottom: max(9%, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  width: min(320px, 92%);
+  gap: 5px;
+  padding: 12px 10px 19px;
+  background: #201527f5;
+  border-color: #110d1d;
+  box-shadow: inset 0 3px #8f3949, 0 5px #100c19ad;
+}
+#death::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #ff6b68;
+  transform-origin: left;
+  transform: scaleX(var(--remaining));
+}
+#death-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(42px, 8vh, 58px);
+  text-transform: uppercase;
+  color: #ff7368;
+  text-shadow: 0 3px #812f44, 0 6px #100d18;
+}
+#death-title .icon {
+  width: 0.73em;
+  height: 0.73em;
+}
+#death-timer {
+  font: 15px/1.3 Silk;
+  color: var(--gold);
+}
+@media (max-height: 480px) {
+  #hud #death {
+    bottom: max(9px, env(safe-area-inset-bottom));
+    padding: 5px 8px 11px;
+    gap: 3px;
+  }
+  #death-title {
+    font-size: 34px;
+  }
+  #death-timer {
+    font-size: 12px;
+  }
+}
 #hud #spectate {
   bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
@@ -695,11 +746,13 @@ kbd {
   height: 16px;
   color: #ff6b68;
 }
+#death-return,
 #watch-return {
   color: #bfb9d8;
   font-size: clamp(16px, 2.5vw, 20px);
   text-wrap: balance;
 }
+#death-return.reviving,
 #watch-return.reviving {
   color: #61ffaa;
 }
@@ -905,14 +958,14 @@ kbd {
 #skip:active {
   transform: translate(-50%, 2px);
 }
-#hud.opening {
+#hud.build-time {
   --prep-top: max(16px, env(safe-area-inset-top));
   --prep-height: 103px;
 }
-#hud.opening #tally {
+#hud.build-time #tally {
   display: none;
 }
-#hud.opening #wave {
+#hud.build-time #wave {
   top: var(--prep-top);
   height: var(--prep-height);
   justify-content: center;
@@ -920,7 +973,7 @@ kbd {
   border-color: #120e1c;
   gap: 1px;
 }
-#hud.opening #wave::after {
+#hud.build-time #wave::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
@@ -929,7 +982,7 @@ kbd {
   transform-origin: left;
   transform: scaleX(var(--remaining));
 }
-.opening #number {
+.build-time #number {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -940,17 +993,17 @@ kbd {
     0 3px #8b4028,
     0 6px #100d18;
 }
-.opening #number::before,
-.opening #number::after {
+.build-time #number::before,
+.build-time #number::after {
   content: "";
   width: 20px;
   height: 0.53em;
   background: repeating-linear-gradient(-65deg, var(--gold) 0 5px, transparent 5px 10px);
 }
-.opening #left {
+.build-time #left {
   color: var(--paper);
 }
-#hud.opening #skip {
+#hud.build-time #skip {
   top: calc(var(--prep-top) + var(--prep-height) + 6px);
 }
 #toast {
@@ -1696,7 +1749,7 @@ kbd {
 }
 @media (pointer: coarse) and (orientation: portrait) {
   #mobile {
-    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 42px);
+    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 54px);
   }
   #mobile .circle {
     bottom: calc(var(--pad-bottom) + (var(--pad-size) - var(--tool-size)) / 2);
@@ -1719,10 +1772,6 @@ kbd {
   #hud #hint:not(:empty) {
     bottom: auto;
     top: max(110px, 15%);
-  }
-  #hud #unlock {
-    bottom: auto;
-    top: max(116px, 17%);
   }
   #hud #notice {
     top: max(172px, 22%);
@@ -1759,12 +1808,21 @@ kbd {
     height: 34px;
   }
 }
-/* Leave the salvage button accessible while a new item is on screen. */
-@media (pointer: coarse) and (orientation: portrait) and (max-height: 610px) and (max-width: 410px),
-  (pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 620px) {
+/* Keep new gear tappable between the sticks and equipment, clear of the countdown. */
+@media (pointer: coarse) {
   #hud #unlock {
-    left: calc(50% - 32px);
-    max-width: calc(100% - 84px);
+    bottom: calc(var(--bar-bottom) + var(--bar-height) + 5px);
+    height: 44px;
+    padding: 3px 12px;
+    font-size: 22px;
+    gap: 8px;
+  }
+  #unlock em {
+    display: none;
+  }
+  #unlock .icon {
+    width: 30px;
+    height: 30px;
   }
 }
 @media (max-height: 500px) {
@@ -1773,42 +1831,42 @@ kbd {
   }
 }
 @media (max-width: 1050px), (max-height: 620px), (pointer: coarse) {
-  #hud.opening {
+  #hud.build-time {
     --prep-top: max(9px, env(safe-area-inset-top));
     --prep-height: 67px;
   }
-  #hud.opening #wave {
+  #hud.build-time #wave {
     padding-inline: 10px;
   }
-  .opening #number {
+  .build-time #number {
     font-size: 36px;
     gap: 6px;
     text-shadow:
       0 2px #8b4028,
       0 4px #100d18;
   }
-  .opening #number::before,
-  .opening #number::after {
+  .build-time #number::before,
+  .build-time #number::after {
     width: 12px;
   }
-  .opening #left {
+  .build-time #left {
     font-size: 11px;
   }
 }
 @media (max-width: 610px) and (orientation: portrait) {
-  #hud.opening {
+  #hud.build-time {
     --prep-top: calc(max(9px, env(safe-area-inset-top)) + 91px);
   }
-  #hud.opening #teammates {
+  #hud.build-time #teammates {
     width: calc(100% - 26px);
     max-width: none;
     max-height: 39px;
     column-gap: 8px;
   }
-  #hud.opening #teammates .mate:not(:only-child) {
+  #hud.build-time #teammates .mate:not(:only-child) {
     max-width: calc(50% - 4px);
   }
-  #hud.opening #hint:not(:empty) {
+  #hud.build-time #hint:not(:empty) {
     top: auto;
     bottom: calc(var(--bar-bottom) + var(--bar-height) + 6px);
     max-width: 90%;
@@ -1816,18 +1874,18 @@ kbd {
   }
 }
 @media (max-width: 370px) and (orientation: portrait) {
-  #hud.opening #teammates {
+  #hud.build-time #teammates {
     max-width: calc(100% - 115px);
   }
 }
 @media (orientation: landscape) and (max-height: 450px) {
-  #hud.opening {
+  #hud.build-time {
     --prep-height: 54px;
   }
-  .opening #number {
+  .build-time #number {
     font-size: 28px;
   }
-  #hud.opening #skip {
+  #hud.build-time #skip {
     top: calc(var(--prep-top) + 9px);
     left: calc(50% + 91px);
     transform: none;
@@ -1835,24 +1893,14 @@ kbd {
   }
 }
 @media (orientation: landscape) and (max-width: 780px) and (max-height: 450px) {
-  #hud.opening:has(#skip:not([hidden])) #wave {
+  #hud.build-time:has(#skip:not([hidden])) #wave {
     left: calc(50% - 64px);
   }
-  #hud.opening:has(#skip:not([hidden])) #teammates {
+  #hud.build-time:has(#skip:not([hidden])) #teammates {
     max-width: calc(50% - 170px);
   }
-  #hud.opening #skip {
+  #hud.build-time #skip {
     left: calc(50% + 27px);
-  }
-}
-@media (pointer: coarse) and (orientation: landscape) and (max-width: 680px) {
-  #hud #unlock {
-    top: 66px;
-    bottom: auto;
-  }
-  #hud:has(#unlock:not([hidden])) #skip {
-    top: auto;
-    bottom: calc(var(--bar-bottom) + var(--bar-height) + 6px);
   }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-width: 609px) {
@@ -1872,22 +1920,21 @@ kbd {
 }
 @media (pointer: coarse) and (orientation: portrait) and (max-height: 680px) {
   #mobile {
-    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 35px);
     --pad-size: min(14vh, 92px);
   }
-  #hud.opening {
+  #hud.build-time {
     --prep-height: 54px;
   }
-  #hud.opening:has(#skip:not([hidden])) #wave {
+  #hud.build-time:has(#skip:not([hidden])) #wave {
     left: calc(50% - 61px);
   }
-  #hud.opening #skip {
+  #hud.build-time #skip {
     top: calc(var(--prep-top) + 10px);
     left: calc(50% + 28px);
     transform: none;
     padding-inline: 8px;
   }
-  .opening #number {
+  .build-time #number {
     font-size: 28px;
   }
 }
@@ -2590,7 +2637,7 @@ kbd {
   html.debug-open #health {
     width: 52px;
   }
-  html.debug-open #hud.opening #number {
+  html.debug-open #hud.build-time #number {
     font-size: 42px;
   }
   html.debug-open #teammates {

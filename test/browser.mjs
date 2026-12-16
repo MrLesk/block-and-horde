@@ -3,6 +3,7 @@ import { chromium, firefox, webkit } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { serve } from "../scripts/serve.mjs";
+import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
 import { BAZOOKA, equipment } from "../src/game.ts";
@@ -83,6 +84,7 @@ try {
 
   const a = await tab();
   await click(a, "solo");
+  await desktopRows(a);
   const selected = (p, label, amount) =>
     p.waitForFunction(
       ([item, supply]) =>
@@ -94,7 +96,35 @@ try {
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator("#number").textContent(), "Build time");
   assert.match(await a.locator("#left").textContent(), /Wave 1 in 1\ds/);
-  const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0], false));
+  const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
+  // Hold into the top wall and omit W's release. A new direction wins,
+  // even when an old repeat arrives or WASD and arrows are mixed.
+  await a.keyboard.down("KeyW");
+  await a.waitForFunction(() => lab.game.w.players[0].y === 318);
+  await a.keyboard.down("KeyS");
+  await a.keyboard.down("KeyW");
+  await a.waitForFunction(() => lab.game.w.players[0].y > 321);
+  assert.equal((await command()).dy, 1);
+  await a.keyboard.up("KeyS");
+  assert.equal((await command()).dy, 0);
+  await a.keyboard.up("KeyW");
+  await a.keyboard.down("ArrowLeft");
+  await a.keyboard.down("KeyW");
+  await a.keyboard.down("KeyD");
+  await a.keyboard.down("ArrowDown");
+  const diagonal = await command();
+  assert.deepEqual([diagonal.dx, diagonal.dy], [1, 1]);
+  await a.keyboard.up("KeyD");
+  await a.keyboard.up("ArrowDown");
+  const stopped = await command();
+  assert.deepEqual([stopped.dx, stopped.dy], [0, 0]);
+  await a.keyboard.up("ArrowLeft");
+  await a.keyboard.up("KeyW");
+  await a.keyboard.down("KeyW");
+  await a.keyboard.press("Meta");
+  assert.equal((await command()).dy, 0);
+  await a.keyboard.up("KeyW");
+  await a.evaluate(() => lab.launch());
   // The left button can be released without a pointerup while the right is down.
   await a.mouse.move(840, 350);
   await a.mouse.down();
@@ -133,11 +163,24 @@ try {
   await a.keyboard.press("x");
   await a.waitForFunction(() => lab.game.w.wood === 23);
   assert.equal(await a.locator("#slots button:not(.locked)").count(), 5);
-  for (const key of ["6", "7", "8", "9", "0"]) await a.keyboard.press(key);
+  assert.deepEqual(
+    await a
+      .locator("#slots button")
+      .evaluateAll((buttons) =>
+        buttons.map((b) => [b.querySelector("span").textContent, b.getAttribute("aria-keyshortcuts")]),
+      ),
+    [..."1234567890"].map((key) => [key, key === "3" ? "3 G" : key]),
+  );
+  for (const key of ["4", "5", "6", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
-  for (const key of ["1", "2", "5", "3", "4"]) {
+  for (const [key, slot] of [
+    ["1", 0],
+    ["2", 1],
+    ["3", 4],
+    ["7", 2],
+    ["8", 3],
+  ]) {
     await a.keyboard.press(key);
-    const slot = Number(key) - 1;
     for (const direction of ["KeyQ", "KeyE"]) {
       await a.keyboard.press(direction);
       assert.equal(await a.evaluate(() => lab.controls.slot), slot);
@@ -145,13 +188,15 @@ try {
   }
   await a.keyboard.press("1");
   await a.mouse.wheel(0, -100);
-  await selected(a, "Grenade", "3 / 3");
+  await selected(a, "Fortified wall", "5 planks");
   await a.mouse.wheel(0, -100);
+  await selected(a, "Barricade", "2 planks");
+  await a.mouse.wheel(0, 100);
   await selected(a, "Fortified wall", "5 planks");
   await a.mouse.wheel(0, 100);
-  await selected(a, "Grenade", "3 / 3");
-  await a.mouse.wheel(0, 100);
   await selected(a, "Pistol", "∞");
+  await a.keyboard.press("BracketLeft");
+  await a.keyboard.press("BracketLeft");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Grenade", "3 / 3");
   await a.mouse.move(660, 350);
@@ -161,7 +206,8 @@ try {
   await a.mouse.up();
   await selected(a, "Grenade", "2 / 3");
   await a.keyboard.press("BracketRight");
-  await selected(a, "Pistol", "∞");
+  await selected(a, "Barricade", "2 planks");
+  await a.keyboard.press("1");
   await a.keyboard.press("BracketRight");
   await selected(a, "Pulse", "60 / 60");
   await a.mouse.click(830, 340);
@@ -171,7 +217,7 @@ try {
   await a.keyboard.press("KeyG");
   await a.waitForFunction(() => lab.game.w.players[0].grenades === 1);
   await selected(a, "Pulse", "59 / 60");
-  await a.keyboard.press("5");
+  await a.keyboard.press("3");
   await selected(a, "Grenade", "1 / 3");
   await a.mouse.click(650, 380);
   await selected(a, "Pulse", "59 / 60");
@@ -180,7 +226,7 @@ try {
   await a.keyboard.press("BracketLeft");
   await selected(a, "Fortified wall", "5 planks");
   await a.keyboard.press("2");
-  await a.keyboard.press("3");
+  await a.keyboard.press("7");
   await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("KeyB");
   await selected(a, "Pulse", "59 / 60");
@@ -229,7 +275,7 @@ try {
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator('[data-slot="1"]').isDisabled(), true);
   await a.keyboard.press("BracketRight");
-  await selected(a, "Barricade", "2 planks");
+  await selected(a, "Grenade", "3 / 3");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Pistol", "∞");
   await a.waitForFunction(() => lab.game.w.over, null, { timeout: 21000 });
@@ -249,10 +295,13 @@ try {
   assert.equal((await command()).fire, 0, "a repeated keydown must not restart a cleared hold");
   await a.locator("#unlock").waitFor({ state: "visible" });
   assert.match(await a.locator("#unlock").textContent(), /Shotgun/);
+  assert.equal(await a.locator("#unlock kbd").textContent(), "4");
+  assert.equal(await a.locator("#hud.build-time #number").textContent(), "Build time");
+  assert.match(await a.locator("#left").textContent(), /Wave 2 in (10|9)s/);
   await a.locator("#unlock").click();
   await selected(a, "Shotgun", "20 / 20");
   await a.keyboard.press("BracketRight");
-  await selected(a, "Pistol", "∞");
+  await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Shotgun", "20 / 20");
   assert.equal(await a.locator("#slots button:not(.locked)").count(), 6);
@@ -303,13 +352,13 @@ try {
   await selected(b, "Pulse", "60 / 60");
   await b.mouse.click(850, 350);
   await a.waitForFunction(() => lab.game.w.players[1].ammo < 60);
-  await b.keyboard.press("5");
+  await b.keyboard.press("3");
   await b.mouse.click(670, 414);
   await a.waitForFunction(() => lab.game.w.grenades[0]?.who === 2);
   await selected(b, "Grenade", "2 / 3");
   await a.waitForFunction(() => lab.arena.bursts.length > 0);
   assert.deepEqual(await a.evaluate(() => lab.game.w.players.map((p) => p.grenades)), [3, 2]);
-  await b.keyboard.press("4");
+  await b.keyboard.press("8");
   // The starting barricades are north of the guest. Build to the south.
   await b.mouse.click(640, 500);
   await a.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 3));
@@ -477,11 +526,11 @@ try {
   await a.waitForFunction(() => lab.game.w.players[1].kills > 0);
   assert.equal(await a.evaluate(() => lab.game.w.players[1].grenades), 2);
   console.log("Guest grenade cleared", await a.evaluate(() => lab.game.w.players[1].kills), "zombies");
-  await b.keyboard.press("0");
+  await b.keyboard.press("6");
   await selected(b, "Minigun", "180 / 180");
   await b.mouse.click(820, 350);
   await a.waitForFunction(() => lab.game.w.players[1].belt < 180);
-  await b.keyboard.press("8");
+  await b.keyboard.press("5");
   await selected(b, "Bazooka", "5 / 5");
   await b.mouse.click(820, 350);
   await a.waitForFunction(
@@ -489,7 +538,7 @@ try {
     equipment[BAZOOKA].radius,
   );
   await selected(b, "Bazooka", "4 / 5");
-  await b.keyboard.press("7");
+  await b.keyboard.press("9");
   await selected(b, "Spike wall", "4 planks");
   await b.keyboard.press("KeyB");
   await selected(b, "Bazooka", "4 / 5");
@@ -598,7 +647,7 @@ try {
   await touch.waitForFunction(() => !lab.game.w.zombies.length);
   await touch.keyboard.press("Escape");
   await view(touch, "pause");
-  assert.equal(await touch.evaluate(() => lab.controls.read(lab.game.w.players[0], false).fire), 0);
+  assert.equal(await touch.evaluate(() => lab.controls.read(lab.game.w.players[0]).fire), 0);
   assert.equal(await touch.locator("#attack b").evaluate((knob) => knob.style.transform), "");
   await touch.mouse.up();
   await touch.close();

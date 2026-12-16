@@ -458,27 +458,30 @@ export class Arena {
       c.fillRect(x + 1, y - 2, Math.ceil((S - 2) * Math.max(0, remaining)), 1);
     }
   }
-  private drawPlan(plan: Plan, salvage: boolean) {
+  private drawPlan(plan: Plan, salvage: boolean, drawing = false) {
     const c = this.ctx,
       x = plan.x * S,
       y = plan.y * S;
-    const color = plan.error ? "#ff735e" : salvage ? "#ffcb58" : "#72ffb9";
-    if (!plan.error && !plan.existing) {
+    // A row skips existing blocks, including the one just placed under the pointer.
+    const covered = drawing && plan.existing && !plan.existing.fuse;
+    const blocked = plan.error && !covered;
+    const color = blocked ? "#ff735e" : salvage ? "#ffcb58" : "#72ffb9";
+    if (!blocked && !plan.existing) {
       c.globalAlpha = 0.78;
       c.drawImage(blocks.get(plan.kind)!, x, y);
       c.globalAlpha = 1;
     }
-    c.fillStyle = color + (plan.error ? "66" : "26");
+    c.fillStyle = color + (blocked ? "66" : "26");
     c.fillRect(x, y, S, S);
     c.strokeStyle = color;
     c.lineWidth = 1;
     c.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1);
-    if (plan.error || salvage || plan.existing) {
+    if (blocked || salvage || (plan.existing && !covered)) {
       c.fillStyle = ink;
       c.fillRect(x + 2, y + 4, 8, 4);
       c.fillStyle = color;
       c.fillRect(x + 3, y + 5, 6, 2);
-      if (!plan.error && !salvage) c.fillRect(x + 5, y + 3, 2, 6);
+      if (!blocked && !salvage) c.fillRect(x + 5, y + 3, 2, 6);
     }
     return color;
   }
@@ -516,7 +519,14 @@ export class Arena {
     g: Game,
     own: number,
     input: Command,
-    preview: { touch: boolean; targeting: boolean; salvage: boolean; plan?: Plan; watching?: Player },
+    preview: {
+      touch: boolean;
+      targeting: boolean;
+      salvage: boolean;
+      drawing?: boolean;
+      plan?: Plan;
+      watching?: Player;
+    },
     now: number,
     age: number,
     paused: boolean,
@@ -860,7 +870,7 @@ export class Arena {
       c.fillStyle = ink;
       c.fillText("YOU", x, y - 26, 17);
     }
-    const previewColor = building && plan ? this.drawPlan(plan, salvage) : undefined;
+    const previewColor = building && plan ? this.drawPlan(plan, salvage, preview.drawing) : undefined;
     if (aiming) {
       // The tracer starts at the character's hands, eight pixels above their feet.
       const length = Math.hypot(input.ax, input.ay) || 1;

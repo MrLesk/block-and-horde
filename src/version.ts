@@ -1,7 +1,8 @@
+// Version 12 changes the time between waves and which gun takes over when ammo runs out.
 // Version 11 uses single-tile defenses and removes rotation and cross-area wall reservations.
 // Version 10 adds spectator views, target changes and automatic gun selection.
 // Version 9 adds independent region clocks, replica logs and local views.
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 11;
+export const GAME_VERSION = 12;

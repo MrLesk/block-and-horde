@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 11 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 12 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -127,7 +127,7 @@ In groups of more than 12 workers, small updates to the same neighbor can share 
 
 ### Spectating
 
-A downed player can request the previous or next living teammate. The browser serving the view checks the player’s own confirmed health before accepting a change. It chooses the target in player number order. A guest cannot send camera coordinates or control another player.
+After a player falls, the browser serving their view keeps the camera on that player for four seconds of game time. It sends the countdown only to that player. A revive or wave clear cancels the countdown. Once the camera moves, the spectator can request the previous or next living teammate. The browser serving the view checks the player’s own confirmed health before accepting a change. It chooses the target in player number order. A guest cannot send camera coordinates or control another player.
 
 While it serves any spectators, that browser subscribes to changes in who is alive. Each peer reports only the players it serves. After the initial list, it sends a page change only for targets the subscriber watches. Everyone watching the same player through one peer shares that subscription. The regular page feed carries the action around the target. The viewer’s own page stays subscribed for revive progress. Their input receipts and private supplies stay with their character.
 

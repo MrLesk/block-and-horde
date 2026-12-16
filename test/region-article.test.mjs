@@ -124,7 +124,7 @@ test("the camp arithmetic, join example and placement scores follow the game rul
   assert.equal(w.peak, 4);
   assert.deepEqual(
     [OPENING_TICKS, BREAK_TICKS, CRATE_TICKS, REVIVE_TICKS].map((n) => n / HZ),
-    [15, 8, 12, 2],
+    [15, 10, 12, 2],
   );
   assert.equal(CRATE_HEALTH, 25);
   const gear = Object.fromEntries(equipment.map((e) => [e.name, e]));

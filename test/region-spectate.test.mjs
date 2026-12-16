@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { coord, idle, REVIVE_TICKS, HZ } from "../src/game.ts";
 import { Directory, firstArea } from "../src/regions/layout.ts";
-import { DOWN, Living, chooseTarget } from "../src/regions/spectate.ts";
+import { DOWN, Living, SPECTATE_TICKS, chooseTarget } from "../src/regions/spectate.ts";
 import { traffic } from "../src/regions/runtime.ts";
 import { Lab } from "./region-lab.mjs";
 
@@ -105,7 +105,7 @@ test("a living player cannot move their game camera and no spectator data flows 
   }
 });
 
-test("a lethal bite starts watching automatically and held controls cannot move or fire for a survivor", () => {
+test("a lethal bite keeps the live camera on your character for four seconds before watching a survivor", () => {
   const l = new Lab(2, "split", {
     regions: 1,
     screen: [350, 260],
@@ -128,8 +128,23 @@ test("a lethal bite starts watching automatically and held controls cannot move 
       });
     },
   });
-  step(l, 18);
+  assert.equal(SPECTATE_TICKS, 4 * HZ);
+  for (let i = 0; i < 18 && !l.views.get(1)?.spectateIn; i++) step(l, 1);
+  const start = l.views.get(1);
+  assert.equal(start.spectateIn, SPECTATE_TICKS);
+  l.clients.get(1).spectate(1);
+  step(l, SPECTATE_TICKS - 1);
+  const last = l.views.get(1);
+  assert.equal(last.w.tick - start.w.tick, SPECTATE_TICKS - 1);
+  assert.equal(last.spectateIn, 1);
+  assert.equal(last.watching, undefined);
+  assert.deepEqual(
+    last.w.players.map((p) => p.id),
+    [1],
+  );
+  step(l, 3);
   assert.equal(l.views.get(1).watching?.id, 2);
+  assert.equal(l.views.get(1).spectateIn, undefined);
   const p = fighter(l, 1),
     q = fighter(l, 2);
   const before = [p.x, p.ammo, q.x, q.ammo];

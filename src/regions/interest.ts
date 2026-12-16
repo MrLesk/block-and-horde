@@ -25,7 +25,7 @@ import {
 import { type Score, tileCenter } from "./state.ts";
 import { emptyFringe, type Fringe } from "./sector.ts";
 import { VisualReceiver, VisualSender, onCameraClock, type CameraSample } from "./visual.ts";
-import { Living, DOWN, chooseTarget, type Tracking } from "./spectate.ts";
+import { Living, DOWN, SPECTATE_TICKS, chooseTarget, type Tracking } from "./spectate.ts";
 import { Writer, diff, type Rows, type Reader } from "./codec.ts";
 
 import { cameraOrigin, validCanvas } from "../camera.ts";
@@ -208,6 +208,7 @@ type Spectator = {
   bodyPage?: number;
   me?: number[];
   watching?: number;
+  watchAt?: number;
   cycle?: -1 | 1;
   waitingSince?: number;
   x?: number;
@@ -502,7 +503,14 @@ export class Access {
       if (lens.muted) continue;
       if (lens.ready) {
         const me = (lens.me = this.body(id, lens));
-        if (me && this.living.local(id, me[5] ? lens.bodyPage! : DOWN)) updated = true;
+        // Keep the live view around a fallen player until the countdown ends.
+        // A restored spectator has no new death to announce.
+        if (me) {
+          if (me[5]) lens.watchAt = undefined;
+          else if (this.living.page(id) !== undefined)
+            lens.watchAt = this.sectors[lens.area].tick + SPECTATE_TICKS;
+          if (this.living.local(id, me[5] ? lens.bodyPage! : DOWN)) updated = true;
+        }
       }
       if (lens.me?.[5] === 0) watching ??= new Set();
     }
@@ -514,7 +522,8 @@ export class Access {
         if (lens.watching) watching?.add(lens.watching);
         continue;
       }
-      const target = me[5] ? 0 : chooseTarget(this.living.ids, lens.watching, lens.cycle);
+      const spectateIn = Math.max(0, (lens.watchAt ?? 0) - this.sectors[lens.area].tick);
+      const target = me[5] || spectateIn ? 0 : chooseTarget(this.living.ids, lens.watching, lens.cycle);
       lens.cycle = undefined;
       if (target !== (lens.watching ?? 0)) {
         lens.watching = target || undefined;
@@ -556,6 +565,7 @@ export class Access {
       lens.pending = false;
       const frame = sample(id, lens, this.sectors, this.directory, focus);
       if (!frame) continue;
+      frame.spectateIn = spectateIn;
       frame.canCycle = !!target && this.living.ids.length > 1;
       this.cb.deliver(id, (tag) => lens.wire.encode(tag, frame));
       lens.events = [];
@@ -589,7 +599,14 @@ export class Access {
   }
 }
 
-export type LocalView = { w: World; events: Effect[]; ack?: number; watching?: Player; canCycle?: boolean };
+export type LocalView = {
+  w: World;
+  events: Effect[];
+  ack?: number;
+  watching?: Player;
+  spectateIn?: number;
+  canCycle?: boolean;
+};
 const complete = (p: Picture): World => ({
   ...p,
   tick: 0,
@@ -661,6 +678,7 @@ export class Viewer {
     const events = raw.events;
     raw.events = [];
     const frame: LocalView = { w, events, ack: raw.ack };
+    if (raw.spectateIn && !w.over) frame.spectateIn = raw.spectateIn;
     if (raw.watching && !w.over) {
       frame.watching = w.players.find((p) => p.id === raw.watching && p.health > 0);
       frame.canCycle = raw.canCycle;

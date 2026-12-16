@@ -1,3 +1,4 @@
+import { HZ } from "../game.ts";
 import type { Directory } from "./layout.ts";
 import { PAGES } from "./scene.ts";
 
@@ -7,6 +8,7 @@ import { PAGES } from "./scene.ts";
 // the normal camera feed. Guests only receive the chosen target and whether
 // there is anyone else to watch.
 export const DOWN = PAGES;
+export const SPECTATE_TICKS = 4 * HZ;
 export type Tracking = {
   observe: (peer: number, targets?: number[]) => void;
   report: (peer: number, changes: Map<number, number>) => void;

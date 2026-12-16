@@ -116,6 +116,25 @@ test("skipping build time starts wave one with the players still present", () =>
   assert.equal(g.w.zombies.length + g.w.spawning, 38);
   assert.equal(g.w.wood, 24);
 });
+test("the last kill starts ten full seconds of building, including the final step", () => {
+  const g = new Game();
+  clear(g);
+  zombie(g, CX + 2, CY);
+  g.step({ 1: { ...idle(), fire: 1, ax: 48 } });
+  assert.equal(g.w.kills, 1);
+  assert.equal(g.w.intermission, 10 * HZ);
+  for (let i = 1; i < 10 * HZ; i++) {
+    g.step({});
+    assert.equal(g.w.wave, 1);
+    assert.equal(g.w.spawning + g.w.zombies.length, 0);
+  }
+  assert.equal(g.w.intermission, 1);
+  g.step({ 1: { ...idle(), slot: BARRICADE, action: 1, ax: 48 } });
+  assert.equal(g.w.walls.at(-1)?.x, CX + 4);
+  assert.equal(g.w.intermission, 0);
+  assert.equal(g.w.wave, 2);
+  assert.ok(g.w.spawning > 0);
+});
 test("a late join immediately increases pressure, a replacement does not count twice", () => {
   const g = new Game();
   g.step({}, true);
@@ -133,7 +152,7 @@ test("a late join immediately increases pressure, a replacement does not count t
   clear(g);
   g.step({});
   assert.equal(g.w.peak, 2);
-  assert.equal(g.w.intermission, HZ * 8);
+  assert.equal(g.w.intermission, HZ * 10);
   g.step({}, true);
   assert.equal(g.w.peak, 1);
   assert.equal(g.w.wave, 2);
@@ -170,6 +189,22 @@ test("big rooms add pressure without multiplying every late wave by the full ros
   g.step({});
   g.step({}, true);
   assert.equal(left(), waveBudget(11, 7));
+});
+test("a zombie pushed into a player's edge cannot trap a retreat or let the player walk through it", () => {
+  const g = new Game();
+  clear(g);
+  const p = g.w.players[0];
+  p.y = CY * S;
+  zombie(g, CX, CY - 2, 4, 1);
+  const z = g.w.zombies[0];
+  g.impact(z, p, PISTOL, 0, 1);
+  assert.equal(z.y, CY - 1);
+  g.move(p, { ...idle(), dy: -1 });
+  assert.equal(p.y, CY * S);
+  g.move(p, { ...idle(), dy: 1 });
+  assert.equal(p.y, CY * S + 3);
+  g.move(p, { ...idle(), dy: 1 });
+  assert.equal(p.y, CY * S + 6);
 });
 test("building respects space, charges resources, blocks movement and permits salvage", () => {
   const g = new Game();
@@ -545,7 +580,7 @@ test("overlapping grenade hits pay once even if the first player has left", () =
     assert.equal(b.kills, 0);
     if (!leave) assert.equal(a.kills, 8);
     assert.equal(g.w.wood, wood + 2 + 6);
-    assert.equal(g.w.intermission, 8 * HZ);
+    assert.equal(g.w.intermission, 10 * HZ);
     assert.equal(g.w.grenades.length, 0);
     verify(g);
   }
@@ -733,7 +768,7 @@ test("every clear unlocks one slot in the break, with no early access or carryov
     assert.equal(w.walls.length + w.rockets.length, 0);
     assert.ok(!g.events.some((e) => e.type === "fire"));
     assert.equal(cleared(w), item.after);
-    assert.equal(w.intermission, 8 * HZ);
+    assert.equal(w.intermission, 10 * HZ);
     g.step({ 2: cmd });
     assert.equal(w.players[1].slot, slot);
     if ("cost" in item) {
@@ -868,8 +903,13 @@ test("blast walls chain in order, never double-pay, and survive a builder leavin
   verify(g);
 });
 
-test("new guns have independent refills and switch to the highest available gun on empty", () => {
-  for (const slot of [SHOTGUN, BAZOOKA, MINIGUN]) {
+test("each gun steps down even with every higher gun loaded, and refills independently", () => {
+  for (const [slot, next] of [
+    [PULSE, PISTOL],
+    [SHOTGUN, PULSE],
+    [BAZOOKA, SHOTGUN],
+    [MINIGUN, BAZOOKA],
+  ]) {
     const g = new Game([1, 2]);
     clear(g);
     const w = g.w,
@@ -881,10 +921,11 @@ test("new guns have independent refills and switch to the highest available gun 
     p[item.stock] = 1;
     g.step({ 1: { ...idle(), slot, ax: 160, fire: 1 } });
     assert.equal(p[item.stock], 0);
-    const next = slot === MINIGUN ? BAZOOKA : MINIGUN;
     assert.equal(p.slot, next);
     assert.equal(p.gun, next);
-    assert.equal(p.ammo, equipment[PULSE].capacity);
+    for (const ammo of ["ammo", "shells", "rockets", "belt", "grenades"]) {
+      if (ammo !== item.stock) assert.equal(p[ammo], ally[ammo]);
+    }
     assert.equal(ally[item.stock], item.capacity);
     w.spawning = 0;
     for (let n = 0; n < 20 && !w.intermission; n++) g.step({});
@@ -898,8 +939,8 @@ test("ammo fallback skips locked and empty slots, including on repeated input an
   const [p] = g.w.players;
   for (const [wave, slot, next] of [
     [1, PULSE, PISTOL],
-    [2, PULSE, SHOTGUN],
-    [4, PULSE, BAZOOKA],
+    [2, PULSE, PISTOL],
+    [4, PULSE, PISTOL],
     [6, MINIGUN, BAZOOKA],
     [6, BAZOOKA, SHOTGUN],
     [6, SHOTGUN, PISTOL],
@@ -944,8 +985,9 @@ test("empty selected grenades switch guns, quick throws and auto-fire preserve a
   g.w.wave = 4;
   p.grenades = 1;
   g.control(p, { ...idle(), slot: GRENADE, ax: 99, action: 3 });
-  assert.equal(p.slot, BAZOOKA);
-  assert.equal(p.gun, BAZOOKA);
+  assert.equal(p.slot, PULSE);
+  assert.equal(p.gun, PULSE);
+  g.control(p, { ...idle(), slot: BAZOOKA });
   p.grenades = 1;
   g.control(p, { ...idle(), slot: BARRICADE, ax: 99, action: 3 });
   assert.equal(p.slot, BARRICADE);

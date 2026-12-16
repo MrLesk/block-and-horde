@@ -9,6 +9,8 @@ import {
   HZ,
   KILLS_PER_PLANK,
   OPENING_TICKS,
+  BREAK_TICKS,
+  toolbar,
   REVIVE_TICKS,
   PISTOL,
   PLANKS_PER_PLAYER,
@@ -35,7 +37,7 @@ import { InputBuffer } from "./input-buffer.ts";
 import { areaOf } from "./area-address.ts";
 import { mapView, liveMap, regionMap, selectRegion, saveReport, showPreview } from "./placement-view.ts";
 import { Prediction } from "./prediction.ts";
-import { chooseTarget } from "./regions/spectate.ts";
+import { chooseTarget, SPECTATE_TICKS } from "./regions/spectate.ts";
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { fieldGuide } from "./field-guide.ts";
@@ -74,7 +76,7 @@ for (const area of [el("slots"), el("mobile"), el("spectate")]) {
     { passive: false },
   );
 }
-const hotkey = (index: number) => String((index + 1) % 10);
+const hotkey = (slot: number) => String((toolbar.findIndex((id) => id === slot) + 1) % 10);
 const slots = equipment.map((item, index) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -87,7 +89,7 @@ const slots = equipment.map((item, index) => {
   if ("cost" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
   if (index === GRENADE) {
     button.innerHTML += '<b class="stock" id="grenade-count"></b>';
-    button.setAttribute("aria-keyshortcuts", "5 G");
+    button.setAttribute("aria-keyshortcuts", hotkey(GRENADE) + " G");
   }
   button.onclick = () => {
     if (!canPlay() || !isSlot(index)) return;
@@ -98,9 +100,9 @@ const slots = equipment.map((item, index) => {
     guide();
     canvas.focus({ preventScroll: true });
   };
-  el("cost" in item ? "defenses" : "weapons").append(button);
   return button;
 });
+for (const slot of toolbar) el(isStructure(slot) ? "defenses" : "weapons").append(slots[slot]);
 let rewardSlot = -1;
 const reward = el("unlock");
 reward.onclick = () => slots[rewardSlot]?.click();
@@ -131,6 +133,7 @@ let roster = [1],
   skip = false,
   waiting = false;
 let down = false,
+  watchAt = 0,
   watching = 0,
   canCycle = false;
 let view = "home",
@@ -205,7 +208,7 @@ function localTarget(w: World, direction = 0) {
   canCycle = live.length > 1;
 }
 function cycleTeammate(direction: -1 | 1) {
-  if (!game || !active() || !down || !canCycle || canPlay()) return;
+  if (!game || !active() || !down || !canCycle || game.w.tick < watchAt || canPlay()) return;
   if (game.viewOnly) room?.regions.spectate(direction);
   else localTarget(game.w, direction);
 }
@@ -215,15 +218,27 @@ function spectator(w: World, me: Player) {
     down = out;
     controls.clear();
     el("hud").classList.toggle("down", down);
-    el("spectate").hidden = !down;
+    el("spectate").hidden = el("death").hidden = true;
     if (down) {
+      if (!game?.viewOnly) watchAt = w.tick + SPECTATE_TICKS;
       notice("", 0);
       hintUntil = 0;
-    }
+    } else watchAt = 0;
   }
   if (!down) {
     watching = 0;
     canCycle = false;
+    return;
+  }
+  const remaining = Math.max(0, watchAt - w.tick);
+  const revive = me.revive ? "Reviving you · " + Math.floor((me.revive * 100) / REVIVE_TICKS) + "%" : "";
+  el("death").hidden = !remaining;
+  el("spectate").hidden = !!remaining;
+  if (remaining) {
+    setText("death-timer", "Spectating in " + Math.ceil(remaining / HZ) + "s");
+    setText("death-return", revive || "A teammate can revive you");
+    el("death-return").classList.toggle("reviving", !!me.revive);
+    el("death").style.setProperty("--remaining", String(remaining / SPECTATE_TICKS));
     return;
   }
   if (!game?.viewOnly) localTarget(w);
@@ -234,12 +249,7 @@ function spectator(w: World, me: Player) {
   setText("watch-name", target ? labelFor(target.id) : "Waiting for a teammate");
   setText("watch-hp", target?.health ?? "");
   el("watch-return").classList.toggle("reviving", !!me.revive);
-  setText(
-    "watch-return",
-    me.revive
-      ? "Reviving you · " + Math.floor((me.revive * 100) / REVIVE_TICKS) + "%"
-      : "Back next wave or when revived",
-  );
+  setText("watch-return", revive || "Back next wave or when revived");
   return target;
 }
 // A guest leading the simulation still has the regular guest menu. Its own
@@ -382,6 +392,7 @@ function guide(attempt?: Slot) {
   const span = (key: string, name: string) => "<span><kbd>" + key + "</kbd> " + name + "</span>";
   el("guide").innerHTML = controls.build
     ? span("Click", "Build / repair") +
+      span("Drag", "Build a row") +
       span("X", "Salvage") +
       span("Wheel", "Cycle") +
       span("B", "Exit build")
@@ -422,17 +433,25 @@ function how() {
     close("back") +
       "<p>You have " +
       OPENING_TICKS / HZ +
-      " seconds to build before wave one. To revive a friend, stay close and avoid hits for " +
+      " seconds to build before wave one and " +
+      BREAK_TICKS / HZ +
+      " seconds between waves. To revive a friend, stay close and avoid hits for " +
       REVIVE_TICKS / HZ +
-      " seconds. If you go down, you can watch your teammates until you're revived or the wave ends.</p><hr>" +
+      " seconds. If you go down, the camera stays with you for " +
+      SPECTATE_TICKS / HZ +
+      " seconds. Then you can watch teammates until you're revived or the wave ends.</p><hr>" +
       line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
       line("Switch teammate", touch ? "Tap the arrows while down" : keys("←", "→") + " while down") +
       line("Aim and fire", touch ? "Drag the right stick" : keys("Left click")) +
       (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
-      line("Switch item", touch ? "Tap a slot" : keys("1–9", "0") + " or wheel") +
+      (touch
+        ? line("Switch item", "Tap a slot")
+        : line("Weapons", keys("1–6")) +
+          line("Defenses", keys("7–9", "0")) +
+          line("Cycle items", "Mouse wheel")) +
       line(
         "Grenade",
-        touch ? "Tap ground or drag right stick" : keys("G") + " or " + keys("5") + " then click",
+        touch ? "Tap ground or drag right stick" : keys("G") + " or " + keys(hotkey(GRENADE)) + " then click",
       ) +
       (touch
         ? line("Bazooka", "Aim with right stick") +
@@ -440,9 +459,10 @@ function how() {
         : "") +
       line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
       line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
+      line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
       line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
       "<p>Each defense takes one square. The number on each block shows how many you can build with the team’s planks.</p>" +
-      "<hr><p>When you run out of ammo, you switch to your latest unlocked gun with ammo. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
+      "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
       equipment[PULSE].refill +
       " shots back per wave. Friendly fire is off.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
@@ -996,6 +1016,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
         if (!game) game = new Game([], 0, frame.w);
         else if (!initial) arena.motion.capture(game.w.tick, game.w.players);
         game.display(frame.w, frame.events);
+        watchAt = frame.spectateIn ? frame.w.tick + frame.spectateIn : 0;
         watching = frame.watching?.id ?? 0;
         canCycle = !!frame.canCycle;
         if (initial && !game.w.over) {
@@ -1177,14 +1198,14 @@ function sync() {
 }
 function readCommand() {
   const me = game?.w.players.find((p) => p.id === own());
-  if (!me?.health || !active()) return idle();
-  return cleanInput(controls.read(me, true));
+  if (!game || !me?.health || !active()) return idle();
+  return cleanInput(controls.read(me, game));
 }
 function sampleGuest() {
   if (!room || !game || waiting || paused || game.w.over) return;
   const me = game.w.players.find((p) => p.id === own());
   if (!me) return;
-  const input = active() && me.health ? cleanInput(controls.read(prediction.player ?? me, true)) : idle();
+  const input = active() && me.health ? cleanInput(controls.read(prediction.player ?? me, game)) : idle();
   const command = prediction.sample(game, me, input, (e) => {
     arena.impact(e, me.id);
     sound.effect(e, me.id);
@@ -1239,10 +1260,10 @@ function effects(was: number, ack?: number) {
     hint("Run over gold crates for health, ammo and rapid fire", 4000);
   }
   if (!was && game.w.intermission) {
+    notice("", 0);
     // Drop combat holds and pending releases before build time. Keep the
     // selected item and accept fresh input immediately.
     controls.clear();
-    notice("Wave clear", 1300);
     showReward(game.w.wave);
     const full = game.w.wood >= plankLimit(game.w);
     hint((full ? "Planks full" : "+" + CLEAR_PLANKS + " planks") + "   /   Health and ammo bonus", 2000);
@@ -1299,7 +1320,12 @@ function setText(id: string, text: string | number) {
 function touchHint(plan?: Plan) {
   if (controls.build) {
     if (controls.salvage) return plan?.error ?? (plan ? "Release to salvage" : "Tap a wall to salvage");
-    if (!plan) return "Tap or drag to place";
+    if (!plan) return "Tap to place · Hold to build a row";
+    if (controls.drawing) {
+      if (plan.error && (!plan.existing || plan.existing.fuse)) return plan.error;
+      return "Drag to build · Lift to stop";
+    }
+    if (controls.rowReady && !plan.error && !plan.existing) return "Drag for a row · Lift for one";
     return plan.error ?? (plan.existing ? "Release to repair" : "Release to place");
   }
   if (controls.slot === GRENADE) {
@@ -1323,7 +1349,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       hint(empty + "  /  Switched to " + equipment[controls.gun].name, 1900);
     }
   }
-  if (!w.intermission || w.intermission < HZ * 3) reward.hidden = true;
+  if (w.intermission < HZ * 3 || (controls.build && controls.aiming === "ground")) reward.hidden = true;
   supply(player, w.wood);
   setText("hp", player.health || "Down");
   setText("kills", w.kills);
@@ -1333,11 +1359,12 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (hp.style.width !== pct) hp.style.width = pct;
   const opening = w.wave === 0;
   el("hud").classList.toggle("opening", opening);
-  setText("number", opening ? "Build time" : "Wave " + String(w.wave).padStart(2, "0"));
-  if (opening)
+  el("hud").classList.toggle("build-time", !!w.intermission);
+  setText("number", w.intermission ? "Build time" : "Wave " + String(w.wave).padStart(2, "0"));
+  if (w.intermission)
     el("wave").style.setProperty(
       "--remaining",
-      String(w.intermission / (debugRoom ? DEBUG_BUILD_TICKS : OPENING_TICKS)),
+      String(w.intermission / (opening ? (debugRoom ? DEBUG_BUILD_TICKS : OPENING_TICKS) : BREAK_TICKS)),
     );
   const seconds = Math.ceil(w.intermission / HZ);
   const countdown =
@@ -1346,9 +1373,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       : seconds + "s";
   setText(
     "left",
-    w.intermission
-      ? (opening ? "Wave 1 in " : "Build  ") + countdown
-      : w.zombies.length + w.spawning + " left",
+    w.intermission ? "Wave " + (w.wave + 1) + " in " + countdown : w.zombies.length + w.spawning + " left",
   );
   if (healthLabels.size)
     for (const p of w.players) {
@@ -1358,7 +1383,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       if (label.textContent !== hp) label.textContent = hp;
     }
   el("skip").hidden = !w.intermission || !canManage() || !active();
-  setText("skip", opening ? "Start wave 1" : "Start next wave");
+  setText("skip", "Start wave " + (w.wave + 1));
   if (room && active() && now - lastStep > 1500) {
     noticeUntil = 0;
     setText("notice", "Reconnecting…");
@@ -1402,7 +1427,7 @@ function paint(now: number) {
     const target = spectator(game.w, player);
     const predicted = player.health && active() ? prediction.visual(now) : undefined;
     const local = predicted ?? player;
-    const command = player.health ? controls.read(local, false) : idle();
+    const command = player.health ? controls.read(local) : idle();
     // The preview and the text above the player's thumb share one placement check.
     const { touch, salvage, aiming } = controls;
     const plan =
@@ -1413,7 +1438,7 @@ function paint(now: number) {
       game,
       own(),
       command,
-      { touch, salvage, targeting: !!aiming, plan, watching: target },
+      { touch, salvage, targeting: !!aiming, drawing: controls.drawing, plan, watching: target },
       now,
       Math.max(0, (now - lastStep) / tickLength),
       !active(),

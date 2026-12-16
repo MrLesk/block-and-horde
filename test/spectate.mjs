@@ -112,7 +112,7 @@ try {
   if (relay) await server.inspect(mobile, 1, true);
   assert.equal(await host.evaluate(() => !!lab.room.regions.runtime.thread), true);
   // One final minigun round. The HUD, simulation and next input must agree.
-  await friend.keyboard.press("0");
+  await friend.keyboard.press("6");
   assert.equal(await friend.evaluate(() => lab.controls.gun), MINIGUN);
   await friend.mouse.click(705, 320);
   await friend.waitForFunction(
@@ -143,6 +143,35 @@ try {
   await host.keyboard.press("KeyB");
   await hurt(1);
   await hurt(5);
+  await Promise.all(
+    [host, mobile].map(async (p) => {
+      await p.locator("#death").waitFor();
+      assert.equal(await p.locator("#death-title").textContent(), "You died");
+      assert.equal(await p.locator("#death-timer").textContent(), "Spectating in 4s");
+      assert.equal(await p.locator("#spectate").isVisible(), false);
+      assert.equal(await p.locator("#equipment").isVisible(), false);
+      assert.equal(await p.locator("#attack").isVisible(), false);
+      await p.keyboard.press("ArrowRight");
+      if (process.env.SPECTATE_PREVIEWS)
+        await p.screenshot({
+          path: process.env.SPECTATE_PREVIEWS + (p === host ? "/died.png" : "/died-phone.png"),
+        });
+      for (const n of [3, 2, 1]) {
+        await p.waitForFunction(
+          (n) => document.querySelector("#death-timer").textContent === "Spectating in " + n + "s",
+          n,
+        );
+        assert.equal(
+          await p.evaluate(
+            () => lab.arena.focusedId === lab.room.id && !lab.room.regions.runtime.view.raw.watching,
+          ),
+          true,
+        );
+      }
+      await p.locator("#death").waitFor({ state: "hidden" });
+    }),
+  );
+  console.log("PASS four-second death countdown stays on your character, including early arrow input");
   for (const p of [host, mobile]) {
     await p.locator("#watch-next").waitFor();
     await p.waitForFunction(
@@ -223,10 +252,23 @@ try {
   await mobile.tap("#watch-next");
   await focus(mobile, 1);
   console.log("PASS revive progress, control restored, revived player available");
+  // A second fall next to a teammate must finish the revive ahead of the camera change.
+  await hurt(1);
+  await host.locator("#death").waitFor();
+  await host.waitForFunction(() => document.getElementById("death-return").textContent.includes("Reviving"));
+  await host.locator("#death").waitFor({ state: "hidden" });
+  assert.equal(
+    await host.evaluate(() => lab.game.w.players[0].health > 0 && lab.arena.focusedId === 1),
+    true,
+  );
+  assert.equal(await host.locator("#spectate").isVisible(), false);
+  assert.equal(await host.locator("#equipment").isVisible(), true);
+  console.log("PASS a fast revive cancels the countdown");
   await hurt(undefined);
   for (const p of [host, friend, far, mobile]) {
     await p.waitForFunction(() => lab.view === "over");
     assert.equal(await p.locator("#spectate").isVisible(), false);
+    assert.equal(await p.locator("#death").isVisible(), false);
   }
   assert.deepEqual(errors, []);
   console.log("PASS team wiped, game over");

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Game,
+  HZ,
   ACTIVE_LIMIT,
   coord,
   grid,
@@ -272,6 +273,26 @@ test("crossing zombies reserve their origin and reject occupied destinations", (
   assert.equal(new Set(w.zombies.map((z) => z.x + z.y * 84)).size, 4);
   assert.equal(w.zombies.find((z) => z.id === out.op.z.id).x, 41);
 });
+test("every area gets a full ten seconds to rebuild after the final kill", () => {
+  const h = setup((w) => {
+    w.zombies = [];
+    zombie(w, 39, 30);
+  });
+  h.step({ 1: { ...idle(), fire: 1, ax: 80 } });
+  for (let i = 0; i < 30 && !h.sectors[0].w.intermission; i++) h.step();
+  assert.equal(h.sectors[0].w.intermission, 10 * HZ);
+  h.steps(10 * HZ - 1);
+  for (const s of h.sectors) {
+    assert.equal(s.w.intermission, 1);
+    assert.equal(s.w.wave, 6);
+    assert.equal(s.w.zombies.length + s.w.spawning, 0);
+  }
+  h.step();
+  assert.equal(h.sectors[0].w.wave, 7);
+  h.step();
+  assert.equal(h.sectors[1].w.wave, 7);
+});
+
 test("all regions must finish before the wave clears. New spawn tickets are unique and react to joins", () => {
   const h = setup((w) => {
     w.zombies = [];

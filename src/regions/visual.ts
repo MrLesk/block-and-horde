@@ -17,6 +17,7 @@ import {
   TOSS,
 } from "./scene.ts";
 import { walk, stride, pose, readActor, writeActor, allowedSlots } from "./appearance.ts";
+import { SPECTATE_TICKS } from "./spectate.ts";
 import { MAX_REGIONS } from "./layout.ts";
 
 // A viewer only needs the appearance of other players. The full inventory,
@@ -207,6 +208,7 @@ export type CameraSample = {
   rest: number;
   me: number[];
   watching?: number;
+  spectateIn?: number;
   canCycle?: boolean;
   people: Rows | VisibleRows;
   objects: Rows | VisibleRows;
@@ -228,7 +230,10 @@ export class VisualSender {
     for (const n of c.me) out.int(n);
     // Live players pay no extra bytes. The local row stays the viewer's
     // own, including during a revive far away from the spectated player.
-    if (!c.me[5]) out.uint((c.watching ?? 0) * 2 + Number(!!c.canCycle));
+    if (!c.me[5]) {
+      out.uint((c.watching ?? 0) * 2 + Number(!!c.canCycle));
+      if (!c.watching) out.uint(c.spectateIn ?? 0);
+    }
     const people = this.people;
     people.prepare(c.people);
     this.objects.prepare(c.objects);
@@ -311,6 +316,7 @@ export class VisualReceiver {
   ack?: number;
   me?: Player;
   watching = 0;
+  spectateIn = 0;
   canCycle = false;
   events: Effect[] = [];
   constructor(id: number) {
@@ -327,6 +333,7 @@ export class VisualReceiver {
     const target = this.me.health ? 0 : r.uint(0x1ffffffff);
     this.watching = Math.floor(target / 2);
     this.canCycle = !!(target & 1);
+    this.spectateIn = !this.me.health && !this.watching ? r.uint(SPECTATE_TICKS) : 0;
     if (this.watching === this.id) throw Error("Invalid spectator target");
     if (row[3] >= 0) this.ack = row[3];
     let skip = 0;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
 // Exercise later unlocks in the test build without waiting through five waves.
@@ -22,7 +23,7 @@ export async function checkTouchActions(browser) {
   };
   const hint = (text) =>
     page.waitForFunction((s) => document.querySelector("#hint").textContent.includes(s), text);
-  const preview = () => page.evaluate(() => lab.controls.read(lab.game.w.players[0], false));
+  const preview = () => page.evaluate(() => lab.controls.read(lab.game.w.players[0]));
   const stock = () =>
     page.evaluate(() => {
       const { grenades, rockets } = lab.game.w.players[0];
@@ -48,15 +49,7 @@ export async function checkTouchActions(browser) {
     await page.setViewportSize({ width: 320, height: 568 });
     await pick(2);
     await settle();
-    const target = await page.evaluate(() => {
-      const { arena, game } = lab;
-      const rect = arena.canvas.getBoundingClientRect();
-      const p = game.w.players[0];
-      return {
-        x: rect.left + ((p.x + 36 - arena.x) * rect.width) / arena.canvas.width,
-        y: rect.top + ((p.y + 24 - arena.y) * rect.height) / arena.canvas.height,
-      };
-    });
+    const target = await tileAt(page, 3, 2);
     await page.touchscreen.tap(target.x, target.y);
     await page.waitForFunction(() => document.getElementById("blocks-2").textContent === "11");
     assert.deepEqual(
@@ -111,6 +104,8 @@ export async function checkTouchActions(browser) {
     await page.evaluate(() => (lab.game.w.spawning = 0));
     await page.locator("#hud #unlock").waitFor();
     await page.locator('#weapons [data-slot="5"]:not(.locked)').waitFor();
+    assert.equal(await page.locator("#hud.build-time #number").textContent(), "Build time");
+    assert.equal(await page.locator("#left").textContent(), "Wave 2 in 10s");
     assert.deepEqual(await layout(), opening);
     assert.equal(await page.locator("#weapons .locked").count(), 2);
     assert.deepEqual(await center("#stick"), stick);
@@ -156,10 +151,17 @@ export async function checkTouchActions(browser) {
       await page.setViewportSize({ width, height });
       for (const [first, second] of [
         ["#unlock", "#salvage"],
+        ["#unlock", "#wave"],
+        ["#unlock", "#skip"],
+        ["#unlock", "#equipment"],
+        ["#unlock", "#attack"],
+        ["#unlock", "#stick"],
         ["#skip", "#music"],
+        ["#skip", "#wave"],
       ]) {
         const a = await page.locator(first).boundingBox();
         const b = await page.locator(second).boundingBox();
+        assert.ok(a && b, first + " and " + second + " should be visible");
         assert.ok(
           a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
           first + " overlaps " + second + " at " + width + "x" + height,
@@ -173,7 +175,7 @@ export async function checkTouchActions(browser) {
       Object.assign(lab.game.w, { wave: 4, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await pick(2);
-    await hint("Tap or drag to place");
+    await hint("Tap to place · Hold to build a row");
     assert.equal(await page.locator("#turn").count(), 0);
     assert.equal(await page.locator("#blocks-2").textContent(), "12");
     if (cdp) {
@@ -217,6 +219,35 @@ export async function checkTouchActions(browser) {
         }),
         [46, 30, 1],
       );
+      // Hold to arm a row. A stationary thumb is still just a preview.
+      const from = { ...(await tileAt(page, -3, -2)), id: 1 };
+      const to = { ...(await tileAt(page, 3, -2)), id: 1 };
+      await touch("touchStart", from);
+      await hint("Drag for a row");
+      assert.equal(await page.evaluate(() => lab.game.w.wood), planks - 2);
+      await touch("touchMove", to);
+      await hint("Lift to stop");
+      await page.waitForFunction((n) => lab.game.w.wood === n - 16, planks);
+      assert.equal(await lens.evaluate((el) => el.style.borderColor), "rgb(114, 255, 185)");
+      await touch("touchMove", from);
+      await touch("touchEnd");
+      await settle();
+      assert.equal(await page.evaluate(() => lab.game.w.wood), planks - 16);
+      assert.deepEqual(
+        await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
+        [39, 40, 41, 42, 43, 44, 45].map((x) => [x, 28]),
+      );
+      await lens.waitFor({ state: "hidden" });
+      await neutral();
+      // A long press released on a button cancels without spending anything.
+      await touch("touchStart", { ...(await tileAt(page, -2, 2)), id: 1 });
+      await hint("Drag for a row");
+      await touch("touchMove", await center("#stick"));
+      await touch("touchEnd");
+      await settle();
+      assert.equal(await page.evaluate(() => lab.game.w.wood), planks - 16);
+      await neutral();
+      console.log("Touch single placement, hold and drag, backtracking and cancellation passed");
     }
 
     await page.evaluate(() => {
@@ -294,7 +325,7 @@ export async function checkTouchActions(browser) {
     await hint("Release to throw");
     const near = await preview();
     await drag(0, -54);
-    await page.waitForFunction((y) => lab.controls.read(lab.game.w.players[0], false).ay < y, near.ay);
+    await page.waitForFunction((y) => lab.controls.read(lab.game.w.players[0]).ay < y, near.ay);
     const far = await preview();
     assert.ok(far.ay < near.ay && near.ay < 0);
     assert.deepEqual(await stock(), [3, 5]);
@@ -319,7 +350,7 @@ export async function checkTouchActions(browser) {
       assert.deepEqual(await stock(), [2, 5]);
       await touch("touchStart", { id: 1, x: 240, y: 395 });
       await touch("touchMove", { id: 1, x: 210, y: 310 });
-      await page.waitForFunction(() => lab.controls.read(lab.game.w.players[0], false).ay < -60);
+      await page.waitForFunction(() => lab.controls.read(lab.game.w.players[0]).ay < -60);
       const target = await preview();
       await touch("touchEnd");
       await page.waitForFunction(() => lab.game.w.players[0].grenades === 1);

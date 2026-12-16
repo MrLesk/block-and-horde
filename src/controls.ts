@@ -6,20 +6,36 @@ import {
   cooldownStep,
   equipment,
   hasSupply,
-  bestGun,
+  lowerGun,
+  toolbar,
   idle,
   isSlot,
   isStructure,
   type Command,
+  type Game,
   type Gun,
   type Player,
   type Slot,
   type Structure,
 } from "./game.ts";
+import { BuildStroke } from "./build-stroke.ts";
 import { Arena } from "./render.ts";
 import { unlock } from "./audio.ts";
 
 type Point = { x: number; y: number };
+
+// A browser or OS shortcut can swallow keyup. A fresh reversal must retire
+// both aliases of the previous direction, even after the new key is lifted.
+const up = ["KeyW", "ArrowUp"],
+  down = ["KeyS", "ArrowDown"];
+const left = ["KeyA", "ArrowLeft"],
+  right = ["KeyD", "ArrowRight"];
+const opposite = new Map([
+  ...up.map((key) => [key, down] as const),
+  ...down.map((key) => [key, up] as const),
+  ...left.map((key) => [key, right] as const),
+  ...right.map((key) => [key, left] as const),
+]);
 
 // Safari can zoom even with a fixed viewport. Cancel browser gestures, leaving
 // pointer events available for simultaneous movement, aiming and button taps.
@@ -47,7 +63,8 @@ function preventTouchZoom() {
 // A lost capture, an interrupted touch or a release elsewhere just cancels it.
 function bindHold(element: HTMLElement, finish: (up?: PointerEvent) => void) {
   let id: number | null = null;
-  let touch = false;
+  let touch = false,
+    button = 0;
   const end = (up?: PointerEvent) => {
     if (id === null) return;
     const previous = id;
@@ -57,14 +74,14 @@ function bindHold(element: HTMLElement, finish: (up?: PointerEvent) => void) {
   };
   const stop = (e: PointerEvent) => {
     if (e.pointerId === id)
-      end(e.type === "pointerup" && e.button === 0 && e.target === element ? e : undefined);
+      end(e.type === "pointerup" && e.button === button && e.target === element ? e : undefined);
   };
   window.addEventListener("pointerup", stop, true);
   window.addEventListener("pointercancel", stop, true);
   element.addEventListener("lostpointercapture", stop);
   // With two buttons down, releasing the first sends pointermove.
   element.addEventListener("pointermove", (e) => {
-    if (id === e.pointerId && e.pointerType !== "touch" && !(e.buttons & 1)) end();
+    if (id === e.pointerId && e.pointerType !== "touch" && !(e.buttons & (button === 2 ? 2 : 1))) end();
   });
   // Recover a missing pointer release without disturbing the other thumb.
   const touchEnded = (e: TouchEvent) => {
@@ -91,6 +108,7 @@ function bindHold(element: HTMLElement, finish: (up?: PointerEvent) => void) {
       }
       id = e.pointerId;
       touch = e.pointerType === "touch";
+      button = e.button;
       return true;
     },
     cancel: () => end(),
@@ -155,6 +173,14 @@ export class Controls {
   mouse: Point | null = null;
   private press: ReturnType<typeof bindHold>;
   private ground = false;
+  private rowAt = Infinity;
+  private stroke = new BuildStroke();
+  get drawing() {
+    return this.stroke.active && !this.stroke.armed;
+  }
+  get rowReady() {
+    return this.stroke.armed;
+  }
   private stickAim: Point | null = null;
   private releasedAim: Point | null = null;
   private resetMove: () => void;
@@ -171,7 +197,7 @@ export class Controls {
     return this.stickAim ? "stick" : this.ground ? "ground" : null;
   }
   get manual() {
-    return !this.ground && this.press.id !== null;
+    return !this.ground && !this.stroke.active && this.press.id !== null;
   }
   salvage = false;
   // Keep taps that start and finish between two simulation steps.
@@ -200,18 +226,23 @@ export class Controls {
       this.mouse = { x: e.clientX, y: e.clientY };
     };
     this.press = bindHold(canvas, (up) => {
-      if (this.ground) {
-        // Sliding onto a control abandons the preview, even under capture.
-        if (up && active() && document.elementFromPoint(up.clientX, up.clientY) === canvas) {
+      if (this.ground || this.stroke.active) {
+        const onMap = up && active() && document.elementFromPoint(up.clientX, up.clientY) === canvas;
+        if (onMap) {
           move(up);
-          this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
-        }
+          if (this.stroke.active) this.stroke.extend(this.arena.worldPoint(up.clientX, up.clientY));
+          if (this.ground && !this.drawing) this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
+          this.stroke.end();
+        } else this.stroke.cancel();
+        if (this.ground) this.mouse = null;
         this.ground = false;
-        this.mouse = null;
+        this.rowAt = Infinity;
       } else if (!up && this.tap === 1) this.tap = 0;
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (!finger(e) || e.pointerId === this.press.id) move(e);
+      if (this.press.id !== null ? e.pointerId !== this.press.id : finger(e)) return;
+      move(e);
+      if (this.stroke.active) this.trackRow();
     });
     // A trackpad can send a stream of small deltas from a single swipe.
     let lastWheel = -Infinity,
@@ -245,12 +276,14 @@ export class Controls {
         if (!this.press.start(e)) return;
         this.resetAim();
         this.ground = true;
+        if (this.build && !this.salvage) this.rowAt = performance.now() + 300;
         move(e);
         return;
       }
       move(e);
-      if (this.build || e.button === 2) {
-        this.request(this.salvage ? 2 : 1);
+      if ((this.build && e.button === 0) || e.button === 2) {
+        if (this.salvage) this.request(2);
+        else if (this.press.start(e)) this.stroke.begin(this.slot, arena.worldPoint(e.clientX, e.clientY));
       } else if (e.button === 0 && this.slot === GRENADE) {
         this.request(3);
       } else if (e.button === 0 && this.press.start(e)) {
@@ -258,15 +291,21 @@ export class Controls {
       }
     });
     window.addEventListener("keydown", (e) => {
-      if (!active() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!active()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        this.keys.clear();
+        return;
+      }
       if (e.target instanceof Element && e.target.closest("#debug-panel, #debug-toggle")) return;
       if (e.code === "Space" && this.touch) return;
-      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+      const reverse = opposite.get(e.code);
+      if (reverse || e.code === "Space") e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(e.code);
+      if (reverse) for (const key of reverse) this.keys.delete(key);
+      if (reverse || e.code === "Space") this.keys.add(e.code);
       unlock();
       if (/^(Digit|Numpad)[0-9]$/.test(e.code)) {
-        const slot = (Number(e.code.slice(-1)) + 9) % 10;
+        const slot = toolbar[(Number(e.code.slice(-1)) + 9) % 10];
         if (isSlot(slot)) {
           this.select(slot);
           change(slot);
@@ -285,9 +324,11 @@ export class Controls {
           this.cycle(e.code === "BracketLeft" ? -1 : 1);
           break;
         case "KeyX":
+          this.cancelRow();
           this.request(2);
           break;
         case "KeyG":
+          this.cancelRow();
           this.request(3);
           break;
         default:
@@ -295,7 +336,14 @@ export class Controls {
       }
       change();
     });
-    window.addEventListener("keyup", (e) => this.keys.delete(e.code), true);
+    window.addEventListener(
+      "keyup",
+      (e) => {
+        if (e.key === "Meta" || e.key === "Alt" || e.key === "Control") this.keys.clear();
+        else this.keys.delete(e.code);
+      },
+      true,
+    );
     window.addEventListener("blur", () => this.clear());
     this.resetMove = bindStick("stick", active, (x, y) => {
       const length = Math.max(1, Math.hypot(x, y));
@@ -318,6 +366,7 @@ export class Controls {
           return;
         }
         if (this.build) {
+          this.cancelRow();
           this.slot = this.gun;
           this.salvage = false;
           change();
@@ -348,13 +397,29 @@ export class Controls {
       },
     );
   }
+  private trackRow() {
+    if (!this.mouse) return;
+    const { x, y } = this.mouse;
+    if (document.elementFromPoint(x, y) !== this.arena.canvas) {
+      this.stroke.extend(null);
+      return;
+    }
+    const point = this.arena.worldPoint(x, y);
+    if (this.stroke.active) this.stroke.extend(point);
+    else this.stroke.begin(this.slot, point, true);
+  }
+  private cancelRow() {
+    if (this.ground || this.stroke.active) this.press.cancel();
+    this.stroke.cancel();
+  }
   toggleSalvage() {
-    if (this.ground) this.press.cancel();
+    this.cancelRow();
     this.salvage = !this.salvage;
   }
   clear() {
     this.keys.clear();
     this.press.cancel();
+    this.stroke.cancel();
     this.resetMove();
     this.resetAim();
     this.releasedAim = null;
@@ -378,14 +443,15 @@ export class Controls {
     if (this.empty === empty && this.cleared === cleared) return false;
     this.empty = empty;
     this.cleared = cleared;
-    if (!this.available(this.gun) || (this.slot === GRENADE && !player.grenades))
-      this.gun = bestGun(player, cleared);
+    if (this.slot === GRENADE && !player.grenades) this.gun = lowerGun(player, GRENADE, cleared);
+    else if (!this.available(this.gun)) this.gun = lowerGun(player, this.gun, cleared);
     if (!this.available(this.wall)) this.wall = BARRICADE;
     if (!this.available(this.slot)) this.select(this.gun);
     return true;
   }
   select(slot: Slot) {
     if (!this.available(slot)) return;
+    this.cancelRow();
     if (isStructure(slot)) this.wall = slot;
     else if (slot !== GRENADE) this.gun = slot;
     this.slot = slot;
@@ -401,9 +467,10 @@ export class Controls {
     this.tap = 0;
   }
   cycle(direction: number) {
-    for (let i = 1; i <= equipment.length; i++) {
-      const slot = (this.slot + i * direction + equipment.length) % equipment.length;
-      if (isSlot(slot) && this.available(slot)) return this.select(slot);
+    const start = toolbar.indexOf(this.slot);
+    for (let i = 1; i <= toolbar.length; i++) {
+      const slot = toolbar[(start + i * direction + toolbar.length) % toolbar.length];
+      if (this.available(slot)) return this.select(slot);
     }
   }
   toggle() {
@@ -417,10 +484,18 @@ export class Controls {
         slot: this.slot,
       };
   }
-  read(p: Player, consume: boolean): Command {
-    const held = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b));
-    const dx = this.pad[0] || held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft");
-    const dy = this.pad[1] || held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp");
+  // Preview reads omit the game so they never consume a pending tap or tile.
+  read(p: Player, game?: Game): Command {
+    const consume = !!game;
+    const held = (pair: string[]) => Number(this.keys.has(pair[0]) || this.keys.has(pair[1]));
+    const dx = this.pad[0] || held(right) - held(left);
+    const dy = this.pad[1] || held(down) - held(up);
+    if (game && !this.target) {
+      // The camera can move under a stationary mouse or finger.
+      if (this.stroke.active || performance.now() >= this.rowAt) this.trackRow();
+      const build = this.stroke.take(game, p);
+      if (build) return { ...build, dx, dy, fire: this.keys.has("Space") ? 2 : 0 };
+    }
     const point =
       consume && this.target
         ? this.target.point

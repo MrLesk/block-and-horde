@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { S } from "../src/game.ts";
+
+// Use the rendered canvas bounds, including the portrait camera crop.
+export function tileAt(page, x, y) {
+  return page.evaluate(
+    ([dx, dy]) => {
+      const { arena, game } = lab;
+      const rect = arena.canvas.getBoundingClientRect();
+      const p = game.w.players[0];
+      return {
+        x: rect.left + ((p.x + dx - arena.x) * rect.width) / arena.canvas.width,
+        y: rect.top + ((p.y + dy - arena.y) * rect.height) / arena.canvas.height,
+      };
+    },
+    [x * S, y * S],
+  );
+}
+
+export async function desktopRows(page) {
+  const waitWood = (wood) => page.waitForFunction((n) => lab.game.w.wood === n, wood);
+  const move = async (x, y) => {
+    const p = await tileAt(page, x, y);
+    await page.mouse.move(p.x, p.y);
+  };
+  await page.keyboard.press("7");
+  await move(-3, -2);
+  await page.mouse.down();
+  await waitWood(22);
+  await move(3, -2);
+  await move(-3, -2);
+  await page.mouse.up();
+  await waitWood(10);
+  assert.deepEqual(
+    await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
+    [39, 40, 41, 42, 43, 44, 45].map((x) => [x, 28]),
+  );
+  await page.keyboard.press("2");
+  await move(-2, 2);
+  await page.mouse.down({ button: "right" });
+  await move(0, 2);
+  await page.mouse.up({ button: "right" });
+  await waitWood(4);
+  assert.equal(await page.locator("#item").textContent(), "Pulse");
+  assert.equal(await page.evaluate(() => lab.controls.manual), false);
+  // A blur during a hold must not keep building under the cursor.
+  await move(1, 2);
+  await page.mouse.down({ button: "right" });
+  await waitWood(2);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await move(2, 2);
+  await page.mouse.up({ button: "right" });
+  const tick = await page.evaluate(() => lab.game.w.tick);
+  await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
+  assert.equal(await page.evaluate(() => lab.game.w.wood), 2);
+
+  // With every item unlocked, buttons, number keys and cycling must agree.
+  await page.evaluate(() => {
+    lab.launch();
+    Object.assign(lab.game.w, { wave: 6, intermission: 0, spawning: 1, countdown: 99999 });
+    lab.game.w.players[0].shells = 1;
+  });
+  await page.locator('#weapons [data-slot="9"]:not(.locked)').waitFor();
+  const names = [
+    "Pistol",
+    "Pulse",
+    "Grenade",
+    "Shotgun",
+    "Bazooka",
+    "Minigun",
+    "Barricade",
+    "Fortified wall",
+    "Spike wall",
+    "Blast wall",
+  ];
+  const selected = () => page.locator("#item").textContent();
+  for (const [i, name] of names.entries()) {
+    await page.keyboard.press(String((i + 1) % 10));
+    assert.equal(await selected(), name);
+  }
+  for (const name of names) {
+    await page.keyboard.press("BracketRight");
+    assert.equal(await selected(), name);
+  }
+  await page.keyboard.press("Numpad4");
+  assert.equal(await selected(), "Shotgun");
+  await page.mouse.click(830, 340);
+  await page.waitForFunction(() => document.getElementById("item").textContent === "Pulse");
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const { slot, gun, shells, rockets, belt } = lab.game.w.players[0];
+      return [slot, gun, shells, rockets, belt];
+    }),
+    [1, 1, 0, 5, 180],
+  );
+  await page.evaluate(() => lab.launch());
+  console.log("Desktop drag, right-drag, interruption, all ten slots and shotgun fallback passed");
+}

@@ -22,7 +22,7 @@ The first wave sends 38 Walkers per player. With two friends that’s **114 zomb
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
-Every four team kills earn a plank until your reserve is full. Between waves you have eight seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
+Every four team kills earn a plank until your reserve is full. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 ![Walkers, Runners, Brutes, Armored zombies and Ravagers, in order of appearance.](article/horde.svg)
 
@@ -219,7 +219,7 @@ The transfer includes health, supplies and the last control the east used. The w
 
 Your browser **predicts** your movement as soon as you touch the stick or press a key. When a reply arrives, it starts with the confirmed position and plays back any newer controls. If a wall got in the way, you may see a small correction.
 
-The camera asks for changes to **map blocks**, each seven tiles wide and six high. It asks for the screen plus a margin, even when a boundary runs through the middle. If you go down, the camera can follow a friend across the arena.
+The camera asks for changes to **map blocks**, each seven tiles wide and six high. It asks for the screen plus a margin, even when a boundary runs through the middle. If you go down, you see the fight around you for four seconds. Then the camera follows a friend, even across the arena. A quick revive cancels the countdown.
 
 ![A camera follows a living teammate. A light margin surrounds the visible map blocks. A separate block tracks the downed player.](article/watch.svg)
 
@@ -310,4 +310,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 11 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 12 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

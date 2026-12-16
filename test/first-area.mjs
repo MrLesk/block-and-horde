@@ -2,6 +2,7 @@
 // admit a player in build time, grow in combat and lose the room owner.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 import { instrument } from "./rtc.mjs";
 import { driveCommand } from "./workload.ts";
@@ -232,16 +233,11 @@ try {
     await checkRelayIcons();
   }
   // Place a single block and salvage it during the opening time.
-  const { x, y, count, wood } = await guest.evaluate(() => {
-    const { arena, game } = lab,
-      p = game.w.players[0];
-    return {
-      x: ((p.x + 60 - arena.x) * innerWidth) / arena.canvas.width,
-      y: ((p.y + 24 - arena.y) * innerHeight) / arena.canvas.height,
-      count: game.w.walls.length,
-      wood: game.w.wood,
-    };
-  });
+  const { x, y } = await tileAt(guest, 5, 2);
+  const { count, wood } = await guest.evaluate(() => ({
+    count: lab.game.w.walls.length,
+    wood: lab.game.w.wood,
+  }));
   await guest.keyboard.press("KeyB");
   await guest.mouse.click(x, y);
   await host.waitForFunction(
@@ -255,9 +251,27 @@ try {
     ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.wood === wood - 1,
     { count, wood },
   );
+  // The host is two tiles south and east of this guest. Pass one row below.
+  const from = await tileAt(guest, -2, 3),
+    to = await tileAt(guest, 2, 3);
+  await guest.mouse.move(from.x, from.y);
+  await guest.mouse.down();
+  await guest.mouse.move(to.x, to.y);
+  await guest.mouse.up();
+  await Promise.all(
+    [host, guest].map((p) =>
+      p.waitForFunction(
+        ({ count, wood }) =>
+          lab.game.w.walls.length === count + 5 && lab.game.w.wood === wood - 11 && lab.game.w.wave === 0,
+        { count, wood },
+      ),
+    ),
+  );
   await guest.keyboard.press("Escape");
   assert.equal(await guest.evaluate(() => lab.view === "game" && !lab.controls.build), true);
-  console.log("PASS a guest built and salvaged a barricade before the first wave");
+  console.log(
+    "PASS a guest built and salvaged a barricade, then dragged a five-block row before the first wave",
+  );
   if (args.includes("--lost-save")) await loseReceipt(2);
   await guest.keyboard.down("a");
   await guest.waitForTimeout(330);

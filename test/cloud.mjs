@@ -88,7 +88,7 @@ try {
   if (touch) {
     await guest.tap("#touchbuild");
   } else {
-    await guest.keyboard.press("3");
+    await guest.keyboard.press("7");
   }
   assert.equal(await guest.locator("#item").textContent(), "Barricade");
   if (touch) await guest.touchscreen.tap(195, 485);

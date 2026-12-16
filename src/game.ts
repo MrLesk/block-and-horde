@@ -9,7 +9,7 @@ export const HZ = 30,
   CX = COLS / 2,
   CY = ROWS / 2;
 export const OPENING_TICKS = 15 * HZ,
-  BREAK_TICKS = 8 * HZ;
+  BREAK_TICKS = 10 * HZ;
 export const CRATE_TICKS = 12 * HZ,
   CRATE_GAP = 8 * HZ,
   CRATE_HEALTH = 25,
@@ -130,6 +130,8 @@ export type Slot = Gun | Structure | typeof GRENADE;
 export type Gun = typeof PISTOL | typeof PULSE | typeof SHOTGUN | typeof BAZOOKA | typeof MINIGUN;
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
 export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
+// Slot IDs stay stable in saved games and on the wire. This is the order players see.
+export const toolbar: readonly Slot[] = [PISTOL, PULSE, GRENADE, SHOTGUN, BAZOOKA, MINIGUN, ...defenseSlots];
 export const isStructure = (slot?: Slot): slot is Structure =>
   slot !== undefined && "cost" in equipment[slot];
 export const isSlot = (value: unknown): value is Slot =>
@@ -139,10 +141,14 @@ export const hasSupply = (p: Player, slot: Slot) => {
   const item = equipment[slot];
   return !("stock" in item) || p[item.stock] > 0;
 };
-// Later unlocks take priority. Grenades and defenses always need an explicit selection.
-const gunPriority: readonly Gun[] = [MINIGUN, BAZOOKA, SHOTGUN, PULSE];
-export function bestGun(p: Player, completed: number): Gun {
-  return gunPriority.find((gun) => equipment[gun].after <= completed && hasSupply(p, gun)) ?? PISTOL;
+// Step down without wrapping. A held trigger must never select a grenade.
+export function lowerGun(p: Player, from: Slot, completed: number): Gun {
+  for (let i = toolbar.indexOf(from) - 1; i >= 0; i--) {
+    const slot = toolbar[i];
+    if (slot !== GRENADE && !isStructure(slot) && equipment[slot].after <= completed && hasSupply(p, slot))
+      return slot;
+  }
+  return PISTOL;
 }
 // The controls and network encoder also need to know if a shot can fire this tick.
 export const cooldownStep = (p: Player) => (p.rapid ? 2 : 1);
@@ -746,7 +752,11 @@ export class Game {
       for (let u = grid(x - 4); u <= grid(x + 4); u++)
         for (let v = grid(y - 4); v <= grid(y + 4); v++) {
           const i = idx(u, v);
-          if (!inMap(u, v) || terrain[i] || this.barriers[i] || this.crowd[i]) return false;
+          if (!inMap(u, v) || terrain[i] || this.barriers[i]) return false;
+          // Knockback can put a zombie on a tile already touching the player's
+          // edge. Block movement into it, but let the player retreat or slide off.
+          if (this.crowd[i] && ((u - grid(p.x)) * (x - p.x) > 0 || (v - grid(p.y)) * (y - p.y) > 0))
+            return false;
         }
       return true;
     };
@@ -866,7 +876,7 @@ export class Game {
       uy = ay / len;
     p.cool = c.fire === 2 ? item.auto : item.manual;
     if ("stock" in item && --p[item.stock] === 0) {
-      p.gun = bestGun(p, cleared(w));
+      p.gun = lowerGun(p, gun, cleared(w));
       if (p.slot === gun) p.slot = p.gun;
     }
     if (gun === BAZOOKA) {
@@ -1055,7 +1065,7 @@ export class Game {
       return;
     }
     p.grenades--;
-    if (!p.grenades && p.slot === GRENADE) p.slot = p.gun = bestGun(p, cleared(this.w));
+    if (!p.grenades && p.slot === GRENADE) p.slot = p.gun = lowerGun(p, GRENADE, cleared(this.w));
     const target = grenadeTarget(p, c);
     this.w.grenades.push({
       who: p.id,
@@ -1363,7 +1373,7 @@ export class Game {
         this.move(p, c);
         return;
       }
-      p.slot = hasSupply(p, c.slot) ? c.slot : bestGun(p, cleared(w));
+      p.slot = hasSupply(p, c.slot) ? c.slot : lowerGun(p, c.slot, cleared(w));
       if (p.slot !== GRENADE && !isStructure(p.slot)) p.gun = p.slot;
     }
     if (!preview) {
