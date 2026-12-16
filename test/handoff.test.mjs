@@ -1,7 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
-import { BALLOT_WINDOW, VOTE_MS } from "../src/session.ts";
+import { Room } from "../src/room.ts";
+import { BALLOT_WINDOW, FENCE_MS, VOTE_MS } from "../src/session.ts";
+
+test("a departing host's reconnect deadline cannot close the next host's link", (t) => {
+  const previous = globalThis.window;
+  globalThis.window = globalThis;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const room = new Room(true, "TEST23", {}, {});
+  room.debug = true;
+  room.id = room.leaderId = 2;
+  room.term = 1;
+  room.passing = { request: 1, target: 1, sent: true };
+  // P1 and P3 have seen the switch and closed their old channels.
+  // P2 is still the host until its confirmation arrives.
+  room.waitForReturn(1, FENCE_MS);
+  room.waitForReturn(3, FENCE_MS);
+  t.mock.timers.tick(100);
+  room.changeLeader({ type: "leader", term: 2, id: 1 });
+  assert.equal(room.host, false);
+  const upstream = { online: true, pc: { close: () => assert.fail("dropped the new host") } };
+  room.peers.set(1, upstream);
+  t.mock.timers.tick(FENCE_MS);
+  assert.equal(room.peers.get(1), upstream);
+  assert.equal(room.reconnecting(3), false);
+});
 
 test("a planned host change needs a complete, ready debug room from one term", () => {
   const owner = { session: "one", id: 1, term: 3, counter: 4, version: 10, debug: true, proof: "first" };

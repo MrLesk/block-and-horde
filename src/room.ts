@@ -907,6 +907,10 @@ export class Room {
       (this.host && (!this.passing?.sent || s.id !== this.passing.target))
     )
       return;
+    // A faster guest can close its old channel before the outgoing host
+    // hears the decision. Retire that host's recovery timers before we
+    // reuse link 1 for the new upstream, or a stale drop(1) cuts it off.
+    this.clearRecoveries();
     this.clearPass();
     this.passError = "";
     this.authority.reset();
@@ -1828,6 +1832,15 @@ export class Room {
     clearTimeout(this.recovering.get(id));
     this.recovering.delete(id);
   }
+  private clearRecoveries() {
+    for (const timer of this.recovering.values()) clearTimeout(timer);
+    this.recovering.clear();
+    this.attempts.clear();
+    this.checked.clear();
+    this.unsignaled.clear();
+    this.avoid.clear();
+    this.pendingReleases.clear();
+  }
   private waitForReturn(id: number, timeout: number) {
     this.cancelRecovery(id);
     this.recovering.set(
@@ -1945,7 +1958,7 @@ export class Room {
     this.paths.clear();
     this.repairs.clear();
     this.batch.reset();
-    for (const id of this.recovering.keys()) this.cancelRecovery(id);
+    this.clearRecoveries();
     for (const id of this.peers.keys()) this.drop(id);
     this.tabs?.close();
     if (disconnected) this.socket?.close();
