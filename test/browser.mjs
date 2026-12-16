@@ -3,6 +3,7 @@ import { chromium, firefox, webkit } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { serve } from "../scripts/serve.mjs";
+import { checkKeyboard } from "./keyboard.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
@@ -97,34 +98,7 @@ try {
   assert.equal(await a.locator("#number").textContent(), "Build time");
   assert.match(await a.locator("#left").textContent(), /Wave 1 in 1\ds/);
   const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
-  // Hold into the top wall and omit W's release. A new direction wins,
-  // even when an old repeat arrives or WASD and arrows are mixed.
-  await a.keyboard.down("KeyW");
-  await a.waitForFunction(() => lab.game.w.players[0].y === 318);
-  await a.keyboard.down("KeyS");
-  await a.keyboard.down("KeyW");
-  await a.waitForFunction(() => lab.game.w.players[0].y > 321);
-  assert.equal((await command()).dy, 1);
-  await a.keyboard.up("KeyS");
-  assert.equal((await command()).dy, 0);
-  await a.keyboard.up("KeyW");
-  await a.keyboard.down("ArrowLeft");
-  await a.keyboard.down("KeyW");
-  await a.keyboard.down("KeyD");
-  await a.keyboard.down("ArrowDown");
-  const diagonal = await command();
-  assert.deepEqual([diagonal.dx, diagonal.dy], [1, 1]);
-  await a.keyboard.up("KeyD");
-  await a.keyboard.up("ArrowDown");
-  const stopped = await command();
-  assert.deepEqual([stopped.dx, stopped.dy], [0, 0]);
-  await a.keyboard.up("ArrowLeft");
-  await a.keyboard.up("KeyW");
-  await a.keyboard.down("KeyW");
-  await a.keyboard.press("Meta");
-  assert.equal((await command()).dy, 0);
-  await a.keyboard.up("KeyW");
-  await a.evaluate(() => lab.launch());
+  await checkKeyboard(a);
   // The left button can be released without a pointerup while the right is down.
   await a.mouse.move(840, 350);
   await a.mouse.down();

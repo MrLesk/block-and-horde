@@ -43,6 +43,16 @@ export async function checkTouchActions(browser) {
     );
   };
   try {
+    await page.addInitScript(() => {
+      for (const event of ["pointerup", "lostpointercapture", "touchend", "pointercancel", "touchcancel"])
+        window.addEventListener(
+          event,
+          (e) => {
+            if (window.dropRelease) e.stopImmediatePropagation();
+          },
+          true,
+        );
+    });
     await page.goto("http://127.0.0.1:" + server.address().port);
     await tap("[data-act=solo]");
     // Check targeting against the real camera crop on a short portrait screen.
@@ -134,6 +144,21 @@ export async function checkTouchActions(browser) {
       assert.equal((await preview()).fire, 1);
       await touch("touchEnd");
       await neutral();
+      // Even if all release notifications are lost, the browser drops
+      // pointer capture. Check each stick independently on the next read.
+      await page.evaluate(() => {
+        window.dropRelease = true;
+        const pad = document.getElementById("stick");
+        pad.addEventListener("pointerdown", (e) => (window.moveFinger = e.pointerId), { once: true });
+      });
+      await touch("touchStart", right, shooting);
+      assert.equal((await preview()).dx, 1);
+      await page.evaluate(() => document.getElementById("stick").releasePointerCapture(window.moveFinger));
+      assert.equal((await preview()).dx, 0);
+      assert.equal((await preview()).fire, 1);
+      await touch("touchEnd");
+      await neutral();
+      await page.evaluate(() => (window.dropRelease = false));
       await touch("touchStart", right);
       assert.equal((await preview()).dx, 1);
       await page.setViewportSize({ width: 844, height: 390 });
@@ -149,6 +174,7 @@ export async function checkTouchActions(browser) {
       [568, 320],
     ]) {
       await page.setViewportSize({ width, height });
+      await settle();
       for (const [first, second] of [
         ["#unlock", "#salvage"],
         ["#unlock", "#wave"],

@@ -93,6 +93,10 @@ function bindHold(element: HTMLElement, finish: (up?: PointerEvent) => void) {
     get id() {
       return id;
     },
+    check() {
+      // Capture is released by the browser even if every end event is lost.
+      if (id !== null && !element.hasPointerCapture(id)) end();
+    },
     start(e: PointerEvent) {
       if (id !== null) {
         // A new press can reuse the ID of a gesture whose release was lost.
@@ -163,7 +167,7 @@ function bindStick(
   pad.onpointermove = (e) => {
     if (hold.id === e.pointerId) move(e);
   };
-  return hold.cancel;
+  return hold;
 }
 
 export class Controls {
@@ -183,8 +187,53 @@ export class Controls {
   }
   private stickAim: Point | null = null;
   private releasedAim: Point | null = null;
-  private resetMove: () => void;
-  private resetAim: () => void;
+  private moveStick: ReturnType<typeof bindHold>;
+  private aimStick: ReturnType<typeof bindHold>;
+  // Browsers cannot poll W/A/S/D. Use a sustained stream of repeats only
+  // when a single key owns it. Another key can stop OS repeat on a real hold.
+  private repeating = "";
+  private repeats = 0;
+  private lastRepeat = 0;
+  private repeatGap = 0;
+  private expiry = Infinity;
+  private lastRead = 0;
+  private stopRepeats() {
+    this.repeating = "";
+    this.repeats = this.repeatGap = 0;
+    this.expiry = Infinity;
+  }
+  private observeRepeat(code: string) {
+    if (this.keys.size !== 1 || !this.keys.has(code)) return this.stopRepeats();
+    const now = performance.now();
+    const gap = now - this.lastRepeat;
+    if (this.repeating !== code || gap > 250) {
+      this.stopRepeats();
+      this.repeating = code;
+    } else {
+      this.repeatGap = Math.max(this.repeatGap, gap);
+      if (++this.repeats >= 2) this.expiry = now + Math.max(600, 6 * this.repeatGap);
+    }
+    this.lastRepeat = now;
+  }
+  private checkHolds() {
+    this.moveStick.check();
+    this.aimStick.check();
+    this.press.check();
+    if (this.keys.size === 0) return;
+    if (!document.hasFocus()) {
+      this.keys.clear();
+      this.stopRepeats();
+      return;
+    }
+    const now = performance.now();
+    // A long frame can delay queued input. Require fresh repeat evidence.
+    if (now - this.lastRead > 250) this.stopRepeats();
+    else if (now >= this.expiry) {
+      this.keys.delete(this.repeating);
+      this.stopRepeats();
+    }
+    this.lastRead = now;
+  }
   slot: Slot = PISTOL;
   gun: Gun = PISTOL;
   wall: Structure = BARRICADE;
@@ -274,7 +323,7 @@ export class Controls {
         // A two-finger pinch on the map should never spend supplies.
         if (this.ground) return this.press.cancel();
         if (!this.press.start(e)) return;
-        this.resetAim();
+        this.aimStick.cancel();
         this.ground = true;
         if (this.build && !this.salvage) this.rowAt = performance.now() + 300;
         move(e);
@@ -292,6 +341,7 @@ export class Controls {
     });
     window.addEventListener("keydown", (e) => {
       if (!active()) return;
+      if (!e.repeat || e.code !== this.repeating) this.stopRepeats();
       if (e.metaKey || e.ctrlKey || e.altKey) {
         this.keys.clear();
         return;
@@ -300,7 +350,7 @@ export class Controls {
       if (e.code === "Space" && this.touch) return;
       const reverse = opposite.get(e.code);
       if (reverse || e.code === "Space") e.preventDefault();
-      if (e.repeat) return;
+      if (e.repeat) return this.observeRepeat(e.code);
       if (reverse) for (const key of reverse) this.keys.delete(key);
       if (reverse || e.code === "Space") this.keys.add(e.code);
       unlock();
@@ -339,19 +389,27 @@ export class Controls {
     window.addEventListener(
       "keyup",
       (e) => {
-        if (e.key === "Meta" || e.key === "Alt" || e.key === "Control") this.keys.clear();
+        this.stopRepeats();
+        if (
+          e.key === "Meta" ||
+          e.key === "Alt" ||
+          e.key === "Control" ||
+          !e.code ||
+          e.code === "Unidentified"
+        )
+          this.keys.clear();
         else this.keys.delete(e.code);
       },
       true,
     );
     window.addEventListener("blur", () => this.clear());
-    this.resetMove = bindStick("stick", active, (x, y) => {
+    this.moveStick = bindStick("stick", active, (x, y) => {
       const length = Math.max(1, Math.hypot(x, y));
       this.pad[0] = Math.abs(x / length) > 0.36 ? Math.sign(x) : 0;
       this.pad[1] = Math.abs(y / length) > 0.36 ? Math.sign(y) : 0;
     });
     let bounds: { up: number; down: number } | null = null;
-    this.resetAim = bindStick(
+    this.aimStick = bindStick(
       "attack",
       () => active() && !this.ground,
       (x, y, dragged) => {
@@ -418,10 +476,11 @@ export class Controls {
   }
   clear() {
     this.keys.clear();
+    this.stopRepeats();
     this.press.cancel();
     this.stroke.cancel();
-    this.resetMove();
-    this.resetAim();
+    this.moveStick.cancel();
+    this.aimStick.cancel();
     this.releasedAim = null;
     this.tap = 0;
     this.target = null;
@@ -462,7 +521,7 @@ export class Controls {
     }
     if (this.touch || this.build || slot === GRENADE) {
       this.press.cancel();
-      this.resetAim();
+      this.aimStick.cancel();
     }
     this.tap = 0;
   }
@@ -486,6 +545,7 @@ export class Controls {
   }
   // Preview reads omit the game so they never consume a pending tap or tile.
   read(p: Player, game?: Game): Command {
+    this.checkHolds();
     const consume = !!game;
     const held = (pair: string[]) => Number(this.keys.has(pair[0]) || this.keys.has(pair[1]));
     const dx = this.pad[0] || held(right) - held(left);
