@@ -1,6 +1,20 @@
 // Only the label travels to other players. Addresses stay in the local browser.
 export type Path = "lan" | "online" | "relayed" | "direct";
 
+// An explicit departure is sent on the room channel. Stop consuming game
+// packets immediately, but allow that notice to reach the other browsers
+// before closing their connections. WebKit can otherwise report an async
+// send error on a channel which still appears open at the other end.
+export function closeAfterLeave(pc: RTCPeerConnection, channel?: RTCDataChannel) {
+  if (channel?.readyState !== "open") return pc.close();
+  const timer = window.setTimeout(() => pc.close(), 350);
+  channel.onmessage = channel.onerror = null;
+  channel.onclose = () => {
+    clearTimeout(timer);
+    pc.close();
+  };
+}
+
 export const isPath = (value: unknown): value is Path =>
   typeof value === "string" && Object.hasOwn(badges, value);
 

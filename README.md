@@ -16,7 +16,7 @@ Open [the live game](https://blockandhorde.com/) on both devices for co-op. For 
 
 Open the [Field guide](https://blockandhorde.com/#guide) next to **How to play** to compare zombies, weapons and defenses. Select any row for a larger preview and a tip. Copy the address to share that entry. The guide also works offline.
 
-Every run starts with **15 seconds of Build Time**. Use the team's 12 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. Later breaks last eight seconds.
+A regular run starts with **15 seconds of Build Time**. Use the team's 12 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. Later breaks last eight seconds.
 
 Use the music note to turn the soundtrack on or off. The speaker controls sound effects. Both switches are also in the pause menu. The browser remembers each setting separately.
 
@@ -133,6 +133,20 @@ LAN detection is an estimate based on the [connection the browser selected](http
 Each wave counts the highest number of simultaneous players so far. A new peak adds pressure to the remaining wave immediately. Departures take effect at the start of the next wave. A replacement filling a vacant place cannot increase the same wave twice. Downed players count until they leave and can revive beside a teammate or at the next break.
 
 The results show the wave reached, team kills, time and local best. **Copy result** lets groups compare runs. Scores are local and unverified.
+
+### Try a host handoff
+
+Open [Debug room](https://blockandhorde.com/#debug) from **Play co-op** or use [the local server](http://127.0.0.1:5173/#debug) with `npm run dev`. This requires the room service. The offline HTML file cannot switch hosts.
+
+1. Choose **Quick test** for two moving test players on this device. Choose **Invite friends** to use a code, link or QR instead. Everyone joining that room gets the debug tools.
+2. Walk across a dotted border. **A2 / P3** means player 3 runs area 2. The overview shows the whole map, your camera and the players in view. **Input via** shows which player receives your controls. This can stay the same when you cross a border.
+3. Use **Pass** beside a player to give them hosting. Everyone keeps their seat. Pass back to yourself or use **Drop host** on a local test player to watch the others choose a replacement. **Drop** can also disconnect an area owner. Only the device that created a test player can disconnect it. To test a real host leaving, close its tab.
+4. To simulate a missing host, pass to a test player and choose **Cut host link**. The room waits about nine seconds to give the missing host a chance to reconnect before picking a new one.
+5. Add test players to watch the map split again. You can have up to four local test players. Check **Room events** for the order of changes and the time until play resumes. **Pause → Area map → Save report** downloads a snapshot of the area owners, backups and workload.
+
+Press **F8** or tap **Debug** to open the panel. The host can start the first wave at any time during five minutes of build time. Debug runs leave your best score alone. Each test player has its own WebRTC connections and runs the same game code as a guest. They share the browser's hardware and disappear together if you close the tab. Use separate devices to measure network performance.
+
+Debug rooms can split with three players and request another area at four and five players. The usual speed and connection checks still apply. The live stats show this player's area traffic and simulation ticks per second. A **term** counts changes of host. The **map** number changes when the room issues a new area assignment.
 
 ## Develop
 
@@ -273,6 +287,8 @@ npm run bench
 npm run bench:balance
 npx playwright install chromium
 npm run test:browser
+npm run test:debug
+npm run test:debug -- --worker
 npm run test:coordinator
 npm run test:share
 npm run test:map

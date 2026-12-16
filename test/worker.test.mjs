@@ -13,10 +13,17 @@ async function signaling(t, turn = false) {
     await worker.dispose();
   });
   const origin = (await worker.ready).origin;
-  function connect(role, code = "UTH234", from = origin, version = 1, token) {
+  function connect(role, code = "UTH234", from = origin, version = 1, token, debug = false) {
     // Keep the emulator's TCP teardown short. The WebSocket close code is still checked below.
     const ws = new WebSocket(
-      origin.replace("http:", "ws:") + "/signal?room=" + code + "&role=" + role + "&v=" + version,
+      origin.replace("http:", "ws:") +
+        "/signal?room=" +
+        code +
+        "&role=" +
+        role +
+        "&v=" +
+        version +
+        (debug ? "&debug=1" : ""),
       token ? ["bh5." + token] : [],
       {
         origin: from,
@@ -162,9 +169,10 @@ test("guests arriving together get unique IDs, scoped to their room", { timeout:
 
 const sdp = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
 const send = (ws, message) => ws.send(JSON.stringify(message));
-async function negotiate(host, guest, id) {
-  const offer = { type: "offer", id, sdp },
-    answer = { type: "answer", id, sdp };
+async function negotiate(host, guest, id, term) {
+  const generation = term ? { term } : {};
+  const offer = { type: "offer", id, sdp, ...generation },
+    answer = { type: "answer", id, sdp, ...generation };
   const getOffer = next(guest);
   send(host, offer);
   assert.deepEqual(await getOffer, offer);
@@ -371,6 +379,60 @@ async function registered(connect, host, code) {
   assert.equal((await registered).type, "standby");
   return { guest, ready };
 }
+
+test("only the current debug host can pass a live room and keep its seat", { timeout: 8000 }, async (t) => {
+  const { connect } = await signaling(t);
+  const normal = connect("host", "GAME23", undefined, GAME_VERSION);
+  assert.equal((await next(normal)).debug, undefined);
+  const { guest: plain } = await registered(connect, normal, "GAME23");
+  const arrival = next(normal);
+  send(normal, { type: "pass", id: 2, count: 2 });
+  const extra = connect("join", "GAME23", undefined, GAME_VERSION, undefined, true);
+  assert.equal((await next(extra)).debug, undefined);
+  assert.equal((await arrival).type, "hello");
+  plain.close(1000);
+
+  const a = connect("host", "LAB234", undefined, GAME_VERSION, undefined, true);
+  const first = await next(a);
+  assert.ok(first.debug);
+  const { guest: b, ready } = await registered(connect, a, "LAB234");
+  assert.ok(ready.debug);
+  const pass = { type: "pass", id: 2, count: 2 };
+  const busy = next(a);
+  send(b, pass);
+  send(a, { ...pass, count: 3 });
+  assert.equal((await busy).type, "busy");
+  const ack = next(b);
+  send(b, { type: "standby", compact: true, detach: true });
+  assert.ok((await ack).detach);
+  const notHere = next(a);
+  send(a, pass);
+  assert.equal((await notHere).type, "busy");
+  const returning = next(a);
+  const guest = connect("join", "LAB234", undefined, GAME_VERSION, ready.token);
+  assert.equal((await next(guest)).type, "resumed");
+  assert.equal((await returning).type, "return");
+  const elected = next(guest),
+    demoted = next(a);
+  send(a, pass);
+  assert.deepEqual(await elected, { type: "leader", term: 1, id: 2, members: [1], compact: true });
+  assert.equal((await demoted).id, 2);
+  await negotiate(guest, a, 1, 1);
+  const done = next(a);
+  send(a, { type: "standby", term: 1, compact: true, detach: true });
+  assert.ok((await done).detach);
+  const woke = next(guest);
+  const back = connect("join", "LAB234", undefined, GAME_VERSION, first.token);
+  const seat = await next(back);
+  assert.equal(seat.id, 1);
+  assert.equal(seat.leader, 2);
+  assert.equal((await woke).id, 1);
+  const lead = next(back),
+    becomeGuest = next(guest);
+  send(guest, { ...pass, id: 1, term: 1 });
+  assert.deepEqual(await lead, { type: "leader", term: 2, id: 1, members: [2], compact: true });
+  assert.equal((await becomeGuest).term, 2);
+});
 
 test(
   "a detached guest keeps a private seat until the owner reports a WebRTC departure",

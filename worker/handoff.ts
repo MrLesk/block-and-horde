@@ -15,6 +15,7 @@ export type Peer = {
   playing?: boolean;
   digest?: number;
   version?: number;
+  debug?: true;
   restarts?: number;
   phase?: "offer" | "answer" | "negotiated" | "issuing" | "turn-offer" | "turn-answer" | "done";
   term?: number;
@@ -57,6 +58,7 @@ export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
     if (entry === carrier) {
       next.counter = owner.counter;
       next.version = owner.version;
+      if (owner.debug) next.debug = true;
       next.vacancy = {
         former,
         electors: members.length,
@@ -172,13 +174,60 @@ function chooseLeader(all: Endpoint[]) {
 function promote(owner: Peer, all: Endpoint[], setup: Setup) {
   const leader = chooseLeader(all);
   if (!leader || !owner.vacancy) return;
+  return install(owner, leader, all, setup);
+}
+
+// A planned transfer is different from a failed host. Everyone, including
+// the original owner, keeps their seat. Reject the entire request if anyone
+// is still joining or disconnected. Never accept an ID as proof of ownership.
+export function passHost(owner: Peer, all: Endpoint[], setup: Setup, target: number, count: number) {
+  if (
+    !owner.debug ||
+    owner.counter === undefined ||
+    owner.vacancy ||
+    owner.id === target ||
+    all.length !== count ||
+    !all.some((e) => e.peer.id === owner.id && e.peer.counter === owner.counter) ||
+    all.some(
+      ({ peer: p }) =>
+        p.session !== owner.session ||
+        p.term !== owner.term ||
+        (p.id !== owner.id && (!p.standby || (p.phase !== "negotiated" && p.phase !== "done"))),
+    )
+  )
+    return false;
+  const leader = all.find((e) => e.peer.id === target);
+  if (!leader) return false;
+  return install({ ...owner, term: (owner.term ?? 0) + 1 }, leader, all, setup, owner.id);
+}
+
+function install(owner: Peer, leader: Endpoint, all: Endpoint[], setup: Setup, former?: number) {
   const survivors = all.filter((p) => p !== leader);
-  const members = survivors.filter((p) => p.peer.standby).map((p) => p.peer.id);
+  // A forwarding guest uses key 1 for its own upstream link. Keep the
+  // original player on a direct link after a debug handoff, even in a
+  // room large enough to have forwarding guests.
+  if (owner.debug) {
+    const first = survivors.findIndex((p) => p.peer.id === 1);
+    if (first > 0) survivors.unshift(...survivors.splice(first, 1));
+  }
+  const members = survivors.filter((p) => p.peer.standby || p.peer.id === former).map((p) => p.peer.id);
   const { term, counter, version, session } = owner;
   const id = leader.peer.id;
   // Pending guests get their own initial state after the checkpoint.
   const compact = all.every((p) => (p.peer.standby ? p.peer.compact : (version ?? 1) >= 5));
-  leader.save({ session, id, term, counter, version, token: leader.peer.token, since: Date.now() });
+  const options = owner.debug
+    ? { debug: true as const, proof: leader.peer.proof, grants: leader.peer.grants }
+    : {};
+  leader.save({
+    session,
+    id,
+    term,
+    counter,
+    version,
+    token: leader.peer.token,
+    since: Date.now(),
+    ...options,
+  });
   leader.send({ type: "leader", term, id, members, compact });
   for (const guest of survivors) {
     const next = {
@@ -189,8 +238,9 @@ function promote(owner: Peer, all: Endpoint[], setup: Setup) {
       token: guest.peer.token,
       proof: guest.peer.proof,
       grants: guest.peer.grants,
-      standby: guest.peer.standby,
-      compact: guest.peer.compact,
+      standby: guest.peer.id === former || guest.peer.standby,
+      compact: guest.peer.id === former || guest.peer.compact,
+      ...(owner.debug ? { debug: true as const } : {}),
     } as const;
     guest.save(next);
     guest.send({ type: "leader", term, id, ...setup });

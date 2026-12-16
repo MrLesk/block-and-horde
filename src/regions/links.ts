@@ -1,4 +1,5 @@
 import { Writer, Reader, MAX_FRAME } from "./codec.ts";
+import { closeAfterLeave } from "../connection.ts";
 import type { Directory } from "./layout.ts";
 import type { Room } from "../room.ts";
 
@@ -518,7 +519,7 @@ export class Links {
     this.blocked.add(id);
     this.hooks.lost(id);
   }
-  remove(id: number) {
+  remove(id: number, leaving = false) {
     this.blocked.delete(id);
     this.streams.delete(id);
     this.slow.delete(id);
@@ -528,14 +529,15 @@ export class Links {
     if (!link) return;
     this.peers.delete(id);
     clearTimeout(link.deadline);
-    link.pc.close();
+    if (leaving) closeAfterLeave(link.pc, link.channel);
+    else link.pc.close();
   }
-  close() {
+  close(leaving = false) {
     this.closed = true;
     this.suspend();
     this.room = undefined;
     clearTimeout(this.timer);
     this.timer = 0;
-    for (const id of this.peers.keys()) this.remove(id);
+    for (const id of this.peers.keys()) this.remove(id, leaving);
   }
 }

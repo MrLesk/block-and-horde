@@ -19,7 +19,7 @@ import {
   type Sample,
   type Step,
 } from "./wire.ts";
-import { directWait, isPath, selectedPath, type Path } from "./connection.ts";
+import { closeAfterLeave, directWait, isPath, selectedPath, type Path } from "./connection.ts";
 import { cleanName, PlayerNames } from "./names.ts";
 import { decodePulse } from "./area-routing.ts";
 import { PlacementObserver } from "./placement-observer.ts";
@@ -31,6 +31,8 @@ import { collectCandidates, discoveryServers } from "./regions/links.ts";
 import { SHARD_RESULT } from "./shards.ts";
 declare const __SIGNAL__: string, __STUN__: string;
 export type Packet =
+  | { type: "preparePass"; request: number }
+  | { type: "passReady"; request: number; unavailable?: true }
   | { type: "input"; command: Sample }
   | { type: "sync" }
   | { type: "lobby"; count: number }
@@ -81,6 +83,8 @@ type Link = {
 };
 export type Signal = {
   type:
+    | "pass"
+    | "busy"
     | "ready"
     | "hello"
     | "bye"
@@ -97,6 +101,8 @@ export type Signal = {
     | "resumed"
     | "check";
   token?: string;
+  debug?: true;
+  count?: number;
   standby?: boolean;
   detach?: boolean;
   term?: number;
@@ -110,6 +116,7 @@ export type Signal = {
 };
 type Control = Signal | { type: "attached" | "detached" | "lost" | "quality"; id: number; path?: Path };
 type Callbacks = {
+  debug?: boolean;
   regions?: RegionCallbacks;
   action?: (event: Transition) => void;
   paused?: () => boolean;
@@ -139,6 +146,14 @@ export class Room {
   id = 1;
   leaderId = 1;
   term = 0;
+  debug = false;
+  private passing?: { request: number; target: number; waiting?: Set<number>; sent?: boolean };
+  private passTimer = 0;
+  private serial = 0;
+  passError = "";
+  get passingTo() {
+    return this.passing?.target;
+  }
   private vacant = 0;
   private voted = 0;
   private registered = false;
@@ -371,7 +386,13 @@ export class Room {
   private requested = 0;
   private heartbeat = new Heartbeat();
   get canOrder() {
-    return !this.closed && this.host && this.heartbeat.valid && (!this.transport || this.transport.allowed());
+    return (
+      !this.closed &&
+      this.host &&
+      !this.passing?.sent &&
+      this.heartbeat.valid &&
+      (!this.transport || this.transport.allowed())
+    );
   }
   get remainingLease() {
     return this.heartbeat.remaining;
@@ -417,10 +438,17 @@ export class Room {
       url.searchParams.set("room", this.code);
       url.searchParams.set("v", String(GAME_VERSION));
       url.searchParams.set("role", this.host ? "host" : "join");
+      if (this.host && (this.debug || this.cb.debug)) url.searchParams.set("debug", "1");
       this.requested = Date.now();
       const s = (this.socket = this.resumeKey
         ? new WebSocket(url, "bh5." + this.resumeKey)
         : new WebSocket(url));
+      const optional = this.passing && !this.host && this.registered;
+      let opened = false;
+      if (optional)
+        s.onopen = () => {
+          opened = true;
+        };
       s.onmessage = (e) => {
         if (this.closed || this.socket !== s) return;
         if (e.data === ECHO) return this.heartbeat.acknowledge();
@@ -428,6 +456,26 @@ export class Room {
       };
       s.onclose = (e) => {
         if (this.closed || this.socket !== s) return;
+        // A refused upgrade (for example a rate limit) did not claim
+        // the detached seat. Keep the healthy game link and abort only
+        // this optional transfer. A real disconnection still recovers.
+        if (
+          optional &&
+          !opened &&
+          e.code === 1006 &&
+          !this.checking &&
+          !this.vacant &&
+          this.peers.get(1)?.online
+        ) {
+          this.socket = undefined;
+          this.signalDeadline = this.signalRetries = 0;
+          clearTimeout(this.giveUp);
+          if (this.passing) {
+            this.send(1, { type: "passReady", request: this.passing.request, unavailable: true });
+            this.clearPass();
+          }
+          return;
+        }
         if (this.host) this.heartbeat.stop();
         if (e.code === 4011) return this.failure("full");
         if (e.code === 4009) return this.failure("version");
@@ -558,6 +606,7 @@ export class Room {
       return;
     }
     this.watch();
+    if (this.passing?.sent) this.cancelPass();
     const live = new Set(s.members);
     for (const id of this.pendingReleases) {
       if (live.delete(id)) this.relaySignal({ type: "release", id });
@@ -688,6 +737,7 @@ export class Room {
   }
   private connected(id: number, path: Path) {
     const existing = this.paths.has(id);
+    if (this.passing && !this.passing.sent) this.cancelPass();
     this.attempts.delete(id);
     this.checked.delete(id);
     this.avoid.delete(id);
@@ -740,6 +790,69 @@ export class Room {
         void this.signal(msg, true);
     }
   }
+  // Debug rooms use the usual detached seats. Reopen signaling just for the
+  // switch. Nothing changes until all of the current guests are back and
+  // the service accepts the same membership in the same term.
+  get canPass() {
+    const seats = this.regions.directory?.seats;
+    return (
+      this.debug &&
+      this.canOrder &&
+      !this.local &&
+      this.ready &&
+      this.socket?.readyState === WebSocket.OPEN &&
+      !this.migrating &&
+      !this.recovering.size &&
+      !this.admissions.size &&
+      this.regions.stable &&
+      this.paths.size > 0 &&
+      this.paths.size + 1 === seats?.size &&
+      seats.has(this.id) &&
+      [...this.paths.keys()].every((id) => seats.has(id))
+    );
+  }
+  passHost(target: number) {
+    if (!this.canPass || this.passing || !this.paths.has(target)) return false;
+    this.passError = "";
+    const request = ++this.serial;
+    this.passing = { request, target, waiting: new Set(this.paths.keys()) };
+    this.passTimer = window.setTimeout(() => this.cancelPass(), 8000);
+    this.broadcast({ type: "preparePass", request });
+    return true;
+  }
+  private clearPass() {
+    clearTimeout(this.passTimer);
+    this.passing = undefined;
+  }
+  private cancelPass() {
+    if (!this.passing) return;
+    this.clearPass();
+    if (this.host) {
+      this.passError = "Room changed or a player is still connecting. Try again.";
+      this.broadcast({ type: "preparePass", request: 0 });
+    } else this.register();
+  }
+  private preparePass(request: number) {
+    if (!this.debug || this.host || !Number.isSafeInteger(request) || request < 0) return;
+    if (!request) return this.cancelPass();
+    this.clearPass();
+    this.passing = { request, target: 0 };
+    this.passTimer = window.setTimeout(() => this.cancelPass(), 12000);
+    if (!this.socket) this.wake();
+    else this.register();
+  }
+  private passReady(id: number, request: number, unavailable: boolean) {
+    const pass = this.passing;
+    if (!this.host || !pass?.waiting || pass.request !== request || !pass.waiting.delete(id)) return;
+    if (unavailable) return this.cancelPass();
+    if (pass.waiting.size) return;
+    if (!this.canPass || !this.paths.has(pass.target)) return this.cancelPass();
+    // A reply is now required before this browser can order another step.
+    // A broken signaling socket follows the usual lease/recovery path.
+    clearTimeout(this.passTimer);
+    pass.sent = true;
+    this.relaySignal({ type: "pass", id: pass.target, count: this.paths.size + 1 });
+  }
   register() {
     const link = this.peers.get(1);
     if (
@@ -752,6 +865,10 @@ export class Room {
       this.socket?.readyState !== WebSocket.OPEN
     )
       return;
+    if (this.passing && this.registered) {
+      this.send(1, { type: "passReady", request: this.passing.request });
+      return;
+    }
     link.standbySent = true;
     this.socket.send(
       JSON.stringify({ type: "standby", term: this.term || undefined, compact: true, detach: true }),
@@ -784,7 +901,14 @@ export class Room {
     );
   }
   private changeLeader(s: Signal) {
-    if (!s.term || s.term <= this.term || this.host) return;
+    if (
+      !s.term ||
+      s.term <= this.term ||
+      (this.host && (!this.passing?.sent || s.id !== this.passing.target))
+    )
+      return;
+    this.clearPass();
+    this.passError = "";
     this.authority.reset();
     this.regions.election();
     this.placement.reset();
@@ -793,6 +917,17 @@ export class Room {
     this.vacant = 0;
     this.checking = false;
     this.host = this.leaderId === this.id;
+    if (this.debug) {
+      this.registered = !this.host;
+      for (const id of this.branches.parent.keys()) this.branches.release(id);
+      if (!this.host) {
+        // Link labels refer to the current host. Do not retain the old
+        // host's observations or forget the former host's new guest seat.
+        this.paths.clear();
+        for (const id of this.regions.directory?.seats.keys() ?? [])
+          if (id !== this.leaderId) this.paths.set(id, "direct");
+      }
+    }
     this.watch();
     // Fence every old channel and deferred send before accepting a new offer.
     for (const [id, link] of this.peers) this.release(id, link);
@@ -865,16 +1000,19 @@ export class Room {
         this.socket = undefined;
         this.ready = false;
         socket?.close(1000, "detach");
-        if (!this.peers.get(1)?.online || this.checking) this.wake();
+        if (!this.peers.get(1)?.online || this.checking || this.passing) this.wake();
       }
       return;
     }
+    if (s.type === "busy" && !downstream && this.host && this.passing?.sent && this.passing.target === s.id)
+      return this.cancelPass();
     const epoch = this.term;
     const offering = this.host || downstream;
     const id = offering ? s.id : 1;
     let current = this.peers.get(id);
     try {
       if (s.type === "ready") {
+        this.debug = this.regions.policy.debug = s.debug === true && !this.local && !this.transport;
         this.id = s.id;
         this.leaderId = s.leader ?? 1;
         this.term = s.term ?? 0;
@@ -1079,6 +1217,11 @@ export class Room {
     this.lost(id, link);
   }
   pathFor(id: number) {
+    if (this.debug && !this.host && id === this.leaderId) {
+      const link = this.peers.get(1);
+      if (link?.viaTurn) return "relayed";
+      if (link?.observed && link.observed !== "direct") return link.observed;
+    }
     const path = this.paths.get(id === this.leaderId ? this.id : id);
     return isPath(path) ? path : "direct";
   }
@@ -1366,6 +1509,8 @@ export class Room {
       this.drop(id);
       return;
     }
+    if (msg?.type === "preparePass") return this.preparePass(msg.request);
+    if (msg?.type === "passReady") return this.passReady(id, msg.request, msg.unavailable === true);
     if (msg?.type === "load") {
       if (this.observeAreas && this.host && !this.authority.active && this.paths.has(id)) {
         this.placement.receive(id, msg.v, performance.now());
@@ -1676,18 +1821,8 @@ export class Room {
     clearTimeout(link.timeout);
     clearTimeout(link.retryTimer);
     clearTimeout(link.probe);
-    const channel = link.channel;
-    if (this.closed && !this.transport && link.online && channel?.readyState === "open" && channel.close) {
-      // The final leave packet may still be in the browser's send queue.
-      // Let the ordered channel drain before releasing the connection.
-      const timer = window.setTimeout(() => link.pc.close(), 350);
-      channel.onmessage = channel.onerror = null;
-      channel.onclose = () => {
-        clearTimeout(timer);
-        link.pc.close();
-      };
-      channel.close();
-    } else link.pc.close();
+    if (this.closed && !this.transport && link.online) closeAfterLeave(link.pc, link.channel);
+    else link.pc.close();
   }
   private cancelRecovery(id: number) {
     clearTimeout(this.recovering.get(id));
@@ -1758,6 +1893,7 @@ export class Room {
     }
     const online = this.host ? this.paths.delete(id) : link?.online;
     if (online) {
+      if (this.host && this.passing && !this.passing.sent) this.cancelPass();
       if (this.host && !this.local) {
         if (this.ready && this.socket?.readyState === WebSocket.OPEN)
           this.relaySignal({ type: "release", id });
@@ -1779,9 +1915,19 @@ export class Room {
       this.cb.fail(reason);
     }
   }
-  close() {
+  close(reason: "leave" | "disconnect" = "leave") {
     if (this.closed) return;
     this.closed = true;
+    this.clearPass();
+    // A disconnected test client sends neither a goodbye nor a voluntary
+    // release. The service must wait out the same lease as a lost browser.
+    const disconnected = this.debug && reason === "disconnect";
+    // Tell peers before closing the area links. Otherwise they can start
+    // reporting a failed area to a host that has already gone away.
+    if (!this.transport && !disconnected) {
+      if (this.host) this.broadcast({ type: "leave" });
+      else this.send(1, { type: "leave" });
+    }
     this.regions.reset();
     this.authority.reset();
     this.placement.reset();
@@ -1800,12 +1946,9 @@ export class Room {
     this.repairs.clear();
     this.batch.reset();
     for (const id of this.recovering.keys()) this.cancelRecovery(id);
-    if (!this.transport) {
-      if (this.host) this.broadcast({ type: "leave" });
-      else this.send(1, { type: "leave" });
-    }
     for (const id of this.peers.keys()) this.drop(id);
     this.tabs?.close();
-    this.socket?.close(1000, "leave");
+    if (disconnected) this.socket?.close();
+    else this.socket?.close(1000, "leave");
   }
 }

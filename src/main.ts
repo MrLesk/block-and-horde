@@ -40,6 +40,7 @@ import { Arena } from "./render.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls } from "./controls.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
+import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
 import * as sound from "./audio.ts";
@@ -120,6 +121,7 @@ const guestInputs = new Map<number, InputBuffer>();
 const prediction = new Prediction();
 let game: Game | null = null,
   room: Room | null = null;
+let debugRoom: DebugRoom | undefined;
 let roster = [1],
   paused = false,
   sawCrate = false,
@@ -141,9 +143,17 @@ let recentStepMs = 0,
   best = Number(sound.saved("best") || 0);
 const own = () => room?.id ?? 1;
 const host = () => !room || room.host;
+// A local test player can host. Route menu commands to that client
+// without giving this seat any extra game or network authority.
+const manager = () => debugRoom?.owner ?? (room?.host ? room : undefined);
+const canManage = () => !room || !!manager();
 const orders = () => !room || (!room.regions.active && room.play.host);
 const pathFor = (id: number) => room?.pathFor(id) ?? "direct";
 const labelFor = (id: number) => room?.names.label(id) || (id === own() ? "YOU" : "P" + id);
+const debugLabel = (id: number) => {
+  const name = id === own() ? "YOU" : room?.names.label(id);
+  return "P" + id + (id === room?.leaderId ? " HOST" : name ? " " + name : "");
+};
 let playerName = cleanName(sound.saved("name"));
 const nameField =
   '<label class="nickname"><span>Name</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
@@ -275,6 +285,7 @@ function show(layer: string) {
   view = layer;
   if (preview && layer !== "game") showPreview();
   document.documentElement.classList.toggle("playing", layer === "game");
+  debugRoom?.show(layer === "game" || (layer === "transfer" && !!game));
   const inGame = !!game;
   el("cover").hidden = inGame;
   el("home").hidden = layer !== "home";
@@ -453,11 +464,13 @@ function how() {
   );
 }
 function pauseMenu() {
-  if (room?.host && !room.canOrder) return toast("Reconnecting…");
+  const owner = manager();
+  if (owner && !owner.canOrder) return toast("Reconnecting…");
   if (!game || game.w.over) return;
-  if (host()) {
+  if (canManage()) {
     if (!paused) {
-      if (room?.regions.admin("pause") || room?.authority.admin("pause")) return;
+      if (owner?.regions.admin("pause") || owner?.authority.admin("pause")) return;
+      if (debugRoom) return toast("Waiting for the area map");
       paused = true;
       guestInputs.clear();
       room?.broadcast({ type: "pause", value: true });
@@ -468,7 +481,8 @@ function pauseMenu() {
       button("resume", "Resume", "play", "gold") +
         button("host", "Invite friends", "team") +
         button("help", "How to play", "book") +
-        (preview && (room?.placement.latest || room?.authority.active || room?.regions.running)
+        ((preview || debugRoom) &&
+        (owner?.placement.latest || owner?.authority.active || owner?.regions.running)
           ? button("placement", "Area map", "target")
           : "") +
         button("restart", "Restart", "restart") +
@@ -487,10 +501,11 @@ function pauseMenu() {
   }
 }
 function resume() {
-  if (room?.host && !room.canOrder) return toast("Reconnecting…");
+  const owner = manager();
+  if (owner && !owner.canOrder) return toast("Reconnecting…");
   if (!game) return;
-  if (host()) {
-    if (room?.regions.admin("resume") || room?.authority.admin("resume")) return;
+  if (canManage()) {
+    if (owner?.regions.admin("resume") || owner?.authority.admin("resume")) return;
     paused = false;
     nextStep = performance.now();
     room?.broadcast({ type: "pause", value: false });
@@ -501,8 +516,10 @@ function resume() {
 function end() {
   if (!game || view === "over") return;
   const w = game.w;
-  best = Math.max(best, w.wave);
-  sound.save("best", String(best));
+  if (!debugRoom) {
+    best = Math.max(best, w.wave);
+    sound.save("best", String(best));
+  }
   const seconds = Math.floor(w.tick / HZ);
   sound.defeat();
   modal(
@@ -519,10 +536,11 @@ function end() {
       "m " +
       (seconds % 60) +
       "s</b></div>" +
-      '<div class="rule">Best wave <b>' +
-      best +
-      "</b></div><hr>" +
-      (host() ? button("restart", "Fight again", "restart", "gold") : "<p>Waiting for a rematch.</p>") +
+      (debugRoom
+        ? "<p>Debug games do not count toward your best wave.</p>"
+        : '<div class="rule">Best wave <b>' + best + "</b></div>") +
+      "<hr>" +
+      (canManage() ? button("restart", "Fight again", "restart", "gold") : "<p>Waiting for a rematch.</p>") +
       (preview && room?.placement.latest ? link("report", "Save area report") : "") +
       '<div class="row result">' +
       link("score", "Copy result") +
@@ -530,9 +548,14 @@ function end() {
       "</div>",
   );
 }
-function home() {
+function closeRoom() {
+  debugRoom?.close();
+  debugRoom = undefined;
   room?.close();
   room = null;
+}
+function home() {
+  closeRoom();
   roster = [1];
   game = null;
   paused = skip = waiting = false;
@@ -589,13 +612,16 @@ function preparing() {
   modal("transfer", "Get ready", "<p>Gathering the team…</p>" + link("home", "Leave game"));
 }
 function start(opening?: World) {
-  if (room?.host && !room.canOrder) return toast("Reconnecting…");
-  if (!host()) return;
-  if (room?.regions.working) room.regions.cancel();
-  if (room?.authority.layer) room.authority.restore();
-  const fresh = new Game([...roster], crypto.getRandomValues(new Uint32Array(1))[0], opening);
-  if (room?.regions.enabled) {
-    if (room.regions.start(fresh.w)) return preparing();
+  const owner = manager();
+  if (owner && !owner.canOrder) return toast("Reconnecting…");
+  if (!canManage()) return;
+  if (owner?.regions.working) owner.regions.cancel();
+  if (owner?.authority.layer) owner.authority.restore();
+  const ids = debugRoom && owner ? [owner.id, ...owner.paths.keys()] : [...roster];
+  const fresh = new Game(ids, crypto.getRandomValues(new Uint32Array(1))[0], opening);
+  if (debugRoom && !opening) fresh.w.intermission = DEBUG_BUILD_TICKS;
+  if (owner?.regions.enabled) {
+    if (owner.regions.start(fresh.w)) return preparing();
     return toast("Reconnecting…");
   }
   game = fresh;
@@ -611,7 +637,22 @@ function coop() {
       nameField +
       button("host", "Create game", "team", "gold") +
       '<div class="sub">or join a friend</div><div class="row"><input aria-label="Game code" id="join-code" maxlength="6" placeholder="Game code" autocomplete="off" spellcheck="false"><button class="small" data-act="join">Join</button></div>' +
-      "<p>You can join before or during a wave.</p>",
+      "<p>You can join before or during a wave.</p>" +
+      (location.protocol !== "file:" ? link("debug", "Debug room") : ""),
+  );
+}
+function debugMenu() {
+  modal(
+    "debug",
+    "Debug room",
+    close("home") +
+      nameField +
+      "<p>See who runs each area. Pass hosting between players or disconnect a test host.</p>" +
+      button("debug-quick", "Quick test", "play", "gold") +
+      "<p>You and two test players on this device.</p>" +
+      button("debug-host", "Invite friends", "team") +
+      "<p>Share a room code and try it together.</p>" +
+      link("coop", "Back to co-op"),
   );
 }
 function invite() {
@@ -671,10 +712,17 @@ function updateTeam() {
     team.append(row);
   }
 }
-function lobby() {
+function lobby(quick = false) {
   if (!room) return;
-  const isHost = host();
-  const url = isHost && room.ready ? invite() : "";
+  if (quick && debugRoom) {
+    modal("lobby", "Quick test", '<p>Setting up two test players…</p><p id="debug-ready"></p>' + homeLink());
+    debugRoom.quickStart(() => {
+      if (view === "lobby" && !game) start();
+    });
+    return;
+  }
+  const isHost = canManage();
+  const url = manager()?.ready ? invite() : "";
   const loopback = /^(localhost|127\..*|0\.0\.0\.0|\[::1\])$/.test(location.hostname);
   const qr = url && !room.local && !loopback && location.protocol !== "file:" ? inviteQR(url) : "";
   const code = '<div class="sub">Game code</div><div id="code">' + room.code + "</div>";
@@ -683,7 +731,7 @@ function lobby() {
     : loopback
       ? "This address works on this computer. Use a shared site address to invite another device."
       : "Send the link or share the code with a friend.";
-  const label = game ? "Invite friends" : "Co-op lobby";
+  const label = game ? "Invite friends" : debugRoom ? "Debug room" : "Co-op lobby";
   const actions = isHost
     ? game
       ? button("resume", "Resume", "play", "gold") + link("pause", "Back to pause")
@@ -705,6 +753,9 @@ function lobby() {
       '<div class="lobby-team">' +
       nameField +
       '<div id="players" role="status"></div></div>' +
+      (debugRoom && isHost && !game
+        ? '<p id="debug-ready"></p>' + link("debug-add", "+ Add test player")
+        : "") +
       actions,
   );
   updateTeam();
@@ -718,8 +769,7 @@ function failed(reason: string) {
   const wasHost = host(),
     survivor = own();
   if (reason === "replaced" && room) retryCode = room.code;
-  room?.close();
-  room = null;
+  closeRoom();
   roster = [1];
   updateTeam();
   guestInputs.clear();
@@ -773,7 +823,7 @@ function failed(reason: string) {
                   ? "Ask your friend for a new invite to play again."
                   : "Try again in a moment.") +
       "</p>" +
-      button("retry", "Try again", "restart", "gold") +
+      button(!retryCode && location.hash === "#debug" ? "debug" : "retry", "Try again", "restart", "gold") +
       link("home", "Back to menu"),
   );
 }
@@ -792,7 +842,13 @@ function transfer(members?: number[]) {
   arena.motion.reset();
   waiting = true;
   skip = false;
-  modal("transfer", "Reconnecting", "<p>Keeping your place in the game…</p>" + link("home", "Leave game"));
+  if (game) debugRoom?.transfer();
+  modal(
+    "transfer",
+    debugRoom ? "Host change" : "Reconnecting",
+    (debugRoom ? "<p>Connecting to P" + room.leaderId + "…</p>" : "<p>Keeping your place in the game…</p>") +
+      link("home", "Leave game"),
+  );
   if (!members) return;
   const live = new Set([own(), ...members]);
   const retained = roster.filter((id) => live.has(id));
@@ -821,12 +877,12 @@ function continueRoom(compact: boolean) {
   else show("game");
   state(undefined, false, compact && !game.w.over);
 }
-function openRoom(asHost: boolean, code: string) {
-  if (room && room.host && asHost) {
+function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
+  if (room && canManage() && asHost) {
     lobby();
     return;
   }
-  room?.close();
+  closeRoom();
   retryCode = asHost ? "" : code;
   modal(
     "connect",
@@ -834,9 +890,14 @@ function openRoom(asHost: boolean, code: string) {
     "<p>Connecting…</p>" + link(game ? "cancel" : "home", "Cancel"),
   );
   room = new Room(asHost, code, {
+    debug,
     ready: () => {
+      if (debug && room && !room.debug) return room.failure("network");
+      if (room?.debug && !debugRoom) {
+        debugRoom = new DebugRoom(room, arena, resizeGame, invite(), toast);
+      }
       if (room?.host) room.names.set(own(), playerName);
-      if (room?.host && (view === "connect" || view === "lobby")) lobby();
+      if (room?.host && (view === "connect" || view === "lobby")) lobby(quick && view === "connect");
       if (room?.host && !room.ready) toast("New invitations are unavailable");
     },
     join: (id) => {
@@ -1274,11 +1335,20 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   const opening = w.wave === 0;
   el("hud").classList.toggle("opening", opening);
   setText("number", opening ? "Build time" : "Wave " + String(w.wave).padStart(2, "0"));
-  if (opening) el("wave").style.setProperty("--remaining", String(w.intermission / OPENING_TICKS));
+  if (opening)
+    el("wave").style.setProperty(
+      "--remaining",
+      String(w.intermission / (debugRoom ? DEBUG_BUILD_TICKS : OPENING_TICKS)),
+    );
+  const seconds = Math.ceil(w.intermission / HZ);
+  const countdown =
+    debugRoom && seconds >= 60
+      ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+      : seconds + "s";
   setText(
     "left",
     w.intermission
-      ? (opening ? "Wave 1 in " : "Build  ") + Math.ceil(w.intermission / HZ) + "s"
+      ? (opening ? "Wave 1 in " : "Build  ") + countdown
       : w.zombies.length + w.spawning + " left",
   );
   if (healthLabels.size)
@@ -1288,7 +1358,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       const hp = p.health ? " " + p.health + " HP" : " Down";
       if (label.textContent !== hp) label.textContent = hp;
     }
-  el("skip").hidden = !w.intermission || !host() || !active();
+  el("skip").hidden = !w.intermission || !canManage() || !active();
   setText("skip", opening ? "Start wave 1" : "Start next wave");
   if (room && active() && now - lastStep > 1500) {
     noticeUntil = 0;
@@ -1323,6 +1393,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     );
 }
 function paint(now: number) {
+  debugRoom?.update(now, game?.w);
   if (game && !el("arena").hidden && game.w.players.length) {
     // A busy browser can put timers behind a paint. Give due area
     // controls a chance to affect this frame. Both paths use the same
@@ -1348,7 +1419,7 @@ function paint(now: number) {
       Math.max(0, (now - lastStep) / tickLength),
       !active(),
       pathFor,
-      labelFor,
+      debugRoom ? debugLabel : labelFor,
       predicted,
       !orders(),
     );
@@ -1375,8 +1446,9 @@ async function action(act: string) {
     sound.unlock();
     sound.select();
   }
-  if (act.startsWith("area-") && view === "placement" && room?.regions.report)
-    return selectRegion(room.regions.report, act.slice(5));
+  const owner = manager();
+  if (act.startsWith("area-") && view === "placement" && owner?.regions.report)
+    return selectRegion(owner.regions.report, act.slice(5));
   switch (act) {
     case "watch-prev":
     case "watch-next":
@@ -1412,8 +1484,8 @@ async function action(act: string) {
       pauseMenu();
       break;
     case "placement":
-      if (preview && paused && room?.host && room.regions.running) {
-        room.regions.inspect((data) => {
+      if ((preview || debugRoom) && paused && owner?.regions.running) {
+        owner.regions.inspect((data) => {
           if (!paused || view !== "pause") return;
           if (!data) return toast("Waiting for area updates");
           modal(
@@ -1447,17 +1519,33 @@ async function action(act: string) {
       }
       break;
     case "report":
-      if (preview && room?.host && (room.placement.latest || room.authority.report || room.regions.report))
-        saveReport(room.placement, room.regions.report ?? room.authority.report);
+      if (
+        (preview || debugRoom) &&
+        owner &&
+        (owner.placement.latest || owner.authority.report || owner.regions.report)
+      )
+        saveReport(owner.placement, owner.regions.report ?? owner.authority.report);
       break;
     case "resume":
       resume();
       break;
     case "coop":
+      if (location.hash === "#debug") history.replaceState(null, "", location.pathname + location.search);
       coop();
       break;
     case "host":
       openRoom(true, roomCode());
+      break;
+    case "debug":
+      if (location.hash !== "#debug") history.pushState(null, "", "#debug");
+      debugMenu();
+      break;
+    case "debug-quick":
+    case "debug-host":
+      openRoom(true, roomCode(), true, act === "debug-quick");
+      break;
+    case "debug-add":
+      debugRoom?.add();
       break;
     case "join": {
       const code = (el("join-code") as HTMLInputElement).value.trim().toUpperCase();
@@ -1514,8 +1602,7 @@ async function action(act: string) {
       break;
     }
     case "cancel":
-      room?.close();
-      room = null;
+      closeRoom();
       pauseMenu();
       break;
     case "retry":
@@ -1523,7 +1610,12 @@ async function action(act: string) {
       else openRoom(true, roomCode());
       break;
     case "skip":
-      if (game?.w.intermission && host() && !room?.regions.admin("skip") && !room?.authority.admin("skip"))
+      if (
+        game?.w.intermission &&
+        canManage() &&
+        !owner?.regions.admin("skip") &&
+        !owner?.authority.admin("skip")
+      )
         skip = true;
       break;
     case "audio":
@@ -1580,6 +1672,11 @@ document.addEventListener("keydown", (e) => {
     cycleTeammate(e.code === "ArrowLeft" ? -1 : 1);
     return;
   }
+  if (!e.shiftKey && e.code === "F8" && debugRoom && view === "game") {
+    e.preventDefault();
+    debugRoom.togglePanel();
+    return;
+  }
   if (e.shiftKey && e.code === "F8" && view === "game" && room?.host && room.observeAreas) {
     e.preventDefault();
     preview = !preview;
@@ -1597,7 +1694,7 @@ document.addEventListener("keydown", (e) => {
     else if (view === "field") void action("field-close");
     else if (view === "lobby" && game) pauseMenu();
     else if (view === "connect" && game) void action("cancel");
-    else if (["coop", "lobby", "connect", "fail"].includes(view)) home();
+    else if (["coop", "debug", "lobby", "connect", "fail"].includes(view)) home();
   }
   if (e.key === "Enter" && !document.activeElement?.matches("button, a")) {
     if (view === "home") void action("solo");
@@ -1624,15 +1721,16 @@ document.addEventListener("visibilitychange", () => {
     arena.last = 0;
   }
 });
-window.addEventListener("resize", () => {
+function resizeGame() {
   // The sticks and ground preview were measured against the old viewport.
   controls.clear();
   arena.resize();
-});
+}
+window.addEventListener("resize", resizeGame);
 window.addEventListener("pagehide", () => {
   controls.clear();
   sound.updateMusic(null, own(), true);
-  room?.close();
+  closeRoom();
 });
 window.addEventListener("pageshow", updateMusic);
 
@@ -1644,6 +1742,8 @@ el("screen").hidden = !document.fullscreenEnabled;
 show("home");
 function followLocation() {
   if (game || room) return;
+  if (location.hash === "#debug" && location.protocol !== "file:") return debugMenu();
+  if (view === "debug") show("home");
   if ((view === "home" || view === "field") && /^#guide(\/|$)/.test(location.hash)) {
     modal("field", "Field guide", close("field-close") + '<div id="field"></div>');
     fieldGuide(el("field"));

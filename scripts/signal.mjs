@@ -1,7 +1,7 @@
 // Local WebSocket signaling. The Cloudflare switchboard uses the same
 // membership and coordinator handoff rules. Neither runs a game simulation.
 import { WebSocketServer, WebSocket } from "ws";
-import { claim, vacate, finishVote } from "../worker/handoff.ts";
+import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
 import { Reservations, VoteTimer, ticket, transient, resumed } from "../worker/continuity.ts";
 import { DetachedGuests } from "../worker/detached.ts";
 import { MAX_PLAYERS, MAX_RESTARTS, PULSE, ECHO, FENCE_MS } from "../src/session.ts";
@@ -68,12 +68,13 @@ export function attachSignal(server) {
     const id = held ? held.id : host ? 1 : ++room.owner.peer.counter;
     const term = held ? held.term : host ? undefined : room.owner.peer.term;
     const auth = ticket(version);
+    const debug = host ? (version >= 10 && query.get("debug") === "1") || undefined : room.owner.peer.debug;
     const endpoint = {
       peer: held
         ? { ...held, token: key, since: Date.now() }
         : host
-          ? { session: code, id, counter: 1, version, ...auth }
-          : { session: code, id, term, phase: "offer", ...auth },
+          ? { session: code, id, counter: 1, version, debug, ...auth }
+          : { session: code, id, term, phase: "offer", debug, ...auth },
       save(state) {
         this.peer = state;
         if (state.counter !== undefined) room.owner = this;
@@ -104,6 +105,7 @@ export function attachSignal(server) {
         id,
         term,
         token: auth.token,
+        debug,
         leader: term ? room.owner.peer.id : undefined,
       });
       if (!host) room.owner.send({ type: "hello", id, term });
@@ -151,6 +153,7 @@ export function attachSignal(server) {
           playing,
           digest,
           detach,
+          count,
         } = JSON.parse(data);
         if (room.seats.owner && type !== "standby") return;
         if ((term ?? 0) !== (room.owner.peer.term ?? 0)) return;
@@ -160,6 +163,11 @@ export function attachSignal(server) {
         }
         const owner = room.owner === endpoint,
           from = owner ? target : id;
+        if (owner && type === "pass" && endpoint.peer.debug) {
+          if (room.seats.size || room.detached.size || !passHost(endpoint.peer, all(), {}, target, count))
+            endpoint.send({ type: "busy", id: target, term });
+          return;
+        }
         if (owner && type === "release" && version >= 6 && Number.isSafeInteger(from) && from !== id) {
           room.detached.remove(from);
           room.seats.release(code, from);

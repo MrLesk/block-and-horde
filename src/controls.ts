@@ -222,6 +222,7 @@ export class Controls {
       "wheel",
       (e) => {
         if (!active() || e.ctrlKey || e.metaKey || !e.deltaY) return;
+        if (e.target instanceof Element && e.target.closest("#debug-panel")) return;
         e.preventDefault();
         const gap = e.timeStamp - lastWheel;
         lastWheel = e.timeStamp;
@@ -260,6 +261,7 @@ export class Controls {
     });
     window.addEventListener("keydown", (e) => {
       if (!active() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest("#debug-panel, #debug-toggle")) return;
       if (e.code === "Space" && this.touch) return;
       if ((e.code === "KeyQ" || e.code === "KeyE") && !this.build) return;
       if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();

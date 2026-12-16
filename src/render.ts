@@ -211,6 +211,8 @@ type Burst = { x: number; y: number; start: number };
 type Tumble = Burst & { dx: number; dy: number; kind: number };
 export class Arena {
   canvas: HTMLCanvasElement;
+  private viewWidth = 0;
+  areaOverlay?: (c: CanvasRenderingContext2D) => void;
   ctx: CanvasRenderingContext2D;
   ground = landscape();
   stains = surface(W, H);
@@ -253,7 +255,8 @@ export class Arena {
     this.resize();
   }
   resize() {
-    [this.canvas.width, this.canvas.height] = canvasSize(window.innerWidth, window.innerHeight);
+    this.viewWidth = this.canvas.parentElement?.clientWidth || window.innerWidth;
+    [this.canvas.width, this.canvas.height] = canvasSize(this.viewWidth, window.innerHeight);
     this.ctx.imageSmoothingEnabled = false;
   }
   reset() {
@@ -275,7 +278,7 @@ export class Arena {
   }
   worldPoint(clientX: number, clientY: number) {
     return {
-      x: Math.round((clientX * this.canvas.width) / window.innerWidth + this.x),
+      x: Math.round((clientX * this.canvas.width) / this.viewWidth + this.x),
       y: Math.round((clientY * this.canvas.height) / window.innerHeight + this.y),
     };
   }
@@ -488,6 +491,7 @@ export class Arena {
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
     c.drawImage(this.ground, -PAD, -PAD);
     c.drawImage(this.stains.canvas, 0, 0);
+    this.areaOverlay?.(c);
     this.bursts = this.bursts.filter((f) => now - f.start < 490);
     for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius);
     for (const wall of w.walls) {

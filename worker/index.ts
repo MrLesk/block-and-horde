@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { claim, vacate, finishVote, type Endpoint, type Peer } from "./handoff.ts";
+import { claim, vacate, finishVote, passHost, type Endpoint, type Peer } from "./handoff.ts";
 import { invitePage } from "../src/share.ts";
 import { GAME_VERSION } from "../src/version.ts";
 import { Reservations, VoteTimer, ticket, transient, resumed } from "./continuity.ts";
@@ -123,7 +123,8 @@ export class SignalRoom extends DurableObject<Env> {
     const auth = ticket(version);
     // Hash before reading the room so a concurrent close cannot invalidate a
     // decision partway through claiming a seat.
-    const proof = version >= 6 && !isHost ? await verifier(key ?? auth.token!) : undefined;
+    const debug = isHost && version >= 10 && query.get("debug") === "1" ? true : undefined;
+    const proof = version >= 6 && (!isHost || debug) ? await verifier(key ?? auth.token!) : undefined;
     const host = this.host();
     if (protocol) {
       const sleeping = key && proof && this.detached.find(proof);
@@ -146,7 +147,7 @@ export class SignalRoom extends DurableObject<Env> {
       const state = { ...held, token: key!, since: Date.now() };
       this.ctx.acceptWebSocket(
         socket,
-        state.id === 1 ? ["host"] : [state.session, state.session + ":" + state.id],
+        state.id === 1 && !state.debug ? ["host"] : [state.session, state.session + ":" + state.id],
       );
       if (isHost) this.directory = socket;
       socket.serializeAttachment(state);
@@ -165,10 +166,13 @@ export class SignalRoom extends DurableObject<Env> {
     if (isHost) {
       if (host || this.seats.owner || this.detached.former) return reject(4001, "Code in use");
       this.detached.clear();
-      this.ctx.acceptWebSocket(socket, ["host"]);
+      // Tags are immutable. A debug owner can become a guest and must
+      // remain reachable by the same session and seat after the switch.
+      const session = crypto.randomUUID();
+      this.ctx.acceptWebSocket(socket, debug ? [session, session + ":1"] : ["host"]);
       this.directory = socket;
-      socket.serializeAttachment({ session: crypto.randomUUID(), id: 1, counter: 1, version, ...auth });
-      send(socket, { type: "ready", id: 1, token: auth.token });
+      socket.serializeAttachment({ session, id: 1, counter: 1, version, debug, proof, ...auth });
+      send(socket, { type: "ready", id: 1, token: auth.token, debug });
       return upgrade;
     }
     if (!host)
@@ -191,12 +195,13 @@ export class SignalRoom extends DurableObject<Env> {
       id = owner.counter! + 1;
     host.serializeAttachment({ ...owner, counter: id });
     this.ctx.acceptWebSocket(socket, [session, session + ":" + id]);
-    socket.serializeAttachment({ session, id, term, phase: "offer", proof, ...auth });
+    socket.serializeAttachment({ session, id, term, phase: "offer", proof, debug: owner.debug, ...auth });
     send(socket, {
       type: "ready",
       id,
       term,
       token: auth.token,
+      debug: owner.debug,
       leader: term ? owner.id : undefined,
       ...this.setup(),
     });
@@ -308,6 +313,15 @@ export class SignalRoom extends DurableObject<Env> {
     }
     if (sender.vacancy || (owner && id === sender.id)) return;
     if (owner && !Number.isSafeInteger(id)) return;
+    if (owner && sender.debug && type === "pass" && this.host() === socket) {
+      if (
+        this.seats.size ||
+        this.detached.size ||
+        !passHost(sender, this.participants(sender.session), this.setup(), id, message.count)
+      )
+        send(socket, { type: "busy", id, term });
+      return;
+    }
     const guest = owner
       ? this.ctx
           .getWebSockets(sender.session + ":" + id)

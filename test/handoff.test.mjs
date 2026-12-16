@@ -1,7 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claim, vacate, finishVote } from "../worker/handoff.ts";
+import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
 import { BALLOT_WINDOW, VOTE_MS } from "../src/session.ts";
+
+test("a planned host change needs a complete, ready debug room from one term", () => {
+  const owner = { session: "one", id: 1, term: 3, counter: 4, version: 10, debug: true, proof: "first" };
+  const guest = { session: "one", id: 4, term: 3, phase: "negotiated", standby: true, proof: "last" };
+  const endpoint = (peer) => ({
+    peer,
+    messages: [],
+    save(state) {
+      this.peer = state;
+    },
+    send(message) {
+      this.messages.push(message);
+    },
+  });
+  const a = endpoint(owner),
+    b = endpoint(guest);
+  for (const invalid of [{ debug: undefined }, { counter: undefined }, { vacancy: {} }])
+    assert.equal(passHost({ ...owner, ...invalid }, [a, b], {}, 4, 2), false);
+  for (const invalid of [{ session: "two" }, { term: 2 }, { phase: "offer" }, { standby: false }])
+    assert.equal(passHost(owner, [a, endpoint({ ...guest, ...invalid })], {}, 4, 2), false);
+  assert.equal(passHost(owner, [a, b], {}, 4, 3), false);
+  assert.equal(passHost(owner, [a, b], {}, 1, 2), false);
+  assert.equal(passHost(owner, [a, b], {}, 2, 2), false);
+  assert.equal(passHost(owner, [b], {}, 4, 1), false);
+  assert.deepEqual([a.messages, b.messages], [[], []]);
+  assert.equal(passHost(owner, [a, b], {}, 4, 2), true);
+  assert.deepEqual(b.messages[0].members, [1]);
+  assert.equal(a.peer.counter, undefined);
+  assert.equal(a.peer.standby, true);
+  assert.equal(b.peer.counter, 4);
+  assert.equal(b.peer.term, 4);
+  assert.equal(b.peer.proof, "last");
+  assert.equal(a.peer.proof, "first");
+  assert.equal(passHost(owner, [a, b], {}, 4, 2), false);
+});
 
 function election(n) {
   const members = Array.from({ length: n }, (_, i) => ({

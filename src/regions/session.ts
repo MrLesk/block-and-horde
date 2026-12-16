@@ -6,15 +6,7 @@ import { mix, roomSalt } from "../areas.ts";
 import { LEASE_MS } from "../session.ts";
 import type { Sample } from "../wire.ts";
 import type { LocalView } from "./interest.ts";
-import {
-  Directory,
-  assign,
-  firstArea,
-  requiredReports,
-  validLayout,
-  targetRegions,
-  type Layout,
-} from "./layout.ts";
+import { Directory, assign, firstArea, requiredReports, validLayout, type Layout } from "./layout.ts";
 import { type Copy, splitWorld } from "./state.ts";
 import { fold } from "./recovery.ts";
 import { capacitySample } from "./lobby.ts";
@@ -175,6 +167,17 @@ export class Regions {
   get running() {
     return this.phase === "run";
   }
+  get stable() {
+    return (
+      this.running &&
+      !this.first &&
+      !this.draining &&
+      !this.late.size &&
+      !this.returning.size &&
+      !this.rejoining.size &&
+      !this.runtime?.totals?.over
+    );
+  }
   get working() {
     return this.phase !== "idle";
   }
@@ -234,7 +237,7 @@ export class Regions {
     this.policy.reset();
     if (!this.allowed || w.over) return false;
     const pool = this.readyPlayers;
-    const count = Math.min(targetRegions(n), pool.length);
+    const count = Math.min(this.policy.target(n), pool.length);
     const split = n >= this.policy.startAt && count >= 2;
     const layout = split ? assign(w, roomSalt(r.code), pool, count) : this.whole(w, pool);
     const now = Date.now();
@@ -307,7 +310,7 @@ export class Regions {
   private repartition(w: World, pool: number[]) {
     const r = this.root;
     if (w.over) return this.fallback(w);
-    const n = Math.min(targetRegions(w.players.length), pool.length);
+    const n = Math.min(this.policy.target(w.players.length), pool.length);
     this.seeded = w;
     this.policy.reset();
     this.policy.early = n >= 2 && (this.policy.force || w.players.length <= OWNER_LIMIT);
@@ -374,7 +377,7 @@ export class Regions {
     }
     const pool = this.qualified();
     if (pool.length < 2) return;
-    if (pool.length < Math.max(4, targetRegions(n))) {
+    if (!this.policy.debug && pool.length < Math.max(4, this.policy.target(n))) {
       if (!this.authorityTimeout) this.authorityTimeout = now + 6200;
       if (now < this.authorityTimeout) return;
     }
@@ -1026,21 +1029,19 @@ export class Regions {
     if (now - this.lastFrame > 7000) return this.recover("missing view");
     const roster = this.roster;
     const n = this.directory!.layout.regions.length;
+    const target = this.policy.target(roster.length);
     const trouble = this.candidates.trouble(this.directory!, now);
     if (trouble) return this.recover(trouble);
     if (
       !this.late.size &&
       !this.returning.size &&
       !this.rejoining.size &&
-      ((targetRegions(roster.length) > n && this.qualified().length > n) ||
-        (n > 2 && roster.length < (n - 1) * 8 - 2))
+      ((target > n && this.qualified().length > n) ||
+        (n > 2 && (this.policy.debug ? target < n : roster.length < (n - 1) * 8 - 2)))
     ) {
       if (!this.resize) this.resize = now;
-      else if (
-        now - this.resize > (targetRegions(roster.length) > n + 1 ? 1500 : 5000) &&
-        !this.directory!.layout.away?.length
-      ) {
-        const growing = targetRegions(roster.length) > n;
+      else if (now - this.resize > (target > n + 1 ? 1500 : 5000) && !this.directory!.layout.away?.length) {
+        const growing = target > n;
         const id = ++this.request;
         this.draining = { id, growing, at: now, rows: new Map(), step: "scout" };
         this.all({ op: "scout", growing, id });
@@ -1197,6 +1198,9 @@ export class Regions {
   private reserve(id: number, via: number) {
     const d = this.directory!;
     d.seats.set(id, via);
+    // The guest can introduce itself before the area finishes admitting
+    // it. Accept its name and link badge as soon as the owner reserves it.
+    if (!this.root.host && !this.root.paths.has(id)) this.root.paths.set(id, "direct");
     if (this.runtime?.worker === via) this.links?.add(id);
   }
   joined(id: number) {
@@ -1677,7 +1681,7 @@ export class Regions {
       ) {
         this.seeded = restored;
         this.newPlan(
-          assign(restored, roomSalt(r.code), pool, Math.min(targetRegions(roster.length), pool.length)),
+          assign(restored, roomSalt(r.code), pool, Math.min(this.policy.target(roster.length), pool.length)),
           true,
         );
       } else this.fallback(restored);
@@ -1749,7 +1753,7 @@ export class Regions {
   reset() {
     this.finishReport();
     this.report = undefined;
-    this.links?.close();
+    this.links?.close(this.root.closed);
     this.phase = "idle";
     this.restart = false;
     this.paused = false;
