@@ -133,9 +133,9 @@ export class DebugRoom {
       }
       this.refresh = 0;
     };
-    this.arena.areaOverlay = (c) => {
+    this.arena.areaOverlay = (c, layer) => {
       const d = room.regions.directory;
-      if (this.borders && d && room.regions.running) drawAreas(c, arena, d);
+      if (this.borders && d && room.regions.running) drawAreas(c, arena, d, layer);
     };
   }
 

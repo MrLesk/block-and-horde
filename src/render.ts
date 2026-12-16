@@ -212,7 +212,7 @@ type Tumble = Burst & { dx: number; dy: number; kind: number };
 export class Arena {
   canvas: HTMLCanvasElement;
   private viewWidth = 0;
-  areaOverlay?: (c: CanvasRenderingContext2D) => void;
+  areaOverlay?: (c: CanvasRenderingContext2D, layer: "ground" | "labels") => void;
   ctx: CanvasRenderingContext2D;
   ground = landscape();
   stains = surface(W, H);
@@ -491,7 +491,7 @@ export class Arena {
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
     c.drawImage(this.ground, -PAD, -PAD);
     c.drawImage(this.stains.canvas, 0, 0);
-    this.areaOverlay?.(c);
+    this.areaOverlay?.(c, "ground");
     this.bursts = this.bursts.filter((f) => now - f.start < 490);
     for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius);
     for (const wall of w.walls) {
@@ -816,6 +816,7 @@ export class Arena {
       c.fillStyle = f.color;
       c.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
+    this.areaOverlay?.(c, "labels");
     this.labels = this.labels.filter((a) => now - a.start < 700);
     for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
     if (dense && watching) {

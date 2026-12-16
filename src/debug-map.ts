@@ -26,8 +26,13 @@ function tag(
 }
 
 // Draw in exactly the same world transform as walls, including camera
-// shake. Anchor labels inside the visible part of each area as you move.
-export function drawAreas(c: CanvasRenderingContext2D, arena: Arena, d: Directory) {
+// shake. Keep the shading under the players but the labels above crowds.
+export function drawAreas(
+  c: CanvasRenderingContext2D,
+  arena: Arena,
+  d: Directory,
+  layer: "ground" | "labels",
+) {
   c.save();
   c.font = "14px Jersey";
   c.textAlign = "center";
@@ -46,6 +51,13 @@ export function drawAreas(c: CanvasRenderingContext2D, arena: Arena, d: Director
       right = Math.min(x + canvas.width, l + w);
     const bottom = Math.min(y + canvas.height, t + h);
     if (left >= right || Math.max(t, y) >= bottom) continue;
+    if (layer === "labels") {
+      const ty = Math.max(t + 6, top);
+      if (right - left >= 37 && bottom > ty + 18) {
+        tag(c, d, i, Math.round((left + right) / 2), ty, right - left < 70);
+      }
+      continue;
+    }
     const color = areaColor(i);
     c.fillStyle = color + "12";
     c.fillRect(l, t, w, h);
@@ -57,10 +69,6 @@ export function drawAreas(c: CanvasRenderingContext2D, arena: Arena, d: Director
     c.strokeStyle = color;
     c.setLineDash([6, 3]);
     c.strokeRect(l + 1.5, t + 1.5, w - 3, h - 3);
-    const ty = Math.max(t + 6, top);
-    if (right - left >= 37 && bottom > ty + 18) {
-      tag(c, d, i, Math.round((left + right) / 2), ty, right - left < 70);
-    }
   }
   c.restore();
 }
