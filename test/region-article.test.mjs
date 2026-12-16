@@ -85,8 +85,10 @@ test("the public replay agrees with the game engine for every displayed step", a
 });
 
 const read = (path) => readFile(new URL("../docs/" + path, import.meta.url), "utf8");
+// Keep historical measurements tied to the protocol the browsers actually ran.
+const measuredVersion = 10;
 const measured = async (key) =>
-  JSON.parse(await read("benchmarks/regions-v" + GAME_VERSION + "-" + key + ".json"));
+  JSON.parse(await read("benchmarks/regions-v" + measuredVersion + "-" + key + ".json"));
 
 test("the published diagrams and reading copy reproduce exactly from the manuscript and reports", () => {
   execFileSync(process.execPath, ["scripts/article/build.mjs", "--check"]);
@@ -158,7 +160,7 @@ test("the area map and the article describe the same 100-player pause", async ()
   assert.equal(lobbyStarts, 1);
   const md = await read("architecture-article.md");
   const svg = await read("article/zones.svg");
-  assert.equal(protocol, GAME_VERSION);
+  assert.equal(protocol, measuredVersion);
   assert.equal(local, true);
   assert.deepEqual(
     [map.owner, map.seats, map.visiblePlayers, map.ownerSteps, map.regions.length],
@@ -215,7 +217,7 @@ test("the article routes a message through a real pair of links in the recorded 
 
 test("the two speed tables use the right percentile and retain the missed 200-player run", async () => {
   const [html, md] = await Promise.all([read("architecture-article.html"), read("architecture-article.md")]);
-  const runs = (await read("benchmarks/regions-v" + GAME_VERSION + "-attempts.jsonl"))
+  const runs = (await read("benchmarks/regions-v" + measuredVersion + "-attempts.jsonl"))
     .trim()
     .split("\n")
     .map((row) => JSON.parse(row));
@@ -237,12 +239,12 @@ test("the two speed tables use the right percentile and retain the missed 200-pl
     );
   };
   for (const { protocol, flags, summary: s, failures } of runs) {
-    assert.equal(protocol, GAME_VERSION);
+    assert.equal(protocol, measuredVersion);
     assert.ok(flags.includes("--gate") && flags.includes("--auto") && flags.includes("--combat"));
     assert.deepEqual(failures, timingFailures(s));
     if (!failures.length) {
       const full = await measured(s.mode === "crowd" ? "100-crowd" : s.players);
-      assert.equal(full.protocol, GAME_VERSION);
+      assert.equal(full.protocol, measuredVersion);
       assert.deepEqual(s, full.summary);
       assert.ok(full.background.length >= s.areas);
     }
@@ -267,13 +269,13 @@ test("the two speed tables use the right percentile and retain the missed 200-pl
   const replay = await measured("endpoint-1000");
   assert.deepEqual(
     [sim.protocol, sim.config.players, sim.config.areas, sim.config.ticks / HZ, sim.recoveryChecks.length],
-    [GAME_VERSION, 1000, 100, 6, 3],
+    [measuredVersion, 1000, 100, 6, 3],
   );
-  assert.equal(replay.config.protocol, GAME_VERSION);
+  assert.equal(replay.config.protocol, measuredVersion);
   assert.equal(replay.concurrentRenderedGames, 1);
   for (const edition of [html, md]) {
     for (const phrase of [
-      "We ran version " + GAME_VERSION,
+      "We ran version " + measuredVersion,
       "Web Worker",
       "within " + ms(two.summary.ackP95[3]),
       "needed " + ms(ten.summary.ackP95[1]),

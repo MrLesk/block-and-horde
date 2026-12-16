@@ -117,7 +117,7 @@ try {
   }
   await tap("#touchbuild");
   await page.touchscreen.tap(195, 380);
-  await page.waitForFunction(() => document.getElementById("wood").textContent === "10");
+  await page.waitForFunction(() => document.getElementById("wood").textContent === "22");
   await tap("#touchbuild");
   await tap('[data-slot="1"]');
   await tap("#skip");
@@ -176,8 +176,6 @@ try {
   await page.waitForTimeout(270);
   assert.equal(await ammo(), after);
   await tap('[data-slot="2"]');
-  await tap("#turn");
-  await tap("#turn");
   assert.equal(await page.locator("#item").textContent(), "Barricade");
   await tap("#pause");
   await page.locator("[data-act=resume]").waitFor({ state: "visible" });

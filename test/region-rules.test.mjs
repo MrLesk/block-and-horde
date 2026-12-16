@@ -6,7 +6,6 @@ import {
   coord,
   grid,
   idle,
-  wallCells,
   equipment,
   waveBudget,
   BAZOOKA,
@@ -146,22 +145,44 @@ test("a remote crate claim follows the player without granting the bonus twice",
   }
 });
 
-test("two simultaneous opposing wall reservations cannot overlap or duplicate planks", () => {
+test("simultaneous builds from opposite areas on the same tile spend planks once", () => {
   const h = setup();
   const build = (ax, ay) => ({ ...idle(), action: 1, slot: BARRICADE, ax, ay });
-  h.step({ 1: build(36, 0), 2: build(-48, -12) }, true);
+  h.step({ 1: build(36, 0), 2: build(-60, -12) }, true);
   h.steps(8);
   const w = h.recovered();
-  assert.ok(w.walls.length <= 1);
-  assert.equal(w.wood + 2 * w.walls.length, 12);
+  assert.equal(w.walls.length, 1);
+  assert.equal(w.wood, 22);
   assert.ok(!h.parts.some((s) => Object.keys(s.m.locks).length));
 });
 
-test("a cross-border wall spends the last two planks once, then returns one on salvage", () => {
+test("adjoining blocks on either side of an area boundary can both commit", () => {
+  const h = setup();
+  const first = { ...idle(), action: 1, slot: BARRICADE, ax: 48 };
+  const second = { ...first, ax: -60, ay: -12 };
+  h.step({ 1: first, 2: second }, true);
+  h.steps(6);
+  const w = h.recovered();
+  assert.equal(w.wood, 20);
+  assert.equal(w.walls.length, 2);
+  for (const s of h.sectors) {
+    assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
+    assert.equal(s.barriers[42 + 30 * 84]?.who, 1);
+  }
+  h.step({ 1: { ...first, action: 2 } }, true);
+  h.steps(6);
+  for (const s of h.sectors) {
+    assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
+    assert.equal(s.barriers[42 + 30 * 84], undefined);
+  }
+  assert.equal(h.recovered().wood, 21);
+});
+
+test("a build in the next area borrows the last plank once and returns one on salvage", () => {
   const h = setup((w) => {
     w.wood = 2;
   });
-  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 36 } }, true);
+  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 48 } }, true);
   for (let i = 0; i < 10; i++) {
     const w = h.recovered();
     assert.equal(w.walls.length, 1);
@@ -169,6 +190,8 @@ test("a cross-border wall spends the last two planks once, then returns one on s
     h.step({}, true);
   }
   assert.equal(h.sectors[1].barriers[42 + 30 * 84]?.who, 1);
+  assert.equal(h.sectors[0].barriers[42 + 30 * 84]?.who, 1);
+  assert.equal(h.sectors[0].barriers[41 + 30 * 84], undefined);
   h.step({ 2: { ...idle(), action: 2, slot: BARRICADE, ax: -48, ay: -12 } }, true);
   h.steps(5);
   assert.equal(h.recovered().walls.length, 0);
@@ -188,7 +211,7 @@ test("an isolated long shot resolves in distance order across three authorities"
     const w = h.recovered();
     assert.equal(w.kills, 9);
     assert.equal(w.players[0].kills, 2);
-    assert.equal(w.wood, 13);
+    assert.equal(w.wood, 25);
     assert.deepEqual(
       w.zombies.map((z) => z.x),
       [75, 57],
@@ -202,7 +225,7 @@ test("a cross-border explosion, chain reaction and kill awards survive a replay"
     zombie(w, 40, 30, 3);
     zombie(w, 43, 30, 3);
     zombie(w, 50, 30, 3);
-    w.walls.push({ kind: BLAST_WALL, x: 46, y: 30, vertical: false, hp: 1, pressure: 0, who: 1, fuse: 0 });
+    w.walls.push({ kind: BLAST_WALL, x: 46, y: 30, hp: 1, pressure: 0, who: 1, fuse: 0 });
   });
   h.step({ 1: { ...idle(), action: 3, slot: GRENADE, ax: 36 } }, true);
   h.steps(34);
@@ -466,16 +489,23 @@ test("a second hit while a crossing is pending releases the original cell", () =
   assert.equal(result.zombies.length, 1);
 });
 
-test("construction locks block the whole wall immediately, including before the next step", () => {
-  const { sectors } = setup();
-  const [a, b] = sectors;
-  const project = { x: 41, y: 30, kind: BARRICADE, who: 1, vertical: false };
-  for (const s of [a, b]) {
-    assert.ok(s.works.reserve(9, project));
-    for (const i of wallCells(project)) if (s.d.tiles[i] === s.area) assert.equal(s.crowd[i], -1);
-    s.works.unlock(9);
-    for (const i of wallCells(project)) assert.equal(s.crowd[i], 0);
-  }
+test("borrowing locks only the target tile, even before the next step", () => {
+  const h = setup((w) => {
+    w.wood = 2;
+  });
+  const [a, b] = h.sectors;
+  const cell = 41 + 30 * 84;
+  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 36 } }, true);
+  assert.equal(a.crowd[cell], -1);
+  assert.ok(a.m.locks[cell]);
+  assert.equal(a.crowd[cell - 1], 0);
+  assert.equal(b.crowd[cell + 1], 0);
+  assert.deepEqual(Object.keys(b.m.locks), []);
+  h.steps(6);
+  assert.equal(a.crowd[cell], 0);
+  assert.equal(a.m.locks[cell], undefined);
+  assert.equal(a.barriers[cell]?.who, 1);
+  assert.equal(h.recovered().wood, 0);
 });
 
 test("a delayed crossing receipt cannot make an observed zombie writable again", () => {

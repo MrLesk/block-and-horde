@@ -90,7 +90,7 @@ test("a persistent input backlog drains without repeating or skipping button cha
     { fire: 2 },
     { action: 1 },
     { slot: 0 },
-    { vertical: true },
+    { action: 2 },
   ]) {
     const s = new InputBuffer();
     s.push(c(0), 0);

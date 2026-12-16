@@ -15,9 +15,9 @@ function examples() {
   const x = coord(42),
     y = coord(30),
     who = 2;
-  const project = { x: 42, y: 30, vertical: true, kind: BARRICADE, who };
+  const project = { x: 42, y: 30, kind: BARRICADE, who };
   const hit = { who, tx: x - 25, ty: y + 31 };
-  const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1, vertical: true };
+  const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1 };
   const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: PULSE };
   return [
     { k: "arrive", p, back: 0, held: cell, sample: 65535, generation: 401, wave: 7, rest: false },
@@ -42,9 +42,6 @@ function examples() {
     { k: "claim", who, x, y, cell, expires: 935 },
     { k: "construct", who, x, y, c },
     { k: "construct", who, x, y, c: { ...c, action: 2, sample: 0 } },
-    { k: "reserve", key: 903, project },
-    { k: "lock", key: 903, yes: false },
-    { k: "release", key: 903 },
     { k: "borrow", key: 993, need: 3 },
     { k: "pledge", key: 993, n: 2 },
     { k: "edge", tile: 2562, wall: { ...project, hp: 3, pressure: 4, fuse: 0 } },

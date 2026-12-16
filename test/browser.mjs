@@ -120,7 +120,7 @@ try {
   assert.equal((await command()).fire, 0);
   assert.equal(await a.locator("#skip").textContent(), "Start wave 1");
   await a.mouse.click(640, 450, { button: "right" });
-  await a.waitForFunction(() => lab.game.w.wood === 10 && lab.game.w.walls.length === 8);
+  await a.waitForFunction(() => lab.game.w.wood === 22 && lab.game.w.walls.length === 22);
   await a.keyboard.press("Escape");
   const remaining = await a.evaluate(() => lab.game.w.intermission);
   await a.waitForTimeout(140);
@@ -128,11 +128,11 @@ try {
   await click(a, "resume");
   await a.keyboard.press("Enter");
   await a.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.zombies.length > 0);
-  assert.equal(await a.evaluate(() => lab.game.w.wood), 10);
+  assert.equal(await a.evaluate(() => lab.game.w.wood), 22);
   await a.mouse.move(640, 450);
   await a.keyboard.press("x");
-  await a.waitForFunction(() => lab.game.w.wood === 11);
-  assert.equal(await a.locator("#slots button:visible").count(), 5);
+  await a.waitForFunction(() => lab.game.w.wood === 23);
+  assert.equal(await a.locator("#slots button:not(.locked)").count(), 5);
   for (const key of ["6", "7", "8", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
   for (const key of ["1", "2", "5", "3", "4"]) {
@@ -140,8 +140,7 @@ try {
     const slot = Number(key) - 1;
     for (const direction of ["KeyQ", "KeyE"]) {
       await a.keyboard.press(direction);
-      const vertical = (key === "3" || key === "4") && direction === "KeyQ";
-      assert.deepEqual(await a.evaluate(() => [lab.controls.slot, lab.controls.vertical]), [slot, vertical]);
+      assert.equal(await a.evaluate(() => lab.controls.slot), slot);
     }
   }
   await a.keyboard.press("1");
@@ -196,16 +195,20 @@ try {
   await a.mouse.move(640, 285);
   await a.keyboard.press("KeyQ");
   await a.mouse.click(640, 285);
-  await a.waitForFunction(() => lab.game.w.wood === 9);
-  assert.equal(await a.evaluate(() => lab.game.w.walls.at(-1).vertical), true);
+  await a.waitForFunction(() => lab.game.w.wood === 21);
+  assert.equal(
+    await a.evaluate(() => {
+      const wall = lab.game.w.walls.at(-1);
+      return lab.game.barriers.filter((b) => b === wall).length;
+    }),
+    1,
+  );
   await a.keyboard.press("KeyE");
   await selected(a, "Barricade", "2 planks");
-  assert.equal(await a.evaluate(() => lab.controls.vertical), false);
-  assert.equal(await a.evaluate(() => lab.game.w.wood), 9);
+  assert.equal(await a.evaluate(() => lab.game.w.wood), 21);
   await a.keyboard.press("KeyX");
-  await a.waitForFunction(() => lab.game.w.wood === 10);
-  await a.keyboard.press("KeyR");
-  assert.equal(await a.evaluate(() => lab.controls.vertical), true);
+  await a.waitForFunction(() => lab.game.w.wood === 22);
+  await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("Escape");
   await a.keyboard.press("Escape");
   await view(a, "pause");
@@ -252,7 +255,7 @@ try {
   await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Shotgun", "20 / 20");
-  assert.equal(await a.locator("#slots button:visible").count(), 6);
+  assert.equal(await a.locator("#slots button:not(.locked)").count(), 6);
   await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 2);
   await a.keyboard.up("Space");
@@ -308,9 +311,8 @@ try {
   assert.deepEqual(await a.evaluate(() => lab.game.w.players.map((p) => p.grenades)), [3, 2]);
   await b.keyboard.press("4");
   // The starting barricades are north of the guest. Build to the south.
-  await b.keyboard.press("KeyE");
   await b.mouse.click(640, 500);
-  await a.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 3 && wall.vertical));
+  await a.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 3));
   await b.keyboard.press("2");
   await b.keyboard.down("KeyD");
   await b.keyboard.down("Space");
@@ -360,7 +362,7 @@ try {
   assert.equal(await b.locator("#skip").isHidden(), true);
   await b.keyboard.press("Enter");
   assert.equal(await b.evaluate(() => lab.game.w.intermission > 0), true);
-  assert.equal(await b.locator("#slots button:visible").count(), 5);
+  assert.equal(await b.locator("#slots button:not(.locked)").count(), 5);
   // Make one copy wrong and verify that the peers repair it without a restart.
   await b.evaluate(() => (lab.game.w.wood = 9999));
   await b.waitForFunction(() => lab.game.w.tick > 65 && lab.game.w.wood !== 9999);
@@ -489,8 +491,6 @@ try {
   await selected(b, "Bazooka", "4 / 5");
   await b.keyboard.press("7");
   await selected(b, "Spike wall", "4 planks");
-  await b.keyboard.press("KeyQ");
-  assert.equal(await b.evaluate(() => lab.controls.vertical), true);
   await b.keyboard.press("KeyB");
   await selected(b, "Bazooka", "4 / 5");
   await a.keyboard.press("Escape");
@@ -531,13 +531,12 @@ try {
   await touch.locator("#touchbuild").tap();
   assert.equal(await touch.evaluate(() => lab.controls.build), true);
   await touch.touchscreen.tap(195, 380);
-  await touch.waitForFunction(() => lab.game.w.wood === 10);
-  await touch.locator("#turn").tap();
-  assert.equal(await touch.evaluate(() => lab.controls.vertical), true);
+  await touch.waitForFunction(() => lab.game.w.wood === 22);
+  assert.equal(await touch.locator("#blocks-2").textContent(), "11");
   await touch.locator('[data-slot="3"]').tap();
   await selected(touch, "Fortified wall", "5 planks");
   await touch.touchscreen.tap(260, 422);
-  await touch.waitForFunction(() => lab.game.w.wood === 5);
+  await touch.waitForFunction(() => lab.game.w.wood === 17);
   // Fast forward to a real wave-clear event, then use the touch reward and wall.
   await touch.evaluate(() => {
     const g = lab.game;
@@ -549,8 +548,8 @@ try {
   await touch.locator("#unlock").tap();
   await selected(touch, "Blast wall", "5 planks");
   await touch.touchscreen.tap(130, 422);
-  await touch.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 8 && wall.vertical));
-  await touch.waitForFunction(() => lab.game.w.wood === 3);
+  await touch.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 8));
+  await touch.waitForFunction(() => lab.game.w.wood === 18);
   await touch.locator('[data-slot="6"]').tap();
   await selected(touch, "Spike wall", "4 planks");
   await touch.locator('[data-slot="7"]').tap();

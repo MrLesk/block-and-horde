@@ -316,7 +316,6 @@ export class AreaRouting {
         ((c.dy + 1) << 2) |
         (c.fire << 4) |
         (c.action << 6) |
-        (+c.vertical << 8) |
         ((c.slot ?? 15) << 9) |
         (area << 13);
       b.digest = hash(hash(hash(b.digest, tick), p.id), flags);

@@ -25,7 +25,6 @@ test("input round trips at full movement, aim, slot and sequence precision", () 
       dy: (Math.floor(i / 3) % 3) - 1,
       ax: i & 1 ? -W : W,
       ay: i & 2 ? H : -H,
-      vertical: !!(i & 4),
       action: (i >> 3) % 4,
       fire: (i >> 5) % 3,
       sample: (65534 + i) & 65535,
@@ -53,7 +52,6 @@ test("binary frames handle holds, one-shot taps, dropped inputs, admission, rese
         ax: id % 1000,
         dx: 1,
         fire: 1,
-        vertical: true,
         action: tick % 4,
         slot: tick % 10,
         sample: (tick - 5) & 65535,
@@ -107,7 +105,7 @@ test("prediction replays only unacknowledged movement and never changes the conf
   pred.reconcile(g, p, b.sample, 42);
   assert.deepEqual(pred.player, p);
   pred.sample(g, p, { ...idle(), slot: 2, ax: 48, action: 1 }, () => {});
-  assert.equal(g.w.wood, 12);
+  assert.equal(g.w.wood, 24);
   pred.reset();
   assert.equal(pred.visual(50), undefined);
 });

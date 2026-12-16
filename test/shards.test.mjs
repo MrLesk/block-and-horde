@@ -232,7 +232,7 @@ test("two areas cannot move into the same cell or use an old move to pass throug
   assert.deepEqual(arrivals, [true, false]);
   assert.notDeepEqual([z.x, z.y], [other.x, other.y]);
   const s = setup();
-  s.game.place(14, 9, true);
+  s.game.place(14, 9);
   s.z.delay = 1;
   let accepted;
   s.game.step({}, false, { pick: () => 2, record: (_, ok) => (accepted = ok) });

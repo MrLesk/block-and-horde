@@ -19,7 +19,7 @@ function ahead(lead, own, size = 4) {
       3: { ...idle(), dy: seq < 60 ? 1 : -1, sample: seq },
       4: { ...idle(), fire: seq < 62 ? 0 : 1, ax: (17 * seq) % 101, ay: 12, sample: seq },
     };
-    if (seq === 59) inputs[2] = { ...idle(), slot: BARRICADE, action: 1, ax: 48, vertical: true };
+    if (seq === 59) inputs[2] = { ...idle(), slot: BARRICADE, action: 1, ax: 48 };
     const packet = encoder.encode({ type: "step", seq, inputs, skip: seq === 1 });
     const step = decoder.decode(packet, own);
     local.step(step.inputs, step.skip);

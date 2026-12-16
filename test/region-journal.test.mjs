@@ -122,7 +122,7 @@ test("the latest standby can complete a player handoff even if either leader van
       );
       assert.equal(w.players.length, 2);
       assert.equal(w.players[0].x, coord(41) + 5 + (t ? 3 : 0));
-      assert.equal(w.wood, 12);
+      assert.equal(w.wood, 24);
     }
     pending = next;
     acks = replies;

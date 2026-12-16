@@ -27,28 +27,21 @@ import {
 } from "../src/game.ts";
 
 const profiles = ["pistol", "fort", "pulse", "kit", "camp", "manual", "move", "loot", "manual-loot"];
-const ring = [
-  [3, -2, true],
-  [3, 1, true],
-  [-2, 3, false],
-  [1, 3, false],
-  [-4, -2, true],
-  [-4, 1, true],
-  [-2, -4, false],
-  [1, -4, false],
-  [5, -2, true],
-  [5, 1, true],
-  [-2, 5, false],
-  [-1, -6, false],
-];
+const ring = [-1, 0, 1].flatMap((i) => [
+  [i, -2],
+  [i, 2],
+  [-2, i],
+  [2, i],
+]);
+const camp = [...ring, [3, 0], [-3, 0], [0, -4], [0, 5]];
 
-// One builder closes the gaps first. Repair badly damaged sections before
-// spending spare wood on spikes and two blast walls outside the camp.
+// Spend the opening 24 planks on a closed ring. Repair damaged blocks
+// before adding spikes and blast walls outside the camp.
 function build(g, p) {
   const wall = g.w.wave && g.w.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;
-  for (const [i, [x, y, vertical]] of ring.entries()) {
-    const slot = i < 8 ? wall : i < 10 ? SPIKES : BLAST_WALL;
-    const c = { ...idle(), slot, vertical, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
+  for (const [i, [x, y]] of camp.entries()) {
+    const slot = i < ring.length ? wall : i < ring.length + 2 ? SPIKES : BLAST_WALL;
+    const c = { ...idle(), slot, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
     const plan = g.plan(p, c);
     if (!plan.error && (!plan.existing || plan.existing.hp < equipment[plan.existing.kind].hp * 0.75))
       return c;

@@ -53,7 +53,7 @@ test("1,000 zombies, moving players and mid-run wall edits match on every step",
     const frame = { 1: { ...idle(), dx: t % 80 < 40 ? 1 : -1 }, 2: { ...idle(), dy: t % 80 < 40 ? -1 : 1 } };
     const position = t % 100 === 0 ? emptyRow() : undefined;
     for (const g of games) {
-      if (position) g.place(...position, false);
+      if (position) g.place(...position);
       if (t % 100 === 55 && g.w.walls.length) g.remove(g.w.walls.at(-1));
       g.step(frame);
     }
@@ -108,7 +108,7 @@ test("both targets on one cell, high IDs, bite order, cooldowns and downed playe
 for (const kind of [BARRICADE, SPIKES, BLAST_WALL]) {
   test("wall pressure, a freed tile and ordered effects for wall " + kind, () => {
     const g = emptyGame();
-    g.place(42, 29, false, kind, 1);
+    g.place(42, 29, kind, 1);
     g.w.walls[0].hp = 3;
     for (let y = 28; y >= 24; y--) monster(g, 42, y);
     const games = copies(g.w);
@@ -135,7 +135,7 @@ test("all graph distances and target tie breaks match after changing walls and s
       if (!terrain[x + y * COLS]) players.push({ x: coord(x), y: coord(y) });
     }
     for (const game of games) {
-      if (i % 6 === 0) game.place(42, 29, i % 12 === 0);
+      if (i % 6 === 0) game.place(42, 29);
       if (i % 6 === 4) game.remove(game.w.walls[0]);
       game.paths(players);
     }

@@ -63,7 +63,7 @@ try {
           const { id } = player,
             angle = (t + id * 43) * 0.041,
             d = (Math.floor((t + id * 13) / 23) + id) % 4;
-          const c = (frame[id] ??= { slot: rapid ? 9 : 1, fire: 1, action: 0, vertical: false });
+          const c = (frame[id] ??= { slot: rapid ? 9 : 1, fire: 1, action: 0 });
           c.dx = [1, 0, -1, 0][d];
           c.dy = [0, 1, 0, -1][d];
           c.ax = Math.round(220 * Math.cos(angle));

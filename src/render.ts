@@ -6,6 +6,7 @@ import {
   REVIVE_TICKS,
   S,
   W,
+  defenseSlots,
   FORTIFIED,
   GRENADE,
   SHOTGUN,
@@ -26,9 +27,11 @@ import {
   type Plan,
   type Player,
   type Wall,
+  type Structure,
 } from "./game.ts";
 import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
+import { defenses } from "./defenses.ts";
 import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
@@ -152,6 +155,15 @@ const ravager = [
 const undead = [walker, runner, brute, armored, ravager];
 const ink = "#141424";
 // Cache the outlined icons at the same pixel scale as the character art.
+const blocks = new Map<Structure, HTMLCanvasElement>();
+for (const slot of defenseSlots) {
+  const c = surface(S, S);
+  for (const [fill, d] of defenses[equipment[slot].icon]) {
+    c.fillStyle = fill;
+    c.fill(new Path2D(d));
+  }
+  blocks.set(slot, c.canvas);
+}
 const markers = new Map(
   Object.values(badges).map((badge) => {
     const c = surface(13, 13);
@@ -225,6 +237,8 @@ type Tumble = Burst & { dx: number; dy: number; kind: number };
 export class Arena {
   canvas: HTMLCanvasElement;
   private viewWidth = 0;
+  private cropTop = 0;
+  private viewHeight = 0;
   areaOverlay?: (c: CanvasRenderingContext2D, layer: "ground" | "labels") => void;
   ctx: CanvasRenderingContext2D;
   ground = landscape();
@@ -238,7 +252,6 @@ export class Arena {
   tumbles: Tumble[] = [];
   flash = 0;
   shake = 0;
-  turn: { direction: -1 | 1; start: number } | null = null;
   last = 0;
   aim = new Map<number, { x: number; y: number; until: number }>();
   readonly motion = new Motion();
@@ -262,17 +275,36 @@ export class Arena {
   private teammateY = new Int16Array(W);
   private nameY = new Int16Array(W * 2);
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  constructor(canvas: HTMLCanvasElement) {
+  private lens?: CanvasRenderingContext2D;
+  constructor(canvas: HTMLCanvasElement, lens?: HTMLCanvasElement) {
+    if (lens) {
+      lens.width = lens.height = S * 3;
+      this.lens = lens.getContext("2d", { alpha: false })!;
+    }
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false })!;
     this.resize();
   }
   resize() {
     this.viewWidth = this.canvas.parentElement?.clientWidth || window.innerWidth;
-    [this.canvas.width, this.canvas.height] = canvasSize(this.viewWidth, window.innerHeight);
+    // Give the player room above the two rows on short phones. Extend the
+    // canvas upward so the network camera and rendering keep the same center.
+    const height = window.innerHeight;
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const landscape = this.viewWidth > height;
+    this.cropTop = touch ? Math.max(0, Math.min(landscape ? 58 : 88, (720 - height) * 0.6)) : 0;
+    this.viewHeight = height + this.cropTop;
+    this.canvas.style.top = -this.cropTop + "px";
+    this.canvas.style.height = this.viewHeight + "px";
+    const scale = touch && landscape ? Math.max(1.05, Math.min(4.5, (height - 190) / (10 * S))) : 4.5;
+    [this.canvas.width, this.canvas.height] = canvasSize(this.viewWidth, this.viewHeight, scale);
     this.ctx.imageSmoothingEnabled = false;
+    // Snap to the new center on the first frame. Easing from the old size
+    // can move the tapped tile between a placement and the next tap.
+    this.last = 0;
   }
   reset() {
+    if (this.lens) this.lens.canvas.hidden = true;
     this.motion.reset();
     this.stains.clearRect(0, 0, W, H);
     this.aim.clear();
@@ -284,15 +316,11 @@ export class Arena {
     this.last = 0;
     this.flash = 0;
     this.shake = 0;
-    this.turn = null;
-  }
-  turnPreview(direction: -1 | 1) {
-    if (!this.reduced) this.turn = { direction, start: performance.now() };
   }
   worldPoint(clientX: number, clientY: number) {
     return {
       x: Math.round((clientX * this.canvas.width) / this.viewWidth + this.x),
-      y: Math.round((clientY * this.canvas.height) / window.innerHeight + this.y),
+      y: Math.round(((clientY + this.cropTop) * this.canvas.height) / this.viewHeight + this.y),
     };
   }
   private focusedId = 0;
@@ -406,70 +434,83 @@ export class Arena {
   }
   drawWall(w: Wall, tick: number) {
     const c = this.ctx,
-      midX = coord(w.x),
-      midY = coord(w.y);
-    c.save();
-    c.translate(midX + (w.pressure && !this.reduced ? 1 : 0), midY);
-    c.fillStyle = "#14142178";
-    c.fillRect(w.vertical ? -4 : -16, w.vertical ? -15 : -3, w.vertical ? 14 : 37, w.vertical ? 37 : 13);
-    if (w.vertical) c.rotate(Math.PI / 2);
-    const damage = 1 - w.hp / equipment[w.kind].hp;
-    const fortified = w.kind === FORTIFIED;
-    function rect(x: number, y: number, w: number, h: number, color: string) {
-      c.fillStyle = color;
-      c.fillRect(x, y, w, h);
-    }
-    rect(-18, -8, 36, 14, "#291c28");
-    for (let i = 0; i < 2; i++) {
-      const y = -7 + 6 * i;
-      rect(-17, y, 34, 5, damage > 0.66 ? "#864333" : "#ad6435");
-      rect(-17, y, 34, 1, damage > 0.66 ? "#bb6939" : "#efad5c");
-      rect(-16, y + 3, 19, 1, "#80402e");
-      rect(8, y + 2, 7, 1, "#91472e");
-      if (damage > (i ? 0.65 : 0.33)) {
-        rect(-4, y, 3, 2, "#382333");
-        rect(-3, y + 2, 3, 3, "#382333");
-      }
-    }
-    for (const x of fortified ? [-14, -2, 10] : [-14, 10]) {
-      rect(x - 1, -9, 6, 16, "#34202a");
-      rect(x, -8, 4, 14, fortified ? "#657991" : "#72402c");
-      rect(x, -8, 4, 2, fortified ? "#cfe5df" : "#dda463");
-      rect(x + 1, -5, 2, 2, "#cac1ac");
-      rect(x + 1, 1, 2, 2, "#c1b19d");
-    }
-    if (w.kind === SPIKES) {
-      for (let x = -15; x < 16; x += 6) {
-        for (const dir of [-1, 1]) {
-          for (let row = 0; row < 4; row++) {
-            const half = 3 - row;
-            rect(x - half, -1 + dir * (6 + row), 2 * half + 1, 1, ink);
-            if (half) rect(x - half + 1, -1 + dir * (6 + row), 2 * half - 1, 1, row ? "#dcfff1" : "#6f9da8");
-          }
-        }
-      }
-    } else if (w.kind === BLAST_WALL) {
-      const lit = w.fuse && (this.reduced || (w.fuse - tick) % 4 < 2);
-      rect(-17, -7, 34, 12, lit ? "#ffe278" : "#c23632");
-      for (const x of [-15, -3, 9]) {
-        rect(x, -6, 6, 10, ink);
-        rect(x + 1, -5, 4, 8, "#675066");
-        rect(x + 1, -4, 4, 3, lit ? "#fffac7" : "#ffad36");
-        rect(x + 1, 1, 4, 1, "#f36a39");
-      }
-      rect(-17, -7, 34, 1, "#ffd494");
-      if (w.fuse) {
-        rect(-18, -11, 36, 3, ink);
-        rect(-17, -10, Math.ceil((34 * (w.fuse - tick)) / equipment[BLAST_WALL].fuse), 1, "#ffcb48");
-      }
-    }
-    c.restore();
-    if (damage > 0.05) {
+      x = w.x * S + (w.pressure && !this.reduced ? 1 : 0),
+      y = w.y * S;
+    c.fillStyle = "#14142180";
+    c.fillRect(x + 1, y + 2, S, S);
+    c.drawImage(blocks.get(w.kind)!, x, y);
+    const health = w.hp / equipment[w.kind].hp;
+    if (health < 0.66) {
       c.fillStyle = ink;
-      c.fillRect(midX - 10, midY - 13, 20, 3);
-      c.fillStyle = damage > 0.65 ? "#fe593c" : "#f8b745";
-      c.fillRect(midX - 9, midY - 12, Math.ceil(18 * (1 - damage)), 1);
+      c.fillRect(x + 5, y + 1, 2, 3);
+      c.fillRect(x + 6, y + 4, 2, 2);
+      if (health < 0.33) c.fillRect(x + 4, y + 6, 3, 5);
     }
+    if (w.fuse && (this.reduced || (w.fuse - tick) % 4 < 2)) {
+      c.fillStyle = "#ffeb81cb";
+      c.fillRect(x + 1, y + 1, S - 2, S - 2);
+    }
+    if (w.fuse || health < 0.95) {
+      const remaining = w.fuse ? (w.fuse - tick) / equipment[BLAST_WALL].fuse : health;
+      c.fillStyle = ink;
+      c.fillRect(x, y - 3, S, 3);
+      c.fillStyle = health < 0.35 ? "#fe593c" : "#ffcb48";
+      c.fillRect(x + 1, y - 2, Math.ceil((S - 2) * Math.max(0, remaining)), 1);
+    }
+  }
+  private drawPlan(plan: Plan, salvage: boolean) {
+    const c = this.ctx,
+      x = plan.x * S,
+      y = plan.y * S;
+    const color = plan.error ? "#ff735e" : salvage ? "#ffcb58" : "#72ffb9";
+    if (!plan.error && !plan.existing) {
+      c.globalAlpha = 0.78;
+      c.drawImage(blocks.get(plan.kind)!, x, y);
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = color + (plan.error ? "66" : "26");
+    c.fillRect(x, y, S, S);
+    c.strokeStyle = color;
+    c.lineWidth = 1;
+    c.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1);
+    if (plan.error || salvage || plan.existing) {
+      c.fillStyle = ink;
+      c.fillRect(x + 2, y + 4, 8, 4);
+      c.fillStyle = color;
+      c.fillRect(x + 3, y + 5, 6, 2);
+      if (!plan.error && !salvage) c.fillRect(x + 5, y + 3, 2, 6);
+    }
+    return color;
+  }
+  private magnify(plan: Plan | undefined, color: string | undefined, shake: number) {
+    const lens = this.lens;
+    if (!lens) return;
+    const el = lens.canvas;
+    if (!plan || !color) {
+      if (!el.hidden) el.hidden = true;
+      return;
+    }
+    // Copy the actual preview and its eight neighbors. A separate layer keeps
+    // the tile visible over the countdown without intercepting touch events.
+    const x = coord(plan.x) - this.x + shake,
+      y = coord(plan.y) - this.y;
+    const crop = el.width;
+    lens.fillStyle = ink;
+    lens.fillRect(0, 0, crop, crop);
+    lens.drawImage(this.canvas, x - crop / 2, y - crop / 2, crop, crop, 0, 0, crop, crop);
+    const px = (x * this.viewWidth) / this.canvas.width;
+    const py = (y * this.viewHeight) / this.canvas.height - this.cropTop;
+    const size = 96,
+      gap = 46;
+    let left = Math.max(6, Math.min(px - size / 2, this.viewWidth - size - 6));
+    let top = py - gap - size;
+    if (top < 54) {
+      left = px > this.viewWidth / 2 ? px - gap - size : px + gap;
+      top = Math.max(54, Math.min(py - size / 2, window.innerHeight - 124 - size));
+    }
+    el.style.transform = "translate(" + Math.round(left) + "px," + Math.round(top) + "px)";
+    el.style.borderColor = color;
+    if (el.hidden) el.hidden = false;
   }
   draw(
     g: Game,
@@ -545,55 +586,31 @@ export class Arena {
       c.drawImage(pose(f.kind, f.dx, 1, t < 0.09), -10, -14);
       c.restore();
     }
-    if (isStructure(input.slot) && !paused && local.health) {
-      c.strokeStyle = "#ffe18a66";
+    const building = isStructure(input.slot) && !paused && local.health > 0;
+    if (building) {
+      c.save();
+      c.strokeStyle = "#ffe18a88";
       c.lineWidth = 1;
       c.setLineDash([3, 5]);
       c.beginPath();
       c.arc(local.x, local.y, BUILD_RANGE, 0, Math.PI * 2);
       c.stroke();
+      c.clip();
       c.setLineDash([]);
-      // The gold template shows orientation before a finger touches the ground.
-      // Once pressed, preview the exact cells and validity used by the game.
-      const template = !plan;
-      if (!template || !salvage) {
-        const pl: Plan = plan ?? {
-          x: grid(local.x) + (local.x < W - 5 * S ? 3 : -3),
-          y: grid(local.y),
-          kind: input.slot,
-          vertical: input.vertical,
-        };
-        const width = pl.vertical ? S : 3 * S,
-          height = pl.vertical ? 3 * S : S;
-        const x = coord(pl.x) - width / 2,
-          y = coord(pl.y) - height / 2;
-        // Show the direction locally. Placement already uses the new grid cells.
-        c.save();
-        if (this.turn && !pl.existing && !salvage) {
-          const t = Math.max(0, now - this.turn.start) / 100;
-          if (t >= 1) this.turn = null;
-          else {
-            c.translate(coord(pl.x), coord(pl.y));
-            c.rotate(-this.turn.direction * (Math.PI / 2) * (1 - t) ** 2);
-            c.translate(-coord(pl.x), -coord(pl.y));
-          }
-        }
-        c.fillStyle = template ? "#ffda5566" : pl.error ? "#fc4e486a" : salvage ? "#ffb34182" : "#62faae81";
-        c.fillRect(x, y, width, height);
-        c.strokeStyle = template ? "#ffdf74" : pl.error ? "#ff8257" : salvage ? "#ffc458" : "#b0ffd1";
-        c.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-        if (touch && !salvage) {
-          c.fillStyle = c.strokeStyle;
-          for (const gap of [S, 2 * S]) {
-            if (pl.vertical) c.fillRect(x, y + gap, width, 1);
-            else c.fillRect(x + gap, y, 1, height);
-          }
-        }
-        c.fillStyle = ink;
-        c.fillRect(x + width / 2 - 3, y + height / 2 - 1, 7, 2);
-        if (!salvage) c.fillRect(x + width / 2, y + height / 2 - 4, 2, 8);
-        c.restore();
+      c.beginPath();
+      const left = local.x - BUILD_RANGE,
+        top = local.y - BUILD_RANGE;
+      for (let x = grid(left) * S; x <= local.x + BUILD_RANGE; x += S) {
+        c.moveTo(x + 0.5, top);
+        c.lineTo(x + 0.5, local.y + BUILD_RANGE);
       }
+      for (let y = grid(top) * S; y <= local.y + BUILD_RANGE; y += S) {
+        c.moveTo(left, y + 0.5);
+        c.lineTo(local.x + BUILD_RANGE, y + 0.5);
+      }
+      c.strokeStyle = "#fff4ba27";
+      c.stroke();
+      c.restore();
     }
     const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
     for (const z of w.zombies) {
@@ -843,6 +860,7 @@ export class Arena {
       c.fillStyle = ink;
       c.fillText("YOU", x, y - 26, 17);
     }
+    const previewColor = building && plan ? this.drawPlan(plan, salvage) : undefined;
     if (aiming) {
       // The tracer starts at the character's hands, eight pixels above their feet.
       const length = Math.hypot(input.ax, input.ay) || 1;
@@ -860,7 +878,7 @@ export class Arena {
         c.fillRect(x - size, y, size * 2 + 1, 1);
         c.fillRect(x, y - size, 1, size * 2 + 1);
       }
-    } else if (!touch && !paused && viewer.health) {
+    } else if (!touch && !paused && viewer.health && !building) {
       c.fillStyle = ink;
       c.fillRect(ax - 6, ay - 1, 13, 3);
       c.fillRect(ax - 1, ay - 6, 3, 13);
@@ -871,6 +889,7 @@ export class Arena {
       c.fillRect(ax, ay + 2, 1, 4);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
+    this.magnify(touch && targeting ? plan : undefined, previewColor, sx);
     if (this.flash > now && !this.reduced) {
       const red = c.createRadialGradient(V / 2, U / 2, U * 0.24, V / 2, U / 2, Math.max(V, U) * 0.58);
       red.addColorStop(0, "#e3281600");

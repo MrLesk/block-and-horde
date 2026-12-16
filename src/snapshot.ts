@@ -29,13 +29,13 @@ const fields = {
     rapid: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0 },
-  walls: { x: 0, y: 0, vertical: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
+  walls: { x: 0, y: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
   grenades: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0 },
   rockets: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0, start: 0 },
   crates: { x: 0, y: 0, end: 0 },
 } satisfies { [K in Table]: Columns<World[K][number]> };
 const layout = tables.map((table) => ({ table, columns: Object.keys(fields[table]) }));
-type Row = (number | boolean | null)[];
+type Row = (number | null)[];
 type Snapshot = Omit<World, Table> & Record<Table, Row[]>;
 const counters = [
   "seed",
@@ -55,7 +55,7 @@ const isGun = (value: unknown) => isSlot(value) && value !== GRENADE && !isStruc
 export function packWorld(world: World) {
   const packed = { ...world } as unknown as Snapshot;
   for (const { table, columns } of layout) {
-    const source: Record<string, number | boolean | undefined>[] = world[table];
+    const source: Record<string, number | undefined>[] = world[table];
     const rows: Row[] = [];
     for (const entity of source) {
       const row: Row = [];
@@ -84,12 +84,12 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     const entities = [];
     for (const row of rows) {
       if (!Array.isArray(row) || row.length !== columns.length) return;
-      const entity: Record<string, number | boolean> = {};
+      const entity: Record<string, number> = {};
       for (let i = 0; i < columns.length; i++) {
         const value = row[i],
           name = columns[i];
         if (value === null && name === "rapid") continue;
-        if (name === "vertical" ? typeof value !== "boolean" : !Number.isSafeInteger(value)) return;
+        if (!Number.isSafeInteger(value)) return;
         entity[name] = value!;
       }
       entities.push(entity);

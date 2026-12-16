@@ -2,15 +2,7 @@ import { BAZOOKA, HZ } from "./game.ts";
 import type { Sample } from "./wire.ts";
 
 function sameHold(a: Sample, b: Sample) {
-  return (
-    !a.action &&
-    !b.action &&
-    a.dx === b.dx &&
-    a.dy === b.dy &&
-    a.slot === b.slot &&
-    a.vertical === b.vertical &&
-    a.fire === b.fire
-  );
+  return !a.action && !b.action && a.dx === b.dx && a.dy === b.dy && a.slot === b.slot && a.fire === b.fire;
 }
 
 // At most two ticks of extra playout. A burst after a stall cannot leave a
@@ -43,7 +35,6 @@ export class InputBuffer {
         next.slot = first.slot;
         next.ax = first.ax;
         next.ay = first.ay;
-        next.vertical = first.vertical;
       }
     }
   }

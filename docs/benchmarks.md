@@ -1,6 +1,6 @@
 # Benchmarking multiplayer changes
 
-For the current regional game, see [the version 10 results](regions.md#version-10-on-one-computer) and [how to repeat the tests](regions.md#repeat-the-tests). Use `npm run test:first` for a small room, `npm run test:regions -- --auto --players=32 --instant --combat --rtt=40 --gate` for a split game and `npm run bench:regions` for repeatable comparisons with simulated connections.
+For the regional game, see [the version 10 results](regions.md#version-10-on-one-computer) and [how to repeat the tests](regions.md#repeat-the-tests). Use `npm run test:first` for a small room, `npm run test:regions -- --auto --players=32 --instant --combat --rtt=40 --gate` for a split game and `npm run bench:regions` for repeatable comparisons with simulated connections.
 
 For a local comparison with earlier builds, run `npm run bench:models -- --players=10` or `npm run bench:models -- --players=100 --links=15 --cohost=2 --warm=420`. The [paired results](regions.md#comparing-the-previous-game-with-the-current-one) separate the room owner's upload, the other players' downloads and total traffic.
 

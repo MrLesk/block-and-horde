@@ -47,7 +47,7 @@ test("a full room snapshot uses less than half the raw JSON and rejects bad rows
 test("a broken copy cannot create duplicate fighters or crash a lookup during the next step", () => {
   const game = new Game([1, 2], 66);
   for (let i = 0; i < 60; i++) game.step({}, i === 0);
-  game.place(7, 8, false);
+  game.place(7, 8);
   assert.ok(unpackWorld(packWorld(game.w)));
   for (const corrupt of [
     (w) => delete w.seed,

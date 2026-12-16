@@ -20,9 +20,9 @@ export const WALL_HP = 360,
 const AUTO_RANGE = 10 * S,
   SAFE_DISTANCE = 10,
   CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
-export const KILLS_PER_PLANK = 8,
-  PLANKS_PER_PLAYER = 12,
-  CLEAR_PLANKS = 3,
+export const KILLS_PER_PLANK = 4,
+  PLANKS_PER_PLAYER = 24,
+  CLEAR_PLANKS = 6,
   REVIVE_TICKS = 2 * HZ;
 export const PISTOL = 0,
   PULSE = 1,
@@ -81,8 +81,9 @@ export const equipment = [
     after: 2,
     tip: "Hurts zombies that attack it",
     cost: 4,
-    hp: 112,
-    repair: 28,
+    // Four planks must cost more than the kills a fresh block can earn.
+    hp: 56,
+    repair: 14,
     salvage: 2,
     damage: 1,
   },
@@ -128,6 +129,7 @@ export const equipment = [
 export type Slot = Gun | Structure | typeof GRENADE;
 export type Gun = typeof PISTOL | typeof PULSE | typeof SHOTGUN | typeof BAZOOKA | typeof MINIGUN;
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
+export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
 export const isStructure = (slot?: Slot): slot is Structure =>
   slot !== undefined && "cost" in equipment[slot];
 export const isSlot = (value: unknown): value is Slot =>
@@ -245,7 +247,6 @@ export type Zombie = {
 export type Wall = {
   x: number;
   y: number;
-  vertical: boolean;
   kind: Structure;
   hp: number;
   pressure: number;
@@ -264,9 +265,8 @@ export type Command = {
   ay: number;
   fire: 0 | 1 | 2;
   action: 0 | 1 | 2 | 3; // None, build, salvage, toss. Each is consumed once by the host.
-  vertical: boolean;
 };
-export const idle = (): Command => ({ dx: 0, dy: 0, ax: 0, ay: 0, fire: 0, action: 0, vertical: false });
+export const idle = (): Command => ({ dx: 0, dy: 0, ax: 0, ay: 0, fire: 0, action: 0 });
 export type Frame = Record<number, Command>;
 export type World = {
   seed: number;
@@ -330,7 +330,6 @@ export type Effect = {
 export type Plan = {
   x: number;
   y: number;
-  vertical: boolean;
   kind: Structure;
   existing?: Wall;
   error?: string;
@@ -349,6 +348,9 @@ const idx = (x: number, y: number) => x + COLS * y;
 const cell = (p: Player) => idx(grid(p.x), grid(p.y));
 const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
 const inMap = (x: number, y: number) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1;
+// Test the snapped tile's center. Sliding within a tile must not change its range.
+export const canReachBlock = (px: number, py: number, x: number, y: number) =>
+  inMap(x, y) && (coord(x) - px) ** 2 + (coord(y) - py) ** 2 <= BUILD_RANGE ** 2;
 // Terrain never changes. Keep each tile's legal steps in the original
 // direction order so ties still favor the same player in every browser.
 class Routes {
@@ -374,11 +376,7 @@ class Routes {
   }
 }
 const directRoutes = new Routes();
-export const wallCells = (w: Pick<Wall, "x" | "y" | "vertical">) => {
-  const center = idx(w.x, w.y),
-    d = w.vertical ? COLS : 1;
-  return [center - d, center, center + d];
-};
+export const wallCell = (w: Pick<Wall, "x" | "y">) => idx(w.x, w.y);
 // Every fighter brings the full opening wave. Beyond six players, the extra
 // horde grows with the perimeter of a group sharing the same arena.
 export function waveBudget(wave: number, players: number) {
@@ -401,7 +399,6 @@ export function cleanInput(c: Partial<Command> | null): Command {
     ay: num(c?.ay, H),
     fire: c?.fire === 1 ? 1 : c?.fire === 2 ? 2 : 0,
     action: c?.action === 1 || c?.action === 2 || c?.action === 3 ? c.action : 0,
-    vertical: c?.vertical === true,
   };
 }
 
@@ -439,7 +436,7 @@ export class Game {
       countdown: 0,
       intermission: OPENING_TICKS,
       kills: 0,
-      wood: 12,
+      wood: PLANKS_PER_PLAYER,
       nextId: 1,
       over: false,
       players: [],
@@ -453,16 +450,10 @@ export class Game {
       for (const z of snapshot.zombies) this.crowd[idx(z.x, z.y)] = z.id;
       for (const wall of snapshot.walls) this.indexWall(wall);
     } else {
-      for (const [x, y, v] of [
-        [-3, -5, 0],
-        [0, -5, 0],
-        [3, -5, 0],
-        [-6, -2, 1],
-        [-6, 1, 1],
-        [5, 4, 0],
-        [2, 4, 0],
-      ])
-        this.place(CX + x, CY + y, !!v);
+      // Keep the starter camp's three runs. Each block can be repaired or salvaged on its own.
+      for (let x = -4; x <= 4; x++) this.place(CX + x, CY - 5);
+      for (let y = -3; y <= 2; y++) this.place(CX - 6, CY + y);
+      for (let x = 1; x <= 6; x++) this.place(CX + x, CY + 4);
       for (const id of ids) this.addPlayer(id);
     }
   }
@@ -478,7 +469,7 @@ export class Game {
     this.detourRoutes = undefined;
     this.sources = "";
     for (const z of w.zombies) this.crowd[idx(z.x, z.y)] = z.id;
-    for (const wall of w.walls) for (const i of wallCells(wall)) this.barriers[i] = wall;
+    for (const wall of w.walls) this.barriers[wallCell(wall)] = wall;
   }
   random(n: number) {
     this.w.seed = (Math.imul(this.w.seed, 1664525) + 1013904223) >>> 0;
@@ -486,14 +477,13 @@ export class Game {
   }
   indexWall(wall: Wall, present = true) {
     this.sources = "";
-    const cells = wallCells(wall);
-    for (const i of cells) this.barriers[i] = present ? wall : undefined;
+    const i = wallCell(wall);
+    this.barriers[i] = present ? wall : undefined;
     // Only the eight neighbors can step onto or diagonally past a changed cell.
-    if (this.detourRoutes)
-      for (const i of cells) for (const dir of dirs) this.detourRoutes.update(i + dir, this.barriers);
+    if (this.detourRoutes) for (const dir of dirs) this.detourRoutes.update(i + dir, this.barriers);
   }
-  place(x: number, y: number, vertical: boolean, kind: Structure = BARRICADE, who = 0) {
-    const wall = { x, y, vertical, kind, hp: equipment[kind].hp, pressure: 0, who, fuse: 0 };
+  place(x: number, y: number, kind: Structure = BARRICADE, who = 0) {
+    const wall = { x, y, kind, hp: equipment[kind].hp, pressure: 0, who, fuse: 0 };
     this.w.walls.push(wall);
     this.indexWall(wall);
   }
@@ -689,15 +679,25 @@ export class Game {
     });
     w.spawning--;
   }
+  // Shared by local previews, solo play and the area that owns the target tile.
+  canPlace(x: number, y: number) {
+    const i = idx(x, y);
+    return (
+      inMap(x, y) &&
+      !terrain[i] &&
+      !this.barriers[i] &&
+      !this.crowd[i] &&
+      !this.w.crates.some((b) => grid(b.x) === x && grid(b.y) === y) &&
+      !this.w.players.some((o) => Math.abs(o.x - coord(x)) < 11 && Math.abs(o.y - coord(y)) < 11)
+    );
+  }
   plan(p: Player, c: Command): Plan {
     const x = grid(p.x + c.ax),
-      y = grid(p.y + c.ay),
-      vertical = c.vertical;
+      y = grid(p.y + c.ay);
     const kind = isStructure(c.slot) ? c.slot : BARRICADE;
-    const plan: Plan = { x, y, vertical, kind };
+    const plan: Plan = { x, y, kind };
     if (equipment[kind].after > cleared(this.w)) return { ...plan, error: "Still locked" };
-    if (!inMap(x, y) || c.ax * c.ax + c.ay * c.ay > BUILD_RANGE ** 2)
-      return { ...plan, error: "Out of reach" };
+    if (!canReachBlock(p.x, p.y, x, y)) return { ...plan, error: "Out of reach" };
     const existing = this.barriers[idx(x, y)];
     if (existing) {
       if (existing.fuse) return { ...existing, existing, error: "Already triggered" };
@@ -714,23 +714,11 @@ export class Game {
     if (c.action === 2) return { ...plan, error: "Aim at a wall" };
     const cost = equipment[kind].cost;
     if (this.w.wood < cost) return { ...plan, error: "Need " + cost + " planks" };
-    for (const i of wallCells(plan)) {
-      const gx = i % COLS,
-        gy = Math.floor(i / COLS);
-      if (
-        !inMap(gx, gy) ||
-        terrain[i] ||
-        this.barriers[i] ||
-        this.crowd[i] ||
-        this.w.crates.some((b) => b.x === coord(gx) && b.y === coord(gy)) ||
-        this.w.players.some((o) => Math.abs(o.x - coord(gx)) < 11 && Math.abs(o.y - coord(gy)) < 11)
-      )
-        return { ...plan, error: "Space blocked" };
-    }
+    if (!this.canPlace(x, y)) return { ...plan, error: "Space blocked" };
     return plan;
   }
   build(p: Player, c: Command) {
-    const { x, y, vertical, kind, existing, error } = this.plan(p, c);
+    const { x, y, kind, existing, error } = this.plan(p, c);
     const item = equipment[kind];
     const at = { x: coord(x), y: coord(y), who: p.id };
     if (error) {
@@ -746,7 +734,7 @@ export class Game {
       this.w.wood--;
       this.events.push({ ...at, type: "repair" });
     } else {
-      this.place(x, y, vertical, kind, p.id);
+      this.place(x, y, kind, p.id);
       this.w.wood -= item.cost;
       this.events.push({ ...at, type: "place", msg: "-" + item.cost });
     }
@@ -1099,8 +1087,8 @@ export class Game {
     // Only blast walls react. Each link gets its own short, visible countdown.
     for (const wall of w.walls) {
       if (wall.kind !== BLAST_WALL || wall.fuse) continue;
-      const dx = Math.max(0, Math.abs(coord(wall.x) - x) - (wall.vertical ? 0 : S));
-      const dy = Math.max(0, Math.abs(coord(wall.y) - y) - (wall.vertical ? S : 0));
+      const dx = coord(wall.x) - x;
+      const dy = coord(wall.y) - y;
       if (dx * dx + dy * dy <= radius ** 2) this.light(wall);
     }
     const kills = w.kills - before,
@@ -1552,7 +1540,6 @@ export function checksum(w: World) {
     add(a.x);
     add(a.kind);
     add(a.y);
-    add(+a.vertical);
     add(a.hp);
     add(a.who);
     add(a.fuse);

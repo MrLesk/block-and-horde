@@ -11,13 +11,13 @@ groma:
   technology: Tile reservations
   color: orange
   icon: blocks
-description: Checks a barricade that reaches across two areas.
+description: Checks a single square and pays for a block from the shared supply.
 ---
 
-The player sees a preview. The owner checks reach, empty space and available planks. When a wall crosses a line, the other side must also reserve space. Both sides can then account for their part without charging the player twice.
+The preview snaps to one square. Its owner checks the distance and available space, then holds that square while it collects the planks. If a player builds across an area boundary, only the target area approves the block. Nearby areas receive its location so they can stop movement through it.
 
 ## Relationships
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [src/regions/building.ts](../../../../../../src/regions/building.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Reserves neighboring tiles | Build request |
+| [src/regions/building.ts](../../../../../../src/regions/building.ts) | [src/regions/state.ts](../../../../../../src/regions/state.ts) | Reserves the target tile | Build request |

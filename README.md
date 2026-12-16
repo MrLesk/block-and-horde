@@ -16,7 +16,7 @@ Open [the live game](https://blockandhorde.com/) on both devices for co-op. For 
 
 Open the [Field guide](https://blockandhorde.com/#guide) next to **How to play** to compare zombies, weapons and defenses. Select any row for a larger preview and a tip. Copy the address to share that entry. The guide also works offline.
 
-A regular run starts with **15 seconds of Build Time**. Use the team's 12 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. Later breaks last eight seconds.
+A regular run starts with **15 seconds of Build Time**. Use the team's 24 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. Later breaks last eight seconds.
 
 Use the music note to turn the soundtrack on or off. The speaker controls sound effects. Both switches are also in the pause menu. The browser remembers each setting separately.
 
@@ -33,7 +33,6 @@ Music starts after you interact with the game. It builds as zombies close in or 
 | Grenade          | G at the cursor or select 5 and click      | Tap ground or pull stick |
 | Toggle building  | B                                          | Hammer                   |
 | Place or repair  | Click in build mode or right-click anytime | Tap nearby or drag, lift |
-| Rotate wall      | Q turns left and E turns right in build mode | Turn arrow             |
 | Salvage          | X with the cursor over a wall              | Minus, then tap a wall   |
 | Revive a friend  | Stay close and avoid hits for two seconds  | Same                     |
 | Watch another teammate while down | Left and right arrow keys | Tap the arrows |
@@ -43,11 +42,13 @@ When you go down, the camera follows a living teammate. Use the arrows to switch
 
 On touch screens, keep moving with the left stick while you tap equipment. Most guns fire as you drag the right stick. Release it or move it back to the center to stop.
 
-When a wave ends, movement and firing stop. Lift and press again to move during build time. You keep your selected item and wall direction.
+When a wave ends, movement and firing stop. Lift and press again to move during build time. You keep your selected item.
 
 With the bazooka or a grenade selected, drag the right stick to aim and release to fire once. Slide back to the center to cancel. A longer pull throws a grenade farther. The dotted arc and circle show where it will land and the area it will hit. You can also tap the ground or drag directly on the map and lift to throw.
 
-When building, the gold outline shows the wall direction. Tap the turn arrow to rotate it. Tap nearby to build, or drag to preview the spot before you lift. Green means you can place or repair there. Red means you can't. Dragging the right stick while building switches back to your last gun.
+Weapons stay on the top row and defenses stay on the bottom row. Tap a lock to see when that item becomes available. The number on each defense shows how many you could build from the same shared supply.
+
+Each defense fills one square. Tap a nearby square to build, or drag to see a close-up and lift to place the block. Green means you can place or repair there. Red means you can't. Dragging the right stick while building switches back to your last gun.
 
 The game blocks accidental pinch and double-tap zoom on touch screens. During play it also blocks text selection and browser copy menus. You can still scroll through menus, edit names and copy invites. Device accessibility zoom can still take priority.
 
@@ -76,14 +77,14 @@ Every player gets the new slot as soon as the team clears its wave. Click or tap
 | Clear wave | Key | Unlock | In play |
 | --- | --- | --- | --- |
 | 1 | 6 | Shotgun | A wide spread of seven pellets at close range. Each pellet stops at the first zombie. Holds 20 shells and gets 10 back per wave. |
-| 2 | 7 | Spike wall | Costs 4 planks, has 112 health and repairs for 28. Each zombie attacking it takes 1 damage. Salvage returns 2 planks. |
+| 2 | 7 | Spike wall | Costs 4 planks, has 56 health and repairs for 14. Each zombie attacking it takes 1 damage. Salvage returns 2 planks. |
 | 3 | 8 | Bazooka | A rocket bursts at the target, the first zombie or solid scenery. Deals 5 damage within six cells. Holds 5 rockets and gets 2 back per wave. |
 | 4 | 9 | Blast wall | Costs 5 planks. A zombie attack or nearby explosion starts a 0.3-second countdown. Deals 4 damage within five cells and triggers nearby blast walls. Salvage returns 2 planks before it triggers. |
 | 5 | 0 | Minigun | Rapid fire hits up to two zombies in a line for 1 damage each. Holds 180 rounds and gets 84 back per wave. |
 
 Friendly fire is off. Players and ordinary walls are safe from team attacks. Grenades and rockets can trigger blast walls. A grenade clears the marked area after a short delay. It deals 3 damage to each zombie inside, so a healthy Armored zombie can survive the burst. Holding auto-fire still uses the last selected gun. G works while building and keeps the selected item. Empty slots are skipped until they refill.
 
-Eight team kills earn one shared plank. Clear a wave for health, ammo, up to three planks and eight seconds to rebuild. Plank rewards pause at 24 solo, plus 12 per friend. Spending below that limit resumes rewards. Salvage still returns wood and the team keeps its savings if a player leaves.
+Four team kills earn one shared plank. Clear a wave for health, ammo, up to six planks and eight seconds to rebuild. Plank rewards pause at 48 solo, plus 24 per friend. Spending below that limit resumes rewards. Salvage still returns wood and the team keeps its savings if a player leaves.
 
 Repairing a damaged wall costs one plank. Right-clicking with a weapon selected builds a basic barricade or repairs an existing wall. You can fire over every type of wall. A packed crowd breaks a wall faster.
 
@@ -167,7 +168,7 @@ Run `npm run bench:balance` for repeatable solo, two-player and four-player runs
 
 ### Measure multiplayer changes
 
-Version 10 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
+Version 11 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
 
 Co-op uses a [Web Worker](docs/regions.md#inside-one-browser) to run an area or keep its backups on a separate browser thread. Run `npm run test:coordinator` to test a busy page, worker startup, recovery and the offline build. Run `npm run test:first -- --mixed --abrupt --rematch` to test a handoff from Chromium to WebKit. Set `BROWSER=webkit` to reverse the roles.
 
@@ -263,7 +264,7 @@ Review [Cloudflare spending limits](https://developers.cloudflare.com/billing/ma
 
 For invitations between devices, route `/signal` to a WebSocket service running [the signaling handler](scripts/signal.mjs) or an equivalent implementation. The development server is a local example. A separate service address can be baked into the file with `SIGNAL_URL=wss://example.org/signal npm run build`. The URL must be public and contain no secrets. No session data survives a service restart. A static site without signaling can use another tab of the same browser over BroadcastChannel where supported.
 
-The WebSocket setup uses [game version 10](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
+The WebSocket setup uses [game version 11](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
 
 1. The creator opens `/signal?room=ABC234&role=host&v=10`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
 2. The owner receives `hello` and sends an `offer`. Each guest returns an `answer`. The service identifies the guest by its socket. A direct peer can negotiate on behalf of assigned children. A bounded `restart` request lets the owner move a broken link.

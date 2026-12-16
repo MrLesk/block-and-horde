@@ -536,13 +536,6 @@ export class Sector extends Game {
         return this.claim(op);
       case "construct":
         return works.start(op.who, op.x, op.y, op.c);
-      case "reserve":
-        mail.post(from, { k: "lock", key: op.key, yes: works.reserve(op.key, op.project) });
-        return;
-      case "lock":
-        return works.reply(from, op.key, op.yes);
-      case "release":
-        return works.unlock(op.key);
       case "borrow":
         return works.borrow(from, op.key, op.need);
       case "pledge":

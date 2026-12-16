@@ -6,12 +6,12 @@ export const PAD = 108;
 // within the same camera budget, including portrait and ultrawide screens.
 const MAX_PIXELS = 412_000;
 
-export function canvasSize(width: number, height: number): [number, number] {
+export function canvasSize(width: number, height: number, maxScale = 4.5): [number, number] {
   const scale = Math.max(
     width / (W + 110),
     height / (H + 116),
     Math.sqrt((width * height) / MAX_PIXELS),
-    Math.min(4.5, Math.max(1.45, Math.sqrt((width * height) / 188000))),
+    Math.min(maxScale, Math.max(1.45, Math.sqrt((width * height) / 188000))),
   );
   return [Math.max(1, Math.round(width / scale)), Math.max(1, Math.round(height / scale))];
 }

@@ -44,10 +44,13 @@
     <button id="unlock" class="plate" aria-live="polite" hidden></button>
     <div id="hint"></div>
     <div id="equipment" class="plate">
-      <div id="slots" role="group" aria-label="Equipment"></div>
-      <div id="selected">
-        <div id="item"></div>
-        <div id="supply"><span id="resource"></span><span id="amount"></span></div>
+      <div id="slots" role="group" aria-label="Equipment">
+        <div id="weapons" role="group" aria-label="Weapons"></div>
+        <div id="defenses" role="group" aria-label="Defenses"></div>
+        <div id="selected">
+          <div id="item"></div>
+          <div id="supply"><span id="resource"></span><span id="amount"></span></div>
+        </div>
       </div>
     </div>
     <div class="desktop" id="guide"></div>
@@ -64,10 +67,10 @@
       <div id="stick" class="joystick" role="group" aria-label="Move" aria-roledescription="joystick"><b></b></div>
       <div id="attack" class="joystick" role="group" aria-label="Aim and fire" aria-roledescription="joystick"><b><i data-icon="target"></i></b></div>
       <button data-act="build" id="touchbuild" class="circle" aria-label="Build mode"><i data-icon="hammer"></i></button>
-      <button id="turn" data-act="turn" class="circle" aria-label="Rotate" hidden><i data-icon="turn"></i></button>
       <button id="salvage" data-act="salvage" class="circle" aria-label="Salvage" hidden><i data-icon="remove"></i></button>
     </div>
     <button id="skip" data-act="skip" class="small" hidden>Start next wave</button>
+    <canvas id="build-lens" aria-hidden="true" hidden></canvas>
   </div>
   <div id="utility">
     <button id="music" data-act="music" aria-label="Music" class="square"></button>

@@ -107,7 +107,7 @@ const sections = [
     icon: "hammer",
     headings: ["Defense", "Planks", "HP", "Repair", "Salvage"],
     entries: () => gear(true),
-    note: "Repairs cost one plank. Salvage returns planks to your team.",
+    note: "Each defense fills one square. Repair for one plank or salvage it for your team.",
   },
 ];
 

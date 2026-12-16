@@ -16,7 +16,7 @@ function battle(gap) {
       2: { ...idle(), dx: -1, sample: seq },
       3: { ...idle(), dy: 1, sample: seq },
     };
-    if (seq === 59) inputs[2] = { ...idle(), slot: BARRICADE, action: 1, ax: 48, vertical: true };
+    if (seq === 59) inputs[2] = { ...idle(), slot: BARRICADE, action: 1, ax: 48 };
     first.step(inputs, seq === 1);
     const packet = encoder.encode({
       type: "step",

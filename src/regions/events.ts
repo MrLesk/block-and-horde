@@ -25,9 +25,6 @@ const kinds = [
   "spent",
   "claim",
   "construct",
-  "reserve",
-  "lock",
-  "release",
   "borrow",
   "pledge",
   "edge",
@@ -44,16 +41,15 @@ const kinds = [
 ] as const satisfies readonly Action["k"][];
 const maxCell = COLS * ROWS - 1;
 function writeProject(b: Writer, p: Project) {
-  b.byte(p.x).byte(p.y).uint(p.who).byte(+p.vertical).byte(p.kind);
+  b.byte(p.x).byte(p.y).uint(p.who).byte(p.kind);
 }
 function readProject(r: Reader): Project {
   const x = r.uint(COLS - 1),
     y = r.uint(ROWS - 1),
     who = r.uint(0xffffffff),
-    vertical = !!r.uint(1),
     kind = r.byte();
   if (!isSlot(kind) || !isStructure(kind)) throw Error("Invalid structure");
-  return { x, y, who, vertical, kind };
+  return { x, y, who, kind };
 }
 function writeGift(b: Writer, g: Gift) {
   switch (g.k) {
@@ -163,16 +159,6 @@ function writeAction(b: Writer, op: Action) {
         .uint(op.y)
         .byte(Number((op.c as Sample).sample !== undefined))
         .raw(encodeInput(op.c));
-      break;
-    case "reserve":
-      b.uint(op.key);
-      writeProject(b, op.project);
-      break;
-    case "lock":
-      b.uint(op.key).byte(+op.yes);
-      break;
-    case "release":
-      b.uint(op.key);
       break;
     case "borrow":
       b.uint(op.key).byte(op.need);
@@ -354,12 +340,6 @@ function readAction(r: Reader): Action {
       if (!has) delete c.sample;
       return { k, who, x, y, c };
     }
-    case "reserve":
-      return { k, key: r.uint(), project: readProject(r) };
-    case "lock":
-      return { k, key: r.uint(), yes: !!r.uint(1) };
-    case "release":
-      return { k, key: r.uint() };
     case "borrow":
       return { k, key: r.uint(), need: r.uint(MAX_PLEDGE) };
     case "pledge":

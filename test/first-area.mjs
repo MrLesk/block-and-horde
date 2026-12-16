@@ -231,7 +231,7 @@ try {
     await server.inspect(guest, 1, true, 1);
     await checkRelayIcons();
   }
-  // Place a vertical barricade and salvage it during the opening time.
+  // Place a single block and salvage it during the opening time.
   const { x, y, count, wood } = await guest.evaluate(() => {
     const { arena, game } = lab,
       p = game.w.players[0];
@@ -243,7 +243,6 @@ try {
     };
   });
   await guest.keyboard.press("KeyB");
-  await guest.keyboard.press("KeyQ");
   await guest.mouse.click(x, y);
   await host.waitForFunction(
     ({ count, wood }) =>
@@ -251,7 +250,6 @@ try {
     { count, wood },
   );
   await guest.waitForFunction((count) => lab.game.w.walls.length === count + 1, count);
-  await guest.keyboard.press("KeyE");
   await guest.keyboard.press("KeyX");
   await host.waitForFunction(
     ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.wood === wood - 1,

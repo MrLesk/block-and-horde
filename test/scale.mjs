@@ -39,7 +39,6 @@ for (const profile of ["normal", "auto", "rapid", "spread"]) {
         ay: Math.round(220 * Math.sin(angle)),
         fire: profile === "auto" ? 2 : 1,
         action: 0,
-        vertical: false,
         sample: n & 65535,
       };
       // Keep pressure constant for worst-case profiling. Both copies get the

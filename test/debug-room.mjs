@@ -123,7 +123,7 @@ async function quickTest() {
   // match and the adjusted camera input survive the handoff.
   const scale = narrow.width / (await page.locator("#arena").evaluate((c) => c.width));
   await page.mouse.click(narrow.width / 2, narrow.height / 2 + scale * 36, { button: "right" });
-  await page.waitForFunction(() => document.querySelector("#wood").textContent === "10");
+  await page.waitForFunction(() => document.querySelector("#wood").textContent === "22");
   await page.keyboard.down("a");
   await page.waitForFunction(() =>
     document.querySelector("#debug-location").textContent.startsWith("In A1 "),
@@ -134,7 +134,7 @@ async function quickTest() {
   await pass(page, 2);
   await live(page, 2, 3, 2);
   await advance(page, before + 6);
-  assert.equal(await page.locator("#wood").textContent(), "10");
+  assert.equal(await page.locator("#wood").textContent(), "22");
   await countSockets(1);
   const code = await page.locator("#debug-copy").textContent();
   await page.click("#pause");
@@ -150,7 +150,7 @@ async function quickTest() {
   await drop(page, 3);
   await live(page, 1, 2, 1);
   await advance(page, before + 18);
-  assert.equal(await page.locator("#wood").textContent(), "10");
+  assert.equal(await page.locator("#wood").textContent(), "22");
   assert.match(await page.locator("#debug-log").textContent(), /Match resumed/);
   await page.click("#debug-add");
   await live(page, 1, 3, 2);

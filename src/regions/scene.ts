@@ -113,14 +113,7 @@ export function picture(w: World, m: Data) {
     );
   for (const z of w.zombies) rowsFor(pages, page(z.x, z.y)).set(key(ZOMBIE, z.id), zombieRow(z, t));
   for (const b of w.walls)
-    rowsFor(pages, page(b.x, b.y)).set(key(WALL, tile(b.x, b.y)), [
-      +b.vertical,
-      b.kind,
-      b.hp,
-      b.pressure,
-      b.who,
-      b.fuse,
-    ]);
+    rowsFor(pages, page(b.x, b.y)).set(key(WALL, tile(b.x, b.y)), [b.kind, b.hp, b.pressure, b.who, b.fuse]);
   for (const b of w.crates) rowsFor(pages, pointPage(b)).set(key(CRATE, pixelTile(b.x, b.y)), [b.end]);
   let i = 0;
   for (const g of w.grenades)
@@ -138,7 +131,7 @@ export function picture(w: World, m: Data) {
     ]);
   return pages;
 }
-const lengths = [19, 7, 6, 1, 6, 7];
+const lengths = [19, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
     id = identity(k);
@@ -173,7 +166,7 @@ export function valid(k: number, a: number[]) {
     )
       throw Error("Invalid zombie");
   } else if (type === WALL) {
-    if (id >= COLS * ROWS || !isSlot(a[1]) || !isStructure(a[1])) throw Error("Invalid wall");
+    if (id >= COLS * ROWS || !isSlot(a[0]) || !isStructure(a[0])) throw Error("Invalid wall");
   } else if (type === CRATE && id >= COLS * ROWS) throw Error("Invalid crate");
   else if (
     (type === ROCKET || type === TOSS) &&
@@ -229,12 +222,11 @@ export function wall(i: number, a: number[]): Wall {
   return {
     x: i % COLS,
     y: Math.floor(i / COLS),
-    vertical: !!a[0],
-    kind: a[1] as Structure,
-    hp: a[2],
-    pressure: a[3],
-    who: a[4],
-    fuse: a[5],
+    kind: a[0] as Structure,
+    hp: a[1],
+    pressure: a[2],
+    who: a[3],
+    fuse: a[4],
   };
 }
 function cast(a: number[]): Grenade {

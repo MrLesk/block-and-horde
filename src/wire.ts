@@ -49,7 +49,6 @@ const buttons = (c: Command) =>
   ((c.dy + 1) << 2) |
   (c.fire << 4) |
   (c.action << 6) |
-  (+c.vertical << 8) |
   ((c.slot === undefined ? 15 : c.slot) << 9);
 const aim = (c: Command) => ((c.ax + 1024) << 11) | (c.ay + 1024);
 
@@ -66,7 +65,6 @@ function unpackButtons(value: number, c: Command) {
   c.dy = ((value >> 2) & 3) - 1;
   c.fire = ((value >> 4) & 3) as Command["fire"];
   c.action = ((value >> 6) & 3) as Command["action"];
-  c.vertical = !!(value & 256);
   if (isSlot(slot)) c.slot = slot;
   else delete c.slot;
   return true;

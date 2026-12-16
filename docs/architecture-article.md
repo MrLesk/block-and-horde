@@ -10,7 +10,7 @@ We had a place to host **Block & Horde** and a way to introduce browsers to each
 
 ## Fifteen seconds to build a camp
 
-You and two friends land at a crossroads with a few wooden walls. You share 12 planks. A basic barricade costs two. In 15 seconds the first wave will arrive.
+You and two friends land at a crossroads with a few wooden walls. You share 24 planks. A basic barricade costs two and fills one square. In 15 seconds the first wave will arrive.
 
 I wanted the players to shape the battlefield. The first decision is whether to close the gap in the camp or leave an escape route.
 
@@ -22,7 +22,7 @@ The first wave sends 38 Walkers per player. With two friends that’s **114 zomb
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
-Every eight team kills earn a plank until your reserve is full. Between waves you have eight seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
+Every four team kills earn a plank until your reserve is full. Between waves you have eight seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 ![Walkers, Runners, Brutes, Armored zombies and Ravagers, in order of appearance.](article/horde.svg)
 
@@ -225,9 +225,11 @@ The camera asks for changes to **map blocks**, each seven tiles wide and six hig
 
 *The frame follows your friend. Your browser still gets updates about your own character, so the camera can return when you revive.*
 
-Neighboring owners share positions near the edge so a zombie can chase you across it. A barricade across the line needs free space on both sides. The team also shares a wave count and a stock of planks. One area keeps the totals and lets other areas spend their share locally.
+Neighboring owners share positions near the edge so a zombie can chase you across it. If you build on the other side of the line, the owner of the square you picked checks that it’s free. It holds that square while it pays for the block, so two players can’t build there at once.
 
-[Track a boundary crossing](https://blockandhorde.com/map?flow=cross-a-border) · [Build a wall across two areas](https://blockandhorde.com/map?flow=build-across-areas)
+The team shares a wave count and a stock of planks. One area keeps the totals. Each area spends its share locally and asks the others for more when it runs short.
+
+[Track a boundary crossing](https://blockandhorde.com/map?flow=cross-a-border) · [Place a block in the next area](https://blockandhorde.com/map?flow=build-across-areas)
 
 ## When the host closes the tab
 
@@ -308,4 +310,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 10 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 11 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

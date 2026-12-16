@@ -12,7 +12,7 @@ npm run bench:balance -- --against=docs/benchmarks/balance-before.json
 npm run bench:balance -- --players=10,100 --profiles=kit --waves=4 --seconds=180 --against=docs/benchmarks/balance-groups-before.json
 ```
 
-For the next change, use the same commands with [the current results](benchmarks/balance.json) or [the current large groups](benchmarks/balance-groups.json) as the reference. You can also save a new reference and inspect individual waves.
+For the next change, use the same commands with [the earlier results](benchmarks/balance.json) or [the earlier large groups](benchmarks/balance-groups.json) as the reference. These measurements predate single-square defenses. You can also save a new reference and inspect individual waves.
 
 ```sh
 npm run bench:balance -- --out=tmp/reference.json
@@ -70,7 +70,7 @@ These are game-time measurements from scripted play. The large groups took no hi
 
 - **Weapons.** The pistol can clear the first wave. Pulse and the minigun can hit two targets in a line. Pulse does more damage per hit. The shotgun covers a close group with seven separate pellets. Ammo is personal. Firing stops during breaks.
 - **Crates.** Every kill source can trigger a drop. The first kill is guaranteed. Later kills use the [chance for each zombie](../README.md#zombie-waves). The minimum gap in seconds is eight divided by the square root of the wave's peak player count. The number of active crates is limited to that count plus two, up to 16. The drop check uses the zombie ID and the existing random seed, so a drop does not change the sequence of spawns.
-- **Building.** One shared plank costs eight kills. Against isolated walkers, a spike wall lasts 28 hits and one repair buys seven more. Even under ideal conditions, its kills cannot keep it repaired forever. A player can still spend wood during combat and earn more immediately.
+- **Building.** The team starts with 24 planks, earns one every four kills and receives up to six per wave clear. Each defense takes one square. Against isolated walkers, a spike block lasts 14 hits. Repairing it restores 14 health, enough to absorb another three or four hits. Even under ideal conditions, its kills cannot keep it repaired forever. A player can still spend wood during combat and earn more immediately.
 - **Zombies.** The [roster](../README.md#zombie-waves) has fixed stats. Only counts and proportions change. Nearby walls remain targets. A distant zombie can walk around an abandoned section if the detour adds at most eight cells.
 - **Team size.** Each player adds 38 walkers to wave one. Later waves add the solo increase per player up to six players. Above six, the game multiplies that increase by the square root of six times the team size, rounded down after multiplication. A new peak adds its proportional share of the remaining fight, with a minimum of four. Replacing a player at the previous peak adds nothing. The next wave uses the players still present.
 - **Consistency.** All players need the same simulation rules. When a change gives different outcomes for the same commands, update [the game version](../src/version.ts). Existing online rooms keep their version. A player joining with a different version gets a refresh message.

@@ -33,7 +33,7 @@ export type Ray = {
   left: number;
   skip: number;
 };
-export type Project = Pick<Wall, "x" | "y" | "who" | "vertical" | "kind">;
+export type Project = Pick<Wall, "x" | "y" | "who" | "kind">;
 export type Build = {
   key: number;
   project: Project;
@@ -41,7 +41,6 @@ export type Build = {
   cost: number;
   waiting: number[];
   reserved: number;
-  rejected: boolean;
   donors: number[];
   retry: boolean;
 };
@@ -109,9 +108,6 @@ export type Action =
   | { k: "spent"; cell: number }
   | { k: "claim"; who: number; x: number; y: number; cell: number; expires: number }
   | { k: "construct"; who: number; x: number; y: number; c: Command }
-  | { k: "reserve"; key: number; project: Project }
-  | { k: "lock"; key: number; yes: boolean }
-  | { k: "release"; key: number }
   | { k: "borrow"; key: number; need: number }
   | { k: "pledge"; key: number; n: number }
   | { k: "edge"; tile: number; wall?: Wall }

@@ -72,7 +72,7 @@ function election(candidate, term, voters) {
   };
 }
 const area = (seed) => ["a", "b", "c"].map((id) => new Copy(id, seed));
-const wall = { inputs: { 2: { ...idle(), action: 1, ax: 48, slot: BARRICADE, vertical: true } } };
+const wall = { inputs: { 2: { ...idle(), action: 1, ax: 48, slot: BARRICADE } } };
 const fighting = {
   inputs: {
     1: { ...idle(), fire: 2, slot: PULSE },
@@ -88,9 +88,9 @@ test("area model keeps a majority write if the owner dies before notifying its b
   // Two copies received the build, only A heard it was committed. C missed it.
   assert.ok(first(wall, [a, b], [a]));
   oracle.step(wall.inputs);
-  assert.equal(oracle.w.wood, 10);
+  assert.equal(oracle.w.wood, 22);
   assert.deepEqual(a.game.w, oracle.w);
-  assert.equal(b.game.w.wood, 12);
+  assert.equal(b.game.w.wood, 24);
   assert.equal(election(c, 2, [b, c]), undefined, "a stale copy cannot lead");
   const replacement = election(b, 3, [b, c]);
   assert.ok(replacement);
@@ -119,12 +119,12 @@ test("area model pauses a minority, while another camp continues", () => {
   assert.equal(election(b, 2, [b]), undefined);
   for (let i = 0; i < 90; i++) assert.ok(southRun(fighting, south));
   assert.equal(a.game.w.tick, 0);
-  assert.equal(a.game.w.wood, 12);
+  assert.equal(a.game.w.wood, 24);
   assert.equal(south[0].game.w.tick, 90);
   for (const peer of south) assert.deepEqual(peer.game.w, south[0].game.w);
   const recovered = election(c, 3, [b, c]);
   assert.ok(recovered(wall, [b, c]));
-  assert.equal(b.game.w.wood, 10);
+  assert.equal(b.game.w.wood, 22);
   assert.deepEqual(b.game.w, c.game.w);
 });
 
@@ -139,15 +139,15 @@ test("area model transfers planks once across two owner losses and a lost acknow
   assert.ok(send({ debit }, [a, b], [a]));
   const retry = election(b, 2, [b, c]);
   assert.ok(retry({ debit }, [b, c]));
-  assert.equal(b.game.w.wood, 8);
-  assert.equal(c.game.w.wood, 8);
+  assert.equal(b.game.w.wood, 20);
+  assert.equal(c.game.w.wood, 20);
   // Only a committed source record can be delivered to the destination.
   const credit = b.sent.get(id);
   assert.deepEqual(credit, debit);
   assert.equal(receive({ credit }, [x]), false);
-  assert.equal(x.game.w.wood, 12);
+  assert.equal(x.game.w.wood, 24);
   assert.ok(receive({ credit }, [x, y], [x]));
-  assert.equal(x.game.w.wood, 16);
+  assert.equal(x.game.w.wood, 28);
   // The acknowledgement was lost. Resend the same record to a fresh leader.
   const redeliver = election(y, 2, [y, z]);
   assert.ok(redeliver({ credit }, [y, z]));
@@ -157,8 +157,8 @@ test("area model transfers planks once across two owner losses and a lost acknow
   for (const source of [b, c]) {
     assert.ok(source.acknowledged.has(id));
     for (const destination of [y, z]) {
-      assert.equal(source.game.w.wood + destination.game.w.wood, 24);
-      assert.equal(destination.game.w.wood, 16);
+      assert.equal(source.game.w.wood + destination.game.w.wood, 48);
+      assert.equal(destination.game.w.wood, 28);
     }
   }
 });

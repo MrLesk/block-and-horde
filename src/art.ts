@@ -1,3 +1,5 @@
+import { defenses } from "./defenses.ts";
+
 const paths: Record<string, string> = {
   music: "M5 3h4V2h4V1h2v11h-1v1h-1v1h-3v-1H9v-3h1V9h3V5H9v1H7v7H6v1H5v1H2v-1H1v-3h1v-1h3z",
   play: "M3 1h2v1h2v1h2v1h2v1h2v2h2v2h-2v2h-2v1H9v1H7v1H5v1H3z",
@@ -19,6 +21,7 @@ const paths: Record<string, string> = {
     "M4 1h8v1h2v2h1v6h-2v2h-1v3h-2v-2H9v2H7v-2H6v2H4v-3H3v-2H1V4h1V2h2zM3 6v3h4V6zm6 0v3h4V6zm-2 4v1h2v-1z",
   target:
     "M7 0h2v2h2v1h2v2h1v2h2v2h-2v2h-1v2h-2v1H9v2H7v-2H5v-1H3v-2H2V9H0V7h2V5h1V3h2V2h2zm-2 4v1H4v6h1v1h6v-1h1V5h-1V4zM7 7h2v2H7z",
+  lock: "M5 1h6v1h2v5h2v8H1V7h2V2h2zm0 6h6V3H5zm2 2v4h2V9z",
   hammer:
     "M4 1h5v1h2v2h2v1h1V4h2v4h-1v2h-3V8h-2V7H9V6H7V4H5V3H2zM6 6h1v1h2v1H8v2H6v2H4v2H3v1H1v-1H0v-2h1v-1h1V9h2V8h2z",
   turn: "M2 5h2V3h2V2h6V0l4 4-4 4V5H6v1H5v5h1v1h5v-2h3v3h-2v2H5v-1H3v-2H2z",
@@ -35,22 +38,12 @@ const equipmentArt: Record<string, string> = {
     <path fill="#798ba3" d="M5 6h3V5h5V4h2v3h-3v1H8v1H5z"/>
     <path fill="#f3f5d6" d="M5 6h3v1H5zM8 5h5v1H8zM13 4h2v1h-2z"/>
     <path fill="#e4542c" d="M8 7h4v2H8z"/><path fill="#ffb553" d="M8 7h3v1H8z"/>`,
-  spikes: `<path fill="#111021" d="M0 5h1V2h2v3h2V1h2v4h2V1h2v4h2V2h2v3h1v9H0z"/>
-    <path fill="#73a8af" d="M1 6h1V3h1v3h1v4H1zm4 0h1V2h1v4h1v4H5zm4 0h1V2h1v4h1v4H9zm4 0h1V3h1v7h-2z"/>
-    <path fill="#d2fff0" d="M2 3h1v5H2zm4-1h1v6H6zm4 0h1v6h-1zm4 1h1v5h-1z"/>
-    <path fill="#ad573c" d="M1 9h14v4H1z"/><path fill="#ffba59" d="M1 9h14v1H1z"/>
-    <path fill="#562b32" d="M3 11h2v1H3zm8 0h2v1h-2z"/>`,
   bazooka: `<path fill="#111021" d="M0 4h4v1h4V3h4v1h2V3h2v8h-3v-1h-3v3H7v-2H5v2H2v-3H0z"/>
     <path fill="#56744b" d="M1 5h2v1h11v3H1zM9 4h2v1H9z"/>
     <path fill="#c6dc79" d="M1 5h2v2H1zm3 1h8v1H4z"/>
     <path fill="#796377" d="M3 10h1v2H3zm5 0h1v2H8zM12 5h2v4h-2z"/>
     <path fill="#ff733a" d="M14 4h1v6h-1zM6 6h2v3H6z"/>
     <path fill="#ffeda4" d="M6 6h2v1H6zM14 4h1v2h-1z"/>`,
-  blastwall: `<path fill="#100f1c" d="M0 3h2V2h12v1h2v10h-2v1H2v-1H0z"/>
-    <path fill="#ad3037" d="M1 4h14v8H1z"/><path fill="#fa5934" d="M1 5h14v3H1z"/>
-    <path fill="#532535" d="M1 8h14v1H1zM2 3h2v10H2zm10 0h2v10h-2z"/>
-    <path fill="#ffbb3c" d="M2 3h1v10H2zm10 0h1v10h-1z"/>
-    <path fill="#fff5a9" d="M6 5h1v1h2V5h1v2H9v2h1v2H9v-1H7v1H6V9h1V7H6z"/>`,
   minigun: `<path fill="#100f1c" d="M0 5h2V3h5v1h2V3h2v1h5v7h-5v1H9v-1H7v2H6v1H2v-1H1v-3H0z"/>
     <path fill="#687493" d="M1 6h2V4h3v1h9v5H6v2H2V9H1z"/>
     <path fill="#b9d1de" d="M3 4h3v1H3zM7 5h8v1H7zM7 8h8v1H7z"/>
@@ -76,18 +69,13 @@ const equipmentArt: Record<string, string> = {
     <path fill="#b3d3de" d="M4 4h5v1H4zm5 1h3v1H9zM1 6h2v1H1z"/>
     <path fill="#33dadf" d="M4 6h4v2H4zm6 0h1v3h-1zm3 0h2v2h-2z"/>
     <path fill="#d0fff2" d="M4 6h3v1H4zm9 0h2v1h-2z"/>`,
-  barricade: `<path fill="#100f1c" d="M0 3h2V1h4v2h4V1h4v2h2v10h-2v2h-4v-2H6v2H2v-2H0z"/>
-    <path fill="#965035" d="M3 2h2v12H3zm8 0h2v12h-2z"/>
-    <path fill="#ce7540" d="M1 4h14v3H1zm0 5h14v3H1z"/>
-    <path fill="#ffcb73" d="M1 4h14v1H1zm0 5h14v1H1z"/>
-    <path fill="#63352b" d="M3 5h1v1H3zm9 0h1v1h-1zM3 10h1v1H3zm9 0h1v1h-1z"/>`,
-  fortified: `<path fill="#100f1c" d="M0 2h1V1h5v1h4V1h5v1h1v12h-1v1h-5v-1H6v1H1v-1H0z"/>
-    <path fill="#ae613c" d="M1 3h14v3H1zm0 4h14v3H1zm0 4h14v2H1z"/>
-    <path fill="#ffc16a" d="M1 3h14v1H1zm0 4h14v1H1zm0 4h14v1H1z"/>
-    <path fill="#7b91ac" d="M2 2h3v12H2zm9 0h3v12h-3zM6 6h4v4H6z"/>
-    <path fill="#cfe5df" d="M2 2h3v2H2zm9 0h3v2h-3zM6 6h4v1H6zM3 11h1v1H3zm9 0h1v1h-1z"/>
-    <path fill="#343149" d="M3 5h1v1H3zm9 0h1v1h-1zM7 8h2v1H7z"/>`,
 };
+for (const [name, layers] of Object.entries(defenses)) {
+  equipmentArt[name] =
+    '<g transform="translate(2 2)">' +
+    layers.map(([fill, d]) => '<path fill="' + fill + '" d="' + d + '"/>').join("") +
+    "</g>";
+}
 export const icon = (name: string) =>
   '<svg class="icon ' +
   name +

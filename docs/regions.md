@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 10 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 11 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -116,7 +116,7 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
 | A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID. |
-| Two players build over a boundary | The owner of the center tile reserves the other tiles. It releases them on failure. Each area can spend only its own share of the team's planks. When short, it requests specific amounts in parallel from areas advertising spare wood. A stale report can trigger one retry with other areas. |
+| Two players build near a boundary | Each defense occupies one tile. Its owner holds it while paying for the block. The neighbors receive the block for collision checks. Adjacent blocks can be placed independently. Each area can spend only its own share of the team's planks. When short, it requests specific amounts in parallel from areas advertising spare wood. A stale report can trigger one retry with other areas. |
 | A crate drops | The local owner rolls for a drop. Area zero checks team spacing, cooldown and the global limit. The owner of the crate decides which valid claim wins. |
 | Starting a wave | Area zero divides a budget into unique ranges of zombie IDs. Every active or traveling zombie consumes a slot. Areas can transfer unused slots and pending spawns. The global limit is 1,400 active zombies. |
 | Ending a wave | Areas send changed counts at roughly five reports per second during combat, with extra reports at transitions. A wave clears after the remaining budget reaches zero and all areas finish pending work. A separate check confirms a team defeat. |

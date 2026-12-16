@@ -69,7 +69,7 @@ function metadata({ w, m }: Copy) {
   for (const key in m.locks) r.set(+key * 16 + 6, [m.locks[key]]);
   for (const key in m.edges) {
     const b = m.edges[key];
-    r.set(+key * 16 + 7, [+b.vertical, b.kind, b.hp, b.pressure, b.who, b.fuse]);
+    r.set(+key * 16 + 7, [b.kind, b.hp, b.pressure, b.who, b.fuse]);
   }
   const b = m.ledger;
   if (b) {
@@ -90,12 +90,10 @@ function metadata({ w, m }: Copy) {
       p.x,
       p.y,
       p.who,
-      +p.vertical,
       p.kind,
       +j.repair,
       j.cost,
       j.reserved,
-      +j.rejected,
       +j.retry,
       j.waiting.length,
       ...j.waiting,
@@ -225,14 +223,13 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
       case 11:
         m.jobs[k] = {
           key: k,
-          project: { x: a[0], y: a[1], who: a[2], vertical: !!a[3], kind: a[4] as Structure },
-          repair: !!a[5],
-          cost: a[6],
-          reserved: a[7],
-          rejected: !!a[8],
-          retry: !!a[9],
-          waiting: a.slice(11, 11 + a[10]),
-          donors: a.slice(11 + a[10]),
+          project: { x: a[0], y: a[1], who: a[2], kind: a[3] as Structure },
+          repair: !!a[4],
+          cost: a[5],
+          reserved: a[6],
+          retry: !!a[7],
+          waiting: a.slice(9, 9 + a[8]),
+          donors: a.slice(9 + a[8]),
         };
         break;
     }

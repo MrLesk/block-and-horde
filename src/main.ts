@@ -19,6 +19,7 @@ import {
   cleared,
   cleanInput,
   equipment,
+  defenseSlots,
   idle,
   isSlot,
   isStructure,
@@ -57,7 +58,7 @@ const shards = !__TEST__ || (options.has("shards") ? options.get("shards") === "
 const el = (id: string) => document.getElementById(id)!;
 const homeTitle = document.title;
 const canvas = el("arena") as HTMLCanvasElement;
-const arena = new Arena(canvas);
+const arena = new Arena(canvas, el("build-lens") as HTMLCanvasElement);
 const controls = new Controls(arena, canPlay, guide, active);
 // Browsers can drop the synthetic click when another finger is already
 // steering. Activate on first contact and suppress the later native click.
@@ -78,24 +79,26 @@ const slots = equipment.map((item, index) => {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.slot = String(index);
-  button.hidden = item.after > 0;
   button.title = item.name + ("tip" in item ? " · " + item.tip : "");
   button.setAttribute("aria-label", item.name);
   button.setAttribute("aria-keyshortcuts", hotkey(index));
   button.innerHTML = "<span>" + hotkey(index) + "</span>" + icon(item.icon);
+  if (item.after) button.innerHTML += icon("lock");
+  if ("cost" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
   if (index === GRENADE) {
-    button.innerHTML += '<b id="grenade-count"></b>';
+    button.innerHTML += '<b class="stock" id="grenade-count"></b>';
     button.setAttribute("aria-keyshortcuts", "5 G");
   }
   button.onclick = () => {
     if (!canPlay() || !isSlot(index)) return;
+    if (!controls.available(index)) return guide(index);
     controls.select(index);
     sound.unlock();
     sound.select();
     guide();
     canvas.focus({ preventScroll: true });
   };
-  el("slots").append(button);
+  el("cost" in item ? "defenses" : "weapons").append(button);
   return button;
 });
 let rewardSlot = -1;
@@ -338,6 +341,7 @@ function supply(player: Player, wood: number) {
   const slot = controls.slot;
   const item = equipment[slot];
   setText("grenade-count", player.grenades);
+  for (const index of defenseSlots) setText("blocks-" + index, Math.floor(wood / equipment[index].cost));
   let amount = "∞",
     low = false;
   if (isStructure(slot)) {
@@ -362,11 +366,13 @@ function guide(attempt?: Slot) {
   const slot = controls.slot;
   slots.forEach((button, index) => {
     if (!isSlot(index)) return;
-    button.hidden = equipment[index].after > controls.cleared;
-    button.disabled = !controls.available(index);
+    const item = equipment[index];
+    const locked = item.after > controls.cleared;
+    button.classList.toggle("locked", locked);
+    button.disabled = !locked && !controls.available(index);
+    button.setAttribute("aria-label", locked ? item.name + ", unlocks after wave " + item.after : item.name);
     button.setAttribute("aria-pressed", String(index === slot));
   });
-  el("hud").classList.toggle("expanded", controls.cleared > 0);
   if (slot === rewardSlot) reward.hidden = true;
   setText("item", equipment[slot].name);
   setText("resource", isStructure(slot) ? "Cost" : "Ammo");
@@ -376,7 +382,6 @@ function guide(attempt?: Slot) {
   const span = (key: string, name: string) => "<span><kbd>" + key + "</kbd> " + name + "</span>";
   el("guide").innerHTML = controls.build
     ? span("Click", "Build / repair") +
-      span("Q/E", "Rotate") +
       span("X", "Salvage") +
       span("Wheel", "Cycle") +
       span("B", "Exit build")
@@ -388,7 +393,7 @@ function guide(attempt?: Slot) {
       span("B", "Build");
   el("touchbuild").classList.toggle("active", controls.build);
   el("salvage").classList.toggle("active", controls.salvage);
-  el("turn").hidden = el("salvage").hidden = !controls.build;
+  el("salvage").hidden = !controls.build;
   if (controls.touch) {
     const pad = el("attack");
     const special = slot === GRENADE || slot === BAZOOKA;
@@ -433,10 +438,10 @@ function how() {
         ? line("Bazooka", "Aim with right stick") +
           "<p>For grenades and the bazooka, release the stick to fire. Slide back to the center to cancel. A longer drag throws a grenade farther.</p>"
         : "") +
-      line("Build mode", touch ? "Hammer" : keys("B")) +
+      line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
       line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
-      line("Rotate wall", touch ? "Turn arrow" : keys("Q") + " left / " + keys("E") + " right") +
       line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
+      "<p>Each defense takes one square. The number on each block shows how many you can build with the team’s planks.</p>" +
       "<hr><p>When you run out of ammo, you switch to your latest unlocked gun with ammo. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
       equipment[PULSE].refill +
       " shots back per wave. Friendly fire is off.</p>" +
@@ -1235,7 +1240,7 @@ function effects(was: number, ack?: number) {
   }
   if (!was && game.w.intermission) {
     // Drop combat holds and pending releases before build time. Keep the
-    // selected item and wall orientation, and accept fresh input immediately.
+    // selected item and accept fresh input immediately.
     controls.clear();
     notice("Wave clear", 1300);
     showReward(game.w.wave);
@@ -1294,11 +1299,8 @@ function setText(id: string, text: string | number) {
 function touchHint(plan?: Plan) {
   if (controls.build) {
     if (controls.salvage) return plan?.error ?? (plan ? "Release to salvage" : "Tap a wall to salvage");
-    const direction = (plan?.vertical ?? controls.vertical) ? "Vertical" : "Horizontal";
-    const action = !plan
-      ? "Tap or drag to place"
-      : (plan.error ?? (plan.existing ? "Release to repair" : "Release to place"));
-    return direction + "  ·  " + action;
+    if (!plan) return "Tap or drag to place";
+    return plan.error ?? (plan.existing ? "Release to repair" : "Release to place");
   }
   if (controls.slot === GRENADE) {
     if (controls.aiming === "ground") return "Release to throw";
@@ -1633,10 +1635,6 @@ async function action(act: string) {
       break;
     case "build":
       controls.toggle();
-      guide();
-      break;
-    case "turn":
-      controls.rotateWall(1);
       guide();
       break;
     case "salvage":

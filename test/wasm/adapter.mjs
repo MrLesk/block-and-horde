@@ -13,7 +13,7 @@ import {
   living,
   variants,
   terrain,
-  wallCells,
+  wallCell,
 } from "../../src/game.ts";
 
 const N = COLS * ROWS;
@@ -95,7 +95,7 @@ export function attach(game, mode, module, audit) {
   const indexWall = game.indexWall.bind(game);
   game.indexWall = (wall, present = true) => {
     indexWall(wall, present);
-    for (const i of wallCells(wall)) walls[i] = Number(present);
+    walls[wallCell(wall)] = Number(present);
   };
 
   game.horde = (orders, players = living(game.w)) => {

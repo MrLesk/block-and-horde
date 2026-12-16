@@ -70,7 +70,6 @@ test("every area survives the original 8-byte packet, button states, aiming limi
         action: 3,
         fire: 2,
         sample: 65535,
-        vertical: true,
         ...(area ? { area } : {}),
       };
       const packet = encodeInput(cmd);

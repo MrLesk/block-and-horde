@@ -173,7 +173,6 @@ export class Controls {
   get manual() {
     return !this.ground && this.press.id !== null;
   }
-  vertical = false;
   salvage = false;
   // Keep taps that start and finish between two simulation steps.
   tap: 0 | 1 | 2 = 0;
@@ -182,7 +181,6 @@ export class Controls {
     point: Point | null;
     action: 1 | 2 | 3;
     slot: Slot;
-    vertical: boolean;
   } | null = null;
   constructor(arena: Arena, active: () => boolean, change: (attempt?: Slot) => void, inGame = active) {
     this.arena = arena;
@@ -263,7 +261,6 @@ export class Controls {
       if (!active() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof Element && e.target.closest("#debug-panel, #debug-toggle")) return;
       if (e.code === "Space" && this.touch) return;
-      if ((e.code === "KeyQ" || e.code === "KeyE") && !this.build) return;
       if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
@@ -283,17 +280,9 @@ export class Controls {
         case "KeyB":
           this.toggle();
           break;
-        case "KeyQ":
-        case "KeyE":
-          this.rotateWall(e.code === "KeyQ" ? -1 : 1);
-          return;
         case "BracketLeft":
         case "BracketRight":
           this.cycle(e.code === "BracketLeft" ? -1 : 1);
-          break;
-        case "KeyR":
-          if (!this.build) this.select(this.wall);
-          this.rotateWall(1);
           break;
         case "KeyX":
           this.request(2);
@@ -339,10 +328,13 @@ export class Controls {
           // counter and the equipment bar, even on a short landscape screen.
           const { width, height } = canvas;
           if (!bounds) {
-            const scale = height / window.innerHeight;
             const top = document.getElementById("wave")!.getBoundingClientRect().bottom;
             const bottom = document.getElementById("equipment")!.getBoundingClientRect().top;
-            bounds = { up: height / 2 - top * scale, down: bottom * scale - height / 2 };
+            const cy = this.arena.y + height / 2;
+            bounds = {
+              up: cy - this.arena.worldPoint(0, top).y,
+              down: this.arena.worldPoint(0, bottom).y - cy,
+            };
           }
           const vertical = Math.max(12, (y < 0 ? bounds.up : bounds.down) - 16);
           const edge = Math.min((width / 2 - 12) / Math.abs(x), vertical / Math.abs(y)) * length;
@@ -374,7 +366,7 @@ export class Controls {
     this.slot = this.gun = PISTOL;
     this.wall = BARRICADE;
     this.cleared = this.empty = 0;
-    this.vertical = this.salvage = false;
+    this.salvage = false;
     this.mouse = null;
   }
   available(slot: Slot) {
@@ -417,18 +409,12 @@ export class Controls {
   toggle() {
     this.select(this.build ? this.gun : this.wall);
   }
-  rotateWall(direction: -1 | 1) {
-    // Both quarter-turns switch the footprint of a straight wall.
-    this.vertical = !this.vertical;
-    this.arena.turnPreview(direction);
-  }
   request(action: 1 | 2 | 3) {
     if (this.mouse || action === 3)
       this.target = {
         point: this.mouse && this.arena.worldPoint(this.mouse.x, this.mouse.y),
         action,
         slot: this.slot,
-        vertical: this.vertical,
       };
   }
   read(p: Player, consume: boolean): Command {
@@ -455,13 +441,11 @@ export class Controls {
     }
     cmd.ax = point ? point.x - p.x : this.touch ? 0 : 44;
     cmd.ay = point ? point.y - p.y : 0;
-    cmd.vertical = this.vertical;
     cmd.fire = this.keys.has("Space") ? 2 : this.manual && !this.build ? 1 : this.tap;
     if (consume && p.cool <= cooldownStep(p)) this.tap = 0;
     if (this.target && consume) {
       cmd.action = this.target.action;
       cmd.slot = this.target.slot;
-      cmd.vertical = this.target.vertical;
       this.target = null;
     }
     if (consume && cmd.fire === 1 && !cmd.action) cmd.ay += 7;

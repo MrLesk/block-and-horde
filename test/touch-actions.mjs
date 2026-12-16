@@ -44,8 +44,53 @@ export async function checkTouchActions(browser) {
   try {
     await page.goto("http://127.0.0.1:" + server.address().port);
     await tap("[data-act=solo]");
+    // Check targeting against the real camera crop on a short portrait screen.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await pick(2);
+    await settle();
+    const target = await page.evaluate(() => {
+      const { arena, game } = lab;
+      const rect = arena.canvas.getBoundingClientRect();
+      const p = game.w.players[0];
+      return {
+        x: rect.left + ((p.x + 36 - arena.x) * rect.width) / arena.canvas.width,
+        y: rect.top + ((p.y + 24 - arena.y) * rect.height) / arena.canvas.height,
+      };
+    });
+    await page.touchscreen.tap(target.x, target.y);
+    await page.waitForFunction(() => document.getElementById("blocks-2").textContent === "11");
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const b = lab.game.w.walls.at(-1);
+        return [b.x, b.y, lab.game.w.wood];
+      }),
+      [45, 32, 22],
+    );
+    await tap("#salvage");
+    await page.touchscreen.tap(target.x, target.y);
+    await page.waitForFunction(() => lab.game.w.wood === 23);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => lab.launch());
+    await settle();
+    const layout = () =>
+      page.locator("#slots button").evaluateAll((buttons) =>
+        buttons.map((b) => {
+          const { x, y, width, height } = b.getBoundingClientRect();
+          return [Number(b.dataset.slot), x, y, width, height];
+        }),
+      );
+    const opening = await layout();
+    assert.deepEqual(
+      opening.map(([id]) => id),
+      [0, 1, 4, 5, 7, 9, 2, 3, 6, 8],
+    );
+    assert.equal(await page.locator("#weapons .locked").count(), 3);
+    assert.equal(await page.locator("#defenses .locked").count(), 2);
+    await pick(5);
+    await hint("Shotgun unlocks after wave 1");
+    assert.equal((await preview()).slot, 0);
     // Let the real step finish wave one while both thumbs are still down.
-    // The first unlock adds a second equipment row in portrait.
+    // Unlocks must change only the contents of the slots.
     await page.evaluate(() => {
       Object.assign(lab.game.w, { wave: 1, intermission: 0, spawning: 1, countdown: 99999 });
     });
@@ -64,7 +109,10 @@ export async function checkTouchActions(browser) {
     }
     assert.equal((await preview()).dx, 1);
     await page.evaluate(() => (lab.game.w.spawning = 0));
-    await page.locator("#hud.expanded #unlock").waitFor();
+    await page.locator("#hud #unlock").waitFor();
+    await page.locator('#weapons [data-slot="5"]:not(.locked)').waitFor();
+    assert.deepEqual(await layout(), opening);
+    assert.equal(await page.locator("#weapons .locked").count(), 2);
     assert.deepEqual(await center("#stick"), stick);
     assert.deepEqual(await center("#attack", 2), attack);
     await neutral();
@@ -125,10 +173,9 @@ export async function checkTouchActions(browser) {
       Object.assign(lab.game.w, { wave: 4, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await pick(2);
-    await hint("Horizontal");
-    await tap("#turn");
-    await hint("Vertical");
-    assert.equal((await preview()).vertical, true);
+    await hint("Tap or drag to place");
+    assert.equal(await page.locator("#turn").count(), 0);
+    assert.equal(await page.locator("#blocks-2").textContent(), "12");
     if (cdp) {
       // A wall follows the captured finger and commits only at the final position.
       const here = { id: 1, x: 195, y: 430 };
@@ -137,11 +184,16 @@ export async function checkTouchActions(browser) {
       await hint("Space blocked");
       await touch("touchMove", there);
       await hint("Release to place");
+      const lens = page.locator("#build-lens");
+      await lens.waitFor({ state: "visible" });
+      const r = await lens.boundingBox();
+      assert.ok(r.y + r.height < there.y - 32, "the preview stays above the thumb");
       assert.ok((await preview()).ax > 30);
-      assert.equal(await page.evaluate(() => lab.game.w.wood), 12);
+      assert.equal(await page.evaluate(() => lab.game.w.wood), 24);
       await touch("touchCancel");
+      await lens.waitFor({ state: "hidden" });
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.wood), 12);
+      assert.equal(await page.evaluate(() => lab.game.w.wood), 24);
       // A wall in preview at wave clear must not be built by the old finger.
       await touch("touchStart", there);
       await hint("Release to place");
@@ -152,18 +204,27 @@ export async function checkTouchActions(browser) {
       await touch("touchEnd");
       await settle();
       assert.equal(await page.evaluate(() => lab.game.w.wood), planks);
-      assert.equal((await preview()).vertical, true);
+      assert.equal((await preview()).slot, 2);
       await touch("touchStart", here);
       await touch("touchMove", there);
       await touch("touchEnd");
       await page.waitForFunction((n) => lab.game.w.wood === n - 2, planks);
-      assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).vertical), true);
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const { game } = lab;
+          const wall = game.w.walls.at(-1);
+          return [wall.x, wall.y, game.barriers.filter((b) => b === wall).length];
+        }),
+        [46, 30, 1],
+      );
     }
 
     await page.evaluate(() => {
       Object.assign(lab.game.w, { wave: 6, intermission: 0, spawning: 1, countdown: 99999 });
     });
-    await page.locator('[data-slot="9"]').waitFor();
+    await page.locator('#weapons [data-slot="9"]:not(.locked)').waitFor();
+    assert.deepEqual(await layout(), opening);
+    assert.equal(await page.locator("#slots .locked").count(), 0);
     await pick(3);
     for (const [width, height] of [
       [320, 568],
@@ -186,6 +247,12 @@ export async function checkTouchActions(browser) {
             for (const y of [r.top + 1, r.bottom - 1])
               if (document.elementFromPoint(x, y)?.closest("button") !== slot) failed.push(slot.title);
         }
+        const rows = ["#weapons", "#defenses"].map((id) =>
+          [...document.querySelectorAll(id + " button")].map((btn) => btn.getBoundingClientRect()),
+        );
+        if (rows[0].length !== 6 || rows[1].length !== 4 || rows[0][0].bottom > rows[1][0].top)
+          failed.push("wrong equipment rows");
+        for (const row of rows) if (row.some((r) => r.y !== row[0].y)) failed.push("wrapped equipment");
         const label = document.querySelector("#selected");
         if (label.scrollWidth > label.clientWidth + 1) failed.push("clipped name or supply");
         return failed;

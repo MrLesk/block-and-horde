@@ -46,13 +46,10 @@ export function scenes(sky) {
       you.revive = 32;
       place(left, -1, 0);
     }
-    game.place(CX - 4, CY + 4, false);
-    game.place(CX - 1, CY + 4, false);
-    game.place(CX + 6, CY - 3, true);
+    // The opening budget buys twelve blocks. Preview the twelfth on the east side.
+    for (let x = -5; x <= 0; x++) game.place(CX + x, CY + 4);
+    for (let y = -2; y <= 3; y++) if (y || !build) game.place(CX + 6, CY + y);
     if (!build) {
-      game.place(CX + 6, CY, true);
-      game.place(CX - 6, CY + 4, true);
-      game.place(CX + 6, CY + 3, true);
       Object.assign(w, { tick: 780, wave: 1, intermission: 0 });
       let seed = 68;
       const rand = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
@@ -98,7 +95,7 @@ export function scenes(sky) {
         touch: false,
         targeting: false,
         salvage: false,
-        plan: build ? { x: CX + 6, y: CY, kind: BARRICADE, vertical: true } : undefined,
+        plan: build ? { x: CX + 6, y: CY, kind: BARRICADE } : undefined,
         watching: revive ? left : undefined,
       },
       1000,

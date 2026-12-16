@@ -60,7 +60,6 @@ export function driveCommand(t: number, id: number, layout: Layout): Command {
     ay: Math.round(220 * Math.sin(angle)),
     fire: 1,
     action: 0,
-    vertical: false,
   };
 }
 
