@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colossus charge · Block &amp; Horde</title>
+<style>
+@font-face{font-family:Jersey;src:url(data:font/woff2;base64,FONT_DATA)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ground:#141222;--panel:#211e33;--rim:#49425f;--gold:#ffcb54;--aqua:#85ecd7;--muted:#c0bbd2;--paper:#fff1cf}
+body{margin:0;background:var(--ground);color:var(--paper);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1120px,94%);margin:28px auto 44px}
+header,.toolbar,.between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:20px}
+h1,h2,p{margin:0}
+h1,h2,button,select,.pixel{font:normal 26px/1 Jersey,monospace}
+h1{font-size:clamp(44px,6vw,74px);text-shadow:3px 4px #050515}
+h2{font-size:34px}
+small,.tag{font:bold 12px/1.5 ui-monospace,monospace;letter-spacing:1.2px;text-transform:uppercase;color:var(--aqua)}
+.tag{color:var(--gold)}
+button,select{cursor:pointer;border:2px solid var(--rim);padding:7px 14px;background:#302c46;color:var(--paper)}
+button:disabled,select:disabled{cursor:default;opacity:.65}
+button:hover:enabled,select:hover{border-color:var(--aqua)}
+button[aria-pressed=true]{color:var(--aqua);border-color:var(--aqua);background:#193339}
+#run{color:#211625;background:var(--gold);border:2px solid #ffe799;box-shadow:0 5px #bf5922,0 8px #0f0b1c;font-size:30px;padding:10px 24px}
+#progress{width:100%;height:4px;background:var(--rim);margin-bottom:14px}
+#progress div{background:var(--gold);height:100%;width:0}
+#status{color:var(--muted);margin:0 0 8px;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:18px}
+section{background:var(--panel);border:2px solid var(--rim);padding:18px;box-shadow:0 5px #0e0b19}
+.group{display:flex;gap:5px}
+#scene,#mode{margin-bottom:12px}
+#count{color:var(--muted);font-size:14px;margin:10px 0 0}
+canvas{image-rendering:pixelated;display:block}
+#arena{background:#100f1a;display:grid;place-items:center;overflow:hidden}
+#arena canvas{width:100%;height:auto;max-height:46vh;object-fit:contain}
+#inspect{display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+#compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;margin:10px 0}
+#compare div{background:#302d44;padding:8px}
+#compare canvas{margin:auto;width:min(100%,150px)}
+#direction button{flex:1;padding:4px 0;font-size:21px}
+#direction canvas{margin:auto;width:42px}
+#direction{margin:8px 0}
+#new{color:var(--aqua)}
+input{width:100%;accent-color:var(--gold)}
+#phase{color:var(--gold)}
+.note,footer{font-size:14px;color:var(--muted)}
+#results{margin:20px 0}
+#results p{margin:12px 0 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:12px 0}
+td,th{text-align:right;border-bottom:1px solid #39354b;padding:7px 10px}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--muted)}
+td:first-child{font:24px/1 Jersey}
+tr:nth-child(2) td{color:var(--aqua)}
+#summary{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+caption{text-align:left;font-size:15px;font-weight:bold;color:var(--gold);margin:8px 0}
+a{color:var(--aqua)}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--paper)}
+footer{padding:0 2px}
+@media(max-width:1020px){#summary{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:1fr 330px}td,th{padding:5px}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}section{padding:12px}main{margin-top:16px}#run{font-size:25px;padding:7px 14px}button,select{font-size:23px;padding:6px 10px}#arena canvas{max-height:52vh}#compare canvas{max-width:112px}#summary{font-size:14px}#reports{max-width:100%}}
+</style>
+<main>
+  <header>
+    <div><small>Block &amp; Horde &nbsp; / &nbsp; Sprite benchmark</small><h1>Colossus charge</h1></div>
+    <button id="run" disabled>Run benchmark</button>
+  </header>
+  <p id="status" role="status">Checking exported frames…</p>
+  <div id="progress"><div></div></div>
+  <div class="grid">
+    <section>
+      <div class="toolbar">
+        <div class="group" id="scene" role="group" aria-label="Crowd size"></div>
+        <div class="group" id="mode" role="group" aria-label="Renderer"></div>
+      </div>
+      <div id="arena"></div>
+      <p id="count"></p>
+    </section>
+    <section id="inspect">
+      <div>
+        <div class="between"><h2>Charge preview</h2><span class="tag" id="phase"></span></div>
+        <div id="compare">
+          <div><canvas id="old" width="42" height="48"></canvas><span class="pixel">Current</span></div>
+          <div><canvas id="new" width="42" height="48"></canvas><span class="pixel">Stacked</span></div>
+        </div>
+        <div class="group" id="direction" role="group" aria-label="Preview charge direction"></div>
+        <div class="between">
+          <button id="play">Pause</button>
+          <label for="scrub" class="note">Drag to inspect the charge</label>
+        </div>
+        <input type="range" min="0" value="0" id="scrub" aria-label="Charge animation frame">
+      </div>
+      <p class="note">PNG draws a frame saved in advance. Live rebuilds the same image from layers on every draw.</p>
+    </section>
+  </div>
+  <section id="results">
+    <div class="between"><h2>Draw times</h2><select id="reports" aria-label="Benchmark results" hidden></select></div>
+    <p id="meta" class="note">Run all three scenes here. Keep this tab visible and the window size fixed.</p>
+    <div id="summary"></div>
+    <p class="note">Times are in milliseconds. P95 means 95% of draws finished within that time. Gap is the P95 time between animation callbacks. Late counts gaps over 25 ms.</p>
+    <details><summary>What does this measure?</summary>
+      <p>The game renderer draws the same scripted scenes in a different order each pass. Each pass warms up first. Timing starts just before the arena draw call and ends when it returns. The browser may finish painting later. A 60 FPS game has 16.7 ms for the whole frame.</p>
+      <p>The total actor counts include characters outside the camera. Stress forces 24 charges at once. These runs exclude game simulation, other browsers, network traffic and sound. Phone layout uses a narrow viewport and touch settings on the test computer.</p>
+    </details>
+  </section>
+  <footer>
+    <b>ASSET_KIB KiB PNG</b> · PIXEL_KIB KiB of decoded pixels · 16 turn angles · 4 charge directions · Normal and hit frames<br>
+    Built with Daniel White’s <a href="https://github.com/danielwh2/sprite-stacking">Sprite Stacking</a>. This local test runs offline.
+  </footer>
+</main>
+<script>window.saved=/*REPORTS*/;/*SCRIPT*/</script>
+<!-- LICENSES -->
+</html>

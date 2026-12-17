@@ -1,3 +1,4 @@
+import { artReady } from "../src/actor-sheet.ts";
 import { Arena } from "../src/render.ts";
 import { Game, HZ } from "../src/game.ts";
 import { Prediction } from "../src/prediction.ts";
@@ -78,6 +79,7 @@ async function run({ trace, layout, mode }: Test) {
   let total = 0,
     checked = 0;
   let error: unknown;
+  if (!(await artReady)) throw Error("Actor sheet unavailable for replay");
   const arena = new Arena(document.querySelector("canvas")!);
   const prediction = new Prediction();
   let game: Game | undefined,

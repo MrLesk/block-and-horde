@@ -1,11 +1,13 @@
 // Re-render the article illustrations with the real game art. Keep the
 // resulting files in docs so ordinary builds and offline reading need no browser.
+import { actorSheet } from "../build.mjs";
 import { build } from "esbuild";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 const dest = "docs/article/";
 await mkdir(dest, { recursive: true });
 const { outputFiles } = await build({
+  define: await actorSheet(),
   entryPoints: ["scripts/article/scenes.mjs"],
   write: false,
   format: "iife",

@@ -1,3 +1,7 @@
+import { barrel, drawHeld } from "./held.ts";
+import { actors as art, drawActor } from "./actor-sheet.ts";
+import { bearing, chargeBearing, chargePose, Headings } from "./facing.ts";
+import { idleFrame, leftStep, rightStep, gait, windup, strike, dazedFrame } from "./sprite-layout.ts";
 import { roleSprite, type Role } from "./roles.ts";
 import {
   BUILD_RANGE,
@@ -10,10 +14,8 @@ import {
   S,
   W,
   defenseSlots,
-  FORTIFIED,
   GRENADE,
   SHOTGUN,
-  SPIKES,
   BAZOOKA,
   BLAST_WALL,
   MINIGUN,
@@ -29,6 +31,7 @@ import {
   type Gun,
   type Plan,
   type Player,
+  type Zombie,
   type Wall,
   type Structure,
 } from "./game.ts";
@@ -43,8 +46,10 @@ import { Bites, windingUp } from "./bite-effects.ts";
 import { RescueArrow } from "./rescue.ts";
 import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
-import { drawArc, drawBurst, drawFlight, drawGrenade, drawMarker, drawRocket } from "./grenade-effects.ts";
+import { drawArc, drawBurst, drawFlight, drawMarker, drawRocket } from "./grenade-effects.ts";
 import { drawCrates } from "./loot.ts";
+
+declare const __TEST__: boolean;
 
 const body = [
   "    #####       ",
@@ -180,8 +185,24 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
   return ctx.canvas;
 }
 const sheets = new Map<number, HTMLCanvasElement>();
+const gallery = new Map<number, HTMLCanvasElement>();
+const walkingPose = (step: number) => (step === 1 ? leftStep : step === -1 ? rightStep : idleFrame);
 export function pose(kind: number, face: number, step: number, flash: boolean) {
   const key = (kind + 2) * 32 + (face < 0 ? 16 : 0) + (step + 1) * 2 + Number(flash);
+  // Static thumbnails for the field guide and article. Gameplay draws
+  // directly from the sheet without creating canvases per actor.
+  if (art) {
+    if (!gallery.has(key)) {
+      const angle = face < 0 ? 5 : 3;
+      const frame =
+        step === READY ? windup : step === ATTACK ? strike : step === DAZED ? dazedFrame : walkingPose(step);
+      const c = kind === COLOSSUS ? surface(49, 56) : surface(30, 34);
+      if (kind === COLOSSUS) drawActor(c, art, kind, frame, angle, flash, 24, 48);
+      else drawActor(c, art, kind, frame, angle, flash, 15, 29);
+      gallery.set(key, c.canvas);
+    }
+    return gallery.get(key)!;
+  }
   if (!sheets.has(key)) sheets.set(key, sprite(kind, face < 0, step, flash));
   return sheets.get(key)!;
 }
@@ -210,6 +231,8 @@ export class Arena {
   private cropTop = 0;
   private viewHeight = 0;
   areaOverlay?: (c: CanvasRenderingContext2D, layer: "ground" | "labels") => void;
+  // Only the standalone sprite benchmark replaces the charging giant.
+  declare chargeSprite?: (z: Zombie, target: number) => HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   ground = landscape();
   stains = surface(W, H);
@@ -227,8 +250,9 @@ export class Arena {
   flash = 0;
   shake = 0;
   last = 0;
-  aim = new Map<number, { x: number; y: number; until: number }>();
+  aim = new Map<number, { x: number; y: number; until: number; gun: Gun }>();
   readonly motion = new Motion();
+  private headings = new Headings();
   visible(e: Effect) {
     const pad = e.radius ?? 80,
       x = e.tx ?? e.x,
@@ -283,6 +307,7 @@ export class Arena {
     this.motion.reset();
     this.stains.clearRect(0, 0, W, H);
     this.aim.clear();
+    this.headings.reset();
     this.particles = [];
     this.streaks = [];
     this.labels = [];
@@ -356,16 +381,17 @@ export class Arena {
       const dx = e.tx! - x,
         dy = e.ty! - y,
         len = Math.hypot(dx, dy) || 1;
-      if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140 });
+      if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140, gun: e.gun! });
       if ((e.gun === SHOTGUN || e.gun === BAZOOKA) && e.who === own) this.shake = now + 65;
       if (e.gun === BAZOOKA) return;
       if (this.dense && e.who !== own && this.tracerBudget-- <= 0) return;
       if (this.streaks.length >= 100) this.streaks.shift();
+      const tip = barrel(e.gun!, bearing(dx, dy), dx / len, dy / len, len);
       this.streaks.push({
         mine: e.who === own,
         gun: e.gun!,
-        x: x + (dx / len) * 11,
-        y: y - 8 + (dy / len) * 11,
+        x: x + tip.x,
+        y: y - 8 + tip.y,
         tx: e.tx!,
         ty: e.ty! - 8,
         end: now + 82,
@@ -603,8 +629,12 @@ export class Arena {
       c.translate(Math.round(f.x + f.dx * t), Math.round(f.y + f.dy * t - 8 - 115 * t * (1 - t)));
       c.rotate(Math.sign(f.dx) * t * Math.PI * 1.6);
       c.globalAlpha = Math.min(1, (1 - t) * 3);
-      const sprite = pose(f.kind, f.dx, 1, t < 0.09);
-      c.drawImage(sprite, -Math.floor(sprite.width / 2), -Math.round((sprite.height * 7) / 12));
+      if (art)
+        drawActor(c, art, f.kind, leftStep, bearing(f.dx, f.dy), t < 0.09, 0, f.kind === COLOSSUS ? 19 : 9);
+      else {
+        const sprite = pose(f.kind, f.dx, 1, t < 0.09);
+        c.drawImage(sprite, -Math.floor(sprite.width / 2), -Math.round((sprite.height * 7) / 12));
+      }
       c.restore();
     }
     const building = isStructure(input.slot) && !paused && local.health > 0;
@@ -657,11 +687,12 @@ export class Arena {
         drawLane(c, x, y, to, time, this.reduced);
         if (!this.reduced && z.charge.phase === "rush") drawRush(c, x, y, to, time);
       }
+      // Include extended claws, horns and the charge lean at the screen edges.
       if (
-        x < this.x - 14 - extra ||
-        x > this.x + V + 14 + extra ||
-        y < this.y - 5 - extra ||
-        y > this.y + U + 20 + extra * 4
+        x < this.x - 16 - extra * 2 ||
+        x > this.x + V + 16 + extra * 2 ||
+        y < this.y - 6 - extra ||
+        y > this.y + U + 26 + extra * 4
       )
         continue;
       actors.push({ x, y, z });
@@ -708,6 +739,7 @@ export class Arena {
     }
     let hovered: { id: number; x: number; y: number; badge: Badge } | undefined;
     this.bites.expire(now);
+    this.headings.begin();
     for (const { x, y, z, p } of actors) {
       if (z) {
         const big = z.kind === COLOSSUS;
@@ -719,50 +751,67 @@ export class Arena {
         const ready =
           active?.phase === "windup" ||
           (!hit && !this.reduced && (big ? !stunned && z.delay > 0 && z.delay <= 9 : windingUp(g, z, local)));
-        const face = active
-          ? Math.sign(aimX(active.target) - x)
-          : hit
-            ? hit.dx
-            : ready || z.from % COLS === z.x
-              ? Math.sign(local.x - x)
-              : z.x - (z.from % COLS);
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
-        const image = pose(
-          z.kind,
-          face,
-          stunned ? DAZED : hit || charging ? ATTACK : ready ? READY : stride,
-          z.hit > 0,
-        );
-        let left = x - Math.floor(image.width / 2),
-          top = y - image.height + 3 + (big ? S / 2 : 0);
+        const mx = z.x - (z.from % COLS),
+          my = z.y - Math.floor(z.from / COLS);
+        const waiting = !mx && !my;
+        const dx = active ? aimX(active.target) - x : hit ? hit.dx : ready || waiting ? local.x - x : mx;
+        const dy = active ? aimY(active.target) - y : hit ? hit.dy : ready || waiting ? local.y - y : my;
+        let footX = x,
+          footY = y + (big ? S / 2 : 0);
         if (hit && !this.reduced) {
           const age = Math.max(0, now - hit.start);
           const reach =
             (big ? 7 : z.kind === LASHER ? 2 : 4) * Math.min(1, 0.4 + age / 60, (230 - age) / 150);
-          left += Math.round(hit.dx * reach);
-          top += Math.round(hit.dy * reach);
+          footX += Math.round(hit.dx * reach);
+          footY += Math.round(hit.dy * reach);
         } else if (active && !this.reduced) {
           const lean = charging ? 5 : -2;
-          left += lean * face;
-          top += lean * Math.sign(aimY(active.target) - y);
+          footX += lean * Math.sign(dx);
+          footY += lean * Math.sign(dy);
         } else if (ready && !big) {
-          left -= face * 2;
-          top -= 1;
+          footX -= Math.sign(dx) * 2;
+          footY -= 1;
         }
-        c.drawImage(image, left, top);
+        if (art) {
+          const angle = active ? chargeBearing(z, active, this.reduced) : bearing(dx, dy);
+          const frame = active
+            ? chargePose(z, active, this.reduced)
+            : stunned
+              ? dazedFrame
+              : hit
+                ? strike
+                : ready
+                  ? windup
+                  : walkingPose(stride);
+          drawActor(c, art, z.kind, frame, angle, z.hit > 0, footX, footY);
+        } else {
+          const image =
+            typeof __TEST__ !== "undefined" && __TEST__ && active && this.chargeSprite
+              ? this.chargeSprite(z, active.target)
+              : pose(
+                  z.kind,
+                  dx,
+                  stunned ? DAZED : hit || charging ? ATTACK : ready ? READY : stride,
+                  z.hit > 0,
+                );
+          c.drawImage(image, footX - (image.width >> 1), footY - image.height + 3);
+        }
         if (big) {
+          // Leave space for the raised fists, even on an upward swing.
+          const bar = art ? Math.min(y - 6, footY - S / 2 - 6) : y;
           c.fillStyle = ink;
-          c.fillRect(x - 17, y - 38, 34, 5);
+          c.fillRect(x - 17, bar - 38, 34, 5);
           c.fillStyle = "#592237";
-          c.fillRect(x - 16, y - 37, 32, 3);
+          c.fillRect(x - 16, bar - 37, 32, 3);
           c.fillStyle = z.hit ? "#ffedbc" : "#fc4937";
-          c.fillRect(x - 16, y - 37, Math.ceil((32 * z.hp) / variants[COLOSSUS].hp), 3);
+          c.fillRect(x - 16, bar - 37, Math.ceil((32 * z.hp) / variants[COLOSSUS].hp), 3);
           c.fillStyle = ink;
-          for (let t = -8; t < 16; t += 8) c.fillRect(x + t, y - 37, 1, 3);
+          for (let t = -8; t < 16; t += 8) c.fillRect(x + t, bar - 37, 1, 3);
           if (state?.phase === "windup")
-            drawAlert(c, x, y, Math.max(0, Math.min(1, 1 - z.delay / charge.windup)));
-          if (stunned) drawStars(c, x, y, this.reduced ? 0 : time, z.delay);
+            drawAlert(c, x, bar, Math.max(0, Math.min(1, 1 - z.delay / charge.windup)));
+          if (stunned) drawStars(c, x, bar, this.reduced ? 0 : time, z.delay);
         }
       } else if (p) {
         if (!p.health) {
@@ -793,89 +842,22 @@ export class Arena {
           c.fillRect(x + 6, y + 1, 2, 1);
         }
         const a = this.aim.get(p.id);
-        let dx = p.face,
-          dy = 0;
-        if (a && a.until > now && !(my && aiming)) {
-          dx = a.x;
-          dy = a.y;
-        } else if (my && (input.ax || input.ay)) {
-          const n = Math.hypot(input.ax, input.ay);
-          dx = input.ax / n;
-          dy = input.ay / n;
-        }
-        const drawItem = () => {
-          const slot = a && a.until > now ? p.gun : my ? input.slot : p.slot;
-          c.save();
-          c.translate(x, y - 8);
-          c.rotate(Math.atan2(dy, dx));
-          if (slot === GRENADE) {
-            drawGrenade(c, 8, 0);
-          } else if (isStructure(slot)) {
-            c.fillStyle = ink;
-            c.fillRect(4, -2, 7, 4);
-            c.fillRect(9, -5, 5, 10);
-            c.fillStyle = "#e2934c";
-            c.fillRect(5, -1, 5, 2);
-            c.fillStyle =
-              slot === BLAST_WALL
-                ? "#ff573b"
-                : slot === SPIKES
-                  ? "#8afcd7"
-                  : slot === FORTIFIED
-                    ? "#a3c2d6"
-                    : "#ffd27a";
-            c.fillRect(10, -4, 3, 8);
-          } else if (slot === SHOTGUN) {
-            c.fillStyle = ink;
-            c.fillRect(3, -3, 17, 6);
-            c.fillStyle = "#b8c2c6";
-            c.fillRect(7, -2, 12, 2);
-            c.fillStyle = "#dd7952";
-            c.fillRect(4, -2, 5, 4);
-            c.fillRect(11, 0, 5, 2);
-          } else if (slot === BAZOOKA) {
-            c.fillStyle = ink;
-            c.fillRect(-6, -4, 25, 8);
-            c.fillStyle = "#72965c";
-            c.fillRect(-5, -3, 23, 6);
-            c.fillStyle = "#d3d97d";
-            c.fillRect(-5, -3, 23, 2);
-            c.fillStyle = "#ff7836";
-            c.fillRect(12, -3, 3, 6);
-          } else if (slot === MINIGUN) {
-            c.fillStyle = ink;
-            c.fillRect(4, -4, 17, 8);
-            c.fillStyle = "#a0b7cb";
-            for (const v of [-3, -1, 1]) c.fillRect(7, v, 13, 1);
-            c.fillStyle = "#ffad2e";
-            c.fillRect(6, -3, 4, 7);
-            c.fillRect(16, -3, 2, 6);
-          } else {
-            const pulse = slot === PULSE;
-            c.fillStyle = ink;
-            c.fillRect(4, -3, pulse ? 12 : 8, 6);
-            c.fillStyle = "#8597ad";
-            c.fillRect(5, -2, pulse ? 10 : 6, 3);
-            c.fillStyle = pulse ? "#56f6ff" : "#ffc467";
-            c.fillRect(pulse ? 8 : 9, -2, pulse ? 4 : 2, 2);
-            if (pulse) c.fillRect(14, -2, 2, 4);
-          }
-          c.restore();
-        };
+        const shot = a && a.until > now && !(my && aiming) ? a : undefined;
+        const { x: dx, y: dy } = this.headings.player(p, my ? input : undefined, shot);
+        const angle = bearing(dx, dy);
+        // The last shot may already have switched the active slot to another gun.
+        const slot = a && a.until > now ? a.gun : my ? input.slot : p.slot;
+        const remaining = a && !this.reduced && (!crowded || my) ? a.until - now : 0;
         const fullItem =
           !crowded || my || (a && a.until > now) || (p.x - local.x) ** 2 + (p.y - local.y) ** 2 < 64 ** 2;
-        if (fullItem && dy < -0.5) drawItem();
-        c.drawImage(
-          pose(
-            p.id === 1 ? -1 : -2,
-            dx,
-            p.walk ? [0, 1, 0, -1][Math.floor(p.walk / 6)] : 0,
-            p.inv > 0 && p.health < 100 && p.inv % 6 >= 3,
-          ),
-          x - 10,
-          y - 21,
-        );
-        if (fullItem && dy >= -0.5) drawItem();
+        const behind = dy < 0 && 3 * dy * dy > dx * dx;
+        if (fullItem && behind) drawHeld(c, slot, x, y, dx, dy, angle, remaining);
+        const kind = p.id === 1 ? -1 : -2;
+        const step = Math.floor(p.walk / 6);
+        const flash = p.inv > 0 && p.health < 100 && p.inv % 6 >= 3;
+        if (art) drawActor(c, art, kind, gait[step], angle, flash, x, y);
+        else c.drawImage(pose(kind, dx, [0, 1, 0, -1][step], flash), x - 10, y - 21);
+        if (fullItem && !behind) drawHeld(c, slot, x, y, dx, dy, angle, remaining);
         if (dense) {
           if (!focused) {
             // Preserve the link colour without covering the next row of
@@ -885,7 +867,7 @@ export class Arena {
             c.fillStyle = marker;
             c.fillRect(x - 2, y + 2, 5, 1);
             const role = roleFor?.(p.id);
-            if (role === "host" || role === "both") c.drawImage(roleSprite(role), x - 6, y - 31, 12, 10);
+            if (role === "host" || role === "both") c.drawImage(roleSprite(role), x - 6, y - 34, 12, 10);
             if (badge && viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
               hovered = { id: p.id, x, y, badge };
             }
@@ -897,7 +879,7 @@ export class Arena {
         const stacked = w.players.length > 1 && this.teammateY[x] > y - 43;
         const side = stacked ? (this.teammateY[x + 19] > y - 43 ? -1 : 1) : 0;
         const px = x + 19 * side,
-          py = y + (side ? 7 : 0);
+          py = y + (side ? 7 : art ? -2 : 0);
         c.fillStyle = ink;
         c.fillRect(px - 4, py - 28, 9, 4);
         c.fillRect(px - 2, py - 24, 5, 2);
@@ -906,7 +888,7 @@ export class Arena {
         c.fillRect(px - 1, py - 25, 3, 2);
         c.fillRect(px, py - 23, 1, 1);
         if (w.players.length > 1) {
-          this.nameTag(labelFor(p.id), x, y, marker, badge, side, roleFor?.(p.id));
+          this.nameTag(labelFor(p.id), x, y - (art && !side ? 2 : 0), marker, badge, side, roleFor?.(p.id));
           this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
           c.fillStyle = ink;
           c.fillRect(x - 8, y + 5, 16, 3);
@@ -974,7 +956,7 @@ export class Arena {
           roleFor?.(hovered.id),
         );
       const x = Math.round(center.x),
-        y = Math.round(center.y);
+        y = Math.round(center.y) - (art ? 4 : 0);
       c.fillStyle = ink;
       c.fillRect(x - 10, y - 35, 21, 11);
       c.fillRect(x - 4, y - 24, 9, 2);

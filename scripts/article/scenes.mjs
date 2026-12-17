@@ -1,11 +1,13 @@
 // Three staged frames of one camp. These explain the rules and never
 // stand in for the measured maps or telemetry.
 import { Game, S, W, H, CX, CY, COLS, BARRICADE, PULSE, idle, coord, variants } from "../../src/game.ts";
+import { artReady } from "../../src/actor-sheet.ts";
 import { Arena, pose } from "../../src/render.ts";
 import { PAD, surface } from "../../src/scenery.ts";
 import { drawCrates } from "../../src/loot.ts";
 
-export function scenes(sky) {
+export async function scenes(sky) {
+  await artReady;
   const images = {};
   // Embed a lighter copy of the title screen artwork for the article header.
   const bg = surface(1120, 630);

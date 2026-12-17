@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { actorSheet } from "../scripts/build.mjs";
 import { build } from "esbuild";
 import { canvasSize } from "../src/camera.ts";
 import { HZ } from "../src/game.ts";
@@ -121,6 +122,7 @@ const result = {
 };
 const bundle = await build({
   entryPoints: ["test/region-endpoint.ts"],
+  define: await actorSheet(),
   bundle: true,
   write: false,
   platform: "browser",

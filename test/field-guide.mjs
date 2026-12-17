@@ -16,7 +16,7 @@ const close = '[data-act="field-close"]';
 const section = (name) => '[data-section="' + name + '"]';
 const selected = "#field [aria-pressed=true]";
 const preview = ".caption h3";
-async function open(address, touch = false) {
+async function open(address, touch = false, beforeLoad) {
   const page = await browser.newPage({
     viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 },
     isMobile: touch && engine !== firefox,
@@ -26,10 +26,19 @@ async function open(address, touch = false) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("websocket", () => errors.push("The guide started a multiplayer connection"));
   page.setDefaultTimeout(7500);
+  if (beforeLoad) await page.addInitScript(beforeLoad);
   await page.goto(address);
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
+
+// Each direction has two walking frames. The original art has four frames total.
+const waitForStrip = (page, frames) =>
+  page.waitForFunction((n) => {
+    const preview = document.querySelector(".specimen canvas");
+    const thumb = document.querySelector("#field [aria-pressed=true] canvas");
+    return thumb && preview && preview.width === thumb.width * n;
+  }, frames);
 
 const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
@@ -51,6 +60,7 @@ try {
   assert.equal(new URL(page.url()).hash, "#guide");
   assert.match(await page.title(), /Field Guide/);
   assert.equal(await page.textContent(preview), "Walker");
+  await waitForStrip(page, 32);
   const sprites = new Set();
   for (const [tab, items] of Object.entries({
     zombies: [...variants].sort((a, b) => a.wave - b.wave),
@@ -101,11 +111,13 @@ try {
           const first = pixels(ctx, 0);
           return {
             image: thumb.toDataURL(),
+            views: new Set(Array.from({ length: 16 }, (_, i) => pixels(ctx, 2 * i * thumb.width))).size,
             same: first === pixels(thumb.getContext("2d"), 0),
             moves: first !== pixels(ctx, thumb.width) && getComputedStyle(canvas).animationName !== "none",
           };
         });
         assert.ok(frames.moves && frames.same, item.name);
+        assert.equal(frames.views, 16, item.name);
         sprites.add(frames.image);
         assert.ok((await page.textContent(".caption span")).startsWith(item.force + " "));
       }
@@ -140,7 +152,7 @@ try {
   assert.equal(await page.locator("#field").count(), 0);
   await page.click("[data-act=solo]");
   await page.waitForSelector("#hud.opening");
-  assert.equal(new URL(page.url()).hash, "");
+  assert.match(new URL(page.url()).hash, /^#match=[A-Z2-9]{12}$/);
   await page.close();
 
   const phone = await open(address, true);
@@ -197,6 +209,37 @@ try {
   await phone.tap(close);
   await phone.waitForSelector("#home");
   await phone.close();
+
+  // Open the guide during image decode. Changing rows must not let an old
+  // completion replace the selected monster, even if bitmap creation fails.
+  const late = await open(site + "#guide", false, () => {
+    const decode = HTMLImageElement.prototype.decode;
+    const waiting = new Promise((resolve) => (window.finishArt = resolve));
+    HTMLImageElement.prototype.decode = async function () {
+      if (this.src.startsWith("data:image/webp")) await waiting;
+      return decode.call(this);
+    };
+    window.createImageBitmap = async () => {
+      throw Error("Bitmap unavailable");
+    };
+  });
+  await waitForStrip(late, 4);
+  await late.click('[data-entry="colossus"]');
+  await late.evaluate(() => window.finishArt());
+  await waitForStrip(late, 32);
+  assert.equal(await late.textContent(preview), "Colossus");
+  await late.close();
+
+  const fallback = await open(site + "#guide", false, () => {
+    HTMLImageElement.prototype.decode = async () => {
+      throw Error("WebP unavailable");
+    };
+  });
+  await waitForStrip(fallback, 4);
+  await fallback.click(close);
+  await fallback.click("[data-act=solo]");
+  await fallback.waitForSelector("#hud.opening");
+  await fallback.close();
   assert.deepEqual(errors, []);
   console.log(
     engine.name(),

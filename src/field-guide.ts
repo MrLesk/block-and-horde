@@ -2,6 +2,8 @@ import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
 import { equipment, gore, HZ, playerDamage, S, variants } from "./game.ts";
+import { directions, gait } from "./sprite-layout.ts";
+import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
 
@@ -127,12 +129,36 @@ function illustrate(target: Element, art: Entry["art"], large = false) {
     target.innerHTML = icon(art);
     return;
   }
-  const steps = large ? [0, 1, 0, -1] : [0];
+  // Turn once over eight walk cycles. A single CSS strip needs no timers
+  // or per-frame work and stays on its first view with reduced motion.
+  const count = large ? (actors ? directions * 2 : 4) : 1;
   const { width, height } = pose(art, 1, 0, false);
-  const c = surface(width * steps.length, height);
-  steps.forEach((step, i) => c.drawImage(pose(art, 1, step, false), i * width, 0));
-  if (large) c.canvas.style.animationDuration = (variants[art].stepTicks * 2) / HZ + "s";
+  const c = surface(width * count, height);
+  for (let i = 0; i < count; i++) {
+    if (actors) {
+      const angle = (3 + directions - Math.floor(i / 2)) % directions;
+      drawActor(
+        c,
+        actors,
+        art,
+        gait[i % 4],
+        angle,
+        false,
+        i * width + Math.floor(width / 2),
+        art === COLOSSUS ? 48 : 29,
+      );
+    } else c.drawImage(pose(art, 1, [0, 1, 0, -1][i], false), i * width, 0);
+  }
+  if (large) {
+    c.canvas.style.width = count * 100 + "%";
+    c.canvas.style.animationTimingFunction = "steps(" + count + ")";
+    c.canvas.style.animationDuration = (variants[art].stepTicks * count) / (2 * HZ) + "s";
+  }
   target.replaceChildren(c.canvas);
+  if (!actors)
+    void artReady.then((ready) => {
+      if (ready && c.canvas.isConnected && target.firstChild === c.canvas) illustrate(target, art, large);
+    });
 }
 
 export function fieldGuide(root: HTMLElement) {

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horde test · Block &amp; Horde</title>
+<style>
+@font-face{font-family:Jersey;src:url(data:font/woff2;base64,FONT_DATA)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--cream:#fff0d4;--gold:#ffcb54;--mint:#87f4db;--dim:#d2cce2;--bg:#211d32;--edge:#56506a}
+body{margin:0;background:#13111e;color:var(--cream);font:15px/1.45 system-ui,sans-serif}
+canvas{position:fixed;left:0;width:100%;image-rendering:pixelated}
+main{position:fixed;inset:0;display:grid;align-content:space-between;justify-items:center;gap:40px;padding:clamp(12px,3vw,26px);overflow:auto;background:linear-gradient(#100c2180,transparent 35%,transparent 60%,#100c2194)}
+section,nav,#busy{background:var(--bg);border:2px solid var(--edge);box-shadow:0 6px #100d1c}
+section{width:min(476px,100%);min-width:0;padding:16px 21px 23px;text-align:center}
+nav{display:flex;gap:5px;padding:5px}
+button,h1,#busy{font:normal 26px/1 Jersey,monospace}
+button{color:var(--cream);background:#403955;cursor:pointer;border:none;padding:7px 16px}
+button[aria-pressed=true]{color:#161222;background:var(--mint)}
+button:first-child[aria-pressed=true]{background:var(--gold)}
+h1{font-size:clamp(30px,7vw,38px);margin:7px 0}
+p{margin:0 0 15px;color:var(--dim);text-wrap:balance}
+small{font-size:12px;letter-spacing:1.6px;color:var(--mint);font-weight:bold;text-transform:uppercase}
+#start{font-size:30px;background:var(--gold);color:#161222;border:2px solid #ffe6a3;box-shadow:0 5px #bf5922,0 8px #0f0b1c;padding:9px 16px;width:100%}
+button:focus-visible,button:hover{outline:2px solid white;outline-offset:1px}
+button:disabled{opacity:.5;cursor:default}
+#busy{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:9px 15px;color:var(--gold);white-space:nowrap}
+table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:10px 0}
+thead,tr:last-child{border-bottom:1px solid var(--edge)}
+th,td{padding:5px}
+th:first-child{text-align:left;font-weight:500}
+th:nth-child(2),td:nth-child(2){color:var(--gold)}
+th:nth-child(3),td:nth-child(3){color:var(--mint)}
+[hidden]{display:none}
+@media(max-width:480px),(max-height:520px){main{padding:10px;gap:10px}section{padding:11px 12px 19px;font-size:13px}h1{font-size:29px}th,td{padding:3px}p{margin-bottom:10px}button{font-size:24px;padding:5px 14px}#start{font-size:26px;padding:6px 12px}}
+@media(max-height:520px) and (orientation:landscape){main{grid-template-columns:1fr minmax(320px,410px);align-items:start;justify-items:end}section{justify-self:end}}
+</style>
+<canvas aria-label="Same horde rendered with each set of characters"></canvas>
+<main>
+  <nav aria-label="Preview art">
+    <button aria-pressed="false">Live art</button>
+    <button aria-pressed="true">New art</button>
+  </nav>
+  <section>
+    <small>Block &amp; Horde · Sprite test</small>
+    <h1>100 players, 1,400 zombies</h1>
+    <table hidden>
+      <thead><tr><th>Per version</th><th>Live</th><th>New</th></tr></thead>
+      <tbody>
+        <tr><th>Mean draw time</th><td></td><td></td></tr>
+        <tr><th>95% of frames within</th><td></td><td></td></tr>
+        <tr><th>Gaps over 25 ms</th><td></td><td></td></tr>
+      </tbody>
+    </table>
+    <p role="status">Both versions draw the same local replay. Keep this tab open for about 14 seconds at 60 Hz.</p>
+    <button id="start" disabled>Test this browser</button>
+  </section>
+</main>
+<div id="busy" role="status" hidden>Testing both versions…</div>
+<script>/*SCRIPT*/</script>
+<script>
+const find = (selector) => document.querySelector(selector);
+const choices = [...document.querySelectorAll("nav button")];
+const start = find("#start"), panel = find("main"), busy = find("#busy"), message = find("p"), results = find("table");
+let current = 1, interrupted = false;
+async function preview(version) {
+  current = version;
+  choices.forEach((b, i) => b.setAttribute("aria-pressed", String(i === version)));
+  try {
+    await window.showSample(version);
+    start.disabled = false;
+  } catch (e) {
+    message.textContent = e.message;
+  }
+}
+choices.forEach((b, i) => b.onclick = () => preview(i));
+addEventListener("resize", () => {
+  if (panel.hidden) interrupted = true;
+  else preview(current);
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) interrupted = true });
+start.onclick = async () => {
+  panel.hidden = true;
+  results.hidden = true;
+  busy.hidden = false;
+  interrupted = false;
+  try {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const info = await window.check(2);
+    const { record } = await window.run({spec:2, reps:4, style:"blocks", reverse:0});
+    if (interrupted) throw Error("The view changed during the test. Keep this tab in front and try again.");
+    for (const i of [0,1]) {
+      const samples = record.filter(r => r.index === i);
+      const gaps = samples.map(r => r.gap).sort((a,b) => a-b);
+      const mean = samples.reduce((sum,r) => sum + r.cost,0) / samples.length;
+      const stats = [mean.toFixed(2)+" ms", gaps[Math.ceil(.95*gaps.length)-1].toFixed(1)+" ms", gaps.filter(t=>t>25).length];
+      stats.forEach((v,j) => results.tBodies[0].rows[j].cells[i+1].textContent = v);
+    }
+    message.textContent = record.length/2+" frames each. Up to "+info.checked[0].maxDrawn+" characters drawn per frame. Lower is better. Rendering only, played offline.";
+    results.hidden = false;
+    start.textContent = "Run again";
+  } catch (e) {
+    message.textContent = e.message;
+  } finally {
+    busy.hidden = true;
+    panel.hidden = false;
+    await preview(current);
+    start.focus({preventScroll:true});
+  }
+};
+preview(1);
+</script>
+<!-- LICENSES -->
+</html>

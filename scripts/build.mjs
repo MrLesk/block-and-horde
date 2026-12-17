@@ -1,9 +1,20 @@
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { copyFile, readFile, mkdir, writeFile } from "node:fs/promises";
 import { shareTags } from "../src/share.ts";
 import { mapFiles } from "./atlas.mjs";
 const text = (path) => readFile(path, "utf8");
 const data = async (type, path) => "data:" + type + ";base64," + (await readFile(path)).toString("base64");
+export async function actorSheet() {
+  const bytes = await readFile("assets/actors.webp");
+  const { sha256, ...frames } = JSON.parse(await text("assets/actors.json"));
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+    throw Error("Sprite coordinates and pixels differ. Run npm run sprites:build.");
+  return {
+    __ACTORS__: JSON.stringify("data:image/webp;base64," + bytes.toString("base64")),
+    __FRAMES__: JSON.stringify(frames),
+  };
+}
 export const cardNames = ["home", "invite", "architecture"];
 export async function articlePage() {
   // The standalone reading copy links to the public game. On a site, stay on the same origin.
@@ -34,6 +45,7 @@ export async function bundle({ test = false, hosted = false, ranked = hosted } =
     minify: true,
     write: false,
     define: {
+      ...(await actorSheet()),
       __COORDINATOR__: JSON.stringify(await coordinatorSource(test)),
       __TEST__: JSON.stringify(!!test),
       __PREVIOUS__: JSON.stringify(test === "previous"),

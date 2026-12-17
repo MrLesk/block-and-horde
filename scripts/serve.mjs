@@ -77,7 +77,7 @@ export async function serve({
   });
   attachSignal(server);
   if (!test) {
-    const watcher = watch("src", { recursive: true }, () => {
+    const rebuild = () => {
       // The map also embeds files from src, including its overlay controls.
       atlas = undefined;
       bundle({ hosted: true, ranked: false })
@@ -85,12 +85,18 @@ export async function serve({
           page = next;
         })
         .catch(console.error);
+    };
+    const watcher = watch("src", { recursive: true }, rebuild);
+    // The exporter writes the coordinates last, after the new pixels are ready.
+    const spriteWatcher = watch("assets", (_, file) => {
+      if (file === "actors.json") rebuild();
     });
     const mapWatcher = watch("assets/atlas", () => {
       atlas = undefined;
     });
     server.on("close", () => {
       watcher.close();
+      spriteWatcher.close();
       mapWatcher.close();
     });
   }

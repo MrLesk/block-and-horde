@@ -7,6 +7,8 @@ This guide holds the full developer reference for Block & Horde: local setup, ba
 - [Local development](#local-development)
 - [Try a live host handoff](#try-a-live-host-handoff)
 - [Benchmarks and experiments](#benchmarks-and-experiments)
+  - [Character art and rendering speed](#character-art-and-rendering-speed)
+  - [Original Colossus experiment](#original-colossus-experiment)
   - [Game balance](#game-balance)
   - [Multiplayer areas and Web Worker](#multiplayer-areas-and-web-worker)
   - [TypeScript vs. Rust (WASM)](#typescript-vs-rust-wasm)
@@ -64,6 +66,44 @@ In a regular online match, the room owner can also press **Shift+F8** while play
 ---
 
 ## Benchmarks and experiments
+
+### Character art and rendering speed
+
+The game draws both survivors and all eight zombies from one lossless WebP sheet. Each body has 16 views. The Colossus braces and charges along the four possible lanes. Held weapons rotate independently with the exact aim. Other players turn based on movement and confirmed shots already available in the browser. The art adds no messages to a match.
+
+The build embeds `assets/actors.webp` and the coordinates in `assets/actors.json`. While the image loads, or if it fails to decode, the original pixel drawings work offline. To change the art, edit the models under `scripts/sprites/` and run the exporter. Only the exporter needs the `cwebp` and `dwebp` commands from libwebp. On first use it downloads a pinned copy of Daniel White's [Sprite Stacking](https://github.com/danielwh2/sprite-stacking) tools and license, then checks their hashes. Regular game builds use the files in the repository.
+
+```sh
+npm run sprites:build
+npx playwright install chromium webkit
+npm run test:guide
+npm run bench:sprites:cast -- pairs 4
+npm run bench:sprites:cast -- blocks 4
+```
+
+The exporter verifies 1,528 frames, including damage flashes, checks for clipped outlines and compares the decoded pixels with the source. Keep the two generated files together.
+
+The cast benchmark reads the earlier renderer from Git revision `16dbfe9` and builds it alongside the current renderer. It uses the same scene, game state, font and canvas for both. The preflight checks world checksums, sprite counts, all 16 player directions and every zombie type. The opening scene has two players and 40 Walkers. The other three scenes are described below. Offscreen characters still count toward the total. The report also gives the largest number drawn in one frame.
+
+`pairs` alternates the order for each pair of frames. `blocks` runs each renderer through a 96-frame sequence before switching. The number sets the repetitions. Set `BROWSER=chromium` or `BROWSER=webkit` to run a single engine. Set `VIEW=desktop` or `VIEW=phone` to run one layout. Reports in `tmp/sprites/roster/` contain every sample. Draw time covers the calls to the canvas. Frame gaps also include work the browser schedules between draws. Phone layouts use touch settings on the test computer. The benchmark excludes networking, sound and the game simulation.
+
+To compare the two versions on a real device, run `npm run bench:sprites:cast -- --build-only` and open `tmp/sprites/roster/index.html`. The buttons show the same frame with the old and new art. **Test this browser** runs four full sequences per version in the Horde scene. It reports mean draw time, the 95th percentile of frame gaps and the number of gaps over 25 ms. Keep the tab visible and the screen orientation fixed.
+
+On trusted Wi-Fi you can also run `HOST=0.0.0.0 npm run bench:sprites:cast -- --serve` and open the computer’s LAN address on port 5174. The server exposes only the test page.
+
+### Original Colossus experiment
+
+This older experiment changes just the charging Colossus. **PNG** uses prototype images exported before play. **Live** draws the layers again for each visible charging Colossus. The other actors use the original pixel drawings. This experiment shares the exporter's cache of Sprite Stacking tools.
+
+```sh
+npm run bench:sprites                         # Chromium, desktop and phone layouts
+BROWSER=chromium,webkit npm run bench:sprites -- --full  # All six rendering orders
+npm run bench:sprites -- --build-only         # Standalone preview without browser tests
+```
+
+Open `tmp/sprites/index.html` to scrub through a charge, compare directions, or run the test in your own browser. The automated test checks pixel equality and saves all frame samples to `tmp/sprites/report.json`. To measure a physical phone on trusted Wi-Fi, run `HOST=0.0.0.0 npm run bench:sprites -- --serve` and open the computer’s LAN address on port 5174. This serves only the test page.
+
+Duo has two players and 112 zombies including one charging Colossus. Horde has 100 players and 1,400 zombies including four charging giants. Stress forces 24 charges into the same crowd. Both benchmarks use the normal camera.
 
 ### Game balance
 

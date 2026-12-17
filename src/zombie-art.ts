@@ -1,4 +1,4 @@
-// The same pixel grids drive live play, death effects and field guide previews.
+// The sheet exporter uses this palette. The original grids remain available while the sheet loads.
 // Each row starts at the same left edge. Dots leave the canvas transparent.
 const walker = [
   "...#####",
