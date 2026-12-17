@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { claim, vacate, finishVote, passHost, type Endpoint, type Peer } from "./handoff.ts";
 import { invitePage } from "../src/share.ts";
 import { GAME_VERSION } from "../src/version.ts";
-import { Reservations, VoteTimer, ticket, transient, resumed } from "./continuity.ts";
+import { Reservations, VoteTimer, ticket, resumed } from "./continuity.ts";
 import { DetachedGuests, verifier } from "./detached.ts";
 import { MAX_PLAYERS, MAX_RESTARTS, PULSE, ECHO, FENCE_MS } from "../src/session.ts";
 
@@ -132,6 +132,8 @@ export class SignalRoom extends DurableObject<Env> {
       const sleeping = key && proof && this.detached.find(proof);
       const held = sleeping || (key && this.seats.find(key));
       const owner = host ? peer(host) : (this.seats.owner ?? this.detached.former);
+      const reload = query.get("reload") === "1";
+      if (reload && (owner?.vacancy || this.detached.former)) return reject(4004, "Changing host");
       if (
         !held ||
         !owner ||
@@ -146,10 +148,11 @@ export class SignalRoom extends DurableObject<Env> {
       if (!isHost && !host && !sleeping && !this.detached.former) return reject(4004, "Changing host");
       if (sleeping) this.detached.remove(held.id);
       this.seats.take(key!);
-      const state = { ...held, token: key!, since: Date.now() };
+      const state = { ...held, token: key!, since: Date.now(), proof: proof ?? held.proof };
+      if (reload && !isHost) state.standby = undefined;
       this.ctx.acceptWebSocket(
         socket,
-        state.id === 1 && !state.debug ? ["host"] : [state.session, state.session + ":" + state.id],
+        isHost && state.id === 1 && !state.debug ? ["host"] : [state.session, state.session + ":" + state.id],
       );
       if (isHost) this.directory = socket;
       socket.serializeAttachment(state);
@@ -162,7 +165,8 @@ export class SignalRoom extends DurableObject<Env> {
         : undefined;
       send(socket, resumed(state, owner, members));
       if (this.detached.former) this.detached.returned();
-      else if (!isHost && host) send(host, { type: "return", id: state.id, term: owner.term });
+      else if (!isHost && host)
+        send(host, { type: "return", id: state.id, term: owner.term, reload: reload || undefined });
       return upgrade;
     }
     if (isHost) {
@@ -450,8 +454,9 @@ export class SignalRoom extends DurableObject<Env> {
     send(target, { type, id: state.id, term, sdp });
   }
   private elect(owner: Peer) {
-    this.seats.clear(owner.session);
-    const deadline = vacate(owner, this.participants(owner.session), this.setup());
+    const peers = this.participants(owner.session);
+    this.seats.prepareVote(owner, peers, (state) => this.leave(state));
+    const deadline = vacate(owner, peers, this.setup());
     this.vote.arm(deadline, () => {
       const current = this.host();
       if (current && peer(current).session === owner.session)
@@ -479,9 +484,9 @@ export class SignalRoom extends DurableObject<Env> {
     const leaving = peer(socket);
     if (leaving.detached) return;
     const host = this.host();
-    if (transient(leaving, code, reason) && !(host && peer(host).vacancy))
-      this.seats.hold(leaving, (state) => this.leave(state, true));
-    else this.leave(leaving);
+    this.seats.close(leaving, code, reason, !!(host && peer(host).vacancy), (state, waited) =>
+      this.leave(state, waited),
+    );
   }
   webSocketError(socket: WebSocket) {
     this.webSocketClose(socket);

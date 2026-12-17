@@ -48,7 +48,14 @@ export type Progress = {
 };
 export type Response =
   | { op: "ready" }
-  | { op: "delivery"; packets: Delivery[]; progress?: Progress; received: number; bytes: number }
+  | {
+      op: "delivery";
+      packets: Delivery[];
+      replica?: Bytes[];
+      progress?: Progress;
+      received: number;
+      bytes: number;
+    }
   | { op: "sealed"; id: number; value: Seal }
   | { op: "scores"; rows: ResultRow[] }
   | { op: "inspection"; value?: Reading }

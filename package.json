@@ -19,6 +19,7 @@
     "test:cloud": "node test/cloud.mjs",
     "test:hosted": "node test/hosted.mjs",
     "test:debug": "node test/debug-room.mjs",
+    "test:refresh": "node test/refresh.mjs",
     "test:qr": "node test/qr.mjs",
     "test:share": "node test/share.mjs",
     "test:map": "node test/map.mjs",

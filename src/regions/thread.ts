@@ -1,4 +1,5 @@
 import type { ResultRow } from "../match.ts";
+import { Standby } from "./journal.ts";
 import { camera, Viewer } from "./interest.ts";
 import { MAX_FRAME } from "./codec.ts";
 import { receiveView, runtimeStats, type RuntimePort } from "./runtime.ts";
@@ -113,6 +114,7 @@ export class Coordinator {
   private timer = 0;
   private watchdog = 0;
   private archive?: Archive;
+  private solo?: Standby;
   private finish?: () => void;
   frozen?: Promise<void>;
   private scores: ((rows: ResultRow[]) => void)[] = [];
@@ -179,6 +181,10 @@ export class Coordinator {
     if (this.stopping) return;
     switch (res.op) {
       case "delivery": {
+        if (res.replica) {
+          this.solo ??= new Standby();
+          for (const data of res.replica) this.solo.append(data);
+        }
         this.received = res.received;
         this.bytes = res.bytes;
         const p = res.progress;
@@ -335,6 +341,9 @@ export class Coordinator {
     this.post({ op: "freeze", live });
     this.stopping = true;
     this.timer = setTimeout(() => this.close(), 1800);
+  }
+  soloCopy() {
+    if (this.solo?.available) return this.solo.snapshot();
   }
   get live() {
     return this.archive?.live;

@@ -13,7 +13,7 @@ async function signaling(t, turn = false) {
     await worker.dispose();
   });
   const origin = (await worker.ready).origin;
-  function connect(role, code = "UTH234", from = origin, version = 1, token, debug = false) {
+  function connect(role, code = "UTH234", from = origin, version = 1, token, debug = false, reload = false) {
     // Keep the emulator's TCP teardown short. The WebSocket close code is still checked below.
     const ws = new WebSocket(
       origin.replace("http:", "ws:") +
@@ -23,7 +23,8 @@ async function signaling(t, turn = false) {
         role +
         "&v=" +
         version +
-        (debug ? "&debug=1" : ""),
+        (debug ? "&debug=1" : "") +
+        (reload ? "&reload=1" : ""),
       token ? ["bh5." + token] : [],
       {
         origin: from,
@@ -547,6 +548,72 @@ test("debug games cannot publish scores", async (t) => {
   assert.equal((await seen).type, "alive");
   assert.equal(await db.prepare("SELECT count(*) as n FROM games").first("n"), 0);
 });
+
+test(
+  "a refreshing host returns as a guest with the same seat and cannot reclaim authority",
+  { timeout: 6000 },
+  async (t) => {
+    const { connect, worker } = await signaling(t);
+    const db = await scoreDatabase(worker);
+    const first = connect("host", undefined, undefined, GAME_VERSION);
+    const { token } = await next(first);
+    const { guest } = await registered(connect, first);
+    send(first, { type: "begin" });
+    const vacancy = next(guest);
+    first.close(1000, "rejoin");
+    assert.equal((await vacancy).type, "vacant");
+    const claim = (role, key = token) => connect(role, undefined, undefined, GAME_VERSION, key, false, true);
+    assert.equal((await once(claim("join"), "close"))[0], 4004, "hold the seat during the election");
+    const promotion = next(guest);
+    send(guest, { type: "claim", term: 1, rank: 7, revision: 40, playing: true });
+    assert.deepEqual(await promotion, {
+      type: "leader",
+      term: 1,
+      id: 2,
+      members: [],
+      returning: 1,
+      compact: true,
+    });
+    assert.equal((await once(claim("host"), "close"))[0], 4012);
+    assert.equal((await once(claim("join", crypto.randomUUID()), "close"))[0], 4012);
+    const announcement = next(guest);
+    const back = claim("join");
+    const resumed = await next(back);
+    assert.equal(resumed.id, 1);
+    assert.equal(resumed.leader, 2);
+    assert.deepEqual(await announcement, { type: "return", term: 1, id: 1, reload: true });
+    assert.equal((await once(claim("join"), "close"))[0], 4012);
+    const a = next(back),
+      b = next(guest);
+    send(guest, { type: "restart", term: 1, id: 1 });
+    assert.equal((await a).type, "restart");
+    assert.equal((await b).type, "hello");
+    await negotiate(guest, back, 1, 1);
+    const detached = once(back, "close");
+    send(back, { type: "standby", term: 1, compact: true, detach: true });
+    await detached;
+    const ranked = next(guest);
+    send(guest, {
+      type: "finish",
+      term: 1,
+      request: 1,
+      score: {
+        wave: 1,
+        kills: 5,
+        ticks: 60,
+        roster: [
+          [2, "Next"],
+          [1, "First"],
+        ],
+      },
+    });
+    assert.equal((await ranked).place, 1);
+    assert.deepEqual(await db.prepare("SELECT host,players FROM games").first(), {
+      host: "Next",
+      players: 2,
+    });
+  },
+);
 
 test("the last guest can elect itself after every setup socket has closed", { timeout: 5000 }, async (t) => {
   const { connect } = await signaling(t);

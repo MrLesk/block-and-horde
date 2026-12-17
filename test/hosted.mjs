@@ -73,8 +73,9 @@ async function divided(origin) {
       assert.equal(await page.evaluate(() => "lab" in window), false);
       return page;
     }
-    const host = await player(origin + "/?regions=0&shards=0&authority=0");
+    let host = await player(origin + "/?regions=0&shards=0&authority=0");
     await host.click("[data-act=coop]");
+    if (process.argv.includes("--reload")) await host.fill("#player-name", "Leader");
     await host.click("[data-act=host]");
     const invite = await host.locator("#invite").inputValue();
     assert.equal(new URL(invite).origin, origin);
@@ -200,13 +201,59 @@ async function divided(origin) {
       report.regions.length,
       "active areas, one room socket and zero room-owner game steps",
     );
+    if (process.argv.includes("--reload")) {
+      // Keep the game paused throughout. A viewer only needs a new camera,
+      // whereas a coordinator must be replaced from the surviving copies.
+      const refresh = async (p) => {
+        const address = p.url();
+        assert.match(new URL(address).hash, /^#match=[A-Z2-9]{12}$/);
+        assert.equal(new URL(address).hash, new URL(host.url()).hash);
+        await p.reload();
+        await p.locator('[data-act="friendly"]:disabled').waitFor({ timeout: 15000 });
+        assert.equal(p.url(), address);
+        const scores = await allRows(p).catch(async (err) => {
+          console.error(
+            "After refreshing",
+            crowns[pages.indexOf(p)] || "viewer",
+            await p.locator("#match-board tbody").innerText(),
+          );
+          throw err;
+        });
+        assert.ok(
+          scores.some((r) => r[0] === "Leader"),
+          "lost host name",
+        );
+        assert.equal(scores.length, size);
+        assert.deepEqual(
+          scores.map((r) => r.slice(2)),
+          standings.map((r) => r.slice(2)),
+        );
+      };
+      const assignments = await host.evaluate(() => window.starts.length);
+      await refresh(pages[crowns.findIndex((r) => !r)]);
+      assert.equal(
+        await host.evaluate(() => window.starts.length),
+        assignments,
+        "viewer refresh remapped the arena",
+      );
+      await refresh(pages[crowns.indexOf("area")]);
+      await refresh(host);
+      const owners = await Promise.all(pages.map((p) => p.locator('[data-act="friendly"]:enabled').count()));
+      assert.equal(owners.filter(Boolean).length, 1);
+      host = pages[owners.indexOf(1)];
+      assert.deepEqual(errors, []);
+      console.log(
+        "PASS paused viewer, coordinator and host refresh kept all",
+        size,
+        "fighters and their scores",
+      );
+    } else if (process.argv.includes("--finish")) await host.click('#panel [data-act="pause"]');
     if (process.argv.includes("--finish")) {
-      await host.click('#panel [data-act="pause"]');
       await host.click('[data-act="resume"]');
       await Promise.all(pages.map((p) => p.locator("#rank-result").waitFor({ timeout: 62000 })));
       // Opening the last page while paused must not hide the leaders
       // when the final results arrive.
-      const last = pages.at(-1);
+      const last = pages.filter((p) => p !== host).at(-1);
       const [a, b] = await Promise.all([allRows(host), allRows(last)]);
       assert.equal(a.length, size);
       assert.deepEqual(

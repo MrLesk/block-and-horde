@@ -11,6 +11,7 @@ export type Peer = {
   token?: string;
   proof?: string;
   detached?: boolean;
+  returning?: number;
   since?: number;
   attempt?: number;
   grants?: { start: number; count: number };
@@ -59,6 +60,7 @@ export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
     }
     if (entry === carrier) {
       next.counter = owner.counter;
+      if (owner.returning) next.returning = owner.returning;
       if (owner.run) next.run = owner.run;
       next.version = owner.version;
       if (owner.debug) next.debug = true;
@@ -232,7 +234,7 @@ function install(owner: Peer, leader: Endpoint, all: Endpoint[], setup: Setup, f
     since: Date.now(),
     ...options,
   });
-  leader.send({ type: "leader", term, id, members, compact });
+  leader.send({ type: "leader", term, id, members, compact, returning: owner.returning });
   for (const guest of survivors) {
     const next = {
       session,

@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 17 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 18 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -53,6 +53,10 @@ The [local table](../src/match-board.ts) keeps a copy of the final names, roles 
 ## After the last player falls
 
 The hosted game keeps an ID and start time for the current run in the room owner’s connection record. An election carries them to the new owner. The final owner sends the room roster and match totals once. A player camera contains only nearby characters, so it cannot supply the roster. A solo browser gets a signed start time without opening a room. Both paths leave the simulation in the players’ browsers.
+
+Each new match gets a public ID. The room sends it with the opening state and with late joins. A same-tab refresh also has a private return ticket in session storage. The new page authenticates over signaling, resumes its input numbers and gets a fresh view. If the owner reloads, a teammate can take over while the room briefly reserves the old owner's fighter. Choosing **Leave game** releases that seat.
+
+When the player is alone, the tab can save a complete snapshot on page exit. A lone co-op owner running a worker keeps a local copy of its change log for that purpose. A partial camera view is never a save. Neither case needs a database write during play.
 
 The [score handler](../worker/leaderboard.ts) checks the start time, membership and possible wave totals. D1 stores the top 1,000 runs with their final player numbers and names. The public query selects only host, count, wave, kills and duration for the top 100. A unique run ID prevents a retried result from replacing its original score. These checks do not prove honest play on a modified client.
 

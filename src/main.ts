@@ -43,6 +43,7 @@ import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { beginSolo, finishSolo, leaderboard } from "./leaderboard.ts";
 import { finish } from "./results.ts";
+import { forgetSeat, keepSeat, matchLocation, takeSeat, validMatch, type ReturnSeat } from "./match-link.ts";
 import { resultRow, type ResultRow } from "./match.ts";
 import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
@@ -61,6 +62,9 @@ declare const __RANKED__: boolean;
 const hosted = typeof __HOSTED__ !== "undefined" && __HOSTED__ && location.protocol !== "file:";
 const ranked = hosted && typeof __RANKED__ !== "undefined" && __RANKED__;
 let soloRun: ReturnType<typeof beginSolo> | undefined;
+let soloTicket: string | undefined;
+let match: string | undefined;
+let returning: ReturnSeat | undefined;
 const options = new URLSearchParams(location.search);
 let preview = options.get("placement") === "1";
 // Historical comparisons are available to the test driver only. A
@@ -668,15 +672,27 @@ function end(complete = false) {
   if (ranked && !debugRoom && host() && w.over && w.wave > 0)
     void publishResult(w, el("rank-result").querySelector("span")!);
 }
-function closeRoom() {
+function closeRoom(refresh = false) {
   debugRoom?.close();
   debugRoom = undefined;
-  room?.close();
+  room?.close(refresh ? "refresh" : "leave");
   room = null;
 }
-function home() {
-  newMatch();
+function clearMatch() {
+  forgetSeat();
+  match = undefined;
+  returning = undefined;
+  soloTicket = undefined;
   soloRun = undefined;
+}
+function syncMatchUrl() {
+  if (debugRoom) return;
+  if (room) match = room.match;
+  if (match) matchLocation(hosted && !room?.local, match, room?.code);
+}
+function home() {
+  clearMatch();
+  newMatch();
   closeRoom();
   roster = [1];
   game = null;
@@ -685,13 +701,7 @@ function home() {
   prediction.reset();
   controls.reset();
   el("toast").hidden = true;
-  if (hosted && location.pathname.startsWith("/join/")) history.replaceState(null, "", "/");
-  else if (location.hash)
-    try {
-      history.replaceState(null, "", location.pathname + location.search);
-    } catch {
-      location.hash = "";
-    }
+  matchLocation(hosted);
   show("home");
 }
 function announceWave(wave: number) {
@@ -710,7 +720,10 @@ function announceWave(wave: number) {
   else if (next) hint(next.name + " unlocks after this wave", 2400);
 }
 function enter() {
-  newMatch();
+  syncMatchUrl();
+  // Area games reset the table in preparing(). The pause scores can
+  // arrive over the room connection before the first camera frame.
+  if (!game?.viewOnly) newMatch();
   room?.placement.reset();
   controls.reset();
   reward.hidden = true;
@@ -725,6 +738,15 @@ function enter() {
   nextStep = lastStep + 1000 / HZ;
   notice("", 0);
   updateTeam();
+  if (returning && returning.match === match) {
+    prediction.sequence = returning.sequence;
+    const player = game!.w.players.find((p) => p.id === own());
+    if (player) {
+      controls.sync(player, cleared(game!.w));
+      controls.select(returning.slot);
+    }
+  }
+  returning = undefined;
   show("game");
   hud(game!.w, lastStep);
   const { wave, intermission } = game!.w;
@@ -734,6 +756,7 @@ function enter() {
   } else if (wave && intermission >= HZ * 3) showReward(wave);
 }
 function preparing() {
+  syncMatchUrl();
   newMatch();
   game = null;
   paused = skip = false;
@@ -750,8 +773,22 @@ function start(opening?: World) {
   const ids = debugRoom && owner ? [owner.id, ...owner.paths.keys()] : [...roster];
   const fresh = new Game(ids, crypto.getRandomValues(new Uint32Array(1))[0], opening);
   if (debugRoom && !opening) fresh.w.intermission = DEBUG_BUILD_TICKS;
-  if (owner?.regions.enabled && !owner.regions.start(fresh.w)) return toast("Reconnecting…");
-  soloRun = ranked && !room ? beginSolo() : undefined;
+  // All peers use the same public match ID. The six-character room code
+  // stays stable across rematches and still works for the invite QR.
+  const id = roomCode() + roomCode();
+  if (owner) owner.match = id;
+  if (owner?.regions.enabled && !owner.regions.start(fresh.w)) {
+    owner.match = match;
+    return toast("Reconnecting…");
+  }
+  clearMatch();
+  match = id;
+  if (ranked && !room) {
+    soloRun = beginSolo();
+    void soloRun.then((ticket) => {
+      if (match === id) soloTicket = ticket;
+    });
+  }
   if (ranked && !debugRoom) owner?.beginRun();
   if (owner?.regions.enabled) return preparing();
   game = fresh;
@@ -843,6 +880,10 @@ function updateTeam() {
 }
 function lobby(quick = false) {
   if (!room) return;
+  if (!game && !debugRoom) {
+    clearMatch();
+    matchLocation(hosted && !room.local, undefined, room.host ? undefined : room.code);
+  }
   if (quick && debugRoom) {
     modal("lobby", "Quick test", '<p>Setting up two test players…</p><p id="debug-ready"></p>' + homeLink());
     debugRoom.quickStart(() => {
@@ -894,7 +935,45 @@ function lobby(quick = false) {
     field.onclick = () => field.select();
   }
 }
+// A lone host can be a former guest. Solo controls always use player 1.
+// Keep ownership of any placed defenses and shots still in flight.
+function makeSolo(w: World) {
+  const player = w.players[0];
+  if (!player || player.id === 1) return;
+  for (const entities of [w.walls, w.grenades, w.rockets]) {
+    for (const item of entities) {
+      if (item.who === player.id) item.who = 1;
+      else if (item.who === 1) item.who = player.id;
+    }
+  }
+  player.id = 1;
+}
+function resumeSolo(seat: ReturnSeat, world: World) {
+  makeSolo(world);
+  returning = seat;
+  match = seat.match;
+  soloTicket = seat.ticket;
+  soloRun = Promise.resolve(soloTicket);
+  roster = [1];
+  game = new Game([], 0, world);
+  paused = seat.paused;
+  enter();
+  if (paused) pauseMenu();
+}
 function failed(reason: string) {
+  if (returning?.world && !game && room?.host) {
+    // Nobody else was in the room. Keep the full game even if a slow
+    // refresh outlives the room, without claiming a new leaderboard run.
+    closeRoom();
+    resumeSolo(returning, returning.world);
+    toast("The room closed. Continuing solo.");
+    return;
+  }
+  if (returning && room && !game && reason === "replaced") {
+    // The old seat may have expired while this page was loading.
+    // Joining by the public code still works while the room is alive.
+    return openRoom(false, room.code);
+  }
   if (view === "over" && game?.w.over) {
     closeRoom();
     const waiting = document.getElementById("rematch-wait");
@@ -918,13 +997,18 @@ function failed(reason: string) {
     (reason !== "replaced" || game.w.players.length === 1)
   ) {
     for (const p of game.w.players.slice()) if (p.id !== survivor) game.leave(p.id);
-    if (game.w.players[0]) game.w.players[0].id = 1;
+    makeSolo(game.w);
+    syncMatchUrl();
     pauseMenu();
     toast("Couldn’t invite friends. Try again.");
     return;
   }
   game = null;
   paused = false;
+  if (match) {
+    clearMatch();
+    matchLocation(hosted);
+  }
   const version = reason === "version",
     missing = reason === "missing",
     full = reason === "full",
@@ -1014,17 +1098,18 @@ function continueRoom(compact: boolean) {
   else show("game");
   state(undefined, false, compact && !game.w.over);
 }
-function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
+function openRoom(asHost: boolean, code: string, debug = false, quick = false, seat?: ReturnSeat) {
   if (room && canManage() && asHost) {
     lobby();
     return;
   }
   closeRoom();
   retryCode = asHost ? "" : code;
+  returning = seat;
   let converting = asHost && game && !game.w.over ? soloRun : undefined;
   modal(
     "connect",
-    asHost ? "Creating game" : "Joining game",
+    seat ? "Rejoining game" : asHost ? "Creating game" : "Joining game",
     "<p>Connecting…</p>" + link(game ? "cancel" : "home", "Cancel"),
   );
   room = new Room(asHost, code, {
@@ -1035,6 +1120,22 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
         debugRoom = new DebugRoom(room, arena, resizeGame, invite(), toast);
       }
       if (room?.host) room.names.set(own(), playerName);
+      if (room?.host && room.ready && seat?.world) {
+        const { world, paused: held } = seat;
+        seat = undefined;
+        if (room.id !== world.players[0].id || room.paths.size) return room.failure("replaced");
+        roster = [room.id];
+        paused = held;
+        if (room.regions.enabled) {
+          if (!room.regions.start(world, paused)) return room.failure("recovery");
+          return preparing();
+        }
+        game = new Game([], 0, world);
+        enter();
+        if (paused) pauseMenu();
+        return;
+      }
+      if (room?.host && room.ready && game && !game.w.over) syncMatchUrl();
       if (room?.host && room.ready && converting) {
         const pending = converting,
           hostRoom = room;
@@ -1209,6 +1310,10 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false) {
     connection: updateTeam,
     fail: failed,
   });
+  if (seat) {
+    if (seat.key) room.reclaim(seat.key);
+    room.match = match = seat.match;
+  } else if (asHost && game) room.match = match;
   room.splitAuthority = !__TEST__ || options.get("authority") !== "0";
   room.regions.enabled =
     !__TEST__ || (!__PREVIOUS__ && shards && room.splitAuthority && options.get("regions") !== "0");
@@ -1816,6 +1921,7 @@ async function action(act: string) {
     }
     case "cancel":
       closeRoom();
+      syncMatchUrl();
       pauseMenu();
       break;
     case "retry":
@@ -1937,12 +2043,55 @@ function resizeGame() {
   arena.resize();
 }
 window.addEventListener("resize", resizeGame);
+// Only save on departure. Active multiplayer rooms already have peers
+// holding the world. The tab keeps just its seat and input position.
+function saveForReload() {
+  if (!match || debugRoom || game?.w.over) return false;
+  if (returning && !game) return keepSeat(returning);
+  const key = room?.returnKey;
+  // An offline file can own a local room without a signaling service.
+  if (room && !key && !(room.local && room.host && !room.paths.size && location.protocol === "file:"))
+    return false;
+  let world: World | undefined;
+  if (!room || (room.host && room.paths.size === 0)) {
+    if (game && !game.viewOnly) world = game.w;
+    else world = room?.regions.soloWorld();
+    if (!world || world.players.length !== 1 || world.over) return false;
+  }
+  return keepSeat({
+    match,
+    code: room?.code,
+    key,
+    world,
+    ticket: soloTicket,
+    paused,
+    slot: controls.slot,
+    sequence: prediction.sequence,
+  });
+}
 window.addEventListener("pagehide", () => {
   controls.clear();
   sound.updateMusic(null, own(), true);
-  closeRoom();
+  let refresh = false;
+  try {
+    refresh = saveForReload();
+  } catch {
+    // Never leave stale state behind if an in-progress transfer had no
+    // complete world to save.
+    forgetSeat();
+  } finally {
+    closeRoom(refresh);
+  }
 });
-window.addEventListener("pageshow", updateMusic);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && match && !game?.w.over) {
+    // A cached page has already closed its connections on pagehide.
+    game = null;
+    show("home");
+    followLocation();
+  }
+  updateMusic();
+});
 
 decorate();
 marque();
@@ -1980,12 +2129,26 @@ function followLocation() {
     el("home").querySelector<HTMLElement>('[data-act="field"]')?.focus();
   }
   if (view !== "home" && view !== "coop") return;
-  const invitation = new URLSearchParams(location.hash.slice(1)).get("room")?.toUpperCase();
-  if (!invitation || !/^[A-Z2-9]{6}$/.test(invitation)) return;
-  // Keep the address bar shareable after the invite page opens the game.
-  if (hosted) history.replaceState(null, "", "/join/" + invitation);
+  const params = new URLSearchParams(location.hash.slice(1));
+  // A page restored from browser history may already have the public
+  // invite path, without going through the invite redirect again.
+  const path = hosted ? /^\/join\/([A-Z2-9]{6})\/?$/i.exec(location.pathname)?.[1] : undefined;
+  const invitation = (params.get("room") ?? path)?.toUpperCase();
+  const id = params.get("match");
+  if (invitation && !/^[A-Z2-9]{6}$/.test(invitation)) return;
+  const seat = validMatch(id) ? takeSeat(id, invitation) : undefined;
+  if (!invitation) {
+    if (seat?.world) {
+      resumeSolo(seat, seat.world);
+    } else if (params.has("match")) {
+      home();
+      toast("This solo game is no longer available in this tab.");
+    }
+    return;
+  }
+  matchLocation(hosted, validMatch(id) ? id : undefined, invitation);
   sound.prepareInviteAudio();
-  openRoom(false, invitation);
+  openRoom(!!seat?.world, invitation, false, false, seat);
 }
 window.addEventListener("hashchange", followLocation);
 followLocation();

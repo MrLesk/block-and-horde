@@ -1,5 +1,6 @@
 import { Branches, CHILDREN, DIRECT_LINKS, GROUP_INPUT, InputBatch } from "./fanout.ts";
 import { checkpointHash, type World } from "./game.ts";
+import { validMatch } from "./match-link.ts";
 import { GAME_VERSION } from "./version.ts";
 import { Repairs } from "./repairs.ts";
 import { packWorld, unpackWorld } from "./snapshot.ts";
@@ -112,6 +113,8 @@ export type Signal = {
   term?: number;
   leader?: number;
   members?: number[];
+  returning?: number;
+  reload?: boolean;
   compact?: boolean;
   id: number;
   sdp?: string;
@@ -146,6 +149,7 @@ export function roomCode() {
 // Without a signal service, tabs on the same origin can still introduce each other.
 export class Room {
   code: string;
+  match?: string;
   host: boolean;
   id = 1;
   leaderId = 1;
@@ -190,6 +194,7 @@ export class Room {
   private admissionTimer = 0;
   private admitting = false;
   private recovering = new Map<number, number>();
+  private reloading = new Set<number>();
   // The benchmark counts all restarts. Only consecutive failures exhaust
   // the handshake budget. A successful connection starts a fresh attempt.
   private retries = new Map<number, number>();
@@ -267,6 +272,7 @@ export class Room {
       },
       transport,
     );
+    game.match = this.match;
     game.leaderId = captain;
     game.id = this.id;
     game.term = this.term;
@@ -383,6 +389,16 @@ export class Room {
     }
   }
   private resumeKey?: string;
+  // A new document has no peer connections. Authenticate on the first
+  // socket, then rebuild the links just like a transport interruption.
+  private refreshing = false;
+  get returnKey() {
+    return !this.debug && !this.local ? this.resumeKey : undefined;
+  }
+  reclaim(key: string) {
+    this.refreshing = true;
+    this.resumeKey = key;
+  }
   private retryTimer = 0;
   private rankRequest = 0;
   private ranking?: (place?: number) => void;
@@ -465,6 +481,7 @@ export class Room {
       url.searchParams.set("room", this.code);
       url.searchParams.set("v", String(GAME_VERSION));
       url.searchParams.set("role", this.host ? "host" : "join");
+      if (this.refreshing) url.searchParams.set("reload", "1");
       if (this.host && (this.debug || this.cb.debug)) url.searchParams.set("debug", "1");
       this.requested = Date.now();
       const s = (this.socket = this.resumeKey
@@ -612,6 +629,16 @@ export class Room {
     }
   }
   private restored(s: Signal) {
+    if (this.refreshing) {
+      if (!s.leader || !s.id || (s.id === s.leader) !== this.host || s.token !== this.resumeKey)
+        return this.failure("replaced");
+      this.refreshing = false;
+      this.id = s.id;
+      this.term = s.term ?? 0;
+      this.leaderId = s.leader;
+      if (this.host) clearTimeout(this.timer);
+      else this.watch();
+    }
     if (
       s.id !== this.id ||
       (s.term ?? 0) !== this.term ||
@@ -727,7 +754,10 @@ export class Room {
           this.reject(id);
           continue;
         }
-        if (!this.local && this.peers.size >= this.directLimit) {
+        // Helpers use 1 as the upstream link. Reserve a direct link for
+        // the original owner when it comes back as a guest.
+        const reserved = Number(id !== 1 && this.paths.has(1) && !this.peers.has(1));
+        if (!this.local && this.peers.size + reserved >= this.directLimit) {
           const via = this.branches.choose(
             this.peers,
             this.transport?.owner ?? (this.peers.size > 1 ? this.avoid.get(id) : undefined),
@@ -764,6 +794,7 @@ export class Room {
   }
   private connected(id: number, path: Path) {
     const existing = this.paths.has(id);
+    const reload = this.reloading.delete(id);
     if (this.passing && !this.passing.sent) this.cancelPass();
     this.attempts.delete(id);
     this.checked.delete(id);
@@ -786,7 +817,7 @@ export class Room {
       // has its initial label, so the first measurement may not change it.
       this.broadcast({ type: "path", id, path });
       this.cb.connection();
-      if (this.regions.reconnect(id)) return this.drainAdmissions();
+      if (this.regions.reconnect(id, reload)) return this.drainAdmissions();
       if (this.authority.layer) this.authority.restore();
       this.cb.packet(id, { type: "sync" });
     } else {
@@ -990,7 +1021,13 @@ export class Room {
       this.waitForReturn(member, SETUP_TIMEOUT);
     }
     this.migrating = new Set(members);
-    this.cb.transfer?.(members);
+    // Keep the refreshing owner's fighter in the checkpoint without
+    // making the rest of the team wait for a new page to load.
+    if (s.returning) {
+      this.paths.set(s.returning, "direct");
+      this.waitForReturn(s.returning, FENCE_MS);
+    }
+    this.cb.transfer?.([...this.paths.keys()]);
     if (!members.length) this.resume();
     else this.migrationTimer = window.setTimeout(() => this.resume(), 6500);
   }
@@ -1072,7 +1109,18 @@ export class Room {
         return;
       }
       if (this.host) {
-        if (s.type === "return") return this.checkReturn(id);
+        if (s.type === "return") {
+          if (s.reload && this.paths.has(id)) this.reloading.add(id);
+          if (
+            s.reload &&
+            !this.reconnecting(id) &&
+            this.paths.has(id) &&
+            !this.migrating &&
+            (link?.online || this.branches.parent.has(id))
+          )
+            return this.restartSeat(id);
+          return this.checkReturn(id);
+        }
         if (s.type === "check") {
           if (!this.paths.has(id) || this.recovering.has(id) || this.migrating) return;
           const previous = this.checked.get(id);
@@ -1574,6 +1622,8 @@ export class Room {
       }
       return;
     }
+    if (!this.host && (msg?.type === "state" || msg?.type === "holding") && validMatch(msg.match))
+      this.match = msg.match;
     if (!this.host && msg?.type === "state" && this.authority.active) this.authority.clear();
     if (!this.host && msg?.type === "state" && this.regions.active) this.regions.reset();
     if (!this.host && (msg?.type === "pause" || msg?.type === "state")) {
@@ -1687,13 +1737,19 @@ export class Room {
   private encode(msg: Packet) {
     if (msg.type === "input") return encodeInput(msg.command);
     if (msg.type === "step") return this.encoder.encode(msg);
+    if (msg.type === "holding") return JSON.stringify({ ...msg, match: this.match });
     if (msg.type === "state") {
       this.started = true;
       if (msg.checkpoint && !msg.paused) {
         msg.checkpoint.recent = this.recent.encode(msg.checkpoint.tick);
         msg.checkpoint.arrivals = this.recent.arrivals(msg.checkpoint.tick);
       }
-      return JSON.stringify({ ...msg, world: msg.world && packWorld(msg.world), revision: this.revision });
+      return JSON.stringify({
+        ...msg,
+        match: this.match,
+        world: msg.world && packWorld(msg.world),
+        revision: this.revision,
+      });
     }
     return JSON.stringify(msg);
   }
@@ -1875,6 +1931,7 @@ export class Room {
   private clearRecoveries() {
     for (const timer of this.recovering.values()) clearTimeout(timer);
     this.recovering.clear();
+    this.reloading.clear();
     this.attempts.clear();
     this.checked.clear();
     this.unsignaled.clear();
@@ -1925,6 +1982,7 @@ export class Room {
     if (!link && !via && !recovering && !(this.host && this.paths.has(id))) return;
     if (link) this.release(id, link);
     this.cancelRecovery(id);
+    this.reloading.delete(id);
     this.unsignaled.delete(id);
     this.checked.delete(id);
     this.avoid.delete(id);
@@ -1968,7 +2026,7 @@ export class Room {
       this.cb.fail(reason);
     }
   }
-  close(reason: "leave" | "disconnect" = "leave") {
+  close(reason: "leave" | "disconnect" | "refresh" = "leave") {
     if (this.closed) return;
     this.closed = true;
     this.clearPass();
@@ -1977,7 +2035,7 @@ export class Room {
     const disconnected = this.debug && reason === "disconnect";
     // Tell peers before closing the area links. Otherwise they can start
     // reporting a failed area to a host that has already gone away.
-    if (!this.transport && !disconnected) {
+    if (!this.transport && !disconnected && (reason !== "refresh" || this.host)) {
       if (this.host) this.broadcast({ type: "leave" });
       else this.send(1, { type: "leave" });
     }
@@ -1995,6 +2053,7 @@ export class Room {
     this.quickResume = 0;
     clearTimeout(this.timer);
     clearInterval(this.statsTimer);
+    const rejoin = reason === "refresh" && this.host && this.paths.size > 0;
     this.paths.clear();
     this.repairs.clear();
     this.batch.reset();
@@ -2002,6 +2061,6 @@ export class Room {
     for (const id of this.peers.keys()) this.drop(id);
     this.tabs?.close();
     if (disconnected) this.socket?.close();
-    else this.socket?.close(1000, "leave");
+    else this.socket?.close(1000, rejoin ? "rejoin" : reason);
   }
 }

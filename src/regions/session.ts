@@ -6,7 +6,7 @@ import {
   type ResultRow,
   type Finished,
 } from "../match.ts";
-import type { Room } from "../room.ts";
+import type { Packet, Room } from "../room.ts";
 import type { Admin } from "../authority.ts";
 import { isPath, type Path } from "../connection.ts";
 import { AreaPolicy, OWNER_LIMIT } from "./policy.ts";
@@ -244,12 +244,38 @@ export class Regions {
     const now = Date.now();
     return this.candidates.eligible(this.lobby.candidates(this.root, now), now);
   }
-  start(w: World) {
+  // A camera omits everything outside the viewport. Only restore from
+  // a complete copy, and only while this tab is the sole player.
+  soloWorld() {
+    const rt = this.runtime;
+    if (!this.root.host || this.root.paths.size) return;
+    if (this.seeded?.players.length === 1) return this.seeded;
+    if (!rt || rt.d.seats.size !== 1 || rt.d.layout.regions.length !== 1) return;
+    const copy = rt instanceof Coordinator ? rt.soloCopy() : rt.copy(0);
+    if (!copy) return;
+    const w = fold(rt.d, [copy], [this.root.id]);
+    w.friendlyFire = this.friendlyFire;
+    return w;
+  }
+  private opening(roster: number[]): Packet {
+    return {
+      type: "state",
+      world: null,
+      preparing: true,
+      paused: this.paused,
+      areaVersion: 2,
+      roster,
+      paths: [...this.root.paths],
+      names: this.root.names.snapshot(),
+    };
+  }
+  start(w: World, paused = false) {
     const r = this.root,
       n = w.players.length;
     this.policy.reset();
     if (!this.allowed || w.over) return false;
     this.friendlyFire = w.friendlyFire;
+    this.paused = paused;
     const pool = this.readyPlayers;
     const count = Math.min(this.policy.target(n), pool.length);
     const split = n >= this.policy.startAt && count >= 2;
@@ -261,16 +287,7 @@ export class Regions {
     if (split) this.stats.lobbyStarts++;
     // Send only the roster to viewers. Each primary receives its own
     // opening checkpoint after the game channels are ready.
-    r.broadcast({
-      type: "state",
-      world: null,
-      preparing: true,
-      paused: false,
-      areaVersion: 2,
-      roster: w.players.map((p) => p.id),
-      paths: [...r.paths],
-      names: r.names.snapshot(),
-    });
+    r.broadcast(this.opening(w.players.map((p) => p.id)));
     this.newPlan(layout, true);
     return true;
   }
@@ -1014,6 +1031,10 @@ export class Regions {
         if (now - at > 1400 && r.peers.get(id)?.ping === undefined) return this.recover("link closed");
       }
     }
+    // An election can finish while a returning tab is already connected.
+    // Send it the plan even when the new host keeps the game paused.
+    const plan = this.directory!.layout;
+    for (const id of plan.away ?? []) if (r.paths.has(id) && !r.reconnecting(id)) this.reattach(id);
     if (rt.d.layout.regions.length === 1) return this.maintainFirst(rt, now);
     if (this.paused) return;
     if (this.draining) {
@@ -1022,7 +1043,6 @@ export class Regions {
     }
     // Keep an absent fighter's inventory during the reconnect grace.
     // Replace lost authority immediately, without awaiting the fighter.
-    const plan = this.directory!.layout;
     const lost = plan.workers.filter((id) => r.reconnecting(id));
     if (lost.length && this.qualified().length >= plan.regions.length) {
       // Give a player the full reconnect grace without holding the
@@ -1036,7 +1056,6 @@ export class Regions {
       if (ready) return this.recover("coordinator unreachable");
     }
     if ([...r.paths.keys()].some((id) => r.reconnecting(id) && !plan.away?.includes(id))) return;
-    for (const id of plan.away ?? []) if (r.paths.has(id) && !r.reconnecting(id)) this.reattach(id);
     if (now - this.lastFrame > 7000) return this.recover("missing view");
     const roster = this.roster;
     const n = this.directory!.layout.regions.length;
@@ -1314,6 +1333,15 @@ export class Regions {
       return false;
     }
     const d = this.directory!;
+    if (d.layout.workers.length === 1 && r.canOrder && this.runtime?.primary) {
+      // The first teammate is also the first backup. Install that copy
+      // before showing the game, so the host can refresh immediately.
+      r.send(id, { type: "holding" });
+      this.stats.joins++;
+      r.cb.regions!.member(id, true);
+      this.redraw();
+      return true;
+    }
     const loads = d.layout.regions.map(() => 0);
     for (const via of d.seats.values()) if (via < loads.length) loads[via]++;
     const via = loads.indexOf(Math.min(...loads));
@@ -1500,10 +1528,13 @@ export class Regions {
   private reattach(id: number) {
     const d = this.directory!,
       via = d.seats.get(id);
-    if (via === undefined || !d.layout.away?.includes(id) || this.late.has(id)) return;
+    if (via === undefined || d.layout.workers.includes(id) || this.late.has(id)) return;
+    this.rejoining.delete(id);
+    this.returning.delete(id);
+    this.transient.delete(id);
     this.deferResize();
     this.late.set(id, { via, area: 0, at: Date.now(), returning: true });
-    const layout = { ...d.layout, seats: [...d.seats], away: d.layout.away.filter((v) => v !== id) };
+    const layout = { ...d.layout, seats: [...d.seats], away: d.layout.away?.filter((v) => v !== id) };
     this.post(id, {
       op: "plan",
       layout,
@@ -1514,8 +1545,18 @@ export class Regions {
       names: this.root.names.snapshot(),
       paths: packPaths(layout.seats, this.root.paths),
     });
-    this.all({ op: "back", id });
-    this.back(id);
+    if (d.layout.away?.includes(id)) {
+      this.all({ op: "back", id });
+      this.back(id);
+    } else {
+      // A new document has no camera or area link. Only this viewer
+      // and the worker serving it need to exchange a new offer.
+      const worker = d.layout.workers[via];
+      this.introductions.delete(id + "/" + worker);
+      this.introductions.delete(worker + "/" + id);
+      if (worker === this.root.id) this.reopen(id, ++this.request);
+      else this.post(worker, { op: "reopen", id, request: ++this.request });
+    }
   }
   private back(id: number) {
     const d = this.directory;
@@ -1526,13 +1567,20 @@ export class Regions {
       this.links?.add(id);
     }
   }
-  reconnect(id: number) {
+  reconnect(id: number, reload = false) {
     if (!this.working) return false;
-    this.root.send(id, { type: "holding" });
+    // A replacement plan assumes existing workers already have the names.
+    // Send the roster just to the browser that lost it on reload.
+    const worker = reload && this.directory?.layout.workers.includes(id);
+    this.root.send(id, worker ? this.opening(this.roster) : { type: "holding" });
     if (this.running) {
       this.deferResize();
       const d = this.runtime!.d;
       if (!d.seats.has(id) && !this.late.has(id)) return this.joined(id);
+      if (reload && d.layout.workers.length > 1 && !d.layout.workers.includes(id) && !this.late.has(id)) {
+        this.reattach(id);
+        return true;
+      }
       if (d.layout.regions.length === 1) {
         this.redraw();
         return true;
@@ -1557,7 +1605,12 @@ export class Regions {
           paused: this.paused,
           friendlyFire: this.friendlyFire,
         });
-      } else this.recover("returning seat");
+      } else {
+        // A reloaded coordinator cannot report its previous journal.
+        // Query surviving copies immediately, keeping the same quorum.
+        if (reload) this.candidates.deferAssignment(id, Date.now());
+        this.recover("returning seat", reload ? id : undefined);
+      }
     } else if (!this.active) this.cancel();
     return true;
   }
@@ -1635,7 +1688,7 @@ export class Regions {
     this.recover("room election");
     return true;
   }
-  private recover(reason: string) {
+  private recover(reason: string, missing?: number) {
     const r = this.root;
     if (!r.host || r.closed || this.recovery) return;
     const d = this.retained?.d ?? this.runtime?.d ?? this.directory;
@@ -1646,7 +1699,9 @@ export class Regions {
     this.directory = d;
     const round = ++this.round;
     const workers = new Set(
-      d.layout.workers.filter((id) => id === r.id || (r.paths.has(id) && !r.reconnecting(id))),
+      d.layout.workers.filter(
+        (id) => id === r.id || (id !== missing && r.paths.has(id) && !r.reconnecting(id)),
+      ),
     );
     this.recovery = { round, workers, claimed: new Map(), chosen: new Map(), copies: new Map() };
     this.all({ op: "freeze", round });

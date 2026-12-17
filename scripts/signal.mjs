@@ -2,7 +2,7 @@
 // membership and coordinator handoff rules. Neither runs a game simulation.
 import { WebSocketServer, WebSocket } from "ws";
 import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
-import { Reservations, VoteTimer, ticket, transient, resumed } from "../worker/continuity.ts";
+import { Reservations, VoteTimer, ticket, resumed } from "../worker/continuity.ts";
 import { DetachedGuests } from "../worker/detached.ts";
 import { MAX_PLAYERS, MAX_RESTARTS, PULSE, ECHO, FENCE_MS } from "../src/session.ts";
 import { GAME_VERSION } from "../src/version.ts";
@@ -33,7 +33,10 @@ export function attachSignal(server) {
     const key = socket.protocol.startsWith("bh5.") && socket.protocol.slice(4);
     const sleeping = key && room?.detached.find(key);
     const held = sleeping || (key && room?.seats.find(key));
+    const reload = query.get("reload") === "1";
     if (socket.protocol) {
+      if (reload && (room?.owner.peer.vacancy || room?.detached.former))
+        return socket.close(4004, "Changing host");
       if (
         !held ||
         host !== (held.counter !== undefined) ||
@@ -96,9 +99,10 @@ export function attachSignal(server) {
             (n) => n !== id,
           )
         : undefined;
+      if (reload && !host) endpoint.peer.standby = undefined;
       endpoint.send(resumed(endpoint.peer, room.owner.peer, members));
       if (room.detached.former) room.detached.returned();
-      else if (!host) room.owner.send({ type: "return", id, term });
+      else if (!host) room.owner.send({ type: "return", id, term, reload: reload || undefined });
     } else {
       endpoint.send({
         type: "ready",
@@ -113,7 +117,7 @@ export function attachSignal(server) {
     const elect = () => {
       if (rooms.get(code) !== room) return;
       const peers = all();
-      room.seats.clear(code);
+      room.seats.prepareVote(room.owner.peer, peers, (state) => leave(state));
       if (room.owner.peer.version < 3 || !peers.some((p) => p.peer.standby)) rooms.delete(code);
       const deadline = vacate(room.owner.peer, peers, {});
       room.vote.arm(deadline, () => {
@@ -129,9 +133,7 @@ export function attachSignal(server) {
     socket.on("close", (status, reason) => {
       if (room.peers.get(id) !== endpoint || rooms.get(code) !== room) return;
       room.peers.delete(id);
-      if (!room.owner.peer.vacancy && transient(endpoint.peer, status, reason.toString()))
-        room.seats.hold(endpoint.peer, (state) => leave(state, true));
-      else leave(endpoint.peer);
+      room.seats.close(endpoint.peer, status, reason.toString(), !!room.owner.peer.vacancy, leave);
     });
     socket.on("message", (buf, binary) => {
       if (binary) return socket.close(4000);

@@ -63,6 +63,9 @@ export type RuntimePort = {
   // A background coordinator serves its own player through the same
   // binary camera feed as a remote player. Never clone the simulation.
   local?: (data: Bytes) => void;
+  // With no other browser in the room, the page is the only place
+  // that can keep a synchronous checkpoint while the worker unloads.
+  localReplica?: (data: Bytes) => void;
   busyViewer?: (id: number) => boolean;
   send: (id: number, bytes: Bytes, urgent: boolean) => void;
   view: (v: LocalView) => void;
@@ -543,7 +546,15 @@ export class Runtime {
       }
     }
     const backups = this.d.backups(this.worker);
-    const bytes = this.journal.record(s.copy, s.mail.batch(), this.effects, summary, !!backups.length);
+    const local = !backups.length && this.port.localReplica;
+    const bytes = this.journal.record(
+      s.copy,
+      s.mail.batch(),
+      this.effects,
+      summary,
+      !!backups.length || !!local,
+    );
+    if (local) local(bytes);
     this.effects = [];
     this.staged = 0;
     this.stats.deltas += bytes.length;

@@ -68,6 +68,10 @@ try {
   await status("music", false);
   await status("audio", true);
   await tap("#audio");
+  // A refresh stays in the match. Return to the menu explicitly to
+  // exercise the next run with the saved settings.
+  await tap("#pause");
+  await tap('[data-act="home"]');
   await tap("[data-act=solo]");
   await silent();
   await tap("#music");

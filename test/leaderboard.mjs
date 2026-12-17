@@ -38,6 +38,11 @@ try {
   await click(solo, "solo");
   await click(solo, "pause");
   await solo.fill("#player-name", "Runner");
+  await solo.press("#player-name", "Enter");
+  const soloMatch = solo.url();
+  await solo.reload();
+  await solo.locator('[data-act="resume"]').waitFor();
+  assert.equal(solo.url(), soloMatch);
   await click(solo, "resume");
   await click(solo, "skip");
   const host = await open();
@@ -81,6 +86,10 @@ try {
   await order(guest, 0).tap();
   assert.equal((await rows(guest))[0][0], "Crew mate");
   assert.equal((await rows(host))[0][0], "Leader", "sorting is local to each player");
+  const match = host.url();
+  await guest.reload();
+  await guest.waitForFunction(() => document.querySelectorAll("#match-board tbody tr").length === 2);
+  assert.equal(guest.url(), match);
   await click(host, "resume");
   await click(host, "skip");
   await Promise.all([solo, host, guest].map((p) => p.locator("#rank-result").waitFor({ timeout: 42000 })));

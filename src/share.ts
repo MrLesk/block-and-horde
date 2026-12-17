@@ -52,7 +52,7 @@ ${shareTags(code)}
 <style>body{background:#110f20;color:#fff1d2;text-align:center;font:20px system-ui}a{color:#ffca53}</style>
 </head>
 <body>
-<script>location.replace("/#room=${code}")</script>
+<script>location.replace("/"+location.search+"#room=${code}"+(/^#match=[A-Z2-9]{12}$/.test(location.hash)?"&"+location.hash.slice(1):""))</script>
 <p><a href="/#room=${code}">Join Block &amp; Horde</a></p>
 <noscript>Turn on JavaScript to play.</noscript>
 </body>

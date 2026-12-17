@@ -251,7 +251,11 @@ If the host leaves, registered guest browsers reconnect to the room service and 
 
 Play can pause while the new owner checks the surviving records. If the group has grown too small, the room owner can combine the pieces into one area again.
 
-There are limits. Backups live in memory. A solo player has the only copy. Losing too many browsers or contact with the room service for too long can end a match. Friends also have to trust one another. A player who changes the code running on their device can cheat.
+Refreshing the tab uses the same handoff. A friend can take over as host while you reload. The address identifies the match, and your tab keeps a private ticket to reclaim your character. Sharing the address lets a friend join as a new player. Starting another match changes the address for everyone.
+
+When you’re alone, there’s no teammate to send the game back. Your tab saves a copy as the page closes and reads it on refresh. This works without writing the game to a server.
+
+There are limits. Team backups live in memory. A solo player has the only copy. Losing too many browsers or contact with the room service for too long can end a match. Friends also have to trust one another. A player who changes the code running on their device can cheat.
 
 [Watch the room choose a new owner](https://blockandhorde.com/map?flow=replace-the-host)
 
@@ -332,4 +336,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 17 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 18 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

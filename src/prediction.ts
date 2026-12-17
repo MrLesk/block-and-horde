@@ -11,7 +11,8 @@ const confirmed = (sample: number, ack: number) => ((ack - sample) & 65535) < 32
 // of just our player, reapplying unconfirmed input to each new host position.
 export class Prediction {
   player?: Player;
-  private sequence = 0;
+  // Continue numbering after a tab refresh. An area discards old samples.
+  sequence = 0;
   private horizon = HISTORY;
   private lastAck?: number;
   private widerFor = 0;

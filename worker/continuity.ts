@@ -1,5 +1,5 @@
 import { FENCE_MS, BALLOT_WINDOW, VOTE_MS } from "../src/session.ts";
-import type { Peer } from "./handoff.ts";
+import type { Endpoint, Peer } from "./handoff.ts";
 
 // Keep only a short-lived claim to the old seat. Nothing here is an invite
 // or a saved game. Timers exist only while a socket is being replaced.
@@ -41,19 +41,40 @@ export class Reservations {
   clear(session: string) {
     for (const [key, { state }] of this.seats) if (state.session === session) this.take(key);
   }
+  close(
+    state: Peer,
+    code: number,
+    reason: string,
+    voting: boolean,
+    leave: (peer: Peer, waited?: boolean) => void,
+  ) {
+    // A group can replace its host right away. A lone host or a guest
+    // needs a brief hold while its new document reconnects.
+    if (state.token && !state.vacancy && !voting && code < 4000 && code !== 1001) {
+      if (code === 1000 && reason === "rejoin") {
+        if (state.counter !== undefined) state.returning = state.id;
+      } else if (code !== 1000 || reason !== "leave") {
+        return this.hold(state, (seat) => leave(seat, true));
+      }
+    }
+    leave(state);
+  }
+  prepareVote(owner: Peer, peers: Endpoint[], expire: (peer: Peer) => void) {
+    // A second disconnect may change the voter list. Keep the original
+    // reservation and its deadline while the same vote is in progress.
+    if (owner.vacancy) return;
+    this.clear(owner.session);
+    if (!owner.returning || !peers.some((p) => p.peer.standby)) return;
+    // Keep only the fighter. Authority and the score ticket go to the
+    // winner of the vote, never to the returning guest.
+    const { session, id, token } = owner;
+    this.hold({ session, id, token, term: (owner.term ?? 0) + 1 }, expire);
+  }
 }
 
-// A resume secret is kept in memory on its one socket. It never appears in
-// a URL, a QR code or in an offer sent to a different browser.
+// A resume secret never appears in a URL, QR code or peer offer.
 export function ticket(version: number) {
   return version >= 5 ? { token: crypto.randomUUID(), since: Date.now() } : {};
-}
-// "Going away" is sent when the browser discards the document. An
-// abnormal transport close (1006) gives the same page time to reconnect.
-export function transient(state: Peer, code: number, reason: string) {
-  return Boolean(
-    state.token && !state.vacancy && code < 4000 && code !== 1001 && !(code === 1000 && reason === "leave"),
-  );
 }
 export function resumed(state: Peer, owner: Peer, members?: number[]) {
   return {

@@ -29,6 +29,7 @@ let rt: Runtime;
 let current: Settings;
 let stop: Drain | undefined;
 const packets: Delivery[] = [];
+const replica: Uint8Array<ArrayBuffer>[] = [];
 let received = 0,
   bytes = 0,
   lastReport = 0,
@@ -51,7 +52,7 @@ function progress(): Progress {
 }
 
 function flush(report = false) {
-  if (!packets.length && !report && received - reported < 32) return;
+  if (!packets.length && !replica.length && !report && received - reported < 32) return;
   reported = received;
   if (report) {
     lastReport = performance.now();
@@ -62,9 +63,12 @@ function flush(report = false) {
   let buffers: Set<ArrayBuffer> | undefined;
   for (const [, data] of packets)
     if (data.buffer.byteLength >= TRANSFER_AT) (buffers ??= new Set()).add(data.buffer);
+  for (const data of replica)
+    if (data.buffer.byteLength >= TRANSFER_AT) (buffers ??= new Set()).add(data.buffer);
   scope.postMessage(
     {
       op: "delivery",
+      replica: replica.length ? replica : undefined,
       packets,
       progress: report ? progress() : undefined,
       received,
@@ -72,7 +76,7 @@ function flush(report = false) {
     },
     buffers && [...buffers],
   );
-  packets.length = 0;
+  packets.length = replica.length = 0;
 }
 
 // Sleep until the next fixed step or heartbeat. An incoming confirmation
@@ -150,6 +154,7 @@ function handle(c: Command) {
           busyViewer: (id) => current.busy.includes(id),
           send: (to, data, urgent) => packets.push([to, data, urgent]),
           local: (data) => packets.push([c.id, data, false]),
+          localReplica: d.seats.size === 1 ? (data) => replica.push(data) : undefined,
           view() {
             throw Error("Unexpected decoded camera in worker");
           },

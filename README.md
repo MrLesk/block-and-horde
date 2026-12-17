@@ -14,6 +14,8 @@ Open the [interactive architecture map](https://blockandhorde.com/map) from **Ma
 
 Open [the live game](https://blockandhorde.com/) on both devices for co-op. For offline play, run `npm run build` after [installing the dependencies](#develop) and open `dist/index.html` in a browser. The single HTML file includes the game, cover, fonts and sounds. A player needs no installation or account.
 
+Each match has its own address. Refresh the same tab to resume a solo game or return to your character in an online room. A teammate can take over as host during a refresh. The room holds your place briefly. If it expires, the game tries to join you as a new player. Solo saves stay in that tab. Starting another match changes the address for everyone, and leaving clears it.
+
 Open the [Field guide](https://blockandhorde.com/#guide) next to **How to play** to compare zombies, weapons and defenses. Select any row for a larger preview and a tip. Copy the address to share that entry. The guide also works offline.
 
 A regular run starts with **15 seconds of Build Time**. Use your 24 planks to put up barricades before any zombies arrive. Right-click nearby, press **B** or tap the hammer to build. The current host can choose **Start wave 1** or press **Enter** to skip the countdown. Friends who join during Build Time see the same walls and time left. After each wave, **Build time** returns with a 10-second countdown.
@@ -301,7 +303,7 @@ Review [Cloudflare spending limits](https://developers.cloudflare.com/billing/ma
 
 For invitations between devices, route `/signal` to a WebSocket service running [the signaling handler](scripts/signal.mjs) or an equivalent implementation. The development server is a local example. A separate service address can be baked into the file with `SIGNAL_URL=wss://example.org/signal npm run build`. The URL must be public and contain no secrets. No session data survives a service restart. A static site without signaling can use another tab of the same browser over BroadcastChannel where supported.
 
-The WebSocket setup uses [game version 17](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
+The WebSocket setup uses [game version 18](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
 
 1. The creator opens `/signal?room=ABC234&role=host&v=10`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
 2. The owner receives `hello` and sends an `offer`. Each guest returns an `answer`. The service identifies the guest by its socket. A direct peer can negotiate on behalf of assigned children. A bounded `restart` request lets the owner move a broken link.
@@ -347,7 +349,9 @@ npm run test:pacing
 npm run test:spectate
 npm run test:spectate -- --loopback-turn
 npm run test:hosted -- --touch
-npm run test:hosted -- --split
+npm run test:hosted -- --split --reload --finish
+npm run test:refresh -- --slow
+npm run test:refresh -- --local
 npm run test:regions -- --auto --players=10 --natural --steady --seconds=6 --rtt=40 --gate
 npm run test:regions -- --auto --players=32 --instant --combat --rtt=40 --gate
 npm run bench:regions -- --players=100 --gate
