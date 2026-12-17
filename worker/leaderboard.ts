@@ -5,6 +5,7 @@ import { ACTIVE_LIMIT, HZ, openingPack, waveBudget, wavePace } from "../src/wave
 
 export type ScoreEnv = { SCORES: D1Database; SCORE_LIMIT: RateLimit };
 export type Run = { id: string; started: number; solo?: string };
+export type SoloExit = { attempt: number; result?: { run: Run; score: Finish } };
 export const newRun = (): Run => ({ id: crypto.randomUUID(), started: Date.now() });
 const encoder = new TextEncoder();
 let signing: CryptoKey | undefined;
@@ -48,7 +49,8 @@ export function validScore(score: Finish, elapsed: number, seats: number) {
     kills < 0 ||
     kills > 0xffffffff ||
     !Number.isSafeInteger(ticks) ||
-    ticks < HZ ||
+    // A player can skip build time and leave during the first second.
+    ticks < 1 ||
     elapsed < 0 ||
     ticks > HZ * (elapsed / 1000 + 3) ||
     wave > ticks ||
@@ -73,6 +75,17 @@ export function validScore(score: Finish, elapsed: number, seats: number) {
     if (least > kills || earliest > ticks) return false;
   }
   return kills <= most;
+}
+
+// Only the departing owner can be the last player. Keep one bounded,
+// normalized row even if a browser sends an entire roster or extra fields.
+export function exitScore(score: Finish, owner: number): Finish | undefined {
+  if (!Array.isArray(score?.roster) || score.roster.length !== 1) return;
+  const seat = score.roster[0];
+  if (!Array.isArray(seat) || seat.length !== 2 || seat[0] !== owner || typeof seat[1] !== "string") return;
+  const { wave, kills, ticks } = score;
+  if (![wave, kills, ticks].every(Number.isSafeInteger) || wave < 1 || ticks < 1 || kills < 0) return;
+  return { wave, kills, ticks, roster: [[owner, cleanName(seat[1])]] };
 }
 
 const order = "wave DESC, kills DESC, id ASC";
@@ -144,10 +157,15 @@ export async function recordGame(
 }
 const error = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 const reply = (body: unknown) => Response.json(body, { headers: { "Cache-Control": "no-store" } });
-export async function leaderboard(request: Request, env: ScoreEnv) {
+export async function leaderboard(
+  request: Request,
+  env: ScoreEnv,
+  onExit: (id: string, exit: SoloExit) => Promise<void>,
+) {
   const url = new URL(request.url);
   const start = url.pathname === "/api/run";
-  const read = request.method === "GET" && !start;
+  const exit = url.pathname === "/api/exit";
+  const read = request.method === "GET" && !start && !exit;
   if (!read && request.method !== "POST") return error(405);
   if (!read && request.headers.get("Origin") !== url.origin) return error(403);
   const ip = request.headers.get("CF-Connecting-IP") || "local";
@@ -163,10 +181,25 @@ export async function leaderboard(request: Request, env: ScoreEnv) {
     const size = Number(request.headers.get("Content-Length"));
     if (size < 1 || size > 1024 || !Number.isInteger(size)) return error(413);
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return error(415);
-    const body = await request.json<{ ticket?: string; score: Finish }>().catch(() => null);
-    if (!body?.score) return error(400);
+    const body = await request
+      .json<{ ticket?: string; score?: Finish; attempt?: number }>()
+      .catch(() => null);
+    if (!body) return error(400);
     const run = await verifySolo(env.SCORES, body.ticket);
     if (!run) return error(403);
+    if (exit) {
+      const { attempt } = body;
+      if (!attempt || !Number.isSafeInteger(attempt) || attempt < 1) return error(400);
+      const pending: SoloExit = { attempt };
+      if (body.score !== undefined) {
+        const score = exitScore(body.score, 1);
+        if (!score || !validScore(score, Date.now() - run.started, 1)) return error(400);
+        pending.result = { run, score };
+      }
+      await onExit(run.id, pending);
+      return new Response(null, { status: 204 });
+    }
+    if (!body.score) return error(400);
     const place = await recordGame(env.SCORES, run, body.score, 1, new Set([1]), 1);
     return place === undefined ? error(400) : reply({ place });
   } catch {

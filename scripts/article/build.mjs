@@ -276,7 +276,7 @@ const markup = `<!doctype html>
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="article:published_time" content="2026-12-13">
-<meta property="article:modified_time" content="2026-12-14">
+<meta property="article:modified_time" content="2026-12-18">
 <meta property="article:section" content="Architecture">
 <meta property="og:image" content="${origin}/share/architecture.jpg">
 <meta property="og:image:url" content="${origin}/share/architecture.jpg">
@@ -312,7 +312,7 @@ ${rules.join("\n")}
 <h1>${title.replace("peer-to-peer", "<em>peer-to-peer</em>")}</h1>
 ${copy(lead)}
 ${copy(context)}
-<div class="byline">By Alex <span>·</span> <time datetime="2026-12-13">13 Dec 2026</time> <span>·</span> Updated 14 Dec</div>
+<div class="byline">By Alex <span>·</span> <time datetime="2026-12-13">13 Dec 2026</time> <span>·</span> Updated 18 Dec</div>
 </div>
 ${opening}
 </div></header>

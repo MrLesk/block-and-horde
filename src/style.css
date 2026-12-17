@@ -1074,6 +1074,24 @@ kbd {
   top: 15%;
   bottom: auto;
 }
+/* Leave the menu buttons clear when showing the global rank. */
+#stage:has(#home:not([hidden])) #toast {
+  left: 74%;
+  bottom: 46%;
+  max-width: 44%;
+}
+@media (max-aspect-ratio: 4/5) {
+  #stage:has(#home:not([hidden])) #toast {
+    left: max(10px, env(safe-area-inset-left));
+    top: max(10px, env(safe-area-inset-top));
+    bottom: auto;
+    transform: none;
+    max-width: calc(100% - 166px);
+    min-height: 40px;
+    padding: 6px 9px;
+    font-size: clamp(18px, 5vw, 24px);
+  }
+}
 #mobile {
   display: none;
 }
@@ -2235,8 +2253,12 @@ kbd {
     font-size: clamp(18px, 5.5vh, 25px);
   }
 }
+#overlay:has(#scores) {
+  grid-template-rows: minmax(0, 1fr);
+}
 #panel:has(#scores) {
   width: min(810px, 96vw);
+  max-height: 100%;
   padding: clamp(14px, 3.4vh, 34px) clamp(10px, 3vw, 36px) 18px;
   gap: clamp(10px, 2vh, 18px);
 }

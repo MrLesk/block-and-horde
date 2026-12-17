@@ -41,7 +41,7 @@ import { Prediction } from "./prediction.ts";
 import { chooseTarget, nearestRescue, SPECTATE_TICKS } from "./regions/spectate.ts";
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
-import { beginSolo, finishSolo, leaderboard } from "./leaderboard.ts";
+import { beginSolo, finishSolo, leaderboard, soloExit } from "./leaderboard.ts";
 import { finish } from "./results.ts";
 import { forgetSeat, keepSeat, matchLocation, takeSeat, validMatch, type ReturnSeat } from "./match-link.ts";
 import { resultRow, type ResultRow } from "./match.ts";
@@ -63,6 +63,8 @@ const hosted = typeof __HOSTED__ !== "undefined" && __HOSTED__ && location.proto
 const ranked = hosted && typeof __RANKED__ !== "undefined" && __RANKED__;
 let soloRun: ReturnType<typeof beginSolo> | undefined;
 let soloTicket: string | undefined;
+let exitAttempt = 0;
+let savingScore: Promise<void> | undefined;
 let match: string | undefined;
 let returning: ReturnSeat | undefined;
 const options = new URLSearchParams(location.search);
@@ -336,7 +338,7 @@ function show(layer: string) {
           ? "Leaderboard · " + homeTitle
           : homeTitle;
   // A combat notice must not cover controls or the map after opening a menu.
-  if (view === "game" && layer !== "game") el("toast").hidden = true;
+  if ((view === "game" || view === "home") && layer !== view) el("toast").hidden = true;
   view = layer;
   if (preview && layer !== "game") showPreview();
   document.documentElement.classList.toggle("playing", layer === "game");
@@ -604,7 +606,7 @@ function resume() {
   if (!paused) show("game");
   else pauseMenu();
 }
-async function publishResult(w: World, status: HTMLElement) {
+async function publishResult(w: World, status?: HTMLElement) {
   // A camera may show only the player being followed. Capture the full
   // room roster and current names synchronously before anyone leaves.
   const score = finish(w, room ? roster : [1], room?.names, playerName);
@@ -614,8 +616,47 @@ async function publishResult(w: World, status: HTMLElement) {
   } catch {
     // Leaderboard availability never blocks the result or a rematch.
   }
-  status.textContent =
+  const message =
     place === undefined ? "Score unavailable" : place > 0 ? "Global rank #" + place : "Outside the top 1,000";
+  if (status) status.textContent = message;
+  else if (view === "home") toast(message);
+}
+// Only an actual exit can end an unfinished run. A restart, a background
+// tab and an internal reset never come through here.
+function leaveRun(pageClosing: boolean) {
+  const w = game?.w;
+  if (!ranked || debugRoom || !match || !host() || !w || w.over || !w.wave) return;
+  if (room) {
+    // The room service decides whether a teammate can take over. If the
+    // room empties, only its final owner belongs in the exit result.
+    const owner = room;
+    owner.departRun(finish(w, [owner.id], undefined, playerName));
+    return () => owner.departRun();
+  }
+  if (!pageClosing && soloRun) {
+    savingScore = publishResult(w);
+  } else if (soloTicket) {
+    const ticket = soloTicket,
+      attempt = ++exitAttempt;
+    soloExit(ticket, attempt, finish(w, [1], undefined, playerName));
+    return () => soloExit(ticket, attempt);
+  }
+}
+// Some WebKit tab closes only give us beforeunload. It can also precede
+// a cancelled navigation. Never block the browser or ask for confirmation.
+let undoExit: (() => void) | undefined;
+function cancelExit() {
+  undoExit?.();
+  undoExit = undefined;
+}
+function beforeUnload() {
+  if (undoExit) return;
+  const cancel = leaveRun(true);
+  if (!cancel) return;
+  undoExit = cancel;
+  window.setTimeout(() => {
+    if (undoExit === cancel) cancelExit();
+  }, 1000);
 }
 function end(complete = false) {
   if (!game) return;
@@ -630,6 +671,8 @@ function end(complete = false) {
   // Wait for the pause/end snapshot from every area. The last visible
   // camera alone cannot tell us what teammates elsewhere contributed.
   if (!complete && game.viewOnly && room?.regions.running) return;
+  window.removeEventListener("beforeunload", beforeUnload);
+  cancelExit();
   const w = game.w;
   if (!debugRoom) {
     best = Math.max(best, w.wave);
@@ -670,7 +713,7 @@ function end(complete = false) {
       "</div>",
   );
   if (ranked && !debugRoom && host() && w.over && w.wave > 0)
-    void publishResult(w, el("rank-result").querySelector("span")!);
+    savingScore = publishResult(w, el("rank-result").querySelector("span")!);
 }
 function closeRoom(refresh = false) {
   debugRoom?.close();
@@ -679,11 +722,14 @@ function closeRoom(refresh = false) {
   room = null;
 }
 function clearMatch() {
+  window.removeEventListener("beforeunload", beforeUnload);
+  cancelExit();
   forgetSeat();
   match = undefined;
   returning = undefined;
   soloTicket = undefined;
   soloRun = undefined;
+  exitAttempt = 0;
 }
 function syncMatchUrl() {
   if (debugRoom) return;
@@ -720,6 +766,7 @@ function announceWave(wave: number) {
   else if (next) hint(next.name + " unlocks after this wave", 2400);
 }
 function enter() {
+  if (ranked && !debugRoom) window.addEventListener("beforeunload", beforeUnload);
   syncMatchUrl();
   // Area games reset the table in preparing(). The pause scores can
   // arrive over the room connection before the first camera frame.
@@ -954,6 +1001,8 @@ function resumeSolo(seat: ReturnSeat, world: World) {
   match = seat.match;
   soloTicket = seat.ticket;
   soloRun = Promise.resolve(soloTicket);
+  exitAttempt = seat.exitAttempt ?? 0;
+  if (ranked && soloTicket && exitAttempt) soloExit(soloTicket, exitAttempt);
   roster = [1];
   game = new Game([], 0, world);
   paused = seat.paused;
@@ -1764,7 +1813,7 @@ async function action(act: string) {
       followLocation();
       break;
     case "scores-retry":
-      void leaderboard(el("scores"), ranked);
+      void leaderboard(el("scores"), ranked, savingScore);
       break;
     case "field":
       history.pushState({ fromMenu: true }, "", "#guide");
@@ -1783,6 +1832,8 @@ async function action(act: string) {
       }
       break;
     case "home":
+      cancelExit();
+      leaveRun(false);
       home();
       break;
     case "back":
@@ -2064,6 +2115,7 @@ function saveForReload() {
     key,
     world,
     ticket: soloTicket,
+    exitAttempt: room ? undefined : exitAttempt,
     paused,
     slot: controls.slot,
     sequence: prediction.sequence,
@@ -2074,6 +2126,8 @@ window.addEventListener("pagehide", () => {
   sound.updateMusic(null, own(), true);
   let refresh = false;
   try {
+    if (!undoExit) leaveRun(true);
+    undoExit = undefined;
     refresh = saveForReload();
   } catch {
     // Never leave stale state behind if an in-progress transfer had no
@@ -2110,9 +2164,9 @@ function followLocation() {
       close("scores-close") +
         '<div class="score-rules"><strong>Global top 100</strong><span>Highest wave wins. Team kills break ties.</span></div>' +
         '<div id="scores" tabindex="0" role="region" aria-label="Game rankings"></div>' +
-        '<p class="score-note">We keep the best 1,000 games and their final teams. Only the host’s name is public.</p>',
+        '<p class="score-note">From wave 1, games count on defeat or when the last player leaves. Restarts don’t count. We keep the best 1,000 games and their final teams. Only the host’s name is public.</p>',
     );
-    void leaderboard(el("scores"), ranked);
+    void leaderboard(el("scores"), ranked, savingScore);
     return;
   }
   if (view === "leaderboard") {

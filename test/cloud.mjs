@@ -54,6 +54,7 @@ try {
             "release",
             "begin",
             "finish",
+            "departure",
           ].includes(JSON.parse(payload).type)
         )
           errors.push("Unexpected WebSocket traffic");
@@ -172,6 +173,11 @@ try {
     Number(mine),
     { timeout: 2500 },
   );
+  // This smoke test can target the public site. Discard its run before
+  // the last browser closes so the test cannot enter the leaderboard.
+  await guest.click("#pause");
+  await guest.click('[data-act="restart"]');
+  await guest.locator("#skip").waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS",

@@ -1,4 +1,5 @@
 import type { Run } from "./leaderboard.ts";
+import type { Finish } from "../src/results.ts";
 import { BALLOT_WINDOW, HISTORY_STEPS, VOTE_MS } from "../src/session.ts";
 
 // The service only arbitrates room membership. A vote can compare how many
@@ -7,6 +8,7 @@ export type Peer = {
   session: string;
   id: number;
   run?: Run;
+  exit?: Finish;
   counter?: number;
   token?: string;
   proof?: string;
@@ -53,7 +55,14 @@ export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
   const carrier = members[0],
     votes = vacancy ? members.filter((p) => p.peer.vote !== undefined).length : 0;
   for (const entry of peers) {
-    const next: Peer = { ...entry.peer, term, counter: undefined, version: undefined, vacancy: undefined };
+    const next: Peer = {
+      ...entry.peer,
+      term,
+      counter: undefined,
+      version: undefined,
+      vacancy: undefined,
+      exit: undefined,
+    };
     if (!vacancy) {
       next.vote = next.revision = undefined;
       next.playing = next.digest = undefined;
@@ -62,6 +71,9 @@ export function vacate(owner: Peer, peers: Endpoint[], setup: Setup) {
       next.counter = owner.counter;
       if (owner.returning) next.returning = owner.returning;
       if (owner.run) next.run = owner.run;
+      // Keep the last snapshot only until someone takes over. Everyone
+      // can disconnect during the vote, before there is a new host.
+      if (owner.exit) next.exit = owner.exit;
       next.version = owner.version;
       if (owner.debug) next.debug = true;
       next.vacancy = {

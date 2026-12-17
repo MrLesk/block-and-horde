@@ -32,7 +32,7 @@
     "test:mobile": "node test/mobile.mjs",
     "pretest:guide": "npm run build",
     "test:guide": "node test/field-guide.mjs",
-    "test:leaderboard": "node test/leaderboard.mjs",
+    "test:leaderboard": "node test/leaderboard.mjs && node test/leaderboard-exits.mjs",
     "test:loot": "node test/loot.mjs",
     "pretest:mobile": "npm run build",
     "test:music": "node test/music.mjs",

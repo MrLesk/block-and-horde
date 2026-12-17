@@ -14,7 +14,7 @@
 <meta property="og:title" content="How we built a peer-to-peer multiplayer game that scales with its players">
 <meta property="og:description" content="How we built Block &amp; Horde without a dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.">
 <meta property="article:published_time" content="2026-12-13">
-<meta property="article:modified_time" content="2026-12-14">
+<meta property="article:modified_time" content="2026-12-18">
 <meta property="article:section" content="Architecture">
 <meta property="og:image" content="https://blockandhorde.com/share/architecture.jpg">
 <meta property="og:image:url" content="https://blockandhorde.com/share/architecture.jpg">
@@ -1238,7 +1238,7 @@ footer a {
 <h1>How we built a <em>peer-to-peer</em> multiplayer game that scales with its players</h1>
 <p>I wanted to send friends a link, build a camp together and see how many waves of zombies we could survive. Anyone with the link could join, even halfway through a wave.</p>
 <p>We had a place to host <strong>Block &amp; Horde</strong> and a way to introduce browsers to each other. How could the players’ own devices <strong>share the work of running one arena</strong> without a dedicated game server?</p>
-<div class="byline">By Alex <span>·</span> <time datetime="2026-12-13">13 Dec 2026</time> <span>·</span> Updated 14 Dec</div>
+<div class="byline">By Alex <span>·</span> <time datetime="2026-12-13">13 Dec 2026</time> <span>·</span> Updated 18 Dec</div>
 </div>
 <figure class="ownership"><fieldset class="switcher">
   <legend class="sr">How the work changes as players join and leave</legend>
@@ -1545,6 +1545,7 @@ footer a {
 <p>A 21-player match might be running in three areas. Your camera may see just two people. Sorting the players on your screen would miss most of the team.</p>
 <p>When the host pauses or the game ends, each area sends one list of player numbers, kills, blocks built and crates collected. A player crossing a border can appear in both lists. Adding the two entries would double the score. Each counter only goes up during a match, so the host keeps the higher value for each one. The host sends the merged table to everyone before closing the area connections. You can still sort the results after the host leaves.</p>
 <p>The room already knows who joined and who left. The host at the end pairs that list with the final wave, team kills and time survived. People watching after they died still count. When the host changes, the new host inherits the same run ID. A rematch gets a new one.</p>
+<p>What if you leave while you’re still alive? From wave 1, the last player leaving also ends the run. In co-op the room waits to see if someone takes over. In solo play, going back to the menu saves straight away. Closing the tab sends a short message if the browser has time. The site waits 15 seconds so a refresh can cancel that save. Restarting discards the run.</p>
 <p>The host sends the result through its existing connection to the room service. A solo player gets a signed start time and sends the result straight to the site. Both paths use the same checks, including whether the reported waves could have produced that many kills. They cannot prove that a modified browser played fairly.</p>
 <p><a href="https://blockandhorde.com/#leaderboard">The leaderboard</a> keeps the best 1,000 games in Cloudflare D1, a hosted SQL database. The site reads the top 100 by wave, then team kills. Earlier finishes win exact ties. The database keeps the final player list with each result. The public query returns the host’s name, team size and game stats. The fight can continue even if the scoreboard goes offline.</p>
 <p class="walk"><a href="https://blockandhorde.com/map?flow=save-a-score">Follow a score to the leaderboard</a></p>

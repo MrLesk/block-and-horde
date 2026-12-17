@@ -409,6 +409,10 @@ export class Room {
     if (this.host && !this.debug && this.socket?.readyState === WebSocket.OPEN)
       this.socket.send(JSON.stringify({ type: "begin", term: this.term, solo }));
   }
+  departRun(score?: Finish) {
+    if (this.host && !this.debug && this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: "departure", term: this.term, score }));
+  }
   finishRun(score: Finish): Promise<number | undefined> {
     return new Promise((resolve) => {
       if (!this.host || this.debug || this.socket?.readyState !== WebSocket.OPEN) return resolve(undefined);
@@ -2029,6 +2033,7 @@ export class Room {
   close(reason: "leave" | "disconnect" | "refresh" = "leave") {
     if (this.closed) return;
     this.closed = true;
+    this.ranking?.();
     this.clearPass();
     // A disconnected test client sends neither a goodbye nor a voluntary
     // release. The service must wait out the same lease as a lost browser.

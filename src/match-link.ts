@@ -12,6 +12,7 @@ export type ReturnSeat = {
   key?: string;
   world?: World;
   ticket?: string;
+  exitAttempt?: number;
   paused: boolean;
   slot: Slot;
   sequence: number;
@@ -67,6 +68,8 @@ export function takeSeat(match: string, code?: string): ReturnSeat | undefined {
       world,
       key: code ? saved.key : undefined,
       ticket: typeof saved.ticket === "string" ? saved.ticket : undefined,
+      exitAttempt:
+        Number.isSafeInteger(saved.exitAttempt) && saved.exitAttempt > 0 ? saved.exitAttempt : undefined,
       paused: saved.paused === true,
       slot: saved.slot,
       sequence: saved.sequence,

@@ -1,4 +1,4 @@
-import { leaderboard, newRun, recordGame, type ScoreEnv } from "./leaderboard.ts";
+import { exitScore, leaderboard, newRun, recordGame, type ScoreEnv, type SoloExit } from "./leaderboard.ts";
 import { DurableObject } from "cloudflare:workers";
 import { claim, vacate, finishVote, passHost, type Endpoint, type Peer } from "./handoff.ts";
 import { invitePage } from "../src/share.ts";
@@ -21,7 +21,10 @@ const iceServers = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/leaderboard" || url.pathname === "/api/run") return leaderboard(request, env);
+    if (url.pathname === "/api/leaderboard" || url.pathname === "/api/run" || url.pathname === "/api/exit")
+      return leaderboard(request, env, (id, exit) =>
+        ctx.exports.SignalRoom.getByName("solo:" + id).soloExit(exit),
+      );
     if (request.method === "GET" || request.method === "HEAD") {
       const html = invitePage(url.pathname);
       if (html)
@@ -58,6 +61,34 @@ export class SignalRoom extends DurableObject<Env> {
     this.detached = new DetachedGuests(ctx.storage.kv);
     // The usual host-only echo doesn't need to wake the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PULSE, ECHO));
+  }
+
+  // Solo runs have no socket. Use a separate instance per signed run only
+  // when its page goes away. A reload can arrive before the beacon, so keep
+  // its cancellation until late messages for this attempt have passed.
+  async soloExit(exit: SoloExit) {
+    const storage = this.ctx.storage;
+    const previous = storage.kv.get<SoloExit>("exit");
+    if (previous && previous.attempt > exit.attempt) return;
+    // At the same attempt, only a cancellation can replace an exit.
+    if (previous?.attempt === exit.attempt && (exit.result || !previous.result)) return;
+    const due = Date.now() + (exit.result ? 15_000 : 60_000);
+    storage.kv.put("exit", { ...exit, due });
+    await storage.setAlarm(due);
+  }
+  async alarm() {
+    const storage = this.ctx.storage;
+    const exit = storage.kv.get<SoloExit & { due: number }>("exit");
+    if (!exit) return;
+    if (exit.due > Date.now()) return storage.setAlarm(exit.due);
+    if (exit.result) {
+      const { run, score } = exit.result;
+      await recordGame(this.env.SCORES, run, score, 1, new Set([1]), 1);
+    }
+    // Release the temporary solo instance unless a new message arrived
+    // during the D1 write. Room codes cannot address these instances.
+    const current = storage.kv.get<typeof exit>("exit");
+    if (current?.attempt === exit.attempt && current.due === exit.due) await storage.deleteAll();
   }
   // Reuse a recent relay allocation only on the same live guest socket
   // and term. Credentials are never written to an attachment or storage.
@@ -148,7 +179,7 @@ export class SignalRoom extends DurableObject<Env> {
       if (!isHost && !host && !sleeping && !this.detached.former) return reject(4004, "Changing host");
       if (sleeping) this.detached.remove(held.id);
       this.seats.take(key!);
-      const state = { ...held, token: key!, since: Date.now(), proof: proof ?? held.proof };
+      const state = { ...held, exit: undefined, token: key!, since: Date.now(), proof: proof ?? held.proof };
       if (reload && !isHost) state.standby = undefined;
       this.ctx.acceptWebSocket(
         socket,
@@ -305,19 +336,26 @@ export class SignalRoom extends DurableObject<Env> {
     }
     const { type, id, sdp, term, rank, revision, compact, playing, digest, detach } = message ?? {};
     if ((term ?? 0) !== (sender.term ?? 0)) return;
-    if (type === "begin" || type === "finish") {
+    if (type === "begin" || type === "finish" || type === "departure") {
       if (!owner || sender.debug || this.host() !== socket || (sender.version ?? 1) < 13) return;
       if (type === "begin") {
         const solo =
           typeof message.solo === "string" && message.solo.length <= 128 ? message.solo : undefined;
-        socket.serializeAttachment({ ...sender, run: { ...newRun(), solo } });
+        socket.serializeAttachment({ ...sender, exit: undefined, run: { ...newRun(), solo } });
         return;
       }
       const run = sender.run;
       if (!run) return;
+      if (type === "departure") {
+        // A last message is only a candidate. Reconnecting or choosing
+        // another host keeps this run alive and discards the candidate.
+        const exit = exitScore(message.score, sender.id);
+        if (exit || message.score === undefined) socket.serializeAttachment({ ...sender, exit });
+        return;
+      }
       // Consume the run before awaiting D1. A rematch or a host change
       // can arrive while the final score is being stored.
-      socket.serializeAttachment({ ...sender, run: undefined });
+      socket.serializeAttachment({ ...sender, run: undefined, exit: undefined });
       const members = new Set([
         sender.id,
         ...this.participants(sender.session, socket).map((p) => p.peer.id),
@@ -456,6 +494,12 @@ export class SignalRoom extends DurableObject<Env> {
   private elect(owner: Peer) {
     const peers = this.participants(owner.session);
     this.seats.prepareVote(owner, peers, (state) => this.leave(state));
+    if (owner.run && owner.exit && !peers.some((p) => p.peer.standby)) {
+      const id = owner.vacancy?.former ?? owner.id;
+      this.ctx.waitUntil(
+        recordGame(this.env.SCORES, owner.run, owner.exit, id, new Set([id]), owner.counter!),
+      );
+    }
     const deadline = vacate(owner, peers, this.setup());
     this.vote.arm(deadline, () => {
       const current = this.host();

@@ -269,6 +269,8 @@ When the host pauses or the game ends, each area sends one list of player number
 
 The room already knows who joined and who left. The host at the end pairs that list with the final wave, team kills and time survived. People watching after they died still count. When the host changes, the new host inherits the same run ID. A rematch gets a new one.
 
+What if you leave while you’re still alive? From wave 1, the last player leaving also ends the run. In co-op the room waits to see if someone takes over. In solo play, going back to the menu saves straight away. Closing the tab sends a short message if the browser has time. The site waits 15 seconds so a refresh can cancel that save. Restarting discards the run.
+
 The host sends the result through its existing connection to the room service. A solo player gets a signed start time and sends the result straight to the site. Both paths use the same checks, including whether the reported waves could have produced that many kills. They cannot prove that a modified browser played fairly.
 
 [The leaderboard](https://blockandhorde.com/#leaderboard) keeps the best 1,000 games in Cloudflare D1, a hosted SQL database. The site reads the top 100 by wave, then team kills. Earlier finishes win exact ties. The database keeps the final player list with each result. The public query returns the host’s name, team size and game stats. The fight can continue even if the scoreboard goes offline.

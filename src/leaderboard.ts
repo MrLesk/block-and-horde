@@ -24,6 +24,28 @@ export async function finishSolo(
   });
   if (r.ok) return (await r.json()).place;
 }
+// A page going away cannot tell a reload from a closed tab. The restored
+// tab sends the same attempt without a score to cancel that specific exit.
+export function soloExit(ticket: string, attempt: number, score?: Finish) {
+  const body = new Blob([JSON.stringify({ ticket, attempt, score })], { type: "application/json" });
+  if (score) {
+    try {
+      if (navigator.sendBeacon?.("/api/exit", body)) return;
+    } catch {
+      // Some browsers refuse to queue a beacon while closing a tab.
+    }
+  }
+  const send = () =>
+    fetch("/api/exit", { method: "POST", body, keepalive: true, signal: AbortSignal.timeout(4000) });
+  // A returning tab has time to retry a lost cancellation. A later exit
+  // gets a new attempt number, so this retry cannot cancel it.
+  void send()
+    .catch(() => undefined)
+    .then((response) => {
+      if (!score && (!response || response.status >= 500))
+        window.setTimeout(() => void send().catch(() => {}), 1000);
+    });
+}
 function table(games: Standing[]) {
   const table = document.createElement("table");
   table.setAttribute("aria-label", "Top 100 games");
@@ -89,7 +111,7 @@ function table(games: Standing[]) {
   });
   return table;
 }
-export async function leaderboard(root: HTMLElement, online: boolean) {
+export async function leaderboard(root: HTMLElement, online: boolean, pending?: Promise<void>) {
   if (!online) {
     root.innerHTML =
       '<p>Local games stay on this device.</p><a class="link" href="https://blockandhorde.com/#leaderboard" target="_blank" rel="noopener noreferrer">See the global top 100</a>';
@@ -97,7 +119,8 @@ export async function leaderboard(root: HTMLElement, online: boolean) {
   }
   root.innerHTML = '<p role="status">Loading the top 100…</p>';
   try {
-    const r = await fetch("/api/leaderboard", { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+    await pending;
+    const r = await fetch("/api/leaderboard", { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw Error();
     const games: Standing[] = await r.json();
     if (!Array.isArray(games)) throw Error();

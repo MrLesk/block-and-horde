@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { localSignalWorker, scoreDatabase } from "./signal-worker.mjs";
 import { WebSocket } from "ws";
@@ -536,6 +537,80 @@ test(
   },
 );
 
+test("a host's exit is provisional until the room empties", { timeout: 8000 }, async (t) => {
+  const { connect, worker } = await signaling(t);
+  const db = await scoreDatabase(worker);
+  const rows = async () => (await db.prepare("SELECT host, players, kills FROM games").all()).results;
+  const first = connect("host", undefined, undefined, GAME_VERSION);
+  const { token } = await next(first);
+  const score = { wave: 1, kills: 1, ticks: 50, roster: [[1, "First"]] };
+  send(first, { type: "begin" });
+  send(first, { type: "departure", score });
+  first.close(1000, "refresh");
+  await once(first, "close");
+  const host = connect("host", undefined, undefined, GAME_VERSION, token, false, true);
+  assert.equal((await next(host)).type, "resumed");
+  const { guest } = await registered(connect, host);
+  send(guest, { type: "departure", score: { ...score, roster: [[2, "Guest"]] } });
+  send(host, { type: "departure", score });
+  const vacancy = next(guest);
+  host.close(1000, "leave");
+  assert.equal((await vacancy).type, "vacant");
+  const election = next(guest);
+  send(guest, { type: "claim", term: 1, rank: 7, revision: 30, playing: true });
+  assert.equal((await election).type, "leader");
+  assert.deepEqual(await rows(), []);
+  const exit = { type: "departure", term: 1, score: { ...score, roster: [[2, "Last"]], kills: 3 } };
+  send(guest, exit);
+  send(guest, exit);
+  guest.close(1000, "leave");
+  await once(guest, "close");
+  for (let i = 0; i < 80 && !(await rows()).length; i++) await delay(25);
+  assert.deepEqual(await rows(), [{ host: "Last", players: 1, kills: 3 }]);
+});
+
+test("reloading, cancelling a departure or starting over discards a pending room result", async (t) => {
+  const { connect, worker } = await signaling(t);
+  const db = await scoreDatabase(worker);
+  const score = { wave: 1, kills: 5, ticks: 60, roster: [[1, "Early"]] };
+  for (const code of ["RELOAD", "CANCEL", "REPLAY"]) {
+    let host = connect("host", code, undefined, GAME_VERSION);
+    const { token } = await next(host);
+    send(host, { type: "begin" });
+    send(host, { type: "departure", score });
+    if (code === "RELOAD") {
+      host.close(1000, "refresh");
+      await once(host, "close");
+      host = connect("host", code, undefined, GAME_VERSION, token, false, true);
+      assert.equal((await next(host)).type, "resumed");
+    } else send(host, { type: code === "CANCEL" ? "departure" : "begin" });
+    send(host, { type: "departure", term: 8, score });
+    send(host, { type: "departure", score: { ...score, roster: [[2, "Other"]] } });
+    host.close(1000, "leave");
+    await once(host, "close");
+  }
+  assert.equal(await db.prepare("SELECT count(*) as n FROM games").first("n"), 0);
+});
+
+test("the final host's score survives everyone closing during an election", { timeout: 8000 }, async (t) => {
+  const { connect, worker } = await signaling(t);
+  const db = await scoreDatabase(worker);
+  const host = connect("host", undefined, undefined, GAME_VERSION);
+  await next(host);
+  const { guest } = await registered(connect, host);
+  send(host, { type: "begin" });
+  send(host, { type: "departure", score: { wave: 1, kills: 12, ticks: 70, roster: [[1, "Last host"]] } });
+  const vacancy = next(guest);
+  host.close(1000, "leave");
+  assert.equal((await vacancy).type, "vacant");
+  const result = () => db.prepare("SELECT host, kills FROM games").first();
+  assert.equal(await result(), null);
+  guest.close(1000, "leave");
+  await once(guest, "close");
+  for (let i = 0; i < 80 && !(await result()); i++) await delay(25);
+  assert.deepEqual(await result(), { host: "Last host", kills: 12 });
+});
+
 test("debug games cannot publish scores", async (t) => {
   const { connect, worker } = await signaling(t);
   const db = await scoreDatabase(worker);
@@ -543,9 +618,12 @@ test("debug games cannot publish scores", async (t) => {
   assert.equal((await next(host)).debug, true);
   const seen = next(host);
   send(host, { type: "begin" });
+  send(host, { type: "departure", score: { wave: 1, kills: 1, ticks: 60, roster: [[1, "Debug"]] } });
   send(host, { type: "finish", request: 1, score: { wave: 1, kills: 1, ticks: 60, roster: [[1, "Debug"]] } });
   send(host, { type: "pulse" });
   assert.equal((await seen).type, "alive");
+  host.close(1000, "leave");
+  await once(host, "close");
   assert.equal(await db.prepare("SELECT count(*) as n FROM games").first("n"), 0);
 });
 

@@ -50,13 +50,17 @@ When the host pauses or the game ends, [each active area reports its own rows](.
 
 The [local table](../src/match-board.ts) keeps a copy of the final names, roles and totals. Guests can sort it even after losing the host. A rematch starts with a fresh table. Player stats stay in the room. The group result below is a separate submission.
 
-## After the last player falls
+## When a run counts
 
 The hosted game keeps an ID and start time for the current run in the room owner’s connection record. An election carries them to the new owner. The final owner sends the room roster and match totals once. A player camera contains only nearby characters, so it cannot supply the roster. A solo browser gets a signed start time without opening a room. Both paths leave the simulation in the players’ browsers.
 
 Each new match gets a public ID. The room sends it with the opening state and with late joins. A same-tab refresh also has a private return ticket in session storage. The new page authenticates over signaling, resumes its input numbers and gets a fresh view. If the owner reloads, a teammate can take over while the room briefly reserves the old owner's fighter. Choosing **Leave game** releases that seat.
 
 When the player is alone, the tab can save a complete snapshot on page exit. A lone co-op owner running a worker keeps a local copy of its change log for that purpose. A partial camera view is never a save. Neither case needs a database write during play.
+
+From wave 1, a defeat or the last player leaving can finish a ranked run. Restarting discards the old run. When a host leaves, the room holds a small summary with that host’s name and the team totals. If the host reconnects or a teammate takes over, the room drops that summary. If nobody takes over, it records the score with one player.
+
+In solo play, **Back to menu** sends the result immediately. On a tab close, the browser tries to send a small beacon to `/api/exit`. A separate Durable Object for that signed run waits 15 seconds before saving. Reloading sends a cancellation with the same attempt number. A cancellation wins even if it arrives first. Switching tabs only pauses the solo game. If the browser stops without sending a message, the server has no final score to save.
 
 The [score handler](../worker/leaderboard.ts) checks the start time, membership and possible wave totals. D1 stores the top 1,000 runs with their final player numbers and names. The public query selects only host, count, wave, kills and duration for the top 100. A unique run ID prevents a retried result from replacing its original score. These checks do not prove honest play on a modified client.
 

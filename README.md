@@ -201,7 +201,7 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 ## Leaderboards
 
 - **Match leaderboard (`This game`):** Pause as host to show the live match table to everyone (at game over each peer keeps its copy until a new match or menu). Sort by name, kills, blocks placed, or crates collected, and use **You** to jump straight to your row. A **gold crown** marks the host, a **mint crown** marks an area coordinator, and a **gold crown with a mint center** marks both.
-- **Global leaderboard ([`#leaderboard`](https://blockandhorde.com/#leaderboard)):** Powered by Cloudflare D1, keeping the best **1,000** completed solo and co-op runs and displaying the **top 100**, ranked by highest wave, team kills, and earliest finish. Only the final host's name or player number is shown publicly. Debug games, local files, and abandoned runs do not rank. (Because browsers run the simulation, scores are community-ranked with server-side sanity checks.)
+- **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. The game skips opening build time, debug rooms, and local files. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.
 
 ---
 

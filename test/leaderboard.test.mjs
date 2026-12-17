@@ -12,8 +12,8 @@ async function setup(t) {
   const db = await scoreDatabase(worker);
   const origin = (await worker.ready).origin;
   const url = origin + "/api/leaderboard";
-  const post = (body, from = origin) =>
-    fetch(body ? url : origin + "/api/run", {
+  const post = (body, from = origin, target = body ? url : origin + "/api/run") =>
+    fetch(target, {
       method: "POST",
       headers: { origin: from, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
@@ -23,9 +23,27 @@ async function setup(t) {
     assert.equal(r.status, 200);
     return r.json();
   };
-  return { db, post, read, origin };
+  const exit = (body, from) => post(body, from, origin + "/api/exit");
+  return { db, post, read, origin, exit };
 }
 const sample = { wave: 1, kills: 5, ticks: 60, roster: [[1, "Nova"]] };
+test("tab exits require a signed solo game, a valid score and a specific reload attempt", async (t) => {
+  const { post, read, exit, origin } = await setup(t);
+  const { ticket } = await (await post(null)).json();
+  const data = { ticket, attempt: 1, score: sample };
+  assert.equal((await fetch(origin + "/api/exit")).status, 405);
+  assert.equal((await exit(data, "https://other.invalid")).status, 403);
+  assert.equal((await exit({ ...data, ticket: "wrong" })).status, 403);
+  for (const attempt of [undefined, -1, 0, 0.5, "1", Number.MAX_SAFE_INTEGER + 1])
+    assert.equal((await exit({ ...data, attempt })).status, 400);
+  for (const score of [null, { wave: 0 }, { ticks: 0 }, { kills: 39 }, { roster: [[2, "Guest"]] }])
+    assert.equal((await exit({ ...data, score: score && { ...sample, ...score } })).status, 400);
+  assert.equal((await exit(data)).status, 204);
+  assert.deepEqual(await read(), []);
+  assert.equal((await exit({ ticket, attempt: 1 })).status, 204);
+  assert.deepEqual(await (await post({ ticket, score: { ...sample, kills: 10 } })).json(), { place: 1 });
+  assert.equal((await read())[0].kills, 10);
+});
 test("solo start receipts, score limits and idempotent finish", async (t) => {
   const { db, post, read } = await setup(t);
   assert.deepEqual(await read(), []);
