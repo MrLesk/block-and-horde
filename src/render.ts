@@ -381,6 +381,14 @@ export class Arena {
       const stamp = blood ? (x * 7 + y * 13 + (x >> 3)) & 7 : 8 + ((x + y) & 1);
       this.stains.drawImage(splashes[stamp], x - 9, y - 5);
     }
+    // A single blast can open both sides of an area boundary. Suppress
+    // overlapping warnings when the second area reports its own damage.
+    if (
+      type === "break" &&
+      e.burst &&
+      this.labels.some((a) => a.msg === "Breach!" && (a.x - x) ** 2 + (a.y - y) ** 2 <= (6 * S) ** 2)
+    )
+      return;
     if (this.dense && type === "wood") return;
     if (["wood", "place", "repair", "remove", "revive", "break"].includes(type)) {
       const message: Record<string, string> = {

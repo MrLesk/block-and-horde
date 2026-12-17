@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, coord, CX, CY, gore } from "../src/game.ts";
+import { Game, coord, CX, CY, gore, BAZOOKA, SPIKES } from "../src/game.ts";
 import { LASHER } from "../src/infected.ts";
 import { Bites, windingUp } from "../src/bite-effects.ts";
 import { combatEffects } from "../src/effects.ts";
@@ -77,6 +77,25 @@ test("a dense chain samples debris across the fight and keeps the original explo
   assert.ok(output.length <= important.length + 32 + 12);
   assert.ok(output.some((e) => e.x > 245));
   assert.equal(combatEffects(important), important);
+});
+
+test("an explosion sends one breach warning per area regardless of how many blocks it breaks", () => {
+  for (const n of [2, 7]) {
+    const g = new Game();
+    g.w.friendlyFire = true;
+    for (const wall of [...g.w.walls]) g.remove(wall);
+    for (const x of [CX - 9, CX + 9]) {
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) g.place(x + i - 3, CY + j - 3, SPIKES, 1);
+      g.explode({ who: 1, tx: coord(x), ty: coord(CY) }, BAZOOKA);
+    }
+    assert.equal(g.w.walls.length, 0);
+    assert.equal(g.events.filter((e) => e.type === "break").length, 2 * n * n);
+    const effects = combatEffects(g.events);
+    assert.deepEqual(
+      effects.map((e) => e.type),
+      ["break", "burst", "break", "burst"],
+    );
+  }
 });
 
 test("a rescue arrow uses the player's ray even off-center, stays clear of controls and closes on the body", () => {

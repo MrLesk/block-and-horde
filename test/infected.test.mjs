@@ -238,7 +238,7 @@ test("a blocked target cannot use up the Lasher's one row for another player", (
   assert.equal(g.events.filter((e) => e.type === "ouch").length, 1);
 });
 
-test("a Bloater chain credits each kill once and leaves teammates and ordinary walls safe", () => {
+test("a Bloater chain hits nearby players once, credits each kill and spares walls with friendly fire off", () => {
   const g = arena(2);
   const first = spawn(g, 43, 30, BLOATER);
   spawn(g, 46, 30, BLOATER);
@@ -251,8 +251,8 @@ test("a Bloater chain credits each kill once and leaves teammates and ordinary w
   assert.deepEqual(
     g.w.players.map((p) => [p.health, p.kills]),
     [
-      [100, 0],
-      [100, 3],
+      [70, 0],
+      [70, 3],
     ],
   );
   assert.equal(g.w.walls[0].hp, health);
@@ -260,6 +260,47 @@ test("a Bloater chain credits each kill once and leaves teammates and ordinary w
   assert.equal(g.events.filter((e) => e.type === "burst").length, 2);
   assert.equal(g.crowd.filter(Boolean).length, 1);
   assert.equal(g.w.zombies[3].hp, 1);
+});
+
+test("a Bloater burst hurts its shooter and nearby teammates up to three tiles in either mode", () => {
+  for (const friendlyFire of [false, true]) {
+    const g = arena(6);
+    g.w.friendlyFire = friendlyFire;
+    const [shooter, edge, outside, protectedPlayer, low, down] = g.w.players;
+    const z = spawn(g, 43, 30, BLOATER);
+    edge.x = coord(46);
+    outside.x = edge.x + 1;
+    protectedPlayer.inv = 1;
+    low.health = 30;
+    down.health = 0;
+    g.place(44, 30, BARRICADE, shooter.id);
+    g.damageZombie(z, z.hp, shooter);
+    g.resolveExplosives();
+    assert.deepEqual(
+      g.w.players.map((p) => p.health),
+      [70, 70, 100, 100, 0, 0],
+    );
+    assert.deepEqual(
+      g.events.filter((e) => e.type === "down").map((e) => e.who),
+      [low.id],
+    );
+    assert.equal(g.events.filter((e) => e.type === "ouch").length, 2);
+    assert.equal(g.w.walls[0].hp, friendlyFire ? 240 : 360);
+    assert.equal(shooter.kills, 1);
+    assert.equal(g.w.kills, 1);
+  }
+});
+
+test("one chain of nearby Bloaters damages each player only once", () => {
+  const g = arena();
+  const first = spawn(g, 43, 30, BLOATER);
+  spawn(g, 43, 31, BLOATER);
+  spawn(g, 42, 31, BLOATER);
+  g.damageZombie(first, 3, g.w.players[0]);
+  g.resolveExplosives();
+  assert.equal(g.w.kills, 3);
+  assert.equal(g.w.players[0].health, 70);
+  assert.equal(g.events.filter((e) => e.type === "ouch").length, 1);
 });
 
 test("the pending wave survives areas spending tickets out of order, a snapshot and a second split", () => {

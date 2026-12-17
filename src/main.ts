@@ -361,7 +361,7 @@ function modal(layer: string, title: string, content: string) {
   if (layer === "pause" || layer === "waiting") {
     el("panel").insertAdjacentHTML(
       "beforeend",
-      '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage"><span>Friendly fire <small>Includes self-damage</small></span><b></b></button>' +
+      '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage and blast damage to walls"><span>Friendly fire <small>Blasts hit you and walls</small></span><b></b></button>' +
         '<div class="mix">' +
         nameField +
         '<button data-act="music"></button><button data-act="audio"></button></div>',
@@ -523,7 +523,7 @@ function how() {
       " zombies you kill. Save up to " +
       PLANK_LIMIT +
       ". Repairs cost one plank.</p>" +
-      "<p>Follow the pink arrow to revive a teammate. The host can turn on friendly fire in Pause. That also lets your own blasts hurt you.</p>" +
+      "<p>Follow the pink arrow to revive a teammate. The host can switch on friendly fire in Pause. Teammates can then hit each other, and explosions can damage you and your walls.</p>" +
       "<hr><p>Clear waves to unlock gear for the whole team. A new run resets your gear.</p>" +
       equipment
         .map((item, i) =>
@@ -532,7 +532,7 @@ function how() {
             : "",
         )
         .join("") +
-      "<p>Blast walls explode when attacked. Space them close together to set off a chain.</p>" +
+      "<p>Shots fly over defenses. Nearby blasts can set off blast walls. Stay clear of dying Bloaters. Their gas can hurt you even with friendly fire off.</p>" +
       button("back", "Got it", "", "gold"),
   );
 }
@@ -705,7 +705,7 @@ function announceWave(wave: number) {
     hint(controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Two fortified rows daze it!", 3500);
     sound.colossus();
   } else if (newType === variants[LASHER]) hint("Lasher! Two rows stop its tentacles", 3000);
-  else if (newType === variants[BLOATER]) hint("Bloater! Pop it near other zombies", 3000);
+  else if (newType === variants[BLOATER]) hint("Bloater! Stay 4 tiles away", 3000);
   else if (wave > 1 && newType) hint(newType.name + " spotted!", 2600);
   else if (next) hint(next.name + " unlocks after this wave", 2400);
 }

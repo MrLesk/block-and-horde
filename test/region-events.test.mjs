@@ -51,8 +51,8 @@ function examples() {
     { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
     { k: "impact", z: z.id, x: z.x, y: z.y, ...aim },
-    { k: "blast", token: 33, hit, kind: GRENADE },
-    { k: "blast", token: 34, hit, kind: GORE },
+    { k: "blast", token: 33, hit, kind: GRENADE, friendlyFire: true },
+    { k: "blast", token: 34, hit, kind: GORE, friendlyFire: false },
     ...[
       { k: "credit", n: 1 },
       { k: "pickup", x, y },

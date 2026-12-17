@@ -321,6 +321,74 @@ test("friendly fire applies across area boundaries once, including a player's ow
   }
 });
 
+test("an explosion at the area boundary damages only owned defenses once, even on recovery", () => {
+  for (const on of [false, true]) {
+    const h = setup((w) => {
+      w.friendlyFire = on;
+      const game = new Game([], 0, w);
+      game.place(41, 29, FORTIFIED, 2);
+      game.place(42, 29, FORTIFIED, 1);
+      game.place(42, 30, BARRICADE, 1);
+      w.grenades.push({ who: 1, x: coord(38), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 1 });
+    });
+    h.step({}, true);
+    for (let i = 0; i < 5; i++) {
+      const after = h.recovered();
+      assert.deepEqual(
+        after.walls.map((b) => b.hp).sort((a, b) => a - b),
+        on ? [180, 820, 820] : [360, 1000, 1000],
+      );
+      h.step({}, true);
+    }
+    const a = h.sectors[0].w.players[0];
+    h.sectors[0].w.grenades.push({
+      who: 1,
+      x: a.x,
+      y: a.y,
+      tx: coord(41),
+      ty: coord(30),
+      end: h.sectors[0].w.tick + 1,
+    });
+    h.steps(5);
+    const after = h.recovered();
+    assert.deepEqual(
+      after.walls.map((b) => b.hp).sort((a, b) => a - b),
+      on ? [640, 640] : [360, 1000, 1000],
+    );
+    assert.ok(h.sectors.every((s) => !!s.barriers[42 + 30 * 84] === !on));
+  }
+});
+
+test("all areas use the friendly fire setting at detonation, even if it changes before delivery", () => {
+  for (const on of [false, true]) {
+    const h = setup((w) => {
+      w.friendlyFire = !on;
+      fighter(w.players[0], 39, 30);
+      fighter(w.players[1], 43, 30);
+      const game = new Game([], 0, w);
+      game.place(41, 29, FORTIFIED, 2);
+      game.place(42, 29, FORTIFIED, 1);
+      w.grenades.push({ who: 1, x: coord(39), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 2 });
+    });
+    h.step({});
+    for (const s of h.sectors) s.w.friendlyFire = on;
+    h.step({}, true);
+    for (const s of h.sectors) s.w.friendlyFire = !on;
+    for (let i = 0; i < 4; i++) {
+      const after = h.recovered();
+      assert.deepEqual(
+        after.players.map((p) => p.health),
+        on ? [70, 70] : [100, 100],
+      );
+      assert.deepEqual(
+        after.walls.map((b) => b.hp),
+        on ? [820, 820] : [1000, 1000],
+      );
+      h.step({}, true);
+    }
+  }
+});
+
 test("rocket ownership changes during flight and the impact applies once", () => {
   const h = setup((w) => {
     zombie(w, 54, 30, 3);
@@ -950,8 +1018,8 @@ test("Bloater chains keep one kill credit per zombie across a border and a recov
     assert.deepEqual(
       copy.players.map((p) => [p.health, p.kills]),
       [
-        [100, 3],
-        [100, 0],
+        [70, 3],
+        [70, 0],
       ],
     );
     h.step({}, true);

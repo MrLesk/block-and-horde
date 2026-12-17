@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 16 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 17 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -131,7 +131,7 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | --- | --- |
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
-| A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID. |
+| A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
 | Two players build near a boundary | The player’s area reserves the cost from their own planks. The target area checks the tile, applies the first valid build, tells its neighbors about the wall and returns unused planks to the player. Anyone can pay for a repair. Only the builder can salvage the wall. |
 | A crate drops | The local owner checks the zombie type and counts kills in a two-second window. At 6 and 16 kills a higher tier can pass the usual cooldown once. Area zero enforces the cooldown, minimum distance and total number of crates. |
 | A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health and rapid fire. Area zero sends one short message to each area for the shared ammo. Each player carries the last pickup count applied to them through transfers and recovery. |
@@ -154,7 +154,9 @@ Players in the lane fly sideways up to three tiles. The final slam hits out to 2
 
 The charge adds one integer to the giant’s row while active. It carries the phase, the end of the lane, whether solid scenery cuts the run short and whether the first fortified layer gave way. A crossing keeps the remaining time on the receiving clock. Strikes reach the next owner before the giant moves in. When a stride touches an area boundary the receiving browser checks its own players. A thrown player carries the giant’s ID, the direction and the elapsed steps across handoffs. This lets a new owner finish the throw and ignore a second hit from the same charge. The area where the charge ends sends one impact effect to viewers in range. Each affected area applies the slam to its own players and defenses.
 
-The wave assigns one Colossus at wave 10 and adds one every five waves. Its place in the spawn order is shared across the match. If browsers advance at different speeds, recovery keeps the unused ranges in that order. Each Bloater burst also has its own number, so retries cannot hit the same target twice.
+The wave assigns one Colossus at wave 10 and adds one every five waves. Its place in the spawn order is shared across the match. If browsers advance at different speeds, recovery keeps the unused ranges in that order.
+
+Each explosion has its own number, so retries cannot hit the same target twice. Each area checks its own players, zombies and walls. A Bloater bursting within three tiles can take 30 HP from any player, even with friendly fire off. With friendly fire on, explosions can damage the team's defenses. Shots still pass over the blocks. A nearby grenade deals 180 damage to a wall, a rocket deals 360, a blast wall deals 240 and a Bloater deals 120. Beyond two tiles, walls take half damage up to the edge of the blast. Blast walls always light their own fuse. Each area sends one breach warning per explosion even when several blocks break.
 
 ### Spectating
 

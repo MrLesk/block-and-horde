@@ -163,7 +163,11 @@ function writeAction(b: Writer, op: Action) {
       break;
     }
     case "blast":
-      b.uint(op.token).uint(op.hit.who).int(op.hit.tx).int(op.hit.ty).byte(op.kind);
+      b.uint(op.token)
+        .uint(op.hit.who)
+        .int(op.hit.tx)
+        .int(op.hit.ty)
+        .byte(2 * op.kind + Number(op.friendlyFire));
       break;
     case "spawn":
       b.uint(op.who).byte(op.left);
@@ -338,10 +342,11 @@ function readAction(r: Reader): Action {
     case "blast": {
       const token = r.uint(),
         hit = { who: r.uint(0xffffffff), tx: r.int(), ty: r.int() },
-        kind = r.byte();
+        tag = r.byte(),
+        kind = tag >> 1;
       if (kind !== BAZOOKA && kind !== BLAST_WALL && kind !== GRENADE && kind !== GORE)
         throw Error("Invalid blast");
-      return { k, token, hit, kind };
+      return { k, token, hit, kind, friendlyFire: !!(tag & 1) };
     }
     case "spawn":
       return { k, who: r.uint(0xffffffff), left: r.uint(MAX_REGIONS) };

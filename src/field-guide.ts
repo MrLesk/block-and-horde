@@ -1,7 +1,7 @@
 import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
-import { equipment, HZ, S, variants } from "./game.ts";
+import { equipment, gore, HZ, playerDamage, S, variants } from "./game.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
 
@@ -22,7 +22,7 @@ const traits = {
   Armored: "High health. Resists knockback.",
   Ravager: "Fast, with a vicious bite and long claws.",
   Lasher: "Reaches three tiles over one row of walls. Two rows stop it.",
-  Bloater: "Bursts on death. Hurts zombies within three tiles.",
+  Bloater: `Bursts on death. Deals ${playerDamage(gore.damage)} damage to you and ${gore.damage} to zombies within ${gore.radius / S} tiles.`,
   Colossus: `Charges ${charge.strides * 2} tiles. Flings you aside. Two fortified rows daze it for 2× damage.`,
 };
 
@@ -60,7 +60,7 @@ function describe(item: Item): [string, string] {
     case "minigun":
       return ["Hits two in a line", item.tip + "."];
     case "barricade":
-      return ["Blocks zombies", "Leave a gap to run out for crates."];
+      return ["Blocks zombies", "Shots go over walls. Blasts can break them with friendly fire on."];
     case "fortified":
       return ["Blocks zombies", "A Colossus breaks through one row. A second row stops and dazes it."];
     case "spikes":

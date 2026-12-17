@@ -74,6 +74,11 @@ try {
         item.name.toLowerCase().replaceAll(" ", "-"),
       );
       if (item.name === "Lasher") assert.match(await page.textContent(".caption p"), /one row.*two rows/i);
+      if (item.name === "Bloater")
+        assert.match(
+          await page.textContent(".caption p"),
+          /30 damage to you and 3 to zombies within 3 tiles/i,
+        );
       if (item.name === "Colossus") {
         assert.match(await page.textContent(".caption span"), new RegExp(charge.damage + " charge"));
         assert.match(
@@ -82,6 +87,8 @@ try {
         );
       }
       if ("icon" in item) {
+        if (item.icon === "barricade")
+          assert.match(await page.textContent(".caption p"), /shots go over walls.*friendly fire on/i);
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         const art = await page.locator("#slots svg." + item.icon).innerHTML();
         assert.equal(await page.locator(".specimen svg").innerHTML(), art);

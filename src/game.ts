@@ -95,6 +95,7 @@ export const equipment = [
     flight: 14,
     radius: 5 * S,
     damage: 3,
+    wallDamage: 180,
   },
   {
     name: "Shotgun",
@@ -132,6 +133,7 @@ export const equipment = [
     manual: 26,
     auto: 30,
     damage: 5,
+    wallDamage: 360,
     radius: 6 * S,
     stock: "rockets",
     capacity: 5,
@@ -151,6 +153,7 @@ export const equipment = [
     fuse: 9,
     radius: 5 * S,
     damage: 4,
+    wallDamage: 240,
   },
   {
     name: "Minigun",
@@ -291,7 +294,8 @@ export type Crate = { x: number; y: number; end: number };
 // A Bloater's death uses the normal blast rules, including cross-area credit.
 export const GORE = 10;
 export type BlastKind = typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
-export const gore = { radius: 3 * S, damage: 3 };
+export const gore = { radius: 3 * S, damage: 3, wallDamage: 120 };
+export const playerDamage = (damage: number) => damage * 10;
 export const payload = (kind: BlastKind) => (kind === GORE ? gore : equipment[kind]);
 export type Impact = Pick<Grenade, "who" | "tx" | "ty">;
 export type Command = {
@@ -951,7 +955,7 @@ export class Game {
     }
     return list;
   }
-  // Only solid scenery blocks a shot. Teammates and player-built walls are safe.
+  // Built defenses never intercept a shot. Only solid scenery limits its range.
   ray(x: number, y: number, ux: number, uy: number, limit: number) {
     for (let r = 1; r < limit; r += 3) {
       const a = grid(x + ux * r),
@@ -1111,7 +1115,7 @@ export class Game {
     return { first, second, reach, near };
   }
   protected impact(z: Zombie | Player, p: Player | undefined, gun: Gun, ux: number, uy: number) {
-    if ("health" in z) return this.friendlyHit(z, equipment[gun].damage);
+    if ("health" in z) return this.hitPlayer(z, equipment[gun].damage);
     const w = this.w;
     this.damageZombie(z, equipment[gun].damage, p);
     if (z.hp > 0 && !variants[z.kind].heavy) {
@@ -1129,10 +1133,10 @@ export class Game {
       z.delay += 3;
     }
   }
-  // Teammate damage cannot score kills or earn rewards. A short grace
-  // period makes a single volley or chain of explosions count once.
-  private friendlyHit(p: Player, damage: number) {
-    if (p.health && !p.inv) this.hurt(p, damage * 10, 9);
+  // A single volley or chain of explosions can only hurt a player once
+  // during the short grace period. Player damage never earns a reward.
+  private hitPlayer(p: Player, damage: number) {
+    if (p.health && !p.inv) this.hurt(p, playerDamage(damage), 9);
   }
   // All player attacks share this zombie-only damage and scoring rule.
   damageZombie(
@@ -1260,9 +1264,9 @@ export class Game {
     for (const hit of this.bursts) this.explode(hit, GORE);
     this.bursts.length = 0;
   }
-  explode(hit: Impact, kind: BlastKind) {
+  explode(hit: Impact, kind: BlastKind, friendlyFire = this.w.friendlyFire) {
     const w = this.w,
-      { radius, damage } = payload(kind);
+      { radius, damage, wallDamage } = payload(kind);
     const { tx: x, ty: y, who } = hit;
     const owner = w.players.find((p) => p.id === who);
     const before = w.kills,
@@ -1275,15 +1279,18 @@ export class Game {
       if ((center(z, "x") - x) ** 2 + (center(z, "y") - y) ** 2 <= (radius + extra) ** 2)
         this.damageZombie(z, damage, owner, hit);
     }
-    if (w.friendlyFire && kind !== GORE)
+    // A Bloater is an enemy even when a teammate gets credit for its kills.
+    if (kind === GORE || friendlyFire)
       for (const p of w.players)
-        if ((p.x - x) ** 2 + (p.y - y) ** 2 <= radius ** 2) this.friendlyHit(p, damage);
-    // Only blast walls react. Each link gets its own short, visible countdown.
-    for (const wall of w.walls) {
-      if (wall.kind !== BLAST_WALL || wall.fuse) continue;
-      const dx = coord(wall.x) - x;
-      const dy = coord(wall.y) - y;
-      if (dx * dx + dy * dy <= radius ** 2) this.light(wall);
+        if ((p.x - x) ** 2 + (p.y - y) ** 2 <= radius ** 2) this.hitPlayer(p, damage);
+    // Only the owning area has these walls. A direct blast deals full
+    // damage within two tiles, then half out to the edge of the circle.
+    // Blast walls always light their fuse, even with friendly fire off.
+    for (let i = w.walls.length - 1; i >= 0; i--) {
+      const wall = w.walls[i];
+      if (wall.fuse || (!friendlyFire && wall.kind !== BLAST_WALL)) continue;
+      const d2 = (coord(wall.x) - x) ** 2 + (coord(wall.y) - y) ** 2;
+      if (d2 <= radius ** 2) this.pressure(wall, d2 <= (2 * S) ** 2 ? wallDamage : wallDamage / 2, hit);
     }
     const kills = w.kills - before,
       planks = (owner?.wood ?? 0) - wood;
@@ -1316,12 +1323,18 @@ export class Game {
       this.explode({ who: r.who, tx: from.x + Math.round(dx * t), ty: from.y + Math.round(dy * t) }, BAZOOKA);
       w.rockets.splice(i--, 1);
     }
+    // A detonation can remove several earlier blocks. Collect due fuses
+    // first so we never skip a trap or run a newly lit fuse immediately.
+    let due: Wall[] | undefined;
     for (let i = w.walls.length - 1; i >= 0; i--) {
       const wall = w.walls[i];
-      if (!wall.fuse || wall.fuse > w.tick) continue;
-      this.remove(wall);
-      this.explode({ who: wall.who, tx: coord(wall.x), ty: coord(wall.y) }, BLAST_WALL);
+      if (wall.fuse && wall.fuse <= w.tick) (due ??= []).push(wall);
     }
+    if (due)
+      for (const wall of due) {
+        this.remove(wall);
+        this.explode({ who: wall.who, tx: coord(wall.x), ty: coord(wall.y) }, BLAST_WALL);
+      }
     this.burstBloaters();
   }
   strike(wall: Wall, z: Zombie, force: number, immediate = false) {
@@ -1600,11 +1613,11 @@ export class Game {
       this.pressure(wall, charge.force);
     }
   }
-  protected pressure(wall: Wall, force: number) {
+  protected pressure(wall: Wall, force: number, burst?: Impact) {
     if (wall.kind === BLAST_WALL) this.light(wall);
     else if ((wall.hp -= force) <= 0) {
       this.remove(wall);
-      this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
+      this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y), ...(burst && { burst }) });
     }
   }
   private crash(z: Zombie, at: number, stop: "wall" | "distance" | "crowd") {

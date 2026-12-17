@@ -581,6 +581,98 @@ test("friendly fire includes your own explosions and respects protection and swi
   }
 });
 
+test("bullets and pellets pass over every defense and never damage blocks next to their target", () => {
+  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN])
+    for (const fire of [1, 2]) {
+      const g = new Game([1]);
+      clear(g);
+      Object.assign(g.w, { wave: 8, friendlyFire: true });
+      const p = g.w.players[0];
+      for (const [i, kind] of [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL].entries())
+        g.place(CX + i + 2, CY, kind, p.id);
+      zombie(g, CX + 6, CY);
+      zombie(g, CX + 17, CY + 10);
+      for (const z of g.w.zombies) z.delay = 100;
+      const before = structuredClone(g.w.walls);
+      g.step({ 1: { ...idle(), fire, ax: 120, slot } });
+      assert.equal(p.kills, 1, equipment[slot].name);
+      assert.deepEqual(g.w.walls, before);
+      assert.equal(g.events.filter((e) => e.type === "burst").length, 0);
+      verify(g);
+    }
+});
+
+test("grenades and rockets fly over defenses before the blast damages blocks around a zombie", () => {
+  for (const slot of [GRENADE, BAZOOKA]) {
+    const g = new Game([1, 2]);
+    clear(g);
+    const [p, guest] = g.w.players;
+    Object.assign(g.w, { wave: 8, friendlyFire: true });
+    guest.y = coord(CY + 9);
+    g.place(CX + 2, CY, BLAST_WALL, p.id);
+    g.place(CX + 9, CY, BARRICADE, p.id);
+    g.place(CX + 10, CY - 1, FORTIFIED, guest.id);
+    g.place(CX + 10, CY + 1, SPIKES, p.id);
+    g.place(CX + 10, CY + 4, FORTIFIED);
+    g.place(CX + 10, CY + 7, BARRICADE, p.id);
+    zombie(g, CX + 10, CY);
+    zombie(g, CX + 18, CY);
+    for (const z of g.w.zombies) z.delay = 200;
+    const loot = { x: coord(CX + 11), y: coord(CY), end: g.w.tick + 200 };
+    g.w.crates.push(loot);
+    const before = structuredClone(g.w.walls);
+    const cmd = { ...idle(), ax: 10 * S, slot };
+    if (slot === GRENADE) cmd.action = 3;
+    else cmd.fire = 1;
+    g.step({ 1: cmd });
+    const projectile = (slot === GRENADE ? g.w.grenades : g.w.rockets)[0];
+    assert.equal(projectile.tx, coord(CX + 10));
+    for (let i = 0; i < 20; i++) {
+      assert.deepEqual(g.w.walls, before);
+      g.step({});
+      if (g.events.some((e) => e.type === "burst")) break;
+    }
+    const burst = g.events.find((e) => e.type === "burst");
+    assert.ok(burst && Math.abs(burst.x - coord(CX + 10)) < S);
+    assert.equal(p.kills, 1);
+    const block = (dx, dy) => g.barriers[CX + dx + (CY + dy) * COLS];
+    assert.equal(block(2, 0).fuse, 0);
+    assert.equal(block(9, 0)?.hp, slot === GRENADE ? 180 : undefined);
+    assert.equal(block(10, -1).hp, slot === GRENADE ? 820 : 640);
+    assert.equal(block(10, 1), undefined);
+    assert.equal(block(10, 4).hp, slot === GRENADE ? 910 : 820);
+    assert.equal(block(10, 7).hp, WALL_HP);
+    assert.ok(g.w.crates.includes(loot));
+    assert.equal(g.events.filter((e) => e.type === "break").length, slot === GRENADE ? 1 : 2);
+    verify(g);
+  }
+});
+
+test("blast wall chains finish every fuse even when earlier blocks vanish during the same step", () => {
+  const g = new Game([1]);
+  clear(g);
+  g.w.friendlyFire = true;
+  for (const x of [3, 4, 5, 6]) {
+    g.place(CX + x, CY - 1, SPIKES, 1);
+    g.place(CX + x, CY, BLAST_WALL, 1);
+    if (x === 3 || x === 6) g.light(g.w.walls.at(-1));
+  }
+  g.place(CX + 3, CY + 1, FORTIFIED, 1);
+  g.w.tick = equipment[BLAST_WALL].fuse;
+  g.resolveExplosives();
+  assert.equal(g.events.filter((e) => e.type === "burst").length, 2);
+  assert.equal(g.events.filter((e) => e.type === "break").length, 4);
+  assert.equal(g.w.walls.at(-1).hp, 640);
+  assert.equal(g.w.walls.filter((b) => b.fuse === 2 * equipment[BLAST_WALL].fuse).length, 2);
+  verify(g);
+  g.w.tick += equipment[BLAST_WALL].fuse;
+  g.resolveExplosives();
+  assert.equal(g.events.filter((e) => e.type === "burst").length, 4);
+  assert.equal(g.w.walls.length, 1);
+  assert.equal(g.w.walls[0].hp, 280);
+  verify(g);
+});
+
 test("a guest grenade damages only zombies in the circle and survives a mid-flight snapshot", () => {
   const g = new Game([1, 2]);
   clear(g);

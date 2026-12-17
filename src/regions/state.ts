@@ -87,7 +87,7 @@ export type Action =
   | { k: "rocket"; r: Rocket; tick: number }
   | { k: "ray"; ray: Ray }
   | { k: "impact"; z: number; x: number; y: number; who: number; gun: Gun; ux: number; uy: number }
-  | { k: "blast"; token: number; hit: Impact; kind: BlastKind }
+  | { k: "blast"; token: number; hit: Impact; kind: BlastKind; friendlyFire: boolean }
   | { k: "award"; who: number; gift: Gift }
   | { k: "offer"; cell: number; lucky: boolean; tier: number }
   | { k: "drop"; cell: number; tier: number }

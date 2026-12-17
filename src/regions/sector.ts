@@ -276,24 +276,25 @@ export class Sector extends Game {
       this.m.cap++;
     }
   }
-  private detonate(hit: Impact, kind: BlastKind, token: number, remote: boolean) {
-    this.blast = token;
+  private detonate(op: Extract<Action, { k: "blast" }>, remote: boolean) {
+    this.blast = op.token;
     this.areaBlast = true;
     const before = this.events.length;
-    super.explode(hit, kind);
+    super.explode(op.hit, op.kind, op.friendlyFire);
     this.areaBlast = false;
     this.blast = 0;
     // The origin publishes the single shared audiovisual effect.
     if (remote && this.events.length > before && this.events[this.events.length - 1].type === "burst")
       this.events.pop();
   }
-  explode(hit: Impact, kind: BlastKind) {
+  explode(hit: Impact, kind: BlastKind, friendlyFire = this.w.friendlyFire) {
+    // An area might have resumed with a different switch setting before
+    // this blast arrives. Everyone uses the rule at the time of impact.
     const token = ++this.m.serial * this.d.layout.regions.length + this.area;
-    const b = { who: hit.who, tx: hit.tx, ty: hit.ty };
-    this.detonate(b, kind, token, false);
-    this.nearbyAreas(hit.tx, hit.ty, payload(kind).radius + S, (to) =>
-      this.mail.post(to, { k: "blast", token, hit: b, kind }),
-    );
+    const point = { who: hit.who, tx: hit.tx, ty: hit.ty };
+    const op = { k: "blast", token, hit: point, kind, friendlyFire } as const;
+    this.detonate(op, false);
+    this.nearbyAreas(hit.tx, hit.ty, payload(kind).radius + S, (to) => this.mail.post(to, op));
   }
   protected nearby(x: number, y: number, r: number) {
     const visible = super.nearby(x, y, r);
@@ -590,7 +591,7 @@ export class Sector extends Game {
       case "impact":
         return this.hit(op);
       case "blast":
-        return this.detonate(op.hit, op.kind, op.token, true);
+        return this.detonate(op, true);
       case "offer":
         return this.offer(from, op.cell, op.lucky, op.tier);
       case "drop": {

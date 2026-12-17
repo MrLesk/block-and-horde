@@ -1,3 +1,4 @@
+// Version 17 carries friendly fire with each blast and makes Bloater bursts hurt players.
 // Version 16 carries fixed charge lanes, knockback and wall-only dazes across areas.
 // Version 15 lets Lashers strike over one row and marks their hits on both cameras.
 // Version 14 carries the Colossus charge, its locked target and the landing across areas.
@@ -11,4 +12,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 16;
+export const GAME_VERSION = 17;
