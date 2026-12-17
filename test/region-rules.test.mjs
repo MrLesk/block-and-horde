@@ -764,6 +764,75 @@ test("a charging giant remembers the first reinforced layer through a crossing a
   }
 });
 
+test("the charge crosses a player on the area boundary and keeps going after recovery", () => {
+  const h = setup((w) => {
+    w.wave = 10;
+    fighter(w.players[0], 38, 30);
+    fighter(w.players[1], 42, 31);
+    const z = zombie(w, 36, 30, 36, 1);
+    z.kind = COLOSSUS;
+    z.charge = { phase: "rush", target: 48 + 30 * 84 };
+  });
+  let resumed;
+  const hits = [];
+  for (let t = 0; t < 25; t++) {
+    h.step({}, true);
+    for (const s of h.sectors) hits.push(...s.events.filter((e) => e.type === "ouch"));
+    if (!resumed && h.sectors[0].m.out.some((e) => e.op.k === "zombie" && e.op.z.kind === COLOSSUS))
+      resumed = new Game([], 0, h.recovered());
+  }
+  assert.ok(resumed);
+  for (let i = 0; i < 16; i++) resumed.step({});
+  assert.equal(hits.length, 2);
+  for (const w of [h.recovered(), resumed.w]) {
+    const z = w.zombies.find((z) => z.kind === COLOSSUS);
+    assert.equal(z.x, 48);
+    assert.equal(z.charge.phase, "cooldown");
+    assert.deepEqual(
+      w.players.map((p) => p.health),
+      [30, 30],
+    );
+    assert.deepEqual(
+      w.players.map((p) => p.y),
+      [coord(27), coord(34)],
+    );
+    assert.ok(w.players.every((p) => p.knockback?.by === z.id));
+  }
+  assert.ok(h.sectors.every((s) => Object.keys(s.m.holds).length === 0));
+});
+
+test("a thrown player can change areas mid-flight without a second hit or a lost step", () => {
+  const h = setup((w) => {
+    w.wave = 10;
+    fighter(w.players[0], 41, 30);
+    fighter(w.players[1], 68, 12);
+    const z = zombie(w, 40, 24, 36, 1);
+    z.kind = COLOSSUS;
+    z.charge = { phase: "rush", target: 40 + 36 * 84 };
+  });
+  let hits = 0,
+    resumed;
+  for (let t = 0; t < 26; t++) {
+    h.step({}, true);
+    for (const s of h.sectors) hits += s.events.filter((e) => e.type === "ouch").length;
+    const crossing = h.sectors[0].m.out.find((e) => e.op.k === "arrive");
+    if (crossing && !resumed) {
+      assert.equal(crossing.op.p.knockback.age, 1);
+      resumed = new Game([], 0, h.recovered());
+    }
+  }
+  assert.ok(resumed);
+  for (let t = 0; t < 14; t++) resumed.step({});
+  assert.equal(hits, 1);
+  for (const w of [h.recovered(), resumed.w]) {
+    const p = w.players.find((p) => p.id === 1);
+    assert.deepEqual([p.x, p.y, p.health], [coord(44), coord(30), 30]);
+    assert.equal(w.zombies.find((z) => z.kind === COLOSSUS).y, 36);
+  }
+  assert.ok(h.sectors[1].w.players.some((p) => p.id === 1));
+  assert.ok(h.sectors.every((s) => Object.keys(s.m.holds).length === 0));
+});
+
 test("one Colossus impact across the boundary hurts both sides once, even with repeated mail", () => {
   const h = setup((w) => {
     w.wave = 10;
@@ -781,6 +850,8 @@ test("one Colossus impact across the boundary hurts both sides once, even with r
     h.step({}, true);
     for (const s of h.sectors) hits.push(...s.events.filter((e) => e.type === "crash"));
     const w = h.recovered();
+    // Splash damage to nearby walls cannot turn a player hit into a wall stop.
+    assert.equal(w.zombies.find((z) => z.kind === COLOSSUS).charge.phase, "cooldown");
     assert.deepEqual(
       w.players.map((p) => p.health),
       [30, 30],

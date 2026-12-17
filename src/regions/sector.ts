@@ -178,11 +178,16 @@ export class Sector extends Game {
     }
     this.credit = 0;
   }
-  protected groundHit(at: number) {
-    super.groundHit(at);
-    // Each area applies the same impact to its own players and blocks.
-    // Send just the center. Only the area of impact publishes the dust ring.
-    this.nearbyAreas(aimX(at), aimY(at), charge.radius, (to) => this.mail.post(to, { k: "crash", at }));
+  protected groundHit(at: number, by: number, stride = 0) {
+    super.groundHit(at, by, stride);
+    // Each owner handles only its own players. A stride entirely inside
+    // this area costs no traffic, regardless of how many players it hits.
+    const x = aimX(at),
+      y = aimY(at),
+      r = stride ? charge.contact : charge.radius;
+    const b = this.bounds;
+    if (x - r >= b.left * S && x + r < b.right * S && y - r >= b.top * S && y + r < b.bottom * S) return;
+    this.nearbyAreas(x, y, r, (to) => this.mail.post(to, { k: "crash", at, by, stride }));
   }
   protected removeCrate(index: number) {
     const c = this.w.crates[index];
@@ -475,12 +480,19 @@ export class Sector extends Game {
     if (this.w.zombies.some((other) => other.id === z.id)) throw Error("Zombie already owned");
     if (op.back !== undefined) {
       const giant = z.kind === COLOSSUS;
+      // The stride's hit travels before the giant on this same channel.
+      // A player still being thrown must not bounce it back across the seam.
+      const rushing =
+        giant &&
+        (z.charge?.phase === "rush" ||
+          z.charge?.phase === "dazed" ||
+          (z.charge?.phase === "cooldown" && z.charge.turns === charge.cooldown));
       const free = (cell: number) =>
         this.d.tiles[cell] === this.area &&
         !terrain[cell] &&
         !this.barriers[cell] &&
         this.m.holds[cell] === undefined &&
-        !this.w.players.some((p) => playerTile(p) === cell);
+        (rushing || !this.w.players.some((p) => playerTile(p) === cell));
       const small = giant && canFitGiant(i, free) ? this.displaced(i) : undefined;
       if (giant ? !small : !free(i) || this.crowd[i]) {
         const back = { ...z, x: op.back % COLS, y: Math.floor(op.back / COLS), from: op.back };
@@ -617,7 +629,7 @@ export class Sector extends Game {
         return;
       }
       case "crash":
-        return super.groundHit(op.at);
+        return super.groundHit(op.at, op.by, op.stride);
       case "strike": {
         const b = this.barriers[op.tile];
         if (b && tile(b.x, b.y) === op.tile && this.d.at(b.x, b.y) === this.area) this.pressure(b, op.force);

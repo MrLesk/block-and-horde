@@ -1,7 +1,8 @@
 // Fixed strategies that play from Build Time using ordinary Game commands.
 // No free ammo, health, time skips, injected kills or pre-built fortresses.
 import assert from "node:assert/strict";
-import { center } from "../src/infected.ts";
+import { aimX, aimY, charge } from "../src/charge.ts";
+import { center, LASHER } from "../src/infected.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -16,6 +17,7 @@ import {
   idle,
   cleared,
   equipment,
+  variants,
   PISTOL,
   PULSE,
   SHOTGUN,
@@ -34,16 +36,37 @@ const ring = [-1, 0, 1].flatMap((i) => [
   [-2, i],
   [2, i],
 ]);
-const camp = [...ring, [3, 0], [-3, 0], [0, -4], [0, 5]];
+const camp = [...ring, [3, 0, SPIKES], [-3, 0, SPIKES], [0, -4, BLAST_WALL], [0, 5, BLAST_WALL]];
+// Start a second row when Lashers appear. Salvaging and rebuilding
+// three blocks across each side takes several breaks before the first giant.
+const fortifiedCamp = [
+  ...[2, -2, 3, -3].flatMap((d) =>
+    [0, -1, 1].flatMap((k) => [
+      [d, k, FORTIFIED],
+      [k, d, FORTIFIED],
+    ]),
+  ),
+  ...camp,
+];
 
 // Spend the opening 24 planks on a closed ring. Repair damaged blocks
 // before adding spikes and blast walls outside the camp.
 function build(g, p) {
   const wall = g.w.wave && p.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;
-  for (const [i, [x, y]] of camp.entries()) {
-    const slot = i < ring.length ? wall : i < ring.length + 2 ? SPIKES : BLAST_WALL;
-    const c = { ...idle(), slot, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
+  const layout = g.w.wave + 1 >= variants[LASHER].wave ? fortifiedCamp : camp;
+  for (const [x, y, kind] of layout) {
+    const c = { ...idle(), slot: kind ?? wall, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
     const plan = g.plan(p, c);
+    // A build on occupied ground only repairs. Salvage first if we can afford the upgrade.
+    if (
+      kind === FORTIFIED &&
+      plan.existing &&
+      plan.existing.kind !== kind &&
+      p.wood >= equipment[kind].cost
+    ) {
+      const salvage = { ...c, action: 2 };
+      if (!g.plan(p, salvage).error) return salvage;
+    }
     if (!plan.error && (!plan.existing || plan.existing.hp < equipment[plan.existing.kind].hp * 0.75))
       return c;
   }
@@ -102,6 +125,19 @@ function fight(g, p, profile, tick) {
       }
     c.dx = Math.abs(tx - p.x) > 7 ? Math.sign(tx - p.x) : 0;
     c.dy = Math.abs(ty - p.y) > 7 ? Math.sign(ty - p.y) : 0;
+    // Step sideways out of the warning ring before resuming the supply run.
+    for (const z of g.w.zombies) {
+      if (!z.charge || !("target" in z.charge)) continue;
+      const x = aimX(z.charge.target),
+        y = aimY(z.charge.target);
+      if (Math.hypot(x - p.x, y - p.y) > 2 * charge.radius) continue;
+      const vertical = center(z, "x") === x;
+      const delta = vertical ? p.x - x : p.y - y;
+      const dodge = Math.abs(delta) <= charge.radius ? Math.sign(delta) || 1 : 0;
+      c.dx = vertical ? dodge : 0;
+      c.dy = vertical ? 0 : dodge;
+      break;
+    }
   }
   return c;
 }

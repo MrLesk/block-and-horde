@@ -23,7 +23,7 @@ const traits = {
   Ravager: "Fast, with a vicious bite and long claws.",
   Lasher: "Reaches three tiles over one row of walls. Two rows stop it.",
   Bloater: "Bursts on death. Hurts zombies within three tiles.",
-  Colossus: "Dodge or stack two fortified rows. Deal 2× damage while it’s dazed.",
+  Colossus: `Charges ${charge.strides * 2} tiles. Flings you aside. Two fortified rows daze it for 2× damage.`,
 };
 
 function zombies(): Entry[] {
@@ -62,7 +62,7 @@ function describe(item: Item): [string, string] {
     case "barricade":
       return ["Blocks zombies", "Leave a gap to run out for crates."];
     case "fortified":
-      return ["Blocks zombies", "Build one row behind another to stop a Colossus charge."];
+      return ["Blocks zombies", "A Colossus breaks through one row. A second row stops and dazes it."];
     case "spikes":
       return [item.damage + " damage per hit", item.tip + "."];
     case "blastwall":

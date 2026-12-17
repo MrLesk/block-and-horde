@@ -1,4 +1,14 @@
-import { charge, chargeCode, readCharge, validCharge, type Charge } from "./charge.ts";
+import {
+  charge,
+  chargeCode,
+  readCharge,
+  validCharge,
+  type Charge,
+  type Knockback,
+  knockCode,
+  readKnock,
+  validKnock,
+} from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
 import { COLS, ROWS, GRENADE, isSlot, isStructure, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
@@ -34,6 +44,7 @@ const fields = {
     packs: 0,
     rapid: 0,
     lastBite: 0,
+    knockback: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0, charge: 0 },
   walls: { x: 0, y: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
@@ -62,15 +73,16 @@ const isGun = (value: unknown) => isSlot(value) && value !== GRENADE && !isStruc
 export function packWorld(world: World) {
   const packed = { ...world } as unknown as Snapshot;
   for (const { table, columns } of layout) {
-    const source: Record<string, number | Charge | undefined>[] = world[table];
+    const source: Record<string, number | Charge | Knockback | undefined>[] = world[table];
     const rows: Row[] = [];
     for (const entity of source) {
       const row: Row = [];
       for (const column of columns) {
         const value = entity[column];
-        // Omit the optional tail for ordinary zombies.
-        if (column === "charge" && !value) continue;
-        row.push(typeof value === "object" ? chargeCode(value) : (value ?? null));
+        // Omit the optional tails for ordinary zombies and players.
+        if ((column === "charge" || column === "knockback") && !value) continue;
+        if (typeof value === "object") row.push("phase" in value ? chargeCode(value) : knockCode(value));
+        else row.push(value ?? null);
       }
       rows.push(row);
     }
@@ -114,10 +126,11 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     for (const row of rows) {
       if (
         !Array.isArray(row) ||
-        (row.length !== columns.length && !(table === "zombies" && row.length === columns.length - 1))
+        (row.length !== columns.length &&
+          !((table === "zombies" || table === "players") && row.length === columns.length - 1))
       )
         return;
-      const entity: Record<string, number | Charge> = {};
+      const entity: Record<string, number | Charge | Knockback> = {};
       for (let i = 0; i < row.length; i++) {
         const value = row[i],
           name = columns[i];
@@ -126,6 +139,9 @@ export function unpackWorld(packed: Snapshot): World | undefined {
         if (name === "charge") {
           if (entity.kind !== COLOSSUS || !value || !validCharge(value, row[2]! + COLS * row[3]!)) return;
           entity.charge = readCharge(value);
+        } else if (name === "knockback") {
+          if (!value || !validKnock(value)) return;
+          entity.knockback = readKnock(value);
         } else entity[name] = value!;
       }
       entities.push(entity);

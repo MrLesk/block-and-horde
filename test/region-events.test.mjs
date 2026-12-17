@@ -37,7 +37,16 @@ function examples() {
       age: 2,
     },
     { k: "zombie", z: { ...z, kind: COLOSSUS, x: 42, y: 30 }, age: 0 },
-    { k: "crash", at: 41 + 30 * 84 },
+    { k: "crash", at: 41 + 30 * 84, by: z.id, stride: 0 },
+    { k: "crash", at: 42 + 30 * 84, by: z.id, stride: -2 * 84 },
+    {
+      k: "arrive",
+      p: { ...p, knockback: { by: z.id, direction: 3, age: 2 } },
+      held: cell,
+      generation: 51,
+      wave: 10,
+      rest: false,
+    },
     { k: "free", cell, actor: -2 },
     { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
@@ -146,6 +155,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     const bite = { type, who: 2, x: coord(43), y: coord(30), tx: coord(40), ty: coord(30) };
     check(bite, 10);
     check({ ...bite, kind: LASHER }, 10);
+    check({ type, who: 2, x: coord(43), y: coord(30), kind: COLOSSUS }, 6);
   }
   check({ type: "windup", x: 492, y: 372 }, 3);
   check({ type: "crash", x: 504, y: 372 }, 3);

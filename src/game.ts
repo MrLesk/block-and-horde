@@ -4,6 +4,11 @@ import {
   charge,
   chargeCode,
   chargeTarget,
+  fullRun,
+  knockCode,
+  throwX,
+  throwY,
+  type Knockback,
   aimX,
   aimY,
   strideToward,
@@ -240,6 +245,7 @@ export type Player = {
   health: number;
   inv: number;
   lastBite?: number;
+  knockback?: Knockback;
   cool: number;
   slot: Slot;
   gun: Gun;
@@ -827,7 +833,8 @@ export class Game {
   }
   move(p: Player, c: Command) {
     const start = this.indexed ? cell(p) : 0;
-    const step = c.dx && c.dy ? 2 : WALK_STEP;
+    const push = p.knockback;
+    const distance = push && charge.throwSteps[push.age];
     const clear = (x: number, y: number) => {
       for (let u = grid(x - 4); u <= grid(x + 4); u++)
         for (let v = grid(y - 4); v <= grid(y + 4); v++) {
@@ -835,18 +842,40 @@ export class Game {
           if (!inMap(u, v) || terrain[i]) return false;
           // Knockback or a late border update can leave a moving player's
           // edge inside a blocked tile. Allow retreat and sideways movement.
+          const mob = this.crowd[i];
+          // A rush can overlap a player for a few frames. Let them
+          // escape the giant's four tiles, even if a wall cut a throw short.
+          const blocking =
+            mob && !(distance && mob === push?.by) && !(mob > 0 && mob === this.crowd[cell(p)]);
           if (
-            (this.crowd[i] || this.barriers[i]) &&
+            (blocking || this.barriers[i]) &&
             ((u - grid(p.x)) * (x - p.x) > 0 || (v - grid(p.y)) * (y - p.y) > 0)
           )
             return false;
         }
       return true;
     };
-    const x = p.x + c.dx * step,
-      y = p.y + c.dy * step;
-    if (clear(x, p.y)) p.x = x;
-    if (clear(p.x, y)) p.y = y;
+    if (push && distance) {
+      // Use the ordinary collision grid throughout the throw. Moving a
+      // pixel at a time stops at the near edge of a one-tile barricade.
+      for (let n = 0; n < distance; n++) {
+        const x = p.x + throwX[push.direction],
+          y = p.y + throwY[push.direction];
+        if (!clear(x, y)) break;
+        p.x = x;
+        p.y = y;
+      }
+    } else {
+      const step = c.dx && c.dy ? 2 : WALK_STEP;
+      const x = p.x + c.dx * step,
+        y = p.y + c.dy * step;
+      if (clear(x, p.y)) p.x = x;
+      if (clear(p.x, y)) p.y = y;
+    }
+    if (push) {
+      if (push.age + 1 >= charge.remember) delete p.knockback;
+      else p.knockback = { ...push, age: push.age + 1 };
+    }
     if (this.indexed && cell(p) !== start) {
       this.playerCounts[start]--;
       this.playerCounts[cell(p)]++;
@@ -1526,17 +1555,45 @@ export class Game {
     this.strike(wall, z, variants[COLOSSUS].force);
     if (other && z.hp > 0) this.strike(other, z, variants[COLOSSUS].force);
   }
-  // Apply the landing once to the players and blocks owned here. A block
-  // under the impact cannot also be charged for a normal wall swing.
-  protected groundHit(at: number) {
+  // A stride sends players sideways. The final slam throws radially.
+  // Choose the open side if the nearer one is immediately blocked.
+  private throwDirection(p: Player, at: number, by: number, stride: number) {
+    const dx = p.x - aimX(at),
+      dy = p.y - aimY(at);
+    const horizontal = stride ? Math.abs(stride) === 2 * COLS : Math.abs(dx) >= Math.abs(dy);
+    const offset = horizontal ? dx : dy;
+    const first = (horizontal ? 0 : 1) + (offset < 0 || (!offset && p.id % 2) ? 2 : 0);
+    const open = (dir: number) => {
+      for (const n of [S, 2 * S]) {
+        const x = grid(p.x + n * throwX[dir]),
+          y = grid(p.y + n * throwY[dir]);
+        const i = idx(x, y);
+        if (!inMap(x, y) || terrain[i] || this.barriers[i] || (this.crowd[i] && this.crowd[i] !== by))
+          return false;
+      }
+      return true;
+    };
+    // Try the opposite side (bit 1) before changing axes (bit 0).
+    if (open(first)) return first;
+    if (open(first ^ 2)) return first ^ 2;
+    if (open(first ^ 1)) return first ^ 1;
+    return open(first ^ 3) ? first ^ 3 : first;
+  }
+  // Apply only to players owned here. The two-tile footprints of
+  // consecutive strides cover the whole lane without a gap.
+  protected groundHit(at: number, by: number, stride = 0) {
     for (const p of this.w.players) {
-      // A bite in this grace period counts towards the slam instead of
-      // cancelling it or stacking. Spawn, revive and prior slam protection
-      // have no bite attached, so they still block the full hit.
-      if (!p.health || (p.inv && !p.lastBite) || !inSlam(at, p.x, p.y, terrain)) continue;
-      const damage = charge.damage - (p.lastBite ?? 0);
-      if (damage > 0) this.hurt(p, damage, 18);
+      if (!p.health || (p.inv && !p.lastBite) || p.knockback?.by === by) continue;
+      if (stride) {
+        if (Math.abs(p.x - aimX(at)) > charge.contact || Math.abs(p.y - aimY(at)) > charge.contact) continue;
+      } else if (!inSlam(at, p.x, p.y, terrain)) continue;
+      // Count a recent bite toward the same damage total. Spawn and
+      // revive protection still block the whole hit, including the throw.
+      const hit = this.hurt(p, charge.damage - (p.lastBite ?? 0), 18);
+      hit.kind = COLOSSUS;
+      if (p.health) p.knockback = { by, direction: this.throwDirection(p, at, by, stride), age: 0 };
     }
+    if (stride) return;
     for (let i = this.w.walls.length - 1; i >= 0; i--) {
       const wall = this.w.walls[i];
       if (!inSlam(at, coord(wall.x), coord(wall.y), terrain)) continue;
@@ -1550,17 +1607,22 @@ export class Game {
       this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
     }
   }
-  private crash(z: Zombie, at: number) {
-    z.charge = { phase: "dazed" };
-    z.delay = charge.recovery;
-    this.groundHit(at);
+  private crash(z: Zombie, at: number, stop: "wall" | "distance" | "crowd") {
+    // Only a wall that stops the rush can daze the giant. A hit or a
+    // miss keeps the ordinary turn delay set by horde, even if the
+    // slam damages nearby blocks or it broke a row along the way.
+    if (stop === "wall") {
+      z.charge = { phase: "dazed" };
+      z.delay = charge.recovery;
+    } else z.charge = { phase: "cooldown", turns: charge.cooldown };
+    this.groundHit(at, z.id);
     this.events.push({ type: "crash", x: aimX(at), y: aimY(at) });
   }
-  private rush(z: Zombie, targets: Player[], lane: Lane) {
+  private rush(z: Zombie, lane: Lane) {
     const start = idx(z.x, z.y);
     const stride = strideToward(start, lane.target);
     const step = start + stride;
-    if (!canFitGiant(step, (i) => !terrain[i])) return this.crash(z, start);
+    if (!canFitGiant(step, (i) => !terrain[i])) return this.crash(z, start, "wall");
 
     // Check ranks in travel order, not array order. Two blocks abreast
     // are one layer even when moving left or up. A rush spends its one
@@ -1578,14 +1640,16 @@ export class Game {
       if (fortified && pierced) {
         // Land short. The second layer takes the slam, but someone
         // standing immediately behind it is outside the impact radius.
-        return this.crash(z, start + rank * ahead);
+        return this.crash(z, start + rank * ahead, "wall");
       }
       if (a?.kind === BLAST_WALL || b?.kind === BLAST_WALL) {
         // Let the fuse run. A single explosive trap cannot cancel the
         // rush, but its explosion can still kill the giant.
-        if (lane.phase === "breach") return this.crash(z, step);
+        // The first explosion can light the next rank in the same stride.
+        // Wait for that chain. A fresh, unlit replacement still blocks it.
+        if (lane.phase === "breach" && !a?.fuse && !b?.fuse) return this.crash(z, step, "wall");
         for (const wall of [a, b]) if (wall?.kind === BLAST_WALL) this.strike(wall, z, charge.force, true);
-        z.charge = { phase: "breach", target: lane.target, ...(pierced && { pierced }) };
+        z.charge = { ...lane, phase: "breach", ...(pierced && { pierced }) };
         z.delay = equipment[BLAST_WALL].fuse + 1;
         return;
       }
@@ -1599,24 +1663,19 @@ export class Game {
       }
     }
 
-    // Stop one stride short and bring the fists down on the marked spot.
-    // Anyone intercepting the rush takes the slam there instead.
-    if (
-      step === lane.target ||
-      targets.some(
-        (p) => p.id && p.health && Math.abs(p.x - aimX(step)) <= S + 4 && Math.abs(p.y - aimY(step)) <= S + 4,
-      )
-    )
-      return this.crash(z, step);
+    // Bodies do not end a charge. Move the entire footprint before the
+    // impact so the last stride also crosses into its destination area.
     this.giantStep(z, step);
-    if (idx(z.x, z.y) !== step) return this.crash(z, step);
-    z.charge = { phase: "rush", target: lane.target, ...(pierced && { pierced }) };
+    if (idx(z.x, z.y) !== step) return this.crash(z, step, "crowd");
+    if (step === lane.target) return this.crash(z, step, lane.wall ? "wall" : "distance");
+    this.groundHit(step, z.id, stride);
+    z.charge = { ...lane, phase: "rush", ...(pierced && { pierced }) };
     z.delay = charge.stride;
   }
   private giantPath?: ColossusPath;
   private stomp(z: Zombie, targets: Player[]) {
     const state = z.charge;
-    if (state && "target" in state) return this.rush(z, targets, state);
+    if (state && "target" in state) return this.rush(z, state);
     if (state) {
       const turns = state.phase === "dazed" ? charge.cooldown : state.turns;
       if (turns === 1) delete z.charge;
@@ -1639,7 +1698,7 @@ export class Game {
       if (!state && z.from !== idx(z.x, z.y)) {
         const at = chargeTarget(z, targets, terrain);
         if (at !== undefined) {
-          z.charge = { phase: "windup", target: at };
+          z.charge = { phase: "windup", target: at, ...(!fullRun(idx(z.x, z.y), at) && { wall: true }) };
           z.delay = charge.windup;
           this.events.push({ type: "windup", x: center(z, "x"), y: center(z, "y") });
           return;
@@ -1744,6 +1803,7 @@ export class Game {
   }
   protected hurt(p: Player, damage: number, grace: number, tx?: number, ty?: number) {
     p.health = Math.max(0, p.health - damage);
+    if (!p.health && p.knockback) delete p.knockback;
     p.inv = grace;
     if (p.lastBite) delete p.lastBite;
     // Keep the source of the accepted attack. The closest zombie on a
@@ -1812,10 +1872,11 @@ export class Game {
         continue;
       }
       const command = frame[p.id] ?? idle();
+      const thrown = p.knockback && p.knockback.age < charge.throwSteps.length;
       this.control(p, command);
       // Only confirmed movement can win a shared pickup. The next player
       // sees the remaining crates, even when both arrive on the same tick.
-      if (command.dx || command.dy) this.collect(p);
+      if (thrown || command.dx || command.dy) this.collect(p);
     }
     this.resolveExplosives();
     this.indexed = false;
@@ -1909,6 +1970,7 @@ export function checksum(w: World) {
     add(p.health);
     add(p.inv);
     if (p.lastBite) add(p.lastBite);
+    if (p.knockback) add(knockCode(p.knockback));
     add(p.cool);
     add(p.slot);
     add(p.gun);

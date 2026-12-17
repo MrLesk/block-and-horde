@@ -35,7 +35,8 @@ function lane(dx = 1, dy = 0, players = 1) {
   g.step({});
   assert.equal(z.charge, undefined);
   for (let i = 0; i < variants[COLOSSUS].stepTicks; i++) g.step({});
-  assert.deepEqual(z.charge, { phase: "windup", target: center });
+  const end = center + 2 * (dx + dy * COLS);
+  assert.deepEqual(z.charge, { phase: "windup", target: end });
   assert.equal(g.events.filter((e) => e.type === "windup").length, 1);
   assert.equal(z.delay, charge.windup);
   // One rank is a line perpendicular to the rush, both tiles across.
@@ -44,7 +45,7 @@ function lane(dx = 1, dy = 0, players = 1) {
       y = z.y + Number(dy > 0) + n * dy;
     for (const side of [0, 1]) g.place(x + side * Math.abs(dy), y + side * Math.abs(dx), kind, 1);
   };
-  return { g, z, p: g.w.players[0], row };
+  return { g, z, p: g.w.players[0], row, end };
 }
 function run(g, z, action = () => ({})) {
   const events = [];
@@ -56,32 +57,34 @@ function run(g, z, action = () => ({})) {
       for (const offset of wideCells) assert.equal(g.crowd[z.x + z.y * COLS + offset], z.id);
       for (const b of g.w.walls) assert.notEqual(g.crowd[b.x + b.y * COLS], z.id);
     }
-    if (z.charge?.phase === "dazed") break;
+    if (g.events.some((e) => e.type === "crash")) break;
   }
   assert.equal(events.filter((e) => e.type === "crash").length, z.hp > 0 ? 1 : 0);
   return events;
 }
 
 test("a Colossus locks one lane, gives time to sidestep and never tracks the dodge", () => {
-  const { g, z, p } = lane();
+  const { g, z, p, end } = lane();
   const start = z.x;
   const events = run(g, z, (i) => {
     if (i < charge.windup) assert.equal(z.x, start);
     assert.equal(z.y, 30);
-    assert.equal(z.charge.target, center);
+    assert.equal(z.charge.target, end);
     return i >= 15 && i < 30 ? { 1: { ...idle(), dy: 1 } } : {};
   });
   assert.equal(p.health, 100);
   assert.ok(p.y - aimY(center) > charge.radius);
-  assert.equal(z.x, 40);
+  assert.deepEqual(z.charge, { phase: "cooldown", turns: charge.cooldown });
+  assert.equal(z.x, 44);
   assert.deepEqual(
     events.filter((e) => e.type === "crash"),
-    [{ type: "crash", x: aimX(center), y: aimY(center) }],
+    [{ type: "crash", x: aimX(end), y: aimY(end) }],
   );
 });
 
-test("charge lands once on everyone in range, respects protection and leaves time to counterattack", () => {
-  const { g, z, p } = lane(1, 0, 5);
+test("a charge hits everyone in range once and leaves the Colossus at normal strength", () => {
+  const { g, z, p, end } = lane(1, 0, 5);
+  for (const q of g.w.players) q.x = aimX(end);
   const [, edge, safe, shield, down] = g.w.players;
   edge.y += charge.radius;
   safe.y += charge.radius + 1;
@@ -94,8 +97,48 @@ test("charge lands once on everyone in range, respects protection and leaves tim
   );
   assert.equal(events.filter((e) => e.type === "ouch").length, 2);
   assert.equal(events.filter((e) => e.type === "down").length, 1);
-  assert.equal(z.delay, charge.recovery);
+  assert.deepEqual(z.charge, { phase: "cooldown", turns: charge.cooldown });
+  assert.equal(z.delay, variants[COLOSSUS].stepTicks);
   assert.equal(p.inv, 18);
+  g.damageZombie(z, 8, p);
+  assert.equal(z.hp, variants[COLOSSUS].hp - 8);
+  // Even a perfectly aligned player can't bait a second immediate rush.
+  for (let i = 0; i < charge.cooldown; i++) {
+    for (const person of g.w.players) Object.assign(person, { x: (z.x + 7) * S, y: aimY(end) });
+    const before = z.x;
+    const delay = z.delay;
+    for (let t = 0; t < delay; t++) g.step({});
+    assert.equal(z.x, before + 2);
+    assert.ok(!g.events.some((e) => e.type === "windup"));
+  }
+  for (const person of g.w.players) Object.assign(person, { x: (z.x + 7) * S, y: aimY(end) });
+  for (let i = 0; i < variants[COLOSSUS].stepTicks; i++) g.step({});
+  assert.equal(z.charge.phase, "windup");
+});
+
+test("after throwing a player the Colossus walks again on its next ordinary turn", () => {
+  const { g, z, p } = lane();
+  p.x -= 2 * S;
+  run(g, z);
+  // A new host or camera can join between the landing and the next step.
+  const resumed = new Game([], 0, unpackWorld(packWorld(g.w)));
+  assert.deepEqual(zombie(z.id, zombieRow(z, 230), 230), z);
+  for (const game of [g, resumed]) {
+    for (let i = 1; i < variants[COLOSSUS].stepTicks; i++) game.step({});
+    assert.equal(game.w.players[0].health, 100 - charge.damage);
+    game.step({});
+    assert.equal(game.w.players[0].health, 100 - charge.damage);
+    assert.notEqual(game.w.zombies[0].x + game.w.zombies[0].y * COLS, center + 2);
+    assert.deepEqual(game.w.zombies[0].charge, { phase: "cooldown", turns: charge.cooldown - 1 });
+  }
+});
+
+test("only a wall that stops the charge opens the three-second double damage window", () => {
+  const { g, z, p, row } = lane();
+  row(3);
+  row(4);
+  run(g, z);
+  assert.equal(z.delay, charge.recovery);
   g.damageZombie(z, 8, p);
   assert.equal(z.hp, variants[COLOSSUS].hp - 16);
   const x = z.x;
@@ -103,20 +146,11 @@ test("charge lands once on everyone in range, respects protection and leaves tim
     g.step({});
     assert.equal(z.x, x);
     assert.equal(z.charge.phase, "dazed");
-    assert.equal(p.health, 30);
   }
-  // Even a perfectly aligned player can't bait a second immediate rush.
-  for (let i = 0; i < charge.cooldown; i++) {
-    for (const person of g.w.players) person.x = (z.x + 7) * S;
-    const before = z.x;
-    const delay = z.delay;
-    for (let t = 0; t < delay; t++) g.step({});
-    assert.equal(z.x, before + 2);
-    assert.ok(!g.events.some((e) => e.type === "windup"));
-  }
-  for (const person of g.w.players) person.x = (z.x + 7) * S;
-  for (let i = 0; i < variants[COLOSSUS].stepTicks; i++) g.step({});
-  assert.equal(z.charge.phase, "windup");
+  g.step({});
+  assert.deepEqual(z.charge, { phase: "cooldown", turns: charge.cooldown - 1 });
+  g.damageZombie(z, 8, p);
+  assert.equal(z.hp, variants[COLOSSUS].hp - 24);
 });
 
 test("a small bite cannot cancel a slam, stack with it or hide protection from a second slam", () => {
@@ -125,9 +159,9 @@ test("a small bite cannot cancel a slam, stack with it or hide protection from a
   assert.equal(p.health, 90);
   const resumed = new Game([], 0, unpackWorld(packWorld(g.w)));
   for (const game of [g, resumed]) {
-    game.groundHit(center);
+    game.groundHit(center, game.w.zombies[0].id);
     assert.equal(game.w.players[0].health, 30);
-    game.groundHit(center);
+    game.groundHit(center, game.w.zombies[0].id);
     assert.equal(game.w.players[0].health, 30);
   }
   for (let i = 0; i < 18; i++) g.step({});
@@ -148,7 +182,20 @@ test("a charge tears through wood, spikes, a blast trap and a single double-widt
   assert.equal(events.filter((e) => e.type === "burst").length, 2);
   assert.equal(z.hp, variants[COLOSSUS].hp - 2 * equipment[SPIKES].damage - 2 * equipment[BLAST_WALL].damage);
   assert.equal(p.health, 100 - charge.damage);
-  assert.equal(z.x, 40);
+  assert.equal(z.charge.phase, "cooldown");
+  assert.equal(z.x, 44);
+});
+
+test("back-to-back blast traps can hurt a charge without stopping it", () => {
+  const { g, z, p, row, end } = lane();
+  row(3, BLAST_WALL);
+  row(4, BLAST_WALL);
+  const events = run(g, z);
+  assert.equal(events.filter((e) => e.type === "burst").length, 4);
+  assert.equal(z.hp, variants[COLOSSUS].hp - 4 * equipment[BLAST_WALL].damage);
+  assert.equal(z.x + z.y * COLS, end);
+  assert.equal(z.charge.phase, "cooldown");
+  assert.equal(p.health, 100 - charge.damage);
 });
 
 test("two fortified layers catch the rush in every direction, within a stride or between strides", () => {
@@ -171,6 +218,7 @@ test("two fortified layers catch the rush in every direction, within a stride or
       p.y = (z.y + 1) * S + dy * ((second + 1) * S + 5);
       const events = run(g, z);
       assert.equal(p.health, 100);
+      assert.equal(z.charge.phase, "dazed");
       assert.equal(events.filter((e) => e.type === "break").length, 2);
       assert.deepEqual(
         g.w.walls.map((b) => b.hp),
@@ -180,16 +228,153 @@ test("two fortified layers catch the rush in every direction, within a stride or
     }
 });
 
-test("the first fighter in the lane can intercept the slam and save the original target", () => {
-  const { g, z, p } = lane(1, 0, 2);
-  const friend = g.w.players[1];
-  friend.x = aimX(center - 6);
+test("running through several players throws each once and never shortens the charge", () => {
+  const { g, z, end } = lane(1, 0, 4);
+  const players = g.w.players;
+  for (let i = 0; i < players.length; i++) players[i].x = aimX(center + 2 - 2 * i);
   const events = run(g, z);
   assert.deepEqual(
     events.filter((e) => e.type === "crash"),
-    [{ type: "crash", x: friend.x, y: friend.y }],
+    [{ type: "crash", x: aimX(end), y: aimY(end) }],
   );
-  assert.equal(friend.health, 30);
+  assert.equal(z.x, 44);
+  assert.equal(z.charge.phase, "cooldown");
+  assert.equal(events.filter((e) => e.type === "ouch").length, players.length);
+  for (const q of players) {
+    assert.equal(q.health, 100 - charge.damage);
+    assert.equal(q.knockback.by, z.id);
+  }
+  for (let i = 0; i < charge.throwSteps.length; i++) g.step({});
+  for (const [i, q] of players.entries()) {
+    assert.equal(Math.abs(q.y - aimY(center)) + Math.abs(q.x - aimX(end - 2 * i)), 3 * S);
+  }
+});
+
+test("all four charges travel twelve tiles past a close target and throw sideways for six ticks", () => {
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const { g, z, p, end, row } = lane(dx, dy);
+    const start = z.x + z.y * COLS;
+    const target = start + 6 * (dx + dy * COLS);
+    Object.assign(p, { x: aimX(target), y: aimY(target) });
+    assert.equal(chargeTarget(z, [p], terrain), end);
+    row(3);
+    const events = run(g, z);
+    assert.equal(z.x + z.y * COLS, start + 12 * (dx + dy * COLS));
+    assert.equal(z.charge.phase, "cooldown");
+    assert.equal(g.w.walls.length, 0);
+    assert.equal(p.health, 100 - charge.damage);
+    assert.equal(events.filter((e) => e.type === "ouch").length, 1);
+    assert.equal(Math.abs(p.x - aimX(target)), 3 * S * Math.abs(dy));
+    assert.equal(Math.abs(p.y - aimY(target)), 3 * S * Math.abs(dx));
+    const x = p.x;
+    g.step({ 1: { ...idle(), dx: 1 } });
+    assert.equal(p.x, x + 3);
+  }
+});
+
+test("after a long breach a returning player cannot be hit twice by the same run", () => {
+  const { g, z, p, row, end } = lane();
+  p.x = aimX(center - 6);
+  row(7, BLAST_WALL);
+  row(9, BLAST_WALL);
+  let reentered = false;
+  const events = run(g, z, () => {
+    if (p.knockback && !p.inv && !reentered) {
+      reentered = true;
+      p.x = aimX(end);
+      p.y = aimY(end);
+    }
+    return {};
+  });
+  assert.ok(reentered);
+  assert.equal(events.filter((e) => e.type === "ouch").length, 1);
+  assert.equal(p.health, 100 - charge.damage);
+  assert.equal(z.x, 44);
+});
+
+test("a throw stops at a one-block wall and never forces the player through it", () => {
+  const { g, z, p } = lane();
+  // Player 1 goes up from the center. Leave room for two tiles of flight.
+  g.place(42, 27);
+  g.place(43, 27);
+  run(g, z);
+  for (let i = 0; i < charge.throwSteps.length; i++) g.step({});
+  assert.equal(p.y, 28 * S + 4);
+  assert.equal(p.health, 100 - charge.damage);
+  g.step({ 1: { ...idle(), dy: 1 } });
+  assert.equal(p.y, 28 * S + 7);
+});
+
+test("a player who takes the charge before the second fortified line is thrown only once", () => {
+  const { g, z, p, row } = lane(1, 0, 2);
+  row(1);
+  row(7);
+  const friend = g.w.players[1];
+  friend.x = aimX(center - 4);
+  const events = run(g, z);
+  assert.equal(p.health, 100);
+  assert.equal(friend.health, 100 - charge.damage);
+  assert.equal(events.filter((e) => e.type === "ouch").length, 1);
+  assert.equal(z.charge.phase, "dazed");
+  assert.ok(friend.knockback);
+});
+
+test("a protected player and a downed teammate do not block the lane", () => {
+  const { g, z, end } = lane(1, 0, 3);
+  const [a, b, c] = g.w.players;
+  a.inv = 200;
+  b.health = 0;
+  b.x = aimX(center - 4);
+  c.x = aimX(end);
+  run(g, z);
+  assert.equal(z.x + z.y * COLS, end);
+  assert.equal(a.health, 100);
+  assert.equal(a.knockback, undefined);
+  assert.equal(b.health, 0);
+  assert.equal(b.knockback, undefined);
+  assert.equal(c.health, 100 - charge.damage);
+});
+
+test("a charge can end early at solid scenery, even if the player already dodged", () => {
+  const { z, p } = lane();
+  // Put a solid obstacle at x=38, y=14. The last open two-tile step is y=12.
+  const at = 38 + 4 * COLS;
+  const wall = terrain.slice();
+  wall.fill(0);
+  wall[38 + 14 * COLS] = 1;
+  const target = chargeTarget({ ...z, x: 38, y: 4 }, [{ ...p, x: aimX(at), y: aimY(at + 6 * COLS) }], wall);
+  assert.equal(target, at + 8 * COLS);
+  // A real charge heading for the arena edge must not wrap into the next row.
+  const game = new Game([1], 17);
+  Object.assign(game.w, { wave: 10, intermission: 0, spawning: 1 });
+  Object.assign(game.w.players[0], { x: aimX(78 + 30 * COLS), y: aimY(center), inv: 0 });
+  game.spawnAt(70 + 30 * COLS, game.w.nextId++, game.w.spawned++, COLOSSUS);
+  const big = game.w.zombies[0];
+  big.delay = 1;
+  for (let i = 0; i <= variants[COLOSSUS].stepTicks; i++) game.step({});
+  assert.deepEqual(big.charge, { phase: "windup", target: 80 + 30 * COLS, wall: true });
+  const resumed = new Game([], 0, unpackWorld(packWorld(game.w)));
+  for (const instance of [game, resumed]) {
+    const boss = instance.w.zombies[0];
+    run(instance, boss, (i) => (i < 20 ? { 1: { ...idle(), dy: 1 } } : {}));
+    assert.equal(boss.x, 80);
+    assert.equal(instance.w.players[0].health, 100);
+    assert.equal(boss.charge.phase, "dazed");
+  }
+});
+
+test("another giant blocking the lane is not a wall", () => {
+  const { g, z, p } = lane();
+  g.spawnAt(center - 6, g.w.nextId++, g.w.spawned++, COLOSSUS);
+  g.w.zombies[1].delay = 120;
+  run(g, z);
+  assert.equal(z.x, 34);
+  assert.equal(z.charge.phase, "cooldown");
   assert.equal(p.health, 100);
 });
 
@@ -238,9 +423,22 @@ test("an interrupted charge causes no phantom slam, and spikes can kill the gian
   }
 });
 
+test("aiming and hitting use the same edge of the lane", () => {
+  const { g, z, p, end } = lane(1, 0, 2);
+  const other = g.w.players[1];
+  p.x = other.x = aimX(center - 4);
+  p.y += charge.contact;
+  other.y = p.y + 1;
+  assert.equal(chargeTarget(z, [p], terrain), end);
+  assert.equal(chargeTarget(z, [other], terrain), undefined);
+  run(g, z);
+  assert.equal(p.health, 100 - charge.damage);
+  assert.equal(other.health, 100);
+});
+
 test("solid scenery, fake player hints and off-axis players never start a charge", () => {
-  const { z, p } = lane();
-  assert.equal(chargeTarget(z, [p], terrain), center);
+  const { z, p, end } = lane();
+  assert.equal(chargeTarget(z, [p], terrain), end);
   assert.equal(chargeTarget(z, [{ ...p, id: 0 }], terrain), undefined);
   assert.equal(chargeTarget(z, [{ ...p, health: 0 }], terrain), undefined);
   assert.equal(chargeTarget(z, [{ ...p, y: p.y + 2 * S }], terrain), undefined);
@@ -248,14 +446,15 @@ test("solid scenery, fake player hints and off-axis players never start a charge
   solid[36 + 31 * COLS] = 1;
   assert.equal(chargeTarget(z, [p], solid), undefined);
   const other = { ...p, id: 2, x: p.x - 2 * S };
-  assert.equal(chargeTarget(z, [p, other], terrain), center - 2);
-  assert.equal(chargeTarget(z, [other, p], terrain), center - 2);
+  assert.equal(chargeTarget(z, [p, other], terrain), end);
+  assert.equal(chargeTarget(z, [other, p], terrain), end);
 });
 
 test("snapshots and display rows keep the exact phase and breach across a clock change", () => {
   const { g, z, row } = lane();
   row(1);
   row(5, BLAST_WALL);
+  row(7);
   const phases = new Set();
   for (let i = 0; i < 150; i++) {
     const current = z.charge;

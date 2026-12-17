@@ -136,7 +136,7 @@ test("a charging giant and its warning stay visible during a delayed handoff", (
       if (!warned) continue;
       assert.ok(giant?.charge, "lost the warning at the border");
       if (giant.charge.phase === "dazed") landed = true;
-      else assert.equal(giant.charge.target, 46 + 30 * COLS);
+      else assert.equal(giant.charge.target, 50 + 30 * COLS);
     }
     assert.ok(warned && landed);
     for (const owner of l.owners) {
@@ -150,6 +150,44 @@ test("a charging giant and its warning stay visible during a delayed handoff", (
       assert.equal(w.zombies[0].charge.phase, "dazed");
     }
   }
+});
+
+test("a last stride across a delayed area border keeps the giant visible and hits both sides once", () => {
+  const l = new Lab(10, "split", {
+    live: false,
+    regions: 2,
+    rtt: 6,
+    jitter: 2,
+    edit(w) {
+      Object.assign(w, { wave: 10, peak: 10, intermission: 0, walls: [], spawning: 1 });
+      Object.assign(w.players[0], { x: coord(38), y: coord(30), inv: 0 });
+      Object.assign(w.players[1], { x: coord(42), y: coord(30), inv: 0 });
+      const game = new Game([], 0, w);
+      game.spawnAt(28 + 30 * COLS, w.nextId++, w.spawned++, COLOSSUS);
+      w.zombies[0].delay = 26;
+    },
+  });
+  let warned = false,
+    landed = false;
+  for (let i = 0; i < 165; i++) {
+    l.play(() => idle());
+    const z = l.views.get(1)?.w.zombies.find((z) => z.kind === COLOSSUS);
+    if (z?.charge?.phase === "windup") warned = true;
+    if (!warned || landed) continue;
+    assert.ok(z, "lost the Colossus on its last stride");
+    if (z.charge.phase === "cooldown") {
+      assert.equal(z.x, 42);
+      landed = true;
+    } else assert.equal(z.charge.target, 42 + 30 * COLS);
+  }
+  assert.ok(warned && landed);
+  const w = l.recover();
+  assert.deepEqual(
+    w.players.filter((p) => p.id <= 2).map((p) => p.health),
+    [30, 30],
+  );
+  assert.equal(w.zombies.length, 1);
+  assert.equal(w.zombies[0].x, 42);
 });
 
 test("a region with no reachable standby freezes while an unrelated fight keeps advancing", () => {

@@ -76,7 +76,10 @@ try {
       if (item.name === "Lasher") assert.match(await page.textContent(".caption p"), /one row.*two rows/i);
       if (item.name === "Colossus") {
         assert.match(await page.textContent(".caption span"), new RegExp(charge.damage + " charge"));
-        assert.match(await page.textContent(".caption p"), /two fortified rows/i);
+        assert.match(
+          await page.textContent(".caption p"),
+          /charges 12 tiles.*flings.*two fortified rows.*2× damage/i,
+        );
       }
       if ("icon" in item) {
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);

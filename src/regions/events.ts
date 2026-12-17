@@ -110,7 +110,7 @@ function writeAction(b: Writer, op: Action) {
   b.byte(kinds.indexOf(op.k));
   switch (op.k) {
     case "arrive": {
-      b.uint(op.p.id);
+      b.uint(op.p.id * 2 + Number(!!op.p.knockback));
       for (const value of playerRow(op.p, 0, op.sample, op.generation)) b.int(value);
       b.uint((op.back ?? -1) + 1)
         .uint(op.held)
@@ -198,7 +198,7 @@ function writeAction(b: Writer, op: Action) {
       }
       break;
     case "crash":
-      b.uint(op.at);
+      b.uint(op.at).uint(op.by).int(op.stride);
       break;
     case "strike":
       b.uint(op.tile).uint(op.force);
@@ -243,8 +243,9 @@ function readAction(r: Reader): Action {
   const k = kinds[r.byte()];
   switch (k) {
     case "arrive": {
-      const id = r.uint(0xffffffff),
-        row = Array.from({ length: PLAYER_FIELDS }, () => r.int());
+      const tag = r.uint(0x1ffffffff),
+        id = Math.floor(tag / 2),
+        row = Array.from({ length: PLAYER_FIELDS + (tag & 1) }, () => r.int());
       valid(id * 8 + PLAYER, row);
       const back = r.uint(W * H) - 1;
       return {
@@ -381,8 +382,11 @@ function readAction(r: Reader): Action {
     }
     case "crash": {
       const at = r.uint(maxCell);
-      if (!validLanding(at)) throw Error("Invalid landing");
-      return { k, at };
+      const by = r.uint(0xffffffff),
+        stride = r.int();
+      if (!validLanding(at) || !by || (stride && Math.abs(stride) !== 2 && Math.abs(stride) !== 2 * COLS))
+        throw Error("Invalid landing");
+      return { k, at, by, stride };
     }
     case "strike":
       return { k, tile: r.uint(maxCell), force: r.uint() };

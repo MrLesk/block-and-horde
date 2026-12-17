@@ -1,5 +1,5 @@
 import { charge, aimX, aimY, readCharge, strideToward } from "../charge.ts";
-import { COLOSSUS } from "../infected.ts";
+import { COLOSSUS, variants } from "../infected.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
 import { type Directory, intersects, distance, type Rect, MAX_REGIONS } from "./layout.ts";
@@ -310,19 +310,18 @@ function sample(
   }
   lens.shown = { tick, actor, generation, offset };
   // A batched update can skip the last stride before a transfer.
-  // Keep the warning visible for up to eight steps after the crossing
-  // is due, without adding any actor to the simulation.
+  // Include the landing tile. The new owner can take longer to publish
+  // a stationary giant than a moving one. Only the camera retains it.
   const keepCharge = (a: number[]) => {
     const at = a[0],
       lane = readCharge(a[7]);
     if (home.rest || outside(at % COLS, Math.floor(at / COLS)) || !("target" in lane)) return false;
     const stride = strideToward(at, lane.target);
     let due = a[3];
-    for (let step = 1; step < charge.strides; step++) {
+    for (let step = 1; step <= charge.strides; step++) {
       const i = at + step * stride;
-      if (i === lane.target) break;
       if (d.tiles[i] !== d.tiles[at]) {
-        if (tick - due >= 8) return false;
+        if (tick - due >= (i === lane.target ? variants[COLOSSUS].stepTicks : 8)) return false;
         return !lens.events.some(
           (e) =>
             (e.type === "crash" || (e.type === "kill" && e.kind === COLOSSUS)) &&
@@ -330,6 +329,7 @@ function sample(
             Math.abs(e.y - aimY(i)) <= 4 * S,
         );
       }
+      if (i === lane.target) break;
       due += charge.stride;
     }
     return false;

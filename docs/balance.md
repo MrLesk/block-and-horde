@@ -8,23 +8,18 @@ Run these commands from the project root on Node 24. They run locally without br
 
 ```sh
 npm run bench:balance
-npm run bench:balance -- --against=docs/benchmarks/balance-before.json
-npm run bench:balance -- --players=10,100 --profiles=kit --waves=4 --seconds=180 --against=docs/benchmarks/balance-groups-before.json
-```
-
-For the next change, use the same commands with [the earlier results](benchmarks/balance.json) or [the earlier large groups](benchmarks/balance-groups.json) as the reference. These measurements predate single-square defenses. You can also save a new reference and inspect individual waves.
-
-```sh
 npm run bench:balance -- --out=tmp/reference.json
 npm run bench:balance -- --against=tmp/reference.json --out=tmp/candidate.json --details=tmp/waves.json
 ```
+
+The [earlier measurements](benchmarks/balance.json) predate single-square defenses. The current players react to Colossus charges. Record a fresh reference with the same strategies on both builds before comparing them.
 
 The [test](../test/balance.mjs) starts a new game with the normal opening defenses, ammo and wood. It plays every step of Build Time and every break. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
 
 | Strategy | What the players do |
 | --- | --- |
 | `pistol` | Stay at spawn and hold Space with the starting pistol. |
-| `fort` | Do the same, with one player building and repairing a camp during breaks. |
+| `fort` | Do the same, with one player building and repairing a camp during breaks. When Lashers appear, start replacing single blocks with two fortified rows on each side. |
 | `pulse` | Use Pulse every wave, then fall back to the pistol when it runs dry. |
 | `kit` | Use Space, change equipment as crowds approach and throw grenades into groups. |
 | `camp` | Use the same equipment decisions as `kit` and the same builder as `fort`. |
@@ -33,7 +28,7 @@ The [test](../test/balance.mjs) starts a new game with the normal opening defens
 | `loot` | Use the same weapons and aim as `kit`. One player runs for nearby gold crates and tries to return to the center. |
 | `manual-loot` | Try the same supply runs with manual aim. |
 
-The player collecting crates looks for one within 16 cells when the boost has a second or less left, or when health drops to 50 or less. That player skips crates too far away to reach in time. Running straight toward a crate can leave the player stuck behind a wall or a group of zombies. On builds without drops, the two strategies stay at the starting position.
+The player collecting crates looks for one within 16 cells when the boost has a second or less left, or when health drops to 50 or less. That player skips crates too far away to reach in time. Running straight toward a crate can leave the player stuck behind a wall or a group of zombies. On seeing a nearby charge warning, the runner tries to step sideways before continuing toward the crate. The stationary players stay at spawn even when a Colossus charges.
 
 The default comparison uses one, two and four players with seeds 1, 42 and 12345. Each team stops on defeat, after 18 clears or after 90 seconds of combat in one wave. A timeout counts only the waves already cleared. The time limit belongs to the test. Real matches are endless.
 

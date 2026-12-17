@@ -1,9 +1,11 @@
 import type { Rescue } from "./spectate.ts";
+import { charge, readKnock } from "../charge.ts";
 import { type Effect, type Player, W, H } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, writeRow, readRows, type Rows } from "./codec.ts";
 import {
   CAMERA_FIELDS,
+  PLAYER_FIELDS,
   player,
   valid,
   initial,
@@ -241,21 +243,25 @@ export class VisualSender {
   private rescue?: Rescue;
   encode(tag: number, c: CameraSample) {
     const t = Math.max(this.tick, c.tick);
-    // The low bit announces a changed marker. No extra bytes in combat
-    // while everyone is alive or the same friend is waiting for help.
+    // Reserve the low bits for a changed rescue marker and the local
+    // throw. Normal movement costs no additional bytes in combat.
+    // After landing only the simulation needs to remember who hit us.
+    const impact = c.me[PLAYER_FIELDS];
+    const airborne = impact && readKnock(impact).age < charge.throwSteps.length;
     const changed =
       c.rescue?.id !== this.rescue?.id || c.rescue?.x !== this.rescue?.x || c.rescue?.y !== this.rescue?.y;
     const out = new Writer(256)
       .byte(tag)
       .uint(t)
       .uint(c.wave)
-      .uint(2 * c.rest + Number(changed));
+      .uint(4 * c.rest + (airborne ? 2 : 0) + Number(changed));
     if (changed) {
       this.rescue = c.rescue;
       out.uint(c.rescue?.id ?? 0);
       if (c.rescue) out.uint(c.rescue.x).uint(c.rescue.y);
     }
     for (let i = 0; i < CAMERA_FIELDS; i++) out.int(c.me[i]);
+    if (airborne) out.uint(impact);
     // Live players pay no extra bytes. The local row stays the viewer's
     // own, including during a revive far away from the spectated player.
     if (!c.me[5]) {
@@ -359,7 +365,7 @@ export class VisualReceiver {
     if (t < this.tick) throw Error("View went backwards");
     this.wave = r.uint();
     const rest = r.uint();
-    this.rest = Math.floor(rest / 2);
+    this.rest = Math.floor(rest / 4);
     if (rest % 2) {
       const id = r.uint(0xffffffff);
       if (id === this.id) throw Error("Invalid rescue target");
@@ -367,6 +373,7 @@ export class VisualReceiver {
     }
     const row = Array.from({ length: CAMERA_FIELDS }, () => r.int());
     row.push(0);
+    if (rest & 2) row.push(r.uint());
     valid(this.id * 8, row);
     this.me = player(this.id, row, t);
     const target = this.me.health ? 0 : r.uint(0x1ffffffff);

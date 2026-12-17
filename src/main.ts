@@ -702,10 +702,7 @@ function announceWave(wave: number) {
   const newType = variants.find((v) => v.wave === wave);
   if (newType === variants[COLOSSUS]) {
     notice(controls.touch ? "" : "Colossus!", 1500);
-    hint(
-      controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Deal 2× damage while it’s dazed!",
-      3500,
-    );
+    hint(controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Two fortified rows daze it!", 3500);
     sound.colossus();
   } else if (newType === variants[LASHER]) hint("Lasher! Two rows stop its tentacles", 3000);
   else if (newType === variants[BLOATER]) hint("Bloater! Pop it near other zombies", 3000);

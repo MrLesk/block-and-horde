@@ -3,16 +3,20 @@ import { S, COLS, ROWS, idx } from "./grid.ts";
 import { canFitGiant, center, obstruction } from "./infected.ts";
 import { HZ } from "./wave-budget.ts";
 
-// A rush uses the same aligned two-tile strides as a walking Colossus.
-// One last stride is the reach of its fists. The mark stays on the floor
-// where the victim stood, even after they dodge or leave the game.
+// The player chooses the direction, never the distance. The red lane
+// follows six two-tile strides, clipped only by solid scenery and edges.
 export const charge = {
   windup: Math.round(1.1 * HZ),
   stride: 3,
   recovery: 3 * HZ,
   vulnerable: 2,
-  cooldown: 6, // ordinary turns after the stun
+  cooldown: 6, // ordinary turns before the next charge, with or without a daze
   strides: 6,
+  // A three-tile throw slows as the player lands. Keep the source
+  // longer than even six blast-wall fuses, but less than one cooldown.
+  throwSteps: [9, 8, 7, 5, 4, 3],
+  remember: 3 * HZ,
+  contact: S + 4, // half the giant's width plus the player's collision radius
   radius: 2.25 * S,
   damage: 70,
   force: 650,
@@ -23,9 +27,26 @@ export type Lane = {
   readonly phase: (typeof moving)[number];
   readonly target: number;
   readonly pierced?: true;
+  readonly wall?: true;
 };
 export type Charge =
   Lane | { readonly phase: "dazed" } | { readonly phase: "cooldown"; readonly turns: number };
+
+// Direction 0..3 means right, down, left, up. Only a struck player
+// needs this extra state. The age travels with the player on a handoff.
+export type Knockback = { readonly by: number; readonly direction: number; readonly age: number };
+export const knockCode = (k: Knockback) => k.by * 512 + k.age * 4 + k.direction;
+export const validKnock = (n: number) =>
+  Number.isSafeInteger(n) && n >= 512 && n < 0x100000000 * 512 && n % 512 < 4 * charge.remember;
+export const readKnock = (n: number): Knockback => ({
+  by: Math.floor(n / 512),
+  age: Math.floor((n % 512) / 4),
+  direction: n % 4,
+});
+export const throwX = [1, 0, -1, 0] as const;
+export const throwY = [0, 1, 0, -1] as const;
+export const fullRun = (a: number, b: number) =>
+  Math.abs(a - b) === charge.strides * 2 || Math.abs(a - b) === charge.strides * 2 * COLS;
 
 // A stop between strides can place the impact on an odd grid line.
 export function validLanding(at: number) {
@@ -54,15 +75,23 @@ export function chargeTarget(z: Zombie, players: Player[], terrain: Uint8Array) 
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     const along = horizontal ? dx : dy,
       across = horizontal ? dy : dx;
-    if (Math.abs(along) < 5 * S || Math.abs(along) > charge.strides * 2 * S || Math.abs(across) > S * 1.5)
+    if (
+      Math.abs(along) < 5 * S ||
+      Math.abs(along) > charge.strides * 2 * S ||
+      Math.abs(across) > charge.contact
+    )
       continue;
     const distance = dx * dx + dy * dy;
     if (distance > best || (distance === best && p.id >= owner)) continue;
     const step = Math.sign(along) * (horizontal ? 2 : 2 * COLS);
-    const end = start + step * Math.round(Math.abs(along) / (2 * S));
-    let i = start;
-    while (i !== end && canFitGiant(i + step, (j) => !terrain[j])) i += step;
-    if (i !== end) continue;
+    let end = start,
+      steps = 0;
+    while (steps < charge.strides && canFitGiant(end + step, (j) => !terrain[j])) {
+      end += step;
+      steps++;
+    }
+    // Never start a charge at someone on the far side of a solid prop.
+    if (steps < Math.round(Math.abs(along) / (2 * S))) continue;
     target = end;
     best = distance;
     owner = p.id;
@@ -87,7 +116,7 @@ export function chargeCode(state: Charge | undefined) {
   if (!state) return 0;
   if (state.phase === "cooldown") return -state.turns;
   if (state.phase === "dazed") return 1;
-  const lane = 2 * state.target + Number(!!state.pierced);
+  const lane = 4 * state.target + 2 * Number(!!state.wall) + Number(!!state.pierced);
   return 2 + lane * moving.length + moving.indexOf(state.phase);
 }
 export function readCharge(code: number): Charge {
@@ -96,12 +125,13 @@ export function readCharge(code: number): Charge {
   const lane = Math.floor((code - 2) / moving.length);
   return {
     phase: moving[(code - 2) % moving.length],
-    target: lane >> 1,
+    target: lane >> 2,
+    ...(lane & 2 ? { wall: true } : {}),
     ...(lane & 1 ? { pierced: true } : {}),
   };
 }
 export function validCharge(code: number, start: number) {
-  if (!Number.isSafeInteger(code) || code < -charge.cooldown || code >= 2 + 2 * COLS * ROWS * moving.length)
+  if (!Number.isSafeInteger(code) || code < -charge.cooldown || code >= 2 + 4 * COLS * ROWS * moving.length)
     return false;
   if (code <= 1) return true;
   const lane = readCharge(code);

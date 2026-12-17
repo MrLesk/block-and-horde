@@ -1,4 +1,13 @@
-import { charge, chargeCode, readCharge, validCharge, validLanding } from "../charge.ts";
+import {
+  charge,
+  chargeCode,
+  readCharge,
+  validCharge,
+  validLanding,
+  knockCode,
+  readKnock,
+  validKnock,
+} from "../charge.ts";
 import { COLOSSUS, LASHER, canFitGiant } from "../infected.ts";
 import {
   COLS,
@@ -77,7 +86,7 @@ export function rowsFor(pages: Pages, index: number) {
 const timer = (tick: number, n: number, paused: boolean) => (paused && n ? -n - 1 : until(tick, n));
 const timeLeft = (tick: number, n: number) => (n < 0 ? -n - 1 : left(tick, n));
 export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?: World) {
-  return [
+  const row = [
     p.x,
     p.y,
     p.walk,
@@ -103,6 +112,8 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.looted,
     p.lastBite ?? 0,
   ];
+  if (p.knockback) row.push(knockCode(p.knockback));
+  return row;
 }
 export function zombieRow(z: Zombie, t: number) {
   const row = [tile(z.x, z.y), z.from, z.moved, t + z.delay, z.hp, until(t, z.hit), z.kind];
@@ -148,7 +159,12 @@ const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
     id = identity(k);
-  const size = type === ZOMBIE && a[6] === COLOSSUS && a[7] ? 8 : lengths[type];
+  const size =
+    type === PLAYER && a[PLAYER_FIELDS]
+      ? PLAYER_FIELDS + 1
+      : type === ZOMBIE && a[6] === COLOSSUS && a[7]
+        ? 8
+        : lengths[type];
   if (size !== a.length || !a.every(Number.isSafeInteger)) throw Error("Invalid entity");
   if (type === PLAYER) {
     if (
@@ -171,6 +187,7 @@ export function valid(k: number, a: number[]) {
       a[22] < 0 ||
       a[23] < 0 ||
       a[23] >= charge.damage ||
+      (a[PLAYER_FIELDS] && !validKnock(a[PLAYER_FIELDS])) ||
       a[9] === GRENADE
     )
       throw Error("Invalid player");
@@ -228,6 +245,7 @@ export function player(id: number, a: number[], tick: number): Player {
     looted: a[22],
   };
   if (a[23]) p.lastBite = a[23];
+  if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
   if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
   return p;
 }
@@ -572,9 +590,10 @@ export function writeEvent(w: Writer, e: Effect) {
     }
     w.byte(tag + EXTENDED);
   }
-  // Player hits never carry pellets. Use that bit for a lash so the
-  // tentacle remains visible if the attacker has already disappeared.
-  const special = e.type === "ouch" || e.type === "down" ? e.kind === LASHER : !!e.pellet;
+  // Player hits never carry pellets. A special hit with a bite origin
+  // draws a tentacle. One without an origin lifts the player instead.
+  const special =
+    e.type === "ouch" || e.type === "down" ? e.kind === (e.tx === undefined ? COLOSSUS : LASHER) : !!e.pellet;
   const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!e.burst << 2) | (+special << 3);
   w.byte(tag + flags)
     .int(Math.round(e.x))
@@ -654,7 +673,7 @@ export function readEvent(r: Reader) {
   if (flags & 2) event.msg = r.text(200);
   if (flags & 4) event.burst = { who, tx: r.int(), ty: r.int() };
   if (flags & 8) {
-    if (type === "ouch" || type === "down") event.kind = LASHER;
+    if (type === "ouch" || type === "down") event.kind = event.tx === undefined ? COLOSSUS : LASHER;
     else event.pellet = true;
   }
   return event;

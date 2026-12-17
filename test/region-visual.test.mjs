@@ -1,4 +1,5 @@
 import { COLOSSUS } from "../src/infected.ts";
+import { charge } from "../src/charge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Game, coord, idle, variants, GRENADE, PISTOL } from "../src/game.ts";
@@ -79,6 +80,39 @@ test("only the holder receives full inventory, the rest arrive as precise visual
     }
   }
   assert.ok(cost < 160, "a steady frame for 109 moving teammates should be under 160 bytes");
+});
+
+test("only airborne steps travel to the camera and a rescue marker can change on the same frame", () => {
+  const send = new VisualSender(),
+    read = new VisualReceiver(1);
+  const p = new Game([1], 42).w.players[0];
+  p.inv = 0;
+  const rescue = { id: 2, x: coord(33), y: coord(30) };
+  const frame = (tick, marker) => {
+    const data = send.encode(3, {
+      tick,
+      wave: 10,
+      rest: 0,
+      me: playerRow(p, tick),
+      rescue: marker,
+      events: [],
+      objects: new Map(),
+      people: new Map(),
+    });
+    read.apply(new Reader(data.subarray(1)));
+    assert.deepEqual(read.rescue, marker);
+    return data.length;
+  };
+  frame(1);
+  const ordinary = frame(2);
+  for (let age = 0; age < charge.throwSteps.length; age++) {
+    p.knockback = { by: 12345, direction: 2, age };
+    frame(3 + age, age % 2 ? undefined : rescue);
+    assert.deepEqual(read.me.knockback, p.knockback);
+  }
+  p.knockback.age = charge.throwSteps.length;
+  assert.equal(frame(3 + charge.throwSteps.length), ordinary);
+  assert.equal(read.me.knockback, undefined);
 });
 
 test("the paused map accepts only the assigned owner's numeric report", () => {

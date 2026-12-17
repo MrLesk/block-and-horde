@@ -26,7 +26,7 @@ The same rules drive one area and many. A neighbor’s copy helps with collision
 
 A Lasher can reach over one row of walls. When a strike crosses a boundary, the area that owns the player checks for a second row before it applies the damage.
 
-A Colossus has one identity and fills four tiles. It moves two tiles at once. A charge keeps its marked tile and remembers whether it already broke through one fortified row. A second row stops it, even when a different browser owns the next part of the arena. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.
+A Colossus has one identity and fills four tiles. It moves two tiles at once. It charges 12 tiles in a fixed direction and throws players aside. Each player takes damage once. The giant remembers whether it already broke through one fortified row. A second row stops the charge and dazes the giant, even when a different browser owns the next part of the arena. After a player hit or a miss, the giant acts again on its next normal turn. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.
 
 ## Relationships
 

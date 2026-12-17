@@ -5,6 +5,7 @@ import {
   COLS,
   Game,
   H,
+  HZ,
   REVIVE_TICKS,
   S,
   W,
@@ -220,6 +221,7 @@ export class Arena {
   bursts: (Burst & { radius: number })[] = [];
   tumbles: Tumble[] = [];
   private crashes: Burst[] = [];
+  private airborne = new Map<number, number>();
   readonly bites = new Bites();
   readonly rescue = new RescueArrow();
   flash = 0;
@@ -287,6 +289,7 @@ export class Arena {
     this.bursts = [];
     this.tumbles = [];
     this.crashes = [];
+    this.airborne.clear();
     this.bites.clear();
     this.rescue.target = undefined;
     this.last = 0;
@@ -320,6 +323,7 @@ export class Arena {
       if (e.who === own) this.labels.push({ x, y: y - 16, msg: e.msg!, start: now, color: "#fff293" });
       return;
     }
+    if (type === "ouch" && e.kind === COLOSSUS && e.who && !this.reduced) this.airborne.set(e.who, now);
     if (type === "ouch" || type === "down") this.bites.add(e, own, now);
     if (type === "burst") {
       if (this.bursts.length >= 24) this.bursts.shift();
@@ -623,10 +627,10 @@ export class Arena {
     }
     const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
     for (const z of w.zombies) {
-      // A sprint crosses a whole footprint every three steps. Finish
-      // the last short stride even if the giant is already dazed.
-      const duration =
-        z.charge && z.charge.phase !== "cooldown" ? charge.stride : variants[z.kind].stepTicks * 0.7;
+      // Keep the last stride at rush speed after impact. Switching to
+      // walking speed before the first normal step would rewind the sprite.
+      const sprinting = z.charge && (z.charge.phase !== "cooldown" || z.charge.turns === charge.cooldown);
+      const duration = sprinting ? charge.stride : variants[z.kind].stepTicks * 0.7;
       const frac = Math.min(1, Math.max(0, time - z.moved) / duration);
       const extra = z.kind === COLOSSUS ? S / 2 : 0;
       const x = Math.round(extra + coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);
@@ -636,7 +640,7 @@ export class Arena {
       // just outside the picture. Draw it before culling the sprite.
       // A smashed row makes plenty of debris. Keep floating text from
       // covering the monster, its warning, or the counterattack window.
-      if (this.labels.length && z.charge && z.charge.phase !== "cooldown")
+      if (this.labels.length && sprinting)
         this.labels = this.labels.filter(
           (a) => a.msg !== "Breach!" || (a.x - x) ** 2 + (a.y - y) ** 2 > (5 * S) ** 2,
         );
@@ -676,6 +680,19 @@ export class Arena {
       }
       c.fillRect(x - 5, y - 2, p ? 15 : 12, 4);
       c.fillRect(x - 3, y + 2, 9, 1);
+    }
+    // Leave the shadow on the ground while the player's body follows
+    // a short arc. Actual travel and collision come from the simulation.
+    if (this.airborne.size) {
+      const ms = (charge.throwSteps.length * 1000) / HZ;
+      for (const [id, start] of this.airborne) if (now - start >= ms) this.airborne.delete(id);
+      for (const a of actors) {
+        if (!a.p?.health) continue;
+        const start = this.airborne.get(a.p.id);
+        if (start === undefined) continue;
+        const u = Math.max(0, (now - start) / ms);
+        a.y -= Math.round(44 * u * (1 - u));
+      }
     }
     if (w.players.length > 1) {
       this.teammateY.fill(-100);
