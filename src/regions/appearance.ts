@@ -108,5 +108,6 @@ export function readActor(r: Reader) {
     0,
     0,
     0,
+    0,
   ];
 }

@@ -1,3 +1,4 @@
+import { charge, chargeCode, readCharge, validCharge, validLanding } from "../charge.ts";
 import { COLOSSUS, canFitGiant } from "../infected.ts";
 import {
   COLS,
@@ -100,10 +101,13 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.packs,
     p.built,
     p.looted,
+    p.lastBite ?? 0,
   ];
 }
 export function zombieRow(z: Zombie, t: number) {
-  return [tile(z.x, z.y), z.from, z.moved, t + z.delay, z.hp, until(t, z.hit), z.kind];
+  const row = [tile(z.x, z.y), z.from, z.moved, t + z.delay, z.hp, until(t, z.hit), z.kind];
+  if (z.charge) row.push(chargeCode(z.charge));
+  return row;
 }
 
 // Absolute deadlines make untouched timers free. A walker that is waiting
@@ -136,12 +140,16 @@ export function picture(w: World, m: Data) {
     ]);
   return pages;
 }
-export const PLAYER_FIELDS = 23;
+// Only simulation and backup copies need the last bite. Movement
+// prediction never applies incoming damage, so cameras omit this tail.
+export const CAMERA_FIELDS = 23;
+export const PLAYER_FIELDS = CAMERA_FIELDS + 1;
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
     id = identity(k);
-  if (lengths[type] !== a.length || !a.every(Number.isSafeInteger)) throw Error("Invalid entity");
+  const size = type === ZOMBIE && a[6] === COLOSSUS && a[7] ? 8 : lengths[type];
+  if (size !== a.length || !a.every(Number.isSafeInteger)) throw Error("Invalid entity");
   if (type === PLAYER) {
     if (
       !id ||
@@ -161,6 +169,8 @@ export function valid(k: number, a: number[]) {
       a[20] < 0 ||
       a[21] < 0 ||
       a[22] < 0 ||
+      a[23] < 0 ||
+      a[23] >= charge.damage ||
       a[9] === GRENADE
     )
       throw Error("Invalid player");
@@ -173,7 +183,7 @@ export function valid(k: number, a: number[]) {
       a[1] >= COLS * ROWS ||
       a[4] < 1 ||
       !variants[a[6]] ||
-      (a[6] === COLOSSUS && !canFitGiant(a[0], () => true))
+      (a[6] === COLOSSUS && (!canFitGiant(a[0], () => true) || !validCharge(a[7] ?? 0, a[0])))
     )
       throw Error("Invalid zombie");
   } else if (type === WALL) {
@@ -217,11 +227,12 @@ export function player(id: number, a: number[], tick: number): Player {
     built: a[21],
     looted: a[22],
   };
+  if (a[23]) p.lastBite = a[23];
   if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
   return p;
 }
 export function zombie(id: number, a: number[], tick: number): Zombie {
-  return {
+  const z: Zombie = {
     id,
     x: a[0] % COLS,
     y: Math.floor(a[0] / COLS),
@@ -232,6 +243,8 @@ export function zombie(id: number, a: number[], tick: number): Zombie {
     hit: left(tick, a[5]),
     kind: a[6],
   };
+  if (a[7]) z.charge = readCharge(a[7]);
+  return z;
 }
 export function wall(i: number, a: number[]): Wall {
   return {
@@ -329,6 +342,7 @@ export const initial: RowTemplate = {
         a[20] ||
         a[21] ||
         a[22] ||
+        a[23] ||
         a[3] !== -1 ||
         a[7] ||
         a[10] ||
@@ -494,10 +508,16 @@ const names: Effect["type"][] = [
 // any future effect with a longer trail, a subtitle or an off-grid hit.
 const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
 const EXTENDED = 15;
-// Hit code 7 is free. Colossus hits are between tiles and always use
+// Hit and kill code 7 are free. Colossus hits are between tiles and always use
 // extended coordinates. A wall slam only needs the impacted tile.
 const SLAM = names.indexOf("hit") * 16 + 7;
+const CHARGE = names.indexOf("kill") * 16 + 7;
 export function writeEvent(w: Writer, e: Effect) {
+  if (e.type === "windup" || e.type === "crash") {
+    // Giant centers are grid intersections, not tile centers.
+    w.byte(CHARGE).uint(pixelTile(e.x, e.y) * 2 + Number(e.type === "crash"));
+    return;
+  }
   if (e.type === "slam") {
     w.byte(SLAM).uint(pixelTile(e.x, e.y));
     return;
@@ -566,6 +586,12 @@ export function writeEvent(w: Writer, e: Effect) {
 }
 export function readEvent(r: Reader) {
   let flags = r.byte();
+  if (flags === CHARGE) {
+    const n = r.uint(2 * COLS * ROWS - 1),
+      i = n >> 1;
+    if (!validLanding(i - COLS - 1)) throw Error("Invalid giant hit");
+    return { type: n & 1 ? "crash" : "windup", x: (i % COLS) * S, y: Math.floor(i / COLS) * S } as Effect;
+  }
   if (flags === SLAM) return { type: "slam", ...tileCenter(r.uint(COLS * ROWS - 1)) } as Effect;
   const type = names[flags >> 4],
     code = flags & 15;

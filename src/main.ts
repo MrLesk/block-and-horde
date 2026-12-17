@@ -702,7 +702,10 @@ function announceWave(wave: number) {
   const newType = variants.find((v) => v.wave === wave);
   if (newType === variants[COLOSSUS]) {
     notice(controls.touch ? "" : "Colossus!", 1500);
-    hint(controls.touch ? "Colossus! It smashes two blocks" : "It can smash two blocks at once", 3000);
+    hint(
+      controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Deal 2× damage while it’s dazed!",
+      3500,
+    );
     sound.colossus();
   } else if (newType === variants[LASHER]) hint("Lasher! Block its reach with a wall", 3000);
   else if (newType === variants[BLOATER]) hint("Bloater! Pop it near other zombies", 3000);
@@ -1397,7 +1400,14 @@ function effects(was: number, ack?: number) {
     const focus = watching && e.type === "fire" ? watching : myId;
     if (e.who !== focus && e.type !== "wave" && !arena.visible(e)) continue;
     arena.impact(e, focus);
-    if (e.who === focus || e.type === "wave" || (!e.pellet && remoteSounds++ < 3)) sound.effect(e, focus);
+    if (
+      e.who === focus ||
+      e.type === "wave" ||
+      e.type === "windup" ||
+      e.type === "crash" ||
+      (!e.pellet && remoteSounds++ < 3)
+    )
+      sound.effect(e, focus);
     if (e.type === "wave") announceWave(game.w.wave);
     if (e.type === "pickup" && e.who === myId) {
       sawCrate = true;
@@ -1555,6 +1565,8 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     el("hint").classList.toggle("aim-down", aiming && aimY > 0);
   }
   if (gesture && now > hintUntil) setText("hint", gesture);
+  else if (now > hintUntil && w.intermission && w.wave + 1 === variants[COLOSSUS].wave && !controls.build)
+    setText("hint", "Colossus next! Build two fortified rows");
   else if (now > hintUntil)
     setText(
       "hint",

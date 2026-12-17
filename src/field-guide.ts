@@ -1,3 +1,4 @@
+import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
 import { equipment, HZ, S, variants } from "./game.ts";
@@ -22,7 +23,7 @@ const traits = {
   Ravager: "Fast, with a vicious bite and long claws.",
   Lasher: "Reaches three tiles. Stay behind a wall.",
   Bloater: "Bursts on death. Hurts zombies within three tiles.",
-  Colossus: "Two tiles wide. Smashes two blocks at once.",
+  Colossus: "Dodge or stack two fortified rows. Deal 2× damage while it’s dazed.",
 };
 
 function zombies(): Entry[] {
@@ -33,7 +34,7 @@ function zombies(): Entry[] {
       when: "Wave " + z.wave,
       art,
       stats: [z.hp, z.bite, pace(z.stepTicks / (art === COLOSSUS ? 2 : 1)), z.drop + "%"],
-      trait: z.force + " base wall damage",
+      trait: z.force + (art === COLOSSUS ? " wall · " + charge.damage + " charge" : " base wall damage"),
       tip: traits[z.name],
     };
   });
@@ -61,7 +62,7 @@ function describe(item: Item): [string, string] {
     case "barricade":
       return ["Blocks zombies", "Leave a gap to run out for crates."];
     case "fortified":
-      return ["Blocks zombies", "Your toughest wall for big crowds."];
+      return ["Blocks zombies", "Build one row behind another to stop a Colossus charge."];
     case "spikes":
       return [item.damage + " damage per hit", item.tip + "."];
     case "blastwall":

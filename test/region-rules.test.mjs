@@ -13,6 +13,7 @@ import {
   BAZOOKA,
   BLAST_WALL,
   BARRICADE,
+  FORTIFIED,
   PULSE,
   GRENADE,
 } from "../src/game.ts";
@@ -719,6 +720,81 @@ test("a Colossus crosses as one actor with four return cells, even during failur
     assert.equal(owner.crowd.filter((value) => value === id).length, 4);
     assert.equal(a.w.zombies.concat(b.w.zombies).filter((z) => z.id === id).length, 1);
   }
+});
+
+test("a charging giant remembers the first reinforced layer through a crossing and a host loss", () => {
+  for (const outer of [41, 42]) {
+    const h = setup((w) => {
+      w.wave = 10;
+      fighter(w.players[0], 24, 16);
+      fighter(w.players[1], 46, 30);
+      zombie(w, 32, 30, 36, 1).kind = COLOSSUS;
+      const game = new Game([], 0, w);
+      for (const x of [outer, 44]) for (const y of [30, 31]) game.place(x, y, FORTIFIED, 2);
+    });
+    let transfer,
+      hits = 0;
+    for (let i = 0; i < 100; i++) {
+      h.step({}, true);
+      for (const area of h.sectors) hits += area.events.filter((e) => e.type === "crash").length;
+      const sent = h.sectors[0].m.out.find((e) => e.op.k === "zombie" && e.op.z.kind === COLOSSUS);
+      if (!sent || transfer) continue;
+      assert.deepEqual(sent.op.z.charge, { phase: "rush", target: 46 + 30 * 84, pierced: true });
+      // Recover while the strikes and the giant itself are still in flight.
+      transfer = h.recovered();
+      assert.equal(transfer.zombies.filter((z) => z.kind === COLOSSUS).length, 1);
+      assert.equal(transfer.walls.length, 2);
+      assert.equal(transfer.walls[0].x, 44);
+    }
+    assert.ok(transfer);
+    const resumed = new Game([], 0, transfer);
+    for (let i = 0; i < 10; i++) resumed.step({});
+    assert.equal(hits, 1);
+    for (const w of [resumed.w, h.recovered()]) {
+      assert.deepEqual(
+        w.walls.map((b) => b.hp),
+        [350, 350],
+      );
+      assert.equal(w.players.find((p) => p.id === 2).health, 100);
+      const giant = w.zombies.find((z) => z.kind === COLOSSUS);
+      assert.equal(giant.x, 42);
+      assert.equal(giant.charge.phase, "dazed");
+    }
+    assert.equal(Object.keys(h.sectors[0].m.holds).length, 0);
+  }
+});
+
+test("one Colossus impact across the boundary hurts both sides once, even with repeated mail", () => {
+  const h = setup((w) => {
+    w.wave = 10;
+    fighter(w.players[0], 41, 32);
+    fighter(w.players[1], 43, 31);
+    const z = zombie(w, 40, 30, 36, 1);
+    z.kind = COLOSSUS;
+    z.charge = { phase: "rush", target: 42 + 30 * 84 };
+    const game = new Game([], 0, w);
+    game.place(41, 29, FORTIFIED, 1);
+    game.place(44, 30, FORTIFIED, 2);
+  });
+  const hits = [];
+  for (let i = 0; i < 5; i++) {
+    h.step({}, true);
+    for (const s of h.sectors) hits.push(...s.events.filter((e) => e.type === "crash"));
+    const w = h.recovered();
+    assert.deepEqual(
+      w.players.map((p) => p.health),
+      [30, 30],
+    );
+    assert.deepEqual(
+      w.walls.map((b) => b.hp),
+      [350, 350],
+    );
+  }
+  assert.equal(hits.length, 1);
+  assert.deepEqual(
+    h.sectors.map((s) => s.w.players[0].health),
+    [30, 30],
+  );
 });
 
 test("a Walker across the border sends the origin of the killing bite", () => {

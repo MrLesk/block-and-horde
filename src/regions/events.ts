@@ -1,3 +1,4 @@
+import { validLanding } from "../charge.ts";
 import { LASHER, COLOSSUS } from "../infected.ts";
 import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
@@ -37,6 +38,7 @@ const kinds = [
   "check",
   "checked",
   "end",
+  "crash",
 ] as const satisfies readonly Action["k"][];
 const maxCell = COLS * ROWS - 1;
 function writeProject(b: Writer, p: Project) {
@@ -119,6 +121,7 @@ function writeAction(b: Writer, op: Action) {
     case "zombie": {
       b.uint(op.z.id);
       for (const value of zombieRow(op.z, 0)) b.int(value);
+      if (op.z.kind === COLOSSUS && !op.z.charge) b.int(0);
       b.uint((op.back ?? -1) + 1)
         .int(op.age)
         .uint(op.stamps?.length ?? 0);
@@ -194,6 +197,9 @@ function writeAction(b: Writer, op: Action) {
         b.int(op.wall.hp).uint(op.wall.pressure).uint(op.wall.fuse);
       }
       break;
+    case "crash":
+      b.uint(op.at);
+      break;
     case "strike":
       b.uint(op.tile).uint(op.force);
       break;
@@ -255,6 +261,10 @@ function readAction(r: Reader): Action {
     case "zombie": {
       const id = r.uint(),
         row = Array.from({ length: 7 }, () => r.int());
+      if (row[6] === COLOSSUS) {
+        const charge = r.int();
+        if (charge) row.push(charge);
+      }
       valid(id * 8 + ZOMBIE, row);
       const back = r.uint(maxCell + 1) - 1,
         age = r.int(),
@@ -368,6 +378,11 @@ function readAction(r: Reader): Action {
       const wall = { ...readProject(r), hp: r.int(), pressure: r.uint(), fuse: r.uint() };
       if (wall.x + wall.y * COLS !== tile) throw Error("Incorrect wall location");
       return { k, tile, wall };
+    }
+    case "crash": {
+      const at = r.uint(maxCell);
+      if (!validLanding(at)) throw Error("Invalid landing");
+      return { k, at };
     }
     case "strike":
       return { k, tile: r.uint(maxCell), force: r.uint() };

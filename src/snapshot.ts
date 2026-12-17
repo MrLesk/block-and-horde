@@ -1,3 +1,4 @@
+import { charge, chargeCode, readCharge, validCharge, type Charge } from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
 import { COLS, ROWS, GRENADE, isSlot, isStructure, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
@@ -32,8 +33,9 @@ const fields = {
     wood: 0,
     packs: 0,
     rapid: 0,
+    lastBite: 0,
   },
-  zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0 },
+  zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0, charge: 0 },
   walls: { x: 0, y: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
   grenades: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0 },
   rockets: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0, start: 0 },
@@ -60,11 +62,16 @@ const isGun = (value: unknown) => isSlot(value) && value !== GRENADE && !isStruc
 export function packWorld(world: World) {
   const packed = { ...world } as unknown as Snapshot;
   for (const { table, columns } of layout) {
-    const source: Record<string, number | undefined>[] = world[table];
+    const source: Record<string, number | Charge | undefined>[] = world[table];
     const rows: Row[] = [];
     for (const entity of source) {
       const row: Row = [];
-      for (const column of columns) row.push(entity[column] ?? null);
+      for (const column of columns) {
+        const value = entity[column];
+        // Omit the optional tail for ordinary zombies.
+        if (column === "charge" && !value) continue;
+        row.push(typeof value === "object" ? chargeCode(value) : (value ?? null));
+      }
       rows.push(row);
     }
     packed[table] = rows;
@@ -105,14 +112,21 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     if (!Array.isArray(rows) || rows.length > max) return;
     const entities = [];
     for (const row of rows) {
-      if (!Array.isArray(row) || row.length !== columns.length) return;
-      const entity: Record<string, number> = {};
-      for (let i = 0; i < columns.length; i++) {
+      if (
+        !Array.isArray(row) ||
+        (row.length !== columns.length && !(table === "zombies" && row.length === columns.length - 1))
+      )
+        return;
+      const entity: Record<string, number | Charge> = {};
+      for (let i = 0; i < row.length; i++) {
         const value = row[i],
           name = columns[i];
-        if (value === null && name === "rapid") continue;
+        if (value === null && (name === "rapid" || name === "lastBite")) continue;
         if (!Number.isSafeInteger(value)) return;
-        entity[name] = value!;
+        if (name === "charge") {
+          if (entity.kind !== COLOSSUS || !value || !validCharge(value, row[2]! + COLS * row[3]!)) return;
+          entity.charge = readCharge(value);
+        } else entity[name] = value!;
       }
       entities.push(entity);
     }
@@ -125,6 +139,7 @@ export function unpackWorld(packed: Snapshot): World | undefined {
   if (!result.players.length) return;
   for (const p of result.players) {
     if (p.id < 1 || p.id > 0xffffffff || ids.has(p.id) || !isSlot(p.slot) || !isGun(p.gun)) return;
+    if (p.lastBite !== undefined && (!p.inv || p.lastBite < 1 || p.lastBite >= charge.damage)) return;
     ids.add(p.id);
   }
   if (

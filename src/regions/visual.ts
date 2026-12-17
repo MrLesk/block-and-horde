@@ -3,7 +3,7 @@ import { type Effect, type Player, W, H } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, writeRow, readRows, type Rows } from "./codec.ts";
 import {
-  PLAYER_FIELDS,
+  CAMERA_FIELDS,
   player,
   valid,
   initial,
@@ -189,10 +189,17 @@ class VisibleRows {
       this.list.push(cell);
     }
   }
-  write(out: Writer, replace: boolean) {
+  write(out: Writer, replace: boolean, keepCharge?: (row: number[]) => boolean) {
     let keep = 0;
     for (const c of this.list) {
       if (c.seen !== this.frame) {
+        // Retain a charging giant only on the camera. Never reinsert a
+        // missing actor into the combat pages or predict its next move.
+        if (c.before && c.before[7] > 1 && kind(c.id) === ZOMBIE && keepCharge?.(c.before)) {
+          if (replace) writeRow(out, c.id, c.before, undefined, initial);
+          this.list[keep++] = c;
+          continue;
+        }
         if (!replace && c.before) out.uint(c.id).byte(0);
         this.entries.delete(c.id);
         continue;
@@ -220,6 +227,7 @@ export type CameraSample = {
   objects: Rows | VisibleRows;
   events: Effect[];
   atBorder?: (id: number, row: number[]) => boolean;
+  keepCharge?: (row: number[]) => boolean;
 };
 
 export class VisualSender {
@@ -247,7 +255,7 @@ export class VisualSender {
       out.uint(c.rescue?.id ?? 0);
       if (c.rescue) out.uint(c.rescue.x).uint(c.rescue.y);
     }
-    for (const n of c.me) out.int(n);
+    for (let i = 0; i < CAMERA_FIELDS; i++) out.int(c.me[i]);
     // Live players pay no extra bytes. The local row stays the viewer's
     // own, including during a revive far away from the spectated player.
     if (!c.me[5]) {
@@ -315,7 +323,7 @@ export class VisualSender {
     for (const e of c.events) writeEvent(out, e);
     // All non-player changes share a single patch. No per-area header or
     // remove/recreate pair each time a zombie crosses a page boundary.
-    this.objects.write(out, replace);
+    this.objects.write(out, replace, c.keepCharge);
     return out.done();
   }
 }
@@ -357,7 +365,8 @@ export class VisualReceiver {
       if (id === this.id) throw Error("Invalid rescue target");
       this.rescue = id ? { id, x: r.uint(W - 1), y: r.uint(H - 1) } : undefined;
     }
-    const row = Array.from({ length: PLAYER_FIELDS }, () => r.int());
+    const row = Array.from({ length: CAMERA_FIELDS }, () => r.int());
+    row.push(0);
     valid(this.id * 8, row);
     this.me = player(this.id, row, t);
     const target = this.me.health ? 0 : r.uint(0x1ffffffff);

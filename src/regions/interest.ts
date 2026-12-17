@@ -1,3 +1,5 @@
+import { charge, aimX, aimY, readCharge, strideToward } from "../charge.ts";
+import { COLOSSUS } from "../infected.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
 import { type Directory, intersects, distance, type Rect, MAX_REGIONS } from "./layout.ts";
@@ -126,6 +128,7 @@ function visibleRows(rows: Rows | undefined, seats: Map<number, number>, target:
       0,
       -1,
       a[18],
+      0,
       0,
       0,
       0,
@@ -301,11 +304,36 @@ function sample(
             // Movement timestamps are only used during the visible part of a
             // stride. Do not send a new deadline every time two clocks differ
             // by a tick. Correct a larger skew at the edge of a slow area.
-            objects.set(k, a, Math.abs(shift) > 4 && c.tick - a[2] < 24 ? shift : 0);
+            objects.set(k, a, a[7] || (Math.abs(shift) > 4 && c.tick - a[2] < 24) ? shift : 0);
           } else objects.set(k, a);
         }
   }
   lens.shown = { tick, actor, generation, offset };
+  // A batched update can skip the last stride before a transfer.
+  // Keep the warning visible for up to eight steps after the crossing
+  // is due, without adding any actor to the simulation.
+  const keepCharge = (a: number[]) => {
+    const at = a[0],
+      lane = readCharge(a[7]);
+    if (home.rest || outside(at % COLS, Math.floor(at / COLS)) || !("target" in lane)) return false;
+    const stride = strideToward(at, lane.target);
+    let due = a[3];
+    for (let step = 1; step < charge.strides; step++) {
+      const i = at + step * stride;
+      if (i === lane.target) break;
+      if (d.tiles[i] !== d.tiles[at]) {
+        if (tick - due >= 8) return false;
+        return !lens.events.some(
+          (e) =>
+            (e.type === "crash" || (e.type === "kill" && e.kind === COLOSSUS)) &&
+            Math.abs(e.x - aimX(i)) <= 4 * S &&
+            Math.abs(e.y - aimY(i)) <= 4 * S,
+        );
+      }
+      due += charge.stride;
+    }
+    return false;
+  };
   // A transfer can leave a short gap between a removal and the new
   // owner's first update. Limit visual continuity to rostered players
   // whose last confirmed tile is near a border and still inside the view.
@@ -331,6 +359,7 @@ function sample(
     objects,
     events: lens.events,
     atBorder,
+    keepCharge,
   };
 }
 

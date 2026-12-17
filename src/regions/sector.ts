@@ -1,3 +1,4 @@
+import { charge, aimX, aimY } from "../charge.ts";
 import { COLOSSUS, LASHER, center, occupy, canFitGiant, wideCells } from "../infected.ts";
 import {
   Game,
@@ -7,7 +8,6 @@ import {
   HZ,
   payload,
   type BlastKind,
-  BLAST_WALL,
   SPIKES,
   PULSE,
   SHOTGUN,
@@ -129,7 +129,7 @@ export class Sector extends Game {
         // Allow one step of movement while the bite crosses a border.
         const reach = gift.kind === COLOSSUS || gift.kind === LASHER ? 3 * S + 4 : 22;
         if (!p.inv && p.health && Math.abs(p.x - gift.x) <= reach && Math.abs(p.y - gift.y) <= reach)
-          this.hurt(p, gift.damage, 18, gift.x, gift.y);
+          this.takeBite(p, gift.damage, gift.x, gift.y);
         return;
       }
       case "error":
@@ -162,24 +162,21 @@ export class Sector extends Game {
         },
       });
   }
-  strike(wall: Wall, z: Zombie, force: number) {
+  strike(wall: Wall, z: Zombie, force: number, immediate = false) {
     const dst = this.d.at(wall.x, wall.y);
     this.credit = wall.who;
-    if (dst === this.area) super.strike(wall, z, force);
+    if (dst === this.area) super.strike(wall, z, force, immediate);
     else {
       this.mail.post(dst, { k: "strike", tile: tile(wall.x, wall.y), force });
       if (wall.kind === SPIKES) this.damageZombie(z, equipment[SPIKES].damage, this.local(wall.who));
     }
     this.credit = 0;
   }
-  private pressure(i: number, force: number) {
-    const b = this.barriers[i];
-    if (!b || tile(b.x, b.y) !== i || this.d.at(b.x, b.y) !== this.area) return;
-    if (b.kind === BLAST_WALL) this.light(b);
-    else if ((b.hp -= force) <= 0) {
-      this.remove(b);
-      this.events.push({ type: "break", x: coord(b.x), y: coord(b.y) });
-    }
+  protected groundHit(at: number) {
+    super.groundHit(at);
+    // Each area applies the same impact to its own players and blocks.
+    // Send just the center. Only the area of impact publishes the dust ring.
+    this.nearbyAreas(aimX(at), aimY(at), charge.radius, (to) => this.mail.post(to, { k: "crash", at }));
   }
   protected removeCrate(index: number) {
     const c = this.w.crates[index];
@@ -613,8 +610,13 @@ export class Sector extends Game {
         } else delete m.edges[op.tile];
         return;
       }
-      case "strike":
-        return this.pressure(op.tile, op.force);
+      case "crash":
+        return super.groundHit(op.at);
+      case "strike": {
+        const b = this.barriers[op.tile];
+        if (b && tile(b.x, b.y) === op.tile && this.d.at(b.x, b.y) === this.area) this.pressure(b, op.force);
+        return;
+      }
       case "count":
         return waves.counted(from, op.report);
       case "budget":
@@ -714,7 +716,8 @@ export class Sector extends Game {
         (n) => this.random(n),
         (i, id, ordinal, kind) => this.spawnAt(i, id, ordinal, kind),
       );
-      if (targets.length && w.zombies.length) {
+      // Finish a committed lane even if its target leaves the area.
+      if (w.zombies.length && (targets.length || w.zombies.some((z) => z.charge))) {
         this.horde(undefined, targets);
         w.zombies = w.zombies.filter((z) => z.hp > 0);
       }

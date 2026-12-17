@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
+import { charge } from "../src/charge.ts";
 import { HZ, equipment, variants } from "../src/game.ts";
 
 const site = process.argv[2] || pathToFileURL("dist/index.html").href;
@@ -72,7 +73,12 @@ try {
         await page.getAttribute(selected, "data-entry"),
         item.name.toLowerCase().replaceAll(" ", "-"),
       );
+      if (item.name === "Colossus") {
+        assert.match(await page.textContent(".caption span"), new RegExp(charge.damage + " charge"));
+        assert.match(await page.textContent(".caption p"), /two fortified rows/i);
+      }
       if ("icon" in item) {
+        if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         const art = await page.locator("#slots svg." + item.icon).innerHTML();
         assert.equal(await page.locator(".specimen svg").innerHTML(), art);
         assert.equal(await row.locator(".mini svg").innerHTML(), art);

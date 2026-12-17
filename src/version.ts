@@ -1,3 +1,4 @@
+// Version 14 carries the Colossus charge, its locked target and the landing across areas.
 // Version 13 adds personal supplies, match stats, rescue markers and
 // friendly fire. The host reports the final team to the leaderboard.
 // Version 12 adds special attacks, four-cell zombies and aligned area splits.
@@ -8,4 +9,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 13;
+export const GAME_VERSION = 14;

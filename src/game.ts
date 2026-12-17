@@ -1,5 +1,16 @@
 // The simulation only uses fixed steps and integers. Snapshots contain plain JSON.
 // The cells used for navigation and crowd occupancy are independent of the camera.
+import {
+  charge,
+  chargeCode,
+  chargeTarget,
+  aimX,
+  aimY,
+  strideToward,
+  inSlam,
+  type Charge,
+  type Lane,
+} from "./charge.ts";
 import { S, COLS, ROWS, W, H, CX, CY, coord, grid, idx, inMap } from "./grid.ts";
 import {
   LASHER,
@@ -227,6 +238,7 @@ export type Player = {
   face: number;
   health: number;
   inv: number;
+  lastBite?: number;
   cool: number;
   slot: Slot;
   gun: Gun;
@@ -255,6 +267,7 @@ export type Zombie = {
   delay: number;
   hp: number;
   hit: number;
+  charge?: Charge;
 };
 export type Wall = {
   x: number;
@@ -343,6 +356,8 @@ export type Effect = {
     | "toss"
     | "burst"
     | "slam"
+    | "windup"
+    | "crash"
     | "ouch"
     | "wood"
     | "pickup"
@@ -1101,7 +1116,7 @@ export class Game {
     const w = this.w,
       x = center(z, "x"),
       y = center(z, "y");
-    z.hp -= damage;
+    z.hp -= z.charge?.phase === "dazed" ? damage * charge.vulnerable : damage;
     z.hit = 4;
     this.events.push({
       type: z.hp > 0 ? "hit" : "kill",
@@ -1279,9 +1294,10 @@ export class Game {
     }
     this.burstBloaters();
   }
-  strike(wall: Wall, z: Zombie, force: number) {
-    wall.pressure += force;
-    if (wall.kind === BLAST_WALL) this.light(wall);
+  strike(wall: Wall, z: Zombie, force: number, immediate = false) {
+    if (immediate) this.pressure(wall, force);
+    else if (wall.kind === BLAST_WALL) this.light(wall);
+    else wall.pressure += force;
     if (wall.kind === SPIKES) {
       this.damageZombie(
         z,
@@ -1489,8 +1505,102 @@ export class Game {
     this.strike(wall, z, variants[COLOSSUS].force);
     if (other && z.hp > 0) this.strike(other, z, variants[COLOSSUS].force);
   }
+  // Apply the landing once to the players and blocks owned here. A block
+  // under the impact cannot also be charged for a normal wall swing.
+  protected groundHit(at: number) {
+    for (const p of this.w.players) {
+      // A bite in this grace period counts towards the slam instead of
+      // cancelling it or stacking. Spawn, revive and prior slam protection
+      // have no bite attached, so they still block the full hit.
+      if (!p.health || (p.inv && !p.lastBite) || !inSlam(at, p.x, p.y, terrain)) continue;
+      const damage = charge.damage - (p.lastBite ?? 0);
+      if (damage > 0) this.hurt(p, damage, 18);
+    }
+    for (let i = this.w.walls.length - 1; i >= 0; i--) {
+      const wall = this.w.walls[i];
+      if (!inSlam(at, coord(wall.x), coord(wall.y), terrain)) continue;
+      this.pressure(wall, charge.force);
+    }
+  }
+  protected pressure(wall: Wall, force: number) {
+    if (wall.kind === BLAST_WALL) this.light(wall);
+    else if ((wall.hp -= force) <= 0) {
+      this.remove(wall);
+      this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
+    }
+  }
+  private crash(z: Zombie, at: number) {
+    z.charge = { phase: "dazed" };
+    z.delay = charge.recovery;
+    this.groundHit(at);
+    this.events.push({ type: "crash", x: aimX(at), y: aimY(at) });
+  }
+  private rush(z: Zombie, targets: Player[], lane: Lane) {
+    const start = idx(z.x, z.y);
+    const stride = strideToward(start, lane.target);
+    const step = start + stride;
+    if (!canFitGiant(step, (i) => !terrain[i])) return this.crash(z, start);
+
+    // Check ranks in travel order, not array order. Two blocks abreast
+    // are one layer even when moving left or up. A rush spends its one
+    // breach on the first fortified rank, wherever it falls in the lane.
+    const ahead = stride / 2;
+    const across = Math.abs(stride) === 2 ? COLS : 1;
+    const face = step + (stride < 0 ? -ahead : 0);
+    let pierced = lane.pierced;
+    for (let rank = 0; rank < 2; rank++) {
+      const row = face + rank * ahead;
+      const a = this.barriers[row],
+        b = this.barriers[row + across];
+      if (!a && !b) continue;
+      const fortified = a?.kind === FORTIFIED || b?.kind === FORTIFIED;
+      if (fortified && pierced) {
+        // Land short. The second layer takes the slam, but someone
+        // standing immediately behind it is outside the impact radius.
+        return this.crash(z, start + rank * ahead);
+      }
+      if (a?.kind === BLAST_WALL || b?.kind === BLAST_WALL) {
+        // Let the fuse run. A single explosive trap cannot cancel the
+        // rush, but its explosion can still kill the giant.
+        if (lane.phase === "breach") return this.crash(z, step);
+        for (const wall of [a, b]) if (wall?.kind === BLAST_WALL) this.strike(wall, z, charge.force, true);
+        z.charge = { phase: "breach", target: lane.target, ...(pierced && { pierced }) };
+        z.delay = equipment[BLAST_WALL].fuse + 1;
+        return;
+      }
+      if (fortified) pierced = true;
+      for (const wall of [a, b]) {
+        if (!wall) continue;
+        // An edge strike and a transfer share one ordered channel.
+        // Remove the block before placing any of the four occupied tiles.
+        this.strike(wall, z, equipment[wall.kind].hp, true);
+        if (!z.hp) return;
+      }
+    }
+
+    // Stop one stride short and bring the fists down on the marked spot.
+    // Anyone intercepting the rush takes the slam there instead.
+    if (
+      step === lane.target ||
+      targets.some(
+        (p) => p.id && p.health && Math.abs(p.x - aimX(step)) <= S + 4 && Math.abs(p.y - aimY(step)) <= S + 4,
+      )
+    )
+      return this.crash(z, step);
+    this.giantStep(z, step);
+    if (idx(z.x, z.y) !== step) return this.crash(z, step);
+    z.charge = { phase: "rush", target: lane.target, ...(pierced && { pierced }) };
+    z.delay = charge.stride;
+  }
   private giantPath?: ColossusPath;
   private stomp(z: Zombie, targets: Player[]) {
+    const state = z.charge;
+    if (state && "target" in state) return this.rush(z, targets, state);
+    if (state) {
+      const turns = state.phase === "dazed" ? charge.cooldown : state.turns;
+      if (turns === 1) delete z.charge;
+      else z.charge = { phase: "cooldown", turns: turns - 1 };
+    }
     this.giantPath ??= new ColossusPath(terrain);
     const { target, step } = this.giantPath.route(z, targets, this.crowd);
     const type = variants[COLOSSUS];
@@ -1503,6 +1613,17 @@ export class Game {
       if (blocked >= 0) this.slam(z, this.barriers[blocked]!);
       else if (!target.inv && target.id) this.bite(target, type.bite, z);
     } else if (step !== undefined) {
+      // Take a first walking step on entry so the giant is visible.
+      // Never interrupt a close-range swing to aim at a second player.
+      if (!state && z.from !== idx(z.x, z.y)) {
+        const at = chargeTarget(z, targets, terrain);
+        if (at !== undefined) {
+          z.charge = { phase: "windup", target: at };
+          z.delay = charge.windup;
+          this.events.push({ type: "windup", x: center(z, "x"), y: center(z, "y") });
+          return;
+        }
+      }
       // Swing at the front rank, up to two blocks. Never clip through
       // the back rank while it is still intact.
       const delta = step - idx(z.x, z.y);
@@ -1530,6 +1651,7 @@ export class Game {
       const i = idx(z.x, z.y),
         type = variants[z.kind];
       if (z.hp <= 0) continue;
+      if (!targets.length && !z.charge) continue;
       if (z.hit) z.hit--;
       if (--z.delay > 0) continue;
       z.delay = type.stepTicks;
@@ -1592,11 +1714,16 @@ export class Game {
     this.burstBloaters();
   }
   protected bite(p: Player, damage: number, z: Zombie) {
-    this.hurt(p, damage, 18, center(z, "x"), center(z, "y"));
+    this.takeBite(p, damage, center(z, "x"), center(z, "y"));
+  }
+  protected takeBite(p: Player, damage: number, x: number, y: number) {
+    this.hurt(p, damage, 18, x, y);
+    if (p.health && damage > 0 && damage < charge.damage) p.lastBite = damage;
   }
   protected hurt(p: Player, damage: number, grace: number, tx?: number, ty?: number) {
     p.health = Math.max(0, p.health - damage);
     p.inv = grace;
+    if (p.lastBite) delete p.lastBite;
     // Keep the source of the accepted attack. The closest zombie on a
     // later camera frame may be a different one, especially in a crowd.
     this.events.push({ type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id, tx, ty });
@@ -1606,7 +1733,10 @@ export class Game {
   control(p: Player, c: Command, preview?: Effect[]) {
     const w = this.w;
     if (!p.health) return;
-    if (p.inv && w.wave) p.inv--;
+    if (p.inv && w.wave) {
+      p.inv--;
+      if (!p.inv && p.lastBite) delete p.lastBite;
+    }
     const pace = cooldownStep(p);
     if (p.rapid && !w.intermission) p.rapid--;
     if (c.slot !== undefined) {
@@ -1754,6 +1884,7 @@ export function checksum(w: World) {
     add(p.face);
     add(p.health);
     add(p.inv);
+    if (p.lastBite) add(p.lastBite);
     add(p.cool);
     add(p.slot);
     add(p.gun);
@@ -1801,6 +1932,7 @@ export function checksum(w: World) {
     add(z.y);
     add(z.hp);
     add(z.delay);
+    if (z.charge) add(chargeCode(z.charge));
   }
   for (const a of w.walls) {
     add(a.x);

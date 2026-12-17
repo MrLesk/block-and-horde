@@ -222,6 +222,19 @@ export function effect(e: Effect, own: number) {
     case "wood":
       tone(720, 1150, 0.09, 0.07, "square", 0.055);
       break;
+    case "windup":
+      // A rising growl leads into the rush. No scheduled hit: a kill
+      // during the warning cancels the landing.
+      tone(53, 141, 0.94, 0.22, "sawtooth");
+      tone(59, 157, 0.9, 0.25, "triangle");
+      tone(240, 1600, 0.74, 0.19, "noise");
+      break;
+    case "crash":
+      tone(180, 34, 0.61, 0.72, "triangle");
+      tone(1100, 53, 0.46, 0.52, "noise");
+      tone(94, 36, 0.46, 0.24, "sawtooth", 0.055);
+      tone(1200, 65, 0.29, 0.23, "noise", 0.16);
+      break;
     case "slam":
       tone(155, 30, 0.44, 0.8, "triangle");
       tone(740, 52, 0.33, 0.48, "noise");

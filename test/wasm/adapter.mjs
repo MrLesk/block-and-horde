@@ -126,7 +126,7 @@ export function attach(game, mode, module, audit) {
     // Timers stay with game objects. Only pack the zombies actually due
     // this step. Effects on another actor are always applied in input order.
     for (const z of w.zombies) {
-      if (z.hp <= 0) continue;
+      if (z.hp <= 0 || (!players.length && !z.charge)) continue;
       if (z.hit) z.hit--;
       if (--z.delay > 0) continue;
       z.delay = variants[z.kind].stepTicks;

@@ -10,7 +10,7 @@ function examples() {
   const g = new Game([1, 2], 44);
   g.w.wave = 7;
   g.startWave();
-  const p = { ...g.w.players[1], rapid: 0 },
+  const p = { ...g.w.players[1], rapid: 0, inv: 10, lastBite: 10 },
     z = { ...g.w.zombies.at(-1), moved: -4 };
   const cell = grid(p.x) + 84 * grid(p.y);
   const x = coord(42),
@@ -25,6 +25,19 @@ function examples() {
     { k: "arrive", p: g.w.players[0], held: cell, generation: 51, wave: 7, rest: true },
     { k: "zombie", z, back: 3, age: 3, stamps: [1835, 65536] },
     { k: "zombie", z, age: 0 },
+    {
+      k: "zombie",
+      z: {
+        ...z,
+        kind: COLOSSUS,
+        x: 42,
+        y: 30,
+        charge: { phase: "rush", target: 46 + 30 * 84, pierced: true },
+      },
+      age: 2,
+    },
+    { k: "zombie", z: { ...z, kind: COLOSSUS, x: 42, y: 30 }, age: 0 },
+    { k: "crash", at: 41 + 30 * 84 },
     { k: "free", cell, actor: -2 },
     { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
@@ -129,6 +142,8 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
       check({ ...event, y: coord(0), msg: "Hit" });
       check({ type, x: coord(0), y: coord(0), kind }, 3);
     }
+  check({ type: "windup", x: 492, y: 372 }, 3);
+  check({ type: "crash", x: 504, y: 372 }, 3);
   check({ type: "slam", x: coord(42), y: coord(35) }, 3);
   check({ type: "kill", x: 516, y: 348, who: 12, kind: 7 });
   check({ type: "down", x: 516, y: 348, tx: 510, ty: 354, who: 12 });

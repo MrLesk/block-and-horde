@@ -283,6 +283,15 @@ export const raised = colossus.map((row, y) => {
   return row;
 });
 
+// Bent knees, fists scraping the ground, and crossed-out eyes while
+// the Colossus is vulnerable. Keep the two boots on their usual baseline.
+export const dazed = [...colossus.slice(0, 29), ...colossus.slice(34)];
+dazed[6] = "....#RRTRt#hg#e##e##e##e#gh#tRTRR#....";
+dazed[7] = "...#TRRrtT#hg##ee####ee##gh#TtrRRT#...";
+dazed[8] = "..#TTRrrr#hhg#e##e##e##e#ghh#rrrRTT#..";
+dazed[29] = ".#hhghg##gg#gg#h#....#h#gg#gg##ghghh#.";
+dazed[30] = "..#####.#########....#########.#####..";
+
 export const undead = [walker, runner, brute, armored, ravager, lasher, bloater, colossus];
 export const colors = [
   ["#93ad55", "#bcce6c", "#466349", "#54435b", "#935060"],

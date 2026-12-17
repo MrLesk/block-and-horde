@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 13 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 14 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -145,6 +145,10 @@ The area owners exchange these messages over the gameplay graph. They keep separ
 In groups of more than 12 workers, small updates to the same neighbor can share a packet for up to 8 ms. A player's first input hop, a confirmed view, a crossing hint and backup traffic can leave immediately. After the split, the room owner receives membership and occasional load or recovery reports. It does not collect every movement, individual kill or region image during ordinary play.
 
 A Colossus moves two tiles at a time. The owner searches only positions where the full two-by-two footprint fits. If a move crosses a boundary, the old owner reserves all four return tiles. The new owner must accept all four destination tiles together. One occupied corner sends the giant back.
+
+After a 1.1 second warning, the Colossus rushes along the marked row or column. Its target stays fixed. The charge advances two tiles every three steps and breaks through one fortified layer. Two blocks side by side count as one layer. The second layer stops the charge, takes 650 damage and shields anyone behind it. The slam deals 70 damage within 2.25 tiles. A recent bite during the same protection window counts toward that total. The Colossus takes double damage during a three-second daze. Afterward it takes six ordinary turns before it can charge again.
+
+The charge adds one integer to the giant’s row while active. It carries the phase, target and whether the first fortified layer gave way. A crossing keeps the remaining time on the receiving clock. Strikes reach the next owner before the giant moves in. The area where the charge ends sends one impact effect to viewers in range. Each affected area applies the slam once to its own players and defenses.
 
 The wave assigns one Colossus at wave 10 and adds one every five waves. Its place in the spawn order is shared across the match. If browsers advance at different speeds, recovery keeps the unused ranges in that order. Each Bloater burst also has its own number, so retries cannot hit the same target twice.
 

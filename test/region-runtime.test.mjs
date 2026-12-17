@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Game,
+  FORTIFIED,
+  COLS,
   coord,
   GRENADE,
   S,
@@ -12,6 +14,7 @@ import {
   CLEAR_PLANKS,
   KILLS_PER_PLANK,
 } from "../src/game.ts";
+import { COLOSSUS } from "../src/infected.ts";
 import { Prediction } from "../src/prediction.ts";
 import { Packets } from "../src/regions/links.ts";
 import { Lab } from "./region-lab.mjs";
@@ -100,6 +103,53 @@ test("crossing and firing under jitter never expose two copies, even if an owner
   assert.ok(r.cross > 0 && r.shots > 0);
   assert.equal(r.stalls, 0);
   assert.ok(l.owners.every((p) => p.stats.replicated > 0));
+});
+
+test("a charging giant and its warning stay visible during a delayed handoff", () => {
+  // Sometimes the camera receives the last stride, sometimes it gets
+  // only the original windup before the next owner saves the arrival.
+  for (const n of [10, 20]) {
+    const l = new Lab(n, "split", {
+      live: false,
+      regions: 2,
+      rtt: 4,
+      jitter: 2,
+      edit(w) {
+        Object.assign(w, { wave: 10, peak: n, intermission: 0, walls: [], spawning: 1 });
+        for (const p of w.players) p.inv = 0;
+        Object.assign(w.players[0], { x: coord(46), y: coord(30) });
+        Object.assign(w.players[1], { x: coord(36), y: coord(45) });
+        const game = new Game([], 0, w);
+        game.spawnAt(36 + 30 * COLS, w.nextId++, w.spawned++, COLOSSUS);
+        w.zombies[0].delay = 26;
+        for (let y of [30, 31]) for (let x of [40, 44]) game.place(x, y, FORTIFIED, 1);
+      },
+    });
+    let warned = false,
+      landed = false;
+    for (let i = 0; i < 140; i++) {
+      l.play(() => idle());
+      const w = l.views.get(1)?.w;
+      if (!w) continue;
+      const giant = w.zombies.find((z) => z.kind === COLOSSUS);
+      if (giant?.charge?.phase === "windup") warned = true;
+      if (!warned) continue;
+      assert.ok(giant?.charge, "lost the warning at the border");
+      if (giant.charge.phase === "dazed") landed = true;
+      else assert.equal(giant.charge.target, 46 + 30 * COLS);
+    }
+    assert.ok(warned && landed);
+    for (const owner of l.owners) {
+      const w = l.recover(new Set([owner.id]));
+      assert.deepEqual(
+        w.walls.map((b) => b.hp),
+        [350, 350],
+      );
+      assert.equal(w.zombies.length, 1);
+      assert.equal(w.zombies[0].x, 42);
+      assert.equal(w.zombies[0].charge.phase, "dazed");
+    }
+  }
 });
 
 test("a region with no reachable standby freezes while an unrelated fight keeps advancing", () => {

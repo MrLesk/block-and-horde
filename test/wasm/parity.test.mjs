@@ -9,10 +9,12 @@ import {
   terrain,
   idle,
   BARRICADE,
+  FORTIFIED,
   SPIKES,
   BLAST_WALL,
   variants,
 } from "../../src/game.ts";
+import { COLOSSUS } from "../../src/infected.ts";
 import { OWNER_LIMIT } from "../../src/regions/policy.ts";
 import { crowd } from "../crowd.mjs";
 import { Lab } from "../region-lab.mjs";
@@ -123,6 +125,39 @@ for (const kind of [BARRICADE, SPIKES, BLAST_WALL]) {
     }
   });
 }
+
+test("only the Colossus finishes its charge after the last player leaves an area", () => {
+  const g = emptyGame();
+  monster(g, 27, 30);
+  g.w.spawning = 1;
+  g.spawnAt(30 + 30 * COLS, g.w.nextId++, 0, COLOSSUS);
+  g.w.zombies[1].delay = 1;
+  monster(g, 27, 31);
+  for (const x of [37, 38]) for (const y of [30, 31]) g.place(x, y, FORTIFIED, 1);
+  const games = copies(g.w);
+  let hits = 0;
+  for (let t = 0; t < 115; t++) {
+    for (const game of games) {
+      // The target leaves while the giant is charging. Only the
+      // committed attack advances until someone returns to the area.
+      if (t === 69) {
+        assert.equal(game.w.zombies[1].charge.phase, "windup");
+        game.w.players = [];
+      }
+      game.w.tick++;
+      game.events = [];
+      game.horde();
+    }
+    hits += games[0].events.filter((e) => e.type === "crash").length;
+    verify(games, t);
+  }
+  assert.equal(hits, 1);
+  assert.deepEqual(
+    games[0].w.walls.map((b) => b.hp),
+    [350, 350],
+  );
+  assert.equal(games[0].w.zombies[1].charge.phase, "dazed");
+});
 
 test("all graph distances and target tie breaks match after changing walls and sources", () => {
   const seed = emptyGame(),

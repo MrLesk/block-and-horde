@@ -35,7 +35,9 @@ import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { defenses } from "./defenses.ts";
 import { COLOSSUS, LASHER } from "./infected.ts";
-import { colors, undead, raised, snarl, chomp } from "./zombie-art.ts";
+import { charge, aimX, aimY } from "./charge.ts";
+import { drawAlert, drawCrash, drawLane, drawRush, drawStars } from "./charge-effects.ts";
+import { colors, undead, raised, snarl, chomp, dazed } from "./zombie-art.ts";
 import { Bites, windingUp } from "./bite-effects.ts";
 import { RescueArrow } from "./rescue.ts";
 import { Motion } from "./motion.ts";
@@ -89,7 +91,8 @@ const markers = new Map(
   }),
 );
 const READY = 2,
-  ATTACK = 3;
+  ATTACK = 3,
+  DAZED = 4;
 function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
   const hero = kind < 0;
   const [g, G, h, t, T] = colors[Math.max(0, kind)];
@@ -140,14 +143,16 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
     attacking = stride === ATTACK;
   const grid = hero
     ? body
-    : big && ready
-      ? raised
-      : kind === 0 && ready
-        ? snarl
-        : kind === 0 && attacking
-          ? chomp
-          : undead[kind];
-  if (ready || attacking) stride = 0;
+    : big && stride === DAZED
+      ? dazed
+      : big && ready
+        ? raised
+        : kind === 0 && ready
+          ? snarl
+          : kind === 0 && attacking
+            ? chomp
+            : undead[kind];
+  if (ready || attacking || stride === DAZED) stride = 0;
   const offset = hero ? 4 : Math.ceil((width - Math.max(...grid.map((row) => row.length))) / 2);
   if (attacking) {
     // A one-pixel rim keeps the lunging attacker visible in a packed group.
@@ -214,6 +219,7 @@ export class Arena {
   labels: Float[] = [];
   bursts: (Burst & { radius: number })[] = [];
   tumbles: Tumble[] = [];
+  private crashes: Burst[] = [];
   readonly bites = new Bites();
   readonly rescue = new RescueArrow();
   flash = 0;
@@ -280,6 +286,7 @@ export class Arena {
     this.labels = [];
     this.bursts = [];
     this.tumbles = [];
+    this.crashes = [];
     this.bites.clear();
     this.rescue.target = undefined;
     this.last = 0;
@@ -385,6 +392,12 @@ export class Arena {
         color: type === "break" ? "#ff7155" : "#ffd45d",
         start: now,
       });
+    }
+    if (type === "crash") {
+      if (this.crashes.length >= 8) this.crashes.shift();
+      this.crashes.push({ x, y, start: now });
+      if (this.visible(e)) this.shake = now + 145;
+      return;
     }
     if (type === "slam" && this.visible(e)) this.shake = now + 95;
     if (!blood && !["place", "remove", "break", "repair", "slam"].includes(type)) return;
@@ -556,6 +569,10 @@ export class Arena {
           Math.max(0, Math.min(1, 1 - (wall.fuse - time) / equipment[BLAST_WALL].fuse)),
         );
     }
+    if (this.crashes.length) {
+      this.crashes = this.crashes.filter((f) => now - f.start < 430);
+      for (const f of this.crashes) drawCrash(c, f.x, f.y, now - f.start, this.reduced);
+    }
     const ax = local.x + input.ax,
       ay = local.y + input.ay;
     const aiming =
@@ -606,11 +623,28 @@ export class Arena {
     }
     const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
     for (const z of w.zombies) {
-      const frac = Math.min(1, Math.max(0, time - z.moved) / (variants[z.kind].stepTicks * 0.7));
+      // A sprint crosses a whole footprint every three steps. Finish
+      // the last short stride even if the giant is already dazed.
+      const duration =
+        z.charge && z.charge.phase !== "cooldown" ? charge.stride : variants[z.kind].stepTicks * 0.7;
+      const frac = Math.min(1, Math.max(0, time - z.moved) / duration);
       const extra = z.kind === COLOSSUS ? S / 2 : 0;
       const x = Math.round(extra + coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);
       const fy = Math.floor(z.from / COLS);
       const y = Math.round(extra + coord(fy) + (z.y - fy) * S * frac);
+      // The end of the lane can be on a narrow phone while the giant is
+      // just outside the picture. Draw it before culling the sprite.
+      // A smashed row makes plenty of debris. Keep floating text from
+      // covering the monster, its warning, or the counterattack window.
+      if (this.labels.length && z.charge && z.charge.phase !== "cooldown")
+        this.labels = this.labels.filter(
+          (a) => a.msg !== "Breach!" || (a.x - x) ** 2 + (a.y - y) ** 2 > (5 * S) ** 2,
+        );
+      if (z.charge && "target" in z.charge) {
+        const to = z.charge.target;
+        drawLane(c, x, y, to, time, this.reduced);
+        if (!this.reduced && z.charge.phase === "rush") drawRush(c, x, y, to, time);
+      }
       if (
         x < this.x - 14 - extra ||
         x > this.x + V + 14 + extra ||
@@ -652,16 +686,29 @@ export class Arena {
     for (const { x, y, z, p } of actors) {
       if (z) {
         const big = z.kind === COLOSSUS;
-        const hit = this.bites.attacker(z);
-        const ready = !hit && !this.reduced && (big ? z.delay > 0 && z.delay <= 9 : windingUp(g, z, local));
-        const face = hit
-          ? hit.dx
-          : ready || z.from % COLS === z.x
-            ? Math.sign(local.x - x)
-            : z.x - (z.from % COLS);
+        const state = z.charge;
+        const active = state && "target" in state ? state : undefined;
+        const stunned = state?.phase === "dazed";
+        const charging = active && active.phase !== "windup";
+        const hit = stunned || active ? undefined : this.bites.attacker(z);
+        const ready =
+          active?.phase === "windup" ||
+          (!hit && !this.reduced && (big ? !stunned && z.delay > 0 && z.delay <= 9 : windingUp(g, z, local)));
+        const face = active
+          ? Math.sign(aimX(active.target) - x)
+          : hit
+            ? hit.dx
+            : ready || z.from % COLS === z.x
+              ? Math.sign(local.x - x)
+              : z.x - (z.from % COLS);
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
-        const image = pose(z.kind, face, hit ? ATTACK : ready ? READY : stride, z.hit > 0);
+        const image = pose(
+          z.kind,
+          face,
+          stunned ? DAZED : hit || charging ? ATTACK : ready ? READY : stride,
+          z.hit > 0,
+        );
         let left = x - Math.floor(image.width / 2),
           top = y - image.height + 3 + (big ? S / 2 : 0);
         if (hit && !this.reduced) {
@@ -670,6 +717,10 @@ export class Arena {
             (big ? 7 : z.kind === LASHER ? 2 : 4) * Math.min(1, 0.4 + age / 60, (230 - age) / 150);
           left += Math.round(hit.dx * reach);
           top += Math.round(hit.dy * reach);
+        } else if (active && !this.reduced) {
+          const lean = charging ? 5 : -2;
+          left += lean * face;
+          top += lean * Math.sign(aimY(active.target) - y);
         } else if (ready && !big) {
           left -= face * 2;
           top -= 1;
@@ -684,6 +735,9 @@ export class Arena {
           c.fillRect(x - 16, y - 37, Math.ceil((32 * z.hp) / variants[COLOSSUS].hp), 3);
           c.fillStyle = ink;
           for (let t = -8; t < 16; t += 8) c.fillRect(x + t, y - 37, 1, 3);
+          if (state?.phase === "windup")
+            drawAlert(c, x, y, Math.max(0, Math.min(1, 1 - z.delay / charge.windup)));
+          if (stunned) drawStars(c, x, y, this.reduced ? 0 : time, z.delay);
         }
       } else if (p) {
         if (!p.health) {

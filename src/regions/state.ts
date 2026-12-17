@@ -96,6 +96,7 @@ export type Action =
   | { k: "construct"; who: number; x: number; y: number; wood: number; c: Command }
   | { k: "pack" }
   | { k: "edge"; tile: number; wall?: Wall }
+  | { k: "crash"; at: number }
   | { k: "strike"; tile: number; force: number }
   | { k: "count"; report: LocalCount }
   | { k: "budget"; wave: number; peak: number; next: number; count: number; ordinal: number; fresh: boolean }

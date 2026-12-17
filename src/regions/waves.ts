@@ -191,7 +191,7 @@ export class Waves {
       !w.rockets.length &&
       !w.grenades.length &&
       !w.walls.some((b) => b.fuse) &&
-      !m.out.some((e) => e.op.k === "rocket" || e.op.k === "blast")
+      !m.out.some((e) => e.op.k === "rocket" || e.op.k === "blast" || e.op.k === "crash")
     ) {
       m.announced = m.drain;
       this.post.post(0, { k: "ready", revision: m.drain });
