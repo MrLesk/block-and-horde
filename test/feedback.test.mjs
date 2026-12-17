@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game, coord, CX, CY, gore } from "../src/game.ts";
+import { LASHER } from "../src/infected.ts";
 import { Bites, windingUp } from "../src/bite-effects.ts";
 import { combatEffects } from "../src/effects.ts";
 import { rescuePoint } from "../src/rescue.ts";
@@ -12,9 +13,11 @@ test("the wind-up respects walls and protection and a confirmed lunge stays on i
   assert.ok(!windingUp(g, z, p));
   p.inv = 0;
   assert.ok(windingUp(g, z, p));
-  const lasher = { ...z, x: CX + 3, kind: 5 };
+  const lasher = { ...z, x: CX + 3, kind: LASHER };
   assert.ok(windingUp(g, lasher, p));
   g.place(CX + 2, CY);
+  assert.ok(windingUp(g, lasher, p));
+  g.place(CX + 1, CY);
   assert.ok(!windingUp(g, lasher, p));
   const fx = new Bites();
   const hit = { type: "ouch", x: p.x, y: p.y, who: 1 };
@@ -25,6 +28,25 @@ test("the wind-up respects walls and protection and a confirmed lunge stays on i
   assert.equal(fx.attacker({ ...z, id: 12 }), undefined);
   fx.expire(450);
   assert.equal(fx.attacker(z), undefined);
+});
+
+test("a confirmed lash stays visible if the attacker leaves the camera before impact", () => {
+  const fx = new Bites();
+  const p = { id: 1, x: coord(CX), y: coord(CY) };
+  const tx = coord(CX - 3);
+  fx.add({ type: "ouch", x: p.x, y: p.y, who: 1, tx, ty: p.y, kind: LASHER }, 1, 100);
+  assert.equal(fx.attacker({ x: CX - 3, y: CY, id: 2, kind: 0 }), undefined);
+  for (const reduced of [true, false]) {
+    const pixels = [];
+    const canvas = {
+      fillRect(x, y, w, h) {
+        pixels.push([x, y, w, h]);
+      },
+    };
+    fx.draw(canvas, 125, reduced, p);
+    assert.ok(pixels.some(([x]) => x === tx + 5));
+    assert.ok(pixels.some(([x, y]) => x === p.x && y === p.y - 6));
+  }
 });
 
 test("a dense chain samples debris across the fight and keeps the original explosions and player feedback", () => {

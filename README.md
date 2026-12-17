@@ -108,7 +108,7 @@ Each type keeps the same stats for the whole game. Most new types start with a 4
 
 After the guaranteed first drop, these chances apply when there is room for a crate. The normal wait is eight seconds solo or four seconds for a team of four. A streak of 6 kills in two seconds in one area can earn an extra crate during that wait. Reaching 16 in the same window can earn another. The spacing and live crate limits still apply. Crates must be at least three cells apart.
 
-- **Lashers** can hit from three cells away. A wall stops their tentacles.
+- **Lashers** can hit a player up to three cells away for 12 damage. Their tentacles reach over one row of defenses without damaging it. Build a second row or step out of reach.
 - **Bloaters** burst when they die. The burst deals three damage to zombies within three cells. It can start a chain of Bloaters and blast walls. Players and ordinary walls are safe.
 - **Colossi** occupy two cells by two cells. A swing can damage two blocks in the front row. Wave 10 brings one, wave 15 brings two, wave 20 brings three and so on. If the arena has no safe space for a giant, a Brute takes its place.
 
@@ -192,7 +192,7 @@ Run `npm run bench:balance` for repeatable solo, two-player and four-player runs
 
 ### Measure multiplayer changes
 
-Version 14 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
+Version 15 uses [one or more areas](docs/regions.md) for all co-op sessions. Run `npm run test:first -- --lost-save --rematch` to build before wave one, lose backup receipts, change room owners and play again. For a live boundary change, run `npm run test:regions -- --auto --players=21 --links=100 --start-with=20 --collapse --render=10 --seconds=4 --combat --rtt=40`. It checks that 20 players can become 21 and return to 16 with the same wave, kills, wood and peak player count.
 
 Co-op uses a [Web Worker](docs/regions.md#inside-one-browser) to run an area or keep its backups on a separate browser thread. Run `npm run test:coordinator` to test a busy page, worker startup, recovery and the offline build. Run `npm run test:first -- --mixed --abrupt --rematch` to test a handoff from Chromium to WebKit. Set `BROWSER=webkit` to reverse the roles.
 
@@ -297,7 +297,7 @@ Review [Cloudflare spending limits](https://developers.cloudflare.com/billing/ma
 
 For invitations between devices, route `/signal` to a WebSocket service running [the signaling handler](scripts/signal.mjs) or an equivalent implementation. The development server is a local example. A separate service address can be baked into the file with `SIGNAL_URL=wss://example.org/signal npm run build`. The URL must be public and contain no secrets. No session data survives a service restart. A static site without signaling can use another tab of the same browser over BroadcastChannel where supported.
 
-The WebSocket setup uses [game version 14](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
+The WebSocket setup uses [game version 15](src/version.ts). People in one room need matching rules and message formats. When publishing a build, update the signaling service and website together. Older rooms can finish with the earlier rules. To switch versions, refresh all pages and start a new room.
 
 1. The creator opens `/signal?room=ABC234&role=host&v=10`. A guest uses `role=join`. The service sends `ready` with a stable player number. The first owner is player 1. Later owners keep their own numbers.
 2. The owner receives `hello` and sends an `offer`. Each guest returns an `answer`. The service identifies the guest by its socket. A direct peer can negotiate on behalf of assigned children. A bounded `restart` request lets the owner move a broken link.

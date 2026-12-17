@@ -41,7 +41,8 @@ export const CRATE_TICKS = 12 * HZ,
   RAPID_TICKS = 5 * HZ;
 export const WALL_HP = 360,
   BUILD_RANGE = 88;
-const AUTO_RANGE = 10 * S,
+const LASH_RANGE = 3 * S,
+  AUTO_RANGE = 10 * S,
   SAFE_DISTANCE = 10,
   CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
 export const KILLS_PER_PLANK = 5,
@@ -1449,19 +1450,39 @@ export class Game {
       b = i + dirs[(d - 3) % 4];
     return !terrain[a] && !terrain[b] && !this.barriers[a] && !this.barriers[b];
   }
+  // The tentacle goes over one straight row. An oblique strike can
+  // touch several blocks in that row. At 45 degrees either orientation
+  // works, but the whole crossing must fit the same row.
+  canLash(x: number, y: number, p: Pick<Player, "x" | "y">, slack = 0) {
+    if ((coord(x) - p.x) ** 2 + (coord(y) - p.y) ** 2 > (LASH_RANGE + slack) ** 2) return false;
+    const tx = grid(p.x),
+      ty = grid(p.y);
+    const dx = Math.abs(tx - x),
+      dy = Math.abs(ty - y);
+    let vertical = dx >= dy,
+      horizontal = dy >= dx;
+    let first: Wall | undefined;
+    return (
+      obstruction(x, y, tx, ty, (i) => {
+        if (terrain[i]) return true;
+        const wall = this.barriers[i];
+        if (!wall) return false;
+        first ??= wall;
+        vertical &&= wall.x === first.x;
+        horizontal &&= wall.y === first.y;
+        return !vertical && !horizontal;
+      }) < 0
+    );
+  }
   private lash(z: Zombie, targets: Player[]) {
     const x = coord(z.x),
       y = coord(z.y);
     let victim: Player | undefined,
-      nearest = (3 * S) ** 2 + 1;
+      nearest = LASH_RANGE ** 2 + 1;
     for (const p of targets) {
       if (!p.health || p.inv || !p.id) continue;
       const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-      if (
-        d >= nearest ||
-        obstruction(z.x, z.y, grid(p.x), grid(p.y), (i) => !!(terrain[i] || this.barriers[i])) >= 0
-      )
-        continue;
+      if (d >= nearest || !this.canLash(z.x, z.y, p)) continue;
       victim = p;
       nearest = d;
     }
@@ -1714,10 +1735,11 @@ export class Game {
     this.burstBloaters();
   }
   protected bite(p: Player, damage: number, z: Zombie) {
-    this.takeBite(p, damage, center(z, "x"), center(z, "y"));
+    this.takeBite(p, damage, center(z, "x"), center(z, "y"), z.kind);
   }
-  protected takeBite(p: Player, damage: number, x: number, y: number) {
-    this.hurt(p, damage, 18, x, y);
+  protected takeBite(p: Player, damage: number, x: number, y: number, kind?: number) {
+    const hit = this.hurt(p, damage, 18, x, y);
+    if (kind === LASHER) hit.kind = kind;
     if (p.health && damage > 0 && damage < charge.damage) p.lastBite = damage;
   }
   protected hurt(p: Player, damage: number, grace: number, tx?: number, ty?: number) {
@@ -1726,7 +1748,9 @@ export class Game {
     if (p.lastBite) delete p.lastBite;
     // Keep the source of the accepted attack. The closest zombie on a
     // later camera frame may be a different one, especially in a crowd.
-    this.events.push({ type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id, tx, ty });
+    const hit: Effect = { type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id, tx, ty };
+    this.events.push(hit);
+    return hit;
   }
   // The prediction path uses a copy of one player and collects cosmetic
   // events only. Inventory, construction, kills and health stay authoritative.

@@ -172,7 +172,7 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
       const off = foot && stride ? (dx <= Math.floor(width / 2) ? -stride : stride) : 0;
       const hand = big ? j >= 19 && dx < width / 4 : j >= grid.length - 6 && dx > 12;
       const curl = kind === LASHER && (mark === "T" || mark === "t" || mark === "#") && (dx < 4 || dx > 15);
-      const flail = !hero && (hand || curl) ? stride : 0;
+      const flail = ready && curl ? -1 : !hero && (hand || curl) ? stride : 0;
       ctx.fillRect(dx + off, height - 2 - grid.length + j + flail - (stride && !foot ? 1 : 0), 1, 1);
     }
   });

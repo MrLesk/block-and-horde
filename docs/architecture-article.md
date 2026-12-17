@@ -28,7 +28,7 @@ Every five zombies you kill earn you a plank until your reserve is full. Anyone 
 
 *A Walker on wave 30 is as slow as a Walker on wave one. What changes is the mix. A Runner can slip through a gap while a Brute tears down the wall beside it.*
 
-A Lasher can reach you from three tiles away. Put a wall in its path. A Bloater bursts when it dies and can take a whole group with it. In wave ten, a Colossus arrives. It takes up four tiles. When a red lane appears, step sideways. The giant charges straight ahead, breaks through one row of fortified walls and stops at the second. When you see stars above its head, you have three seconds to deal double damage.
+A Lasher can reach three tiles and flick its tentacle over one row of barricades. Build a second row or step out of reach. A Bloater bursts when it dies and can take a whole group with it. In wave ten, a Colossus arrives. It takes up four tiles. When a red lane appears, step sideways. The giant charges straight ahead, breaks through one row of fortified walls and stops at the second. When you see stars above its head, you have three seconds to deal double damage.
 
 That charge can start on one browser and finish on another. When the giant crosses a boundary, the next browser gets its target, the time left until its next step and whether it has already broken through a fortified row. Your dodge still works even if a different browser handles the impact.
 
@@ -332,4 +332,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 14 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 15 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

@@ -809,30 +809,59 @@ test("a Walker across the border sends the origin of the killing bite", () => {
   assert.deepEqual([event.who, event.tx, event.ty], [2, coord(41), coord(30)]);
 });
 
-test("special attacks cross a border once and respect the edge of a barricade", () => {
+test("a cross-border Lasher reaches over one row while a normal Colossus swing hits the wall", () => {
   for (const [kind, x, damage] of [
     [LASHER, 40, 12],
     [COLOSSUS, 40, 42],
   ])
-    for (const protectedByWall of [false, true]) {
+    for (const layers of kind === LASHER ? [0, 1, 2] : [0, 1]) {
       const h = setup((w) => {
         fighter(w.players[0], 28, 30);
         fighter(w.players[1], 43, 30);
         const z = zombie(w, x, 30, kind === LASHER ? 2 : 36, 1);
         z.kind = kind;
-        if (protectedByWall) new Game([], 0, w).place(42, 30);
+        const game = new Game([], 0, w);
+        if (layers >= 1) game.place(42, 30);
+        if (layers === 2) game.place(41, 30);
       });
+      const blocked = layers > (kind === LASHER ? 1 : 0);
       h.step({}, true);
+      // Replaying the undelivered hit during recovery must give the same result.
+      const expected = 100 - (blocked ? 0 : damage);
+      assert.equal(h.recovered().players.find((p) => p.id === 2).health, expected);
       h.step({}, true);
       const event = h.sectors[1].events.find((e) => e.type === "ouch");
       const offset = kind === COLOSSUS ? 6 : 0;
-      if (protectedByWall) assert.equal(event, undefined);
-      else assert.deepEqual([event.tx, event.ty], [coord(40) + offset, coord(30) + offset]);
+      if (blocked) assert.equal(event, undefined);
+      else {
+        assert.deepEqual([event.tx, event.ty], [coord(40) + offset, coord(30) + offset]);
+        if (kind === LASHER) assert.equal(event.kind, LASHER);
+      }
       h.steps(3);
       const w = h.recovered();
-      assert.equal(w.players.find((p) => p.id === 2).health, 100 - (protectedByWall ? 0 : damage));
-      if (protectedByWall && kind === COLOSSUS) assert.equal(w.walls[0].hp, equipment[BARRICADE].hp - 120);
+      assert.equal(w.players.find((p) => p.id === 2).health, expected);
+      if (layers && kind === COLOSSUS) assert.equal(w.walls[0].hp, equipment[BARRICADE].hp - 120);
+      if (layers === 1 && kind === LASHER) assert.equal(w.walls[0].hp, equipment[BARRICADE].hp);
     }
+});
+
+test("a second layer completed on the player's side stops a lash already in transit", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 28, 30);
+    fighter(w.players[1], 43, 30);
+    zombie(w, 40, 30, 2, 1).kind = LASHER;
+    new Game([], 0, w).place(41, 30);
+  });
+  h.step();
+  assert.ok(h.sectors[0].m.out.some((e) => e.op.k === "award" && e.op.gift.kind === LASHER));
+  h.sectors[1].place(42, 30, FORTIFIED, 2);
+  assert.equal(h.recovered().players.find((p) => p.id === 2).health, 100);
+  h.step({}, true);
+  assert.equal(
+    h.sectors[1].events.some((e) => e.type === "ouch"),
+    false,
+  );
+  assert.equal(h.sectors[1].w.players[0].health, 100);
 });
 
 test("Bloater chains keep one kill credit per zombie across a border and a recovery", () => {

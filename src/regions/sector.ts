@@ -126,10 +126,16 @@ export class Sector extends Game {
         this.pickup(p, gift.x, gift.y);
         return;
       case "bite": {
-        // Allow one step of movement while the bite crosses a border.
-        const reach = gift.kind === COLOSSUS || gift.kind === LASHER ? 3 * S + 4 : 22;
-        if (!p.inv && p.health && Math.abs(p.x - gift.x) <= reach && Math.abs(p.y - gift.y) <= reach)
-          this.takeBite(p, gift.damage, gift.x, gift.y);
+        if (!p.health || p.inv) return;
+        // Allow one step of movement in transit. A newly built second
+        // row at the victim's side must still stop a delayed tentacle.
+        if (gift.kind === LASHER) {
+          if (!this.canLash(grid(gift.x), grid(gift.y), p, 4)) return;
+        } else {
+          const reach = gift.kind === COLOSSUS ? 3 * S + 4 : 22;
+          if (Math.abs(p.x - gift.x) > reach || Math.abs(p.y - gift.y) > reach) return;
+        }
+        this.takeBite(p, gift.damage, gift.x, gift.y, gift.kind);
         return;
       }
       case "error":

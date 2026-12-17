@@ -1,5 +1,5 @@
 import { charge, chargeCode, readCharge, validCharge, validLanding } from "../charge.ts";
-import { COLOSSUS, canFitGiant } from "../infected.ts";
+import { COLOSSUS, LASHER, canFitGiant } from "../infected.ts";
 import {
   COLS,
   ROWS,
@@ -572,7 +572,10 @@ export function writeEvent(w: Writer, e: Effect) {
     }
     w.byte(tag + EXTENDED);
   }
-  const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!e.burst << 2) | (+!!e.pellet << 3);
+  // Player hits never carry pellets. Use that bit for a lash so the
+  // tentacle remains visible if the attacker has already disappeared.
+  const special = e.type === "ouch" || e.type === "down" ? e.kind === LASHER : !!e.pellet;
+  const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!e.burst << 2) | (+special << 3);
   w.byte(tag + flags)
     .int(Math.round(e.x))
     .int(Math.round(e.y))
@@ -650,7 +653,10 @@ export function readEvent(r: Reader) {
   if (type === "burst") event.radius = r.byte();
   if (flags & 2) event.msg = r.text(200);
   if (flags & 4) event.burst = { who, tx: r.int(), ty: r.int() };
-  if (flags & 8) event.pellet = true;
+  if (flags & 8) {
+    if (type === "ouch" || type === "down") event.kind = LASHER;
+    else event.pellet = true;
+  }
   return event;
 }
 export function packStage(w: Writer, s: Stage) {

@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 14 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 15 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -143,6 +143,8 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 The area owners exchange these messages over the gameplay graph. They keep separate message numbers for every pair of areas. There is no room-wide order for unrelated actions. Each sender keeps its outstanding actions in the saved copy until the other side has recorded the effect and the message number. Lost receipts can cause a repeat delivery. The receiver discards numbers it has already applied.
 
 In groups of more than 12 workers, small updates to the same neighbor can share a packet for up to 8 ms. A player's first input hop, a confirmed view, a crossing hint and backup traffic can leave immediately. After the split, the room owner receives membership and occasional load or recovery reports. It does not collect every movement, individual kill or region image during ordinary play.
+
+A Lasher can hit a player up to three tiles away for 12 damage. Its tentacle can reach over one row of defenses without hitting them. A second row or solid scenery stops the strike. If the attack crosses a boundary, the area that owns the player checks the path again. A second row built while the message was in flight still protects the player.
 
 A Colossus moves two tiles at a time. The owner searches only positions where the full two-by-two footprint fits. If a move crosses a boundary, the old owner reserves all four return tiles. The new owner must accept all four destination tiles together. One occupied corner sends the giant back.
 

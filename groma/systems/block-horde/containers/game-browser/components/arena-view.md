@@ -36,4 +36,4 @@ description: Draws the fight around one player.
 
 The browser draws the nearby floor, camp, characters, crates and effects. It blends positions between updates. The arena and the Field Guide use the same zombie sprites. The number of frames you see can differ from the 30 game steps a second. In co-op it can draw a fight that another browser is running.
 
-A red lane marks a Colossus charge. Everyone sees the same target. Stars above the giant mark the three seconds when it takes double damage. A zombie leans in to attack. A hit leaves a brief claw mark on the side it came from. A small arrow points to a fallen friend. During a chain of explosions the game limits the clouds and debris it draws. Every kill still counts.
+A red lane marks a Colossus charge. Everyone sees the same target. Stars above the giant mark the three seconds when it takes double damage. A zombie leans in to attack. A bite leaves a claw mark. A Lasher’s pink tentacle arcs over a barricade and flashes at the point of contact. A small arrow points to a fallen friend. During a chain of explosions the game limits the clouds and debris it draws. Every kill still counts.

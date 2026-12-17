@@ -1,4 +1,4 @@
-import { S, W, coord, grid, terrain, type Effect, type Game, type Player, type Zombie } from "./game.ts";
+import { W, coord, grid, terrain, type Effect, type Game, type Player, type Zombie } from "./game.ts";
 import { COLOSSUS, LASHER, center, obstruction } from "./infected.ts";
 import { surface } from "./scenery.ts";
 
@@ -9,13 +9,11 @@ const ink = "#141424";
 // anticipation only. The lunge and the contact marks require a real hit.
 export function windingUp(g: Game, z: Zombie, p: Player) {
   if (z.delay <= 0 || z.delay > 5 || !p.health || p.inv > z.delay) return false;
-  const dx = p.x - coord(z.x),
-    dy = p.y - coord(z.y);
-  if (z.kind === LASHER ? dx * dx + dy * dy > (3 * S) ** 2 : Math.max(Math.abs(dx), Math.abs(dy)) > 18)
-    return false;
+  if (z.kind === LASHER) return g.canLash(z.x, z.y, p);
+  if (Math.max(Math.abs(p.x - coord(z.x)), Math.abs(p.y - coord(z.y))) > 18) return false;
   const x = grid(p.x),
     y = grid(p.y);
-  if (z.kind !== LASHER && (Math.abs(x - z.x) > 1 || Math.abs(y - z.y) > 1)) return false;
+  if (Math.abs(x - z.x) > 1 || Math.abs(y - z.y) > 1) return false;
   return obstruction(z.x, z.y, x, y, (i) => !!(terrain[i] || g.barriers[i])) < 0;
 }
 
@@ -57,24 +55,53 @@ function swipe(frame: number) {
 }
 const swipes: HTMLCanvasElement[] = new Array(5);
 
+// Keep the tentacle above the barricade and snap the curve to the
+// same pixel grid as the Lasher. The light tip marks the actual hit.
 function lash(c: CanvasRenderingContext2D, hit: Bite, t: number) {
-  const reach = Math.min(1, 1.35 - t);
-  const x = hit.x,
-    y = hit.y - 9;
-  const tx = x + (hit.tx - x) * reach,
-    ty = y + (hit.ty - 6 - y) * reach;
-  c.beginPath();
-  c.moveTo(x, y);
-  c.quadraticCurveTo((x + tx) / 2, (y + ty) / 2 - 12 * (1 - t), tx, ty);
-  c.strokeStyle = ink;
-  c.lineWidth = 4;
-  c.stroke();
-  c.strokeStyle = "#ff5ab2";
-  c.lineWidth = 2;
-  c.stroke();
-  c.lineWidth = 1;
-  c.fillStyle = "#fff1bc";
-  c.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
+  const reach = Math.min(1, (1 - t) * 1.65);
+  const side = hit.dx < 0 ? -1 : 1;
+  const x = hit.x + 5 * side,
+    y = hit.y - 6;
+  const dx = (hit.tx - x) * reach,
+    dy = (hit.ty - 6 - y) * reach;
+  const vertical = Math.abs(hit.dy) > Math.abs(hit.dx);
+  const ax = vertical ? side * 22 * (1 - t) : 0,
+    ay = vertical ? 0 : -30 * (1 - t);
+  const steps = Math.min(64, Math.ceil(Math.max(Math.abs(dx) + Math.abs(ax), Math.abs(dy) + Math.abs(ay))));
+  if (!steps) return;
+  for (let layer = 0; layer < 3; layer++) {
+    c.fillStyle = layer === 0 ? ink : layer === 1 ? "#972475" : "#ff68b1";
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const px = x + Math.round(dx * u + ax * u * (1 - u)),
+        py = y + Math.round(dy * u + ay * u * (1 - u));
+      const size = layer === 2 ? 1 : (u < 0.4 ? 5 : 4) - 2 * layer;
+      const offset = layer === 2 ? -1 : 0;
+      c.fillRect(
+        px - (size >> 1) + (vertical ? offset : 0),
+        py - (size >> 1) + (vertical ? 0 : offset),
+        size,
+        size,
+      );
+    }
+  }
+  c.fillStyle = "#ffb6dd";
+  for (let i = 1; i < 4; i++) {
+    const u = i / 5;
+    c.fillRect(x + Math.round(dx * u + ax * u * (1 - u)), y + Math.round(dy * u + ay * u * (1 - u)), 1, 1);
+  }
+  const tx = x + Math.round(dx),
+    ty = y + Math.round(dy);
+  c.fillStyle = ink;
+  c.fillRect(tx - 2, ty - 2, 5, 5);
+  c.fillStyle = "#ff68b1";
+  c.fillRect(tx - 1, ty - 1, 3, 3);
+  c.fillStyle = "#ffedbc";
+  if (t < 0.4) {
+    c.fillRect(tx - 3, ty, 7, 1);
+    c.fillRect(tx, ty - 3, 1, 7);
+  }
+  c.fillRect(tx, ty, 1, 1);
 }
 
 export class Bites {
@@ -98,6 +125,7 @@ export class Bites {
       dx: dx / length,
       dy: dy / length,
       who: e.who,
+      kind: e.kind,
       start: now,
     });
   }
@@ -107,7 +135,12 @@ export class Bites {
   attacker(z: Zombie) {
     if (!this.active.size) return;
     const hit = this.active.get(center(z, "x") + center(z, "y") * W);
-    if (!hit || (hit.zombie !== undefined && hit.zombie !== z.id)) return;
+    if (
+      !hit ||
+      (hit.zombie !== undefined && hit.zombie !== z.id) ||
+      (hit.kind !== undefined && hit.kind !== z.kind)
+    )
+      return;
     hit.zombie = z.id;
     hit.kind = z.kind;
     return hit;

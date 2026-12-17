@@ -142,6 +142,11 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
       check({ ...event, y: coord(0), msg: "Hit" });
       check({ type, x: coord(0), y: coord(0), kind }, 3);
     }
+  for (const type of ["ouch", "down"]) {
+    const bite = { type, who: 2, x: coord(43), y: coord(30), tx: coord(40), ty: coord(30) };
+    check(bite, 10);
+    check({ ...bite, kind: LASHER }, 10);
+  }
   check({ type: "windup", x: 492, y: 372 }, 3);
   check({ type: "crash", x: 504, y: 372 }, 3);
   check({ type: "slam", x: coord(42), y: coord(35) }, 3);

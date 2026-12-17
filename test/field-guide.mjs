@@ -73,6 +73,7 @@ try {
         await page.getAttribute(selected, "data-entry"),
         item.name.toLowerCase().replaceAll(" ", "-"),
       );
+      if (item.name === "Lasher") assert.match(await page.textContent(".caption p"), /one row.*two rows/i);
       if (item.name === "Colossus") {
         assert.match(await page.textContent(".caption span"), new RegExp(charge.damage + " charge"));
         assert.match(await page.textContent(".caption p"), /two fortified rows/i);

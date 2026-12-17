@@ -24,6 +24,8 @@ description: Resolves movement, zombies, hits and pickups on the owning side.
 
 The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the full ammo reward. The rest of the team gets a smaller refill, including players in other areas.
 
+A Lasher can reach over one row of walls. When a strike crosses a boundary, the area that owns the player checks for a second row before it applies the damage.
+
 A Colossus has one identity and fills four tiles. It moves two tiles at once. A charge keeps its marked tile and remembers whether it already broke through one fortified row. A second row stops it, even when a different browser owns the next part of the arena. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.
 
 ## Relationships

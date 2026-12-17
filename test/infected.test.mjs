@@ -10,6 +10,10 @@ import {
   zombieKind,
   PISTOL,
   GRENADE,
+  BARRICADE,
+  FORTIFIED,
+  SPIKES,
+  BLAST_WALL,
   idle,
   waveBudget,
 } from "../src/game.ts";
@@ -150,23 +154,88 @@ test("either half of a giant takes a hit and the combat index never counts one t
   assert.ok(z.hp < before);
 });
 
-test("a Lasher can strike at three tiles but cannot reach around the corner of a wall", () => {
-  for (const [dx, dy, wall, damage] of [
-    [3, 0, false, 12],
-    [4, 0, false, 0],
-    [2, 2, true, 0],
-    [3, 0, true, 0],
+test("a Lasher reaches over one row of any player defenses without hitting the blocks", () => {
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
   ]) {
-    const g = arena(),
-      p = g.w.players[0];
-    spawn(g, 42 + dx, 30 + dy, LASHER);
-    if (wall) g.place(43, 30);
-    g.step({});
-    assert.equal(p.health, 100 - damage);
-    const e = g.events.find((e) => e.type === "ouch");
-    if (damage) assert.deepEqual([e.tx, e.ty], [coord(45), coord(30)]);
-    else assert.equal(e, undefined);
+    for (const kind of [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL]) {
+      for (const depth of [0, 1, 2]) {
+        const g = arena(),
+          p = g.w.players[0];
+        const z = spawn(g, 42 + 3 * dx, 30 + 3 * dy, LASHER);
+        for (let i = 1; i <= depth; i++) g.place(42 + dx * i, 30 + dy * i, kind, 1);
+        const unstruck = structuredClone(g.w.walls);
+        g.step({});
+        assert.equal(p.health, depth === 2 ? 100 : 88);
+        const hits = g.events.filter((e) => e.type === "ouch");
+        assert.equal(hits.length, depth === 2 ? 0 : 1);
+        if (depth < 2) {
+          assert.deepEqual(g.w.walls, unstruck);
+          assert.equal(z.hp, variants[LASHER].hp);
+          assert.deepEqual([hits[0].tx, hits[0].ty, hits[0].kind], [coord(z.x), coord(z.y), LASHER]);
+        }
+      }
+    }
   }
+});
+
+test("angled lashes can clear adjacent blocks in a row but cannot cut across two rows", () => {
+  function check(dx, dy, damage, ...walls) {
+    const g = arena();
+    spawn(g, 42 + dx, 30 + dy, LASHER);
+    for (const [x, y] of walls) g.place(42 + x, 30 + y);
+    g.step({});
+    assert.equal(g.w.players[0].health, 100 - damage, JSON.stringify(walls));
+  }
+  check(2, 1, 12, [1, 0], [1, 1]);
+  check(1, 2, 12, [0, 1], [1, 1]);
+  check(2, 2, 12, [1, 0], [1, 1], [1, 2]);
+  check(2, 2, 12, [0, 1], [1, 1], [2, 1]);
+  check(2, 2, 0, [1, 0], [1, 2], [0, 1], [2, 1]);
+  check(2, 2, 0, [1, 0], [1, 1], [0, 1]);
+  check(4, 0, 0, [1, 0]);
+});
+
+test("a Lasher still respects fixed scenery, immunity, its three-tile range and normal attack timing", () => {
+  const g = arena(),
+    p = g.w.players[0];
+  const z = spawn(g, 45, 30, LASHER);
+  g.place(43, 30);
+  p.inv = 1;
+  assert.equal(g.lash(z, [p]), false);
+  p.inv = 0;
+  p.x--;
+  assert.equal(g.lash(z, [p]), false);
+  p.x++;
+  // The corner of the barrels touches the diagonal between
+  // two open tiles. Even one piece of scenery blocks the lash.
+  assert.equal(terrain[53 + 21 * COLS], 1);
+  assert.equal(g.canLash(52, 21, { x: coord(53), y: coord(20) }), false);
+  assert.equal(g.canLash(52, 21, { x: coord(55), y: coord(21) }), false);
+  g.step({});
+  assert.equal(p.health, 88);
+  assert.equal(z.delay, variants[LASHER].stepTicks);
+  for (let n = 1; n < variants[LASHER].stepTicks; n++) g.step({});
+  assert.equal(p.health, 88);
+  g.step({});
+  assert.equal(p.health, 76);
+});
+
+test("a blocked target cannot use up the Lasher's one row for another player", () => {
+  const g = arena(2),
+    [p, other] = g.w.players;
+  spawn(g, 45, 30, LASHER);
+  g.place(43, 30);
+  g.place(44, 30);
+  other.x = coord(45);
+  other.y = coord(33);
+  g.place(45, 31);
+  g.step({});
+  assert.deepEqual([p.health, other.health], [100, 88]);
+  assert.equal(g.events.filter((e) => e.type === "ouch").length, 1);
 });
 
 test("a Bloater chain credits each kill once and leaves teammates and ordinary walls safe", () => {

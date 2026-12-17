@@ -21,7 +21,7 @@ const traits = {
   Brute: "Smashes walls and resists knockback.",
   Armored: "High health. Resists knockback.",
   Ravager: "Fast, with a vicious bite and long claws.",
-  Lasher: "Reaches three tiles. Stay behind a wall.",
+  Lasher: "Reaches three tiles over one row of walls. Two rows stop it.",
   Bloater: "Bursts on death. Hurts zombies within three tiles.",
   Colossus: "Dodge or stack two fortified rows. Deal 2× damage while it’s dazed.",
 };

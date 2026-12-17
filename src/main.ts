@@ -707,7 +707,7 @@ function announceWave(wave: number) {
       3500,
     );
     sound.colossus();
-  } else if (newType === variants[LASHER]) hint("Lasher! Block its reach with a wall", 3000);
+  } else if (newType === variants[LASHER]) hint("Lasher! Two rows stop its tentacles", 3000);
   else if (newType === variants[BLOATER]) hint("Bloater! Pop it near other zombies", 3000);
   else if (wave > 1 && newType) hint(newType.name + " spotted!", 2600);
   else if (next) hint(next.name + " unlocks after this wave", 2400);
@@ -1565,7 +1565,9 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     el("hint").classList.toggle("aim-down", aiming && aimY > 0);
   }
   if (gesture && now > hintUntil) setText("hint", gesture);
-  else if (now > hintUntil && w.intermission && w.wave + 1 === variants[COLOSSUS].wave && !controls.build)
+  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[LASHER].wave)
+    setText("hint", "Lashers next! Build two rows");
+  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[COLOSSUS].wave)
     setText("hint", "Colossus next! Build two fortified rows");
   else if (now > hintUntil)
     setText(
