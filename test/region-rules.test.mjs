@@ -834,7 +834,7 @@ test("a Colossus crosses as one actor with four return cells, even during failur
       w.wave = 10;
       fighter(w.players[0], 28, 30);
       fighter(w.players[1], 48, 30);
-      const z = zombie(w, 40, 30, 36, 1);
+      const z = zombie(w, 40, 30, variants[COLOSSUS].hp, 1);
       z.kind = COLOSSUS;
       id = z.id;
     });
@@ -865,7 +865,7 @@ test("a charging giant remembers the first reinforced layer through a crossing a
       w.wave = 10;
       fighter(w.players[0], 24, 16);
       fighter(w.players[1], 46, 30);
-      zombie(w, 32, 30, 36, 1).kind = COLOSSUS;
+      zombie(w, 32, 30, variants[COLOSSUS].hp, 1).kind = COLOSSUS;
       const game = new Game([], 0, w);
       for (const x of [outer, 44]) for (const y of [30, 31]) game.place(x, y, FORTIFIED, 2);
     });
@@ -937,7 +937,7 @@ test("the charge crosses a player on the area boundary and keeps going after rec
     w.wave = 10;
     fighter(w.players[0], 38, 30);
     fighter(w.players[1], 42, 31);
-    const z = zombie(w, 36, 30, 36, 1);
+    const z = zombie(w, 36, 30, variants[COLOSSUS].hp, 1);
     z.kind = COLOSSUS;
     z.charge = { phase: "rush", target: 48 + 30 * COLS };
   });
@@ -974,7 +974,7 @@ test("a thrown player can change areas mid-flight without a second hit or a lost
     w.wave = 10;
     fighter(w.players[0], 41, 30);
     fighter(w.players[1], 68, 12);
-    const z = zombie(w, 40, 24, 36, 1);
+    const z = zombie(w, 40, 24, variants[COLOSSUS].hp, 1);
     z.kind = COLOSSUS;
     z.charge = { phase: "rush", target: 40 + 36 * COLS };
   });
@@ -1006,7 +1006,7 @@ test("one Colossus impact across the boundary hurts both sides once, even with r
     w.wave = 10;
     fighter(w.players[0], 41, 32);
     fighter(w.players[1], 43, 31);
-    const z = zombie(w, 40, 30, 36, 1);
+    const z = zombie(w, 40, 30, variants[COLOSSUS].hp, 1);
     z.kind = COLOSSUS;
     z.charge = { phase: "rush", target: 42 + 30 * COLS };
     const game = new Game([], 0, w);
@@ -1057,7 +1057,7 @@ test("a cross-border Lasher reaches over one row while a normal Colossus swing h
       const h = setup((w) => {
         fighter(w.players[0], 28, 30);
         fighter(w.players[1], 43, 30);
-        const z = zombie(w, x, 30, kind === LASHER ? 2 : 36, 1);
+        const z = zombie(w, x, 30, variants[kind].hp, 1);
         z.kind = kind;
         const game = new Game([], 0, w);
         if (layers >= 1) game.place(42, 30);
@@ -1159,7 +1159,7 @@ test("a giant pushes four smaller zombies across an area boundary before freeing
     w.wave = 10;
     fighter(w.players[0], 28, 30);
     fighter(w.players[1], 48, 30);
-    zombie(w, 40, 30, 36, 1).kind = COLOSSUS;
+    zombie(w, 40, 30, variants[COLOSSUS].hp, 1).kind = COLOSSUS;
     for (const offset of wideCells)
       ids.push(zombie(w, 42 + (offset % COLS), 30 + Math.floor(offset / COLS), 1, 50).id);
   });

@@ -2,7 +2,7 @@ import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
 import { equipment, gore, HZ, playerDamage, repairCost, S, variants } from "./game.ts";
-import { directions, gait } from "./sprite-layout.ts";
+import { colossusPreview, directions, gait } from "./sprite-layout.ts";
 import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
@@ -150,7 +150,7 @@ function illustrate(target: Element, art: Entry["art"], large = false) {
         angle,
         false,
         i * width + Math.floor(width / 2),
-        art === COLOSSUS ? 48 : 29,
+        art === COLOSSUS ? colossusPreview.foot : 29,
       );
     } else c.drawImage(pose(art, 1, [0, 1, 0, -1][i], false), i * width, 0);
   }

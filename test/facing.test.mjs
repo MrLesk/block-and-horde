@@ -6,6 +6,7 @@ import { Headings, bearing, chargeBearing, chargePose } from "../src/facing.ts";
 import {
   directions,
   frameId,
+  colossusPreview,
   idleFrame,
   rightStep,
   strike,
@@ -108,6 +109,14 @@ test("every frame fits the checked-in WebP and its flash uses the same foot anch
           assert(w > 0 && h > 0 && x > 0 && y > 0 && x + w < width && y + h < height);
           assert(dx <= 0 && dy < 0 && dx + w > 0 && dy + h >= -3);
           assert.deepEqual(coords[id].slice(2), coords[normal].slice(2));
+          if (kind === COLOSSUS) {
+            // Only the arena shows the extended fists in the diagonal rush.
+            const { height, foot } = colossusPreview;
+            const width = pose >= brace ? 59 : colossusPreview.width;
+            const left = (width >> 1) + dx;
+            assert(left >= 0 && left + w <= width, "clipped fist");
+            assert(foot + dy >= 0 && foot + dy + h <= height, "clipped shoulder or foot");
+          }
           for (let i = y; i < y + h; i++)
             for (let j = x; j < x + w; j++) {
               assert.equal(occupied[i * width + j], 0);

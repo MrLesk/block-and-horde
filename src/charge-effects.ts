@@ -31,14 +31,47 @@ function ring(r: number, distance: number, rim: string, inside: string) {
   return c.canvas;
 }
 const warning = ring(radius, 2, hot, "#f3302545");
+const shockMs = 430;
+const shockRadius = (frame: number) => Math.round(radius * (1 - (1 - (frame + 1) / 10) ** 3));
+const shockFrame = (age: number, reduced: boolean) =>
+  reduced ? 9 : Math.min(9, Math.floor((Math.max(0, age) * 15) / shockMs));
 const shock = Array.from({ length: 10 }, (_, i) =>
-  ring(
-    Math.round(radius * (1 - (1 - (i + 1) / 10) ** 3)),
-    i < 4 ? 3 : 1,
-    i < 4 ? light : gold,
-    i < 3 ? "#ffe49a88" : "#ff552020",
-  ),
+  ring(shockRadius(i), i < 4 ? 3 : 1, i < 4 ? light : gold, i < 3 ? "#ffe49a88" : "#ff552020"),
 );
+
+// Break the pavement under the shock wave. Bake the hot seams and the
+// dark cracks separately so they can cool without repainting every pixel.
+export const CRASH_MS = 1050;
+const cracks = surface(2 * radius + 1, 2 * radius + 1);
+const seams = surface(cracks.canvas.width, cracks.canvas.height);
+cracks.fillStyle = ink;
+for (let i = 0; i < 9; i++) {
+  const angle = (i * 2 * Math.PI) / 9 + 0.18;
+  const dx = Math.cos(angle),
+    dy = Math.sin(angle);
+  for (let r = 3; r < radius - 1 - (i % 4); r++) {
+    const bend = Math.abs(((r + i * 4) % 9) - 4) - 2;
+    const x = radius + Math.round(dx * r - dy * bend);
+    const y = radius + Math.round(dy * r + dx * bend);
+    const width = r > 18 ? 2 : 3;
+    cracks.fillRect(x - 1, y - 1, width, width);
+    seams.fillStyle = r < 11 ? light : r < 18 ? gold : hot;
+    seams.fillRect(x, y, 1, 1);
+  }
+}
+export function drawCracks(c: Canvas, x: number, y: number, age: number, reduced: boolean) {
+  const size = shockRadius(shockFrame(age, reduced));
+  c.save();
+  c.translate(x, y);
+  const span = 2 * size + 1;
+  c.globalAlpha = Math.min(1, (CRASH_MS - age) / 550);
+  c.drawImage(cracks.canvas, -size, -size, span, span);
+  if (age < shockMs) {
+    c.globalAlpha = Math.min(1, (shockMs - age) / 240);
+    c.drawImage(seams.canvas, -size, -size, span, span);
+  }
+  c.restore();
+}
 
 function chevron(c: Canvas, x: number, lit: boolean) {
   for (let i = -5; i <= 5; i++) {
@@ -83,17 +116,39 @@ export function drawLane(c: Canvas, x: number, y: number, end: number, time: num
   c.restore();
 }
 
+// The sparks build up while the fists are braced, then stream backward on launch.
+export function drawSparks(c: Canvas, x: number, y: number, left: number) {
+  const elapsed = Math.floor(charge.windup / 2) - left;
+  for (let i = 0; i < 12; i++) {
+    const age = elapsed - i;
+    if (age < 0 || age > 10) continue;
+    const side = i % 2 ? 1 : -1;
+    const reach = 10 + ((i * 7) % 9) + age;
+    c.fillStyle = age < 3 ? light : age < 7 ? gold : hot;
+    c.fillRect(x + side * reach, y - 6 - age * 2 - (i % 3) * 4, age < 6 ? 2 : 1, 2);
+  }
+}
+
 export function drawRush(c: Canvas, x: number, y: number, target: number, time: number) {
   c.save();
-  c.translate(x, y - 6);
+  c.translate(x, y - 11);
   c.rotate(Math.atan2(aimY(target) - y, aimX(target) - x));
-  for (let i = 0; i < 6; i++) {
-    const trail = Math.floor(time * 5 + i * 7) % 19;
-    c.fillStyle = i % 2 ? "#ffd371be" : "#e35532cc";
-    c.fillRect(-14 - trail, i * 5 - 12, 4 + Math.floor(trail / 2), 1);
-    if (i % 2) {
-      c.fillStyle = "#d9996088";
-      c.fillRect(-19 - trail, i * 6 - 16, 3, 2);
+  // Two bright streaks follow the fists. Cinders break off behind them.
+  for (let side = -1; side <= 1; side += 2) {
+    const length = 30 + (Math.floor(time * 4 + side * 5) % 12);
+    const edge = 11 * side;
+    c.fillStyle = "#a62232aa";
+    c.fillRect(-length, edge - 1, length, 3);
+    c.fillRect(10 - length, edge - 2, length - 10, 5);
+    c.fillStyle = hot;
+    c.fillRect(3 - length, edge, length - 3, 1);
+    c.fillRect(8 - length, edge - 1, length - 8, 3);
+    c.fillStyle = light;
+    c.fillRect(13 - length, edge, length - 13, 1);
+    for (let i = 0; i < 6; i++) {
+      const age = Math.floor(time * 7 + i * 13 + side * 3) % 44;
+      c.fillStyle = age < 22 ? gold : "#ff773dad";
+      c.fillRect(-14 - age, side * (i * 3 + Math.floor(age / 9)), age < 22 ? 6 : 3, (i % 2) + 1);
     }
   }
   c.restore();
@@ -153,10 +208,11 @@ export function drawStars(c: Canvas, x: number, y: number, time: number, left: n
 }
 
 export function drawCrash(c: Canvas, x: number, y: number, age: number, reduced: boolean) {
-  const t = Math.max(0, age / 430);
+  if (age >= shockMs) return;
+  const t = Math.max(0, age / shockMs);
   c.save();
   c.globalAlpha = Math.min(1, (1 - t) * 2);
-  const sprite = shock[reduced ? 9 : Math.min(9, Math.floor(t * 15))];
+  const sprite = shock[shockFrame(age, reduced)];
   c.drawImage(sprite, x - (sprite.width >> 1), y - (sprite.height >> 1));
   if (!reduced)
     for (let i = 0; i < 17; i++) {

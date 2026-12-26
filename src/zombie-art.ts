@@ -180,15 +180,14 @@ const bloater = [
   "....###...####",
 ];
 
-// Two heavy fists in broken restraints. Draw matching halves of the torso,
-// then break the symmetry with a torn cheek, rivets and a scar over one eye.
+// Match the shoulder spikes and striped cuffs while the main sheet loads.
 const half = [
-  "..............#####",
-  "............##ggGGG",
-  "...........#hggGGGG",
-  "..........#hggGgggg",
-  ".......####hgggggGh",
-  ".....##RRT#hgg#hhgg",
+  ".##...##......#####",
+  ".#w#..#w#...##ggGGG",
+  "..#w#.#wa#.#hggGGGG",
+  "..#wa##wa##hggGgggg",
+  "...#wa#aar#hgggggGh",
+  "....#rrRRT#hgg#hhgg",
   "....#RRTRt#hg######",
   "...#TRRrtT#hg#rRRr#",
   "..#TTRrrr#hhg#eEee#",
@@ -203,9 +202,9 @@ const half = [
   ".#rRr#tRrTrR##hghhh",
   ".####rRTTrRrrr#####",
   "#wcCc##rTr#wwwwaa##",
-  "#ccCwcC#rtR###aaRrr",
-  "#C#CccC#tTR#wwwwwaa",
-  "#Ct##C##rRT#R##aarR",
+  "#cCeCce#rtR###aaRrr",
+  "#CeCCeC#tTR#wwwwwaa",
+  "#eCCeC##rRT#R##aarR",
   "#CccC#.#trR#awwwwar",
   ".####..#htr##rrr#rT",
   "#GGggg#.#hh##CC###r",
@@ -223,6 +222,12 @@ const half = [
 ];
 const colossus = half.map((row) => row + [...row].reverse().join(""));
 for (const [x, y, mark] of [
+  [7, 2, "wc"],
+  [3, 3, "wc##wc"],
+  [4, 4, "wc#ccC"],
+  [4, 5, "#wwecc"],
+  [4, 6, "#cceCC"],
+  [4, 7, "#CCCC#"],
   [15, 1, "hhr"],
   [16, 2, "rR"],
   [16, 3, "ar#"],
@@ -263,9 +268,9 @@ const fists = [
   "#hghghghh#",
   ".#hhhhh#h#",
   ".######C##",
-  "#cwcCccCc#",
-  "#C#cc#CC#",
-  "#cCCccC#",
+  "#cweCceCc#",
+  "#CeCCeCC#",
+  "#eCCecC#",
   ".######",
   ".#rTRr#",
   "..#RTTr#",
