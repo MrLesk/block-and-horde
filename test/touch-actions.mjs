@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { CX, CY, PLANKS_PER_PLAYER, FLAMETHROWER, SNIPER, WALL_HP, toolbar } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
@@ -17,7 +18,7 @@ export async function checkTouchActions(browser) {
   const cdp = browser.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
   const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   const tap = (selector) => page.locator(selector).first().tap();
-  const pick = (slot) => tap('[data-slot="' + slot + '"]');
+  const pick = (slot) => pickTool(page, slot);
   const center = async (selector, id = 1) => {
     const { x, y, width, height } = await page.locator(selector).boundingBox();
     return { id, x: x + width / 2, y: y + height / 2 };
@@ -62,7 +63,10 @@ export async function checkTouchActions(browser) {
     await settle();
     const target = await tileAt(page, 3, 2);
     await page.touchscreen.tap(target.x, target.y);
-    await page.waitForFunction(() => document.getElementById("blocks-2").textContent === "23");
+    await page.waitForFunction(
+      (n) => Number(document.getElementById("wood").textContent) === n,
+      PLANKS_PER_PLAYER - 2,
+    );
     assert.deepEqual(
       await page.evaluate(() => {
         const b = lab.game.w.walls.at(-1);
@@ -70,26 +74,28 @@ export async function checkTouchActions(browser) {
       }),
       [CX + 3, CY + 2, PLANKS_PER_PLAYER - 2],
     );
-    await tap("#salvage");
+    await pick("Salvage");
     await page.touchscreen.tap(target.x, target.y);
     await page.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 1);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => lab.launch());
     await settle();
     const layout = () =>
-      page.locator("#slots button").evaluateAll((buttons) =>
+      page.locator("#action-head button").evaluateAll((buttons) =>
         buttons.map((b) => {
           const { x, y, width, height } = b.getBoundingClientRect();
-          return [Number(b.dataset.slot), x, y, width, height];
+          return [b.dataset.group || b.id, x, y, width, height];
         }),
       );
     const opening = await layout();
-    assert.deepEqual(
-      opening.map(([id]) => id),
-      toolbar,
-    );
-    assert.equal(await page.locator("#weapons .locked").count(), 5);
-    assert.equal(await page.locator("#defenses .locked").count(), 2);
+    const order = () =>
+      page.locator("#action-row .tool").evaluateAll((list) => list.map((b) => b.dataset.tool));
+    assert.deepEqual(await order(), toolbar.slice(0, 8).map(String));
+    assert.equal(await page.locator("#action-row .locked").count(), 5);
+    await tap('button[data-group="Build"]');
+    assert.deepEqual(await order(), [...toolbar.slice(8).map(String), "Salvage"]);
+    assert.equal(await page.locator("#action-row .locked").count(), 2);
+    await tap('button[data-group="Fight"]');
     await pick(5);
     await hint("Shotgun unlocks after wave 1");
     assert.equal((await preview()).slot, 0);
@@ -114,11 +120,11 @@ export async function checkTouchActions(browser) {
     assert.equal((await preview()).dx, 1);
     await page.evaluate(() => (lab.game.w.spawning = 0));
     await page.locator("#hud #unlock").waitFor();
-    await page.locator('#weapons [data-slot="5"]:not(.locked)').waitFor();
+    await page.locator('.tool[data-tool="5"]:not(.locked)').waitFor({ state: "attached" });
     assert.equal(await page.locator("#hud.build-time #number").textContent(), "Build time");
     assert.equal(await page.locator("#left").textContent(), "Wave 2 in 10s");
     assert.deepEqual(await layout(), opening);
-    assert.equal(await page.locator("#weapons .locked").count(), 4);
+    assert.equal(await page.locator("#action-row .locked").count(), 4);
     assert.deepEqual(await center("#stick"), stick);
     assert.deepEqual(await center("#attack", 2), attack);
     const moving = await preview();
@@ -187,7 +193,7 @@ export async function checkTouchActions(browser) {
       await page.setViewportSize({ width, height });
       await settle();
       for (const [first, second] of [
-        ["#unlock", "#salvage"],
+        ["#unlock", "#picker"],
         ["#unlock", "#wave"],
         ["#unlock", "#skip"],
         ["#unlock", "#equipment"],
@@ -214,7 +220,7 @@ export async function checkTouchActions(browser) {
     await pick(2);
     await hint("Tap to place · Hold to build a row");
     assert.equal(await page.locator("#turn").count(), 0);
-    assert.equal(await page.locator("#blocks-2").textContent(), "24");
+    assert.equal(await page.locator("#wood").textContent(), String(PLANKS_PER_PLAYER));
     if (cdp) {
       // A wall follows the captured finger and commits only at the final position.
       const here = { id: 1, x: 195, y: 430 };
@@ -298,9 +304,10 @@ export async function checkTouchActions(browser) {
     await page.evaluate(() => {
       Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
     });
-    await page.locator('#weapons [data-slot="' + SNIPER + '"]:not(.locked)').waitFor();
+    await tap('button[data-group="Fight"]');
+    await page.locator('.tool[data-tool="' + SNIPER + '"]:not(.locked)').waitFor({ state: "attached" });
     assert.deepEqual(await layout(), opening);
-    assert.equal(await page.locator("#slots .locked").count(), 0);
+    assert.equal(await page.locator("#action-row .locked").count(), 0);
     await pick(FLAMETHROWER);
     assert.equal(await page.locator("#item").textContent(), "Flamethrower");
     assert.equal(await page.locator("#amount").textContent(), "90 / 90");
@@ -320,32 +327,39 @@ export async function checkTouchActions(browser) {
       [390, 844],
     ]) {
       await page.setViewportSize({ width, height });
-      const misses = await page.evaluate(() => {
-        const failed = [];
-        for (const slot of document.querySelectorAll("#slots button")) {
-          const r = slot.getBoundingClientRect();
-          if (r.width < 44 || r.height < 44) failed.push(slot.title + " too small");
-          for (const x of [r.left + 1, r.right - 1])
-            for (const y of [r.top + 1, r.bottom - 1])
-              if (document.elementFromPoint(x, y)?.closest("button") !== slot) failed.push(slot.title);
-        }
-        const slots = [...document.querySelectorAll("#slots button")].map((b) => b.getBoundingClientRect());
-        const columns = slots.findIndex((r) => r.top >= slots[0].bottom);
-        if (![6, 8].includes(columns) || slots.some((r, i) => r.y !== slots[i < columns ? 0 : columns].y))
-          failed.push("wrong equipment rows");
-        const label = document.querySelector("#selected");
-        if (label.scrollWidth > label.clientWidth + 1) failed.push("clipped name or supply");
-        return failed;
-      });
-      assert.deepEqual(misses, [], "equipment at " + width + "x" + height + ": " + misses.join(", "));
+      await settle();
+      for (const selector of ["#action-head button", "#tool-wheel .tool"]) {
+        if (selector.startsWith("#tool-wheel")) await tap("#picker");
+        const misses = await page.evaluate((selector) => {
+          const failed = [];
+          const buttons = [...document.querySelectorAll(selector)];
+          if (buttons.length !== (selector.startsWith("#tool-wheel") ? 5 : 4)) failed.push("missing targets");
+          for (const slot of buttons) {
+            const r = slot.getBoundingClientRect();
+            if (r.width < 44 || r.height < 44) failed.push(slot.title + " too small");
+            // Pixel-art buttons have clipped corners. Check just inside each edge.
+            for (const x of [r.left + 6, r.right - 6])
+              for (const y of [r.top + 6, r.bottom - 6])
+                if (document.elementFromPoint(x, y)?.closest("button") !== slot)
+                  failed.push(slot.title || slot.id);
+          }
+          for (const label of document.querySelectorAll("#picker #item, #picker #amount"))
+            if (label.scrollWidth > label.clientWidth + 1) failed.push("clipped name or supply");
+          return failed;
+        }, selector);
+        assert.deepEqual(misses, [], "equipment at " + width + "x" + height + ": " + misses.join(", "));
+      }
+      await tap("#tool-wheel .hub");
     }
 
     if (cdp) {
       // Touch near the edge while steering, then slide out before lifting.
       const left = await center("#stick");
       left.x += 25;
-      const slot = await page.locator('[data-slot="1"]').boundingBox();
-      const finger = { x: slot.x + 2, y: slot.y + 2, id: 2 };
+      await tap('button[data-group="Fight"]');
+      await tap("#picker");
+      const slot = await page.locator('#tool-wheel .tool[data-tool="1"]').boundingBox();
+      const finger = { x: slot.x + 6, y: slot.y + 6, id: 2 };
       await touch("touchStart", left);
       await touch("touchStart", left, finger);
       await touch("touchMove", left, { ...finger, x: finger.x - 15 });
@@ -454,8 +468,9 @@ export async function checkTouchActions(browser) {
       await start();
       await drag(-36, 0);
       await hint("Center to cancel");
-      await touch("touchStart", { ...pad, x: pad.x - 36 }, await center('[data-slot="1"]', 2));
+      await touch("touchStart", { ...pad, x: pad.x - 36 }, await center("#picker", 2));
       await lift();
+      await tap('#tool-wheel .tool[data-tool="1"]');
       await settle();
       assert.equal(await page.locator("#item").textContent(), "Pulse");
       assert.equal(await page.evaluate(() => lab.game.w.players[0].ammo), 60);

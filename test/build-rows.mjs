@@ -23,7 +23,7 @@ export async function desktopRows(page) {
     const p = await tileAt(page, x, y);
     await page.mouse.move(p.x, p.y);
   };
-  await page.keyboard.press("7");
+  await page.keyboard.press("b");
   await move(-3, -2);
   await page.mouse.down();
   await waitWood(PLANKS_PER_PLAYER - 2);
@@ -35,6 +35,7 @@ export async function desktopRows(page) {
     await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
     Array.from({ length: 7 }, (_, i) => [CX - 3 + i, CY - 2]),
   );
+  await page.keyboard.press("b");
   await page.keyboard.press("2");
   await move(-2, 2);
   await page.mouse.down({ button: "right" });
@@ -55,12 +56,13 @@ export async function desktopRows(page) {
   assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER - 11 * 2);
 
   // The target sets the price even when the selected block costs less.
-  await page.keyboard.press("8");
+  await page.keyboard.press("b");
+  await page.keyboard.press("2");
   const target = await tileAt(page, 2, 2);
   await page.mouse.click(target.x, target.y);
   await waitWood(PLANKS_PER_PLAYER - 11 * 2 - 4);
   await page.evaluate(() => (lab.game.w.walls.at(-1).hp = 1));
-  await page.keyboard.press("7");
+  await page.keyboard.press("1");
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Repair");
   assert.equal(await page.locator("#item").textContent(), "Fortified wall");
   assert.equal(await page.locator("#amount").textContent(), "2 planks");
@@ -76,29 +78,20 @@ export async function desktopRows(page) {
     Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
     lab.game.w.players[0].shells = 1;
   });
-  await page.locator('#weapons [data-slot="11"]:not(.locked)').waitFor();
-  const names = [
-    "Pistol",
-    "Pulse",
-    "Grenade",
-    "Shotgun",
-    "Bazooka",
-    "Minigun",
-    "Flamethrower",
-    "Sniper",
-    "Barricade",
-    "Fortified wall",
-    "Spike wall",
-    "Blast wall",
-  ];
+  await page.locator('#action-row [data-tool="11"]:not(.locked)').waitFor();
   const selected = () => page.locator("#item").textContent();
-  for (const [i, name] of names.entries()) {
-    await page.keyboard.press("123456fr7890"[i]);
-    assert.equal(await selected(), name);
-  }
-  for (const name of names) {
-    await page.keyboard.press("BracketRight");
-    assert.equal(await selected(), name);
+  const weapons = ["Pistol", "Pulse", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper"];
+  const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Salvage"];
+  for (const names of [weapons, defenses]) {
+    for (const [i, name] of names.entries()) {
+      await page.keyboard.press(String(i + 1));
+      assert.equal(await selected(), name);
+    }
+    for (const name of names) {
+      await page.keyboard.press("BracketRight");
+      assert.equal(await selected(), name);
+    }
+    await page.keyboard.press("b");
   }
   await page.keyboard.press("Numpad4");
   assert.equal(await selected(), "Shotgun");

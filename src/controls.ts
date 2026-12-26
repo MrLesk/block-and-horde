@@ -23,9 +23,10 @@ import {
 import { BuildStroke } from "./build-stroke.ts";
 import { Arena } from "./render.ts";
 import { unlock } from "./audio.ts";
+import type { ActionBar } from "./action-bar.ts";
 
 type Point = { x: number; y: number };
-// Keep the original number keys for defenses as new weapons join the toolbar.
+// Classic controls keep the original number keys for defenses.
 const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"]]);
 const numberedSlots = toolbar.filter((slot) => !letters.has(slot));
 export const hotkey = (slot: number) =>
@@ -187,6 +188,7 @@ function bindStick(
 }
 
 export class Controls {
+  bar?: ActionBar;
   keys = new Set<string>();
   arena: Arena;
   touch = matchMedia("(pointer:coarse)").matches;
@@ -296,7 +298,9 @@ export class Controls {
         if (onMap) {
           move(up);
           if (this.stroke.active) this.stroke.extend(this.arena.worldPoint(up.clientX, up.clientY));
-          if (this.ground && !this.drawing) this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
+          if (this.bar?.marking) this.bar.placeMarker(this.arena.worldPoint(up.clientX, up.clientY));
+          else if (this.ground && !this.drawing)
+            this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
           this.stroke.end();
         } else this.stroke.cancel();
         if (this.ground) this.mouse = null;
@@ -305,6 +309,7 @@ export class Controls {
       } else if (!up && this.tap === 1) this.tap = 0;
     });
     canvas.addEventListener("pointermove", (e) => {
+      if (this.bar?.wheel.open) return;
       if (this.press.id !== null ? e.pointerId !== this.press.id : finger(e)) return;
       move(e);
       if (this.stroke.active) this.trackRow();
@@ -326,6 +331,7 @@ export class Controls {
           wheelDelta += e.deltaY;
           if (Math.abs(wheelDelta) < 24) return;
         }
+        if (this.bar) return this.bar.cycle(Math.sign(e.deltaY));
         this.cycle(Math.sign(e.deltaY));
         change();
       },
@@ -334,6 +340,15 @@ export class Controls {
     canvas.addEventListener("pointerdown", (e) => {
       unlock();
       if (!active()) return;
+      if (this.bar?.wheel.open) return this.bar.wheel.close();
+      if (this.bar?.marking) {
+        if (e.button === 2) return this.bar.cancel();
+        if (this.ground) return this.press.cancel();
+        if (e.button !== 0 || !this.press.start(e)) return;
+        this.ground = true;
+        move(e);
+        return;
+      }
       if (finger(e)) {
         if ((!this.build && this.slot !== GRENADE) || this.stickAim) return;
         // A two-finger pinch on the map should never spend supplies.
@@ -348,7 +363,8 @@ export class Controls {
       move(e);
       if ((this.build && e.button === 0) || e.button === 2) {
         if (this.salvage) this.request(2);
-        else if (this.press.start(e)) this.stroke.begin(this.slot, arena.worldPoint(e.clientX, e.clientY));
+        else if (this.press.start(e))
+          this.stroke.begin(this.bar ? this.wall : this.slot, arena.worldPoint(e.clientX, e.clientY));
       } else if (e.button === 0 && this.slot === GRENADE) {
         this.request(3);
       } else if (e.button === 0 && this.press.start(e)) {
@@ -367,6 +383,10 @@ export class Controls {
       const reverse = opposite.get(e.code);
       if (reverse || e.code === "Space") e.preventDefault();
       if (e.repeat) return this.observeRepeat(e.code);
+      if (!reverse && this.bar?.key(e.code)) {
+        e.preventDefault();
+        return;
+      }
       if (reverse) for (const key of reverse) this.keys.delete(key);
       if (reverse || e.code === "Space") this.keys.add(e.code);
       unlock();
@@ -403,6 +423,7 @@ export class Controls {
     window.addEventListener(
       "keyup",
       (e) => {
+        if (e.code === "KeyQ") this.bar?.wheel.releaseQ();
         this.stopRepeats();
         if (
           e.key === "Meta" ||
@@ -425,7 +446,7 @@ export class Controls {
     let bounds: { up: number; down: number } | null = null;
     this.aimStick = bindStick(
       "attack",
-      () => active() && !this.ground,
+      () => active() && !this.ground && !this.bar?.wheel.open,
       (x, y, dragged) => {
         const length = Math.hypot(x, y);
         const grenade = this.slot === GRENADE;
@@ -489,6 +510,10 @@ export class Controls {
     this.salvage = !this.salvage;
   }
   finishWave() {
+    this.bar?.interrupt();
+    this.endAction();
+  }
+  endAction() {
     // Movement is continuous through build time. Keep both the physical
     // hold and its release tracking, including the movement stick's capture.
     // Cancel pending shots and placements so a late lift cannot spend stock.
@@ -509,6 +534,7 @@ export class Controls {
   }
   reset() {
     this.clear();
+    this.bar?.reset();
     this.slot = this.gun = PISTOL;
     this.wall = BARRICADE;
     this.cleared = this.empty = 0;
@@ -532,6 +558,7 @@ export class Controls {
   }
   select(slot: Slot) {
     if (!this.available(slot)) return;
+    this.bar?.remember(slot);
     this.cancelRow();
     if (isStructure(slot)) this.wall = slot;
     else if (slot !== GRENADE) this.gun = slot;
@@ -572,6 +599,8 @@ export class Controls {
     const held = (pair: string[]) => Number(this.keys.has(pair[0]) || this.keys.has(pair[1]));
     const dx = this.pad[0] || held(right) - held(left);
     const dy = this.pad[1] || held(down) - held(up);
+    if (this.bar?.pad.active) return this.bar.pad.command(consume);
+    if (this.bar?.picking) return { ...idle(), dx, dy, slot: this.slot };
     if (game && !this.target) {
       // The camera can move under a stationary mouse or finger.
       if (this.stroke.active || performance.now() >= this.rowAt) this.trackRow();

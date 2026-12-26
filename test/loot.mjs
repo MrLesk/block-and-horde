@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { CRATE_TICKS, RAPID_TICKS } from "../src/game.ts";
@@ -65,7 +66,7 @@ try {
   const phone = await open(true);
   await click(phone, "solo");
   await phone.evaluate(() => (lab.game.w.seed = 7));
-  await phone.locator('[data-slot="1"]').tap();
+  await pickTool(phone, 1);
   await click(phone, "skip");
   await dragRight(phone, "#attack");
   await phone.waitForFunction(() => lab.game.w.crates.length === 1);

@@ -1,6 +1,7 @@
 // Real page reloads. Test both signaling implementations, including a
 // detached guest and a host whose guest must take over the running game.
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { bundle } from "../scripts/build.mjs";
@@ -148,7 +149,7 @@ try {
   await click(b, "resume");
   await click(a, "skip");
   await b.waitForFunction(() => lab.game.w.wave === 1);
-  await b.locator('[data-slot="1"]').tap();
+  await pickTool(b, 1);
   const pad = await b.locator("#attack").boundingBox();
   await b.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
   await b.mouse.down();

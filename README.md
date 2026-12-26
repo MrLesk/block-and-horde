@@ -137,17 +137,26 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 ### Controls
 
-| Action | Desktop | Touch |
-| --- | --- | --- |
-| Move | `WASD` or Arrow keys | Left stick |
-| Aim & fire | Hold Left Click | Drag right stick (release for bazooka/grenade) |
-| Auto-fire nearest | Hold `Space` | (use right stick) |
-| Grenade | `G` at cursor, or `3` + Click | Tap ground or drag & release right stick |
-| Pick / cycle gear | `1`-`6`, `F` & `R` weapons, `7`-`9` & `0` defenses, Wheel / `[` `]` | Tap a weapon or defense |
-| Build / repair | `B` to toggle build mode, or Right Click anytime | Tap hammer, then tap nearby or drag & lift |
-| Build a row | Hold & drag in build mode, or Right-drag | Hold until *"Drag for a row"*, then drag |
-| Salvage own wall | `X` over wall | Tap minus, then tap wall |
-| Spectate / Pause | `←` `→` while down / `Esc` | On-screen arrows / Pause button |
+Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a spot. Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+
+| Action | Desktop | Touch | Standard gamepad |
+| --- | --- | --- | --- |
+| Move | WASD or arrow keys | Left stick | Left stick |
+| Aim and fire | Left click, hold Space for auto-fire | Drag the right stick | Aim with right stick and press RT |
+| Pick an item | Number keys, scroll or brackets | Tap the current item, then a wheel icon | Tap LB / RB |
+| Pick by direction | Hold Q, point and release | Slide from the current item and lift | Hold RB, point the right stick and release RB |
+| Swap guns in Fight | Tap Q | Tap the active Fight button | X |
+| Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
+| Build walls and traps | B, then 1–4 | Tap Build, then choose a defense | Hold LT and select a defense |
+| Place or repair | Click or drag a row, right-click for quick build | Tap nearby, or hold and drag a row | Aim at a tile and press RT |
+| Salvage | X over a wall or Build 5 | Choose Salvage in Build and tap a wall | Choose Salvage in Build and press RT |
+| Return to Fight | B or Esc | Tap Fight or drag the fire stick | Release LT |
+| Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
+| Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
+
+After placing a marker, you return to your previous tool. Only you can see your markers. Touch players can release the right stick to fire the bazooka or throw a grenade, or slide back to the center to cancel.
+
+The [classic controls](https://blockandhorde.com/?controls=classic) are still available. Players in one room can use either layout.
 
 <details>
 <summary>More control tips (auto-step-down, touch build lens, pinch guard)</summary>
@@ -170,12 +179,12 @@ Everyone unlocks new slots together as waves are cleared (late joiners receive t
 | `4` | Wave 1 | **Shotgun** | Wide 7-pellet spread (1 dmg/pellet) at close range. Starts 20, +10/wave, +10 crate (+1 team). |
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
-| `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
-| `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
-| `7` | Start | **Barricade** | 360 HP. Build for 2 planks, repair for 1, salvage for 1. |
-| `8` | Start | **Fortified wall** | 1,000 HP. Build for 4 planks, repair for 2, salvage for 2. |
-| `9` | Wave 2 | **Spike wall** | 40 HP. Build for 4 planks, repair for 2, salvage for 2. Deals 1 damage to each attacker per hit. |
-| `0` | Wave 4 | **Blast wall** | 5 planks, 0.3s fuse on hit or nearby blast, 4 dmg in 5-tile radius, chains nearby blast walls. |
+| `7` / `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
+| `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
+| Build `1` | Start | **Barricade** | 360 HP. Build for 2 planks, repair for 1, salvage for 1. |
+| Build `2` | Start | **Fortified wall** | 1,000 HP. Build for 4 planks, repair for 2, salvage for 2. |
+| Build `3` | Wave 2 | **Spike wall** | 40 HP. Build for 4 planks, repair for 2, salvage for 2. Deals 1 damage to each attacker per hit. |
+| Build `4` | Wave 4 | **Blast wall** | 5 planks, 0.3s fuse on hit or nearby blast, 4 dmg in 5-tile radius, chains nearby blast walls. |
 
 ---
 
@@ -242,7 +251,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 
 | Path | What lives here |
 | --- | --- |
-| [`src/`](src/) | Game simulation, canvas renderer, procedural audio/music, Field Guide, desktop & touch controls |
+| [`src/`](src/) | Game simulation, canvas renderer, procedural audio/music, Field Guide, desktop, touch & gamepad controls |
 | [`src/regions/`](src/regions/) | Spatial sharding, Web Worker coordinator, 2-of-3 quorum journals, border handoffs, recovery |
 | [`worker/`](worker/) & [`migrations/`](migrations/) | Cloudflare Worker + Durable Object room signaling, host elections, and D1 leaderboard schema |
 | [`groma/`](groma/) & [`src/map/`](src/map/) | Groma architecture atlas records, themes, and the `/map` interactive walkthrough page |

@@ -55,7 +55,7 @@ export async function bundle({ test = false, hosted = false, ranked = hosted } =
       __STUN__: JSON.stringify(process.env.STUN_URL || ""),
     },
   });
-  const styles = (await text("src/style.css"))
+  const styles = ((await text("src/style.css")) + "\n" + (await text("src/action-bar.css")))
     .replace("TITLE_ART", await data("image/png", "assets/last-light.png"))
     .replace(
       "JERSEY",

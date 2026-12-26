@@ -1,5 +1,6 @@
 // Real co-op cameras. One host, three backups and a touch-only guest.
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { Game, coord, MINIGUN, BAZOOKA, W, COLS, CX, CY } from "../src/game.ts";
@@ -122,7 +123,7 @@ try {
   assert.equal(await friend.locator("#item").textContent(), "Bazooka");
   assert.equal(await friend.locator("#amount").textContent(), "5 / 5");
   assert.match(await friend.locator("#hint").textContent(), /Switched to Bazooka/);
-  await mobile.tap('[data-slot="9"]');
+  await pickTool(mobile, 9);
   const stick = await mobile.locator("#attack").boundingBox();
   await mobile.mouse.move(stick.x + stick.width / 2, stick.y + stick.height / 2);
   await mobile.mouse.down();

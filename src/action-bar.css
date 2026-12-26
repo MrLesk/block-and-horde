@@ -1,0 +1,689 @@
+/* The action bar shares the HUD, wave clock, reward, build lens and sticks with the
+   original controls. Only the equipment panel changes when a group changes. */
+#hud.grouped {
+  --accent: var(--gold);
+  --well: #543927;
+  --bar-bottom: max(47px, env(safe-area-inset-bottom));
+  --bar-height: 143px;
+  --edge-left: max(10px, env(safe-area-inset-left));
+  --edge-right: max(10px, env(safe-area-inset-right));
+}
+#hud[data-group="Build"] {
+  --accent: #78f3b4;
+  --well: #205b52;
+}
+#hud[data-group="Map"] {
+  --accent: #cea1ff;
+  --well: #55407d;
+}
+.grouped #dock {
+  display: contents;
+}
+#hud.grouped #equipment {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: absolute;
+  left: 50%;
+  bottom: var(--bar-bottom);
+  transform: translateX(-50%);
+  height: var(--bar-height);
+  width: min(720px, 100% - var(--edge-left) - var(--edge-right));
+  max-width: none;
+  padding: 7px 9px 10px;
+  background: #1f1e30;
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset 0 2px #48465e,
+    inset 0 -3px #171628;
+  clip-path: var(--cut);
+  pointer-events: auto;
+}
+#hud.grouped.down :is(#equipment, #action-hints, #tool-wheel, #tool-cursor),
+#hud.grouped[data-input="pad"] #mobile {
+  display: none;
+}
+:is(#action-head, #action-groups, #picker, #quantity, #action-hints, #action-hints span) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#action-head {
+  width: 100%;
+  justify-content: space-between;
+  height: 38px;
+  flex: none;
+}
+#action-groups {
+  gap: 4px;
+  height: 100%;
+}
+#action-groups button {
+  height: 100%;
+  width: 116px;
+  gap: 7px;
+  color: #c3bfd8;
+  background: #353349;
+  box-shadow:
+    inset 0 2px #49485f,
+    inset 0 -3px #282639;
+}
+#action-groups button .icon {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+#action-groups button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow:
+    inset 0 2px #ffffff72,
+    inset 0 -4px #100f1c40;
+}
+.grouped :is(#equipment, #action-hints) kbd {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px 1px;
+  height: 21px;
+  min-width: 20px;
+  font: 19px/1 Jersey;
+  letter-spacing: 0;
+  background: #171624;
+  border: none;
+  color: #e1dbeb;
+  box-shadow:
+    0 1px #626078,
+    inset 0 -2px #0e0d19;
+  text-shadow: none;
+}
+#picker {
+  flex: 1;
+  min-width: 0;
+  justify-content: end;
+  gap: 11px;
+  height: 100%;
+  padding-right: 5px;
+}
+#picker > .tool-image {
+  display: none;
+}
+#picker > .icon {
+  height: 19px;
+  width: 19px;
+  color: #c3bfd8;
+}
+#picker #item {
+  font-size: 27px;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#picker #amount:not(.infinite) {
+  font-size: 23px;
+}
+#picker #amount:not(.low, .bonus) {
+  color: var(--paper);
+}
+#picker #resource {
+  display: none;
+}
+#action-row {
+  display: grid;
+  width: 100%;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  flex: 1;
+  gap: 6px;
+}
+.tool {
+  position: relative;
+  min-height: 0;
+  gap: 7px;
+  border: 2px solid #504e68;
+  background: #333248;
+  box-shadow:
+    inset 0 -4px #272539,
+    inset 0 2px #454359;
+  color: #e4ddf2;
+  transition: none;
+}
+.tool[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    inset 0 -5px #19182377,
+    inset 0 4px #ffefc624;
+  background: var(--well);
+  color: var(--accent);
+}
+.tool:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.tool-image {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 2px 0 #14132377);
+}
+.tool-image svg {
+  width: 100%;
+  height: 100%;
+}
+.tool > * {
+  pointer-events: none;
+}
+#action-row .tool kbd {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  font-size: 18px;
+  height: 18px;
+  min-width: 16px;
+  padding: 0 3px;
+}
+#action-row .tool[aria-pressed="true"] kbd {
+  color: var(--ink);
+  background: var(--accent);
+  box-shadow: none;
+}
+.tool-count,
+.tool .lock {
+  position: absolute;
+  bottom: 3px;
+  right: 5px;
+  font-size: 20px;
+  line-height: 0.85;
+  text-shadow: 1px 2px #171528;
+}
+.tool .lock {
+  width: 15px;
+  height: 15px;
+  bottom: 5px;
+}
+.tool.locked :is(.tool-image, .tool-label, kbd) {
+  opacity: 0.42;
+}
+.tool.locked .tool-count {
+  display: none;
+}
+.tool-count .wood {
+  height: 14px;
+  width: 14px;
+  margin-right: 4px;
+}
+.tool-count.low,
+.tool-count.low .wood {
+  color: #ff9883;
+}
+[data-tool="0"] .tool-count {
+  font: bold 20px/0.8 sans-serif;
+}
+[data-group="Build"] #action-row .tool-image {
+  width: 36px;
+  height: 36px;
+  margin-top: -17px;
+}
+[data-group="Build"] #action-row .tool-label {
+  position: absolute;
+  bottom: 5px;
+  font-size: 21px;
+}
+[data-group="Build"] #action-row :is(.tool-count, .lock) {
+  bottom: auto;
+  top: 5px;
+}
+[data-group="Build"] #action-row .tool:nth-child(3),
+[data-group="Build"] #action-row .tool:nth-child(5) {
+  margin-left: 5px;
+}
+[data-tool="Salvage"] .tool-image,
+[data-tool="Danger"] .icon {
+  color: #ff8273;
+}
+[data-tool="Rally"] .icon {
+  color: #72ebc0;
+}
+[data-tool="Defend"] .icon {
+  color: #cba4ff;
+}
+[data-group="Map"] #action-row .tool-image {
+  width: 34px;
+  height: 34px;
+}
+#hud #action-hints {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--bar-bottom) - 36px);
+  width: max-content;
+  max-width: 96%;
+  justify-content: center;
+  padding: 0 14px;
+  height: 30px;
+  gap: 19px;
+  white-space: nowrap;
+  font-size: 19px;
+  background: #171624ed;
+  clip-path: var(--cut);
+  color: #e3def3;
+}
+.grouped #action-hints kbd {
+  height: 19px;
+  font-size: 17px;
+  background: #47455c;
+  color: var(--paper);
+}
+#hud.grouped #unlock,
+#hud.grouped:not([data-input="touch"]) #hint:not(:empty) {
+  position: absolute;
+  bottom: calc(var(--bar-height) + var(--bar-bottom) + 7px);
+  top: auto;
+  left: 50%;
+  max-width: 95%;
+  transform: translateX(-50%);
+  justify-self: auto;
+  text-align: center;
+}
+#hud.grouped:not([data-input="touch"]) #hint:not(:empty) {
+  font-size: 20px;
+  padding: 4px 12px 6px;
+}
+#hud.grouped #unlock {
+  animation: none;
+}
+#hud.picking #unlock {
+  display: none;
+}
+#hud.grouped[data-input="pad"] #action-row kbd,
+#hud.grouped[data-input="touch"] :is(#action-row, #action-hints, #equipment kbd),
+#hud.picking #action-row {
+  display: none;
+}
+#hud.picking:not([data-input="touch"]) #equipment {
+  height: auto;
+}
+#hud.picking:not([data-input="touch"]) {
+  --bar-height: 62px;
+}
+#hud.grouped :is(#equipment, #tool-wheel) button:focus-visible {
+  outline-offset: -3px;
+}
+#hud.grouped #equipment button:active {
+  transform: none;
+}
+
+#tool-wheel {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 4;
+  width: var(--diameter);
+  height: var(--diameter);
+  transform: translate(-50%, -50%);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #151424ed;
+  box-shadow:
+    0 4px 0 #100e1a77,
+    inset 0 0 0 2px #64647c;
+}
+#tool-wheel .tool {
+  position: absolute;
+  width: max(46px, 21%);
+  height: max(46px, 21%);
+  transform: translate(-50%, -50%);
+  clip-path: var(--cut);
+}
+#tool-wheel .tool-image {
+  width: 68%;
+  height: 68%;
+}
+#tool-wheel kbd,
+#tool-wheel .tool-label {
+  display: none;
+}
+#tool-wheel .tool-count {
+  font-size: 17px;
+}
+[data-group="Build"] #tool-wheel .tool-image {
+  transform: translate(-3px, -4px);
+  width: 64%;
+  height: 64%;
+}
+[data-group="Build"] #tool-wheel .tool-count {
+  font-size: 16px;
+  bottom: 2px;
+  right: 4px;
+}
+#tool-wheel .tool-count .wood {
+  width: 11px;
+  height: 11px;
+  margin-right: 2px;
+}
+#tool-wheel .tool.pointed {
+  background: var(--accent);
+  color: var(--ink);
+  border-color: var(--accent);
+  box-shadow: inset 0 -4px #18141c33;
+}
+#tool-wheel .pointed .tool-count {
+  text-shadow: none;
+}
+#tool-wheel .pointed .wood {
+  color: var(--ink);
+}
+#tool-wheel .hub {
+  position: absolute;
+  inset: 28%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+  background: var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #48475f;
+  font-size: clamp(16px, var(--diameter) * 0.076, 27px);
+}
+.hub small {
+  font: clamp(9px, var(--diameter) * 0.036, 13px)/1 Silk;
+  color: var(--accent);
+}
+.hub span {
+  font-size: max(15px, 0.78em);
+  color: #c3bfd8;
+}
+#tool-cursor,
+.marker {
+  position: absolute;
+  filter: drop-shadow(0 2px 0 #100f1cc2);
+}
+#tool-cursor {
+  transform: translate(-50%, -50%);
+  color: var(--accent);
+  font-size: 27px;
+  line-height: 0;
+}
+.marker {
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.marker .icon {
+  width: 28px;
+  height: 28px;
+}
+.marker span {
+  background: var(--ink);
+  padding: 1px 9px 4px;
+  clip-path: var(--cut);
+  font-size: 21px;
+}
+.marker:after {
+  content: "";
+  width: 12px;
+  height: 8px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--paper);
+}
+@media (max-height: 500px), (max-width: 500px) {
+  .marker .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .marker span {
+    font-size: 17px;
+  }
+  /* Keep the pin in place while the wave announcement needs the space. */
+  #hud:has(#notice:not(:empty)) .marker span {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  #action-groups button {
+    width: 96px;
+    font-size: 21px;
+    gap: 4px;
+  }
+  #action-row {
+    gap: 3px;
+  }
+  #picker #item {
+    font-size: 21px;
+  }
+  #picker #amount:not(.infinite) {
+    font-size: 18px;
+  }
+  #picker {
+    gap: 5px;
+    padding: 0;
+  }
+  #action-row .tool-image {
+    width: 36px;
+    height: 36px;
+  }
+  #action-row .tool-count {
+    font-size: 17px;
+  }
+  [data-group="Build"] #action-row .tool-label {
+    font-size: 17px;
+  }
+  #hud #action-hints {
+    gap: 9px;
+    font-size: 17px;
+  }
+  #action-hints span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  #hud.grouped {
+    --bar-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #hud #action-hints,
+  #action-groups button .icon,
+  #picker > .icon {
+    display: none;
+  }
+  #action-groups button {
+    width: auto;
+    padding: 0 6px;
+    font-size: 18px;
+  }
+  #action-groups button kbd {
+    font-size: 16px;
+    min-width: 16px;
+    padding: 0 3px;
+  }
+  #picker #item {
+    font-size: 18px;
+  }
+  [data-group="Fight"] #action-row {
+    grid-template: repeat(2, 1fr) / repeat(4, 1fr);
+    grid-auto-flow: row;
+  }
+  [data-group="Fight"] #action-row .tool-image {
+    width: 28px;
+    height: 28px;
+  }
+  [data-group="Build"] #action-row .tool-label {
+    font-size: 15px;
+    white-space: normal;
+  }
+  [data-group="Build"] #action-row .tool {
+    margin-left: 0 !important;
+  }
+  [data-group="Build"] #action-row .tool-image {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+  }
+  [data-group="Map"] #action-row .tool {
+    flex-direction: column;
+    font-size: 19px;
+  }
+}
+@media (max-height: 570px) and (min-width: 561px) {
+  #hud.grouped {
+    --bar-height: 105px;
+    --bar-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  #hud.grouped #equipment {
+    padding: 4px 6px 6px;
+    gap: 4px;
+  }
+  #action-head {
+    height: 29px;
+  }
+  #action-groups button {
+    font-size: 21px;
+  }
+  #action-row .tool-image {
+    width: 33px;
+    height: 33px;
+  }
+  [data-group="Build"] #action-row .tool-image {
+    width: 28px;
+    height: 28px;
+  }
+  [data-group="Build"] #action-row .tool-label {
+    font-size: 17px;
+    bottom: 3px;
+  }
+  #hud #action-hints {
+    display: none;
+  }
+}
+
+#hud.grouped[data-input="touch"] {
+  --bar-bottom: max(9px, env(safe-area-inset-bottom));
+  --bar-height: 76px;
+}
+#hud[data-input="touch"] #equipment {
+  width: min(440px, 100% - var(--edge-left) - var(--edge-right));
+  padding: 5px 5px 7px;
+}
+[data-input="touch"] #action-head {
+  height: 100%;
+  gap: 4px;
+}
+[data-input="touch"] #action-groups {
+  flex: 1;
+  gap: 3px;
+}
+[data-input="touch"] #action-groups button {
+  width: auto;
+  min-width: 44px;
+  flex: 1;
+  padding: 2px;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 20px;
+}
+[data-input="touch"] #action-groups button .icon {
+  display: block;
+}
+[data-input="touch"] #picker {
+  flex: 0 0 46%;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 17px;
+  grid-template-rows: 1fr 1fr;
+  gap: 0 5px;
+  padding: 1px 5px;
+  border: 2px solid var(--accent);
+  background: var(--well);
+}
+[data-input="touch"] #picker > .tool-image {
+  display: block;
+  grid-row: 1/3;
+  width: 36px;
+  height: 36px;
+}
+[data-input="touch"] #picker #item {
+  grid-column: 2/4;
+  text-align: left;
+  align-self: end;
+  font-size: 20px;
+}
+[data-input="touch"] #picker > .icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  grid-column: 3;
+  grid-row: 2;
+  color: var(--accent);
+}
+[data-input="touch"] #picker #amount {
+  font-size: 19px;
+}
+#hud[data-input="touch"].picking #attack {
+  visibility: hidden;
+}
+@media (orientation: portrait) {
+  #hud[data-input="touch"] #mobile {
+    /* Reserve the 44px unlock button even before it appears. Keep both
+       sticks still when a wave ends under the player's thumbs. */
+    --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 57px);
+  }
+}
+@media (orientation: landscape) {
+  #hud[data-input="touch"] #mobile {
+    --pad-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  #hud[data-input="touch"] #equipment {
+    width: min(390px, 100% - 208px - var(--edge-left) - var(--edge-right));
+  }
+  #hud[data-input="touch"].picking #equipment {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  #hud[data-input="touch"].picking #picker {
+    opacity: 0;
+  }
+  #hud[data-input="touch"].picking #action-groups {
+    box-shadow: 0 0 0 5px var(--ink);
+    background: var(--ink);
+  }
+}
+@media (orientation: landscape) and (min-width: 705px) {
+  #hud[data-input="touch"] #equipment {
+    left: auto;
+    right: calc(var(--edge-right) + 137px);
+    transform: none;
+  }
+}
+@media (max-width: 415px), (max-width: 625px) and (orientation: landscape) {
+  [data-input="touch"] #picker {
+    grid-template-columns: 29px minmax(0, 1fr) 16px;
+    gap: 0 4px;
+    padding: 0 3px;
+  }
+  [data-input="touch"] #picker > .tool-image {
+    width: 29px;
+    height: 29px;
+  }
+  [data-input="touch"] #picker #item {
+    font-size: 19px;
+  }
+}
+@media (max-width: 360px), (max-width: 570px) and (orientation: landscape) {
+  [data-input="touch"] #picker {
+    grid-template-columns: 24px minmax(0, 1fr) 13px;
+    gap: 0 3px;
+    padding: 0 2px;
+  }
+  [data-input="touch"] #picker > .tool-image {
+    width: 24px;
+    height: 24px;
+  }
+  [data-input="touch"] #picker #item,
+  [data-input="touch"] #picker #amount {
+    font-size: 17px;
+  }
+  [data-input="touch"] #picker > .icon {
+    width: 13px;
+  }
+}

@@ -54,6 +54,8 @@ import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls, hotkey } from "./controls.ts";
+import { ActionBar } from "./action-bar.ts";
+import { shortcut } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
@@ -96,37 +98,47 @@ for (const area of [el("slots"), el("mobile"), el("spectate")]) {
     { passive: false },
   );
 }
-const slots = equipment.map((item, index) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.slot = String(index);
-  button.title = item.name + ("tip" in item ? " · " + item.tip : "");
-  button.setAttribute("aria-label", item.name);
-  button.setAttribute("aria-keyshortcuts", hotkey(index));
-  button.innerHTML = "<span>" + hotkey(index) + "</span>" + icon(item.icon);
-  if (item.after) button.innerHTML += icon("lock");
-  if ("cost" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
-  if (index === GRENADE) {
-    button.innerHTML += '<b class="stock" id="grenade-count"></b>';
-    button.setAttribute("aria-keyshortcuts", hotkey(GRENADE) + " G");
-  }
-  button.onclick = () => {
-    if (!canPlay() || !isSlot(index)) return;
-    if (!controls.available(index)) return guide(index);
-    controls.select(index);
-    sound.unlock();
-    sound.select();
-    guide();
-    canvas.focus({ preventScroll: true });
-  };
-  return button;
-});
-const weapons = el("weapons");
-for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
-el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
+const grouped = options.get("controls") !== "classic";
+const bar = grouped ? new ActionBar(controls, canPlay, guide, hint) : undefined;
+const slots = grouped
+  ? []
+  : equipment.map((item, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.slot = String(index);
+      button.title = item.name + ("tip" in item ? " · " + item.tip : "");
+      button.setAttribute("aria-label", item.name);
+      button.setAttribute("aria-keyshortcuts", hotkey(index));
+      button.innerHTML = "<span>" + hotkey(index) + "</span>" + icon(item.icon);
+      if (item.after) button.innerHTML += icon("lock");
+      if ("cost" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
+      if (index === GRENADE) {
+        button.innerHTML += '<b class="stock" id="grenade-count"></b>';
+        button.setAttribute("aria-keyshortcuts", hotkey(GRENADE) + " G");
+      }
+      button.onclick = () => {
+        if (!canPlay() || !isSlot(index)) return;
+        if (!controls.available(index)) return guide(index);
+        controls.select(index);
+        sound.unlock();
+        sound.select();
+        guide();
+        canvas.focus({ preventScroll: true });
+      };
+      return button;
+    });
+if (!bar) {
+  const weapons = el("weapons");
+  for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
+  el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
+}
 let rewardSlot = -1;
 const reward = el("unlock");
-reward.onclick = () => slots[rewardSlot]?.click();
+reward.onclick = () => {
+  if (!canPlay() || !isSlot(rewardSlot)) return;
+  if (bar) bar.choose(rewardSlot);
+  else slots[rewardSlot]?.click();
+};
 function showReward(wave: number) {
   rewardSlot = equipment.findIndex((item) => item.after === wave);
   if (!isSlot(rewardSlot)) return;
@@ -139,7 +151,9 @@ function showReward(wave: number) {
     "<em>" +
     item.tip +
     "</em></span>" +
-    (controls.touch ? "" : "<kbd>" + hotkey(rewardSlot) + "</kbd>");
+    (controls.touch || bar?.pad.active
+      ? ""
+      : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>");
   reward.hidden = false;
   sound.reward();
 }
@@ -410,13 +424,20 @@ function supply(player: Player, repair?: Plan) {
   const wood = player.wood;
   const slot = repair?.kind ?? controls.slot;
   const item = equipment[slot];
-  setText("item", item.name);
-  setText("grenade-count", player.grenades);
-  for (const index of defenseSlots) setText("blocks-" + index, Math.floor(wood / equipment[index].cost));
+  const action = bar && (bar.marking || (controls.salvage ? "Salvage" : undefined));
+  setText("item", action || item.name);
+  if (bar) bar.supply(player);
+  else {
+    setText("grenade-count", player.grenades);
+    for (const index of defenseSlots) setText("blocks-" + index, Math.floor(wood / equipment[index].cost));
+  }
   let resource = slot === FLAMETHROWER ? "Fuel" : "Ammo",
     amount = "∞",
     low = false;
-  if ("cost" in item) {
+  if (action) {
+    resource = "";
+    amount = action === "Salvage" ? "Recover" : "Mark once";
+  } else if ("cost" in item) {
     const cost = repair?.cost ?? item.cost;
     resource = repair ? "Repair" : "Build";
     amount = plankText(cost);
@@ -429,7 +450,7 @@ function supply(player: Player, repair?: Plan) {
   setText("resource", resource);
   setText("amount", amount);
   el("amount").classList.toggle("low", low);
-  el("amount").classList.toggle("bonus", "stock" in item && player[item.stock] > item.capacity);
+  el("amount").classList.toggle("bonus", !action && "stock" in item && player[item.stock] > item.capacity);
 }
 function guide(attempt?: Slot) {
   if (attempt !== undefined && !controls.available(attempt)) {
@@ -450,9 +471,15 @@ function guide(attempt?: Slot) {
     button.setAttribute("aria-pressed", String(index === slot));
   });
   if (slot === rewardSlot) reward.hidden = true;
-  el("amount").classList.toggle("infinite", slot === PISTOL);
+  el("amount").classList.toggle("infinite", slot === PISTOL && !bar?.marking);
   const player = game?.w.players.find((p) => p.id === own());
   if (game && player) supply(player);
+  if (bar) bar.render();
+  else classicGuide(slot);
+  if (controls.touch) touchAim(controls.slot);
+  hintUntil = 0;
+}
+function classicGuide(slot: Slot) {
   const span = (key: string, name: string) => "<span><kbd>" + key + "</kbd> " + name + "</span>";
   el("guide").innerHTML = controls.build
     ? span("Click", "Build / repair") +
@@ -469,21 +496,20 @@ function guide(attempt?: Slot) {
   el("touchbuild").classList.toggle("active", controls.build);
   el("salvage").classList.toggle("active", controls.salvage);
   el("salvage").hidden = !controls.build;
-  if (controls.touch) {
-    const pad = el("attack");
-    const special = slot === GRENADE || slot === BAZOOKA;
-    pad.firstElementChild!.innerHTML = icon(special ? equipment[slot].icon : "target");
-    pad.classList.toggle("release", special);
-    pad.setAttribute(
-      "aria-label",
-      slot === GRENADE
-        ? "Drag and release to throw"
-        : slot === BAZOOKA
-          ? "Aim and release to fire"
-          : "Aim and fire",
-    );
-  }
-  hintUntil = 0;
+}
+function touchAim(slot: Slot) {
+  const pad = el("attack");
+  const special = slot === GRENADE || slot === BAZOOKA;
+  pad.firstElementChild!.innerHTML = icon(special ? equipment[slot].icon : "target");
+  pad.classList.toggle("release", special);
+  pad.setAttribute(
+    "aria-label",
+    slot === GRENADE
+      ? "Drag and release to throw"
+      : slot === BAZOOKA
+        ? "Aim and release to fire"
+        : "Aim and fire",
+  );
 }
 function how() {
   returnTo = view;
@@ -504,28 +530,33 @@ function how() {
       " seconds. If you go down, the camera stays with you for " +
       SPECTATE_TICKS / HZ +
       " seconds. Then you can watch teammates until you're revived or the wave ends.</p><hr>" +
-      line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
-      line("Switch teammate", touch ? "Tap the arrows while down" : keys("←", "→") + " while down") +
-      line("Aim and fire", touch ? "Drag the right stick" : keys("Left click")) +
-      (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
-      (touch
-        ? line("Switch item", "Tap a slot")
-        : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER))) +
-          line("Defenses", keys("7–9", "0")) +
-          line("Cycle items", "Mouse wheel")) +
-      line(
-        "Grenade",
-        touch ? "Tap ground or drag right stick" : keys("G") + " or " + keys(hotkey(GRENADE)) + " then click",
-      ) +
-      (touch
-        ? line("Bazooka", "Aim with right stick") +
-          "<p>For grenades and the bazooka, release the stick to fire. Slide back to the center to cancel. A longer drag throws a grenade farther.</p>"
-        : "") +
-      line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
-      line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
-      line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
-      line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
-      "<p>Each defense takes one square. The number on each block shows how many you can build. One repair restores full health for half the build cost. You can salvage your own walls and the starting walls.</p>" +
+      (bar
+        ? bar.instructions(line)
+        : line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
+          line("Switch teammate", touch ? "Tap the arrows while down" : keys("←", "→") + " while down") +
+          line("Aim and fire", touch ? "Drag the right stick" : keys("Left click")) +
+          (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
+          (touch
+            ? line("Switch item", "Tap a slot")
+            : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER))) +
+              line("Defenses", keys("7–9", "0")) +
+              line("Cycle items", "Mouse wheel")) +
+          line(
+            "Grenade",
+            touch
+              ? "Tap ground or drag right stick"
+              : keys("G") + " or " + keys(hotkey(GRENADE)) + " then click",
+          ) +
+          (touch
+            ? line("Bazooka", "Aim with right stick") +
+              "<p>For grenades and the bazooka, release the stick to fire. Slide back to the center to cancel. A longer drag throws a grenade farther.</p>"
+            : "") +
+          line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
+          line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
+          line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
+          line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
+          "<p>The number on each block shows how many you can build.</p>") +
+      "<p>Each defense takes one square. One repair restores full health for half the build cost. You can salvage your own walls and the starting walls.</p>" +
       "<p>You start with " +
       PLANKS_PER_PLAYER +
       " planks. Earn " +
@@ -547,8 +578,11 @@ function how() {
       "<hr><p>Clear waves to unlock gear for the whole team. A new run resets your gear.</p>" +
       equipment
         .map((item, i) =>
-          item.after
-            ? line("Clear wave " + item.after, (touch ? "" : keys(hotkey(i)) + " ") + item.name)
+          item.after && isSlot(i)
+            ? line(
+                "Clear wave " + item.after,
+                (touch || bar?.pad.active ? "" : keys(bar ? shortcut(i) : hotkey(i)) + " ") + item.name,
+              )
             : "",
         )
         .join("") +
@@ -1662,6 +1696,11 @@ function touchHint(plan?: Plan) {
     return controls.aiming ? "Release to fire  ·  Center to cancel" : "Drag right stick  ·  Release to fire";
   return "";
 }
+function openingHint() {
+  if (bar?.pad.active) return canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
+  if (controls.touch) return bar ? "Tap Build for walls and traps" : "Tap the hammer to build";
+  return "Right-click or press B to build";
+}
 function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (preview && view === "game") showPreview(room?.placement.latest);
   const role = roles(own());
@@ -1726,7 +1765,21 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (!player.health) return;
   const gun = equipment[controls.gun];
   const wall = equipment[controls.wall];
-  const gesture = controls.touch && player.health ? touchHint(plan) : "";
+  if (bar?.picking) {
+    if (now > hintUntil)
+      setText(
+        "hint",
+        bar.wheel.open
+          ? ""
+          : bar.pad.active
+            ? "RT to mark · B to cancel"
+            : bar.touch
+              ? "Tap the map to mark · Only you can see it"
+              : "Choose a spot · Only you can see it",
+      );
+    return;
+  }
+  const gesture = (bar ? bar.touch : controls.touch) && player.health ? touchHint(plan) : "";
   if (controls.touch) {
     const aiming = !!gesture && !!controls.aiming;
     if (aiming) hintUntil = 0;
@@ -1746,18 +1799,19 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
         ? "Rapid fire  ·  " + Math.ceil(player.rapid / HZ) + "s"
         : controls.build
           ? controls.salvage
-            ? "Tap a wall to salvage"
+            ? bar?.pad.active
+              ? "Aim at a wall and press RT"
+              : "Tap a wall to salvage"
             : ("stock" in gun ? gun.name + " " + ammoText(player[gun.stock], gun.capacity) + "   ·   " : "") +
               ("tip" in wall ? wall.tip : repairHint(repairCost(wall)))
           : opening
-            ? controls.touch
-              ? "Tap the hammer to build"
-              : "Right-click or press B to build"
+            ? openingHint()
             : "",
     );
 }
 function paint(now: number) {
   debugRoom?.update(now, game?.w);
+  bar?.poll(now);
   if (game && !el("arena").hidden && game.w.players.length) {
     // A busy browser can put timers behind a paint. Give due area
     // controls a chance to affect this frame. Both paths use the same
@@ -1771,14 +1825,23 @@ function paint(now: number) {
     // The preview and the text above the player's thumb share one placement check.
     const { touch, salvage, aiming } = controls;
     const plan =
-      controls.build && active() && local.health && (!touch || aiming)
+      controls.build && !bar?.picking && active() && local.health && (!touch || aiming || bar?.pad.active)
         ? game.plan(local, { ...command, action: salvage ? 2 : 1 })
         : undefined;
     arena.draw(
       game,
       own(),
       command,
-      { touch, salvage, targeting: !!aiming, drawing: controls.drawing, plan, watching: target },
+      {
+        touch: touch && !bar?.pad.active,
+        salvage,
+        picking: bar?.picking,
+        controller: bar?.pad.active,
+        targeting: !!aiming,
+        drawing: controls.drawing,
+        plan,
+        watching: target,
+      },
       now,
       Math.max(0, (now - lastStep) / tickLength),
       !active(),
@@ -1788,6 +1851,7 @@ function paint(now: number) {
       !orders(),
       roles,
     );
+    bar?.draw(now, local);
     hud(game.w, now, command.ay, plan);
   }
   requestAnimationFrame(paint);
@@ -2069,6 +2133,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if (canPlay() && bar?.cancel()) return;
     if (canPlay() && controls.build) {
       controls.toggle();
       guide();

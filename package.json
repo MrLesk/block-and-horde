@@ -15,7 +15,7 @@
     "cards": "node scripts/cards.mjs",
     "map:export": "node scripts/export-map.mjs",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
-    "test:browser": "node test/browser.mjs",
+    "test:browser": "node test/browser.mjs && node test/action-bar.mjs",
     "test:cloud": "node test/cloud.mjs",
     "test:hosted": "node test/hosted.mjs",
     "test:debug": "node test/debug-room.mjs",

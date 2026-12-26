@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
@@ -90,7 +91,16 @@ try {
   await tap("[data-act=back]");
   await tap("[data-act=solo]");
   assert.equal(await page.locator("#number").textContent(), "Build time");
-  for (const target of ["#arena", "#stick", "#attack", "#slots button", "#item", "#number", "#pause"]) {
+  for (const target of [
+    "#arena",
+    "#stick",
+    "#attack",
+    "#action-groups button",
+    "#picker",
+    "#item",
+    "#number",
+    "#pause",
+  ]) {
     assert.equal(await action(target), "none");
     const selectable = await page
       .locator(target)
@@ -116,14 +126,14 @@ try {
     await touch("touchEnd");
     assert.equal(await page.evaluate(() => getSelection().toString()), "");
   }
-  await tap("#touchbuild");
+  await tap("button[data-group=Build]");
   await page.touchscreen.tap(195, 380);
   await page.waitForFunction(
     (n) => document.getElementById("wood").textContent === n,
     String(PLANKS_PER_PLAYER - 2),
   );
-  await tap("#touchbuild");
-  await tap('[data-slot="1"]');
+  await tap("button[data-group=Build]");
+  await pickTool(page, 1);
   await tap("#skip");
   await page.waitForFunction(() => document.getElementById("number").textContent === "Wave 01");
   const stick = { ...(await center("#stick")), id: 1 },
@@ -179,7 +189,7 @@ try {
   await page.touchscreen.tap(185, 395);
   await page.waitForTimeout(270);
   assert.equal(await ammo(), after);
-  await tap('[data-slot="2"]');
+  await pickTool(page, 2);
   assert.equal(await page.locator("#item").textContent(), "Barricade");
   await tap("#pause");
   await page.locator("[data-act=resume]").waitFor({ state: "visible" });

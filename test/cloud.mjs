@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
 import { PLANKS_PER_PLAYER } from "../src/game.ts";
 import { GAME_VERSION } from "../src/version.ts";
@@ -98,9 +99,9 @@ try {
     assert.equal(await p.locator("#skip").isVisible(), p === host);
   }
   if (touch) {
-    await guest.tap("#touchbuild");
+    await guest.tap("button[data-group=Build]");
   } else {
-    await guest.keyboard.press("7");
+    await guest.keyboard.press("b");
   }
   assert.equal(await guest.locator("#item").textContent(), "Barricade");
   if (touch) await guest.touchscreen.tap(195, 485);
@@ -124,7 +125,7 @@ try {
   for (const p of [host, guest])
     await p.waitForFunction(() => document.querySelector("#hint").textContent.includes("gold crates"));
   if (touch) {
-    await guest.tap('[data-slot="1"]');
+    await pickTool(guest, 1);
     const pad = await guest.locator("#attack").boundingBox();
     await guest.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
     await guest.mouse.down();

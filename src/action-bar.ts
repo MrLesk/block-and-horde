@@ -1,0 +1,461 @@
+import type { Controls } from "./controls.ts";
+import {
+  equipment,
+  isStructure,
+  GRENADE,
+  PISTOL,
+  FLAMETHROWER,
+  SNIPER,
+  plankText,
+  type Slot,
+  type Gun,
+  type Player,
+} from "./game.ts";
+import { icon } from "./art.ts";
+import { unlock, select } from "./audio.ts";
+import { GamepadInput } from "./gamepad.ts";
+import { MapMarkers } from "./map-markers.ts";
+import { ToolWheel } from "./tool-wheel.ts";
+import {
+  groupIcon,
+  groups,
+  pickerIcon,
+  rows,
+  toolIcon,
+  toolName,
+  type Group,
+  type Marker,
+  type Tool,
+} from "./tools.ts";
+
+const el = (id: string) => document.getElementById(id)!;
+const key = (name: string) => (name ? "<kbd>" + name + "</kbd>" : "");
+const hint = (name: string, action: string) => "<span>" + key(name) + action + "</span>";
+
+// One action model drives number keys, mouse wheel, buttons and both sticks.
+// A map action is temporary. It never replaces the underlying slot or gun.
+export class ActionBar {
+  hud = el("hud");
+  equipment = el("equipment");
+  wheel: ToolWheel;
+  pad: GamepadInput;
+  marks: MapMarkers;
+  buttons: HTMLButtonElement[] = [];
+  marking?: Marker;
+  private lastMarker: Marker = "Rally";
+  private previous: Gun = PISTOL;
+  private player?: Player;
+  private mounted?: Group;
+  private picker: HTMLButtonElement;
+  private tabs: HTMLButtonElement[] = [];
+  private rail: HTMLElement;
+  private assist: HTMLElement;
+  private counts: HTMLElement[] = [];
+  get touch() {
+    return this.controls.touch && !this.pad.active;
+  }
+  get group(): Group {
+    return this.marking ? "Map" : this.controls.build ? "Build" : "Fight";
+  }
+  get tools() {
+    return rows[this.group];
+  }
+  get selected(): Tool {
+    return this.marking ?? (this.controls.salvage ? "Salvage" : this.controls.slot);
+  }
+  get picking() {
+    return this.wheel.open || !!this.marking;
+  }
+  constructor(
+    readonly controls: Controls,
+    readonly active: () => boolean,
+    private change: (attempt?: Slot) => void,
+    private notify: (text: string) => void,
+  ) {
+    this.hud.classList.add("grouped");
+    this.equipment.innerHTML =
+      '<div id="action-head"><div id="action-groups" role="group" aria-label="Actions"></div>' +
+      '<button id="picker" aria-expanded="false" aria-controls="tool-wheel"><span class="tool-image"></span><span id="item"></span>' +
+      '<span id="quantity"><span id="resource"></span><span id="amount"></span></span>' +
+      pickerIcon +
+      "</button></div>" +
+      '<div id="action-row" role="group"></div>';
+    el("touchbuild").hidden = el("salvage").hidden = el("guide").hidden = true;
+    this.rail = el("action-row");
+    this.assist = document.createElement("div");
+    this.assist.id = "action-hints";
+    el("dock").append(this.assist);
+    this.picker = el("picker") as HTMLButtonElement;
+    for (const group of groups) {
+      const button = this.button(() => this.activate(group));
+      button.dataset.group = group;
+      button.setAttribute("aria-label", group);
+      el("action-groups").append(button);
+      this.tabs.push(button);
+    }
+    this.marks = new MapMarkers(controls.arena, this.hud);
+    this.pad = new GamepadInput(this);
+    this.wheel = new ToolWheel(this, this.picker);
+    el("attack").addEventListener(
+      "pointerdown",
+      () => {
+        if (this.active() && this.marking && !this.wheel.open) this.fight();
+      },
+      true,
+    );
+    controls.bar = this;
+  }
+
+  private button(choose: () => void) {
+    const button = document.createElement("button");
+    button.type = "button";
+    const press = () => {
+      if (!this.active()) return;
+      unlock();
+      choose();
+      this.controls.arena.canvas.focus({ preventScroll: true });
+    };
+    button.onclick = press;
+    // Touch needs to work with a second finger already moving the player.
+    button.addEventListener(
+      "touchstart",
+      (e) => {
+        e.preventDefault();
+        if (!button.disabled) press();
+      },
+      { passive: false },
+    );
+    return button;
+  }
+  reset() {
+    this.marks.reset();
+    this.previous = PISTOL;
+    this.lastMarker = "Rally";
+    this.player = undefined;
+  }
+  interrupt() {
+    this.wheel.close();
+    const refresh = !!this.marking || this.pad.buildHeld;
+    this.marking = undefined;
+    this.pad.clear();
+    if (refresh) this.render();
+  }
+  remember(slot: Slot) {
+    if (slot !== GRENADE && !isStructure(slot) && slot !== this.controls.gun)
+      this.previous = this.controls.gun;
+  }
+  private done() {
+    this.change();
+    select();
+  }
+  private activate(group: Group) {
+    if (group === "Map") this.toggleMap();
+    else if (group === "Fight" && this.group === "Fight") this.swap();
+    else if (group === "Fight" || this.group === "Build") this.fight();
+    else this.build();
+  }
+  private leaveOverlay() {
+    this.wheel.close();
+    this.marking = undefined;
+    this.controls.endAction();
+    this.pad.suppressTrigger();
+  }
+  fight() {
+    this.leaveOverlay();
+    this.controls.select(this.controls.gun);
+    this.done();
+  }
+  build() {
+    this.leaveOverlay();
+    this.controls.select(this.controls.wall);
+    this.pad.startCursor(false);
+    this.done();
+  }
+  toggleMap() {
+    const closing = !!this.marking;
+    this.leaveOverlay();
+    if (!closing) {
+      this.marking = this.lastMarker;
+      this.pad.startCursor(true);
+    }
+    this.done();
+  }
+  placeMarker(point: { x: number; y: number }) {
+    if (!this.marking) return;
+    if (!this.marks.add(this.marking, point)) return this.notify("Choose a spot inside the arena");
+    this.marking = undefined;
+    this.pad.suppressTrigger();
+    this.done();
+  }
+  cancel() {
+    if (this.wheel.open) this.wheel.close();
+    else if (this.marking) this.toggleMap();
+    else if (this.controls.build || this.controls.slot === GRENADE) this.fight();
+    else return false;
+    return true;
+  }
+  swap() {
+    if (this.group !== "Fight") return;
+    const c = this.controls;
+    const target =
+      c.slot === GRENADE
+        ? c.gun
+        : c.available(this.previous) && this.previous !== c.gun
+          ? this.previous
+          : rows.Fight.find(
+              (id): id is Gun => typeof id === "number" && id !== GRENADE && id !== c.gun && c.available(id),
+            );
+    if (target !== undefined) this.choose(target);
+  }
+  choose(tool: Tool) {
+    this.wheel.close();
+    const c = this.controls;
+    if (typeof tool === "number") {
+      if (!c.available(tool)) return this.change(tool);
+      if (this.marking || isStructure(tool) !== c.build) this.leaveOverlay();
+      c.select(tool);
+      if (tool === GRENADE) this.pad.startCursor(true);
+    } else if (tool === "Salvage") {
+      if (!c.salvage) c.toggleSalvage();
+    } else {
+      this.lastMarker = this.marking = tool;
+    }
+    this.done();
+  }
+  cycle(direction: number) {
+    if (this.wheel.open) return;
+    const items = this.tools,
+      i = items.indexOf(this.selected);
+    for (let n = 1; n < items.length; n++) {
+      const tool = items[(i + n * direction + items.length) % items.length];
+      if (typeof tool !== "number" || this.controls.available(tool)) return this.choose(tool);
+    }
+  }
+  key(code: string) {
+    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+    if (this.wheel.open) return true;
+    if (digit) {
+      const tool = this.tools[Number(digit[1]) - 1];
+      if (tool !== undefined) this.choose(tool);
+    } else {
+      switch (code) {
+        case "KeyM":
+          this.toggleMap();
+          break;
+        case "KeyB":
+          this.group === "Build" ? this.fight() : this.build();
+          break;
+        case "KeyQ":
+          this.wheel.pressQ();
+          break;
+        case "BracketLeft":
+        case "BracketRight":
+          this.cycle(code === "BracketLeft" ? -1 : 1);
+          break;
+        // Preserve the two existing direct shortcuts without reserving any new letters.
+        case "KeyF":
+        case "KeyR":
+          this.choose(code === "KeyF" ? FLAMETHROWER : SNIPER);
+          break;
+        default:
+          return !!this.marking && ["Space", "KeyG", "KeyX"].includes(code);
+      }
+    }
+    unlock();
+    return true;
+  }
+
+  detail(tool: Tool) {
+    if (typeof tool !== "number") return tool === "Salvage" ? "Recover planks" : "Mark once";
+    const item = equipment[tool];
+    if (item.after > this.controls.cleared) return "After wave " + item.after;
+    if ("cost" in item) return plankText(item.cost);
+    if ("stock" in item && this.player) return this.player[item.stock] + " left";
+    return "Unlimited";
+  }
+  // Update only the numbers while firing. Replacing buttons during an ammo
+  // change can drop the up event of an unrelated click or touch.
+  supply(player: Player) {
+    this.player = player;
+    this.tools.forEach((tool, i) => {
+      if (typeof tool !== "number") return;
+      const item = equipment[tool];
+      const count = this.counts[i];
+      if (!count) return;
+      if ("cost" in item) {
+        count.classList.toggle("low", player.wood < item.cost);
+      } else if ("stock" in item) {
+        const left = String(player[item.stock]);
+        if (count.textContent !== left) count.textContent = left;
+      }
+    });
+  }
+  render() {
+    const group = this.group,
+      selected = this.selected,
+      c = this.controls;
+    const touch = this.touch,
+      pad = this.pad.active,
+      wheel = this.wheel.open;
+    this.hud.dataset.group = group;
+    this.hud.dataset.input = pad ? "pad" : touch ? "touch" : "keys";
+    this.tabs.forEach((tab, i) => {
+      const name = groups[i];
+      const back = name === (c.build ? "Build" : "Fight");
+      const hot = pad
+        ? name === "Build"
+          ? "LT"
+          : name === "Map"
+            ? "Y"
+            : ""
+        : this.marking
+          ? back
+            ? "Esc"
+            : ""
+          : name === "Map"
+            ? "M"
+            : name !== group
+              ? "B"
+              : "";
+      tab.innerHTML = groupIcon[name] + name + (touch ? "" : key(hot));
+      tab.setAttribute("aria-pressed", String(name === group));
+      tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
+    });
+    this.picker.setAttribute("aria-label", "Open " + group + " wheel · " + toolName(selected));
+    this.picker.querySelector(".tool-image")!.innerHTML = toolIcon(selected);
+    this.picker.dataset.tool = String(selected);
+    this.rail.setAttribute("aria-label", group === "Build" ? "Walls, traps and salvage" : group);
+    if (this.mounted !== group) {
+      this.mounted = group;
+      this.buttons = this.tools.map((tool) => this.button(() => this.choose(tool)));
+      this.counts = [];
+    }
+    this.tools.forEach((tool, i) => {
+      const b = this.buttons[i];
+      const name = toolName(tool);
+      const item = typeof tool === "number" ? equipment[tool] : null;
+      const locked = !!item && item.after > c.cleared;
+      const lockedHint = locked ? ", unlocks after wave " + item!.after : "";
+      b.className = "tool" + (locked ? " locked" : "");
+      b.dataset.tool = String(tool);
+      b.disabled = !locked && typeof tool === "number" && !c.available(tool);
+      b.title = name + lockedHint + (item && "tip" in item && !locked ? " · " + item.tip : "");
+      b.setAttribute("aria-label", name + lockedHint);
+      b.setAttribute("aria-pressed", String(selected === tool));
+      const alias = tool === GRENADE ? " G" : tool === FLAMETHROWER ? " F" : tool === SNIPER ? " R" : "";
+      b.setAttribute("aria-keyshortcuts", String(i + 1) + alias);
+      const cost = item && "cost" in item ? icon("wood") + item.cost : tool === PISTOL ? "∞" : "";
+      b.innerHTML =
+        key(String(i + 1)) +
+        '<span class="tool-image">' +
+        toolIcon(tool) +
+        "</span>" +
+        (group === "Fight" ? "" : '<span class="tool-label">' + name + "</span>") +
+        '<span class="tool-count">' +
+        cost +
+        "</span>" +
+        (locked ? icon("lock") : "");
+      this.counts[i] = b.querySelector(".tool-count")!;
+      if (!wheel) b.removeAttribute("style");
+    });
+    if (this.player) this.supply(this.player);
+    if (wheel) {
+      this.wheel.mount(this.buttons);
+      this.wheel.describe();
+    } else this.rail.replaceChildren(...this.buttons);
+    const verb = this.marking
+      ? "Mark"
+      : c.salvage
+        ? "Salvage"
+        : c.build
+          ? "Place / repair"
+          : c.slot === GRENADE
+            ? "Throw"
+            : "Fire";
+    this.assist.innerHTML = this.wheel.usingPad
+      ? hint("Release RB", "Equip") + hint("B", "Cancel")
+      : wheel
+        ? hint(this.wheel.usingKey ? "Release Q" : "Click", "Equip") + hint("Esc", "Cancel")
+        : pad
+          ? hint("LB / RB", "Cycle") +
+            hint("Hold RB", "Wheel") +
+            hint("RT", verb) +
+            (this.marking ? hint("B", "Cancel") : c.build ? hint("Release LT", "Fight") : hint("X", "Swap"))
+          : this.marking
+            ? hint("Click", "Mark once") +
+              hint("Esc", "Cancel") +
+              hint("", "Return to " + (c.salvage ? "Salvage" : toolName(c.slot)))
+            : c.build
+              ? hint("Click", verb) +
+                (c.salvage ? hint("1–4", "Place") : hint("Drag", "Row") + hint("X", "Salvage")) +
+                hint("Space", "Cover fire")
+              : hint("Click", verb) +
+                hint("Q", "Swap / hold for wheel") +
+                hint("Right click", "Build") +
+                hint("Space", "Auto-fire");
+  }
+  poll(now: number) {
+    this.pad.poll(now, this.player);
+    if (this.player && this.active()) this.wheel.poll(now);
+  }
+  draw(now: number, player: Player) {
+    let point;
+    if ((this.pad.active || this.marking) && this.active() && !this.wheel.open) {
+      if (this.pad.active) point = this.pad.target(player);
+      else if (this.marking && this.controls.mouse) {
+        const { x, y } = this.controls.mouse;
+        point = this.controls.arena.worldPoint(x, y);
+      }
+    }
+    this.marks.draw(now, point);
+  }
+  instructions(line: (action: string, control: string) => string) {
+    const pad = this.pad.active,
+      touch = this.touch;
+    return (
+      line("Move", touch || pad ? "Left stick" : "WASD or arrows") +
+      line(
+        "Aim and fire",
+        pad ? "Right stick + RT" : touch ? "Drag the right stick" : "Click · Space for auto-fire",
+      ) +
+      line(
+        "Pick an item",
+        pad ? "LB / RB to cycle" : touch ? "Tap the current item" : "1–8 or scroll in the active row",
+      ) +
+      line(
+        "Quick wheel",
+        pad
+          ? "Hold RB, point right stick"
+          : touch
+            ? "Tap a sector or slide to it"
+            : "Hold Q, point and release",
+      ) +
+      line("Swap last two guns", pad ? "X in Fight" : touch ? "Tap active Fight" : "Tap Q") +
+      line("Build walls and traps", pad ? "Hold LT" : touch ? "Tap Build" : "B then 1–4") +
+      line(
+        "Place or repair",
+        pad
+          ? "Aim at a tile, press RT"
+          : touch
+            ? "Tap ground · Hold and drag for a row"
+            : "Click or drag a row",
+      ) +
+      line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a wall or Build 5") +
+      line("Return to Fight", pad ? "Release LT" : touch ? "Drag the right stick" : "B or Esc") +
+      line(
+        "Map marker",
+        pad ? "Y, aim and press RT" : touch ? "Map, choose item, tap ground" : "M then 1–3, click ground",
+      ) +
+      line(
+        "Switch teammate",
+        pad ? "D-pad left / right while down" : touch ? "Tap the arrows while down" : "← / → while down",
+      ) +
+      (pad
+        ? line("Start wave / pause", "A / Menu")
+        : touch
+          ? "<p>For grenades and the bazooka, aim with the right stick and release. Return to the center to cancel. You can also tap the ground to throw a grenade.</p>"
+          : line("Quick build / grenade", "Right-click / G")) +
+      "<p>Only you can see your map markers. After marking, you return to your previous tool. The plank count on each defense is its cost.</p>"
+    );
+  }
+}

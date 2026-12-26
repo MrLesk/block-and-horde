@@ -324,6 +324,12 @@ export class Arena {
     this.flash = 0;
     this.shake = 0;
   }
+  screenPoint(x: number, y: number) {
+    return {
+      x: Math.round(((x - this.x) * this.viewWidth) / this.canvas.width),
+      y: Math.round(((y - this.y) * this.viewHeight) / this.canvas.height - this.cropTop),
+    };
+  }
   worldPoint(clientX: number, clientY: number) {
     return {
       x: Math.round((clientX * this.canvas.width) / this.viewWidth + this.x),
@@ -551,6 +557,8 @@ export class Arena {
     preview: {
       touch: boolean;
       targeting: boolean;
+      picking?: boolean;
+      controller?: boolean;
       salvage: boolean;
       drawing?: boolean;
       plan?: Plan;
@@ -619,7 +627,7 @@ export class Arena {
       ay = local.y + input.ay;
     const aiming =
       touch && !paused && local.health > 0 && (input.fire === 1 || (targeting && input.slot === BAZOOKA));
-    if (input.slot === GRENADE && !paused && (!touch || targeting) && local.health) {
+    if (!preview.picking && input.slot === GRENADE && !paused && (!touch || targeting) && local.health) {
       const target = grenadeTarget(local, input);
       drawMarker(c, target.x, target.y);
       if (touch) drawArc(c, center.x, center.y, target.x, target.y);
@@ -641,7 +649,7 @@ export class Arena {
       }
       c.restore();
     }
-    const building = isStructure(input.slot) && !paused && local.health > 0;
+    const building = !preview.picking && isStructure(input.slot) && !paused && local.health > 0;
     if (building) {
       c.save();
       c.strokeStyle = "#ffe18a88";
@@ -1000,7 +1008,7 @@ export class Arena {
         c.fillRect(x - size, y, size * 2 + 1, 1);
         c.fillRect(x, y - size, 1, size * 2 + 1);
       }
-    } else if (!touch && !paused && viewer.health && !building) {
+    } else if (!touch && !preview.picking && !preview.controller && !paused && viewer.health && !building) {
       c.fillStyle = ink;
       c.fillRect(ax - 6, ay - 1, 13, 3);
       c.fillRect(ax - 1, ay - 6, 3, 13);

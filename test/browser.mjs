@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { chromium, firefox, webkit } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -52,8 +53,11 @@ try {
   assert.equal(await file.locator("#item").textContent(), "Pistol");
   assert.equal(await file.locator("#amount").textContent(), "∞");
   assert.equal(await file.locator("#number").textContent(), "Build time");
-  assert.equal(await file.locator("#blocks-2").textContent(), "24");
-  assert.equal(await file.locator("#blocks-3").textContent(), "12");
+  assert.equal(await file.locator("#wood").textContent(), String(PLANKS_PER_PLAYER));
+  await file.keyboard.press("b");
+  assert.equal(await file.locator('.tool[data-tool="2"] .tool-count').textContent(), "2");
+  assert.equal(await file.locator('.tool[data-tool="3"] .tool-count').textContent(), "4");
+  await file.keyboard.press("b");
   await click(file, "skip");
   await file.keyboard.down("Space");
   await file.waitForFunction(() => Number(document.getElementById("kills").innerText) > 0);
@@ -105,7 +109,7 @@ try {
       ([item, supply]) =>
         document.querySelector("#item").textContent === item &&
         document.querySelector("#amount").textContent === supply &&
-        document.querySelector("#slots [aria-pressed=true]").getAttribute("aria-label") === item,
+        document.querySelector(".tool[aria-pressed=true]").getAttribute("aria-label") === item,
       [label, amount],
     );
   await selected(a, "Pistol", "∞");
@@ -153,41 +157,42 @@ try {
   await a.mouse.move(640, 450);
   await a.keyboard.press("x");
   await a.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 1);
-  assert.equal(await a.locator("#slots button:not(.locked)").count(), 5);
+  assert.equal(await a.locator("#action-row .tool:not(.locked)").count(), 3);
   assert.deepEqual(
     await a
-      .locator("#slots button")
+      .locator("#action-row .tool")
       .evaluateAll((buttons) =>
-        buttons.map((b) => [b.querySelector("span").textContent, b.getAttribute("aria-keyshortcuts")]),
+        buttons.map((b) => [b.querySelector("kbd").textContent, b.getAttribute("aria-keyshortcuts")]),
       ),
-    [..."123456FR7890"].map((key) => [key, key === "3" ? "3 G" : key]),
+    ["1", "2", "3 G", "4", "5", "6", "7 F", "8 R"].map((keys) => [keys[0], keys]),
   );
-  for (const key of ["4", "5", "6", "f", "r", "9", "0"]) await a.keyboard.press(key);
+  for (const key of ["4", "5", "6", "7", "8", "f", "r", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
   for (const [key, slot] of [
     ["1", 0],
     ["2", 1],
     ["3", 4],
-    ["7", 2],
-    ["8", 3],
   ]) {
     await a.keyboard.press(key);
-    for (const direction of ["KeyQ", "KeyE"]) {
-      await a.keyboard.press(direction);
-      assert.equal(await a.evaluate(() => lab.controls.slot), slot);
-    }
+    await a.keyboard.press("KeyE");
+    assert.equal(await a.evaluate(() => lab.controls.slot), slot);
   }
+  await a.keyboard.press("KeyQ");
+  await selected(a, "Pulse", "60 / 60");
   await a.keyboard.press("1");
-  await a.mouse.wheel(0, -100);
+  await a.keyboard.press("b");
+  await a.keyboard.press("2");
   await selected(a, "Fortified wall", "4 planks");
   await a.mouse.wheel(0, -100);
   await selected(a, "Barricade", "2 planks");
   await a.mouse.wheel(0, 100);
   await selected(a, "Fortified wall", "4 planks");
   await a.mouse.wheel(0, 100);
+  await selected(a, "Salvage", "Recover");
+  await a.mouse.wheel(0, 100);
+  await selected(a, "Barricade", "2 planks");
+  await a.keyboard.press("b");
   await selected(a, "Pistol", "∞");
-  await a.keyboard.press("BracketLeft");
-  await a.keyboard.press("BracketLeft");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Grenade", "3 / 3");
   await a.mouse.move(660, 350);
@@ -197,8 +202,7 @@ try {
   await a.mouse.up();
   await selected(a, "Grenade", "2 / 3");
   await a.keyboard.press("BracketRight");
-  await selected(a, "Barricade", "2 planks");
-  await a.keyboard.press("1");
+  await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketRight");
   await selected(a, "Pulse", "60 / 60");
   await a.mouse.click(830, 340);
@@ -212,16 +216,15 @@ try {
   await selected(a, "Grenade", "1 / 3");
   await a.mouse.click(650, 380);
   await selected(a, "Pulse", "59 / 60");
-  assert.equal(await a.locator('[data-slot="4"]').isDisabled(), true);
+  assert.equal(await a.locator('.tool[data-tool="4"]').isDisabled(), true);
   await a.keyboard.press("1");
   await a.keyboard.press("BracketLeft");
-  await selected(a, "Fortified wall", "4 planks");
-  await a.keyboard.press("2");
-  await a.keyboard.press("7");
+  await selected(a, "Pulse", "59 / 60");
+  await a.keyboard.press("b");
   await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("KeyB");
   await selected(a, "Pulse", "59 / 60");
-  await a.locator('[data-slot="0"]').click();
+  await a.locator('.tool[data-tool="0"]').click();
   await selected(a, "Pistol", "∞");
   await a.keyboard.down("KeyD");
   await a.waitForFunction((x) => lab.game.w.players[0].x >= x, coord(CX + 1));
@@ -256,7 +259,7 @@ try {
   await view(a, "game");
   await selected(a, "Pistol", "∞");
   assert.equal(await hp(a), 100);
-  assert.equal(await a.locator("#grenade-count").textContent(), "3");
+  assert.equal(await a.locator('.tool[data-tool="4"] .tool-count').textContent(), "3");
   await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 1);
   await a.evaluate(() => (lab.game.w.players[0].ammo = 1));
@@ -264,7 +267,7 @@ try {
   await selected(a, "Pulse", "1 / 60");
   await a.mouse.click(830, 340);
   await selected(a, "Pistol", "∞");
-  assert.equal(await a.locator('[data-slot="1"]').isDisabled(), true);
+  assert.equal(await a.locator('.tool[data-tool="1"]').isDisabled(), true);
   await a.keyboard.press("BracketRight");
   await selected(a, "Grenade", "3 / 3");
   await a.keyboard.press("BracketLeft");
@@ -275,7 +278,7 @@ try {
   await click(a, "restart");
   await view(a, "game");
   await selected(a, "Pistol", "∞");
-  assert.equal(await a.locator('[data-slot="1"]').isDisabled(), false);
+  assert.equal(await a.locator('.tool[data-tool="1"]').isDisabled(), false);
   await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 1);
   assert.equal(await a.evaluate(() => lab.game.w.wave), 1);
@@ -286,16 +289,16 @@ try {
   assert.equal((await command()).fire, 0, "a repeated keydown must not restart a cleared hold");
   await a.locator("#unlock").waitFor({ state: "visible" });
   assert.match(await a.locator("#unlock").textContent(), /Shotgun/);
-  assert.equal(await a.locator("#unlock kbd").textContent(), "4");
+  assert.equal(await a.locator("#unlock kbd").textContent(), "Fight 4");
   assert.equal(await a.locator("#hud.build-time #number").textContent(), "Build time");
   assert.match(await a.locator("#left").textContent(), /Wave 2 in (10|9)s/);
   await a.locator("#unlock").click();
   await selected(a, "Shotgun", "20 / 20");
   await a.keyboard.press("BracketRight");
-  await selected(a, "Barricade", "2 planks");
+  await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Shotgun", "20 / 20");
-  assert.equal(await a.locator("#slots button:not(.locked)").count(), 6);
+  assert.equal(await a.locator("#action-row .tool:not(.locked)").count(), 4);
   await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 2);
   await a.keyboard.up("Space");
@@ -351,11 +354,13 @@ try {
   await selected(b, "Grenade", "2 / 3");
   await a.waitForFunction(() => lab.arena.bursts.length > 0);
   assert.deepEqual(await a.evaluate(() => lab.game.w.players.map((p) => p.grenades)), [3, 2]);
-  await b.keyboard.press("8");
+  await b.keyboard.press("b");
+  await b.keyboard.press("2");
   // The starting barricades are north of the guest. Build to the south.
   await b.mouse.click(640, 500);
   await a.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 3));
-  await b.keyboard.press("2");
+  await b.keyboard.press("b");
+  await selected(b, "Pulse", "59 / 60");
   await b.keyboard.down("KeyD");
   await b.keyboard.down("Space");
   await a.waitForFunction((x) => lab.game.w.players[1].x >= x, coord(CX + 2));
@@ -404,7 +409,7 @@ try {
   assert.equal(await b.locator("#skip").isHidden(), true);
   await b.keyboard.press("Enter");
   assert.equal(await b.evaluate(() => lab.game.w.intermission > 0), true);
-  assert.equal(await b.locator("#slots button:not(.locked)").count(), 5);
+  assert.equal(await b.locator("#action-row .tool:not(.locked)").count(), 3);
   // Make one copy wrong and verify that the peers repair it without a restart.
   await b.evaluate(() => (lab.game.w.players[0].wood = 9999));
   await b.waitForFunction(() => lab.game.w.tick > 65 && lab.game.w.players[0].wood !== 9999);
@@ -531,7 +536,8 @@ try {
     equipment[BAZOOKA].radius,
   );
   await selected(b, "Bazooka", "4 / 5");
-  await b.keyboard.press("9");
+  await b.keyboard.press("b");
+  await b.keyboard.press("3");
   await selected(b, "Spike wall", "4 planks");
   await b.keyboard.press("KeyB");
   await selected(b, "Bazooka", "4 / 5");
@@ -573,21 +579,21 @@ try {
   await click(touch, "solo");
   await touch.locator("#skip").tap();
   await touch.waitForFunction(() => lab.game.w.wave === 1);
-  await touch.locator('[data-slot="4"]').tap();
+  await pickTool(touch, 4);
   await selected(touch, "Grenade", "3 / 3");
   await touch.touchscreen.tap(188, 420);
   await selected(touch, "Grenade", "2 / 3");
   await touch.waitForFunction(() => lab.arena.bursts.length === 1);
-  await touch.locator('[data-slot="1"]').tap();
+  await pickTool(touch, 1);
   await selected(touch, "Pulse", "60 / 60");
-  await touch.locator('[data-slot="0"]').tap();
+  await pickTool(touch, 0);
   await selected(touch, "Pistol", "∞");
-  await touch.locator("#touchbuild").tap();
+  await touch.locator("button[data-group=Build]").tap();
   assert.equal(await touch.evaluate(() => lab.controls.build), true);
   await touch.touchscreen.tap(195, 380);
   await touch.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 2);
-  assert.equal(await touch.locator("#blocks-2").textContent(), "23");
-  await touch.locator('[data-slot="3"]').tap();
+  assert.equal(await touch.locator("#wood").textContent(), String(PLANKS_PER_PLAYER - 2));
+  await pickTool(touch, 3);
   await selected(touch, "Fortified wall", "4 planks");
   await touch.touchscreen.tap(260, 422);
   await touch.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 6);
@@ -607,13 +613,13 @@ try {
     (n) => lab.game.w.players[0].wood === n,
     PLANKS_PER_PLAYER - 6 + CLEAR_PLANKS - 5,
   );
-  await touch.locator('[data-slot="6"]').tap();
+  await pickTool(touch, 6);
   await selected(touch, "Spike wall", "4 planks");
-  await touch.locator('[data-slot="7"]').tap();
+  await pickTool(touch, 7);
   await selected(touch, "Bazooka", "5 / 5");
   // Keep the only zombie close on the left. Firing elsewhere must never turn
   // toward it, even when it would be in range of the desktop Space shortcut.
-  await touch.locator('[data-slot="1"]').tap();
+  await pickTool(touch, 1);
   await touch.evaluate((cols) => {
     const g = lab.game;
     const p = g.w.players[0];
@@ -635,7 +641,7 @@ try {
   await touch.waitForTimeout(170);
   await touch.keyboard.up("Space");
   assert.equal(await touch.evaluate(() => lab.arena.aim.size), 0);
-  await touch.locator("#touchbuild").tap();
+  await touch.locator("button[data-group=Build]").tap();
   await aimAt(0, 0);
   await touch.mouse.down();
   await touch.waitForTimeout(150);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
+import { icon } from "../src/art.ts";
 import { charge } from "../src/charge.ts";
 import { HZ, equipment, variants } from "../src/game.ts";
 
@@ -102,7 +103,11 @@ try {
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         if (item.icon === "flamethrower") assert.match(await page.textContent(".caption span"), /Narrow cone, 8 tiles/);
         if (item.icon === "sniper") assert.match(await page.textContent(".caption span"), /8 in a line/);
-        const art = await page.locator("#slots svg." + item.icon).innerHTML();
+        const art = await page.evaluate((markup) => {
+          const template = document.createElement("template");
+          template.innerHTML = markup;
+          return template.content.firstElementChild.innerHTML;
+        }, icon(item.icon));
         assert.equal(await page.locator(".specimen svg").innerHTML(), art);
         assert.equal(await row.locator(".mini svg").innerHTML(), art);
       } else {

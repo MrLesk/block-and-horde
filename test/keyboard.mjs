@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CY, WALK_STEP, coord, toolbar } from "../src/game.ts";
+import { CY, WALK_STEP, coord } from "../src/game.ts";
 
 export async function checkKeyboard(a) {
   const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
@@ -105,14 +105,15 @@ export async function checkKeyboard(a) {
     );
     const fit = await a.evaluate(() => {
       const rect = (id) => document.getElementById(id).getBoundingClientRect();
-      const left = rect("weapons"),
-        stock = rect("selected"),
-        right = rect("defenses");
+      const row = rect("action-row"),
+        groups = rect("action-groups"),
+        stock = rect("picker");
+      const hints = document.getElementById("action-hints");
       return {
-        aligned: left.top === right.top && left.top === stock.top && left.height <= 74,
-        separate: left.right < stock.left && stock.right < right.left && right.right <= innerWidth,
-        fits: document.getElementById("guide").scrollWidth <= rect("guide").width,
-        targets: [...document.querySelectorAll("#slots button")].filter((button) => {
+        aligned: groups.top === stock.top && row.top >= stock.bottom,
+        separate: groups.right <= stock.left && stock.right <= innerWidth && row.top > innerHeight / 2,
+        fits: hints.scrollWidth <= hints.clientWidth + 1,
+        targets: [...document.querySelectorAll("#action-row .tool")].filter((button) => {
           const b = button.getBoundingClientRect();
           return (
             b.width >= 40 &&
@@ -124,7 +125,7 @@ export async function checkKeyboard(a) {
     });
     assert.deepEqual(
       fit,
-      { aligned: true, separate: true, fits: true, targets: toolbar.length },
+      { aligned: true, separate: true, fits: true, targets: 8 },
       "desktop inventory at " + width,
     );
   }

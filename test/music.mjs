@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pickTool } from "./pick-tool.mjs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
@@ -61,7 +62,7 @@ try {
   await status("music", false);
   await status("audio", true);
   await silent();
-  await tap('[data-slot="1"]');
+  await pickTool(page, 1);
   await page.waitForFunction(() => window.levels()[0] > 0.003);
   await silent();
   await page.reload();
@@ -78,7 +79,7 @@ try {
   await playing();
   await status("audio", false);
   await status("music", true);
-  await tap('[data-slot="1"]');
+  await pickTool(page, 1);
   assert.equal(await page.evaluate(() => window.levels()[0]), 0);
   await tap("#pause");
   await silent();
