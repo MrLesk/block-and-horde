@@ -1,7 +1,16 @@
 import { barrel, drawHeld, drawUziTracer, tracerMs } from "./held.ts";
 import { actors as art, drawActor } from "./actor-sheet.ts";
 import { bearing, chargeBearing, chargePose, Headings } from "./facing.ts";
-import { idleFrame, leftStep, rightStep, gait, windup, strike, dazedFrame } from "./sprite-layout.ts";
+import {
+  colossusPreview,
+  idleFrame,
+  leftStep,
+  rightStep,
+  gait,
+  windup,
+  strike,
+  dazedFrame,
+} from "./sprite-layout.ts";
 import { roleSprite, type Role } from "./roles.ts";
 import {
   BUILD_RANGE,
@@ -42,7 +51,16 @@ import { surface, landscape, PAD } from "./scenery.ts";
 import { defenses } from "./defenses.ts";
 import { COLOSSUS, LASHER } from "./infected.ts";
 import { charge, aimX, aimY, strideTicks } from "./charge.ts";
-import { drawAlert, drawCrash, drawLane, drawRush, drawStars } from "./charge-effects.ts";
+import {
+  CRASH_MS,
+  drawAlert,
+  drawCracks,
+  drawCrash,
+  drawLane,
+  drawRush,
+  drawSparks,
+  drawStars,
+} from "./charge-effects.ts";
 import { colors, undead, raised, snarl, chomp, dazed } from "./zombie-art.ts";
 import { Bites, windingUp } from "./bite-effects.ts";
 import { RescueArrow } from "./rescue.ts";
@@ -199,8 +217,9 @@ export function pose(kind: number, face: number, step: number, flash: boolean) {
       const angle = face < 0 ? 5 : 3;
       const frame =
         step === READY ? windup : step === ATTACK ? strike : step === DAZED ? dazedFrame : walkingPose(step);
-      const c = kind === COLOSSUS ? surface(49, 56) : surface(30, 34);
-      if (kind === COLOSSUS) drawActor(c, art, kind, frame, angle, flash, 24, 48);
+      const { width, height, foot } = colossusPreview;
+      const c = kind === COLOSSUS ? surface(width, height) : surface(30, 34);
+      if (kind === COLOSSUS) drawActor(c, art, kind, frame, angle, flash, width >> 1, foot);
       else drawActor(c, art, kind, frame, angle, flash, 15, 29);
       gallery.set(key, c.canvas);
     }
@@ -609,6 +628,10 @@ export class Arena {
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
     c.drawImage(this.ground, -PAD, -PAD);
     c.drawImage(this.stains.canvas, 0, 0);
+    if (this.crashes.length) {
+      this.crashes = this.crashes.filter((f) => now - f.start < CRASH_MS);
+      for (const f of this.crashes) drawCracks(c, f.x, f.y, now - f.start, this.reduced);
+    }
     this.areaOverlay?.(c, "ground");
     this.bursts = this.bursts.filter((f) => now - f.start < 490);
     for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius);
@@ -629,10 +652,7 @@ export class Arena {
           Math.max(0, Math.min(1, 1 - (wall.fuse - time) / equipment[BLAST_WALL].fuse)),
         );
     }
-    if (this.crashes.length) {
-      this.crashes = this.crashes.filter((f) => now - f.start < 430);
-      for (const f of this.crashes) drawCrash(c, f.x, f.y, now - f.start, this.reduced);
-    }
+    for (const f of this.crashes) drawCrash(c, f.x, f.y, now - f.start, this.reduced);
     const ax = local.x + input.ax,
       ay = local.y + input.ay;
     const aiming =
@@ -707,14 +727,15 @@ export class Arena {
       if (z.charge && "target" in z.charge) {
         const to = z.charge.target;
         drawLane(c, x, y, to, time, this.reduced);
+        if (!this.reduced && z.charge.phase === "windup") drawSparks(c, x, y, z.delay);
         if (!this.reduced && z.charge.phase === "rush") drawRush(c, x, y, to, time);
       }
-      // Include extended claws, horns and the charge lean at the screen edges.
+      // Include the charge alert above the shoulder spikes at the bottom edge.
       if (
         x < this.x - 16 - extra * 2 ||
         x > this.x + V + 16 + extra * 2 ||
         y < this.y - 6 - extra ||
-        y > this.y + U + 26 + extra * 4
+        y > this.y + U + (z.kind === COLOSSUS ? 70 : 26)
       )
         continue;
       actors.push({ x, y, z });
@@ -822,8 +843,8 @@ export class Arena {
           c.drawImage(image, footX - (image.width >> 1), footY - image.height + 3);
         }
         if (big) {
-          // Leave space for the raised fists, even on an upward swing.
-          const bar = art ? Math.min(y - 6, footY - S / 2 - 6) : y;
+          // Keep the bar clear of the tallest spine, even on an upward swing.
+          const bar = art ? Math.min(y, footY - S / 2) - 13 : y;
           c.fillStyle = ink;
           c.fillRect(x - 17, bar - 38, 34, 5);
           c.fillStyle = "#592237";

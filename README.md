@@ -200,7 +200,7 @@ Every zombie type keeps fixed stats for the entire run; only the mix and crowd s
 | <img src="docs/article/brute.png" alt="Brute" width="28" /> | **Brute** | 5 | 3 | 24 | 24 | 1.30 | 9% | Heavy wall-breaker; resists knockback. |
 | <img src="docs/article/bloater.png" alt="Bloater" width="28" /> | **Bloater** | 7 | 3 | 18 | 14 | 1.43 | 12% | Bursts on death for 30 dmg to players & 3 to zombies within 3 tiles (even with friendly fire off); chains Bloaters & blast walls. |
 | <img src="docs/article/armored.png" alt="Armored" width="28" /> | **Armored** | 8 | 5 | 14 | 8 | 1.67 | 13% | Tough frontline tank; resists knockback. |
-| <img src="docs/article/colossus.png" alt="Colossus" width="46" /> | **Colossus** | 10 | 36 | 42 | 120 | 1.43 | 100% | 2x2 giant; smashes 2 blocks at once; +1 every 5 waves; guaranteed crate; charges up to 12 tiles in eight directions. |
+| <img src="docs/article/colossus.png" alt="Colossus" width="46" /> | **Colossus** | 10 | 40 | 42 | 120 | 1.43 | 100% | This 2×2 giant smashes two blocks at once, charges up to 12 tiles in eight directions and always drops a crate. One more joins every five waves. |
 | <img src="docs/article/ravager.png" alt="Ravager" width="28" /> | **Ravager** | 12 | 3 | 20 | 10 | 3.00 | 18% | Fast, durable, and lethal up close. |
 
 **Colossus charge:** Marks a lane for **1.1 seconds** (dodge sideways), then charges **12 tiles** horizontally or vertically, or **8 tiles along each axis** diagonally, throwing players aside for **70 damage** once. It smashes straight through a single fortified row, while a **second fortified row stops the charge** (650 damage per block in range) and **dazes the giant for 3 seconds (2x damage taken)**. It waits six normal turns before charging again.
@@ -258,7 +258,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v24**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v25**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

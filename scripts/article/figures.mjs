@@ -253,10 +253,11 @@ function hordeFigure() {
   const people = lineup.map(({ wave, name }, i) => {
     const x = 73 + (i % 4) * 145,
       y = Math.floor(i / 4) * 176;
-    const size = name === "Colossus" ? 98 : 72;
+    // Keep the Colossus at 2× scale with its spikes clear of the wave label.
+    const [size, bottom] = name === "Colossus" ? [98, 121] : [72, 116];
     return (
       text(x, y + 21, "Wave " + wave, 17, muted, 500) +
-      spr(name.toLowerCase(), x - size / 2, y + 116 - (size * 24) / 21, size) +
+      spr(name.toLowerCase(), x - size / 2, y + bottom - (size * 24) / 21, size) +
       text(x, y + 135, name, 21) +
       text(x, y + 157, traits[i], 16, muted, 400)
     );

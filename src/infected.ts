@@ -19,7 +19,7 @@ export const variants = [
     name: "Colossus",
     wave: 10,
     stepTicks: 42,
-    hp: 36,
+    hp: 40,
     bite: 42,
     force: 120,
     heavy: true,

@@ -13,7 +13,7 @@ import { directions } from "../../src/sprite-layout.ts";
 // attacks and their outline. Packing removes this temporary margin.
 const margin = 3;
 export const foot = 27 + margin,
-  giantFoot = 46,
+  giantFoot = 54,
   giantTile = 64,
   tile = 32 + margin * 2;
 export const ink = "#141424",

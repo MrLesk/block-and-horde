@@ -1,5 +1,7 @@
 // The exporter and browser use the same frame numbers. East is 0, south is 4.
 export const directions = 16;
+// Keep the field guide's rotating strip and the single-frame icons aligned.
+export const colossusPreview = { width: 49, height: 56, foot: 52 } as const;
 export const idleFrame = 0,
   leftStep = 1,
   rightStep = 2,

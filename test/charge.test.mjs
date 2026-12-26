@@ -5,6 +5,7 @@ import {
   S,
   HZ,
   COLS,
+  UZI,
   BARRICADE,
   FORTIFIED,
   SPIKES,
@@ -268,6 +269,21 @@ test("only a wall that stops the charge opens the three-second double damage win
   assert.deepEqual(z.charge, { phase: "cooldown", turns: charge.cooldown - 1 });
   g.damageZombie(z, 8, p);
   assert.equal(z.hp, variants[COLOSSUS].hp - 24);
+});
+
+test("ten Uzi shots bring down a full-health Colossus in one daze", () => {
+  const { g, z, p, row } = lane();
+  row(3);
+  row(4);
+  run(g, z);
+  assert.equal(z.hp, 40);
+  const fire = { 1: { ...idle(), slot: UZI, fire: 1, ax: -100 } };
+  for (let i = 0; i < 9 * equipment[UZI].manual; i++) g.step(fire);
+  assert.equal(z.charge.phase, "dazed");
+  assert.equal(z.hp, 4);
+  g.step(fire);
+  assert.equal(p.kills, 1);
+  assert.equal(g.w.crates.length, 1);
 });
 
 test("a small bite cannot cancel a slam, stack with it or hide protection from a second slam", () => {

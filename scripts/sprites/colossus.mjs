@@ -43,6 +43,7 @@ export function colossus(pose) {
     dazed = pose === dazedFrame;
   const crouch = pose === brace,
     rush = pose === rushLeft || pose === rushRight;
+  const charging = crouch || rush;
   const step = pose === leftStep || pose === rushLeft ? 1 : pose === rightStep || pose === rushRight ? -1 : 0;
   const low = dazed ? 6 : crouch ? 4 : rush ? 3 : slam ? 2 : 0;
   const lean = dazed ? 3 : crouch ? 1 : rush || slam ? 5 : lifted ? -1 : 0;
@@ -115,6 +116,7 @@ export function colossus(pose) {
   }
   for (const sign of signs) {
     const x = sign * 13;
+    const armored = sign < 0;
     const swing = -step * sign;
     const y = -1 + (rush ? 4 * swing : crouch ? -3 * sign : 2 * swing);
     const z = 18 - low + (lifted ? 2 : 0) + (rush && swing > 0 ? 2 : 0);
@@ -129,7 +131,7 @@ export function colossus(pose) {
     }
     // One riveted pauldron with a broken yellow paint stripe. The uncovered
     // side has a deep gash edged with torn muscle and exposed bone.
-    if (sign < 0) {
+    if (armored) {
       part(x, y, z + 9, 13, 13, 5, ink, 2);
       part(x, y, z + 10, 13, 13, 5, steel, 2);
       part(x, y, z + 14, 11, 11, 1, silver, 1);
@@ -157,8 +159,23 @@ export function colossus(pose) {
         2,
       );
     }
-    const cuffZ = lifted ? 20 : slam ? 11 : Math.max(6, z - 8);
-    const cuffY = lifted ? y + 5 : slam ? y + 6 : crouch ? y + 3 : rush ? y + 2 : y;
+    // Steel spikes on the armor, exposed bone on the torn shoulder.
+    for (const outer of [false, true]) {
+      const base = x + sign * (outer ? 3 : -1);
+      const back = y + (outer ? 1 : -4);
+      const top = z + (armored ? 14 : 12);
+      part(base, back, top - 1, 6, 5, 2, armored ? steel : rust, 1);
+      part(base, back, top, 5, 4, 1, charging ? ember : armored ? gold : muscle);
+      for (let k = 0; k < (outer ? 6 : 5); k++) {
+        const width = Math.max(1, 4 - Math.floor(k * 0.7));
+        const sx = base + sign * (outer ? k : Math.floor(k / 2));
+        const sy = back - (outer ? Math.floor(k / 2) : k);
+        part(sx, sy, top + 1 + k, width, width, 1, armored ? silver : tooth);
+        block(sx - (width >> 1), sy, top + 1 + k, width, 1, 1, armored ? rim : bone);
+      }
+    }
+    const cuffZ = lifted ? 20 : slam ? 11 : charging ? z - 3 : Math.max(6, z - 8);
+    const cuffY = y + (lifted ? 5 : slam ? 6 : charging ? 7 : 0);
     path(
       [
         [x, y, z + 2],
@@ -173,12 +190,21 @@ export function colossus(pose) {
     part(x, cuffY, cuffZ, 10, 11, 6, ink, 1);
     part(x, cuffY, cuffZ + 1, 10, 11, 4, silver, 1);
     part(x, cuffY, cuffZ + 3, 10, 11, 1, steel);
-    for (const s of signs) {
-      block(x - 3, cuffY + s * 5, cuffZ + 4, 6, 1, 1, rim);
+    block(x - 3, cuffY - 5, cuffZ + 4, 6, 1, 1, rim);
+    for (const d of [-3, 1]) {
+      block(x + d, cuffY - 5, cuffZ + 2, 2, 1, 2, steel);
+      dot(x + d, cuffY - 5, cuffZ + 3, bone);
+    }
+    // Heat travels through the broken restraints as the giant braces.
+    const band = charging ? ember : steel;
+    const stripe = charging ? "#fff599" : gold;
+    const edge = x + (armored ? -5 : 4);
+    block(edge, cuffY - 4, cuffZ + 1, 1, 9, 4, band);
+    block(x - 4, cuffY + 5, cuffZ + 1, 8, 1, 4, band);
+    for (let i = 0; i < 3; i++) {
       for (const d of [-3, 1]) {
-        block(x + d, cuffY + s * 5, cuffZ + 2, 2, 1, 2, steel);
-        dot(x + d, cuffY + s * 5, cuffZ + 3, bone);
-        dot(x + (sign < 0 ? -5 : 4), cuffY + d, cuffZ + 3, bone);
+        block(edge, cuffY + d + i, cuffZ + 1 + i, 1, 2, 1, stripe);
+        block(x + d + i, cuffY + 5, cuffZ + 1 + i, 2, 1, 1, stripe);
       }
     }
     // Dangling fragment of chain swings with the cuff.
@@ -190,12 +216,22 @@ export function colossus(pose) {
       part(link + sign * i, sy, sz + 1, 3, 3, 2, i ? silver : steel);
       dot(link + sign * i, sy + 1, sz + 2, rim);
     }
-    const fy = cuffY + (lifted ? 4 : slam ? 4 : 1),
-      fz = lifted ? cuffZ + 4 : slam ? cuffZ : cuffZ - 5;
+    const fy = cuffY + (lifted || slam || charging ? 4 : 1),
+      fz = lifted ? cuffZ + 4 : slam ? cuffZ : charging ? cuffZ - 2 : cuffZ - 5;
     part(x, fy + 1, fz, 8, 9, 7, skin, 1);
     block(x - 3, fy + 5, fz + 4, 6, 1, 1, crown);
     for (const d of [-2, 0, 2]) block(x + d, fy + 5, fz + 1, 1, 1, 3, shade);
     for (const d of [-2, 1]) part(x + 4 * sign, fy + d, fz + 3, 1, 2, 2, crown);
+    if (charging) {
+      // The leading knuckles and the vents on the back of the shoulders
+      // light up together, so the brace reads from every direction.
+      part(x, fy + 5, fz + 1, 9, 3, 5, rust, 1);
+      part(x, fy + 6, fz + 2, 9, 2, 3, ember);
+      for (const d of [-3, 0, 3]) {
+        block(x + d - 1, fy + 6, fz + 3, 2, 2, 2, stripe);
+        block(x + d - 1, y - 7, z + 6, 2, 2, 3, gold);
+      }
+    }
   }
   // Scar across the crown, torn cheek and deep eye sockets.
   const y = 7 + lean,
