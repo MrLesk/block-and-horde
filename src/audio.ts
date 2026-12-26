@@ -13,19 +13,35 @@ export function save(key: string, value: string) {
   } catch {}
 }
 
+// 100% preserves the original balance between music and effects.
+function volume(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 100;
+}
+export let effectsVolume = volume(Number(saved("effects-volume") || 100));
+export let musicVolume = volume(Number(saved("music-volume") || 100));
 let ctx: AudioContext | undefined, bus: GainNode, noise: AudioBuffer;
 export let muted = saved("mute") === "yes";
 // Respect the old single mute setting until the player chooses their own mix.
 export let musicMuted = (saved("music-mute") ?? saved("mute")) === "yes";
 let music: Music | undefined;
 let cue: Cue | null = null;
+function applyEffects() {
+  if (bus) bus.gain.value = muted ? 0 : 0.42 * (effectsVolume / 100);
+}
 function applyMusic() {
-  if (!ctx || !cue || musicMuted) {
-    music?.set(null);
-    return;
-  }
-  music ??= new Music(ctx);
-  music.set(cue);
+  const current = musicMuted ? null : cue;
+  if (ctx && current) music ??= new Music(ctx);
+  music?.set(current, musicVolume / 100);
+}
+export function setEffectsVolume(value: number) {
+  effectsVolume = volume(value);
+  save("effects-volume", String(effectsVolume));
+  applyEffects();
+}
+export function setMusicVolume(value: number) {
+  musicVolume = volume(value);
+  save("music-volume", String(musicVolume));
+  applyMusic();
 }
 export function updateMusic(world: World | null, id: number, silent: boolean) {
   cue = silent ? null : musicCue(world, id);
@@ -62,7 +78,7 @@ export function unlock() {
     prepared = undefined;
     if (!ctx) return;
     bus = ctx.createGain();
-    bus.gain.value = 0.42;
+    applyEffects();
     bus.connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
     const v = noise.getChannelData(0);
@@ -76,7 +92,7 @@ export function toggle() {
   muted = !muted;
   save("mute", muted ? "yes" : "no");
   unlock();
-  if (bus) bus.gain.value = muted ? 0 : 0.42;
+  applyEffects();
   if (!muted) tone(410, 730, 0.12, 0.19, "triangle");
 }
 export function toggleMusic() {
@@ -93,7 +109,7 @@ function tone(
   shape: OscillatorType | "noise" = "square",
   delay = 0,
 ) {
-  if (!ctx || muted) return;
+  if (!ctx || muted || !effectsVolume) return;
   const t = ctx.currentTime + delay;
   const gain = ctx.createGain();
   gain.connect(bus);

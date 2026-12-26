@@ -143,7 +143,6 @@ class Band {
     this.ctx = ctx;
     this.kit = kit;
     this.output = ctx.createGain();
-    this.output.gain.value = 0.19;
     this.output.connect(ctx.destination);
     this.left = ctx.createStereoPanner();
     this.right = ctx.createStereoPanner();
@@ -246,11 +245,12 @@ export class Music {
   private next = 0;
   private step = 0;
   private heat = 0;
+  private level = 0;
   constructor(ctx: AudioContext) {
     this.ctx = ctx;
     this.kit = instruments(ctx);
   }
-  set(cue: Cue | null) {
+  set(cue: Cue | null, volume: number) {
     if (!cue) {
       if (!this.band) return;
       clearInterval(this.timer);
@@ -265,11 +265,17 @@ export class Music {
       this.heat = cue.intensity;
     }
     this.cue = cue;
+    const level = 0.19 * volume;
     if (!this.band) {
       this.band = new Band(this.ctx, this.kit);
+      this.band.output.gain.value = level;
       this.next = 0;
       this.timer = window.setInterval(() => this.schedule(), 40);
+    } else if (level !== this.level) {
+      // Smooth slider movements without restarting the current phrase.
+      this.band.output.gain.setTargetAtTime(level, this.ctx.currentTime, 0.008);
     }
+    this.level = level;
   }
   private schedule() {
     if (!this.band || !this.cue) return;

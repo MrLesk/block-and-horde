@@ -327,7 +327,8 @@ function simulating() {
   );
 }
 function updateMusic() {
-  sound.updateMusic(game?.w ?? null, watching || own(), document.hidden || (view !== "home" && !active()));
+  const menu = view === "home" || view === "volume";
+  sound.updateMusic(game?.w ?? null, watching || own(), document.hidden || (!menu && !active()));
 }
 const button = (act: string, label: string, img = "", color = "slate") =>
   '<button class="button ' +
@@ -367,6 +368,7 @@ function show(layer: string) {
   el("cover").hidden = inGame;
   el("home").hidden = layer !== "home";
   el("hud").hidden = !inGame || layer === "over";
+  el("volume").hidden = layer !== "home";
   el("pause").hidden = layer !== "game";
   canvas.hidden = !inGame;
   el("overlay").hidden = layer === "game" || layer === "home";
@@ -388,11 +390,13 @@ function modal(layer: string, title: string, content: string) {
     el("panel").insertAdjacentHTML(
       "beforeend",
       '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage and blast damage to walls"><span>Friendly fire <small>Blasts hit you and walls</small></span><b></b></button>' +
-        '<div class="mix">' +
-        nameField +
-        '<button data-act="music"></button><button data-act="audio"></button></div>',
+        mix(nameField),
     );
     friendlySwitch();
+  }
+  if (layer === "volume" || layer === "pause" || layer === "waiting") {
+    bindVolume("music-volume", sound.musicVolume, sound.setMusicVolume);
+    bindVolume("effects-volume", sound.effectsVolume, sound.setEffectsVolume);
     audioButtons();
   }
   if (layer === "over" || (paused && (layer === "pause" || layer === "waiting"))) {
@@ -1856,6 +1860,37 @@ function paint(now: number) {
   }
   requestAnimationFrame(paint);
 }
+function mix(name = "") {
+  return (
+    '<div class="mix">' +
+    name +
+    '<button data-act="music"></button><input id="music-volume" type="range" min="0" max="100" aria-label="Music volume"><output for="music-volume"></output>' +
+    '<button data-act="audio"></button><input id="effects-volume" type="range" min="0" max="100" aria-label="Sound effects volume"><output for="effects-volume"></output></div>'
+  );
+}
+function bindVolume(id: string, value: number, setVolume: (value: number) => void) {
+  const slider = el(id) as HTMLInputElement;
+  const output = slider.nextElementSibling!;
+  const display = () => {
+    const percent = slider.value + "%";
+    slider.style.setProperty("--volume", percent);
+    slider.setAttribute("aria-valuetext", percent);
+    output.textContent = percent;
+  };
+  slider.valueAsNumber = value;
+  display();
+  slider.oninput = () => {
+    setVolume(slider.valueAsNumber);
+    display();
+  };
+  if (id === "effects-volume") {
+    slider.onchange = () => {
+      // Changing the level can be the first gesture after reloading a paused game.
+      sound.unlock();
+      sound.select();
+    };
+  }
+}
 function audioButtons() {
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     '[data-act="audio"], [data-act="music"]',
@@ -2071,6 +2106,13 @@ async function action(act: string) {
       )
         skip = true;
       break;
+    case "volume":
+      modal("volume", "Volume", close("volume-close") + mix() + button("volume-close", "Done", "", "gold"));
+      break;
+    case "volume-close":
+      show("home");
+      el("volume").focus();
+      break;
     case "audio":
       sound.toggle();
       audioButtons();
@@ -2141,6 +2183,7 @@ document.addEventListener("keydown", (e) => {
     else if (view === "pause") resume();
     else if (view === "placement") pauseMenu();
     else if (view === "help") void action("back");
+    else if (view === "volume") void action("volume-close");
     else if (view === "field") void action("field-close");
     else if (view === "leaderboard") void action("scores-close");
     else if (view === "lobby" && game) pauseMenu();
