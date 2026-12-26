@@ -4,6 +4,8 @@ import {
   Game,
   coord,
   terrain,
+  CX,
+  CY,
   COLS,
   ROWS,
   variants,
@@ -212,9 +214,9 @@ test("a Lasher still respects fixed scenery, immunity, its three-tile range and 
   p.x++;
   // The corner of the barrels touches the diagonal between
   // two open tiles. Even one piece of scenery blocks the lash.
-  assert.equal(terrain[53 + 21 * COLS], 1);
-  assert.equal(g.canLash(52, 21, { x: coord(53), y: coord(20) }), false);
-  assert.equal(g.canLash(52, 21, { x: coord(55), y: coord(21) }), false);
+  assert.equal(terrain[CX + 11 + (CY - 9) * COLS], 1);
+  assert.equal(g.canLash(CX + 10, CY - 9, { x: coord(CX + 11), y: coord(CY - 10) }), false);
+  assert.equal(g.canLash(CX + 10, CY - 9, { x: coord(CX + 13), y: coord(CY - 9) }), false);
   g.step({});
   assert.equal(p.health, 88);
   assert.equal(z.delay, variants[LASHER].stepTicks);
@@ -306,6 +308,7 @@ test("one chain of nearby Bloaters damages each player only once", () => {
 test("the pending wave survives areas spending tickets out of order, a snapshot and a second split", () => {
   const g = arena(6),
     w = g.w;
+  for (const p of w.players) Object.assign(p, { x: coord(CX - (p.id % 2)), y: coord(CY) });
   w.wave = 15;
   w.spawning = 300;
   const d = new Directory(assign(w, 456, [2, 3, 4, 5, 6], 2));
@@ -367,7 +370,7 @@ test("the Colossus gets through a full wave without losing or duplicating smalle
     p.inv = 10000;
     const giant = g.w.zombies.find((z) => z.kind === COLOSSUS);
     for (let i = 0; i < 900; i++) g.step({});
-    assert.ok(Math.max(Math.abs(giant.x - 42), Math.abs(giant.y - 30)) <= 2);
+    assert.ok(Math.max(Math.abs(giant.x - CX), Math.abs(giant.y - CY)) <= 2);
     assert.equal(g.w.zombies.length, waveBudget(10, 1));
     assert.equal(g.crowd.filter(Boolean).length, g.w.zombies.length + 3);
     for (const z of g.w.zombies) assert.equal(g.crowd[z.x + z.y * COLS], z.id);

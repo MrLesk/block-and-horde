@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CX, CY } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
@@ -67,7 +68,7 @@ export async function checkTouchActions(browser) {
         const b = lab.game.w.walls.at(-1);
         return [b.x, b.y, lab.game.w.players[0].wood];
       }),
-      [45, 32, 22],
+      [CX + 3, CY + 2, 22],
     );
     await tap("#salvage");
     await page.touchscreen.tap(target.x, target.y);
@@ -253,7 +254,7 @@ export async function checkTouchActions(browser) {
           const wall = game.w.walls.at(-1);
           return [wall.x, wall.y, game.barriers.filter((b) => b === wall).length];
         }),
-        [46, 30, 1],
+        [CX + 4, CY, 1],
       );
       // Hold to arm a row. A stationary thumb is still just a preview.
       const from = { ...(await tileAt(page, -3, -2)), id: 1 };
@@ -271,7 +272,7 @@ export async function checkTouchActions(browser) {
       assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
       assert.deepEqual(
         await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
-        [39, 40, 41, 42, 43, 44, 45].map((x) => [x, 28]),
+        Array.from({ length: 7 }, (_, i) => [CX - 3 + i, CY - 2]),
       );
       await lens.waitFor({ state: "hidden" });
       await neutral();

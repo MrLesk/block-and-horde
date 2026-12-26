@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { S } from "../src/game.ts";
+import { S, CX, CY } from "../src/game.ts";
 
 // Use the rendered canvas bounds, including the portrait camera crop.
 export function tileAt(page, x, y) {
@@ -33,7 +33,7 @@ export async function desktopRows(page) {
   await waitWood(10);
   assert.deepEqual(
     await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
-    [39, 40, 41, 42, 43, 44, 45].map((x) => [x, 28]),
+    Array.from({ length: 7 }, (_, i) => [CX - 3 + i, CY - 2]),
   );
   await page.keyboard.press("2");
   await move(-2, 2);

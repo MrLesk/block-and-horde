@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { areaOf, AREA_COLS, AREA_COUNT, AREA_ROWS } from "../src/area-address.ts";
+import { areaOf, areaWidth, AREA_COLS, AREA_COUNT, AREA_ROWS } from "../src/area-address.ts";
 import { AreaDirectory, assignAreas, roomSalt } from "../src/areas.ts";
 import { AreaRouting, decodePulse } from "../src/area-routing.ts";
 import { Fights } from "../src/fights.ts";
@@ -135,7 +135,9 @@ test("weighted rendezvous only moves areas won by a new browser and is independe
 
 test("a fight can span multiple addresses, and pacing at the edge does not churn grants", () => {
   const f = new Fights();
-  const players = [13, 14, 15, 55, 56].map((x, i) => ({ id: i + 1, x: coord(x), y: coord(2) }));
+  const players = [areaWidth - 1, areaWidth, areaWidth + 1, 4 * areaWidth - 1, 4 * areaWidth].map(
+    (x, i) => ({ id: i + 1, x: coord(x), y: coord(2) }),
+  );
   const peers = players.map((p) => peer(p.id));
   const groups = f.groups(1, players);
   assert.deepEqual(

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Game, coord, checksum, HZ } from "../src/game.ts";
+import { areaWidth } from "../src/area-address.ts";
 import { Fights } from "../src/fights.ts";
 import { Planner, unavailable } from "../src/placement.ts";
 import { encodeLoad, decodeLoad, Meter, PlacementObserver } from "../src/placement-observer.ts";
@@ -279,7 +280,9 @@ test("the small upstream message accepts only bounded numeric fields, including 
 });
 
 test("large groups have one assignment per fighter, even when only three real browsers can coordinate", () => {
-  const players = Array.from({ length: 10000 }, (_, i) => fighter(i + 1, 10 + (i % 4) * 20, 10 + (i % 7)));
+  const players = Array.from({ length: 10000 }, (_, i) =>
+    fighter(i + 1, 10 + (i % 4) * areaWidth, 10 + (i % 7)),
+  );
   const peers = players.map(({ id }) =>
     id === 1 ? host : id <= 3 ? peer(id) : { ...peer(id), load: undefined },
   );

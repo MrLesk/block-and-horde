@@ -10,6 +10,8 @@ import {
   targetRegions,
   validLayout,
   areaBoundary,
+  cutsX,
+  cutsY,
 } from "./layout.ts";
 import { distribute, rowCount, tile, type Copy, type Data, type LocalCount } from "./state.ts";
 import { transferable } from "./replacement.ts";
@@ -66,7 +68,7 @@ function suggest({ w, m }: Copy, r: Rect): Cut | undefined {
     cut: Cut | undefined;
   for (const vertical of [true, false]) {
     const length = vertical ? COLS : ROWS,
-      steps = vertical ? 24 : 20;
+      steps = vertical ? cutsX : cutsY;
     for (let i = 1; i < steps; i++) {
       const at = areaBoundary(i, length, steps);
       if (vertical ? at <= r.left || at >= r.right : at <= r.top || at >= r.bottom) continue;

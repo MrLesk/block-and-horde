@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Game,
+  COLS,
+  ROWS,
   HZ,
   ACTIVE_LIMIT,
   coord,
@@ -24,7 +26,7 @@ import { fold, settleCopies } from "../src/regions/recovery.ts";
 
 const fighter = (p, x, y) => Object.assign(p, { x: coord(x), y: coord(y), inv: 0 });
 function zombie(w, x, y, hp = 1, delay = 50) {
-  const z = { id: w.nextId++, kind: hp > 1 ? 2 : 0, x, y, from: x + y * 84, moved: -30, delay, hp, hit: 0 };
+  const z = { id: w.nextId++, kind: hp > 1 ? 2 : 0, x, y, from: x + y * COLS, moved: -30, delay, hp, hit: 0 };
   w.zombies.push(z);
   w.spawned++;
   return z;
@@ -39,11 +41,13 @@ function setup(edit = () => {}, n = 2) {
   fighter(w.players[1], 46, 31);
   zombie(w, 75, 20, 1, 1000); // Keep the wave open until a test asks it to end.
   edit(w);
+  // These scenarios cross at column 42, or at 28 and 56 with three owners.
+  const cuts = n === 2 ? [0, 42, COLS] : [0, 28, 56, COLS];
   const regions = Array.from({ length: n }, (_, i) => ({
-    left: Math.floor((84 * i) / n),
-    right: Math.floor((84 * (i + 1)) / n),
+    left: cuts[i],
+    right: cuts[i + 1],
     top: 0,
-    bottom: 60,
+    bottom: ROWS,
   }));
   const d = new Directory({
     regions,
@@ -186,14 +190,14 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
   );
   assert.equal(w.walls.length, 2);
   for (const s of h.sectors) {
-    assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
-    assert.equal(s.barriers[42 + 30 * 84]?.who, 1);
+    assert.equal(s.barriers[41 + 30 * COLS]?.who, 2);
+    assert.equal(s.barriers[42 + 30 * COLS]?.who, 1);
   }
   h.step({ 1: { ...first, action: 2 } }, true);
   h.steps(6);
   for (const s of h.sectors) {
-    assert.equal(s.barriers[41 + 30 * 84]?.who, 2);
-    assert.equal(s.barriers[42 + 30 * 84], undefined);
+    assert.equal(s.barriers[41 + 30 * COLS]?.who, 2);
+    assert.equal(s.barriers[42 + 30 * COLS], undefined);
   }
   assert.deepEqual(
     h.recovered().players.map((p) => p.wood),
@@ -219,9 +223,9 @@ test("a build in the next area spends personal planks once and protects the owne
     );
     h.step({}, true);
   }
-  assert.equal(h.sectors[1].barriers[42 + 30 * 84]?.who, 1);
-  assert.equal(h.sectors[0].barriers[42 + 30 * 84]?.who, 1);
-  assert.equal(h.sectors[0].barriers[41 + 30 * 84], undefined);
+  assert.equal(h.sectors[1].barriers[42 + 30 * COLS]?.who, 1);
+  assert.equal(h.sectors[0].barriers[42 + 30 * COLS]?.who, 1);
+  assert.equal(h.sectors[0].barriers[41 + 30 * COLS], undefined);
   h.step({ 2: { ...idle(), action: 2, slot: BARRICADE, ax: -48, ay: -12 } }, true);
   h.steps(5);
   assert.equal(h.recovered().walls.length, 1, "a teammate cannot salvage it");
@@ -239,7 +243,7 @@ test("a build in the next area spends personal planks once and protects the owne
     h.recovered().players.map((p) => p.wood),
     [1, 23],
   );
-  assert.ok(!h.sectors[1].barriers[42 + 30 * 84]);
+  assert.ok(!h.sectors[1].barriers[42 + 30 * COLS]);
 });
 test("an isolated long shot resolves in distance order across three authorities", () => {
   const h = setup((w) => {
@@ -355,7 +359,7 @@ test("an explosion at the area boundary damages only owned defenses once, even o
       after.walls.map((b) => b.hp).sort((a, b) => a - b),
       on ? [640, 640] : [360, 1000, 1000],
     );
-    assert.ok(h.sectors.every((s) => !!s.barriers[42 + 30 * 84] === !on));
+    assert.ok(h.sectors.every((s) => !!s.barriers[42 + 30 * COLS] === !on));
   }
 });
 
@@ -418,7 +422,7 @@ test("crossing zombies reserve their origin and reject occupied destinations", (
   h.steps(4);
   const w = h.recovered();
   assert.equal(w.zombies.length, 4);
-  assert.equal(new Set(w.zombies.map((z) => z.x + z.y * 84)).size, 4);
+  assert.equal(new Set(w.zombies.map((z) => z.x + z.y * COLS)).size, 4);
   assert.equal(w.zombies.find((z) => z.id === out.op.z.id).x, 41);
 });
 test("every area gets a full ten seconds to rebuild after the final kill", () => {
@@ -494,7 +498,7 @@ test("the team shares crate spacing, capacity and releases across a border", () 
     w.crates = [15, 29, 41].map((x) => ({ x: coord(x), y: coord(30), end: w.tick + 360 }));
   });
   function offer(x, lucky = true) {
-    h.sectors[1].mail.post(0, { k: "offer", cell: x + 30 * 84, lucky });
+    h.sectors[1].mail.post(0, { k: "offer", cell: x + 30 * COLS, lucky });
     h.steps(4);
   }
   offer(42);
@@ -517,7 +521,7 @@ test("a full entry area passes one new player to the next owner, even on a dupli
   for (const s of h.sectors) s.join(3, 0, true);
   // A temporary reservation prevents placement in the first region.
   const owner = h.sectors[0];
-  for (let i = 0; i < 84 * 60; i++) if (h.d.tiles[i] === 0) owner.m.holds[i] = 9;
+  for (let i = 0; i < COLS * ROWS; i++) if (h.d.tiles[i] === 0) owner.m.holds[i] = 9;
   owner.enter(3);
   owner.m.holds = {};
   h.steps(6);
@@ -551,9 +555,9 @@ test("traveling enemies do not free a second slot, and spawning still works when
   // Leave legal terrain only close to the fighters. The normal safety
   // distance cannot be met in any of the areas.
   for (const s of [a, b])
-    for (let i = 0; i < 84 * 60; i++) {
-      const dx = Math.abs((i % 84) - 42),
-        dy = Math.abs(Math.floor(i / 84) - 30);
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const dx = Math.abs((i % COLS) - 42),
+        dy = Math.abs(Math.floor(i / COLS) - 30);
       if (dx > 2 || dy > 2) s.m.holds[i] = 3;
     }
   h.steps(48);
@@ -640,7 +644,7 @@ test("a second hit while a crossing is pending releases the original cell", () =
   const s = h.sectors[0],
     z = s.w.zombies.find((z) => z.x === 41);
   z.kind = 0;
-  const cell = 41 + 30 * 84;
+  const cell = 41 + 30 * COLS;
   s.impact(z, s.w.players[0], 0, 1, 0);
   assert.equal(z.x, 42);
   assert.equal(s.m.holds[cell], z.id);
@@ -678,7 +682,7 @@ test("a delayed crossing receipt cannot make an observed zombie writable again",
   const h = setup((w) => {
     fighter(w.players[0], 41, 30);
     const z = zombie(w, 42, 30);
-    z.from = 41 + 30 * 84;
+    z.from = 41 + 30 * COLS;
   });
   const [a, b] = h.sectors;
   const z = b.w.zombies.find((z) => z.x === 42);
@@ -725,7 +729,7 @@ test("two players leaving one tile keep it reserved until both arrivals are sett
     for (const p of w.players) fighter(p, 41, 30).x += 5;
   });
   const [a, b] = h.sectors;
-  const tile = 41 + 84 * 30;
+  const tile = 41 + COLS * 30;
   a.run({ 1: { ...idle(), dx: 1 }, 2: { ...idle(), dx: 1 } });
   const arrivals = a.mail.batch().out.filter((e) => e.op.k === "arrive");
   assert.equal(arrivals.length, 2);
@@ -773,7 +777,7 @@ test("a Colossus crosses as one actor with four return cells, even during failur
     const [a, b] = h.sectors;
     const ticket = a.m.out.find((e) => e.op.k === "zombie");
     assert.equal(ticket.op.z.x, 42);
-    for (const offset of wideCells) assert.equal(a.m.holds[40 + 30 * 84 + offset], id);
+    for (const offset of wideCells) assert.equal(a.m.holds[40 + 30 * COLS + offset], id);
     assert.equal(h.recovered().zombies.filter((z) => z.id === id).length, 1);
     // The last destination cell becomes occupied while the transfer is in flight.
     if (obstructed) fighter(b.w.players[0], 43, 31);
@@ -807,7 +811,7 @@ test("a charging giant remembers the first reinforced layer through a crossing a
       for (const area of h.sectors) hits += area.events.filter((e) => e.type === "crash").length;
       const sent = h.sectors[0].m.out.find((e) => e.op.k === "zombie" && e.op.z.kind === COLOSSUS);
       if (!sent || transfer) continue;
-      assert.deepEqual(sent.op.z.charge, { phase: "rush", target: 46 + 30 * 84, pierced: true });
+      assert.deepEqual(sent.op.z.charge, { phase: "rush", target: 46 + 30 * COLS, pierced: true });
       // Recover while the strikes and the giant itself are still in flight.
       transfer = h.recovered();
       assert.equal(transfer.zombies.filter((z) => z.kind === COLOSSUS).length, 1);
@@ -839,7 +843,7 @@ test("the charge crosses a player on the area boundary and keeps going after rec
     fighter(w.players[1], 42, 31);
     const z = zombie(w, 36, 30, 36, 1);
     z.kind = COLOSSUS;
-    z.charge = { phase: "rush", target: 48 + 30 * 84 };
+    z.charge = { phase: "rush", target: 48 + 30 * COLS };
   });
   let resumed;
   const hits = [];
@@ -876,7 +880,7 @@ test("a thrown player can change areas mid-flight without a second hit or a lost
     fighter(w.players[1], 68, 12);
     const z = zombie(w, 40, 24, 36, 1);
     z.kind = COLOSSUS;
-    z.charge = { phase: "rush", target: 40 + 36 * 84 };
+    z.charge = { phase: "rush", target: 40 + 36 * COLS };
   });
   let hits = 0,
     resumed;
@@ -908,7 +912,7 @@ test("one Colossus impact across the boundary hurts both sides once, even with r
     fighter(w.players[1], 43, 31);
     const z = zombie(w, 40, 30, 36, 1);
     z.kind = COLOSSUS;
-    z.charge = { phase: "rush", target: 42 + 30 * 84 };
+    z.charge = { phase: "rush", target: 42 + 30 * COLS };
     const game = new Game([], 0, w);
     game.place(41, 29, FORTIFIED, 1);
     game.place(44, 30, FORTIFIED, 2);
@@ -1061,7 +1065,7 @@ test("a giant pushes four smaller zombies across an area boundary before freeing
     fighter(w.players[1], 48, 30);
     zombie(w, 40, 30, 36, 1).kind = COLOSSUS;
     for (const offset of wideCells)
-      ids.push(zombie(w, 42 + (offset % 84), 30 + Math.floor(offset / 84), 1, 50).id);
+      ids.push(zombie(w, 42 + (offset % COLS), 30 + Math.floor(offset / COLS), 1, 50).id);
   });
   const expected = h.initial.zombies.map((z) => z.id);
   for (let n = 0; n < 6; n++) {
@@ -1074,7 +1078,7 @@ test("a giant pushes four smaller zombies across an area boundary before freeing
     assert.equal(copy.zombies.find((z) => z.kind === COLOSSUS).x, 42);
     for (const [k, id] of ids.entries()) {
       const other = copy.zombies.find((z) => z.id === id);
-      assert.equal(other.x + other.y * 84, 40 + 30 * 84 + wideCells[k]);
+      assert.equal(other.x + other.y * COLS, 40 + 30 * COLS + wideCells[k]);
     }
     assert.equal(copy.kills, 0);
   }

@@ -2,8 +2,12 @@ import { COLS, ROWS, grid, type World } from "../game.ts";
 import { mix } from "../areas.ts";
 import { MAX_PLAYERS } from "../session.ts";
 
-// Tile coordinates. Right and bottom are exclusive. Cuts follow the same
-// 4 x 4 subdivisions of each permanent map address as the small-room planner.
+// Keep two candidate cuts per camera page on each axis as the arena grows.
+export const PAGE_WIDTH = 7,
+  PAGE_HEIGHT = 6,
+  cutsX = (2 * COLS) / PAGE_WIDTH,
+  cutsY = (2 * ROWS) / PAGE_HEIGHT;
+// Tile coordinates. Right and bottom are exclusive.
 export type Rect = { left: number; top: number; right: number; bottom: number };
 export type Layout = {
   regions: Rect[];
@@ -38,14 +42,15 @@ export function distance(r: Rect, x: number, y: number) {
 // cannot force the rest of the map onto one browser.
 export function partition(w: World, count: number) {
   if (!Number.isInteger(count) || count < 1 || count > MAX_REGIONS) throw Error("Invalid region count");
-  const X = 24,
-    Y = 20;
+  const X = cutsX,
+    Y = cutsY;
   const stride = COLS + 1;
   const load = new Float64Array(stride * (ROWS + 1));
   const inc = (x: number, y: number, n: number) => (load[x + 1 + (y + 1) * stride] += n);
   for (const p of w.players) inc(grid(p.x), grid(p.y), 64);
   for (const z of w.zombies) inc(z.x, z.y, 3);
-  const background = 0.1 + (w.players.length * 22 + w.zombies.length) / (ROWS * COLS);
+  // Give empty land less weight per fighter so a crowded camp gets enough owners.
+  const background = 0.1 + (w.players.length * 11 + w.zombies.length) / (ROWS * COLS);
   for (let y = 1; y <= ROWS; y++)
     for (let x = 1; x <= COLS; x++) {
       const i = x + y * stride;

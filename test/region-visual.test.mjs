@@ -2,7 +2,7 @@ import { COLOSSUS } from "../src/infected.ts";
 import { charge } from "../src/charge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, coord, idle, variants, GRENADE, PISTOL } from "../src/game.ts";
+import { COLS, ROWS, CX, CY, Game, coord, idle, variants, GRENADE, PISTOL } from "../src/game.ts";
 import { Reader, Writer, diff, readRows } from "../src/regions/codec.ts";
 import { Publisher, maskFor, empty, Access } from "../src/regions/interest.ts";
 import { Directory, whole } from "../src/regions/layout.ts";
@@ -359,8 +359,8 @@ test("a teammate stays visible while crossing in both directions, including the 
     live: false,
     edit(w) {
       w.walls = [];
-      Object.assign(w.players[0], { x: coord(37), y: coord(30) });
-      Object.assign(w.players[1], { x: coord(39), y: coord(31) });
+      Object.assign(w.players[0], { x: coord(CX - 5), y: coord(CY) });
+      Object.assign(w.players[1], { x: coord(CX - 3), y: coord(CY + 1) });
     },
   });
   let gaps = 0,
@@ -374,8 +374,8 @@ test("a teammate stays visible while crossing in both directions, including the 
     if (i < 9) continue;
     const seen = lab.views.get(2).w.players.filter((p) => p.id === 1);
     assert.equal(seen.length, 1, "disappeared at step " + i);
-    if (seen[0].x > coord(39)) east = true;
-    if (east && seen[0].x < coord(37)) returned = true;
+    if (seen[0].x > coord(CX - 3)) east = true;
+    if (east && seen[0].x < coord(CX - 5)) returned = true;
   }
   assert.ok(gaps && east && returned);
 });
@@ -412,7 +412,7 @@ test("the short starting state is lossless for every zombie variant and falls ba
   const before = new Map(),
     active = new Map();
   for (const [kind, type] of variants.entries()) {
-    const cell = kind === COLOSSUS ? 42 + 30 * 84 : kind ? 5039 : 0;
+    const cell = kind === COLOSSUS ? 42 + 30 * COLS : kind ? COLS * ROWS - 1 : 0;
     const fresh = [cell, cell, -30, 3540 + kind, type.hp, 0, kind];
     before.set((kind + 1) * 8 + 1, fresh);
     active.set((kind + 1) * 8 + 1, [
@@ -446,7 +446,7 @@ test("the short starting state is lossless for every zombie variant and falls ba
   for (const [key, packed] of [
     [8, 0],
     [9, 7],
-    [9, 5039 * 8 + 8],
+    [9, COLS * ROWS * 8],
   ]) {
     assert.throws(() =>
       readRows(new Writer().uint(key).byte(3).uint(packed).int(5).done(), new Map(), valid, false, initial),
@@ -534,13 +534,13 @@ test("every variant and direction saves the exact tile, previous tile and deadli
   };
   for (const [kind, type] of variants.entries()) {
     const t = 20000 + kind;
-    const cell = 42 + 30 * 84;
+    const cell = 42 + 30 * COLS;
     const before = [cell, cell, -30, t, type.hp, 0, kind];
     const due = t + type.stepTicks;
     assert.equal(encode(before, [cell, cell, -30, due, type.hp, 0, kind]), 2);
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++) {
-        const next = cell + (dx + 84 * dy) * (kind === COLOSSUS ? 2 : 1);
+        const next = cell + (dx + COLS * dy) * (kind === COLOSSUS ? 2 : 1);
         const after = [next, cell, t, due, type.hp, 0, kind];
         assert.equal(encode(before, after), 2);
         assert.ok(encode(undefined, after) < 10);
@@ -554,7 +554,9 @@ test("every variant and direction saves the exact tile, previous tile and deadli
       continue;
     }
     // Crossing a row is not a one-tile horizontal step.
-    assert.ok(encode([83, 83, -30, t, type.hp, 0, kind], [84, 83, t, due, type.hp, 0, kind]) > 2);
+    assert.ok(
+      encode([COLS - 1, COLS - 1, -30, t, type.hp, 0, kind], [COLS, COLS - 1, t, due, type.hp, 0, kind]) > 2,
+    );
   }
   const rows = new Map([[id, [0, 0, -30, 10, 1, 0, 0]]]);
   for (const bytes of [
@@ -639,7 +641,7 @@ test("a chain that clears hundreds of zombies sends survivors and keeps the next
   assert.equal(receive.snapshot().zombies[0].id, 265);
   objects.set(265 * 8 + 1, [466, 465, 3, 111, 1, 0, 0]);
   frame(3);
-  assert.equal(receive.snapshot().zombies[0].x, 466 % 84);
+  assert.equal(receive.snapshot().zombies[0].x, 466 % COLS);
   objects.clear();
   frame(4);
 });
@@ -748,7 +750,7 @@ test("a quiet neighboring area cannot restart the same movement, hit flash or pr
   p.x = coord(41);
   p.y = coord(30);
   access.locate(1, 0, 0, p.x, p.y);
-  const cell = 30 * 84 + 42,
+  const cell = 30 * COLS + 42,
     x = coord(42),
     y = coord(30);
   const me = new Map([[pointPage(p), new Map([[8, playerRow(p, 105)]])]]);

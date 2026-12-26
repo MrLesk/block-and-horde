@@ -49,7 +49,8 @@ test("binary frames handle holds, one-shot taps, dropped inputs, admission, rese
       if (tick % ((id % 4) + 3) === 0) continue;
       frame[id] = {
         ...idle(),
-        ax: id % 1000,
+        ax: id % 2 ? -W : W,
+        ay: id % 3 ? H : -H,
         dx: 1,
         fire: 1,
         action: tick % 4,

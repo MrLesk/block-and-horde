@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { Game, coord, MINIGUN, BAZOOKA, W } from "../src/game.ts";
+import { Game, coord, MINIGUN, BAZOOKA, W, COLS, CX, CY } from "../src/game.ts";
 import { cameraOrigin } from "../src/camera.ts";
 
 assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL);
@@ -90,8 +90,8 @@ try {
   // Leave enough time for the test without changing the combat rules.
   Object.assign(w, { wave: 6, intermission: 0, spawning: 1, countdown: 1800 });
   w.players.forEach((p, i) => {
-    p.x = coord([17, 10, 63, 75, 43][i]);
-    p.y = coord(i === 4 ? 14 : 30);
+    p.x = coord([17, 10, COLS - 21, COLS - 9, CX + 1][i]);
+    p.y = coord(i === 4 ? CY - 16 : CY);
   });
   w.players[1].belt = w.players[4].belt = 1;
   w.players[2].health = 77;

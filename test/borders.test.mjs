@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellAddress, LEAVES, AREA_COUNT, CELL_COUNT } from "../src/area-address.ts";
+import { cellAddress, areaWidth, LEAVES, AREA_COUNT, CELL_COUNT } from "../src/area-address.ts";
 import { AreaRouting, ownerAt } from "../src/area-routing.ts";
 import { ArenaShards } from "../src/shards.ts";
 import { coord, COLS, ROWS, HZ } from "../src/game.ts";
@@ -117,11 +117,11 @@ test("live membership is silent while stationary, on remaps and inside the same 
   for (; world.tick < 300; world.tick++) advance();
   holder = 3;
   advance();
-  fighter.x = coord(12);
+  fighter.x = coord(areaWidth - 2);
   world.tick++;
   advance();
   assert.equal(sent.length, 0);
-  fighter.x = coord(14);
+  fighter.x = coord(areaWidth);
   world.tick++;
   advance();
   assert.deepEqual(

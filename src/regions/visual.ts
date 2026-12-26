@@ -1,6 +1,6 @@
 import type { Rescue } from "./spectate.ts";
 import { charge, readKnock } from "../charge.ts";
-import { type Effect, type Player, W, H } from "../game.ts";
+import { type Effect, type Player, COLS, ROWS, W, H } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, writeRow, readRows, type Rows } from "./codec.ts";
 import {
@@ -414,7 +414,7 @@ export class VisualReceiver {
     // No camera row is shared with another client. Snapshots materialize
     // fresh game objects, so the next delta can update these rows in place.
     readRows(r.raw(r.remaining), this.objects, validVisual, true, initial);
-    if (this.objects.size > MAX_PLAYERS * 6 + 2 * 84 * 60) throw Error("Excessive object count");
+    if (this.objects.size > MAX_PLAYERS * 6 + 2 * COLS * ROWS) throw Error("Excessive object count");
     this.tick = t;
   }
   snapshot() {

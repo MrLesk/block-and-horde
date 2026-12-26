@@ -4,6 +4,8 @@ import {
   Game,
   FORTIFIED,
   COLS,
+  CX,
+  CY,
   coord,
   GRENADE,
   S,
@@ -117,12 +119,12 @@ test("a charging giant and its warning stay visible during a delayed handoff", (
       edit(w) {
         Object.assign(w, { wave: 10, peak: n, intermission: 0, walls: [], spawning: 1 });
         for (const p of w.players) p.inv = 0;
-        Object.assign(w.players[0], { x: coord(46), y: coord(30) });
-        Object.assign(w.players[1], { x: coord(36), y: coord(45) });
+        Object.assign(w.players[0], { x: coord(CX + 4), y: coord(CY) });
+        Object.assign(w.players[1], { x: coord(CX - 6), y: coord(CY + 15) });
         const game = new Game([], 0, w);
-        game.spawnAt(36 + 30 * COLS, w.nextId++, w.spawned++, COLOSSUS);
+        game.spawnAt(CX - 6 + CY * COLS, w.nextId++, w.spawned++, COLOSSUS);
         w.zombies[0].delay = 26;
-        for (let y of [30, 31]) for (let x of [40, 44]) game.place(x, y, FORTIFIED, 1);
+        for (let y of [CY, CY + 1]) for (let x of [CX - 2, CX + 2]) game.place(x, y, FORTIFIED, 1);
       },
     });
     let warned = false,
@@ -136,7 +138,7 @@ test("a charging giant and its warning stay visible during a delayed handoff", (
       if (!warned) continue;
       assert.ok(giant?.charge, "lost the warning at the border");
       if (giant.charge.phase === "dazed") landed = true;
-      else assert.equal(giant.charge.target, 50 + 30 * COLS);
+      else assert.equal(giant.charge.target, CX + 8 + CY * COLS);
     }
     assert.ok(warned && landed);
     for (const owner of l.owners) {
@@ -146,7 +148,7 @@ test("a charging giant and its warning stay visible during a delayed handoff", (
         [350, 350],
       );
       assert.equal(w.zombies.length, 1);
-      assert.equal(w.zombies[0].x, 42);
+      assert.equal(w.zombies[0].x, CX);
       assert.equal(w.zombies[0].charge.phase, "dazed");
     }
   }
@@ -160,10 +162,10 @@ test("a last stride across a delayed area border keeps the giant visible and hit
     jitter: 2,
     edit(w) {
       Object.assign(w, { wave: 10, peak: 10, intermission: 0, walls: [], spawning: 1 });
-      Object.assign(w.players[0], { x: coord(38), y: coord(30), inv: 0 });
-      Object.assign(w.players[1], { x: coord(42), y: coord(30), inv: 0 });
+      Object.assign(w.players[0], { x: coord(CX - 4), y: coord(CY), inv: 0 });
+      Object.assign(w.players[1], { x: coord(CX), y: coord(CY), inv: 0 });
       const game = new Game([], 0, w);
-      game.spawnAt(28 + 30 * COLS, w.nextId++, w.spawned++, COLOSSUS);
+      game.spawnAt(CX - 14 + CY * COLS, w.nextId++, w.spawned++, COLOSSUS);
       w.zombies[0].delay = 26;
     },
   });
@@ -176,9 +178,9 @@ test("a last stride across a delayed area border keeps the giant visible and hit
     if (!warned || landed) continue;
     assert.ok(z, "lost the Colossus on its last stride");
     if (z.charge.phase === "cooldown") {
-      assert.equal(z.x, 42);
+      assert.equal(z.x, CX);
       landed = true;
-    } else assert.equal(z.charge.target, 42 + 30 * COLS);
+    } else assert.equal(z.charge.target, CX + CY * COLS);
   }
   assert.ok(warned && landed);
   const w = l.recover();
@@ -187,7 +189,7 @@ test("a last stride across a delayed area border keeps the giant visible and hit
     [30, 30],
   );
   assert.equal(w.zombies.length, 1);
-  assert.equal(w.zombies[0].x, 42);
+  assert.equal(w.zombies[0].x, CX);
 });
 
 test("a region with no reachable standby freezes while an unrelated fight keeps advancing", () => {
@@ -342,9 +344,9 @@ test("early controls wait for ownership, take effect on arrival and survive a qu
       w.walls = [];
       w.wave = 1;
       w.intermission = 0;
-      Object.assign(w.players[0], { x: coord(37), y: coord(30), grenades: 3 });
+      Object.assign(w.players[0], { x: coord(CX - 5), y: coord(CY), grenades: 3 });
       w.zombies = [
-        { id: w.nextId++, kind: 0, x: 75, y: 15, from: 75 + 84 * 15, moved: 0, delay: 999, hp: 1, hit: 0 },
+        { id: w.nextId++, kind: 0, x: 75, y: 15, from: 75 + COLS * 15, moved: 0, delay: 999, hp: 1, hit: 0 },
       ];
       w.spawned = 1;
     },
@@ -374,7 +376,7 @@ test("early controls wait for ownership, take effect on arrival and survive a qu
   }
   assert.ok(queued && arrived);
   assert.equal(east.controls.has(1), false);
-  assert.ok(local(west).x < coord(37));
+  assert.ok(local(west).x < coord(CX - 5));
   assert.equal(lab.views.get(1).w.players.find((p) => p.id === 1).grenades, 2);
   assert.ok(lab.views.get(1).ack >= 70);
   for (const [id, view] of lab.views) {

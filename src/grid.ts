@@ -1,6 +1,6 @@
 export const S = 12,
-  COLS = 84,
-  ROWS = 60,
+  COLS = 168,
+  ROWS = 120,
   W = COLS * S,
   H = ROWS * S,
   CX = COLS / 2,

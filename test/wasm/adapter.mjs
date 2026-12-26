@@ -50,7 +50,7 @@ export function attach(game, mode, module, audit) {
   const core = new WebAssembly.Instance(module, { game: { commit } }).exports;
   if (core.dimensions() !== ((COLS << 16) | (ROWS << 8) | S)) throw Error("Arena dimensions changed");
   const view = (i, type = Uint16Array, n = N) => new type(core.memory.buffer, core.buffer(i), n);
-  const graphs = [0, 2].map((i) => ({ tiles: view(i, Uint16Array, 8 * N), end: view(i + 1) }));
+  const graphs = [0, 2].map((i) => ({ tiles: view(i, Uint16Array, 8 * N), end: view(i + 1, Uint32Array) }));
   const seeds = view(4);
   game.distance = view(5);
   game.detour = view(6);

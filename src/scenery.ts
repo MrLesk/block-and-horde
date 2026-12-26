@@ -32,7 +32,8 @@ export function landscape() {
   }
   c.translate(PAD, PAD);
   rect(-PAD, -PAD, c.canvas.width, c.canvas.height, "#425c47");
-  for (let i = 0; i < 3200; i++) {
+  const area = W * H;
+  for (let i = 0; i < area / 230; i++) {
     const x = roll(W + 120) - 60,
       y = roll(H + 120) - 60;
     const col = pick(["#4d6549", "#425947", "#556d48", "#375549", "#526744"]);
@@ -46,15 +47,58 @@ export function landscape() {
     rect(x + 3, y - 2, 1, 3, color);
     rect(x - 3, y - 1, 2, 2, "#617c41");
   }
-  for (let i = 0; i < 4100; i++) {
+  for (let i = 0; i < area / 180; i++) {
     const x = roll(W),
       y = roll(H);
     if (roll(7) === 1) grass(x, y);
     else rect(x, y, roll(4) + 1, roll(2) + 1, pick(["#304c42", "#657847", "#899057", "#637b50"]));
   }
-  // Two perpendicular roads, a broken shoulder, faded paint and sidewalks.
+  // Two highways through camp and a narrower service road on each side.
   const X = CX * S,
-    Y = CY * S;
+    Y = CY * S,
+    sideX = 50 * S,
+    sideY = 34 * S;
+  const onRoad = (x: number, y: number) => {
+    const dx = Math.abs(x - X),
+      dy = Math.abs(y - Y);
+    return dx < 57 || dy < 97 || Math.abs(dx - sideX) < 36 || Math.abs(dy - sideY) < 36;
+  };
+  // Paved lots meet the sidewalks at the outer intersections. The lines
+  // are painted on the ground. Only the parked vehicles and cargo are solid.
+  function lot(x: number, y: number, type: "parking" | "trucks" | "freight") {
+    const w = 26 * S,
+      h = 19 * S;
+    rect(x - 2, y - 2, w + 4, h + 5, "#303e40");
+    rect(x, y, w, h, type === "parking" ? "#50545c" : "#635d57");
+    for (let i = 0; i < 90; i++)
+      oval(x + 13 + roll(w - 26), y + 6 + roll(h - 12), 4 + roll(10), 2 + roll(4), "#323c472e");
+    const paint = "#a19a82";
+    if (type === "trucks") {
+      for (let i = 0; i <= 4; i++) {
+        const u = x + (1 + 6 * i) * S;
+        rect(u, y + S, 2, 8 * S, paint);
+        rect(u, y + 12 * S, 2, 6 * S, paint);
+      }
+    } else if (type === "parking") {
+      for (const u of [x + S, x + w - 8 * S]) {
+        for (let i = 0; i <= 3; i++) rect(u, y + (2 + 5 * i) * S, 7 * S, 2, paint);
+      }
+    } else {
+      // Striped keep-clear zones between the two rows of freight.
+      for (const u of [x + 5 * S, x + 17 * S]) {
+        const v = y + 8 * S;
+        rect(u, v, 4 * S, 3 * S, "#42434a");
+        for (let i = 0; i < 4 * S; i += 2)
+          for (let j = 0; j < 3 * S; j += 2) if ((i + j) % 12 < 5) rect(u + i, v + j, 2, 2, "#bb8947");
+      }
+    }
+    for (let i = 0; i < 520; i++)
+      rect(x + roll(w - 4), y + roll(h - 2), 1 + roll(4), 2, pick(["#363c49", "#55555c", "#747167"]));
+  }
+  lot(X - 80 * S, Y - 57 * S, "freight");
+  lot(X + 54 * S, Y - 57 * S, "parking");
+  lot(X - 80 * S, Y + 38 * S, "trucks");
+  lot(X + 54 * S, Y + 38 * S, "freight");
   function lane(x: number, y: number, len: number, half: number) {
     rect(x, y - half - 13, len, half * 2 + 30, "#26393b");
     for (let d = -1; d <= 1; d += 2) {
@@ -77,7 +121,7 @@ export function landscape() {
       const shoulder = y + dir * (half - 5);
       rect(x, shoulder, len, 2, "#918d7b");
       for (let i = 0; i < len; i += 60) {
-        rect(x + i, y + dir * (half >> 1), 24, 2, "#9b9686");
+        if (half > 36) rect(x + i, y + dir * (half >> 1), 24, 2, "#9b9686");
         rect(x + i, shoulder, roll(20), 2, "#65646a");
       }
     }
@@ -91,12 +135,29 @@ export function landscape() {
       rect(u, v, roll(5) + 1, roll(2) + 1, pick(["#363c49", "#464b55", "#525461", "#333946"]));
     }
   }
-  c.save();
-  c.translate(X, 0);
-  c.rotate(Math.PI / 2);
-  lane(0, 0, H, 57);
-  c.restore();
-  lane(0, Y, W, 97);
+  const streets = [X - sideX, X, X + sideX];
+  for (const x of streets) {
+    c.save();
+    c.translate(x, 0);
+    c.rotate(Math.PI / 2);
+    lane(0, 0, H, x === X ? 57 : 36);
+    c.restore();
+  }
+  for (const y of [Y - sideY, Y, Y + sideY]) {
+    const half = y === Y ? 97 : 36;
+    lane(0, y, W, half);
+    for (const x of streets) {
+      if (x === X && y === Y) continue;
+      const gap = x === X ? 57 : 36;
+      for (const d of [-1, 1]) {
+        // Leave the connecting lanes open across both curbs.
+        const v = d < 0 ? y - half - 17 : y + half - 7;
+        rect(x - gap, v, gap * 2, 24, "#424653");
+        rect(x + (d < 0 ? -gap + 4 : 4), v + 10, gap - 8, 3, "#ada689");
+        for (let i = 0; i < 6; i++) rect(x + d * (gap + 9) - 3, y - 30 + i * 11, 8, 5, "#85817b");
+      }
+    }
+  }
   // Worn crossings on the west and east ends of the camp.
   for (const a of [-1, 1]) {
     for (let i = -4; i <= 4; i++) {
@@ -109,10 +170,10 @@ export function landscape() {
     for (let k = 0; k < 8; k++) rect(X - 55 + k * 15, Y + a * 105, 11, 7, "#6c6862");
     rect(X - 65, Y + a * 103, 130, 6, "#424653");
   }
-  for (let i = 0; i < 158; i++) {
+  for (let i = 0; i < area / 4600; i++) {
     let x = roll(W),
       y = roll(H);
-    if (Math.abs(x - X) > 58 && Math.abs(y - Y) > 98) continue;
+    if (!onRoad(x, y)) continue;
     const dir = roll(2) ? -1 : 1;
     const length = 4 + roll(13);
     for (let j = 0; j < length; j++) {
@@ -142,10 +203,10 @@ export function landscape() {
     for (let j = -3; j < 4; j += 3) rect(u - 4, v + j, 9, 1, "#53515c");
   }
   // Worn fragments, leaf clusters and old stains.
-  for (let i = 0; i < 680; i++) {
+  for (let i = 0; i < area / 1060; i++) {
     const x = roll(W),
       y = roll(H),
-      onRoad = Math.abs(y - Y) < 99 || Math.abs(x - X) < 60;
+      road = onRoad(x, y);
     for (let n = 0; n < 3; n++)
       rect(
         x + roll(13),
@@ -153,12 +214,10 @@ export function landscape() {
         roll(4) + 1,
         2,
         pick(
-          onRoad
-            ? ["#30303d", "#746345", "#846442", "#343343"]
-            : ["#96874a", "#aa8840", "#687443", "#726540"],
+          road ? ["#30303d", "#746345", "#846442", "#343343"] : ["#96874a", "#aa8840", "#687443", "#726540"],
         ),
       );
-    if (onRoad && roll(15) === 0) {
+    if (road && roll(15) === 0) {
       oval(x, y, 5, 3, "#493140");
       for (let j = 0; j < 16; j++)
         rect(x + roll(23) - 13, y + roll(11) - 5, 1 + roll(4), 1 + roll(3), "#542e3c");
@@ -179,7 +238,7 @@ export function landscape() {
       }
     }
   }
-  for (let i = 0; i < 960; i++) {
+  for (let i = 0; i < area / 760; i++) {
     const x = roll(W + 160) - 80,
       y = roll(H + 180) - 90;
     if (x >= 0 && y >= 0 && x < W && y < H) continue;

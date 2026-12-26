@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { CY, WALK_STEP, coord } from "../src/game.ts";
 
 export async function checkKeyboard(a) {
   const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
   // Hold into the top wall and omit W's release. A new direction wins,
   // even when an old repeat arrives or WASD and arrows are mixed.
   await a.keyboard.down("KeyW");
-  await a.waitForFunction(() => lab.game.w.players[0].y === 318);
+  const stop = coord(CY - 4);
+  await a.waitForFunction((y) => lab.game.w.players[0].y === y, stop);
   await a.keyboard.down("KeyS");
   await a.keyboard.down("KeyW");
-  await a.waitForFunction(() => lab.game.w.players[0].y > 321);
+  await a.waitForFunction((y) => lab.game.w.players[0].y > y, stop + WALK_STEP);
   assert.equal((await command()).dy, 1);
   await a.keyboard.up("KeyS");
   assert.equal((await command()).dy, 0);

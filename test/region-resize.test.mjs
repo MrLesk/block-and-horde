@@ -4,7 +4,7 @@ import { Directory, targetRegions, validLayout, assign, firstArea, whole } from 
 import { editLayout, settled, validSeal, reshape, sealed } from "../src/regions/resize.ts";
 import { transferBytes, unpackTransfer, replaceWorkers } from "../src/regions/replacement.ts";
 import { fold } from "../src/regions/recovery.ts";
-import { ACTIVE_LIMIT, Game, coord } from "../src/game.ts";
+import { ACTIVE_LIMIT, Game, CX, CY, coord } from "../src/game.ts";
 import { splitWorld } from "../src/regions/state.ts";
 import { startingWorld } from "./workload.ts";
 import { MAX_PLAYERS } from "../src/session.ts";
@@ -117,8 +117,8 @@ test("a proposed border keeps nearby pairs together when both cuts split the wor
     assert.deepEqual(cut.half[1].people, [3, 4]);
   }
   // Both center lines put two players on each side. Only one runs through both pairs.
-  checkPairs([41, 10], [42, 10], [41, 49], [42, 49]);
-  checkPairs([12, 29], [12, 30], [71, 29], [71, 30]);
+  checkPairs([CX - 1, 10], [CX, 10], [CX - 1, whole.bottom - 11], [CX, whole.bottom - 11]);
+  checkPairs([12, CY - 1], [12, CY], [whole.right - 13, CY - 1], [whole.right - 13, CY]);
 });
 
 test("an absent primary is replaced in the same slot and can leave its seat offline", () => {

@@ -128,7 +128,7 @@ The HUD shows committed supplies and kills. A wall under consideration can appea
 
 If twice as many players bring twice as much capacity and spread across twice as many independent fights, work per area can stay roughly constant. If everyone stands at one gate, each player can affect almost everyone else. Sending every changed action to every browser grows roughly with the square of the group size. Forwarding spreads upload cost across browsers but cannot remove the amount each browser must receive and simulate.
 
-The current field is 84 by 60 tiles. A long shot covers roughly 32 tiles. Splitting this particular map into dozens of tiny areas would make most shots cross borders. Keep the simple arcade field until measurements justify a split. For a concentrated crowd, first reduce cosmetic detail and split computation by groups of entities. Exact shared outcomes still need a common ordering for conflicting events. If the area cannot keep up, offer the next group a wait or a separate battle before admitting them.
+The field considered here was 84 by 60 tiles. The current arena is 168 by 120 tiles. A long shot covers roughly 32 tiles. Splitting this particular map into dozens of tiny areas would make most shots cross borders. Keep the simple arcade field until measurements justify a split. For a concentrated crowd, first reduce cosmetic detail and split computation by groups of entities. Exact shared outcomes still need a common ordering for conflicting events. If the area cannot keep up, offer the next group a wait or a separate battle before admitting them.
 
 ### Build in small, testable steps
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, FORTIFIED, coord, idle, checksum } from "../src/game.ts";
-import { Directory, assign } from "../src/regions/layout.ts";
+import { COLS, ROWS, Game, FORTIFIED, coord, idle, checksum } from "../src/game.ts";
+import { Directory, assign, areaBoundary } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
 import { splitWorld } from "../src/regions/state.ts";
 import { fold } from "../src/regions/recovery.ts";
@@ -20,8 +20,8 @@ import {
 function two() {
   const d = new Directory({
     regions: [
-      { left: 0, right: 42, top: 0, bottom: 60 },
-      { left: 42, right: 84, top: 0, bottom: 60 },
+      { left: 0, right: 42, top: 0, bottom: ROWS },
+      { left: 42, right: COLS, top: 0, bottom: ROWS },
     ],
     workers: [3, 4],
     seats: [
@@ -164,10 +164,10 @@ test("unchanged walker timers cost no public bytes and a dense region is recover
 
 test("100 areas settle competing personal purchases and a refund after recovery", () => {
   const regions = Array.from({ length: 100 }, (_, i) => ({
-    left: Math.floor((i % 10) * 8.4),
-    right: Math.floor(((i % 10) + 1) * 8.4),
-    top: Math.floor(i / 10) * 6,
-    bottom: Math.floor(i / 10) * 6 + 6,
+    left: areaBoundary(i % 10, COLS, 10),
+    right: areaBoundary((i % 10) + 1, COLS, 10),
+    top: areaBoundary(Math.floor(i / 10), ROWS, 10),
+    bottom: areaBoundary(Math.floor(i / 10) + 1, ROWS, 10),
   }));
   const d = new Directory({
     regions,
@@ -182,12 +182,12 @@ test("100 areas settle competing personal purchases and a refund after recovery"
   w.walls = [];
   for (const [i, p] of w.players.entries()) {
     p.x = coord(3);
-    p.y = coord(2 + 6 * i);
+    p.y = coord(regions[0].bottom - 4 + 6 * i);
   }
   const parts = splitWorld(w, d);
   const a = new Sector(0, d, parts[0]),
     b = new Sector(10, d, parts[10]);
-  // Both players order the block at (3,6). Only the owning area
+  // Both players order the block across the first horizontal cut. Only the owning area
   // commits it. Recover with the rejected buyer's refund still in flight.
   a.run({ 1: { ...idle(), action: 1, slot: FORTIFIED, ay: 48 } });
   b.run({ 2: { ...idle(), action: 1, slot: FORTIFIED, ay: -24 } });

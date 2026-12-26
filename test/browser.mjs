@@ -7,7 +7,7 @@ import { checkKeyboard } from "./keyboard.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
-import { BAZOOKA, equipment } from "../src/game.ts";
+import { BAZOOKA, COLS, CX, coord, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -219,7 +219,7 @@ try {
   await a.locator('[data-slot="0"]').click();
   await selected(a, "Pistol", "∞");
   await a.keyboard.down("KeyD");
-  await a.waitForFunction(() => lab.game.w.players[0].x > 520);
+  await a.waitForFunction((x) => lab.game.w.players[0].x >= x, coord(CX + 1));
   await a.keyboard.up("KeyD");
   await a.keyboard.press("KeyB");
   await a.mouse.click(640, 365);
@@ -353,7 +353,7 @@ try {
   await b.keyboard.press("2");
   await b.keyboard.down("KeyD");
   await b.keyboard.down("Space");
-  await a.waitForFunction(() => lab.game.w.players[1].x > 535);
+  await a.waitForFunction((x) => lab.game.w.players[1].x >= x, coord(CX + 2));
   await b.keyboard.up("KeyD");
   await b.keyboard.up("Space");
   await a.keyboard.up("Space");
@@ -370,15 +370,15 @@ try {
   await click(a, "resume");
   await a.keyboard.down("Space");
   // Leave just one kill to finish after the remote player's departure.
-  await a.evaluate(() => {
+  await a.evaluate((cols) => {
     const w = lab.game.w;
     w.spawning = 0;
     for (const z of w.zombies.slice(1)) {
       z.hp = 0;
-      lab.game.crowd[z.y * 84 + z.x] = 0;
+      lab.game.crowd[z.y * cols + z.x] = 0;
     }
     w.zombies[0].hp = 1;
-  });
+  }, COLS);
   await a.waitForFunction(() => lab.game.w.intermission > 0);
   await a.keyboard.press("Enter");
   await a.waitForFunction(() => lab.game.w.wave === 2);
@@ -461,16 +461,16 @@ try {
   // Rejoining assigns a new ID. Keep the actual players in the stress test.
   const ids = await a.evaluate(() => lab.game.w.players.map((p) => p.id));
   assert.equal(ids[1], await b.evaluate(() => lab.room.id));
-  await a.evaluate((w) => {
+  await a.evaluate(([w, cols]) => {
     const g = lab.game;
     lab.game.w = w;
     lab.game.crowd.fill(0);
     lab.game.barriers.fill(undefined);
     lab.game.sources = "";
-    for (const z of w.zombies) g.crowd[z.y * 84 + z.x] = z.id;
+    for (const z of w.zombies) g.crowd[z.y * cols + z.x] = z.id;
     for (const wall of w.walls) g.indexWall(wall);
     lab.snapshot();
-  }, crowd(ids));
+  }, [crowd(ids), COLS]);
   await b.waitForFunction(() => lab.game.w.zombies.length === 1000);
   await same(a, b);
   // Remove signaling and prove the established battle runs without that service.
@@ -594,13 +594,13 @@ try {
   // Keep the only zombie close on the left. Firing elsewhere must never turn
   // toward it, even when it would be in range of the desktop Space shortcut.
   await touch.locator('[data-slot="1"]').tap();
-  await touch.evaluate(() => {
+  await touch.evaluate((cols) => {
     const g = lab.game;
     const p = g.w.players[0];
     const x = Math.floor(p.x / 12) - 2,
       y = Math.floor(p.y / 12);
     const id = g.w.nextId++,
-      from = x + y * 84;
+      from = x + y * cols;
     g.w.wave = 5;
     g.w.intermission = 0;
     g.w.spawning = 0;
@@ -608,7 +608,7 @@ try {
     g.crowd[from] = id;
     g.w.zombies = [{ x, y, id, from, hp: 1, delay: 500, kind: 0, moved: 0, hit: 0 }];
     lab.arena.aim.clear();
-  });
+  }, COLS);
   const attack = await touch.locator("#attack").boundingBox();
   const aimAt = (x, y) => touch.mouse.move(attack.x + attack.width / 2 + x, attack.y + attack.height / 2 + y);
   await touch.keyboard.down("Space");

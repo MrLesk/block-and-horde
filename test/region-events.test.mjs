@@ -1,7 +1,8 @@
 import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, GORE, coord, grid, idle, BARRICADE, PULSE, GRENADE } from "../src/game.ts";
+import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
+import { Game, GORE, idle, BARRICADE, PULSE, GRENADE } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -12,11 +13,12 @@ function examples() {
   g.startWave();
   const p = { ...g.w.players[1], rapid: 0, inv: 10, lastBite: 10 },
     z = { ...g.w.zombies.at(-1), moved: -4 };
-  const cell = grid(p.x) + 84 * grid(p.y);
+  const cell = grid(p.x) + COLS * grid(p.y);
   const x = coord(42),
     y = coord(30),
     who = 2;
-  const project = { x: 42, y: 30, kind: BARRICADE, who };
+  const project = { x: COLS - 2, y: ROWS - 2, kind: BARRICADE, who };
+  const tile = project.x + project.y * COLS;
   const hit = { who, tx: x - 25, ty: y + 31 };
   const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1 };
   const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: PULSE };
@@ -32,13 +34,13 @@ function examples() {
         kind: COLOSSUS,
         x: 42,
         y: 30,
-        charge: { phase: "rush", target: 46 + 30 * 84, pierced: true },
+        charge: { phase: "rush", target: 46 + 30 * COLS, pierced: true },
       },
       age: 2,
     },
     { k: "zombie", z: { ...z, kind: COLOSSUS, x: 42, y: 30 }, age: 0 },
-    { k: "crash", at: 41 + 30 * 84, by: z.id, stride: 0 },
-    { k: "crash", at: 42 + 30 * 84, by: z.id, stride: -2 * 84 },
+    { k: "crash", at: 41 + 30 * COLS, by: z.id, stride: 0 },
+    { k: "crash", at: 42 + 30 * COLS, by: z.id, stride: -2 * COLS },
     {
       k: "arrive",
       p: { ...p, knockback: { by: z.id, direction: 3, age: 2 } },
@@ -50,7 +52,7 @@ function examples() {
     { k: "free", cell, actor: -2 },
     { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
-    { k: "impact", z: z.id, x: z.x, y: z.y, ...aim },
+    { k: "impact", z: z.id, x: project.x, y: project.y, ...aim },
     { k: "blast", token: 33, hit, kind: GRENADE, friendlyFire: true },
     { k: "blast", token: 34, hit, kind: GORE, friendlyFire: false },
     ...[
@@ -70,9 +72,9 @@ function examples() {
     { k: "construct", who, x, y, wood: 0, c: { ...c, action: 2, sample: 0 } },
     { k: "pack" },
     { k: "award", who, gift: { k: "refund", n: 5 } },
-    { k: "edge", tile: 2562, wall: { ...project, hp: 3, pressure: 4, fuse: 0 } },
-    { k: "edge", tile: 2562 },
-    { k: "strike", tile: 2562, force: 20 },
+    { k: "edge", tile, wall: { ...project, hp: 3, pressure: 4, fuse: 0 } },
+    { k: "edge", tile },
+    { k: "strike", tile, force: 20 },
     { k: "count", report: { kills: 678, down: 2, users: 13, focus: -1, busy: 1234, space: 56 } },
     { k: "budget", wave: 8, peak: 19, next: 3021, count: 31, ordinal: 200, fresh: true },
     { k: "rehome", next: 32, count: 31, ordinal: 200, wave: 8, hops: 150, slots: 12 },
@@ -131,13 +133,16 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
   for (const gun of [0, 1, 5, 7, 9]) {
     for (const [x, y, dx, dy] of [
       [0, 0, -512, 511],
-      [1007, 719, 381, -360],
+      [W - 1, H - 1, 381, -360],
+      [1024, 1023, -300, -70],
+      [1023, 1024, 140, 50],
       [277, 575, 90.4, 184.6],
       [512, 256, -255.5, -100.01],
     ]) {
       const event = { type: "fire", x, y, tx: x + dx, ty: y + dy, who: 1000, gun };
       check(event, 8);
       check({ ...event, pellet: true }, 8);
+      check({ ...event, who: 0xffffffff });
       check({ ...event, tx: x + 740 });
       check({ ...event, who: 0xffffffff, msg: "Long range" });
     }
@@ -146,6 +151,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     for (let kind = 0; kind < 7; kind++) {
       const event = { type, x: coord(83), y: coord(59), who: 41, kind };
       check(event, 4);
+      check({ ...event, x: coord(COLS - 2), y: coord(ROWS - 2) }, 5);
       check({ ...event, burst: { who: 41, tx: 112, ty: 230 } });
       check({ ...event, x: coord(83) + 1 });
       check({ ...event, y: coord(0), msg: "Hit" });

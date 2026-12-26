@@ -44,54 +44,47 @@ export function unpackMoves(data: Uint8Array, offset: number, count: number) {
   }
   return moves;
 }
+// Nine movement directions (including idle) and three trigger states fit
+// in five bits. Two action bits and four slot bits leave five for the area.
 const buttons = (c: Command) =>
-  (c.dx + 1) |
-  ((c.dy + 1) << 2) |
-  (c.fire << 4) |
-  (c.action << 6) |
-  ((c.slot === undefined ? 15 : c.slot) << 9);
-const aim = (c: Command) => ((c.ax + 1024) << 11) | (c.ay + 1024);
+  (c.dx + 1 + 3 * (c.dy + 1) + 9 * c.fire) | (c.action << 5) | ((c.slot ?? 15) << 7);
+// Both signed pixel offsets now need 12 bits.
+const aim = (c: Command) => ((c.ax + 2048) << 12) | (c.ay + 2048);
+const aimX = (value: number) => (value >> 12) - 2048;
 
 function unpackButtons(value: number, c: Command) {
-  const slot = value >> 9;
-  if (
-    (value & 3) === 3 ||
-    ((value >> 2) & 3) === 3 ||
-    ((value >> 4) & 3) === 3 ||
-    (slot !== 15 && !isSlot(slot))
-  )
-    return false;
-  c.dx = (value & 3) - 1;
-  c.dy = ((value >> 2) & 3) - 1;
-  c.fire = ((value >> 4) & 3) as Command["fire"];
-  c.action = ((value >> 6) & 3) as Command["action"];
+  const movement = value & 31,
+    slot = value >> 7;
+  if (movement >= 27 || (slot !== 15 && !isSlot(slot))) return false;
+  c.dx = (movement % 3) - 1;
+  c.dy = (Math.floor(movement / 3) % 3) - 1;
+  c.fire = Math.floor(movement / 9) as Command["fire"];
+  c.action = ((value >> 5) & 3) as Command["action"];
   if (isSlot(slot)) c.slot = slot;
   else delete c.slot;
   return true;
 }
 function unpackAim(value: number, c: Command) {
-  c.ax = (value >> 11) - 1024;
-  c.ay = (value & 2047) - 1024;
+  c.ax = aimX(value);
+  c.ay = (value & 4095) - 2048;
   return Math.abs(c.ax) <= W && Math.abs(c.ay) <= H;
 }
 
 export function encodeInput(c: Sample) {
-  // Only upstream inputs carry the area. Keep the 8-byte packet, including
-  // the full aim and sequence. A zero address is the original format.
-  const area = c.area ?? 0;
-  const a = aim(c) | ((area & 24) << 19),
-    b = buttons(c) | ((area & 7) << 13),
+  // Only upstream inputs carry the area. The packet still fits in 8 bytes.
+  const a = aim(c),
+    b = buttons(c) | ((c.area ?? 0) << 11),
     n = c.sample ?? 0;
   return new Uint8Array([INPUT, n, n >> 8, b, b >> 8, a, a >> 8, a >> 16]);
 }
 export function decodeInput(bytes: Uint8Array): Sample | undefined {
   if (bytes.length !== 8 || bytes[0] !== INPUT) return;
-  const area = (bytes[4] >> 5) | ((bytes[7] >> 6) << 3);
+  const area = bytes[4] >> 3;
   if (area > AREA_COUNT) return;
   const c: Sample = idle();
   if (
-    !unpackButtons(bytes[3] | ((bytes[4] & 31) << 8), c) ||
-    !unpackAim(bytes[5] | (bytes[6] << 8) | ((bytes[7] & 63) << 16), c)
+    !unpackButtons(bytes[3] | ((bytes[4] & 7) << 8), c) ||
+    !unpackAim(bytes[5] | (bytes[6] << 8) | (bytes[7] << 16), c)
   )
     return;
   c.sample = bytes[1] | (bytes[2] << 8);
@@ -265,7 +258,7 @@ export class StepEncoder {
         c: Sample = inputs[id];
       const prev = this.previous.get(id);
       const b = buttons(c);
-      const reuse = c.facingOnly && prev && Math.sign((prev.aim >> 11) - 1024) === Math.sign(c.ax);
+      const reuse = c.facingOnly && prev && Math.sign(aimX(prev.aim)) === Math.sign(c.ax);
       const a = reuse ? prev.aim : aim(c);
       // A steady input stream advances one sample per host tick. Encode its
       // offset, which usually stays fixed even across the 16-bit wrap.

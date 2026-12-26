@@ -39,22 +39,22 @@ import {
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, diff, readRows, type Rows, type RowTemplate } from "./codec.ts";
 import { tile, pixelTile, tileCenter, type Data } from "./state.ts";
-import type { Rect } from "./layout.ts";
+import { PAGE_HEIGHT, PAGE_WIDTH, type Rect } from "./layout.ts";
 import { readActor, writeActor, stride, walk } from "./appearance.ts";
 
 // Visibility uses fixed 7 x 6 tile pages. Changing authority boundaries
 // doesn't change page addresses or the way the camera selects them.
-const ACROSS = 12,
-  DOWN = 10;
+const ACROSS = COLS / PAGE_WIDTH,
+  DOWN = ROWS / PAGE_HEIGHT;
 export const PAGES = ACROSS * DOWN;
 export const page = (x: number, y: number) =>
-  Math.min(ACROSS - 1, Math.max(0, Math.floor(x / 7))) +
-  ACROSS * Math.min(DOWN - 1, Math.max(0, Math.floor(y / 6)));
+  Math.min(ACROSS - 1, Math.max(0, Math.floor(x / PAGE_WIDTH))) +
+  ACROSS * Math.min(DOWN - 1, Math.max(0, Math.floor(y / PAGE_HEIGHT)));
 export const pointPage = (p: { x: number; y: number }) => page(grid(p.x), grid(p.y));
 export const pageRect = (p: number): Rect => {
-  const left = (p % ACROSS) * 7,
-    top = Math.floor(p / ACROSS) * 6;
-  return { left, top, right: left + 7, bottom: top + 6 };
+  const left = (p % ACROSS) * PAGE_WIDTH,
+    top = Math.floor(p / ACROSS) * PAGE_HEIGHT;
+  return { left, top, right: left + PAGE_WIDTH, bottom: top + PAGE_HEIGHT };
 };
 export type Pages = Map<number, Rows>;
 export type Patch = { page: number; full: boolean; data: Uint8Array };
@@ -519,9 +519,9 @@ const names: Effect["type"][] = [
   "down",
   "error",
 ];
-// The most common effects have fixed shapes. Trail positions are four
-// ten-bit integers (two pixels and two signed offsets). This retains
-// exactly the same rounded endpoints as the general format. Zombie hits
+// Trails use two 11-bit pixel positions and two signed 10-bit offsets.
+// The high bit of each position travels with the shooter ID so shots
+// across the whole arena can use the same five coordinate bytes. Zombie hits
 // land at the center of a tile. Reserve 15 for the general form, including
 // any future effect with a longer trail, a subtitle or an off-grid hit.
 const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
@@ -552,17 +552,18 @@ export function writeEvent(w: Writer, e: Effect) {
       !e.msg &&
       !e.burst &&
       x >= 0 &&
-      x < 1024 &&
+      x < 2048 &&
       y >= 0 &&
-      y < 1024 &&
+      y < 2048 &&
       dx >= 0 &&
       dx < 1024 &&
       dy >= 0 &&
       dy < 1024
     ) {
-      w.byte(tag + gun + (e.pellet ? guns.length : 0)).uint(e.who ?? 0);
+      const quadrant = (x >> 10) + 2 * (y >> 10);
+      w.byte(tag + gun + (e.pellet ? guns.length : 0)).uint(4 * (e.who ?? 0) + quadrant);
       w.byte(x).byte(y).byte(dx).byte(dy);
-      w.byte((x >> 8) | ((y >> 8) << 2) | ((dx >> 8) << 4) | ((dy >> 8) << 6));
+      w.byte(((x >> 8) & 3) | (((y >> 8) & 3) << 2) | ((dx >> 8) << 4) | ((dy >> 8) << 6));
       return;
     }
     w.byte(tag + EXTENDED);
@@ -619,16 +620,17 @@ export function readEvent(r: Reader) {
     code = flags & 15;
   if (type === "fire" || type === "hit" || type === "kill") {
     if (code !== EXTENDED) {
-      const who = r.uint(0xffffffff);
       if (type === "fire") {
         if (code >= 2 * guns.length) throw Error("Invalid trail");
-        const a = r.byte(),
+        const source = r.uint(4 * 0xffffffff + 3),
+          who = Math.floor(source / 4),
+          a = r.byte(),
           b = r.byte(),
           c = r.byte(),
           d = r.byte(),
           hi = r.byte();
-        const x = a + ((hi & 3) << 8),
-          y = b + ((hi & 12) << 6);
+        const x = a + ((hi & 3) << 8) + ((source & 1) << 10),
+          y = b + ((hi & 12) << 6) + ((source & 2) << 9);
         const e: Effect = {
           type,
           x,
@@ -641,7 +643,8 @@ export function readEvent(r: Reader) {
         if (who) e.who = who;
         return e;
       }
-      const kind = code & 7;
+      const who = r.uint(0xffffffff),
+        kind = code & 7;
       if (kind >= 7 || !variants[kind]) throw Error("Invalid hit");
       const e: Effect = { type, ...tileCenter(r.uint(COLS * ROWS - 1)), kind };
       if (who) e.who = who;
@@ -680,7 +683,7 @@ export function readEvent(r: Reader) {
 }
 export function packStage(w: Writer, s: Stage) {
   w.uint(s.tick).uint(s.patches.length);
-  for (const p of s.patches) w.byte(p.page + (p.full ? 128 : 0)).bytes(p.data);
+  for (const p of s.patches) w.uint(p.page + (p.full ? PAGES : 0)).bytes(p.data);
   w.uint(s.events.length);
   for (const e of s.events) writeEvent(w, e);
 }
@@ -690,10 +693,8 @@ export function readStage(r: Reader): Stage {
     patches: Patch[] = [],
     events: Effect[] = [];
   for (let i = 0; i < changes; i++) {
-    const tag = r.byte(),
-      index = tag & 127;
-    if (index >= PAGES) throw Error("Invalid page address");
-    patches.push({ page: index, full: tag >= 128, data: r.bytes() });
+    const tag = r.uint(2 * PAGES - 1);
+    patches.push({ page: tag % PAGES, full: tag >= PAGES, data: r.bytes() });
   }
   const n = r.uint(10000);
   for (let i = 0; i < n; i++) events.push(readEvent(r));

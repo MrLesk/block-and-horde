@@ -4,8 +4,8 @@
 
 use std::cell::RefCell;
 
-const COLS: usize = 84;
-const ROWS: usize = 60;
+const COLS: usize = 168;
+const ROWS: usize = 120;
 const N: usize = COLS * ROWS;
 const S: i32 = 12;
 const WIDTH: isize = COLS as isize;
@@ -23,7 +23,7 @@ const UNREACHED: u16 = u16::MAX;
 
 struct Routes {
     tiles: [u16; N * 8],
-    end: [u16; N],
+    end: [u32; N],
 }
 
 impl Routes {

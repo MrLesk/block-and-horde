@@ -1,3 +1,4 @@
+// Version 19 expands the arena, aim coordinates and camera page addresses.
 // Version 18 lets a refreshed tab reclaim its fighter after a room handoff.
 // Version 17 carries friendly fire with each blast and makes Bloater bursts hurt players.
 // Version 16 carries fixed charge lanes, knockback and wall-only dazes across areas.
@@ -13,4 +14,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 18;
+export const GAME_VERSION = 19;

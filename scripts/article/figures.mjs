@@ -165,10 +165,12 @@ function growth() {
     const world = startingWorld(n, 435, "split");
     const areas = n === 20 ? 1 : targetRegions(n);
     const rects = n === 100 ? report.map.regions.map((r) => r.rect) : partition(world, areas);
+    // Normalize both the current arena and the historical 100-player recording.
+    const scale = 168 / Math.max(...rects.map((r) => r.right));
     const cuts = rects
       .map(
         ({ left: l, top: t, right: r, bottom: b }, i) =>
-          `<rect x="${2 * l}" y="${2 * t}" width="${2 * (r - l)}" height="${2 * (b - t)}" fill="${n === 20 ? amber : palette[i]}" stroke="${ink}" stroke-width="1.7"/>`,
+          `<rect x="${scale * l}" y="${scale * t}" width="${scale * (r - l)}" height="${scale * (b - t)}" fill="${n === 20 ? amber : palette[i]}" stroke="${ink}" stroke-width="1.7"/>`,
       )
       .join("");
     return `<g transform="translate(${5 + index * 202},0)">${text(84, 23, n + " players", 20)}<g transform="translate(0,39)">${cuts}</g>${text(84, 190, areas + (areas === 1 ? " owner" : " owners"), 19)}</g>`;
@@ -323,7 +325,7 @@ function crossing() {
   );
 }
 function view() {
-  // A schematic camera in a different game. The 84 × 60 arena has 120 blocks.
+  // Schematic view of a subset of the camera pages.
   let cells = "";
   for (let y = 0; y < 10; y++)
     for (let x = 0; x < 12; x++) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coord, idle, REVIVE_TICKS, HZ } from "../src/game.ts";
+import { COLS, CX, CY, coord, idle, REVIVE_TICKS, HZ } from "../src/game.ts";
 import { Directory, firstArea } from "../src/regions/layout.ts";
 import { DOWN, Living, SPECTATE_TICKS, chooseTarget } from "../src/regions/spectate.ts";
 import { traffic } from "../src/regions/runtime.ts";
@@ -148,7 +148,7 @@ test("a lethal bite keeps the live camera on your character for four seconds bef
         kind: 0,
         x,
         y,
-        from: x + y * 84,
+        from: x + y * COLS,
         moved: -30,
         delay: 5,
         hp: 1,
@@ -243,8 +243,9 @@ test("a watched player crosses a region under jitter without showing the body or
       for (const p of w.players) {
         const alive = p.id === 2;
         p.health = alive ? 100 : 0;
-        p.x = coord(alive ? 68 : 5);
-        p.y = coord(alive ? 30 : 12);
+        // Walk west on the southern road, across an area boundary on pages above 255.
+        p.x = coord(alive ? CX + 50 : 5);
+        p.y = coord(alive ? CY + 34 : 12);
       }
     },
   });

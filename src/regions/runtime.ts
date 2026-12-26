@@ -231,7 +231,7 @@ export class Runtime {
       },
       report: (peer, changes) => {
         const out = write(LIVING);
-        for (const [id, page] of changes) out.uint(id).byte(page);
+        for (const [id, page] of changes) out.uint(id).uint(page);
         this.send(peer, out.done());
       },
       deliver: (to, encode) => this.client(to, encode(VIEW), true),
@@ -693,7 +693,7 @@ export class Runtime {
       }
       case LIVING: {
         for (let n = 0; r.remaining && n < MAX_PLAYERS; n++)
-          this.access!.location(from, r.uint(0xffffffff), r.byte());
+          this.access!.location(from, r.uint(0xffffffff), r.uint(PAGES));
         r.end();
         return;
       }

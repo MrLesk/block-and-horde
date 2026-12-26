@@ -42,7 +42,7 @@ const kinds = [
 ] as const satisfies readonly Action["k"][];
 const maxCell = COLS * ROWS - 1;
 function writeProject(b: Writer, p: Project) {
-  b.byte(p.x).byte(p.y).uint(p.who).byte(p.kind);
+  b.uint(p.x).uint(p.y).uint(p.who).byte(p.kind);
 }
 function readProject(r: Reader): Project {
   const x = r.uint(COLS - 1),
@@ -146,7 +146,7 @@ function writeAction(b: Writer, op: Action) {
       b.uint(op.cell).int(op.actor);
       break;
     case "impact":
-      b.uint(op.z).byte(op.x).byte(op.y).uint(op.who).byte(op.gun).float(op.ux).float(op.uy);
+      b.uint(op.z).uint(op.x).uint(op.y).uint(op.who).byte(op.gun).float(op.ux).float(op.uy);
       break;
     case "award":
       b.uint(op.who);

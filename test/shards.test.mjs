@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AREA_COUNT, tileArea } from "../src/area-address.ts";
+import { AREA_COUNT, areaWidth, tileArea } from "../src/area-address.ts";
 import { AreaRouting } from "../src/area-routing.ts";
 import { ArenaShards } from "../src/shards.ts";
 import { Game, ACTIVE_LIMIT, COLS, HZ, variants, coord, terrain, checkpointHash, idle } from "../src/game.ts";
@@ -34,10 +34,10 @@ function setup() {
   w.wave = 1;
   w.intermission = 0;
   w.spawning = 0;
-  const x = 13,
+  const x = areaWidth - 1,
     y = 9;
   for (const p of w.players) {
-    p.x = coord(20);
+    p.x = coord(x + 7);
     p.y = coord(9);
   }
   const z = { id: 123, x, y, delay: 4, from: x + y * COLS, moved: 1, hit: 0, hp: 1, kind: 0 };
@@ -96,7 +96,10 @@ test("a bounded star ranks measured one-hop capacity, excludes weak links and ch
 test("a hot area splits, reaches both owners on the same step and cools before merging", () => {
   const { game, shards } = setup();
   const world = game.w;
-  world.zombies = Array.from({ length: 56 }, (_, i) => ({ x: i % 14, y: 1 + Math.floor(i / 14) }));
+  world.zombies = Array.from({ length: 56 }, (_, i) => ({
+    x: i % areaWidth,
+    y: 1 + Math.floor(i / areaWidth),
+  }));
   const grants = () => map.owners.map((owner, i) => ({ area: i + 1, owner, backups: [3] }));
   const hot = grants();
   shards.split(world, hot);
@@ -232,12 +235,12 @@ test("two areas cannot move into the same cell or use an old move to pass throug
   assert.deepEqual(arrivals, [true, false]);
   assert.notDeepEqual([z.x, z.y], [other.x, other.y]);
   const s = setup();
-  s.game.place(14, 9);
+  s.game.place(areaWidth, 9);
   s.z.delay = 1;
   let accepted;
   s.game.step({}, false, { pick: () => 2, record: (_, ok) => (accepted = ok) });
   assert.equal(accepted, false);
-  assert.equal(s.z.x, 13);
+  assert.equal(s.z.x, areaWidth - 1);
 });
 test("four-bit actions preserve even and odd turns, full loads, input offsets and catch-up", () => {
   for (const n of [1, 2, 13, ACTIVE_LIMIT]) {

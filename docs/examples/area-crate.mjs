@@ -4,7 +4,7 @@
 // The connections have one step of delay per hop. There is no WebRTC,
 // wall-clock scheduling or election in this small experiment.
 import assert from "node:assert/strict";
-import { coord, idle, CRATE_TICKS } from "../../src/game.ts";
+import { COLS, coord, idle, CRATE_TICKS } from "../../src/game.ts";
 import { Lab } from "../../test/region-lab.mjs";
 
 // Keep one later checkpoint in the simulation to catch a delayed duplicate.
@@ -15,10 +15,10 @@ export function areaCrate() {
   const match = new Lab(32, "split", {
     live: false,
     edit(w) {
-      // Keep the wave open and the center of the arena clear.
+      // Keep the wave open and the crossing at column 42 clear.
       Object.assign(w, { tick: 100, wave: 1, intermission: 0, walls: [], lastDrop: 95 });
       w.zombies = [
-        { id: w.nextId++, kind: 0, x: 75, y: 15, from: 75 + 84 * 15, moved: 0, delay: 999, hp: 1, hit: 0 },
+        { id: w.nextId++, kind: 0, x: 75, y: 15, from: 75 + COLS * 15, moved: 0, delay: 999, hp: 1, hit: 0 },
       ];
       w.spawned = 1;
       w.crates = [{ x: coord(42), y: coord(30), end: 95 + CRATE_TICKS }];
@@ -31,7 +31,7 @@ export function areaCrate() {
     },
   });
   assert.equal(match.owners.length, 4);
-  const [west, , east] = match.owners;
+  const [west, east] = match.owners;
   assert.equal(west.id, 3);
   assert.equal(east.id, 4);
   // In the published diagram the east owner also supplies P10’s camera.

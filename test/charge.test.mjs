@@ -352,17 +352,17 @@ test("a charge can end early at solid scenery, even if the player already dodged
   // A real charge heading for the arena edge must not wrap into the next row.
   const game = new Game([1], 17);
   Object.assign(game.w, { wave: 10, intermission: 0, spawning: 1 });
-  Object.assign(game.w.players[0], { x: aimX(78 + 30 * COLS), y: aimY(center), inv: 0 });
-  game.spawnAt(70 + 30 * COLS, game.w.nextId++, game.w.spawned++, COLOSSUS);
+  Object.assign(game.w.players[0], { x: aimX(COLS - 6 + 30 * COLS), y: aimY(center), inv: 0 });
+  game.spawnAt(COLS - 14 + 30 * COLS, game.w.nextId++, game.w.spawned++, COLOSSUS);
   const big = game.w.zombies[0];
   big.delay = 1;
   for (let i = 0; i <= variants[COLOSSUS].stepTicks; i++) game.step({});
-  assert.deepEqual(big.charge, { phase: "windup", target: 80 + 30 * COLS, wall: true });
+  assert.deepEqual(big.charge, { phase: "windup", target: COLS - 4 + 30 * COLS, wall: true });
   const resumed = new Game([], 0, unpackWorld(packWorld(game.w)));
   for (const instance of [game, resumed]) {
     const boss = instance.w.zombies[0];
     run(instance, boss, (i) => (i < 20 ? { 1: { ...idle(), dy: 1 } } : {}));
-    assert.equal(boss.x, 80);
+    assert.equal(boss.x, COLS - 4);
     assert.equal(instance.w.players[0].health, 100);
     assert.equal(boss.charge.phase, "dazed");
   }

@@ -35,7 +35,7 @@ const fixture = routing()((game) => {
     const avoid = Number(field === game.detour);
     if (!loaded.has(avoid)) {
       view(2 * avoid, routes.tiles.length).set(routes.tiles);
-      view(2 * avoid + 1).set(routes.end);
+      new Uint32Array(core.memory.buffer, core.buffer(2 * avoid + 1), routes.end.length).set(routes.end);
       loaded.add(avoid);
     }
     const p = targets[0];
