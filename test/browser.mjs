@@ -647,6 +647,14 @@ try {
   await touch.waitForTimeout(150);
   assert.equal(await touch.evaluate(() => lab.controls.build), true);
   await aimAt(40, 0);
+  await touch.waitForTimeout(100);
+  assert.equal(await touch.evaluate(() => lab.controls.build), true);
+  assert.equal(await touch.evaluate(() => lab.arena.aim.size), 0);
+  await aimAt(0, 0);
+  await touch.mouse.up();
+  await touch.locator("button[data-group=Fight]").tap();
+  await touch.mouse.down();
+  await aimAt(40, 0);
   await touch.waitForFunction(() => lab.arena.aim.get(1)?.x === 1);
   assert.equal(await touch.locator("#item").textContent(), "Pulse");
   await aimAt(0, -70);

@@ -20,6 +20,7 @@ import {
   groupIcon,
   groups,
   pickerIcon,
+  nextIcon,
   rows,
   toolIcon,
   toolName,
@@ -96,13 +97,16 @@ export class ActionBar {
     this.marks = new MapMarkers(controls.arena, this.hud);
     this.pad = new GamepadInput(this);
     this.wheel = new ToolWheel(this, this.picker);
-    el("attack").addEventListener(
-      "pointerdown",
-      () => {
-        if (this.active() && this.marking && !this.wheel.open) this.fight();
-      },
-      true,
-    );
+    const shortcuts = document.createElement("div");
+    shortcuts.id = "touch-tools";
+    shortcuts.setAttribute("role", "group");
+    const prev = this.button(() => this.cycle(-1));
+    const next = this.button(() => this.cycle(1));
+    prev.id = "tool-prev";
+    next.id = "tool-next";
+    prev.innerHTML = next.innerHTML = nextIcon;
+    shortcuts.append(prev, next);
+    el("mobile").append(shortcuts);
     controls.bar = this;
   }
 
@@ -180,6 +184,14 @@ export class ActionBar {
     }
     this.done();
   }
+  private aimedPoint(player: Player) {
+    const aim = this.controls.markerAim;
+    if (aim) return { x: player.x + aim.x, y: player.y + aim.y };
+  }
+  releaseMarker() {
+    const point = this.player && this.aimedPoint(this.player);
+    if (point) this.placeMarker(point);
+  }
   placeMarker(point: { x: number; y: number }) {
     if (!this.marking) return;
     if (!this.marks.add(this.marking, point)) return this.notify("Choose a spot inside the arena");
@@ -215,10 +227,11 @@ export class ActionBar {
       if (this.marking || isStructure(tool) !== c.build) this.leaveOverlay();
       c.select(tool);
       if (tool === GRENADE) this.pad.startCursor(true);
-    } else if (tool === "Salvage") {
-      if (!c.salvage) c.toggleSalvage();
     } else {
-      this.lastMarker = this.marking = tool;
+      if (this.touch) c.endAction();
+      if (tool === "Salvage") {
+        if (!c.salvage) c.toggleSalvage();
+      } else this.lastMarker = this.marking = tool;
     }
     this.done();
   }
@@ -299,6 +312,12 @@ export class ActionBar {
       wheel = this.wheel.open;
     this.hud.dataset.group = group;
     this.hud.dataset.input = pad ? "pad" : touch ? "touch" : "keys";
+    if (touch) {
+      const item = group === "Fight" ? "weapon" : group === "Build" ? "build tool" : "marker";
+      el("touch-tools").setAttribute("aria-label", group);
+      el("tool-prev").setAttribute("aria-label", "Previous " + item);
+      el("tool-next").setAttribute("aria-label", "Next " + item);
+    }
     this.tabs.forEach((tab, i) => {
       const name = groups[i];
       const back = name === (c.build ? "Build" : "Fight");
@@ -402,6 +421,7 @@ export class ActionBar {
     let point;
     if ((this.pad.active || this.marking) && this.active() && !this.wheel.open) {
       if (this.pad.active) point = this.pad.target(player);
+      else if (this.marking && this.controls.markerAim) point = this.aimedPoint(player);
       else if (this.marking && this.controls.mouse) {
         const { x, y } = this.controls.mouse;
         point = this.controls.arena.worldPoint(x, y);
@@ -420,14 +440,18 @@ export class ActionBar {
       ) +
       line(
         "Pick an item",
-        pad ? "LB / RB to cycle" : touch ? "Tap the current item" : "1–8 or scroll in the active row",
+        pad
+          ? "LB / RB to cycle"
+          : touch
+            ? "Use the arrows by the right stick"
+            : "1–8 or scroll in the active row",
       ) +
       line(
         "Quick wheel",
         pad
           ? "Hold RB, point right stick"
           : touch
-            ? "Tap a sector or slide to it"
+            ? "Tap your current item at the bottom"
             : "Hold Q, point and release",
       ) +
       line("Swap last two guns", pad ? "X in Fight" : touch ? "Tap active Fight" : "Tap Q") +
@@ -437,14 +461,14 @@ export class ActionBar {
         pad
           ? "Aim at a tile, press RT"
           : touch
-            ? "Tap ground · Hold and drag for a row"
+            ? "Tap ground or aim and release the hammer"
             : "Click or drag a row",
       ) +
       line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a wall or Build 5") +
-      line("Return to Fight", pad ? "Release LT" : touch ? "Drag the right stick" : "B or Esc") +
+      line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "B or Esc") +
       line(
         "Map marker",
-        pad ? "Y, aim and press RT" : touch ? "Map, choose item, tap ground" : "M then 1–3, click ground",
+        pad ? "Y, aim and press RT" : touch ? "Map, pick a marker, tap ground" : "M then 1–3, click ground",
       ) +
       line(
         "Switch teammate",
@@ -453,7 +477,7 @@ export class ActionBar {
       (pad
         ? line("Start wave / pause", "A / Menu")
         : touch
-          ? "<p>For grenades and the bazooka, aim with the right stick and release. Return to the center to cancel. You can also tap the ground to throw a grenade.</p>"
+          ? "<p>In Build, hold and drag on the ground to place a row. Drag the right stick and release to place one item. Slide back to the center to cancel. The same gesture aims grenades and the bazooka in Fight.</p>"
           : line("Quick build / grenade", "Right-click / G")) +
       "<p>Only you can see your map markers. After marking, you return to your previous tool. The plank count on each defense is its cost.</p>"
     );

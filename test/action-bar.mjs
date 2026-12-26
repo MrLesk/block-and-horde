@@ -79,6 +79,15 @@ async function desktop() {
 
   const p = await open();
   const press = (k) => p.keyboard.press(k);
+  const lookUp = (selector) =>
+    p
+      .locator(selector)
+      .first()
+      .evaluate((element) =>
+        element.dispatchEvent(new Event("webkitmouseforcewillbegin", { bubbles: true, cancelable: true })),
+      );
+  assert.equal(await lookUp("#arena"), false, "firm clicks stay in the game");
+  assert.equal(await lookUp("#item"), false);
   await press("7");
   await selected(p, "Pistol");
   assert.match(await p.locator("#hint").textContent(), /after wave 6/);
@@ -140,14 +149,22 @@ async function desktop() {
   await p.keyboard.up("q");
   await selected(p, "Flamethrower");
   await p.mouse.down();
-  await p.waitForFunction(() => lab.game.w.players[0].fuel < 90);
+  await p.waitForFunction(() => lab.arena.flameVolume > 0);
+  const started = await p.evaluate(() => lab.arena.aim.get(1).started);
+  await p.mouse.move(1100, 360);
+  await p.waitForFunction(() => lab.game.w.players[0].fuel < 87);
+  const flame = await p.evaluate(() => lab.arena.aim.get(1));
+  assert.equal(flame.started, started, "damage ticks must not restart the flame");
+  assert.ok(flame.x > 0.99, "aim follows a turn while firing");
   await press("b");
   await p.mouse.up();
   const after = await player(p);
   await frames(p, 9);
   assert.equal((await player(p)).fuel, after.fuel);
+  assert.equal(await p.evaluate(() => lab.arena.flameVolume), 0);
   await press("Escape");
   await press("Escape");
+  assert.equal(await lookUp("[data-act=resume]"), true, "menus retain native behavior");
   await p.locator("[data-act=resume]").first().click();
   await selected(p, "Flamethrower");
   await p.evaluate(() => (lab.game.w.players[0].fuel = 0));
@@ -170,6 +187,15 @@ async function mobile() {
     await tap("#picker");
     await tap('.tool[data-tool="' + id + '"]');
   };
+  // A single touch must only move one step, even with mobile's click forwarding.
+  await tap("#tool-next");
+  await selected(p, "Pulse");
+  await tap("#tool-prev");
+  await selected(p, "Pistol");
+  await tap("#tool-prev");
+  await selected(p, "Grenade");
+  await tap("#tool-next");
+  await selected(p, "Pistol");
   await tap("#picker");
   await tap('.tool[data-tool="' + SNIPER + '"]');
   await selected(p, "Pistol");
@@ -184,23 +210,27 @@ async function mobile() {
   ]) {
     await p.setViewportSize({ width, height });
     await frames(p);
+    assert.equal(await p.getAttribute("#tool-prev", "aria-label"), "Previous weapon");
+    assert.equal(await p.locator('button[aria-controls="tool-wheel"]').count(), 1);
+    const usable = (selector) =>
+      p.locator(selector).evaluateAll(
+        (buttons) =>
+          buttons.filter((b) => {
+            const r = b.getBoundingClientRect();
+            return (
+              r.width >= 44 &&
+              r.height >= 44 &&
+              r.top >= 0 &&
+              r.bottom <= innerHeight &&
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+            );
+          }).length,
+      );
+    assert.equal(await usable("#touch-tools button"), 2, "aim buttons at " + width + " × " + height);
     await tap("#picker");
-    const usable = await p.locator("#tool-wheel .tool").evaluateAll(
-      (buttons) =>
-        buttons.filter((b) => {
-          const r = b.getBoundingClientRect();
-          return (
-            r.width >= 44 &&
-            r.height >= 44 &&
-            r.top >= 0 &&
-            r.bottom <= innerHeight &&
-            r.left >= 0 &&
-            r.right <= innerWidth &&
-            b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-          );
-        }).length,
-    );
-    assert.equal(usable, 8, "wheel targets at " + width + " × " + height);
+    assert.equal(await usable("#tool-wheel .tool"), 8, "wheel targets at " + width + " × " + height);
     await tap('.tool[data-tool="' + FLAMETHROWER + '"]');
     await selected(p, "Flamethrower");
     assert.equal(
@@ -214,6 +244,32 @@ async function mobile() {
     await selected(p, "Flamethrower");
   }
   await tap("button[data-group=Build]");
+  assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next build tool");
+  await tap("#tool-next");
+  await selected(p, "Fortified wall");
+  await tap("#tool-prev");
+  await selected(p, "Barricade");
+  await tap("#attack");
+  await selected(p, "Barricade");
+  const stick = await center(p, "#attack");
+  const wood = (await player(p)).wood;
+  await p.mouse.move(stick.x, stick.y);
+  await p.mouse.down();
+  await p.mouse.move(stick.x + 40, stick.y);
+  await frames(p);
+  assert.equal(await p.locator("#build-lens").isVisible(), false);
+  assert.match(await p.textContent("#hint"), /Release to place/);
+  assert.equal((await player(p)).wood, wood);
+  assert.equal((await player(p)).fuel, 90);
+  await p.mouse.move(stick.x, stick.y);
+  await p.mouse.up();
+  await frames(p);
+  assert.equal((await player(p)).wood, wood);
+  await p.mouse.down();
+  await p.mouse.move(stick.x + 40, stick.y);
+  await p.mouse.up();
+  await p.waitForFunction((n) => lab.game.w.players[0].wood === n - 2, wood);
+  await selected(p, "Barricade");
   await pick(SPIKES);
   await selected(p, "Spike wall");
   const { x, y } = await tileAt(p, 2, 2);
@@ -221,10 +277,22 @@ async function mobile() {
   await p.waitForFunction((kind) => lab.game.w.walls.at(-1).kind === kind, SPIKES);
   const before = await player(p);
   await tap("button[data-group=Map]");
+  assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next marker");
+  await tap("#tool-next");
+  await selected(p, "Danger");
   await pick("Defend");
   await p.touchscreen.tap(x + 40, y + 20);
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 1);
+  await tap("button[data-group=Map]");
+  await p.mouse.move(stick.x, stick.y);
+  await p.mouse.down();
+  await p.mouse.move(stick.x - 35, stick.y - 30);
+  await p.locator("#tool-cursor").waitFor();
+  await p.mouse.up();
+  await selected(p, "Spike wall");
+  assert.equal(await p.locator(".marker").count(), 2);
+  assert.equal((await player(p)).wood, before.wood);
   if (engine === chromium) {
     const session = await p.context().newCDPSession(p);
     const touch = async (type, ...touchPoints) => {
@@ -237,8 +305,24 @@ async function mobile() {
     const move = await center(p, "#stick"),
       aim = await center(p, "#attack", 2);
     const left = { ...move, x: move.x - 32 };
+    await touch("Start", aim);
+    await touch("Move", { ...aim, x: aim.x + 36 });
+    await touch("Cancel");
+    await selected(p, "Spike wall");
+    assert.equal((await player(p)).wood, before.wood);
+    assert.equal((await player(p)).fuel, 90);
+    await tap("button[data-group=Fight]");
     await touch("Start", move);
     await touch("Move", left);
+    const next = await center(p, "#tool-next", 2);
+    const prev = await center(p, "#tool-prev", 2);
+    await touch("Start", left, next);
+    await touch("End", next);
+    await selected(p, "Sniper");
+    await touch("Start", left, prev);
+    await touch("End", prev);
+    assert.equal(await p.evaluate(() => lab.controls.pad[0]), -1);
+    await selected(p, "Flamethrower");
     await touch("Start", left, aim);
     await touch("Move", left, { ...aim, x: aim.x + 34 });
     await p.waitForFunction(() => lab.game.w.players[0].fuel < 90);
@@ -254,7 +338,7 @@ async function mobile() {
     await touch("Move", left);
     await touch("Start", left, button);
     await touch("Move", left, { ...button, x: button.x - 28, y: button.y - 28 });
-    await touch("End", left);
+    await touch("End", button);
     await touch("End");
     await selected(p, "Sniper");
     assert.ok((await player(p)).x < start.x);
@@ -265,7 +349,7 @@ async function mobile() {
     assert.equal(await p.locator("#tool-wheel").isVisible(), false);
   }
   await p.close();
-  console.log("Touch wheel, five layouts, locked slots, active Fight swap, traps and one-shot Map passed");
+  console.log("Touch arrows, wheels, five layouts, held Build, placement, cancellation and markers passed");
 }
 
 async function gamepad() {

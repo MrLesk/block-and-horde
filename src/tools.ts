@@ -39,6 +39,9 @@ const symbols = {
 export const toolIcon = (tool: Tool) =>
   typeof tool === "number" ? icon(equipment[tool].icon) : symbols[tool];
 export const groupIcon = { Fight: icon("target"), Build: icon("hammer"), Map: symbols.Rally };
+export const nextIcon = pixel(
+  "M4 2h3v1h1v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1H8v1H7v1H4v-3h1v-1h1V9h1V7H6V6H5V5H4z",
+);
 export const pickerIcon = pixel(
   "M6 0h4v3H6zM6 13h4v3H6zM0 6h3v4H0zM13 6h3v4h-3zM2 2h3v3H2zM11 2h3v3h-3zM2 11h3v3H2zM11 11h3v3h-3zM6 6h4v4H6z",
 );

@@ -55,7 +55,7 @@ import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
-import { shortcut } from "./tools.ts";
+import { shortcut, toolIcon } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
@@ -91,7 +91,7 @@ for (const area of [el("slots"), el("mobile"), el("spectate")]) {
     "touchstart",
     (event) => {
       const button = (event.target as Element).closest("button");
-      if (!button || !active()) return;
+      if (event.defaultPrevented || !button || !active()) return;
       event.preventDefault();
       button.click();
     },
@@ -502,17 +502,23 @@ function classicGuide(slot: Slot) {
 }
 function touchAim(slot: Slot) {
   const pad = el("attack");
-  const special = slot === GRENADE || slot === BAZOOKA;
-  pad.firstElementChild!.innerHTML = icon(special ? equipment[slot].icon : "target");
-  pad.classList.toggle("release", special);
-  pad.setAttribute(
-    "aria-label",
-    slot === GRENADE
-      ? "Drag and release to throw"
-      : slot === BAZOOKA
-        ? "Aim and release to fire"
-        : "Aim and fire",
-  );
+  const marker = bar?.marking;
+  const placing = !!bar && controls.build;
+  let image = icon("target");
+  let label = "Aim and fire";
+  if (marker) {
+    image = toolIcon(marker);
+    label = "Aim and release to mark";
+  } else if (placing) {
+    image = controls.salvage ? toolIcon("Salvage") : icon("hammer");
+    label = controls.salvage ? "Aim and release to salvage" : "Aim and release to build";
+  } else if (slot === GRENADE || slot === BAZOOKA) {
+    image = icon(equipment[slot].icon);
+    label = slot === GRENADE ? "Drag and release to throw" : "Aim and release to fire";
+  }
+  pad.firstElementChild!.innerHTML = image;
+  pad.classList.toggle("release", !!marker || placing || slot === GRENADE || slot === BAZOOKA);
+  pad.setAttribute("aria-label", label);
 }
 function how() {
   returnTo = view;
@@ -1682,6 +1688,10 @@ function repairHint(cost: number) {
 }
 function touchHint(plan?: Plan) {
   if (controls.build) {
+    if (bar && controls.aiming === "stick" && plan) {
+      const action = controls.salvage ? "salvage" : plan.existing ? "repair" : "place";
+      return plan.error ?? "Release to " + action + " · Center to cancel";
+    }
     if (controls.salvage) return plan?.error ?? (plan ? "Release to salvage" : "Tap a wall to salvage");
     if (!plan) return "Tap to place · Hold to build a row";
     if (controls.drawing) {
@@ -1695,13 +1705,14 @@ function touchHint(plan?: Plan) {
     if (controls.aiming === "ground") return "Release to throw";
     return controls.aiming ? "Release to throw  ·  Center to cancel" : "Tap ground or drag the right stick";
   }
-  if (controls.slot === BAZOOKA)
+  // Teach the pull-and-release gesture for the first two waves after unlock.
+  if (controls.slot === BAZOOKA && controls.cleared < equipment[BAZOOKA].after + 2)
     return controls.aiming ? "Release to fire  ·  Center to cancel" : "Drag right stick  ·  Release to fire";
   return "";
 }
 function openingHint() {
   if (bar?.pad.active) return canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
-  if (controls.touch) return bar ? "Tap Build for walls and traps" : "Tap the hammer to build";
+  if (controls.touch) return bar ? "Tap your weapon below to switch" : "Tap the hammer to build";
   return "Right-click or press B to build";
 }
 function hud(w: World, now: number, aimY = 0, plan?: Plan) {
@@ -1777,7 +1788,9 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
           : bar.pad.active
             ? "RT to mark · B to cancel"
             : bar.touch
-              ? "Tap the map to mark · Only you can see it"
+              ? controls.markerAim
+                ? "Release to mark · Center to cancel"
+                : "Tap the map to mark · Only you can see it"
               : "Choose a spot · Only you can see it",
       );
     return;
@@ -1841,6 +1854,7 @@ function paint(now: number) {
         picking: bar?.picking,
         controller: bar?.pad.active,
         targeting: !!aiming,
+        magnify: aiming === "ground",
         drawing: controls.drawing,
         plan,
         watching: target,
@@ -1854,6 +1868,7 @@ function paint(now: number) {
       !orders(),
       roles,
     );
+    sound.setFlame(document.hidden ? 0 : arena.flameVolume);
     bar?.draw(now, local);
     hud(game.w, now, command.ay, plan);
   }

@@ -143,14 +143,14 @@ Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a 
 | --- | --- | --- | --- |
 | Move | WASD or arrow keys | Left stick | Left stick |
 | Aim and fire | Left click, hold Space for auto-fire | Drag the right stick | Aim with right stick and press RT |
-| Pick an item | Number keys, scroll or brackets | Tap the current item, then a wheel icon | Tap LB / RB |
+| Pick an item | Number keys, scroll or brackets | Use the arrows by the right stick, or tap the current item at the bottom to open the wheel | Tap LB / RB |
 | Pick by direction | Hold Q, point and release | Slide from the current item and lift | Hold RB, point the right stick and release RB |
 | Swap guns in Fight | Tap Q | Tap the active Fight button | X |
 | Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
 | Build walls and traps | B, then 1–4 | Tap Build, then choose a defense | Hold LT and select a defense |
-| Place or repair | Click or drag a row, right-click for quick build | Tap nearby, or hold and drag a row | Aim at a tile and press RT |
+| Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
 | Salvage | X over a wall or Build 5 | Choose Salvage in Build and tap a wall | Choose Salvage in Build and press RT |
-| Return to Fight | B or Esc | Tap Fight or drag the fire stick | Release LT |
+| Return to Fight | B or Esc | Tap Fight | Release LT |
 | Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
 | Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
 
@@ -162,7 +162,7 @@ The [classic controls](https://blockandhorde.com/?controls=classic) are still av
 <summary>More control tips (auto-step-down, touch build lens, pinch guard)</summary>
 
 - **Automatic weapon fallback:** When a gun runs dry, you automatically step down to the next loaded gun to its left (skipping grenades, never wrapping) down to the infinite-ammo Pistol.
-- **Touch build lens:** Holding on a touch screen opens a magnified build preview showing green (valid) or red (blocked) squares; rows skip occupied tiles and spend planks once per square. Dragging the right stick while building snaps right back to your last weapon.
+- **Touch build lens:** Holding on a touch screen opens a magnified build preview showing green (valid) or red (blocked) squares; rows skip occupied tiles and spend planks once per square. In Build, drag the hammer to aim and release to place or repair. Slide back to the center to cancel. Tap Fight to return to your last gun.
 - **Touch guards:** Accidental pinch zoom, double-tap zoom, and text selection are blocked during active play while menus, names, and invite copy stay interactive.
 
 </details>

@@ -44,6 +44,7 @@ export function setMusicVolume(value: number) {
   applyMusic();
 }
 export function updateMusic(world: World | null, id: number, silent: boolean) {
+  if (silent || !world) setFlame(0);
   cue = silent ? null : musicCue(world, id);
   applyMusic();
 }
@@ -136,6 +137,44 @@ function tone(
     osc.stop(t + time);
   }
 }
+// Mix all visible jets into one continuous filtered rush. Renew its safety
+// stop periodically so a suspended page cannot leave a looping sound behind.
+let rush: { noise: AudioBufferSourceNode; gain: GainNode; level: number; stop: number } | undefined;
+export function setFlame(level: number) {
+  if (!ctx || !bus?.gain.value) level = 0;
+  if (!ctx || (!rush && !level)) return;
+  const t = ctx.currentTime;
+  if (rush && t >= rush.stop) rush = undefined;
+  if (!level) {
+    if (rush) {
+      rush.gain.gain.setTargetAtTime(0, t, 0.012);
+      rush.noise.stop(t + 0.06);
+      rush = undefined;
+    }
+    return;
+  }
+  if (!rush) {
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 980;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(bus);
+    source.start(t);
+    rush = { noise: source, gain, level: 0, stop: t };
+  }
+  if (level !== rush.level) {
+    rush.gain.gain.setTargetAtTime(level * 0.16, t, 0.012);
+    rush.level = level;
+  }
+  if (rush.stop - t < 0.25) {
+    rush.stop = t + 0.5;
+    rush.noise.stop(rush.stop);
+  }
+}
 export function select() {
   tone(282, 374, 0.085, 0.12);
 }
@@ -215,11 +254,7 @@ export function effect(e: Effect, own: number) {
         tone(4500, 105, 0.058, 0.28 * strength, "noise");
         break;
       }
-      if (e.gun === FLAMETHROWER) {
-        tone(910, 290, 0.16, 0.3 * strength, "noise");
-        tone(140, 72, 0.13, 0.1 * strength, "triangle");
-        break;
-      }
+      if (e.gun === FLAMETHROWER) break; // The visible jet drives setFlame().
       if (e.gun === PULSE) {
         tone(970, 130, 0.125, 0.17 * strength, "triangle");
         tone(2900, 170, 0.095, 0.2 * strength, "noise");

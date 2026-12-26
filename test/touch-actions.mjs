@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
-import { CX, CY, PLANKS_PER_PLAYER, FLAMETHROWER, SNIPER, WALL_HP, toolbar } from "../src/game.ts";
+import { CX, CY, PLANKS_PER_PLAYER, BAZOOKA, FLAMETHROWER, SNIPER, WALL_HP, toolbar } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
@@ -198,6 +198,9 @@ export async function checkTouchActions(browser) {
         ["#unlock", "#skip"],
         ["#unlock", "#equipment"],
         ["#unlock", "#attack"],
+        ["#unlock", "#touch-tools"],
+        ["#attack", "#touch-tools"],
+        ["#stick", "#touch-tools"],
         ["#unlock", "#stick"],
         ["#skip", "#music"],
         ["#skip", "#wave"],
@@ -430,7 +433,22 @@ export async function checkTouchActions(browser) {
     const remaining = cdp ? 0 : 1;
     assert.deepEqual(await stock(), [remaining, 5]);
 
-    await pick(7);
+    // The bazooka unlocks after wave 3. Both idle and aiming hints retire
+    // after two waves, without disabling the aiming guide or the shot.
+    await page.evaluate(() => (lab.game.w.wave = 4));
+    await settle();
+    await pick(BAZOOKA);
+    await hint("Drag right stick");
+    await page.evaluate(() => (lab.game.w.wave = 5));
+    await settle();
+    await start();
+    await drag(36, 0);
+    await hint("Center to cancel");
+    await drag(0, 0);
+    await lift();
+    await page.evaluate(() => (lab.game.w.wave = 6));
+    await settle();
+    assert.equal(await page.textContent("#hint"), "");
     await start(-24);
     await settle();
     await lift();
@@ -445,8 +463,9 @@ export async function checkTouchActions(browser) {
     await start(-24);
     await drag(-44, 0);
     await drag(0, -60);
-    await hint("Center to cancel");
     await settle();
+    assert.equal(await page.textContent("#hint"), "");
+    assert.equal(await page.evaluate(() => lab.controls.aiming), "stick");
     assert.equal((await preview()).fire, 0);
     assert.deepEqual(await stock(), [remaining, 5]);
     await lift();
@@ -467,7 +486,6 @@ export async function checkTouchActions(browser) {
       // Changing slots during a pull must not fire either item on release.
       await start();
       await drag(-36, 0);
-      await hint("Center to cancel");
       await touch("touchStart", { ...pad, x: pad.x - 36 }, await center("#picker", 2));
       await lift();
       await tap('#tool-wheel .tool[data-tool="1"]');
@@ -476,12 +494,14 @@ export async function checkTouchActions(browser) {
       assert.equal(await page.evaluate(() => lab.game.w.players[0].ammo), 60);
       assert.deepEqual(await stock(), [remaining, 4]);
     }
+    await page.evaluate(() => (lab.game.w.wave = 8));
+    await pick(BAZOOKA);
+    await settle();
+    assert.equal(await page.textContent("#hint"), "");
     // Keep an aim held through the entire break. Lifting in the next wave
     // must not spend any of the newly refilled ammunition.
-    await pick(7);
     await start();
     await drag(36, 0);
-    await hint("Center to cancel");
     await page.evaluate(() => (lab.game.w.spawning = 0));
     await page.waitForFunction(() => lab.game.w.intermission > 0);
     await neutral();

@@ -50,7 +50,7 @@ import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawMarker, drawRocket } from "./grenade-effects.ts";
 import { drawCrates } from "./loot.ts";
-import { drawFlame, FLAME_MS, type FlameTrail } from "./flame-effects.ts";
+import { drawFlame, FlameJet } from "./flame-effects.ts";
 
 declare const __TEST__: boolean;
 
@@ -224,7 +224,7 @@ const splashes = Array.from({ length: 10 }, (_, i) => {
   return c.canvas;
 });
 type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number };
-type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun; flame?: FlameTrail };
+type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun };
 type Float = { x: number; y: number; color: string; msg: string; start: number };
 type Burst = { x: number; y: number; start: number };
 type Tumble = Burst & { dx: number; dy: number; kind: number };
@@ -243,6 +243,8 @@ export class Arena {
   y = 0;
   particles: Particle[] = [];
   streaks: Streak[] = [];
+  private jets: FlameJet[] = [];
+  flameVolume = 0;
   labels: Float[] = [];
   bursts: (Burst & { radius: number })[] = [];
   tumbles: Tumble[] = [];
@@ -310,6 +312,7 @@ export class Arena {
     this.motion.reset();
     this.stains.clearRect(0, 0, W, H);
     this.aim.clear();
+    this.jets.length = this.flameVolume = 0;
     this.headings.reset();
     this.particles = [];
     this.streaks = [];
@@ -390,6 +393,13 @@ export class Arena {
       const dx = e.tx! - x,
         dy = e.ty! - y,
         len = Math.hypot(dx, dy) || 1;
+      if (e.gun === FLAMETHROWER) {
+        const previous = this.aim.get(e.who!);
+        const jet = previous instanceof FlameJet ? previous : new FlameJet();
+        jet.pulse(now, dx / len, dy / len);
+        this.aim.set(e.who!, jet);
+        return;
+      }
       if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140, gun: e.gun! });
       if ((e.gun === SHOTGUN || e.gun === BAZOOKA || e.gun === SNIPER) && e.who === own) this.shake = now + 65;
       if (e.gun === BAZOOKA) return;
@@ -403,8 +413,7 @@ export class Arena {
         y: y - 8 + tip.y,
         tx: e.tx!,
         ty: e.ty! - 8,
-        end: now + (e.gun === FLAMETHROWER ? FLAME_MS : 82),
-        flame: e.gun === FLAMETHROWER ? { x, y, ux: dx / len, uy: dy / len } : undefined,
+        end: now + 82,
       });
       return;
     }
@@ -557,6 +566,7 @@ export class Arena {
     preview: {
       touch: boolean;
       targeting: boolean;
+      magnify?: boolean;
       picking?: boolean;
       controller?: boolean;
       salvage: boolean;
@@ -752,6 +762,7 @@ export class Arena {
     let hovered: { id: number; x: number; y: number; badge: Badge } | undefined;
     this.bites.expire(now);
     this.headings.begin();
+    this.jets.length = this.flameVolume = 0;
     for (const { x, y, z, p } of actors) {
       if (z) {
         const big = z.kind === COLOSSUS;
@@ -827,6 +838,7 @@ export class Arena {
         }
       } else if (p) {
         if (!p.health) {
+          this.aim.delete(p.id);
           c.fillStyle = "#371d30";
           c.fillRect(x - 8, y - 6, 16, 6);
           c.fillStyle = "#ff5343";
@@ -853,8 +865,23 @@ export class Arena {
           c.fillRect(x - 8, y + 1, 2, 1);
           c.fillRect(x + 6, y + 1, 2, 1);
         }
-        const a = this.aim.get(p.id);
-        const shot = a && a.until > now && !(my && aiming) ? a : undefined;
+        let a = this.aim.get(p.id);
+        if (a instanceof FlameJet) {
+          // A last drop of fuel may already have selected another gun.
+          const switched = my && input.slot !== FLAMETHROWER && input.fire !== 2 && p.fuel > 0;
+          if (paused || w.intermission || a.until <= now || switched || (my && preview.picking)) {
+            this.aim.delete(p.id);
+            a = undefined;
+          } else if (focused || this.jets.length < (crowded ? 8 : 16)) {
+            if (my) a.follow(now, input, !touch && !preview.controller);
+            a.px = x;
+            a.py = y;
+            a.strength = focused || !dense ? 1 : crowded ? 0.35 : 0.55;
+            this.jets.push(a);
+            this.flameVolume = Math.max(this.flameVolume, a.opacity(now) * (focused ? 1 : 0.4));
+          }
+        }
+        const shot = a && a.until > now && (!(my && aiming) || a instanceof FlameJet) ? a : undefined;
         const { x: dx, y: dy } = this.headings.player(p, my ? input : undefined, shot);
         const angle = bearing(dx, dy);
         // The last shot may already have switched the active slot to another gun.
@@ -912,15 +939,13 @@ export class Arena {
     if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);
     for (const f of w.grenades) drawFlight(c, f, Math.max(f.end - equipment[GRENADE].flight, time));
     for (const r of w.rockets) drawRocket(c, r, Math.max(r.start, time));
+    for (const jet of this.jets) {
+      const tip = barrel(FLAMETHROWER, bearing(jet.x, jet.y), jet.x, jet.y, equipment[FLAMETHROWER].range);
+      drawFlame(c, g, jet, tip, now, this.reduced);
+    }
     this.streaks = this.streaks.filter((f) => f.end > now);
     for (const f of this.streaks) {
       const strength = f.mine || !dense ? 1 : crowded ? 0.35 : 0.55;
-      if (f.flame) {
-        const remaining = (f.end - now) / FLAME_MS;
-        c.globalAlpha = Math.min(1, 2 * remaining) * strength;
-        drawFlame(c, g, f.flame, f.x, f.y, 1 - remaining, this.reduced);
-        continue;
-      }
       c.globalAlpha = ((f.end - now) / 84) * strength;
       c.beginPath();
       c.moveTo(f.x, f.y);
@@ -991,7 +1016,7 @@ export class Arena {
       c.fillText("YOU", x, y - 26, 17);
     }
     const previewColor = building && plan ? this.drawPlan(plan, salvage, preview.drawing) : undefined;
-    if (aiming) {
+    if (aiming && !(input.slot === FLAMETHROWER && this.aim.get(own) instanceof FlameJet)) {
       // The tracer starts at the character's hands, eight pixels above their feet.
       const length = Math.hypot(input.ax, input.ay) || 1;
       const dx = input.ax / length,
@@ -1019,7 +1044,8 @@ export class Arena {
       c.fillRect(ax, ay + 2, 1, 4);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
-    this.magnify(touch && targeting ? plan : undefined, previewColor, sx);
+    // Only a finger on the map obscures the tile. Leave the stick preview clear.
+    this.magnify(touch && preview.magnify ? plan : undefined, previewColor, sx);
     if (this.flash > now && !this.reduced) {
       const red = c.createRadialGradient(V / 2, U / 2, U * 0.24, V / 2, U / 2, Math.max(V, U) * 0.58);
       red.addColorStop(0, "#e3281600");

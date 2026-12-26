@@ -1,6 +1,7 @@
 import {
   BARRICADE,
   BAZOOKA,
+  BUILD_RANGE,
   FLAMETHROWER,
   GRENADE,
   PISTOL,
@@ -263,6 +264,9 @@ export class Controls {
   get aiming() {
     return this.stickAim ? "stick" : this.ground ? "ground" : null;
   }
+  get markerAim() {
+    return this.bar?.marking ? this.stickAim : null;
+  }
   get manual() {
     return !this.ground && !this.stroke.active && this.press.id !== null;
   }
@@ -279,7 +283,8 @@ export class Controls {
     this.arena = arena;
     if (this.touch || navigator.maxTouchPoints > 0) preventTouchZoom();
     const canvas = arena.canvas;
-    for (const type of ["contextmenu", "selectstart", "dragstart", "copy"]) {
+    // Cancel Safari's Look Up before a firm trackpad press becomes a force click.
+    for (const type of ["contextmenu", "selectstart", "dragstart", "copy", "webkitmouseforcewillbegin"]) {
       document.addEventListener(
         type,
         (e) => {
@@ -342,6 +347,7 @@ export class Controls {
       if (!active()) return;
       if (this.bar?.wheel.open) return this.bar.wheel.close();
       if (this.bar?.marking) {
+        if (this.stickAim) return;
         if (e.button === 2) return this.bar.cancel();
         if (this.ground) return this.press.cancel();
         if (e.button !== 0 || !this.press.start(e)) return;
@@ -450,7 +456,9 @@ export class Controls {
       (x, y, dragged) => {
         const length = Math.hypot(x, y);
         const grenade = this.slot === GRENADE;
-        const deliberate = grenade || this.gun === BAZOOKA;
+        const placing = !!this.bar && this.build;
+        const marking = !!this.bar?.marking;
+        const deliberate = placing || marking || grenade || this.gun === BAZOOKA;
         const deadZone = deliberate ? 0.45 : 0.3;
         // Landing a thumb off-centre isn't a deliberate release gesture.
         if (length <= deadZone || (!dragged && deliberate)) {
@@ -458,14 +466,17 @@ export class Controls {
           this.stickAim = null;
           return;
         }
-        if (this.build) {
+        if (this.build && !this.bar) {
           this.cancelRow();
           this.slot = this.gun;
           this.salvage = false;
           change();
         }
         let reach = 384;
-        if (grenade) {
+        if (placing && !marking) {
+          // Leave half a tile for snapping near the edge of build range.
+          reach = Math.min(BUILD_RANGE - 8, (length - deadZone) * 44);
+        } else if (grenade || marking) {
           // Measure once per pull. Keep the landing marker between the wave
           // counter and the equipment bar, even on a short landscape screen.
           const { width, height } = canvas;
@@ -485,7 +496,8 @@ export class Controls {
         this.stickAim = { x: Math.round((reach * x) / length), y: Math.round((reach * y) / length) };
       },
       () => {
-        if (this.stickAim && (this.slot === GRENADE || this.slot === BAZOOKA))
+        if (this.bar?.marking) this.bar.releaseMarker();
+        else if (this.stickAim && (this.build || this.slot === GRENADE || this.slot === BAZOOKA))
           this.releasedAim = this.stickAim;
       },
     );
@@ -620,7 +632,8 @@ export class Controls {
     if (aim && !(consume && this.target)) {
       cmd.ax = aim.x;
       cmd.ay = aim.y;
-      if (this.slot === GRENADE) cmd.action = release ? 3 : 0;
+      if (this.build) cmd.action = release ? (this.salvage ? 2 : 1) : 0;
+      else if (this.slot === GRENADE) cmd.action = release ? 3 : 0;
       else if (this.slot !== BAZOOKA || release) cmd.fire = 1;
       if (release) this.releasedAim = null;
       return cmd;
