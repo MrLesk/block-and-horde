@@ -6,6 +6,7 @@ import { directions, gait } from "./sprite-layout.ts";
 import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
+import { leviathanGuide } from "./leviathan.ts";
 
 type Entry = {
   name: string;
@@ -161,7 +162,7 @@ function illustrate(target: Element, art: Entry["art"], large = false) {
     });
 }
 
-export function fieldGuide(root: HTMLElement) {
+export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
   const [, page, item] = location.hash.split("/");
   root.innerHTML = `<div role="tablist" aria-label="Field guide">
     ${sections
@@ -229,6 +230,7 @@ export function fieldGuide(root: HTMLElement) {
       </tr>`,
         )
         .join("")}</tbody></table>
+      ${current === 0 ? `<button class="boss-link" type="button">${icon("skull")} Leviathan preview ${icon("play")}</button>` : ""}
       <p class="field-note">${section.note}</p>`;
     comparison.scrollTop = 0;
     const rows = Array.from(comparison.querySelectorAll<HTMLTableRowElement>("tbody tr"));
@@ -256,6 +258,24 @@ export function fieldGuide(root: HTMLElement) {
     }
     const selected = entries.findIndex((entry) => slug(entry) === selections.get(section.name));
     select(Math.max(0, selected), !initial);
+    // The preview has no simulation ID and never joins the live zombie table.
+    const preview = comparison.querySelector<HTMLButtonElement>(".boss-link");
+    if (preview) {
+      const showPreview = () => {
+        const guide = [...root.children];
+        const scroll = comparison.scrollTop;
+        shareEntry("#guide/zombies/leviathan");
+        leviathanGuide(root, ground, () => {
+          root.replaceChildren(...guide);
+          // The sprite sheet may have finished decoding during the preview.
+          open(section);
+          comparison.scrollTop = scroll;
+          comparison.querySelector<HTMLButtonElement>(".boss-link")!.focus();
+        });
+      };
+      preview.onclick = showPreview;
+      if (initial && item === "leviathan") showPreview();
+    }
   }
 
   for (const [i, tab] of tabs.entries()) {

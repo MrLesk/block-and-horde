@@ -3701,3 +3701,373 @@ html.playing #debug-panel * {
     height: 31px;
   }
 }
+
+/* Leviathan in the Field Guide. Keep the unplayable preview out of the stats table. */
+#field .comparison:has(.boss-link) {
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
+}
+.boss-link, .boss-back, .boss-compare {
+  gap: 0.4em;
+  font-size: 22px;
+  min-height: 40px;
+  color: var(--gold);
+}
+.boss-link {
+  margin: 3px 0;
+  background: #312738;
+  border: 2px solid #865041;
+}
+.boss-link .icon, .boss-back .icon, .boss-compare .icon {
+  width: 0.68em;
+  height: 0.68em;
+}
+.boss-back {
+  position: absolute;
+  left: 22px;
+  top: 21px;
+}
+.boss-back .icon { transform: scaleX(-1); }
+.leviathan {
+  outline: none;
+  --boss-height: clamp(450px, 71vh, 536px);
+  --boss-gap: 22px;
+  text-align: left;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #796782 #151326;
+}
+.boss-profile {
+  display: grid;
+  grid-template-columns: 46% minmax(0, 1fr);
+  gap: var(--boss-gap);
+  min-height: var(--boss-height);
+}
+#field .boss-art {
+  isolation: isolate;
+  border: 3px solid #100c1b;
+  background-size: auto 197%;
+  background-position: 64% 0%;
+  image-rendering: pixelated;
+}
+.boss-art::before {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  clip-path: none;
+  background: linear-gradient(#38163722 20%, #120f21aa 67%, #140f21 95%);
+  box-shadow: inset 0 0 0 2px #e3976f60;
+}
+.boss-art::after {
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 70%, #ff501b59, transparent 64%);
+}
+.boss-tag, .boss-compare {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  z-index: 2;
+  background: #141020e8;
+  clip-path: var(--cut);
+}
+.boss-tag {
+  top: 14px;
+  left: 14px;
+  padding: 8px 11px;
+  gap: 7px;
+  color: #ffcc70;
+  font: 14px/1 Silk, monospace;
+}
+.boss-tag .icon { color: #ff7664; width: 17px; height: 17px; }
+.boss-art canvas {
+  z-index: 1;
+  width: min(100cqw, 103cqh);
+  margin-top: 2%;
+  filter: drop-shadow(0 5px #100f1c99);
+}
+.boss-art.lineup canvas { width: min(100cqw, 136cqh); }
+.boss-sizes { display: none; }
+.lineup .boss-sizes {
+  position: absolute;
+  top: calc(50% + min(26cqw, 32cqh));
+  width: min(100cqw, 136cqh);
+  display: grid;
+  grid-template-columns: 20% 22% 58%;
+  text-align: center;
+  color: var(--paper);
+  z-index: 2;
+  font-size: clamp(16px, 5cqw, 25px);
+  text-shadow: 2px 2px #110d1f;
+}
+.boss-compare {
+  bottom: 12px;
+  padding: 0 14px;
+  border: 2px solid #665176;
+  box-shadow: inset 0 -3px #332944;
+  color: var(--paper);
+}
+.boss-compare .icon { color: var(--gold); }
+.boss-info, .boss-moves {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+.boss-wave {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 17px/1.1 Silk, monospace;
+  color: var(--gold);
+}
+.boss-wave::after {
+  content: "";
+  flex: 1;
+  height: 3px;
+  background: repeating-linear-gradient(120deg,#7f523e 0 5px, transparent 5px 8px);
+}
+.boss-info h3 {
+  font: 78px/0.87 Jersey, monospace;
+  margin: 6px 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  text-shadow: 0 4px #643f4d, 0 7px #100d19;
+}
+.boss-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 11px 0;
+  border-block: 2px solid #463c59;
+  background: #161325;
+}
+.boss-stats > div {
+  padding: 0 4px;
+  text-align: center;
+  font-size: 33px;
+  line-height: 0.95;
+}
+.boss-stats > div + div { border-left: 2px solid #39314c; }
+.boss-stats .icon { color: #ff655a; width: 0.62em; height: 0.62em; }
+.boss-stats > div:nth-child(2) .icon { color: #ffb668; }
+.boss-stats > div:nth-child(3) .icon { color: #8adfd6; }
+.boss-stats .icon { vertical-align: 1px; }
+#field .boss-stats small {
+  margin-top: 3px;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.boss-moves > div {
+  display: grid;
+  grid-template-columns: 38px auto;
+  gap: 12px;
+  color: #ff8a72;
+}
+.boss-moves > div:nth-child(2) { color: #86e5d6; }
+.boss-moves > div:last-child { color: var(--gold); }
+.boss-moves .icon { width: 28px; height: 28px; margin: 2px auto 0; }
+.boss-moves .blastwall { width: 40px; height: 40px; margin: -2px 0 0; }
+.boss-moves h4 {
+  font: 27px/1 Jersey, monospace;
+  margin: 0 0 3px;
+}
+#panel .boss-moves p { font-size: 22px; line-height: 1.05; margin: 0; text-wrap: balance; }
+#field .leviathan .button { min-height: 0; font-size: 26px; height: 54px; }
+#field .leviathan button:focus-visible { outline-offset: -5px; }
+@media (max-width: 930px), (max-height: 680px) {
+  .leviathan { --boss-gap: 14px; --boss-height: clamp(411px, 79vh, 488px); }
+  .boss-back { left: 16px; top: 13px; }
+  .boss-info, .boss-moves { gap: 9px; }
+  .boss-info h3 { font-size: 60px; }
+  .boss-stats { padding: 8px 0; }
+  .boss-stats > div { font-size: 28px; }
+  .boss-moves h4 { font-size: 24px; }
+  #panel .boss-moves p { font-size: 20px; }
+  .boss-moves > div { gap: 7px; grid-template-columns: 32px auto; }
+}
+@media (max-width: 720px) and (min-height: 551px), (max-width: 530px) {
+  .leviathan { --boss-height: clamp(422px, 78svh, 660px); }
+  .boss-back { left: 10px; top: 9px; font-size: 19px; }
+  #panel:has(#field .leviathan) h2::before, #panel:has(#field .leviathan) h2::after { display: none; }
+  #panel:has(#field .leviathan) h2 { font-size: 31px; }
+  .boss-profile { grid-template-columns: 100%; gap: 12px; }
+  #field .boss-art { height: clamp(170px, 32svh, 305px); background-size: cover; background-position: 49% 25%; }
+  .boss-tag { top: 6px; left: 6px; font-size: 11px; padding: 5px 8px; }
+  .boss-compare { font-size: 18px; right: 6px; bottom: 6px; padding: 0 8px; min-height: 34px; }
+  .boss-art canvas { margin-top: -3%; width: min(96cqw, 94cqh); }
+  .boss-art.lineup canvas { width: min(100cqw, 128cqh); }
+  .lineup .boss-sizes { top: calc(48% + min(26cqw, 27cqh)); font-size: 17px; }
+  .boss-info { gap: 12px; }
+  .boss-info > div:first-child { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; }
+  .boss-info h3 { font-size: clamp(37px, 12vw, 56px); margin: 0; }
+  .boss-wave { font-size: clamp(13px, 3.8vw, 17px); gap: 0; }
+  .boss-stats > div { font-size: clamp(22px, 7vw, 28px); }
+  #field .boss-stats small { font-size: 15px; }
+  .boss-moves .blastwall { width: 34px; height: 34px; }
+  .boss-moves .icon:not(.blastwall) { width: 24px; height: 24px; }
+  #panel .boss-moves p { font-size: 19px; }
+  #field .leviathan .button { height: 46px; }
+}
+@media (max-height: 550px) and (min-width: 531px) {
+  #panel:has(#field .leviathan) { padding-top: 52px; }
+  .boss-back { top: 8px; left: 42%; font-size: 20px; }
+  .leviathan { --boss-height: max(230px, calc(100svh - 82px)); }
+  .boss-profile { grid-template-columns: 37% minmax(0, 1fr); gap: 10px; }
+  .boss-info, .boss-moves { gap: 4px; font-size: 16px; }
+  .boss-compare { font-size: 17px; bottom: 2px; min-height: 31px; }
+  .boss-tag { font-size: 11px; top: 6px; left: 6px; padding: 4px 7px; }
+  .boss-art.lineup canvas { margin-top: -9%; }
+  .lineup .boss-sizes { top: calc(46% + min(26cqw, 28cqh)); font-size: min(16px, 6cqw); }
+  .boss-info > div:first-child { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; }
+  .boss-info h3 { font-size: 36px; margin: 0; }
+  .boss-wave { gap: 0; font-size: 13px; }
+  .boss-stats { padding: 3px 0; }
+  .boss-stats > div { font-size: 20px; }
+  #field .boss-stats small { font-size: 14px; }
+  .boss-moves > div { grid-template-columns: 21px auto; }
+  .boss-moves .icon, .boss-moves .blastwall { width: 21px; height: 21px; }
+  .boss-moves h4 { font-size: 18px; margin-right: 5px; }
+  .boss-moves h4, #panel .boss-moves p { display: inline; }
+  #panel .boss-moves p { font-size: 16px; }
+  #field .leviathan .button { font-size: 19px; height: 39px; }
+}
+@media (max-width: 530px) and (max-height: 730px), (max-width: 720px) and (min-height: 551px) and (max-height: 730px) {
+  #field .boss-art { height: clamp(154px, 28svh, 195px); }
+  .boss-art canvas { margin-top: -9%; width: min(100cqw, 87cqh); }
+  .boss-art.lineup canvas { width: min(100cqw, 126cqh); margin-top: -12%; }
+  .lineup .boss-sizes { top: 66%; font-size: 14px; }
+  .boss-tag { font-size: 10px; top: 3px; left: 3px; }
+  .boss-compare { min-height: 32px; bottom: 3px; right: 3px; font-size: 16px; }
+  .boss-info, .boss-moves, .boss-profile { gap: 7px; font-size: 17px; }
+  .boss-moves h4 { font-size: 19px; margin-right: 5px; }
+  .boss-moves h4, #panel .boss-moves p { display: inline; }
+  #panel .boss-moves p { font-size: 17px; text-wrap: pretty; }
+  .boss-stats { padding: 4px 0; }
+}
+@media (max-width: 367px) {
+  .boss-back { font-size: 0; width: 40px; }
+  .boss-back .icon { width: 20px; height: 20px; }
+}
+.devour {
+  display: grid;
+  min-height: var(--boss-height);
+  grid-template-rows: minmax(270px, 1fr) auto auto;
+  gap: 12px;
+}
+.devour-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  background: #373544;
+  container-type: size;
+}
+.devour-stage canvas {
+  width: 100%;
+  height: 112%;
+  top: -6%;
+  position: absolute;
+  object-fit: cover;
+}
+.devour-health, .devour-callout {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #131123f7;
+  border: 3px solid #0f0b18;
+  box-shadow: inset 0 2px #58435a, inset 0 -2px #28243b;
+  clip-path: var(--cut);
+}
+.devour-health {
+  top: 2cqh;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: clamp(20px, 7cqh, 29px);
+  text-transform: uppercase;
+  padding: 4px 12px 7px;
+  width: min(94%, 85cqh);
+}
+.devour-health .icon { color: #ff7059; width: 0.75em; height: 0.75em; }
+.devour-health span { color: var(--paper); font-size: 0.84em; }
+.devour-health div {
+  grid-column: 1 / -1;
+  background: #55303d;
+  height: 10px;
+}
+@container (max-height: 320px) {
+  .devour-health { padding-block: 3px 4px; gap: 2px 6px; }
+  .devour-health div { height: 7px; }
+}
+.devour-health b {
+  display: block;
+  background: linear-gradient(#ff9271 23%, #ef4143 23% 74%, #b21f3a 74%);
+  height: 100%;
+}
+.devour-callout {
+  bottom: 8%;
+  font-size: clamp(24px, 7.5cqh, 36px);
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--gold);
+  padding: 0.22em 0.5em;
+}
+.devour-callout:empty { display: none; }
+.devour[data-phase="Feeding"] .devour-callout {
+  left: calc(50% + min(32cqh, 37cqw));
+  bottom: 37%;
+  padding: 2px 6px;
+  font-size: clamp(21px, 6cqh, 28px);
+}
+.devour-status {
+  position: relative;
+  background: #151326;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 16px;
+  gap: 12px;
+  font-size: 24px;
+}
+.devour-status strong, .devour-status output {
+  color: var(--phase);
+  font: 28px/1 Jersey, monospace;
+  text-transform: uppercase;
+}
+.devour-status strong { margin-right: 14px; }
+.devour-status i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--phase);
+}
+.devour-actions { display: flex; gap: 8px; }
+#field .devour-actions .button { padding-inline: 5px; }
+#field .devour-actions .gold { flex: 1 0 36%; }
+.devour-actions .button .blastwall { height: 1.15em; width: 1.15em; }
+@media (max-width: 720px) and (min-height: 551px), (max-width: 530px) {
+  .devour {
+    min-height: 0;
+    grid-template-rows: min(44svh, 100cqw, 408px) auto auto;
+  }
+  .devour-stage canvas { height: 100%; top: 0; }
+  .devour-status { font-size: 20px; padding: 10px 12px 14px; min-height: 90px; }
+  .devour-status strong { display: block; font-size: 23px; margin-bottom: 4px; }
+  .devour-status output { font-size: 24px; }
+  .devour-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #field .devour-actions .button { font-size: 22px; }
+  .devour-actions .gold { grid-column: 1 / -1; }
+  .devour-callout { font-size: clamp(18px, 6.5cqw, 28px); }
+}
+@media (max-height: 550px) and (min-width: 531px) {
+  .devour { gap: 4px; grid-template-rows: minmax(140px, 1fr) auto auto; }
+  .devour-status { padding: 4px 10px 7px; font-size: 17px; }
+  .devour-status strong, .devour-status output { font-size: 19px; }
+  .devour-health { top: 2px; padding: 1px 6px 3px; font-size: 16px; width: max(172px, 42%); gap: 2px 6px; }
+  .devour-health div { height: 4px; }
+  .devour-stage canvas { height: 100%; top: 0; }
+  .devour-callout { bottom: 3%; font-size: 19px; }
+}

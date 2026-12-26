@@ -2175,7 +2175,7 @@ function followLocation() {
   }
   if ((view === "home" || view === "field") && /^#guide(\/|$)/.test(location.hash)) {
     modal("field", "Field guide", close("field-close") + '<div id="field"></div>');
-    fieldGuide(el("field"));
+    fieldGuide(el("field"), arena.ground);
     return;
   }
   if (view === "field") {

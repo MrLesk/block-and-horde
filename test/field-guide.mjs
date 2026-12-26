@@ -210,6 +210,60 @@ try {
   await phone.waitForSelector("#home");
   await phone.close();
 
+  // The boss is a guide preview, independent of the wave roster and a real match.
+  const boss = await open(site + "#guide/zombies/leviathan", true);
+  assert.equal(await boss.textContent(".boss-info h3"), "Leviathan");
+  await boss.tap(".boss-compare");
+  assert.equal(await boss.getAttribute(".boss-compare", "aria-pressed"), "true");
+  assert.deepEqual(await boss.locator(".boss-sizes span").allTextContents(), ["You", "Colossus", "Leviathan"]);
+  await boss.tap(".boss-back");
+  await boss.waitForURL(/#guide\/zombies\/walker$/);
+  await boss.click('[data-entry="colossus"]');
+  await boss.click(".boss-link");
+  await boss.waitForURL(/#guide\/zombies\/leviathan$/);
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390], [1280, 720]]) {
+    await boss.setViewportSize({ width, height });
+    const visible = await boss.evaluate(() => {
+      const bounds = document.querySelector(".leviathan").getBoundingClientRect();
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      return rect(".watch-devour").bottom <= bounds.bottom + 1 &&
+        rect(".boss-back").bottom <= rect(".boss-info h3").top &&
+        rect(".boss-back").bottom <= rect(".boss-art").top + 2 &&
+        [...document.querySelectorAll(".boss-info, .boss-stats, .boss-info button")].every(
+          (el) => el.scrollWidth <= el.clientWidth + 1,
+        );
+    });
+    assert.ok(visible, "Leviathan at " + width + "x" + height);
+  }
+  await boss.clock.install({ time: new Date("2030-01-01T10:00:00Z") });
+  await boss.clock.pauseAt(new Date("2030-01-01T10:00:03Z"));
+  const phase = () => boss.textContent(".devour-status strong");
+  await boss.click(".watch-devour");
+  assert.equal(await phase(), "Wave 15");
+  await boss.clock.fastForward(2500);
+  assert.equal(await phase(), "Devour");
+  await boss.keyboard.press("Enter");
+  await boss.clock.fastForward(4000);
+  assert.equal(await phase(), "Devour", "paused during warning");
+  await boss.keyboard.press("Enter");
+  await boss.clock.fastForward(1800);
+  assert.equal(await phase(), "Feeding");
+  assert.match(await boss.textContent(".devour-status span"), /2×/);
+  await boss.clock.fastForward(4200);
+  assert.equal(await phase(), "Preview complete");
+  assert.match(await boss.textContent(":focus"), /Replay/);
+  await boss.click(".devour-actions .gold");
+  await boss.clock.fastForward(8200);
+  assert.equal(await phase(), "Stunned");
+  await boss.clock.fastForward(1500);
+  assert.equal(await phase(), "Dive");
+  await boss.click(".devour-actions button:nth-child(2)");
+  assert.equal(await phase(), "Wave 15");
+  await boss.click(".boss-back");
+  await boss.click(".boss-back");
+  assert.equal(await boss.textContent(preview), "Colossus");
+  await boss.close();
+
   // Open the guide during image decode. Changing rows must not let an old
   // completion replace the selected monster, even if bitmap creation fails.
   const late = await open(site + "#guide", false, () => {
