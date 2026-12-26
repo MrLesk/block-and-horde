@@ -16,6 +16,7 @@ import {
   REVIVE_TICKS,
   PISTOL,
   PULSE,
+  SNIPER,
   RAPID_TICKS,
   checksum,
   checkpointHash,
@@ -503,7 +504,7 @@ function how() {
       (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
       (touch
         ? line("Switch item", "Tap a slot")
-        : line("Weapons", keys("1–6", hotkey(FLAMETHROWER))) +
+        : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER))) +
           line("Defenses", keys("7–9", "0")) +
           line("Cycle items", "Mouse wheel")) +
       line(

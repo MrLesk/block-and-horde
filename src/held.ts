@@ -19,6 +19,8 @@ const palette: Record<string, string> = {
   g: "#4e6d44",
   G: "#9dbb56",
   L: "#d9ea82",
+  v: "#7551a7",
+  V: "#c798ff",
 };
 
 function prepare(item: (typeof equipment)[number]) {
@@ -84,6 +86,22 @@ function prepare(item: (typeof equipment)[number]) {
         "...####..............",
       ]);
       end = 23;
+      break;
+    case "sniper":
+      pixels(-5, -8, [
+        "........###.....####.........",
+        ".......#SS#######Vy#.........",
+        ".......#iisSSSssiVw#.........",
+        "........###i##i##Vy#.....####",
+        ".#######..##########.....#Si#",
+        "#VVVVvv####wSSSSSS#######sSi#",
+        "#VvvvVVVVVssssiiVVvssssssiii#",
+        "#vvv####iiiiiivvvv###########",
+        "#vv#..#v####sS####...........",
+        "###..#v#...#ii#..............",
+        ".....##....###...............",
+      ]);
+      end = 24;
       break;
     case "flamethrower":
       pixels(-3, -6, [

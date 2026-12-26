@@ -2,7 +2,7 @@ import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
-import { Game, GORE, idle, BARRICADE, PULSE, GRENADE, FLAMETHROWER } from "../src/game.ts";
+import { Game, GORE, idle, BARRICADE, PULSE, GRENADE, FLAMETHROWER, SNIPER } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -51,7 +51,8 @@ function examples() {
     },
     { k: "free", cell, actor: -2 },
     { k: "rocket", r: { ...hit, x, y, start: -1, end: 23 }, tick: 7 },
-    { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: -1 } },
+    { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: [] } },
+    { k: "ray", ray: { ...aim, gun: SNIPER, x, y, start: 72, end: 480, left: 5, skip: [8, 201, 539] } },
     { k: "impact", z: z.id, x: project.x, y: project.y, ...aim },
     { k: "flame", flame: { who, x, y, ux: aim.ux, uy: aim.uy, friendlyFire: true } },
     { k: "blast", token: 33, hit, kind: GRENADE, friendlyFire: true },
@@ -118,6 +119,20 @@ test("reject malformed directions, excessive batches, unknown actions and wrong 
   assert.throws(() => new Reader(new Uint8Array(8).fill(255)).float());
 });
 
+test("piercing shots cannot claim extra hits across a border", () => {
+  for (const [gun, left, skip] of [
+    [SNIPER, 9, []],
+    [SNIPER, 7, [1, 2]],
+    [PULSE, 3, []],
+  ]) {
+    const trace = examples().find((e) => e.op.k === "ray");
+    Object.assign(trace.op.ray, { gun, left, skip });
+    const b = new Writer();
+    writeLetters(b, [trace]);
+    assert.throws(() => readLetters(new Reader(b.done())));
+  }
+});
+
 test("frequent camera events keep their exact pixels, source and kind in both formats", () => {
   function check(event, bytes) {
     const w = new Writer();
@@ -131,7 +146,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     assert.deepEqual(got, expect);
     assert.throws(() => readEvent(new Reader(w.done().subarray(0, w.length - 1))));
   }
-  for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER]) {
+  for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER]) {
     for (const [x, y, dx, dy] of [
       [0, 0, -512, 511],
       [W - 1, H - 1, 381, -360],

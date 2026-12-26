@@ -30,7 +30,7 @@ export type Ray = {
   start: number;
   end: number;
   left: number;
-  skip: number;
+  skip: number[];
 };
 export type Project = Pick<Wall, "x" | "y" | "who" | "kind">;
 export type LocalCount = {

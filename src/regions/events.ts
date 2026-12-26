@@ -1,6 +1,6 @@
 import { validLanding } from "../charge.ts";
 import { LASHER, COLOSSUS } from "../infected.ts";
-import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, isSlot, isStructure } from "../game.ts";
+import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer } from "./codec.ts";
@@ -140,7 +140,8 @@ function writeAction(b: Writer, op: Action) {
         .float(a.start)
         .float(a.end)
         .byte(a.left)
-        .int(a.skip);
+        .byte(a.skip.length);
+      for (const id of a.skip) b.uint(id);
       break;
     }
     case "free":
@@ -289,19 +290,24 @@ function readAction(r: Reader): Action {
       };
     }
     case "ray": {
+      const who = r.uint(0xffffffff),
+        weapon = gun(r),
+        limit = hitLimit(weapon);
       const ray = {
-        who: r.uint(0xffffffff),
-        gun: gun(r),
+        who,
+        gun: weapon,
         x: r.uint(W - 1),
         y: r.uint(H - 1),
         ux: axis(r),
         uy: axis(r),
         start: r.float(),
         end: r.float(),
-        left: r.uint(2),
-        skip: r.int(),
+        left: r.uint(limit),
+        skip: [] as number[],
       };
       if (!ray.left || ray.start < 0 || ray.end > W + H || ray.start > ray.end) throw Error("Invalid trace");
+      const count = r.uint(limit - ray.left);
+      for (let i = 0; i < count; i++) ray.skip.push(r.uint());
       return { k, ray };
     }
     case "free":

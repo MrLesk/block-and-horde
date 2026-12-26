@@ -1,4 +1,4 @@
-import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, PULSE, SHOTGUN, type Effect, type World } from "./game.ts";
+import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, PULSE, SHOTGUN, SNIPER, type Effect, type World } from "./game.ts";
 import { Music, musicCue, type Cue } from "./music.ts";
 export function saved(key: string) {
   try {
@@ -174,6 +174,14 @@ export function effect(e: Effect, own: number) {
       break;
     case "fire":
       if (e.pellet) break;
+      if (e.gun === SNIPER) {
+        tone(8400, 680, 0.1, 0.56 * strength, "noise");
+        tone(245, 39, 0.35, 0.5 * strength, "triangle");
+        tone(3200, 240, 0.32, 0.24 * strength, "noise", 0.065);
+        tone(3400, 920, 0.065, 0.13 * strength, "noise", 0.33);
+        tone(1700, 4800, 0.05, 0.12 * strength, "noise", 0.43);
+        break;
+      }
       if (e.gun === SHOTGUN) {
         tone(186, 36, 0.31, 0.55 * strength, "triangle");
         tone(5200, 110, 0.26, 0.58 * strength, "noise");

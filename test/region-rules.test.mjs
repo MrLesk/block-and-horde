@@ -16,6 +16,7 @@ import {
   BLAST_WALL,
   BARRICADE,
   FORTIFIED,
+  SNIPER,
   PULSE,
   GRENADE,
   FLAMETHROWER,
@@ -268,6 +269,23 @@ test("an isolated long shot resolves in distance order across three authorities"
       w.zombies.map((z) => z.x),
       [75, 57],
     );
+    h.step({}, true);
+  }
+});
+
+test("one sniper shot shares its eight hits across three areas, including during recovery", () => {
+  const h = setup((w) => {
+    w.wave = 8;
+    fighter(w.players[0], 24, 30);
+    for (const x of [60, 58, 57, 56, 52, 48, 36, 30, 27, 26]) zombie(w, x, 30, 5);
+  }, 3);
+  h.step({ 1: { ...idle(), slot: SNIPER, ax: 480, fire: 1 } }, true);
+  for (let i = 0; i < 10; i++) {
+    const w = h.recovered();
+    assert.equal(w.kills, 8);
+    assert.equal(w.players[0].kills, 8);
+    assert.equal(w.players[0].rounds, equipment[SNIPER].capacity - 1);
+    assert.deepEqual(w.zombies.map((z) => z.x), [75, 60, 58]);
     h.step({}, true);
   }
 });

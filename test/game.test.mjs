@@ -29,6 +29,7 @@ import {
   BLAST_WALL,
   MINIGUN,
   FLAMETHROWER,
+  SNIPER,
   cleared,
   BARRICADE,
   FORTIFIED,
@@ -478,7 +479,7 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
   const p = g.w.players[0];
   g.w.wave = 7;
   g.w.intermission = 120;
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, GRENADE]) {
+  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, GRENADE]) {
     g.step({ 1: { ...idle(), slot, fire: 1, action: slot === GRENADE ? 3 : 0, ax: 120 } });
     const item = equipment[slot];
     if ("stock" in item) assert.equal(p[item.stock], item.capacity);
@@ -488,7 +489,7 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
 });
 
 test("manual fire is faster, Pulse hits harder and the minigun clears a line of walkers", () => {
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER]) {
+  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER]) {
     assert.ok(equipment[slot].manual < equipment[slot].auto);
   }
   for (const slot of [PISTOL, PULSE, MINIGUN]) {
@@ -501,6 +502,57 @@ test("manual fire is faster, Pulse hits harder and the minigun clears a line of 
     assert.deepEqual(hp, slot === PISTOL ? [5, 5, 4] : slot === PULSE ? [5, 3, 3] : [5, 4, 4]);
     assert.equal(g.events[0].tx, coord(CX + (slot === PISTOL ? 3 : 5)));
   }
+});
+
+test("one sniper round hits the nearest eight in line, even with shuffled spawns and a surviving target", () => {
+  for (const fire of [1, 2]) {
+    const g = new Game([1, 2]);
+    clear(g);
+    g.w.wave = 8;
+    const [p, ally] = g.w.players;
+    Object.assign(ally, { x: coord(CX + 2), y: p.y, inv: 0 });
+    g.place(CX + 3, CY, FORTIFIED);
+    for (const d of [22, 14, 4, 18, 8, 12, 16, 20, 6, 10]) zombie(g, CX + d, CY, d === 6 ? 9 : 5, 3);
+    zombie(g, CX - 5, CY);
+    zombie(g, CX + 7, CY + 1);
+    for (const z of g.w.zombies) z.delay = 100;
+    const input = { ...idle(), slot: SNIPER, ax: 120, fire };
+    const preview = [];
+    g.control({ ...p }, input, preview);
+    assert.equal(preview.length, 1);
+    assert.equal(preview[0].tx, coord(CX + 18));
+    assert.equal(p.rounds, equipment[SNIPER].capacity);
+    assert.equal(g.w.kills, 0);
+    g.step({ 1: input });
+    assert.deepEqual(g.events.filter((e) => e.type === "fire"), preview);
+    assert.deepEqual(g.w.zombies.map((z) => [z.x - CX, z.hp]), [[22, 5], [20, 5], [6, 4], [-5, 1], [7, 1]]);
+    assert.equal(p.kills, 7);
+    assert.equal(ally.health, 100);
+    assert.equal(p.rounds, equipment[SNIPER].capacity - 1);
+    verify(g);
+  }
+});
+
+test("the checksum distinguishes spent sniper ammo from spent fuel", () => {
+  const { w } = new Game();
+  const [p] = w.players;
+  p.rounds = 0;
+  const emptyRifle = checksum(w);
+  p.rounds = equipment[SNIPER].capacity;
+  p.fuel = 0;
+  assert.notEqual(checksum(w), emptyRifle);
+});
+
+test("a sniper round stops at solid scenery", () => {
+  const g = new Game();
+  clear(g);
+  g.w.wave = 8;
+  g.w.players[0].y = coord(CY + 5);
+  for (const d of [5, 8, 17]) zombie(g, CX + d, CY + 5);
+  for (const z of g.w.zombies) z.delay = 100;
+  g.step({ 1: { ...idle(), slot: SNIPER, ax: 400, fire: 1 } });
+  assert.deepEqual(g.w.zombies.map((z) => z.x), [CX + 17]);
+  assert.equal(g.w.kills, 2);
 });
 
 test("manual and automatic attacks pass through teammates and both wall types without friendly fire", () => {
@@ -932,7 +984,7 @@ test("each of 20 opening layouts can finish the wave without a stuck enemy", () 
 test("every clear unlocks one slot in the break, with no early access or carryover", () => {
   const g = new Game([1, 2]);
   const w = g.w;
-  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER]) {
+  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER, SNIPER]) {
     clear(g);
     const item = equipment[slot];
     assert.equal(cleared(w), item.after - 1);
@@ -962,6 +1014,7 @@ test("every clear unlocks one slot in the break, with no early access or carryov
   }
   g.addPlayer(3);
   assert.equal(w.players[2].fuel, equipment[FLAMETHROWER].capacity);
+  assert.equal(w.players[2].rounds, equipment[SNIPER].capacity);
   g.step({ 3: { ...idle(), slot: MINIGUN, fire: 1, ax: 100 } });
   assert.equal(w.players[2].belt, equipment[MINIGUN].capacity - 1);
   assert.equal(cleared(new Game().w), 0);
@@ -1137,13 +1190,14 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     [BAZOOKA, SHOTGUN],
     [MINIGUN, BAZOOKA],
     [FLAMETHROWER, MINIGUN],
+    [SNIPER, FLAMETHROWER],
   ]) {
     const g = new Game([1, 2]);
     clear(g);
     const w = g.w,
       [p, ally] = w.players;
     const item = equipment[slot];
-    w.wave = 7;
+    w.wave = 8;
     w.spawning = 1;
     w.countdown = 120;
     p[item.stock] = 1;
@@ -1151,7 +1205,7 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     assert.equal(p[item.stock], 0);
     assert.equal(p.slot, next);
     assert.equal(p.gun, next);
-    for (const ammo of ["ammo", "shells", "rockets", "belt", "fuel", "grenades"]) {
+    for (const ammo of ["ammo", "shells", "rockets", "belt", "fuel", "rounds", "grenades"]) {
       if (ammo !== item.stock) assert.equal(p[ammo], ally[ammo]);
     }
     assert.equal(ally[item.stock], item.capacity);

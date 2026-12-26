@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 20 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 21 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -139,7 +139,7 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | --- | --- |
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
-| A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
+| A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. Piercing shots carry the remaining hit count and the IDs of zombies already hit. A sniper round can hit eight zombies in total across all areas. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
 | Two players build near a boundary | The player’s area reserves the cost from their own planks. The target area checks the tile, applies the first valid build, tells its neighbors about the wall and returns unused planks to the player. Anyone can pay for a repair. Only the builder can salvage the wall. |
 | A crate drops | The local owner checks the zombie type and counts kills in a two-second window. At 6 and 16 kills a higher tier can pass the usual cooldown once. Area zero enforces the cooldown, minimum distance and total number of crates. |
 | A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health and rapid fire. Area zero sends one short message to each area for the shared ammo. Each player carries the last pickup count applied to them through transfers and recovery. |

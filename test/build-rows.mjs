@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { S, CX, CY } from "../src/game.ts";
+import { S, COLS, CX, CY } from "../src/game.ts";
 
 // Use the rendered canvas bounds, including the portrait camera crop.
 export function tileAt(page, x, y) {
@@ -57,10 +57,10 @@ export async function desktopRows(page) {
   // With every item unlocked, buttons, hotkeys and cycling must agree.
   await page.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 7, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
     lab.game.w.players[0].shells = 1;
   });
-  await page.locator('#weapons [data-slot="10"]:not(.locked)').waitFor();
+  await page.locator('#weapons [data-slot="11"]:not(.locked)').waitFor();
   const names = [
     "Pistol",
     "Pulse",
@@ -69,6 +69,7 @@ export async function desktopRows(page) {
     "Bazooka",
     "Minigun",
     "Flamethrower",
+    "Sniper",
     "Barricade",
     "Fortified wall",
     "Spike wall",
@@ -76,7 +77,7 @@ export async function desktopRows(page) {
   ];
   const selected = () => page.locator("#item").textContent();
   for (const [i, name] of names.entries()) {
-    await page.keyboard.press("123456f7890"[i]);
+    await page.keyboard.press("123456fr7890"[i]);
     assert.equal(await selected(), name);
   }
   for (const name of names) {
@@ -94,6 +95,25 @@ export async function desktopRows(page) {
     }),
     [1, 1, 0, 5, 180],
   );
+  await page.keyboard.press("KeyR");
+  await page.waitForFunction(() => lab.game.w.players[0].cool === 0);
+  await page.evaluate(([cols, x, y]) => {
+    const g = lab.game;
+    g.w.spawning = 9;
+    for (let i = 0; i < 9; i++) {
+      g.spawnAt(x + 3 + 2 * i + y * cols, g.w.nextId++, g.w.spawned++, 0);
+      g.w.zombies.at(-1).delay = 300;
+    }
+  }, [COLS, CX, CY]);
+  // Aim at the walkers' bodies, seven pixels above the center of the tile.
+  const aim = await tileAt(page, 12, -7 / S);
+  await page.mouse.click(aim.x, aim.y);
+  await page.waitForFunction(() => lab.game.w.players[0].rounds === 11);
+  assert.deepEqual(
+    await page.evaluate(() => lab.game.w.zombies.map((z) => z.x)),
+    [CX + 19],
+    "one sniper round leaves only the ninth zombie",
+  );
   await page.evaluate(() => lab.launch());
-  console.log("Desktop drag, right-drag, interruption, all eleven slots and shotgun fallback passed");
+  console.log("Desktop drag, right-drag, interruption, gear shortcuts, shotgun fallback and sniper passed");
 }

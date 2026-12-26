@@ -2024,7 +2024,7 @@ kbd {
     padding-block: 2px;
   }
 }
-/* On narrow screens, wrap the last weapon onto the defense row
+/* On narrow screens, wrap the last two weapons onto the defense row
    and move ammo above the buttons to preserve 44px touch targets. */
 @media (max-width: 387px), (pointer: coarse) and (orientation: landscape) and (max-width: 609px) {
   #hud {
@@ -2037,7 +2037,7 @@ kbd {
     display: contents;
   }
   #defenses {
-    grid-area: 3 / 2 / 4 / 6;
+    grid-area: 3 / 3 / 4 / -1;
   }
   #selected {
     grid-area: 1 / 1 / 2 / -1;

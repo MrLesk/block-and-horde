@@ -62,6 +62,8 @@ function describe(item: Item): [string, string] {
       return [`Blast radius of ${item.radius / S} tiles`, item.tip + "."];
     case "minigun":
       return ["Hits two in a line", item.tip + "."];
+    case "sniper":
+      return [`Hits up to ${item.maxHits} in a line`, "Line up a row of zombies. Each takes full damage."];
     case "flamethrower":
       return [`Narrow cone, ${item.range / S} tiles`, "Hold fire to damage every enemy in the flame."];
     case "barricade":

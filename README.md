@@ -143,7 +143,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 | Aim & fire | Hold Left Click | Drag right stick (release for bazooka/grenade) |
 | Auto-fire nearest | Hold `Space` | (use right stick) |
 | Grenade | `G` at cursor, or `3` + Click | Tap ground or drag & release right stick |
-| Pick / cycle gear | `1`-`6` & `F` weapons, `7`-`9` & `0` defenses, Wheel / `[` `]` | Tap a weapon or defense |
+| Pick / cycle gear | `1`-`6`, `F` & `R` weapons, `7`-`9` & `0` defenses, Wheel / `[` `]` | Tap a weapon or defense |
 | Build / repair | `B` to toggle build mode, or Right Click anytime | Tap hammer, then tap nearby or drag & lift |
 | Build a row | Hold & drag in build mode, or Right-drag | Hold until *"Drag for a row"*, then drag |
 | Salvage own wall | `X` over wall | Tap minus, then tap wall |
@@ -171,6 +171,7 @@ Everyone unlocks new slots together as waves are cleared (late joiners receive t
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
 | `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
+| `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
 | `7` | Start | **Barricade** | 2 planks, 360 HP, repairs +190, salvages 1 plank. |
 | `8` | Start | **Fortified wall** | 5 planks, 1,000 HP, repairs +300, salvages 2 planks. |
 | `9` | Wave 2 | **Spike wall** | 4 planks, 56 HP, repairs +14, deals 1 dmg back per zombie hit, salvages 2 planks. |
@@ -248,7 +249,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v20**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v21**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

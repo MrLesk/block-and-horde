@@ -9,9 +9,7 @@ import {
   payload,
   type BlastKind,
   SPIKES,
-  PULSE,
-  SHOTGUN,
-  MINIGUN,
+  hitLimit,
   FLAMETHROWER,
   CRATE_TICKS,
   coord,
@@ -321,7 +319,7 @@ export class Sector extends Game {
   // skimming a corner without sending every zombie to the shooter.
   shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
     if (preview) return super.shoot(p, gun, ux, uy, pellet, preview);
-    const end = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
+    const end = this.shotRange(p, gun, ux, uy);
     const ray: Ray = {
       who: p.id,
       x: p.x,
@@ -331,8 +329,8 @@ export class Sector extends Game {
       uy,
       start: 0,
       end,
-      left: gun === PULSE || gun === MINIGUN ? 2 : 1,
-      skip: -1,
+      left: hitLimit(gun),
+      skip: [],
     };
     const reach = this.cast(ray);
     this.events.push({
@@ -354,20 +352,20 @@ export class Sector extends Game {
     const endY = uy === 0 ? Infinity : ((uy > 0 ? b.bottom : b.top) * S - y) / uy;
     const stop = Math.max(start, Math.min(endX, endY, end));
     const candidates = this.trace({ x, y }, ux, uy, end);
-    const { first, second, near, reach } = this.hits(
+    const hits = this.hits(
       this.boundaryZombies.length ? candidates.concat(this.boundaryZombies) : candidates,
       x,
       y,
       ux,
       uy,
       stop,
-      gun,
+      left,
       who,
       start,
       skip,
     );
-    const hits = second && left > 1 ? [second, first!] : first ? [first] : [];
-    for (const z of hits) {
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const z = hits[i].target;
       if ("health" in z) {
         this.impact(z, this.local(who), gun, ux, uy);
         continue;
@@ -382,19 +380,18 @@ export class Sector extends Game {
         this.credit = 0;
       } else this.mail.post(to, { k: "impact", z: z.id, x: z.x, y: z.y, who, gun, ux, uy });
     }
-    if (hits.length === left) return left === 1 ? near : reach;
+    if (hits.length === left) return hits[left - 1].along;
     if (stop < end) {
       const next = this.d.at(grid(x + ux * (stop + 1e-5)), grid(y + uy * (stop + 1e-5)));
-      if (next !== this.area)
+      if (next !== this.area) {
+        // A neighbor may see the same zombies after they move or take knockback.
+        const seen = skip.slice();
+        for (const { target } of hits) if ("hp" in target) seen.push(target.id);
         this.mail.post(next, {
           k: "ray",
-          ray: {
-            ...ray,
-            start: stop,
-            left: left - hits.length,
-            skip: first && !("health" in first) ? first.id : skip,
-          },
+          ray: { ...ray, start: stop, left: left - hits.length, skip: seen },
         });
+      }
     }
     return end;
   }

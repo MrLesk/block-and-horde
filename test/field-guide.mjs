@@ -101,6 +101,7 @@ try {
           assert.match(await page.textContent(".caption p"), /shots go over walls.*friendly fire on/i);
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         if (item.icon === "flamethrower") assert.match(await page.textContent(".caption span"), /Narrow cone, 8 tiles/);
+        if (item.icon === "sniper") assert.match(await page.textContent(".caption span"), /8 in a line/);
         const art = await page.locator("#slots svg." + item.icon).innerHTML();
         assert.equal(await page.locator(".specimen svg").innerHTML(), art);
         assert.equal(await row.locator(".mini svg").innerHTML(), art);

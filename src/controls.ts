@@ -4,6 +4,7 @@ import {
   FLAMETHROWER,
   GRENADE,
   PISTOL,
+  SNIPER,
   cooldownStep,
   equipment,
   hasSupply,
@@ -25,7 +26,7 @@ import { unlock } from "./audio.ts";
 
 type Point = { x: number; y: number };
 // Keep the original number keys for defenses as new weapons join the toolbar.
-const letters = new Map<number, string>([[FLAMETHROWER, "F"]]);
+const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"]]);
 const numberedSlots = toolbar.filter((slot) => !letters.has(slot));
 export const hotkey = (slot: number) =>
   letters.get(slot) ?? String((numberedSlots.findIndex((id) => id === slot) + 1) % 10);

@@ -16,6 +16,7 @@ import {
   defenseSlots,
   GRENADE,
   SHOTGUN,
+  SNIPER,
   BAZOOKA,
   BLAST_WALL,
   MINIGUN,
@@ -384,7 +385,7 @@ export class Arena {
         dy = e.ty! - y,
         len = Math.hypot(dx, dy) || 1;
       if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140, gun: e.gun! });
-      if ((e.gun === SHOTGUN || e.gun === BAZOOKA) && e.who === own) this.shake = now + 65;
+      if ((e.gun === SHOTGUN || e.gun === BAZOOKA || e.gun === SNIPER) && e.who === own) this.shake = now + 65;
       if (e.gun === BAZOOKA) return;
       if (this.dense && e.who !== own && this.tracerBudget-- <= 0) return;
       if (this.streaks.length >= 100) this.streaks.shift();
@@ -917,12 +918,13 @@ export class Arena {
       c.moveTo(f.x, f.y);
       c.lineTo(f.tx, f.ty);
       const pulse = f.gun === PULSE,
+        sniper = f.gun === SNIPER,
         spread = f.gun === SHOTGUN;
-      c.strokeStyle = pulse ? "#32ccea" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
+      c.strokeStyle = sniper ? "#b777ff" : pulse ? "#32ccea" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
       c.lineWidth = spread ? 2 : 3;
       c.stroke();
       c.lineWidth = 1;
-      c.strokeStyle = pulse ? "#cbfffb" : "#fffab5";
+      c.strokeStyle = sniper ? "#fcf4ff" : pulse ? "#cbfffb" : "#fffab5";
       c.stroke();
       c.fillStyle = pulse ? "#56f6ff" : "#ffb337";
       c.fillRect(Math.round(f.x - 4), Math.round(f.y) - 2, 8, 4);

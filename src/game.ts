@@ -65,7 +65,8 @@ export const PISTOL = 0,
   BAZOOKA = 7,
   BLAST_WALL = 8,
   MINIGUN = 9,
-  FLAMETHROWER = 10;
+  FLAMETHROWER = 10,
+  SNIPER = 11;
 // "after" counts completed waves. The build break belongs to the reward.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
@@ -76,6 +77,7 @@ export const equipment = [
     manual: 4,
     auto: 6,
     damage: 2,
+    maxHits: 2,
     stock: "ammo",
     capacity: 60,
     refill: 32,
@@ -108,6 +110,7 @@ export const equipment = [
     manual: 13,
     auto: 19,
     damage: 1,
+    range: 150,
     stock: "shells",
     capacity: 20,
     refill: 10,
@@ -164,6 +167,7 @@ export const equipment = [
     manual: 1,
     auto: 3,
     damage: 1,
+    maxHits: 2,
     stock: "belt",
     capacity: 180,
     refill: 84,
@@ -186,6 +190,22 @@ export const equipment = [
     crate: 48,
     shared: 6,
   },
+  {
+    name: "Sniper",
+    icon: "sniper",
+    after: 7,
+    tip: "Pierces up to 8 zombies in a line",
+    manual: 30,
+    auto: 36,
+    damage: 5,
+    maxHits: 8,
+    range: 40 * S,
+    stock: "rounds",
+    capacity: 12,
+    refill: 6,
+    crate: 6,
+    shared: 1,
+  },
 ] as const;
 export type Slot = Gun | Structure | typeof GRENADE;
 export type Gun =
@@ -194,7 +214,12 @@ export type Gun =
   | typeof SHOTGUN
   | typeof BAZOOKA
   | typeof MINIGUN
-  | typeof FLAMETHROWER;
+  | typeof FLAMETHROWER
+  | typeof SNIPER;
+export function hitLimit(gun: Gun) {
+  const item = equipment[gun];
+  return "maxHits" in item ? item.maxHits : 1;
+}
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
 export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
 // Slot IDs stay stable in saved games and on the wire. This is the order players see.
@@ -206,6 +231,7 @@ export const toolbar: readonly Slot[] = [
   BAZOOKA,
   MINIGUN,
   FLAMETHROWER,
+  SNIPER,
   ...defenseSlots,
 ];
 export const isStructure = (slot?: Slot): slot is Structure =>
@@ -376,6 +402,7 @@ export type Player = {
   rockets: number;
   belt: number;
   fuel: number;
+  rounds: number;
   walk: number;
   revive: number;
   kills: number;
@@ -621,6 +648,7 @@ export class Game {
     if (snapshot) {
       for (const p of snapshot.players) {
         p.fuel ??= equipment[FLAMETHROWER].capacity;
+        p.rounds ??= equipment[SNIPER].capacity;
       }
       for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
@@ -726,6 +754,7 @@ export class Game {
       rockets: equipment[BAZOOKA].capacity,
       belt: equipment[MINIGUN].capacity,
       fuel: equipment[FLAMETHROWER].capacity,
+      rounds: equipment[SNIPER].capacity,
       walk: 0,
       revive: 0,
       kills: 0,
@@ -1192,9 +1221,14 @@ export class Game {
       for (const p of this.w.players)
         if (p.id !== who && p.health && !p.inv && reaches(p.x, p.y)) this.hitPlayer(p, damage);
   }
+  protected shotRange(p: Player, gun: Gun, ux: number, uy: number) {
+    const item = equipment[gun];
+    return this.ray(p.x, p.y, ux, uy, "range" in item ? item.range : 380);
+  }
   shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
-    const max = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
-    const { first, second, reach } = this.hits(this.trace(p, ux, uy, max), p.x, p.y, ux, uy, max, gun, p.id);
+    const max = this.shotRange(p, gun, ux, uy);
+    const hits = this.hits(this.trace(p, ux, uy, max), p.x, p.y, ux, uy, max, hitLimit(gun), p.id);
+    const reach = hits.at(-1)?.along ?? max;
     (preview ?? this.events).push({
       type: "fire",
       gun,
@@ -1206,8 +1240,8 @@ export class Game {
       who: p.id,
     });
     if (preview) return;
-    if (second) this.impact(second, p, gun, ux, uy);
-    if (first) this.impact(first, p, gun, ux, uy);
+    // Apply the farthest hit first so knockback can free the next tile.
+    for (let i = hits.length - 1; i >= 0; i--) this.impact(hits[i].target, p, gun, ux, uy);
   }
   protected hits(
     candidates: Zombie[],
@@ -1216,41 +1250,40 @@ export class Game {
     ux: number,
     uy: number,
     max: number,
-    gun: Gun,
+    limit: number,
     who: number,
     start = 0,
-    skip = -1,
+    skip?: readonly number[],
   ) {
-    const pierces = gun === PULSE || gun === MINIGUN;
-    let first: Zombie | Player | undefined,
-      second: Zombie | Player | undefined,
-      near = max,
-      far = max;
+    // Keep only the nearest targets, even when the tile index visits them out of order.
+    // Equal distances favor the earlier zombie ID, then players in roster order.
+    const hits: { target: Zombie | Player; along: number }[] = [];
+    function consider(target: Zombie | Player, along: number) {
+      let i = hits.length;
+      while (i > 0) {
+        const prev = hits[i - 1];
+        if (prev.along < along || (prev.along === along && ("health" in target || prev.target.id < target.id)))
+          break;
+        i--;
+      }
+      if (i >= limit) return;
+      for (let j = Math.min(hits.length, limit - 1); j > i; j--) hits[j] = hits[j - 1];
+      hits[i] = { target, along };
+    }
     for (const z of candidates) {
       const dx = center(z, "x") - x,
         dy = center(z, "y") - y;
       const along = dx * ux + dy * uy;
       if (
         z.hp <= 0 ||
-        z.id === skip ||
         along < start ||
-        along > far ||
-        (along === far && (!second || z.id >= second.id)) ||
-        Math.abs(dx * uy - dy * ux) > hitRadius(z)
+        along >= max ||
+        Math.abs(dx * uy - dy * ux) > hitRadius(z) ||
+        skip?.includes(z.id) ||
+        hits.some((hit) => hit.target.id === z.id)
       )
         continue;
-      // Preserve the original spawn-order tie break even when querying by tile.
-      if (along < near || (along === near && first && z.id < first.id)) {
-        if (pierces) {
-          far = near;
-          second = first;
-        }
-        near = along;
-        first = z;
-      } else if (pierces) {
-        far = along;
-        second = z;
-      }
+      consider(z, along);
     }
     // A player belongs to exactly one area. Only that area can accept
     // a hit. Do not spend a hit on the shooter or a downed teammate.
@@ -1260,21 +1293,10 @@ export class Game {
         const dx = p.x - x,
           dy = p.y - y,
           along = dx * ux + dy * uy;
-        if (along <= 0 || along < start || along >= far || Math.abs(dx * uy - dy * ux) > 6) continue;
-        if (along < near) {
-          if (pierces) {
-            far = near;
-            second = first;
-          }
-          near = along;
-          first = p;
-        } else if (pierces) {
-          far = along;
-          second = p;
-        }
+        if (along <= 0 || along < start || along >= max || Math.abs(dx * uy - dy * ux) > 6) continue;
+        consider(p, along);
       }
-    const reach = second ? far : first ? near : max;
-    return { first, second, reach, near };
+    return hits;
   }
   protected impact(z: Zombie | Player, p: Player | undefined, gun: Gun, ux: number, uy: number) {
     if ("health" in z) return this.hitPlayer(z, equipment[gun].damage);
@@ -2155,7 +2177,11 @@ export function checksum(w: World) {
     add(p.rockets);
     add(p.belt);
     const fuel = p.fuel ?? equipment[FLAMETHROWER].capacity;
-    if (fuel !== equipment[FLAMETHROWER].capacity) add(fuel);
+    const rounds = p.rounds ?? equipment[SNIPER].capacity;
+    if (fuel !== equipment[FLAMETHROWER].capacity || rounds !== equipment[SNIPER].capacity) {
+      add(fuel);
+      add(rounds);
+    }
     add(p.walk);
     add(p.revive);
     add(p.kills);

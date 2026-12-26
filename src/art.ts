@@ -32,6 +32,14 @@ const paths: Record<string, string> = {
 };
 // Layered pixel art for the equipment buttons.
 const equipmentArt: Record<string, string> = {
+  sniper: `<g transform="scale(.5)">
+    <path fill="#100f1c" d="M0 14h6v1h2v-3H6V7h4v1h2V6h3v2h1V6h5v7h-3v1h9v-1h5v6h-5v-1h-6v2h-4v4h-5v-4h-1v2h-1v2H6v-3h1v-1H5v1H4v2H0z"/>
+    <path fill="#7551a7" d="M1 15h4v1h5v3H8v-1H5v1H3v2H1zM8 19h2v2H9v2H7v-2h1zM15 16h5v3h-5z"/>
+    <path fill="#c798ff" d="M1 15h4v1h4v1H1zM15 16h5v1h-5z"/>
+    <path fill="#7787a7" d="M7 8h2v1h8V8h2v4h-2v-1H9v1H7zM10 12h1v2h-1zM15 12h1v2h-1zM9 14h9v2h-3v2H9zM13 19h3v3h-3zM20 15h8v-1h3v4h-3v-1h-8z"/>
+    <path fill="#e1e9fa" d="M7 8h2v1H7zM10 9h6v1h-6zM10 14h8v1h-8zM20 15h8v1h-8zM28 14h3v1h-3z"/>
+    <path fill="#ffae49" d="M18 7h2v5h-2z"/><path fill="#fff3ba" d="M18 7h2v2h-2z"/>
+  </g>`,
   shotgun: `<path fill="#100f1c" d="M0 8h2V7h2V5h3V4h5V3h4v5h-3v2H9v1H6v1H4v2H0z"/>
     <path fill="#905338" d="M1 9h2V8h3v2H4v1H3v2H1z"/>
     <path fill="#e69a50" d="M1 9h2V8h2v1H3v1H1z"/>
