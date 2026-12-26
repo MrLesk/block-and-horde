@@ -72,7 +72,7 @@ export async function desktopRows(page) {
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Build");
   assert.equal(await page.locator("#item").textContent(), "Barricade");
 
-  // With every item unlocked, buttons, hotkeys and cycling must agree.
+  // With every item unlocked, buttons, shortcuts and cycling must agree.
   await page.evaluate(() => {
     lab.launch();
     Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });

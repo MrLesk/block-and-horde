@@ -6,7 +6,8 @@ test("names are optional, single-line and capped even for incoming network value
   for (const empty of [null, 1, [], {}, "  ", "\u202E\u200B", "\u0301"]) assert.equal(cleanName(empty), "");
   assert.equal(cleanName("  Zoe\u0308  \n Fox   "), "Zoë Fox");
   assert.equal(cleanName("Pat\u202Easy"), "Patasy");
-  assert.equal(cleanName("123456789012345"), "123456789012");
+  assert.equal(cleanName("123456789012345678901"), "12345678901234567890");
+  assert.equal(cleanName("Team-Mate_1234567890"), "Team-Mate_1234567890");
   assert.equal(cleanName("小林 🐙"), "小林 🐙");
   assert.equal(cleanName("<b>"), "b");
 });

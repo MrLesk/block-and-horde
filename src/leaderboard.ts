@@ -1,9 +1,12 @@
 import { icon } from "./art.ts";
 import type { Finish, Standing } from "./results.ts";
 
+declare const __API_ORIGIN__: string;
+const api = typeof __API_ORIGIN__ === "string" ? __API_ORIGIN__ : "";
+
 export async function beginSolo(): Promise<string | undefined> {
   try {
-    const r = await fetch("/api/run", { method: "POST", signal: AbortSignal.timeout(6000) });
+    const r = await fetch(api + "/api/run", { method: "POST", signal: AbortSignal.timeout(6000) });
     if (r.ok) return (await r.json()).ticket;
   } catch {
     // Solo play must still start offline.
@@ -15,7 +18,7 @@ export async function finishSolo(
 ): Promise<number | undefined> {
   const ticket = await start;
   if (!ticket) return;
-  const r = await fetch("/api/leaderboard", {
+  const r = await fetch(api + "/api/leaderboard", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ticket, score }),
@@ -28,7 +31,9 @@ export async function finishSolo(
 // tab sends the same attempt without a score to cancel that specific exit.
 export function soloExit(ticket: string, attempt: number, score?: Finish) {
   const body = new Blob([JSON.stringify({ ticket, attempt, score })], { type: "application/json" });
-  if (score) {
+  // A cross-site beacon includes credentials. The OpenGame export uses a
+  // keepalive fetch instead, with only the signed ticket in its body.
+  if (score && !api) {
     try {
       if (navigator.sendBeacon?.("/api/exit", body)) return;
     } catch {
@@ -36,7 +41,7 @@ export function soloExit(ticket: string, attempt: number, score?: Finish) {
     }
   }
   const send = () =>
-    fetch("/api/exit", { method: "POST", body, keepalive: true, signal: AbortSignal.timeout(4000) });
+    fetch(api + "/api/exit", { method: "POST", body, keepalive: true, signal: AbortSignal.timeout(4000) });
   // A returning tab has time to retry a lost cancellation. A later exit
   // gets a new attempt number, so this retry cannot cancel it.
   void send()
@@ -114,13 +119,19 @@ function table(games: Standing[]) {
 export async function leaderboard(root: HTMLElement, online: boolean, pending?: Promise<void>) {
   if (!online) {
     root.innerHTML =
-      '<p>Local games stay on this device.</p><a class="link" href="https://blockandhorde.com/#leaderboard" target="_blank" rel="noopener noreferrer">See the global top 100</a>';
+      "<p>Local games stay on this device.</p>" +
+      (__API_ORIGIN__
+        ? ""
+        : '<a class="link" href="https://blockandhorde.com/#leaderboard" target="_blank" rel="noopener noreferrer">See the global top 100</a>');
     return;
   }
   root.innerHTML = '<p role="status">Loading the top 100…</p>';
   try {
     await pending;
-    const r = await fetch("/api/leaderboard", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const r = await fetch(api + "/api/leaderboard", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
     if (!r.ok) throw Error();
     const games: Standing[] = await r.json();
     if (!Array.isArray(games)) throw Error();

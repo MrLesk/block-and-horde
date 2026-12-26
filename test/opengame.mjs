@@ -1,0 +1,85 @@
+// Use separate browser origins like the shipped OpenGame page and the Cloudflare site.
+// The game talks only to the local Worker and its temporary leaderboard.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { chromium, webkit } from "playwright";
+import { PLANKS_PER_PLAYER } from "../src/game.ts";
+import { bundle } from "../scripts/build.mjs";
+import { localSignalWorker } from "./signal-worker.mjs";
+
+assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL, "Use only local signaling");
+const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
+const browser = await engine.launch();
+const server = createServer();
+let worker;
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const gameOrigin = "http://127.0.0.1:" + server.address().port;
+  ({ worker } = await localSignalWorker(false, await bundle({ hosted: true }), { gameOrigin }));
+  const openGameServer = (await worker.ready).origin;
+  const html = await bundle({ openGameServer });
+  server.on("request", (_, response) => {
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    response.end(html);
+  });
+  const errors = [];
+  const open = async (url, phone = false) => {
+    const page = await browser.newPage(
+      phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {},
+    );
+    page.setDefaultTimeout(15000);
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    return page;
+  };
+  const click = (p, action) =>
+    p
+      .locator('[data-act="' + action + '"]:visible')
+      .first()
+      .click();
+  const host = await open(gameOrigin);
+  // Without an OpenGame session the player should start with an optional, empty name.
+  assert.equal(await host.inputValue("#player-name"), "");
+  const name = "Ranger_1234567890123";
+  await host.fill("#player-name", name);
+  await click(host, "solo");
+  await click(host, "skip");
+  await host.waitForFunction(() => document.querySelector("#number")?.textContent === "Wave 01");
+  await click(host, "pause");
+  assert.equal(await host.inputValue("#player-name"), name);
+  await click(host, "home");
+  await click(host, "leaderboard");
+  await host.locator("#scores tbody tr").filter({ hasText: name }).waitFor();
+  await click(host, "scores-close");
+  await click(host, "coop");
+  await click(host, "host");
+  const code = await host.locator("#code").innerText();
+  assert.match(code, /^[A-Z2-9]{6}$/);
+  // The hosted invite route joins the same room as the OpenGame export.
+  const guest = await open(openGameServer + "/join/" + code, true);
+  await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
+  await click(host, "start");
+  await guest.waitForSelector("#arena:visible");
+  await guest.waitForFunction((name) => document.querySelector("#teammates bdi")?.textContent === name, name);
+  await guest.tap("button[data-group=Build]");
+  assert.equal(await guest.textContent("#item"), "Barricade");
+  await guest.touchscreen.tap(195, 485);
+  await guest.waitForFunction(
+    (n) => document.querySelector("#wood").textContent === n,
+    String(PLANKS_PER_PLAYER - 2),
+  );
+  assert.equal(await host.locator("#wood").textContent(), String(PLANKS_PER_PLAYER));
+  await click(host, "pause");
+  await guest.waitForSelector('[data-act="home"]:visible');
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS OpenGame name, cross-site score, website guest, touch building and shared pause",
+    engine.name(),
+  );
+} finally {
+  await browser.close();
+  server.close();
+  await worker?.dispose();
+}

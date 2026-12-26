@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Block & Horde",
+  "tagline": "Build a camp, fight the horde and invite friends mid-wave.",
+  "description": "Build barricades, grab gold crates and fight through endless waves of zombies. Play solo or invite friends mid-wave, revive fallen teammates and compete on the global leaderboard. Co-op uses direct connections between players, with a Cloudflare relay when needed.",
+  "genre": "shooter-survival",
+  "kind": "game",
+  "build": {
+    "command": "npm run build -- --opengame",
+    "output": "tmp/opengame"
+  },
+  "controls": ["keyboard", "mouse"],
+  "players": {
+    "mode": "private",
+    "min": 1,
+    "max": 16
+  }
+}

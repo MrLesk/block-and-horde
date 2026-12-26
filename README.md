@@ -218,7 +218,7 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 
 ## Co-op & Connection Markers
 
-Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link (`/join/ABC234`), a 6-character code, or a scannable QR code. Set an optional 12-character display name in the lobby or pause menu.
+Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link, a 6-character code, or a scannable QR code. Set an optional display name of up to 20 characters in the lobby or pause menu. On OpenGame, you can also edit your name on the title screen. Only the host’s name appears on the public leaderboard.
 
 Your own marker is gold. Teammates display a live WebRTC connection indicator (hover in crowded rooms to inspect names and ping):
 

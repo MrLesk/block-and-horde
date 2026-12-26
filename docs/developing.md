@@ -223,7 +223,7 @@ The [export script](../scripts/export-map.mjs) copies reviewed map records and t
 
 ## Cloudflare deployment
 
-Cloudflare serves `dist/index.html`, the article at `/architecture`, the interactive map at `/map`, and three preview images from `dist/share/`. The Worker routes same-origin WebSockets at `/signal` to [one Durable Object per room](../worker/index.ts), which keeps socket identities and setup state through hibernation and runs automatic owner elections. All gameplay runs strictly in player browsers (see [regions.md](regions.md)).
+Cloudflare serves `dist/index.html`, the article at `/architecture`, the interactive map at `/map`, and three preview images from `dist/share/`. The Worker accepts WebSockets at `/signal` from the site and the configured [OpenGame origin](#opengame). It routes each connection to [one Durable Object per room](../worker/index.ts), which keeps socket identities and setup state through hibernation and runs automatic owner elections. All gameplay runs strictly in player browsers (see [regions.md](regions.md)).
 
 The homepage and co-op invites (`/join/ABC234`) serve distinct [Open Graph](https://ogp.me/) and X preview cards. Link previews never contact the room; opening the link in a browser starts the normal join flow (legacy `/#room=ABC234` links also continue to work).
 
@@ -252,6 +252,24 @@ Room codes allow anyone with the code to join. The Worker rate-limits connection
 - [Static asset requests are free](https://developers.cloudflare.com/workers/platform/pricing/).
 - WebSocket setup and elections use [Durable Object requests and active time](https://developers.cloudflare.com/durable-objects/platform/pricing/). Only the room owner keeps a WebSocket open during normal play; its 2-second heartbeat uses a [WebSocket auto-response](https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse) so the object stays hibernated. Guests detach after WebRTC setup.
 - **TURN is billed separately:** [Cloudflare's TURN pricing](https://developers.cloudflare.com/realtime/turn/faq/) lists $0.05 per GB after the shared monthly 1,000 GB allowance. Workers and Durable Objects limits do not cap TURN usage. Monitor actual TURN traffic in Cloudflare (application payload counters exclude transport overhead and retries) and configure [Cloudflare spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) before hosting publicly.
+
+---
+
+## OpenGame
+
+[opengame.json](../opengame.json) builds one self-contained game at `tmp/opengame/index.html`. The website, source files, server credentials and local CLI state stay out of the upload. Solo play works offline. Co-op rooms and ranked runs use the Cloudflare service at the site address in [src/share.ts](../src/share.ts).
+
+```sh
+npm run test:opengame
+opengame check . --build --json
+opengame dev .
+```
+
+The browser test runs the export and a phone-sized website guest against an isolated Worker and score database. The CLI preview uses the real server address. The live server rejects local preview addresses. To check the SDK's default player name, open the local preview with `?og-dev-player=signed-in`.
+
+Before signing in, get the creator's approval. Before **each** deploy or publish, show the build and title and wait for separate approval. An update to a live game can go live automatically after review. Use `opengame status --watch --json` to follow review and `opengame listing --json` to confirm visibility. The private preview link stays available even after a release goes public.
+
+For a new game or fork, put the exact `data.gameOrigin` returned by OpenGame in `OPENGAME_ORIGIN` in [cloudflare.config.ts](../cloudflare.config.ts). Update the live Cloudflare service separately. This address authorizes WebSocket room connections and cross-origin score requests. Never allow the entire sandbox domain or a `null` origin. [Private previews](https://docs.opengame.io/guides/multiplayer) run at temporary addresses. Keep those addresses out of version control and logs. They have no access to the live service by default.
 
 ---
 

@@ -1,6 +1,6 @@
 // Both the static build and the invite route put this before the embedded game
 // assets, so a link preview can read the entire card from the first few KB.
-const origin = "https://blockandhorde.com";
+export const origin = "https://blockandhorde.com";
 
 export function shareTags(inviteCode?: string) {
   const url = origin + (inviteCode ? "/join/" + inviteCode : "/");

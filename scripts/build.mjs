@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { copyFile, readFile, mkdir, writeFile } from "node:fs/promises";
-import { shareTags } from "../src/share.ts";
+import { copyFile, readFile, readdir, mkdir, writeFile } from "node:fs/promises";
+import { origin as siteOrigin, shareTags } from "../src/share.ts";
 import { mapFiles } from "./atlas.mjs";
 const text = (path) => readFile(path, "utf8");
 const data = async (type, path) => "data:" + type + ";base64," + (await readFile(path)).toString("base64");
@@ -36,7 +36,12 @@ export async function coordinatorSource(test = false) {
   });
   return result.outputFiles[0].text;
 }
-export async function bundle({ test = false, hosted = false, ranked = hosted } = {}) {
+export async function bundle({
+  test = false,
+  hosted = false,
+  openGameServer = "",
+  ranked = hosted || !!openGameServer,
+} = {}) {
   const result = await build({
     entryPoints: ["src/main.ts"],
     format: "iife",
@@ -51,8 +56,10 @@ export async function bundle({ test = false, hosted = false, ranked = hosted } =
       __PREVIOUS__: JSON.stringify(test === "previous"),
       __HOSTED__: JSON.stringify(hosted),
       __RANKED__: JSON.stringify(ranked),
-      __SIGNAL__: JSON.stringify(process.env.SIGNAL_URL || ""),
-      __STUN__: JSON.stringify(process.env.STUN_URL || ""),
+      __OPENGAME__: JSON.stringify(!!openGameServer),
+      __API_ORIGIN__: JSON.stringify(openGameServer),
+      __SIGNAL__: JSON.stringify(openGameServer ? openGameServer + "/signal" : process.env.SIGNAL_URL || ""),
+      __STUN__: JSON.stringify(openGameServer ? "" : process.env.STUN_URL || ""),
     },
   });
   const styles = ((await text("src/style.css")) + "\n" + (await text("src/action-bar.css")))
@@ -73,16 +80,31 @@ export async function bundle({ test = false, hosted = false, ranked = hosted } =
       "node_modules/uqr/LICENSE",
     ].map(text),
   );
+  // The SDK declares Apache-2.0 but omits the standard license text from its package.
+  if (openGameServer) licenses.push("@opengamehq/sdk\n" + (await text("node_modules/cf/LICENSE-APACHE")));
   const script = result.outputFiles[0].text.replaceAll("</script", "<\\/script");
+  const link = (url, newTab = false) =>
+    openGameServer
+      ? `href="#" data-external="${url}"`
+      : `href="${url}"` + (newTab ? ' target="_blank" rel="noopener noreferrer"' : "");
   return (await text("src/index.html"))
-    .replace("ARTICLE_URL", hosted ? "/architecture" : "https://blockandhorde.com/architecture")
-    .replace("MAP_URL", hosted ? "/map" : "https://blockandhorde.com/map")
-    .replace("<!-- SHARE_TAGS -->", () => shareTags())
+    .replace("ARTICLE_LINK", link(hosted ? "/architecture" : siteOrigin + "/architecture"))
+    .replace("MAP_LINK", link(hosted ? "/map" : siteOrigin + "/map"))
+    .replace("SOURCE_LINK", link("https://github.com/MrLesk/block-and-horde", true))
+    .replace("<!-- SHARE_TAGS -->", () => (openGameServer ? "" : shareTags()))
     .replace("/* STYLE */", () => styles)
     .replace("/* SCRIPT */", () => script)
     .replace("BUNDLE_LICENSES", () => licenses.join("\n").replaceAll("--", "=="));
 }
-if (import.meta.main) {
+if (import.meta.main && process.argv.includes("--opengame")) {
+  // Never mix the website, maps, or a stale export into the OpenGame upload.
+  const output = "tmp/opengame";
+  await mkdir(output, { recursive: true });
+  if ((await readdir(output, { withFileTypes: true })).some((f) => f.name !== "index.html" || !f.isFile()))
+    throw Error("Unexpected files in " + output + ". Check the output directory before packaging.");
+  await writeFile(output + "/index.html", await bundle({ openGameServer: siteOrigin }));
+  console.log("Built OpenGame export in " + output);
+} else if (import.meta.main) {
   await mkdir("dist/share", { recursive: true });
   for (const card of cardNames)
     await copyFile("assets/share/" + card + ".jpg", "dist/share/" + card + ".jpg");

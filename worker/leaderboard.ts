@@ -167,7 +167,6 @@ export async function leaderboard(
   const exit = url.pathname === "/api/exit";
   const read = request.method === "GET" && !start && !exit;
   if (!read && request.method !== "POST") return error(405);
-  if (!read && request.headers.get("Origin") !== url.origin) return error(403);
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   if (!(await env.SCORE_LIMIT.limit({ key: (read ? "read:" : "play:") + ip })).success) return error(429);
   try {

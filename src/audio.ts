@@ -25,11 +25,18 @@ export let muted = saved("mute") === "yes";
 export let musicMuted = (saved("music-mute") ?? saved("mute")) === "yes";
 let music: Music | undefined;
 let cue: Cue | null = null;
+// A host page can temporarily silence both channels without changing the saved mix.
+let hostMuted = false;
+export function setHostMuted(value: boolean) {
+  hostMuted = value;
+  applyEffects();
+  applyMusic();
+}
 function applyEffects() {
-  if (bus) bus.gain.value = muted ? 0 : 0.42 * (effectsVolume / 100);
+  if (bus) bus.gain.value = muted || hostMuted ? 0 : 0.42 * (effectsVolume / 100);
 }
 function applyMusic() {
-  const current = musicMuted ? null : cue;
+  const current = musicMuted || hostMuted ? null : cue;
   if (ctx && current) music ??= new Music(ctx);
   music?.set(current, musicVolume / 100);
 }
@@ -110,7 +117,7 @@ function tone(
   shape: OscillatorType | "noise" = "square",
   delay = 0,
 ) {
-  if (!ctx || muted || !effectsVolume) return;
+  if (!ctx || muted || hostMuted || !effectsVolume) return;
   const t = ctx.currentTime + delay;
   const gain = ctx.createGain();
   gain.connect(bus);
