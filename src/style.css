@@ -1227,6 +1227,13 @@ kbd {
 .nickname:focus-within {
   border-color: var(--gold);
 }
+.main-actions .nickname {
+  height: clamp(30px, 5vh, 44px);
+  background: #100d1ed9;
+}
+.main-actions .nickname span {
+  white-space: nowrap;
+}
 .nickname span {
   color: var(--gold);
   font: 12px Silk;

@@ -4,7 +4,7 @@ import { Miniflare } from "miniflare";
 
 // Run the same room Worker as the public site. External relay requests only
 // reach the test stub, and are disabled by default.
-export async function localSignalWorker(turn = false, html) {
+export async function localSignalWorker(turn = false, html, { gameOrigin } = {}) {
   const script = await build({
     entryPoints: ["worker/index.ts"],
     bundle: true,
@@ -41,6 +41,7 @@ export async function localSignalWorker(turn = false, html) {
           },
           exports: { SignalRoom: { type: "durable-object", storage: "sqlite" } },
           env: {
+            ...(gameOrigin ? { OPENGAME_ORIGIN: { type: "text", value: gameOrigin } } : {}),
             ...(turn
               ? {
                   TURN_KEY_API_TOKEN: { type: "json", value: "private-token" },

@@ -15,16 +15,44 @@ declare global {
     }
   }
 }
-type Env = ScoreEnv & { ROOM_LIMIT: RateLimit; TURN_KEY_API_TOKEN?: string; TURN_KEY_ID?: string };
+type Env = ScoreEnv & {
+  ROOM_LIMIT: RateLimit;
+  TURN_KEY_API_TOKEN?: string;
+  TURN_KEY_ID?: string;
+  OPENGAME_ORIGIN?: string;
+  OPENGAME_PREVIEW_ORIGIN?: string;
+};
 const iceServers = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/leaderboard" || url.pathname === "/api/run" || url.pathname === "/api/exit")
-      return leaderboard(request, env, (id, exit) =>
-        ctx.exports.SignalRoom.getByName("solo:" + id).soloExit(exit),
-      );
+    const origin = request.headers.get("Origin");
+    // Every game has its own origin. Never trust a shared domain or an opaque frame.
+    const openGame =
+      origin &&
+      origin !== "null" &&
+      (origin === env.OPENGAME_ORIGIN || origin === env.OPENGAME_PREVIEW_ORIGIN);
+    const allowed = origin === url.origin || openGame;
+    if (url.pathname === "/api/leaderboard" || url.pathname === "/api/run" || url.pathname === "/api/exit") {
+      if (request.method === "POST" && !allowed) return new Response(null, { status: 403 });
+      const response =
+        request.method === "OPTIONS" && openGame
+          ? new Response(null, {
+              status: 204,
+              headers: {
+                "Access-Control-Allow-Methods": "GET, POST",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Max-Age": "600",
+              },
+            })
+          : await leaderboard(request, env, (id, exit) =>
+              ctx.exports.SignalRoom.getByName("solo:" + id).soloExit(exit),
+            );
+      response.headers.append("Vary", "Origin");
+      if (openGame) response.headers.set("Access-Control-Allow-Origin", origin);
+      return response;
+    }
     if (request.method === "GET" || request.method === "HEAD") {
       const html = invitePage(url.pathname);
       if (html)
@@ -35,7 +63,7 @@ export default {
     if (url.pathname !== "/signal") return new Response("Not found", { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("WebSocket required", { status: 426 });
-    if (request.headers.get("Origin") !== url.origin) return new Response(null, { status: 403 });
+    if (!allowed) return new Response(null, { status: 403 });
     const code = url.searchParams.get("room"),
       role = url.searchParams.get("role");
     if (!code || !/^[A-Z2-9]{6}$/.test(code) || (role !== "host" && role !== "join"))

@@ -1,4 +1,6 @@
-export const NAME_LIMIT = 12;
+// OpenGame handles can be 20 characters. Peers and the score service
+// must preserve the same name when a room spans both sites.
+export const NAME_LIMIT = 20;
 
 export function cleanName(value: unknown): string {
   if (typeof value !== "string") return "";

@@ -1,5 +1,6 @@
 import { COLOSSUS, LASHER, BLOATER } from "./infected.ts";
 import { renderSVG } from "uqr";
+import { og } from "@opengamehq/sdk";
 import { marque, decorate, embers, icon } from "./art.ts";
 import {
   Game,
@@ -66,8 +67,11 @@ declare const __TEST__: boolean;
 declare const __PREVIOUS__: boolean;
 declare const __HOSTED__: boolean;
 declare const __RANKED__: boolean;
+declare const __OPENGAME__: boolean;
+const platformReady = __OPENGAME__ ? og.init() : undefined;
+let platformPaused = false;
 const hosted = typeof __HOSTED__ !== "undefined" && __HOSTED__ && location.protocol !== "file:";
-const ranked = hosted && typeof __RANKED__ !== "undefined" && __RANKED__;
+const ranked = (hosted || __OPENGAME__) && __RANKED__ && location.protocol !== "file:";
 let soloRun: ReturnType<typeof beginSolo> | undefined;
 let soloTicket: string | undefined;
 let exitAttempt = 0;
@@ -218,9 +222,13 @@ function updateScores(final = false) {
   );
 }
 
-let playerName = cleanName(sound.saved("name"));
-const nameField =
-  '<label class="nickname"><span>Name</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
+const savedName = sound.saved("name");
+let playerName = cleanName(savedName);
+let editedName = savedName !== null;
+const nameField = (label = "Name") =>
+  '<label class="nickname"><span>' +
+  label +
+  '</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
   NAME_LIMIT +
   '"></label>';
 
@@ -240,6 +248,7 @@ function bindNameField() {
     updateScores();
   };
   field.oninput = (e) => {
+    editedName = true;
     clearTimeout(timer);
     if (!(e as InputEvent).isComposing) timer = window.setTimeout(commit, 500);
   };
@@ -256,7 +265,7 @@ function active() {
   return !!game && !game.w.over && !paused && view === "game";
 }
 function canPlay() {
-  return active() && !!game?.w.players.find((p) => p.id === own())?.health;
+  return !platformPaused && active() && !!game?.w.players.find((p) => p.id === own())?.health;
 }
 function localTarget(w: World, direction = 0) {
   const live = w.players
@@ -376,6 +385,15 @@ function show(layer: string) {
   el("best").hidden = layer !== "home" || !best;
   el("best").innerHTML = icon("cup") + '<span><span class="best-prefix">Best </span>wave ' + best + "</span>";
   if (el("overlay").hidden) el("panel").replaceChildren();
+  if (__OPENGAME__) {
+    // Let solo players see and edit their handle before starting a ranked game.
+    const actions = el("home").querySelector(".main-actions")!;
+    actions.querySelector(".nickname")?.remove();
+    if (layer === "home") {
+      actions.insertAdjacentHTML("beforeend", nameField("Public name"));
+      bindNameField();
+    }
+  }
   if (layer === "game") {
     document.getSelection()?.removeAllRanges();
     canvas.focus({ preventScroll: true });
@@ -390,7 +408,7 @@ function modal(layer: string, title: string, content: string) {
     el("panel").insertAdjacentHTML(
       "beforeend",
       '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage and blast damage to walls"><span>Friendly fire <small>Blasts hit you and walls</small></span><b></b></button>' +
-        mix(nameField),
+        mix(nameField()),
     );
     friendlySwitch();
   }
@@ -755,9 +773,13 @@ function end(complete = false) {
         ? "<p>Debug games do not count toward your best wave.</p>"
         : '<div class="rule">Best wave <b>' + best + "</b></div>") +
       (ranked && !debugRoom
-        ? '<a class="link rankings" id="rank-result" href="/#leaderboard" target="_blank" rel="noopener noreferrer">' +
-          icon("cup") +
-          "<span>Leaderboard</span></a>"
+        ? __OPENGAME__
+          ? '<div class="link rankings" id="rank-result" role="status">' +
+            icon("cup") +
+            "<span>Leaderboard</span></div>"
+          : '<a class="link rankings" id="rank-result" href="/#leaderboard" target="_blank" rel="noopener noreferrer">' +
+            icon("cup") +
+            "<span>Leaderboard</span></a>"
         : "") +
       "<hr>" +
       (canManage()
@@ -905,11 +927,13 @@ function coop() {
     "coop",
     "Play co-op",
     close("home") +
-      nameField +
+      nameField() +
       button("host", "Create game", "team", "gold") +
       '<div class="sub">or join a friend</div><div class="row"><input aria-label="Game code" id="join-code" maxlength="6" placeholder="Game code" autocomplete="off" spellcheck="false"><button class="small" data-act="join">Join</button></div>' +
-      "<p>You can join before or during a wave.</p>" +
-      (location.protocol !== "file:" ? link("debug", "Debug room") : ""),
+      (__OPENGAME__
+        ? "<p>Join at any time. Only the host’s name appears on the public leaderboard.</p>"
+        : "<p>You can join before or during a wave.</p>") +
+      (!__OPENGAME__ && location.protocol !== "file:" ? link("debug", "Debug room") : ""),
   );
 }
 function debugMenu() {
@@ -917,7 +941,7 @@ function debugMenu() {
     "debug",
     "Debug room",
     close("home") +
-      nameField +
+      nameField() +
       "<p>See who runs each area. Pass hosting between players or disconnect a test host.</p>" +
       button("debug-quick", "Quick test", "play", "gold") +
       "<p>You and two test players on this device.</p>" +
@@ -928,6 +952,7 @@ function debugMenu() {
 }
 function invite() {
   if (!room) return "";
+  if (__OPENGAME__) return og.invite.link(room.code) ?? "";
   if (hosted && !room.local) return new URL("/join/" + room.code, location.href).href;
   const url = new URL(location.href);
   url.searchParams.delete("placement");
@@ -1021,12 +1046,15 @@ function lobby(quick = false) {
         ? (qr ? "" : "<p>" + info + "</p>") +
           '<input id="invite" readonly aria-label="Invite link">' +
           button("copy", '<span id="copy-label" aria-live="polite">Copy invite link</span>', "copy")
-        : isHost
-          ? "<p>Invites are unavailable. You can still play.</p>"
-          : "") +
+        : isHost && room.ready
+          ? "<p>Share the game code with a friend.</p>"
+          : isHost
+            ? "<p>Invites are unavailable. You can still play.</p>"
+            : "") +
       '<div class="lobby-team">' +
-      nameField +
+      nameField() +
       '<div id="players" role="status"></div></div>' +
+      (__OPENGAME__ && isHost ? "<p>Your name can appear on the public leaderboard.</p>" : "") +
       (debugRoom && isHost && !game
         ? '<p id="debug-ready"></p>' + link("debug-add", "+ Add test player")
         : "") +
@@ -1223,7 +1251,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
     ready: () => {
       if (debug && room && !room.debug) return room.failure("network");
       if (room?.debug && !debugRoom) {
-        debugRoom = new DebugRoom(room, arena, resizeGame, invite(), toast);
+        debugRoom = new DebugRoom(room, arena, resizeGame, invite() || room.code, toast);
       }
       if (room?.host) room.names.set(own(), playerName);
       if (room?.host && room.ready && seat?.world) {
@@ -1549,14 +1577,17 @@ function sync() {
 }
 function readCommand() {
   const me = game?.w.players.find((p) => p.id === own());
-  if (!game || !me?.health || !active()) return idle();
+  if (!game || !me?.health || !active() || platformPaused) return idle();
   return cleanInput(controls.read(me, game));
 }
 function sampleGuest() {
   if (!room || !game || waiting || paused || game.w.over) return;
   const me = game.w.players.find((p) => p.id === own());
   if (!me) return;
-  const input = active() && me.health ? cleanInput(controls.read(prediction.player ?? me, game)) : idle();
+  const input =
+    !platformPaused && active() && me.health
+      ? cleanInput(controls.read(prediction.player ?? me, game))
+      : idle();
   const command = prediction.sample(game, me, input, (e) => {
     arena.impact(e, me.id);
     sound.effect(e, me.id);
@@ -1827,7 +1858,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
 }
 function paint(now: number) {
   debugRoom?.update(now, game?.w);
-  bar?.poll(now);
+  if (bar && !platformPaused) bar.poll(now);
   if (game && !el("arena").hidden && game.w.players.length) {
     // A busy browser can put timers behind a paint. Give due area
     // controls a chance to affect this frame. Both paths use the same
@@ -1837,7 +1868,7 @@ function paint(now: number) {
     const target = spectator(game.w, player);
     const predicted = player.health && active() ? prediction.visual(now) : undefined;
     const local = predicted ?? player;
-    const command = player.health ? controls.read(local) : idle();
+    const command = !platformPaused && player.health ? controls.read(local) : idle();
     // The preview and the text above the player's thumb share one placement check.
     const { touch, salvage, aiming } = controls;
     const plan =
@@ -2292,11 +2323,11 @@ decorate();
 marque();
 embers();
 audioButtons();
-el("screen").hidden = !document.fullscreenEnabled;
+el("screen").hidden = __OPENGAME__ || !document.fullscreenEnabled;
 show("home");
-function followLocation() {
+function followLocation(inviteCode?: string) {
   if (game || room) return;
-  if (location.hash === "#debug" && location.protocol !== "file:") return debugMenu();
+  if (!__OPENGAME__ && location.hash === "#debug" && location.protocol !== "file:") return debugMenu();
   if (view === "debug") show("home");
   if (location.hash === "#leaderboard") {
     modal(
@@ -2328,7 +2359,7 @@ function followLocation() {
   // A page restored from browser history may already have the public
   // invite path, without going through the invite redirect again.
   const path = hosted ? /^\/join\/([A-Z2-9]{6})\/?$/i.exec(location.pathname)?.[1] : undefined;
-  const invitation = (params.get("room") ?? path)?.toUpperCase();
+  const invitation = (params.get("room") ?? path ?? inviteCode)?.toUpperCase();
   const id = params.get("match");
   if (invitation && !/^[A-Z2-9]{6}$/.test(invitation)) return;
   const seat = validMatch(id) ? takeSeat(id, invitation) : undefined;
@@ -2345,8 +2376,47 @@ function followLocation() {
   sound.prepareInviteAudio();
   openRoom(!!seat?.world, invitation, false, false, seat);
 }
-window.addEventListener("hashchange", followLocation);
+window.addEventListener("hashchange", () => followLocation());
 followLocation();
+if (__OPENGAME__ && platformReady) {
+  // The host can load the frame behind a poster. Keep solo playable without
+  // a network connection, and never let a late invite interrupt a match.
+  const links = document.querySelector<HTMLElement>(".story-links")!;
+  links.hidden = true;
+  sound.setHostMuted(true);
+  og.player.onChange(({ handle }) => {
+    if (editedName) return;
+    playerName = cleanName(handle);
+    const field = document.querySelector<HTMLInputElement>("#player-name");
+    if (field) field.value = playerName;
+    room?.setName(playerName);
+    updateScores();
+  });
+  void platformReady.then(() => {
+    const updateMute = () => sound.setHostMuted(platformPaused || og.audio.muted);
+    og.audio.onHostMute(updateMute);
+    og.onPause((held) => {
+      platformPaused = held;
+      if (held) {
+        controls.clear();
+        if (active() && !room) pauseMenu();
+      }
+      updateMute();
+    });
+    if (og.capabilities.includes("external-links")) {
+      for (const link of links.querySelectorAll<HTMLAnchorElement>("[data-external]")) {
+        link.onclick = async (event) => {
+          event.preventDefault();
+          const result = await og.openLink(link.dataset.external!);
+          if (!result.ok && result.error !== "cancelled") toast(result.reason ?? "Couldn’t open link");
+        };
+      }
+      links.hidden = false;
+    }
+    if (og.invite.code && !location.hash && view === "home") followLocation(og.invite.code);
+    requestAnimationFrame(() => og.ready());
+  });
+}
 setInterval(clock, 10);
 requestAnimationFrame(paint);
 if (__TEST__) {

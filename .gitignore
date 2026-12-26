@@ -20,3 +20,4 @@ public/game-runtime
 *.log
 .DS_Store
 **/.idea
+.opengame/
