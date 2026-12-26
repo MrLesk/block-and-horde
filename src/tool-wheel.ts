@@ -1,4 +1,4 @@
-import { sector, toolName } from "./tools.ts";
+import { lookupGuard, sector, toolName } from "./tools.ts";
 import type { ActionBar } from "./action-bar.ts";
 
 // The stick, tap and keyboard versions share the same buttons and angle math.
@@ -166,7 +166,7 @@ export class ToolWheel {
             ? "Tap an item"
             : "Point to pick";
     this.hub.innerHTML =
-      "<small>" + this.bar.group + "</small>" + toolName(tool) + "<span>" + hint + "</span>";
+      "<small>" + this.bar.group + "</small>" + toolName(tool) + "<span>" + hint + "</span>" + lookupGuard;
   }
   close(commit = false) {
     this.heldQ = undefined;

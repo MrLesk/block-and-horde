@@ -59,6 +59,7 @@
   height: 100%;
 }
 #action-groups button {
+  position: relative;
   height: 100%;
   width: 116px;
   gap: 7px;
@@ -97,6 +98,7 @@
   text-shadow: none;
 }
 #picker {
+  position: relative;
   flex: 1;
   min-width: 0;
   justify-content: end;

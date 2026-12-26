@@ -539,6 +539,18 @@ h1 {
 .joystick {
   pointer-events: auto;
 }
+#hud .lookup-guard {
+  display: none;
+}
+@media (pointer: fine) {
+  html.playing #hud .lookup-guard {
+    display: block;
+    position: absolute;
+    inset: 0;
+    /* The wide classic layout lets players aim through the selected item. */
+    pointer-events: inherit;
+  }
+}
 #hud .plate,
 #guide,
 #hint:not(:empty),
@@ -952,6 +964,7 @@ kbd {
   filter: drop-shadow(1px 2px #100e19);
 }
 #selected {
+  position: relative;
   grid-column: 5 / -1;
   display: grid;
   place-content: center;

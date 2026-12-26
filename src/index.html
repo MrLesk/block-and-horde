@@ -53,6 +53,7 @@
           <div id="selected">
             <div id="item"></div>
             <div id="supply"><span id="resource"></span><span id="amount"></span></div>
+            <i class="lookup-guard" aria-hidden="true"></i>
           </div>
         </div>
       </div>
@@ -78,7 +79,7 @@
       <button data-act="build" id="touchbuild" class="circle" aria-label="Build mode"><i data-icon="hammer"></i></button>
       <button id="salvage" data-act="salvage" class="circle" aria-label="Salvage" hidden><i data-icon="remove"></i></button>
     </div>
-    <button id="skip" data-act="skip" class="small" hidden>Start next wave</button>
+    <button id="skip" data-act="skip" class="small" hidden><span id="skip-label">Start next wave</span><i class="lookup-guard" aria-hidden="true"></i></button>
     <canvas id="build-lens" aria-hidden="true" hidden></canvas>
   </div>
   <div id="utility">

@@ -31,6 +31,21 @@ const center = async (p, selector, id = 1) => {
   assert.ok(box, selector + " must be visible");
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), id };
 };
+// Chromium can find a word for macOS Look Up even with user-select disabled.
+// Check the text hit beneath the pointer without simulating a force click.
+async function checkLookupTarget(p, selector) {
+  if (engine !== chromium) return;
+  const hit = await p.locator(selector).evaluate((label) => {
+    const box = label.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    return {
+      inside: label.closest("button, .hub, #selected").contains(document.elementFromPoint(x, y)),
+      text: document.caretPositionFromPoint(x, y)?.offsetNode.nodeType === Node.TEXT_NODE,
+    };
+  });
+  assert.deepEqual(hit, { inside: true, text: false }, selector);
+}
 async function open({ touch = false, controller = false, classic = false } = {}) {
   const page = await browser.newPage({
     viewport: touch ? { width: 844, height: 390 } : { width: 1280, height: 720 },
@@ -75,6 +90,11 @@ async function desktop() {
   await classic.keyboard.press("7");
   assert.equal(await classic.locator("#item").textContent(), "Barricade");
   assert.equal(await classic.locator("#action-head").count(), 0);
+  await checkLookupTarget(classic, '#slots button[aria-pressed="true"] span');
+  const item = await center(classic, "#item");
+  assert.equal(await classic.evaluate(({ x, y }) => document.elementFromPoint(x, y).id, item), "arena");
+  await classic.setViewportSize({ width: 640, height: 480 });
+  await checkLookupTarget(classic, "#item");
   await classic.close();
 
   const p = await open();
@@ -88,6 +108,9 @@ async function desktop() {
       );
   assert.equal(await lookUp("#arena"), false, "firm clicks stay in the game");
   assert.equal(await lookUp("#item"), false);
+  await checkLookupTarget(p, "#skip");
+  await checkLookupTarget(p, "#item");
+  await checkLookupTarget(p, "button[data-group=Build]");
   await press("7");
   await selected(p, "Pistol");
   assert.match(await p.locator("#hint").textContent(), /after wave 6/);
@@ -95,7 +118,9 @@ async function desktop() {
   await selected(p, "Pistol");
   await press("BracketLeft");
   await selected(p, "Grenade");
-  await press("b");
+  await p.getByRole("button", { name: "Build", exact: true }).click();
+  await selected(p, "Barricade");
+  await checkLookupTarget(p, "#amount");
   await press("3");
   await selected(p, "Barricade");
   assert.match(await p.locator("#hint").textContent(), /after wave 2/);
@@ -127,6 +152,7 @@ async function desktop() {
   await press("m");
   await press("2");
   await selected(p, "Danger");
+  await checkLookupTarget(p, '.tool[aria-pressed="true"] .tool-label');
   await p.mouse.click(spot.x + 30, spot.y);
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 1);
@@ -144,6 +170,7 @@ async function desktop() {
   await selected(p, "Sniper");
   await p.keyboard.down("q");
   await p.locator("#tool-wheel").waitFor();
+  await checkLookupTarget(p, "#tool-wheel .hub");
   const point = await center(p, '.tool[data-tool="' + FLAMETHROWER + '"]');
   await p.mouse.move(point.x, point.y);
   await p.keyboard.up("q");

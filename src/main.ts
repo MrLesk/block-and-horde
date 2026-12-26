@@ -56,7 +56,7 @@ import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
-import { shortcut, toolIcon } from "./tools.ts";
+import { lookupGuard, shortcut, toolIcon } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
@@ -120,6 +120,7 @@ const slots = grouped
         button.innerHTML += '<b class="stock" id="grenade-count"></b>';
         button.setAttribute("aria-keyshortcuts", hotkey(GRENADE) + " G");
       }
+      button.insertAdjacentHTML("beforeend", lookupGuard);
       button.onclick = () => {
         if (!canPlay() || !isSlot(index)) return;
         if (!controls.available(index)) return guide(index);
@@ -157,7 +158,8 @@ function showReward(wave: number) {
     "</em></span>" +
     (controls.touch || bar?.pad.active
       ? ""
-      : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>");
+      : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>") +
+    lookupGuard;
   reward.hidden = false;
   sound.reward();
 }
@@ -1802,7 +1804,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       if (label.textContent !== hp) label.textContent = hp;
     }
   el("skip").hidden = !w.intermission || !canManage() || !active();
-  setText("skip", "Start wave " + (w.wave + 1));
+  setText("skip-label", "Start wave " + (w.wave + 1));
   if (room && active() && now - lastStep > 1500) {
     noticeUntil = 0;
     setText("notice", "Reconnecting…");

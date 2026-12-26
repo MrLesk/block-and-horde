@@ -19,6 +19,7 @@ import { ToolWheel } from "./tool-wheel.ts";
 import {
   groupIcon,
   groups,
+  lookupGuard,
   pickerIcon,
   nextIcon,
   rows,
@@ -79,6 +80,7 @@ export class ActionBar {
       '<button id="picker" aria-expanded="false" aria-controls="tool-wheel"><span class="tool-image"></span><span id="item"></span>' +
       '<span id="quantity"><span id="resource"></span><span id="amount"></span></span>' +
       pickerIcon +
+      lookupGuard +
       "</button></div>" +
       '<div id="action-row" role="group"></div>';
     el("touchbuild").hidden = el("salvage").hidden = el("guide").hidden = true;
@@ -336,7 +338,7 @@ export class ActionBar {
             : name !== group
               ? "B"
               : "";
-      tab.innerHTML = groupIcon[name] + name + (touch ? "" : key(hot));
+      tab.innerHTML = groupIcon[name] + name + (touch ? "" : key(hot)) + lookupGuard;
       tab.setAttribute("aria-pressed", String(name === group));
       tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
     });
@@ -373,7 +375,8 @@ export class ActionBar {
         '<span class="tool-count">' +
         cost +
         "</span>" +
-        (locked ? icon("lock") : "");
+        (locked ? icon("lock") : "") +
+        lookupGuard;
       this.counts[i] = b.querySelector(".tool-count")!;
       if (!wheel) b.removeAttribute("style");
     });
