@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CY, WALK_STEP, coord } from "../src/game.ts";
+import { CY, WALK_STEP, coord, toolbar } from "../src/game.ts";
 
 export async function checkKeyboard(a) {
   const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
@@ -90,11 +90,12 @@ export async function checkKeyboard(a) {
   assert.equal((await command()).dy, 1);
   await a.keyboard.up("ArrowDown");
   assert.equal((await command()).dy, 0);
-  // The desktop inventory leaves the center open for aiming. All ten
+  // The desktop inventory leaves the center open for aiming. All
   // targets stay clickable and clear of the active ammo and key hints.
   const original = a.viewportSize();
   for (const [width, height] of [
     [1280, 720],
+    [1141, 715],
     [960, 550],
     [720, 480],
   ]) {
@@ -110,6 +111,7 @@ export async function checkKeyboard(a) {
       return {
         aligned: left.top === right.top && left.top === stock.top && left.height <= 74,
         separate: left.right < stock.left && stock.right < right.left && right.right <= innerWidth,
+        fits: document.getElementById("guide").scrollWidth <= rect("guide").width,
         targets: [...document.querySelectorAll("#slots button")].filter((button) => {
           const b = button.getBoundingClientRect();
           return (
@@ -120,7 +122,11 @@ export async function checkKeyboard(a) {
         }).length,
       };
     });
-    assert.deepEqual(fit, { aligned: true, separate: true, targets: 10 }, "desktop inventory at " + width);
+    assert.deepEqual(
+      fit,
+      { aligned: true, separate: true, fits: true, targets: toolbar.length },
+      "desktop inventory at " + width,
+    );
   }
   await a.setViewportSize(original);
   await a.evaluate(() => lab.launch());

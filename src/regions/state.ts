@@ -13,6 +13,7 @@ import {
   type World,
   type Zombie,
   type BlastKind,
+  type Flame,
 } from "../game.ts";
 import { mix } from "../areas.ts";
 import { Directory, contains, distance, size } from "./layout.ts";
@@ -87,6 +88,7 @@ export type Action =
   | { k: "rocket"; r: Rocket; tick: number }
   | { k: "ray"; ray: Ray }
   | { k: "impact"; z: number; x: number; y: number; who: number; gun: Gun; ux: number; uy: number }
+  | { k: "flame"; flame: Flame }
   | { k: "blast"; token: number; hit: Impact; kind: BlastKind; friendlyFire: boolean }
   | { k: "award"; who: number; gift: Gift }
   | { k: "offer"; cell: number; lucky: boolean; tier: number }

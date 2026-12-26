@@ -19,6 +19,7 @@ import {
   BAZOOKA,
   BLAST_WALL,
   MINIGUN,
+  FLAMETHROWER,
   PULSE,
   coord,
   equipment,
@@ -48,6 +49,7 @@ import { Motion } from "./motion.ts";
 import { badges, type Badge, type Path } from "./connection.ts";
 import { drawArc, drawBurst, drawFlight, drawMarker, drawRocket } from "./grenade-effects.ts";
 import { drawCrates } from "./loot.ts";
+import { drawFlame, FLAME_MS, type FlameTrail } from "./flame-effects.ts";
 
 declare const __TEST__: boolean;
 
@@ -221,7 +223,7 @@ const splashes = Array.from({ length: 10 }, (_, i) => {
   return c.canvas;
 });
 type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number };
-type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun };
+type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun; flame?: FlameTrail };
 type Float = { x: number; y: number; color: string; msg: string; start: number };
 type Burst = { x: number; y: number; start: number };
 type Tumble = Burst & { dx: number; dy: number; kind: number };
@@ -394,7 +396,8 @@ export class Arena {
         y: y - 8 + tip.y,
         tx: e.tx!,
         ty: e.ty! - 8,
-        end: now + 82,
+        end: now + (e.gun === FLAMETHROWER ? FLAME_MS : 82),
+        flame: e.gun === FLAMETHROWER ? { x, y, ux: dx / len, uy: dy / len } : undefined,
       });
       return;
     }
@@ -902,7 +905,14 @@ export class Arena {
     for (const r of w.rockets) drawRocket(c, r, Math.max(r.start, time));
     this.streaks = this.streaks.filter((f) => f.end > now);
     for (const f of this.streaks) {
-      c.globalAlpha = ((f.end - now) / 84) * (f.mine || !dense ? 1 : crowded ? 0.35 : 0.55);
+      const strength = f.mine || !dense ? 1 : crowded ? 0.35 : 0.55;
+      if (f.flame) {
+        const remaining = (f.end - now) / FLAME_MS;
+        c.globalAlpha = Math.min(1, 2 * remaining) * strength;
+        drawFlame(c, g, f.flame, f.x, f.y, 1 - remaining, this.reduced);
+        continue;
+      }
+      c.globalAlpha = ((f.end - now) / 84) * strength;
       c.beginPath();
       c.moveTo(f.x, f.y);
       c.lineTo(f.tx, f.ty);

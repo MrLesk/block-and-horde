@@ -64,7 +64,8 @@ export const PISTOL = 0,
   SPIKES = 6,
   BAZOOKA = 7,
   BLAST_WALL = 8,
-  MINIGUN = 9;
+  MINIGUN = 9,
+  FLAMETHROWER = 10;
 // "after" counts completed waves. The build break belongs to the reward.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
@@ -169,13 +170,44 @@ export const equipment = [
     crate: 84,
     shared: 10,
   },
+  {
+    name: "Flamethrower",
+    icon: "flamethrower",
+    after: 6,
+    tip: "Hits groups of zombies at close range",
+    manual: 3,
+    auto: 5,
+    damage: 1,
+    range: 8 * S,
+    coneSlope: 0.1,
+    stock: "fuel",
+    capacity: 90,
+    refill: 42,
+    crate: 48,
+    shared: 6,
+  },
 ] as const;
 export type Slot = Gun | Structure | typeof GRENADE;
-export type Gun = typeof PISTOL | typeof PULSE | typeof SHOTGUN | typeof BAZOOKA | typeof MINIGUN;
+export type Gun =
+  | typeof PISTOL
+  | typeof PULSE
+  | typeof SHOTGUN
+  | typeof BAZOOKA
+  | typeof MINIGUN
+  | typeof FLAMETHROWER;
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
 export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
 // Slot IDs stay stable in saved games and on the wire. This is the order players see.
-export const toolbar: readonly Slot[] = [PISTOL, PULSE, GRENADE, SHOTGUN, BAZOOKA, MINIGUN, ...defenseSlots];
+export const toolbar: readonly Slot[] = [
+  PISTOL,
+  PULSE,
+  GRENADE,
+  SHOTGUN,
+  BAZOOKA,
+  MINIGUN,
+  FLAMETHROWER,
+  ...defenseSlots,
+];
 export const isStructure = (slot?: Slot): slot is Structure =>
   slot !== undefined && "cost" in equipment[slot];
 export const isSlot = (value: unknown): value is Slot =>
@@ -343,6 +375,7 @@ export type Player = {
   shells: number;
   rockets: number;
   belt: number;
+  fuel: number;
   walk: number;
   revive: number;
   kills: number;
@@ -378,12 +411,13 @@ export type Grenade = { who: number; x: number; y: number; tx: number; ty: numbe
 export type Rocket = Grenade & { start: number };
 export type Crate = { x: number; y: number; end: number };
 // A Bloater's death uses the normal blast rules, including cross-area credit.
-export const GORE = 10;
+export const GORE = equipment.length;
 export type BlastKind = typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
 export const gore = { radius: 3 * S, damage: 3, wallDamage: 120 };
 export const playerDamage = (damage: number) => damage * 10;
 export const payload = (kind: BlastKind) => (kind === GORE ? gore : equipment[kind]);
 export type Impact = Pick<Grenade, "who" | "tx" | "ty">;
+export type Flame = { who: number; x: number; y: number; ux: number; uy: number; friendlyFire: boolean };
 export type Command = {
   slot?: Slot;
   dx: number;
@@ -585,6 +619,9 @@ export class Game {
       crates: [],
     };
     if (snapshot) {
+      for (const p of snapshot.players) {
+        p.fuel ??= equipment[FLAMETHROWER].capacity;
+      }
       for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
     } else {
@@ -688,6 +725,7 @@ export class Game {
       shells: equipment[SHOTGUN].capacity,
       rockets: equipment[BAZOOKA].capacity,
       belt: equipment[MINIGUN].capacity,
+      fuel: equipment[FLAMETHROWER].capacity,
       walk: 0,
       revive: 0,
       kills: 0,
@@ -997,6 +1035,9 @@ export class Game {
     for (const p of this.w.players) this.playerCounts[cell(p)]++;
   }
   protected nearby(x: number, y: number, r: number) {
+    return this.nearbyLocal(x, y, r);
+  }
+  private nearbyLocal(x: number, y: number, r: number) {
     if (!this.indexed) return this.w.zombies;
     const minX = Math.max(1, grid(x - r)),
       maxX = Math.min(COLS - 2, grid(x + r));
@@ -1063,11 +1104,12 @@ export class Game {
     let ax = c.ax,
       ay = c.ay;
     if (c.fire === 2) {
-      let nearest = AUTO_RANGE ** 2;
+      const range = gun === FLAMETHROWER ? equipment[FLAMETHROWER].range : AUTO_RANGE;
+      let nearest = range ** 2;
       ax = 0;
       ay = 0;
       let nearestId = Infinity;
-      for (const z of this.nearby(p.x, p.y, AUTO_RANGE)) {
+      for (const z of this.nearby(p.x, p.y, range)) {
         const dx = center(z, "x") - p.x,
           dy = center(z, "y") - p.y,
           d2 = dx * dx + dy * dy;
@@ -1108,6 +1150,20 @@ export class Game {
       (preview ?? this.events).push({ type: "fire", gun, x: p.x, y: p.y, tx, ty, who: p.id });
       return;
     }
+    if (gun === FLAMETHROWER) {
+      const { range } = equipment[FLAMETHROWER];
+      (preview ?? this.events).push({
+        type: "fire",
+        gun,
+        x: p.x,
+        y: p.y,
+        tx: p.x + ux * range,
+        ty: p.y + uy * range,
+        who: p.id,
+      });
+      if (!preview) this.spray({ who: p.id, x: p.x, y: p.y, ux, uy, friendlyFire: w.friendlyFire }, p);
+      return;
+    }
     this.shoot(p, gun, ux, uy, false, preview);
     if (gun === SHOTGUN) {
       // A fixed fan keeps every browser in sync without consuming spawn randomness.
@@ -1116,6 +1172,25 @@ export class Game {
         this.shoot(p, gun, (ux - spread * uy) / n, (uy + spread * ux) / n, true, preview);
       }
     }
+  }
+  protected spray(flame: Flame, owner?: Player) {
+    const { x, y, ux, uy, who, friendlyFire } = flame;
+    const { range, coneSlope, damage } = equipment[FLAMETHROWER];
+    const reaches = (tx: number, ty: number) => {
+      const dx = tx - x,
+        dy = ty - y,
+        along = dx * ux + dy * uy,
+        distance = dx * dx + dy * dy;
+      if (along <= 0 || distance > range ** 2 || Math.abs(dx * uy - dy * ux) > along * coneSlope)
+        return false;
+      const r = Math.sqrt(distance);
+      return this.ray(x, y, dx / r, dy / r, r) === r;
+    };
+    for (const z of this.nearbyLocal(x, y, range))
+      if (z.hp > 0 && reaches(center(z, "x"), center(z, "y"))) this.damageZombie(z, damage, owner, undefined, who);
+    if (friendlyFire)
+      for (const p of this.w.players)
+        if (p.id !== who && p.health && !p.inv && reaches(p.x, p.y)) this.hitPlayer(p, damage);
   }
   shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
     const max = this.ray(p.x, p.y, ux, uy, gun === SHOTGUN ? 150 : 380);
@@ -2079,6 +2154,8 @@ export function checksum(w: World) {
     add(p.shells);
     add(p.rockets);
     add(p.belt);
+    const fuel = p.fuel ?? equipment[FLAMETHROWER].capacity;
+    if (fuel !== equipment[FLAMETHROWER].capacity) add(fuel);
     add(p.walk);
     add(p.revive);
     add(p.kills);

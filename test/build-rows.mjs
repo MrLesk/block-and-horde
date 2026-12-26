@@ -54,13 +54,13 @@ export async function desktopRows(page) {
   await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
   assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), 2);
 
-  // With every item unlocked, buttons, number keys and cycling must agree.
+  // With every item unlocked, buttons, hotkeys and cycling must agree.
   await page.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 6, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 7, intermission: 0, spawning: 1, countdown: 99999 });
     lab.game.w.players[0].shells = 1;
   });
-  await page.locator('#weapons [data-slot="9"]:not(.locked)').waitFor();
+  await page.locator('#weapons [data-slot="10"]:not(.locked)').waitFor();
   const names = [
     "Pistol",
     "Pulse",
@@ -68,6 +68,7 @@ export async function desktopRows(page) {
     "Shotgun",
     "Bazooka",
     "Minigun",
+    "Flamethrower",
     "Barricade",
     "Fortified wall",
     "Spike wall",
@@ -75,7 +76,7 @@ export async function desktopRows(page) {
   ];
   const selected = () => page.locator("#item").textContent();
   for (const [i, name] of names.entries()) {
-    await page.keyboard.press(String((i + 1) % 10));
+    await page.keyboard.press("123456f7890"[i]);
     assert.equal(await selected(), name);
   }
   for (const name of names) {
@@ -94,5 +95,5 @@ export async function desktopRows(page) {
     [1, 1, 0, 5, 180],
   );
   await page.evaluate(() => lab.launch());
-  console.log("Desktop drag, right-drag, interruption, all ten slots and shotgun fallback passed");
+  console.log("Desktop drag, right-drag, interruption, all eleven slots and shotgun fallback passed");
 }

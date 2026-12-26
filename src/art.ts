@@ -50,6 +50,13 @@ const equipmentArt: Record<string, string> = {
     <path fill="#282137" d="M7 6h8v1H7zM7 9h8v1H7z"/>
     <path fill="#e59936" d="M2 9h4v3H5v1H3v-1H2zm7-5h2v7H9zm4 1h1v5h-1z"/>
     <path fill="#fff69f" d="M2 9h4v1H2zm7-5h2v2H9zm4 1h1v2h-1z"/>`,
+  flamethrower: `<path fill="#100f1c" d="M0 6h1V4h6v1h2V4h4v2h2V5h1v5h-3v1h-2v2H9v-2H7v3H4v-3H1V9H0z"/>
+    <path fill="#ad4837" d="M1 6h1V5h4v1h1v3H6v1H2V9H1z"/>
+    <path fill="#fe7949" d="M2 5h4v1H3v2H2zM5 8h1v1H5z"/>
+    <path fill="#f3bd4d" d="M3 5h1v5H3zM14 6h1v3h-1z"/>
+    <path fill="#72859b" d="M7 6h3V5h2v2h2v2H7zM5 11h1v2H5zm5 0h1v1h-1z"/>
+    <path fill="#d0dae2" d="M8 6h2V5h2v1h-1v1H8z"/>
+    <path fill="#fff1ba" d="M14 6h1v1h-1z"/>`,
   grenade: `<path fill="#100f1c" d="M5 0h6v1h2v1h1v3h-2v1h1v2h1v5h-2v2h-2v1H5v-1H3v-2H2v-2H1V7h1V5h2V4h1z"/>
     <path fill="#829998" d="M6 1h5v1h2v2h-1V3H9v2H6z"/>
     <path fill="#f3eed1" d="M6 1h4v1H6z"/>

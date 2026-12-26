@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { CX, CY } from "../src/game.ts";
+import { CX, CY, FLAMETHROWER, toolbar } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
-// Exercise later unlocks in the test build without waiting through five waves.
+// Exercise later unlocks in the test build without waiting through every wave.
 export async function checkTouchActions(browser) {
   const server = await serve({ port: 0, test: true });
   const page = await browser.newPage({
@@ -86,9 +86,9 @@ export async function checkTouchActions(browser) {
     const opening = await layout();
     assert.deepEqual(
       opening.map(([id]) => id),
-      [0, 1, 4, 5, 7, 9, 2, 3, 6, 8],
+      toolbar,
     );
-    assert.equal(await page.locator("#weapons .locked").count(), 3);
+    assert.equal(await page.locator("#weapons .locked").count(), 4);
     assert.equal(await page.locator("#defenses .locked").count(), 2);
     await pick(5);
     await hint("Shotgun unlocks after wave 1");
@@ -118,7 +118,7 @@ export async function checkTouchActions(browser) {
     assert.equal(await page.locator("#hud.build-time #number").textContent(), "Build time");
     assert.equal(await page.locator("#left").textContent(), "Wave 2 in 10s");
     assert.deepEqual(await layout(), opening);
-    assert.equal(await page.locator("#weapons .locked").count(), 2);
+    assert.equal(await page.locator("#weapons .locked").count(), 3);
     assert.deepEqual(await center("#stick"), stick);
     assert.deepEqual(await center("#attack", 2), attack);
     const moving = await preview();
@@ -288,11 +288,14 @@ export async function checkTouchActions(browser) {
     }
 
     await page.evaluate(() => {
-      Object.assign(lab.game.w, { wave: 6, intermission: 0, spawning: 1, countdown: 99999 });
+      Object.assign(lab.game.w, { wave: 7, intermission: 0, spawning: 1, countdown: 99999 });
     });
-    await page.locator('#weapons [data-slot="9"]:not(.locked)').waitFor();
+    await page.locator('#weapons [data-slot="' + FLAMETHROWER + '"]:not(.locked)').waitFor();
     assert.deepEqual(await layout(), opening);
     assert.equal(await page.locator("#slots .locked").count(), 0);
+    await pick(FLAMETHROWER);
+    assert.equal(await page.locator("#item").textContent(), "Flamethrower");
+    assert.equal(await page.locator("#amount").textContent(), "90 / 90");
     await pick(3);
     for (const [width, height] of [
       [320, 568],
@@ -315,12 +318,10 @@ export async function checkTouchActions(browser) {
             for (const y of [r.top + 1, r.bottom - 1])
               if (document.elementFromPoint(x, y)?.closest("button") !== slot) failed.push(slot.title);
         }
-        const rows = ["#weapons", "#defenses"].map((id) =>
-          [...document.querySelectorAll(id + " button")].map((btn) => btn.getBoundingClientRect()),
-        );
-        if (rows[0].length !== 6 || rows[1].length !== 4 || rows[0][0].bottom > rows[1][0].top)
+        const slots = [...document.querySelectorAll("#slots button")].map((b) => b.getBoundingClientRect());
+        const columns = slots.findIndex((r) => r.top >= slots[0].bottom);
+        if (![6, 7].includes(columns) || slots.some((r, i) => r.y !== slots[i < columns ? 0 : columns].y))
           failed.push("wrong equipment rows");
-        for (const row of rows) if (row.some((r) => r.y !== row[0].y)) failed.push("wrapped equipment");
         const label = document.querySelector("#selected");
         if (label.scrollWidth > label.clientWidth + 1) failed.push("clipped name or supply");
         return failed;
@@ -460,7 +461,7 @@ export async function checkTouchActions(browser) {
     await neutral();
     const refilled = await stock();
     await page.evaluate(() => document.querySelector("#skip").click());
-    await page.waitForFunction(() => lab.game.w.wave === 7);
+    await page.waitForFunction(() => lab.game.w.wave === 8);
     await lift();
     await settle();
     await neutral();

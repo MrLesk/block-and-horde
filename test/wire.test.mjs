@@ -10,6 +10,8 @@ import {
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
+  FLAMETHROWER,
+  equipment,
   terrain,
   COLS,
   ROWS,
@@ -20,6 +22,7 @@ import { Prediction } from "../src/prediction.ts";
 
 test("input round trips at full movement, aim, slot and sequence precision", () => {
   for (let i = 0; i < 512; i++) {
+    const slot = i % (equipment.length + 1);
     const cmd = {
       dx: (i % 3) - 1,
       dy: (Math.floor(i / 3) % 3) - 1,
@@ -28,7 +31,7 @@ test("input round trips at full movement, aim, slot and sequence precision", () 
       action: (i >> 3) % 4,
       fire: (i >> 5) % 3,
       sample: (65534 + i) & 65535,
-      ...(i % 11 < 10 ? { slot: i % 11 } : {}),
+      ...(slot < equipment.length ? { slot } : {}),
     };
     const bytes = encodeInput(cmd);
     assert.equal(bytes.length, 8);
@@ -54,7 +57,7 @@ test("binary frames handle holds, one-shot taps, dropped inputs, admission, rese
         dx: 1,
         fire: 1,
         action: tick % 4,
-        slot: tick % 10,
+        slot: tick % equipment.length,
         sample: (tick - 5) & 65535,
       };
     }
@@ -111,7 +114,7 @@ test("prediction replays only unacknowledged movement and never changes the conf
   assert.equal(pred.visual(50), undefined);
 });
 test("predicted shots show once and cannot spend real ammo, damage a mob or create a projectile", () => {
-  for (const slot of [PULSE, SHOTGUN, BAZOOKA, MINIGUN]) {
+  for (const slot of [PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER]) {
     const g = new Game([1, 2]),
       p = g.w.players[1],
       pred = new Prediction(),

@@ -4,7 +4,9 @@ import { type Effect, type Player, COLS, ROWS, W, H } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, writeRow, readRows, type Rows } from "./codec.ts";
 import {
+  AMMO_START,
   CAMERA_FIELDS,
+  EXTRA_AMMO,
   PLAYER_FIELDS,
   player,
   valid,
@@ -243,24 +245,26 @@ export class VisualSender {
   private rescue?: Rescue;
   encode(tag: number, c: CameraSample) {
     const t = Math.max(this.tick, c.tick);
-    // Reserve the low bits for a changed rescue marker and the local
-    // throw. Normal movement costs no additional bytes in combat.
+    // Reserve the low bits for a changed rescue marker, a local throw and
+    // non-default ammo. A player with locked weapons pays no extra bytes.
     // After landing only the simulation needs to remember who hit us.
     const impact = c.me[PLAYER_FIELDS];
     const airborne = impact && readKnock(impact).age < charge.throwSteps.length;
+    const ammo = EXTRA_AMMO.some((initial, i) => c.me[AMMO_START + i] !== initial);
     const changed =
       c.rescue?.id !== this.rescue?.id || c.rescue?.x !== this.rescue?.x || c.rescue?.y !== this.rescue?.y;
     const out = new Writer(256)
       .byte(tag)
       .uint(t)
       .uint(c.wave)
-      .uint(4 * c.rest + (airborne ? 2 : 0) + Number(changed));
+      .uint(8 * c.rest + (ammo ? 4 : 0) + (airborne ? 2 : 0) + Number(changed));
     if (changed) {
       this.rescue = c.rescue;
       out.uint(c.rescue?.id ?? 0);
       if (c.rescue) out.uint(c.rescue.x).uint(c.rescue.y);
     }
-    for (let i = 0; i < CAMERA_FIELDS; i++) out.int(c.me[i]);
+    for (let i = 0; i < AMMO_START; i++) out.int(c.me[i]);
+    if (ammo) for (let i = AMMO_START; i < CAMERA_FIELDS; i++) out.uint(c.me[i]);
     if (airborne) out.uint(impact);
     // Live players pay no extra bytes. The local row stays the viewer's
     // own, including during a revive far away from the spectated player.
@@ -365,13 +369,14 @@ export class VisualReceiver {
     if (t < this.tick) throw Error("View went backwards");
     this.wave = r.uint();
     const rest = r.uint();
-    this.rest = Math.floor(rest / 4);
+    this.rest = Math.floor(rest / 8);
     if (rest % 2) {
       const id = r.uint(0xffffffff);
       if (id === this.id) throw Error("Invalid rescue target");
       this.rescue = id ? { id, x: r.uint(W - 1), y: r.uint(H - 1) } : undefined;
     }
-    const row = Array.from({ length: CAMERA_FIELDS }, () => r.int());
+    const row = Array.from({ length: AMMO_START }, () => r.int());
+    for (const initial of EXTRA_AMMO) row.push(rest & 4 ? r.uint() : initial);
     row.push(0);
     if (rest & 2) row.push(r.uint());
     valid(this.id * 8, row);

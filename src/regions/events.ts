@@ -39,6 +39,7 @@ const kinds = [
   "checked",
   "end",
   "crash",
+  "flame",
 ] as const satisfies readonly Action["k"][];
 const maxCell = COLS * ROWS - 1;
 function writeProject(b: Writer, p: Project) {
@@ -148,6 +149,11 @@ function writeAction(b: Writer, op: Action) {
     case "impact":
       b.uint(op.z).uint(op.x).uint(op.y).uint(op.who).byte(op.gun).float(op.ux).float(op.uy);
       break;
+    case "flame": {
+      const { who, x, y, ux, uy, friendlyFire } = op.flame;
+      b.uint(who).uint(x).uint(y).float(ux).float(uy).byte(+friendlyFire);
+      break;
+    }
     case "award":
       b.uint(op.who);
       writeGift(b, op.gift);
@@ -311,6 +317,16 @@ function readAction(r: Reader): Action {
         ux: axis(r),
         uy: axis(r),
       };
+    case "flame": {
+      const who = r.uint(0xffffffff),
+        x = r.uint(W - 1),
+        y = r.uint(H - 1),
+        ux = axis(r),
+        uy = axis(r),
+        friendlyFire = !!r.uint(1);
+      if (Math.abs(ux * ux + uy * uy - 1) > 1e-6) throw Error("Invalid flame direction");
+      return { k, flame: { who, x, y, ux, uy, friendlyFire } };
+    }
     case "award":
       return { k, who: r.uint(0xffffffff), gift: readGift(r) };
     case "count":

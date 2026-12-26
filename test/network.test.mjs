@@ -7,6 +7,7 @@ import {
   PULSE,
   SHOTGUN,
   MINIGUN,
+  FLAMETHROWER,
   BAZOOKA,
   checksum,
   checkpointHash,
@@ -335,7 +336,7 @@ test("indexed combat and compressed aiming agree with a full search in a crowded
   ref.indexCombat = () => {};
   const encoder = new StepEncoder(),
     decoder = new StepDecoder();
-  const guns = [PULSE, SHOTGUN, BAZOOKA, MINIGUN];
+  const guns = [PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER];
   for (let tick = 1; tick <= 135; tick++) {
     const frame = {};
     for (const p of ref.w.players) {
@@ -343,7 +344,7 @@ test("indexed combat and compressed aiming agree with a full search in a crowded
         angle = (id * 31 + tick) * 0.14;
       frame[id] = {
         ...idle(),
-        slot: guns[id % 4],
+        slot: guns[id % guns.length],
         dx: ((id + tick) % 3) - 1,
         dy: ((id * 2 + tick) % 3) - 1,
         ax: Math.round(Math.cos(angle) * 280),

@@ -1,6 +1,7 @@
 import {
   BARRICADE,
   BAZOOKA,
+  FLAMETHROWER,
   GRENADE,
   PISTOL,
   cooldownStep,
@@ -23,6 +24,20 @@ import { Arena } from "./render.ts";
 import { unlock } from "./audio.ts";
 
 type Point = { x: number; y: number };
+// Keep the original number keys for defenses as new weapons join the toolbar.
+const letters = new Map<number, string>([[FLAMETHROWER, "F"]]);
+const numberedSlots = toolbar.filter((slot) => !letters.has(slot));
+export const hotkey = (slot: number) =>
+  letters.get(slot) ?? String((numberedSlots.findIndex((id) => id === slot) + 1) % 10);
+const gearKeys = new Map<string, Slot>();
+for (const slot of toolbar) {
+  const key = hotkey(slot);
+  if (letters.has(slot)) gearKeys.set("Key" + key, slot);
+  else {
+    gearKeys.set("Digit" + key, slot);
+    gearKeys.set("Numpad" + key, slot);
+  }
+}
 
 // A browser or OS shortcut can swallow keyup. A fresh reversal must retire
 // both aliases of the previous direction, even after the new key is lifted.
@@ -354,12 +369,10 @@ export class Controls {
       if (reverse) for (const key of reverse) this.keys.delete(key);
       if (reverse || e.code === "Space") this.keys.add(e.code);
       unlock();
-      if (/^(Digit|Numpad)[0-9]$/.test(e.code)) {
-        const slot = toolbar[(Number(e.code.slice(-1)) + 9) % 10];
-        if (isSlot(slot)) {
-          this.select(slot);
-          change(slot);
-        }
+      const slot = gearKeys.get(e.code);
+      if (slot !== undefined) {
+        this.select(slot);
+        change(slot);
         return;
       }
       switch (e.code) {

@@ -155,9 +155,9 @@ try {
       .evaluateAll((buttons) =>
         buttons.map((b) => [b.querySelector("span").textContent, b.getAttribute("aria-keyshortcuts")]),
       ),
-    [..."1234567890"].map((key) => [key, key === "3" ? "3 G" : key]),
+    [..."123456F7890"].map((key) => [key, key === "3" ? "3 G" : key]),
   );
-  for (const key of ["4", "5", "6", "9", "0"]) await a.keyboard.press(key);
+  for (const key of ["4", "5", "6", "f", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
   for (const [key, slot] of [
     ["1", 0],
@@ -530,6 +530,12 @@ try {
   await selected(b, "Spike wall", "4 planks");
   await b.keyboard.press("KeyB");
   await selected(b, "Bazooka", "4 / 5");
+  await b.keyboard.press("KeyF");
+  await selected(b, "Flamethrower", "90 / 90");
+  await b.waitForFunction(() => lab.game.w.players[1].cool === 0);
+  await b.mouse.click(820, 350);
+  await a.waitForFunction(() => lab.game.w.players[1].fuel < 90);
+  await b.waitForFunction(() => parseInt(document.querySelector("#amount").textContent) < 90);
   await a.keyboard.press("Escape");
   await view(b, "waiting");
   await same(a, b);

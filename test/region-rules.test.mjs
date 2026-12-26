@@ -18,6 +18,7 @@ import {
   FORTIFIED,
   PULSE,
   GRENADE,
+  FLAMETHROWER,
 } from "../src/game.ts";
 import { Directory } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
@@ -267,6 +268,28 @@ test("an isolated long shot resolves in distance order across three authorities"
       w.zombies.map((z) => z.x),
       [75, 57],
     );
+    h.step({}, true);
+  }
+});
+
+test("a flamethrower volley hits both areas once and credits its shooter after recovery", () => {
+  const h = setup((w) => {
+    w.wave = 7;
+    w.friendlyFire = true;
+    fighter(w.players[0], 39, 30);
+    fighter(w.players[1], 43, 30);
+    zombie(w, 41, 30);
+    zombie(w, 43, 30);
+    zombie(w, 44, 30, 2);
+  });
+  h.step({ 1: { ...idle(), slot: FLAMETHROWER, ax: 120, fire: 1 } }, true);
+  for (let i = 0; i < 6; i++) {
+    const w = h.recovered();
+    assert.equal(w.kills, 2);
+    assert.equal(w.players[0].kills, 2);
+    assert.equal(w.players[0].fuel, equipment[FLAMETHROWER].capacity - 1);
+    assert.equal(w.players[1].health, 90);
+    assert.equal(w.zombies.find((z) => z.x === 44).hp, 1);
     h.step({}, true);
   }
 });

@@ -6,6 +6,7 @@ import {
   BAZOOKA,
   CLEAR_PLANKS,
   CRATE_TICKS,
+  FLAMETHROWER,
   GRENADE,
   HZ,
   KILLS_PER_PLANK,
@@ -48,7 +49,7 @@ import { resultRow, type ResultRow } from "./match.ts";
 import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
-import { Controls } from "./controls.ts";
+import { Controls, hotkey } from "./controls.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
@@ -91,7 +92,6 @@ for (const area of [el("slots"), el("mobile"), el("spectate")]) {
     { passive: false },
   );
 }
-const hotkey = (slot: number) => String((toolbar.findIndex((id) => id === slot) + 1) % 10);
 const slots = equipment.map((item, index) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -117,7 +117,9 @@ const slots = equipment.map((item, index) => {
   };
   return button;
 });
-for (const slot of toolbar) el(isStructure(slot) ? "defenses" : "weapons").append(slots[slot]);
+const weapons = el("weapons");
+for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
+el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
 let rewardSlot = -1;
 const reward = el("unlock");
 reward.onclick = () => slots[rewardSlot]?.click();
@@ -440,7 +442,7 @@ function guide(attempt?: Slot) {
   });
   if (slot === rewardSlot) reward.hidden = true;
   setText("item", equipment[slot].name);
-  setText("resource", isStructure(slot) ? "Cost" : "Ammo");
+  setText("resource", isStructure(slot) ? "Cost" : slot === FLAMETHROWER ? "Fuel" : "Ammo");
   el("amount").classList.toggle("infinite", slot === PISTOL);
   const player = game?.w.players.find((p) => p.id === own());
   if (game && player) supply(player);
@@ -501,7 +503,7 @@ function how() {
       (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
       (touch
         ? line("Switch item", "Tap a slot")
-        : line("Weapons", keys("1–6")) +
+        : line("Weapons", keys("1–6", hotkey(FLAMETHROWER))) +
           line("Defenses", keys("7–9", "0")) +
           line("Cycle items", "Mouse wheel")) +
       line(

@@ -44,6 +44,7 @@ const fields = {
     packs: 0,
     rapid: 0,
     lastBite: 0,
+    fuel: 0,
     knockback: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0, charge: 0 },
@@ -156,6 +157,7 @@ export function unpackWorld(packed: Snapshot): World | undefined {
   for (const p of result.players) {
     if (p.id < 1 || p.id > 0xffffffff || ids.has(p.id) || !isSlot(p.slot) || !isGun(p.gun)) return;
     if (p.lastBite !== undefined && (!p.inv || p.lastBite < 1 || p.lastBite >= charge.damage)) return;
+    if (p.fuel < 0) return;
     ids.add(p.id);
   }
   if (

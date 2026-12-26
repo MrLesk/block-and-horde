@@ -133,6 +133,7 @@ function visibleRows(rows: Rows | undefined, seats: Map<number, number>, target:
       0,
       0,
       0,
+      0,
     ]);
   }
   return out ?? rows;

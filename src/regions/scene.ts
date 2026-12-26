@@ -17,6 +17,7 @@ import {
   S,
   grid,
   rocketPoint,
+  equipment,
   isSlot,
   isStructure,
   variants,
@@ -25,6 +26,7 @@ import {
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
+  FLAMETHROWER,
   GRENADE,
   type World,
   type Effect,
@@ -110,6 +112,7 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.packs,
     p.built,
     p.looted,
+    p.fuel,
     p.lastBite ?? 0,
   ];
   if (p.knockback) row.push(knockCode(p.knockback));
@@ -153,7 +156,10 @@ export function picture(w: World, m: Data) {
 }
 // Only simulation and backup copies need the last bite. Movement
 // prediction never applies incoming damage, so cameras omit this tail.
-export const CAMERA_FIELDS = 23;
+// Omit the fuel count from camera updates while the tank is full.
+export const EXTRA_AMMO = [equipment[FLAMETHROWER].capacity] as const;
+export const AMMO_START = 23;
+export const CAMERA_FIELDS = AMMO_START + EXTRA_AMMO.length;
 export const PLAYER_FIELDS = CAMERA_FIELDS + 1;
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
@@ -186,7 +192,8 @@ export function valid(k: number, a: number[]) {
       a[21] < 0 ||
       a[22] < 0 ||
       a[23] < 0 ||
-      a[23] >= charge.damage ||
+      a[CAMERA_FIELDS] < 0 ||
+      a[CAMERA_FIELDS] >= charge.damage ||
       (a[PLAYER_FIELDS] && !validKnock(a[PLAYER_FIELDS])) ||
       a[9] === GRENADE
     )
@@ -243,8 +250,9 @@ export function player(id: number, a: number[], tick: number): Player {
     packs: a[20],
     built: a[21],
     looted: a[22],
+    fuel: a[23],
   };
-  if (a[23]) p.lastBite = a[23];
+  if (a[CAMERA_FIELDS]) p.lastBite = a[CAMERA_FIELDS];
   if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
   if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
   return p;
@@ -361,6 +369,7 @@ export const initial: RowTemplate = {
         a[21] ||
         a[22] ||
         a[23] ||
+        a[CAMERA_FIELDS] ||
         a[3] !== -1 ||
         a[7] ||
         a[10] ||
@@ -524,7 +533,7 @@ const names: Effect["type"][] = [
 // across the whole arena can use the same five coordinate bytes. Zombie hits
 // land at the center of a tile. Reserve 15 for the general form, including
 // any future effect with a longer trail, a subtitle or an off-grid hit.
-const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
+const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER];
 const EXTENDED = 15;
 // Hit and kill code 7 are free. Colossus hits are between tiles and always use
 // extended coordinates. A wall slam only needs the impacted tile.

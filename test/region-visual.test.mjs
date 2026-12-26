@@ -32,6 +32,8 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       p.walk = (p.walk + 1) % 24;
       p.face = t % 36 < 18 ? 1 : -1;
       p.inv = Math.max(0, p.inv - 1);
+      if (t === 6) p.fuel = 0;
+      if (t === 7) p.fuel = 250;
       if (t === 45 && p.id === 7) {
         p.health = 0;
         p.revive = 10;
@@ -74,6 +76,7 @@ test("only the holder receives full inventory, the rest arrive as precise visual
     );
     for (const p of view.players.slice(1)) {
       assert.equal(p.ammo, 0);
+      assert.equal(p.fuel, 0);
       const full = w.players[p.id - 1];
       for (const field of ["x", "y", "health", "revive", "walk", "face", "inv", "slot", "gun"])
         assert.equal(p[field], full[field]);
@@ -579,7 +582,7 @@ test("public player pages retain border generation and facing without dropping a
       assert.deepEqual(rows.get(id), b);
       return w.length;
     };
-  const before = [345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0, 0];
+  const before = [345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0, 0, 0];
   assert.ok(encode(undefined, before) < 18);
   for (const face of [-1, 1])
     for (const dx of [-3, 0, 3])
@@ -590,9 +593,9 @@ test("public player pages retain border generation and facing without dropping a
         after[2] = (after[2] + n) % 24;
         after[4] = face;
         assert.ok(encode(before, after) <= 3);
-        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23]) {
+        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24]) {
           const privateRow = after.slice();
-          privateRow[k] = k === 23 ? 10 : 501;
+          privateRow[k] = k === 24 ? 10 : 501;
           assert.ok(encode(undefined, privateRow) > 18);
           encode(before, privateRow);
           encode(privateRow, after);

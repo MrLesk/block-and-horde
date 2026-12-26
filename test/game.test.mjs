@@ -28,6 +28,7 @@ import {
   BAZOOKA,
   BLAST_WALL,
   MINIGUN,
+  FLAMETHROWER,
   cleared,
   BARRICADE,
   FORTIFIED,
@@ -475,9 +476,9 @@ test("auto-fire waits for a target and can cover a builder with their last weapo
 test("no ammunition is spent during a break, even if the player holds fire", () => {
   const g = new Game();
   const p = g.w.players[0];
-  g.w.wave = 6;
+  g.w.wave = 7;
   g.w.intermission = 120;
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, GRENADE]) {
+  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, GRENADE]) {
     g.step({ 1: { ...idle(), slot, fire: 1, action: slot === GRENADE ? 3 : 0, ax: 120 } });
     const item = equipment[slot];
     if ("stock" in item) assert.equal(p[item.stock], item.capacity);
@@ -487,7 +488,7 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
 });
 
 test("manual fire is faster, Pulse hits harder and the minigun clears a line of walkers", () => {
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA]) {
+  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER]) {
     assert.ok(equipment[slot].manual < equipment[slot].auto);
   }
   for (const slot of [PISTOL, PULSE, MINIGUN]) {
@@ -931,7 +932,7 @@ test("each of 20 opening layouts can finish the wave without a stuck enemy", () 
 test("every clear unlocks one slot in the break, with no early access or carryover", () => {
   const g = new Game([1, 2]);
   const w = g.w;
-  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN]) {
+  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER]) {
     clear(g);
     const item = equipment[slot];
     assert.equal(cleared(w), item.after - 1);
@@ -941,10 +942,10 @@ test("every clear unlocks one slot in the break, with no early access or carryov
       ax: 48,
       ...("cost" in item ? { action: 1 } : { fire: 1 }),
     };
-    const wood = w.players[1].wood;
+    const refilled = Math.min(PLANK_LIMIT, w.players[1].wood + 6);
     g.step({ 2: cmd });
     assert.equal(w.players[1].slot, PISTOL);
-    assert.equal(w.players[1].wood, wood + 6);
+    assert.equal(w.players[1].wood, refilled);
     assert.equal(w.walls.length + w.rockets.length, 0);
     assert.ok(!g.events.some((e) => e.type === "fire"));
     assert.equal(cleared(w), item.after);
@@ -953,13 +954,14 @@ test("every clear unlocks one slot in the break, with no early access or carryov
     assert.equal(w.players[1].slot, slot);
     if ("cost" in item) {
       assert.equal(w.walls[0].kind, slot);
-      assert.equal(w.players[1].wood, wood + 6 - item.cost);
+      assert.equal(w.players[1].wood, refilled - item.cost);
     } else assert.equal(w.players[1][item.stock], item.capacity);
     g.step({}, true);
     assert.equal(cleared(w), item.after);
     g.step({ 2: { ...idle(), slot: PISTOL } });
   }
   g.addPlayer(3);
+  assert.equal(w.players[2].fuel, equipment[FLAMETHROWER].capacity);
   g.step({ 3: { ...idle(), slot: MINIGUN, fire: 1, ax: 100 } });
   assert.equal(w.players[2].belt, equipment[MINIGUN].capacity - 1);
   assert.equal(cleared(new Game().w), 0);
@@ -984,6 +986,51 @@ test("shotgun hits a fan, spends one shell, and leaves distant and friendly targ
   assert.equal(ally.health, 100);
   assert.equal(g.w.walls[0].hp, equipment[FORTIFIED].hp);
   verify(g);
+});
+
+test("the flamethrower uses one fuel to damage a close group and falls back to the minigun", () => {
+  const g = new Game([1, 2]);
+  clear(g);
+  g.w.wave = 7;
+  const [p, ally] = g.w.players;
+  Object.assign(p, { x: coord(CX), y: coord(CY) + 5, fuel: 1 });
+  Object.assign(ally, { x: coord(CX + 3), y: p.y, inv: 0 });
+  g.place(CX + 1, CY, FORTIFIED);
+  const inRange = [[5, 0], [6, 1], [7, 1]];
+  const safe = [[7, 0], [9, 0], [4, 1], [-3, 0]];
+  for (const [x, y] of [...inRange, ...safe]) zombie(g, CX + x, CY + y, 3, 2);
+  for (const z of g.w.zombies) z.delay = 50;
+  const scenery = CX + 6 + COLS * CY;
+  const prior = terrain[scenery];
+  terrain[scenery] = 1;
+  try {
+    g.step({ 1: { ...idle(), slot: FLAMETHROWER, fire: 1, ax: 120 } });
+  } finally {
+    terrain[scenery] = prior;
+  }
+  assert.deepEqual(g.w.zombies.map((z) => z.hp), [2, 2, 2, 3, 3, 3, 3]);
+  assert.equal(ally.health, 100);
+  assert.equal(g.w.walls[0].hp, equipment[FORTIFIED].hp);
+  assert.deepEqual([p.fuel, p.gun, p.slot, p.belt], [0, MINIGUN, MINIGUN, equipment[MINIGUN].capacity]);
+  assert.equal(g.events.filter((e) => e.type === "fire" && e.gun === FLAMETHROWER).length, 1);
+});
+
+test("flamethrower auto-fire waits until a zombie enters range", () => {
+  const g = new Game();
+  clear(g);
+  g.w.wave = 7;
+  const [p] = g.w.players;
+  const { range, capacity } = equipment[FLAMETHROWER];
+  zombie(g, CX + range / S + 1, CY);
+  g.w.zombies[0].delay = 50;
+  const command = { ...idle(), slot: FLAMETHROWER, fire: 2 };
+  g.step({ 1: command });
+  assert.equal(p.fuel, capacity);
+  assert.equal(p.kills, 0);
+  zombie(g, CX + 4, CY);
+  g.step({ 1: command });
+  assert.equal(p.fuel, capacity - 1);
+  assert.equal(p.kills, 1);
 });
 
 test("a spike wall takes wear, hurts its attacker once and credits its builder", () => {
@@ -1089,13 +1136,14 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     [SHOTGUN, PULSE],
     [BAZOOKA, SHOTGUN],
     [MINIGUN, BAZOOKA],
+    [FLAMETHROWER, MINIGUN],
   ]) {
     const g = new Game([1, 2]);
     clear(g);
     const w = g.w,
       [p, ally] = w.players;
     const item = equipment[slot];
-    w.wave = 6;
+    w.wave = 7;
     w.spawning = 1;
     w.countdown = 120;
     p[item.stock] = 1;
@@ -1103,7 +1151,7 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     assert.equal(p[item.stock], 0);
     assert.equal(p.slot, next);
     assert.equal(p.gun, next);
-    for (const ammo of ["ammo", "shells", "rockets", "belt", "grenades"]) {
+    for (const ammo of ["ammo", "shells", "rockets", "belt", "fuel", "grenades"]) {
       if (ammo !== item.stock) assert.equal(p[ammo], ally[ammo]);
     }
     assert.equal(ally[item.stock], item.capacity);

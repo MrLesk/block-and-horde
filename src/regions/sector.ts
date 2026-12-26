@@ -12,6 +12,7 @@ import {
   PULSE,
   SHOTGUN,
   MINIGUN,
+  FLAMETHROWER,
   CRATE_TICKS,
   coord,
   grid,
@@ -33,6 +34,7 @@ import {
   type Frame,
   type Effect,
   type Gun,
+  type Flame,
   type Impact,
 } from "../game.ts";
 import type { Sample } from "../wire.ts";
@@ -255,7 +257,13 @@ export class Sector extends Game {
     recordDrop(w, tier);
     this.mail.post(area, { k: "drop", cell, tier });
   }
-  damageZombie(z: Zombie, damage: number, owner: Player | undefined, burst?: Impact) {
+  damageZombie(
+    z: Zombie,
+    damage: number,
+    owner: Player | undefined,
+    burst?: Impact,
+    who = owner?.id ?? burst?.who ?? this.credit,
+  ) {
     if (z.hp <= 0) return;
     if (this.blast) {
       const ids = (this.m.blasts[z.id] ??= []);
@@ -263,7 +271,6 @@ export class Sector extends Game {
       ids.push(this.blast);
       if (ids.length > 16) ids.shift();
     }
-    const who = owner?.id ?? burst?.who ?? this.credit;
     super.damageZombie(z, damage, owner, burst, who);
     if (who && !owner) {
       if (z.hp <= 0) this.give(who, { k: "credit", n: 1 });
@@ -300,6 +307,14 @@ export class Sector extends Game {
     const visible = super.nearby(x, y, r);
     if (this.areaBlast || !this.boundaryZombies.length) return visible;
     return visible.concat(this.boundaryZombies);
+  }
+  protected spray(flame: Flame, owner?: Player) {
+    super.spray(flame, owner);
+    this.stats.shots++;
+    // Each area applies the same cone to its own targets.
+    this.nearbyAreas(flame.x, flame.y, equipment[FLAMETHROWER].range, (to) =>
+      this.mail.post(to, { k: "flame", flame }),
+    );
   }
   // Clip a hitscan ray at each border. Only the next intersected owner
   // receives the unspent part. The narrow read-only strip catches shots
@@ -590,6 +605,8 @@ export class Sector extends Game {
         return;
       case "impact":
         return this.hit(op);
+      case "flame":
+        return super.spray(op.flame, this.local(op.flame.who));
       case "blast":
         return this.detonate(op, true);
       case "offer":

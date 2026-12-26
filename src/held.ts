@@ -1,4 +1,4 @@
-import { equipment, PISTOL, type Slot } from "./game.ts";
+import { equipment, FLAMETHROWER, PISTOL, type Slot } from "./game.ts";
 import { surface } from "./scenery.ts";
 
 // The grip sits at (0,0). Paint at native scale once, then rotate the finished
@@ -85,6 +85,21 @@ function prepare(item: (typeof equipment)[number]) {
       ]);
       end = 23;
       break;
+    case "flamethrower":
+      pixels(-3, -6, [
+        "..########.............",
+        ".#fBfBffb#..####.......",
+        "#fByBffbb####wS#.....##",
+        "#fByBfbb#Sssss#######y#",
+        "#fByfbbb#siiiisssssi#B#",
+        ".#ByBBb##iiBBiiiiiii#y#",
+        "..#####.##ii###########",
+        "....#######b#..........",
+        "....#Bb#.#b#...........",
+        "....###..##............",
+      ]);
+      end = 20;
+      break;
     case "bazooka":
       pixels(-6, -5, [
         "###..........####.....###",
@@ -165,12 +180,13 @@ export function drawHeld(
 ) {
   const item = slot ?? PISTOL;
   const { image, end } = held[item];
-  const recoil = end && remaining > 78 ? (remaining > 105 ? 2 : 1) : 0;
+  const flash = end && item !== FLAMETHROWER;
+  const recoil = flash && remaining > 78 ? (remaining > 105 ? 2 : 1) : 0;
   c.save();
   c.translate(x + grip(item, angle), y - (dy > 0 ? 9 : 8));
   if (dx < 0) c.scale(-1, 1);
   c.rotate(Math.atan2(dy, Math.abs(dx)));
   c.drawImage(image, -8 - recoil, -9);
-  if (end && remaining > 105) c.drawImage(muzzle.canvas, end - recoil - 1, -4);
+  if (flash && remaining > 105) c.drawImage(muzzle.canvas, end - recoil - 1, -4);
   c.restore();
 }

@@ -100,6 +100,7 @@ try {
         if (item.icon === "barricade")
           assert.match(await page.textContent(".caption p"), /shots go over walls.*friendly fire on/i);
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
+        if (item.icon === "flamethrower") assert.match(await page.textContent(".caption span"), /Narrow cone, 8 tiles/);
         const art = await page.locator("#slots svg." + item.icon).innerHTML();
         assert.equal(await page.locator(".specimen svg").innerHTML(), art);
         assert.equal(await row.locator(".mini svg").innerHTML(), art);
@@ -139,11 +140,11 @@ try {
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.textContent(preview), "Pulse");
   // Hold a key past WebKit's history update limit, then close during another burst.
-  await page.evaluate(() => {
-    for (let i = 0; i < 128; i++) {
+  await page.evaluate((count) => {
+    for (let i = 0; i < count; i++) {
       document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", repeat: true }));
     }
-  });
+  }, 20 * (await page.locator("#field tbody tr").count()) + 2);
   assert.equal(await page.textContent(preview), "Shotgun");
   await page.waitForURL(/#guide\/weapons\/shotgun$/);
   await page.keyboard.press("ArrowDown");
