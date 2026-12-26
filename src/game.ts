@@ -51,9 +51,9 @@ const LASH_RANGE = 3 * S,
   SAFE_DISTANCE = 10,
   CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
 export const KILLS_PER_PLANK = 5,
-  PLANKS_PER_PLAYER = 24,
+  PLANKS_PER_PLAYER = 48,
   PLANK_LIMIT = 2 * PLANKS_PER_PLAYER,
-  CLEAR_PLANKS = 6,
+  CLEAR_PLANKS = 12,
   REVIVE_TICKS = 2 * HZ;
 export const PISTOL = 0,
   PULSE = 1,
@@ -84,8 +84,8 @@ export const equipment = [
     crate: 32,
     shared: 4,
   },
-  { name: "Barricade", icon: "barricade", after: 0, cost: 2, hp: WALL_HP, repair: 190, salvage: 1 },
-  { name: "Fortified wall", icon: "fortified", after: 0, cost: 5, hp: 1000, repair: 300, salvage: 2 },
+  { name: "Barricade", icon: "barricade", after: 0, cost: 2, hp: WALL_HP, salvage: 1 },
+  { name: "Fortified wall", icon: "fortified", after: 0, cost: 4, hp: 1000, salvage: 2 },
   {
     name: "Grenade",
     icon: "grenade",
@@ -123,9 +123,8 @@ export const equipment = [
     after: 2,
     tip: "Hurts zombies that attack it",
     cost: 4,
-    // Four planks must cost more than the kills a fresh block can earn.
-    hp: 56,
-    repair: 14,
+    // The tenth lone Walker earns the second repair plank but breaks the wall.
+    hp: 40,
     salvage: 2,
     damage: 1,
   },
@@ -152,7 +151,6 @@ export const equipment = [
     tip: "Zombie hits and blasts set it off",
     cost: 5,
     hp: 1,
-    repair: 0,
     salvage: 2,
     fuse: 9,
     radius: 5 * S,
@@ -222,6 +220,12 @@ export function hitLimit(gun: Gun) {
 }
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
 export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
+export function repairCost(item: (typeof equipment)[Structure]) {
+  return "fuse" in item ? 0 : item.cost / 2;
+}
+export function plankText(n: number) {
+  return n + (n === 1 ? " plank" : " planks");
+}
 // Slot IDs stay stable in saved games and on the wire. This is the order players see.
 export const toolbar: readonly Slot[] = [
   PISTOL,
@@ -541,6 +545,7 @@ export type Plan = {
   x: number;
   y: number;
   kind: Structure;
+  cost: number;
   existing?: Wall;
   error?: string;
 };
@@ -941,28 +946,28 @@ export class Game {
     const x = grid(p.x + c.ax),
       y = grid(p.y + c.ay);
     const kind = isStructure(c.slot) ? c.slot : BARRICADE;
-    const plan: Plan = { x, y, kind };
+    const plan: Plan = { x, y, kind, cost: 0 };
     if (equipment[kind].after > cleared(this.w)) return { ...plan, error: "Still locked" };
     if (!canReachBlock(p.x, p.y, x, y)) return { ...plan, error: "Out of reach" };
     const existing = this.barriers[idx(x, y)];
     if (existing) {
-      if (existing.fuse) return { ...existing, existing, error: "Already triggered" };
-      const error =
-        c.action === 2
-          ? existing.who && existing.who !== p.id
-            ? "Only the builder can salvage"
-            : undefined
-          : existing.hp >= equipment[existing.kind].hp
-            ? "Already repaired"
-            : p.wood < 1
-              ? "Need 1 plank"
-              : undefined;
-      return { ...existing, existing, error };
+      plan.existing = existing;
+      plan.kind = existing.kind;
+      if (existing.fuse) return { ...plan, error: "Already triggered" };
+      if (c.action === 2) {
+        if (existing.who && existing.who !== p.id) plan.error = "Only the builder can salvage";
+        return plan;
+      }
+      const item = equipment[existing.kind];
+      if (existing.hp >= item.hp) return { ...plan, error: "Already repaired" };
+      plan.cost = repairCost(item);
+    } else {
+      if (c.action === 2) return { ...plan, error: "Aim at a wall" };
+      plan.cost = equipment[kind].cost;
     }
-    if (c.action === 2) return { ...plan, error: "Aim at a wall" };
-    const cost = equipment[kind].cost;
-    if (p.wood < cost) return { ...plan, error: "Need " + cost + " planks" };
-    if (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)) return { ...plan, error: "Space blocked" };
+    if (p.wood < plan.cost) return { ...plan, error: "Need " + plankText(plan.cost) };
+    if (!existing && (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)))
+      return { ...plan, error: "Space blocked" };
     return plan;
   }
   build(p: Player, c: Command) {
@@ -970,23 +975,22 @@ export class Game {
     if (msg) this.events.push({ type: "error", x: p.x, y: p.y, who: p.id, msg });
   }
   construct(p: Builder, c: Command) {
-    const { x, y, kind, existing, error } = this.plan(p, c);
+    const { x, y, kind, cost, existing, error } = this.plan(p, c);
     const item = equipment[kind];
     const at = { x: coord(x), y: coord(y), who: p.id };
     if (error) return error;
+    p.wood -= cost;
     if (existing && c.action === 2) {
       this.remove(existing);
       p.wood += item.salvage;
       this.events.push({ ...at, type: "remove", msg: "+" + item.salvage });
     } else if (existing) {
-      existing.hp = Math.min(item.hp, existing.hp + item.repair);
-      p.wood--;
+      existing.hp = item.hp;
       this.events.push({ ...at, type: "repair" });
     } else {
       this.place(x, y, kind, p.id);
-      p.wood -= item.cost;
       p.built++;
-      this.events.push({ ...at, type: "place", msg: "-" + item.cost });
+      this.events.push({ ...at, type: "place", msg: "-" + cost });
     }
   }
   move(p: Player, c: Command) {
@@ -1479,7 +1483,7 @@ export class Game {
     const kills = w.kills - before,
       planks = (owner?.wood ?? 0) - wood;
     let msg = kills > 1 ? kills + " kills" : "";
-    if (planks) msg += (msg ? "   " : "") + "+" + planks + (planks === 1 ? " plank" : " planks");
+    if (planks) msg += (msg ? "   " : "") + "+" + plankText(planks);
     this.events.push({ type: "burst", x, y, who, radius, msg });
   }
   resolveExplosives() {

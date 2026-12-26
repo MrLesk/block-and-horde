@@ -7,6 +7,7 @@ import {
   idle,
   checksum,
   PULSE,
+  PLANKS_PER_PLAYER,
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
@@ -110,7 +111,7 @@ test("prediction replays only unacknowledged movement and never changes the conf
   pred.reconcile(g, p, b.sample, 42);
   assert.deepEqual(pred.player, p);
   pred.sample(g, p, { ...idle(), slot: 2, ax: 48, action: 1 }, () => {});
-  assert.equal(g.w.players[0].wood, 24);
+  assert.equal(g.w.players[0].wood, PLANKS_PER_PLAYER);
   pred.reset();
   assert.equal(pred.visual(50), undefined);
 });

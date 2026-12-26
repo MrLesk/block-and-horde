@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLS, ROWS, Game, FORTIFIED, coord, idle, checksum } from "../src/game.ts";
+import { COLS, ROWS, Game, FORTIFIED, PLANKS_PER_PLAYER, coord, idle, checksum } from "../src/game.ts";
 import { Directory, assign, areaBoundary } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
 import { splitWorld } from "../src/regions/state.ts";
@@ -122,7 +122,7 @@ test("the latest standby can complete a player handoff even if either leader van
       );
       assert.equal(w.players.length, 2);
       assert.equal(w.players[0].x, coord(41) + 5 + (t ? 3 : 0));
-      assert.ok(w.players.every((p) => p.wood === 24));
+      assert.ok(w.players.every((p) => p.wood === PLANKS_PER_PLAYER));
     }
     pending = next;
     acks = replies;
@@ -178,7 +178,7 @@ test("100 areas settle competing personal purchases and a refund after recovery"
     ],
   });
   const w = new Game([1, 2], 421).w;
-  for (const p of w.players) p.wood = 5;
+  for (const p of w.players) p.wood = 4;
   w.walls = [];
   for (const [i, p] of w.players.entries()) {
     p.x = coord(3);
@@ -206,7 +206,7 @@ test("100 areas settle competing personal purchases and a refund after recovery"
   const result = fold(d, snapshot, [1, 2]);
   assert.deepEqual(
     result.players.map((p) => p.wood),
-    [5, 0],
+    [4, 0],
   );
   assert.equal(result.walls.length, 1);
   assert.equal(result.walls[0].who, 2);

@@ -1,7 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BuildStroke } from "../src/build-stroke.ts";
-import { BARRICADE, FORTIFIED, Game, PISTOL, S, WALL_HP, CX, CY, coord, grid } from "../src/game.ts";
+import {
+  BARRICADE,
+  FORTIFIED,
+  Game,
+  PISTOL,
+  PLANKS_PER_PLAYER,
+  S,
+  WALL_HP,
+  CX,
+  CY,
+  coord,
+  grid,
+} from "../src/game.ts";
 
 const point = (x, y) => ({ x: coord(CX + x), y: coord(CY + y) });
 function paint(game, stroke) {
@@ -15,6 +27,25 @@ function paint(game, stroke) {
   }
   return tiles;
 }
+
+test("one player can build a full 7 by 7 perimeter during opening build time", () => {
+  const game = new Game();
+  const stroke = new BuildStroke();
+  const [player] = game.w.players;
+  for (const side of [-3, 3]) {
+    stroke.begin(BARRICADE, point(-3, side));
+    stroke.extend(point(3, side));
+    stroke.end();
+    assert.equal(paint(game, stroke).length, 7);
+    stroke.begin(BARRICADE, point(side, -2));
+    stroke.extend(point(side, 2));
+    stroke.end();
+    assert.equal(paint(game, stroke).length, 5);
+  }
+  assert.equal(game.w.wave, 0);
+  assert.equal(player.built, 24);
+  assert.equal(player.wood, 0);
+});
 
 test("fast swipes fill each tile once, including corners, before and after release", () => {
   const stroke = new BuildStroke(),
@@ -36,7 +67,7 @@ test("fast swipes fill each tile once, including corners, before and after relea
     [-2, -1],
     [-1, 0],
   ]);
-  assert.equal(game.w.players[0].wood, 8);
+  assert.equal(game.w.players[0].wood, PLANKS_PER_PLAYER - 8 * 2);
   assert.deepEqual(paint(game, stroke), []);
 });
 
@@ -54,19 +85,20 @@ test("crossing a damaged wall or a player skips that square and only an explicit
     [2, 0],
   ]);
   assert.equal(old.hp, 30);
-  assert.equal(game.w.players[0].wood, 18);
+  assert.equal(game.w.players[0].wood, PLANKS_PER_PLAYER - 3 * 2);
   stroke.end();
   stroke.begin(BARRICADE, point(-1, 0));
   assert.deepEqual(paint(game, stroke), [[-1, 0]]);
   stroke.extend(point(-1, 0));
   assert.deepEqual(paint(game, stroke), []);
-  assert.ok(old.hp > 30 && old.hp < WALL_HP);
-  assert.equal(game.w.players[0].wood, 17);
+  assert.equal(old.hp, WALL_HP);
+  assert.equal(game.w.players[0].wood, PLANKS_PER_PLAYER - 3 * 2 - 1);
 });
 
 test("a touch preview is free until dragged, and interruptions discard unplaced blocks", () => {
   const stroke = new BuildStroke(),
     game = new Game();
+  game.w.players[0].wood = 19; // One plank short of a fifth fortified wall.
   stroke.begin(FORTIFIED, point(-3, 2), true);
   assert.deepEqual(paint(game, stroke), []);
   stroke.extend(point(1, 2));
@@ -84,6 +116,6 @@ test("a touch preview is free until dragged, and interruptions discard unplaced 
     [2, 2],
     [3, 2],
   ]);
-  assert.equal(game.w.players[0].wood, 4);
+  assert.equal(game.w.players[0].wood, 3);
   assert.ok(game.w.walls.slice(-4).every((w) => w.kind === FORTIFIED));
 });

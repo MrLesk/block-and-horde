@@ -49,7 +49,7 @@ const fortifiedCamp = [
   ...camp,
 ];
 
-// Spend the opening 24 planks on a closed ring. Repair damaged blocks
+// Spend 24 of the starting planks on a closed ring. Repair damaged blocks
 // before adding spikes and blast walls outside the camp.
 function build(g, p) {
   const wall = g.w.wave && p.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;

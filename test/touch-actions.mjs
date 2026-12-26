@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CX, CY, FLAMETHROWER, SNIPER, toolbar } from "../src/game.ts";
+import { CX, CY, PLANKS_PER_PLAYER, FLAMETHROWER, SNIPER, WALL_HP, toolbar } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
@@ -62,17 +62,17 @@ export async function checkTouchActions(browser) {
     await settle();
     const target = await tileAt(page, 3, 2);
     await page.touchscreen.tap(target.x, target.y);
-    await page.waitForFunction(() => document.getElementById("blocks-2").textContent === "11");
+    await page.waitForFunction(() => document.getElementById("blocks-2").textContent === "23");
     assert.deepEqual(
       await page.evaluate(() => {
         const b = lab.game.w.walls.at(-1);
         return [b.x, b.y, lab.game.w.players[0].wood];
       }),
-      [CX + 3, CY + 2, 22],
+      [CX + 3, CY + 2, PLANKS_PER_PLAYER - 2],
     );
     await tap("#salvage");
     await page.touchscreen.tap(target.x, target.y);
-    await page.waitForFunction(() => lab.game.w.players[0].wood === 23);
+    await page.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 1);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => lab.launch());
     await settle();
@@ -214,7 +214,7 @@ export async function checkTouchActions(browser) {
     await pick(2);
     await hint("Tap to place · Hold to build a row");
     assert.equal(await page.locator("#turn").count(), 0);
-    assert.equal(await page.locator("#blocks-2").textContent(), "12");
+    assert.equal(await page.locator("#blocks-2").textContent(), "24");
     if (cdp) {
       // A wall follows the captured finger and commits only at the final position.
       const here = { id: 1, x: 195, y: 430 };
@@ -228,11 +228,11 @@ export async function checkTouchActions(browser) {
       const r = await lens.boundingBox();
       assert.ok(r.y + r.height < there.y - 32, "the preview stays above the thumb");
       assert.ok((await preview()).ax > 30);
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), 24);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER);
       await touch("touchCancel");
       await lens.waitFor({ state: "hidden" });
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), 24);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER);
       // A wall in preview at wave clear must not be built by the old finger.
       await touch("touchStart", there);
       await hint("Release to place");
@@ -284,7 +284,15 @@ export async function checkTouchActions(browser) {
       await settle();
       assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
       await neutral();
-      console.log("Touch single placement, hold and drag, backtracking and cancellation passed");
+      await page.evaluate(() => (lab.game.w.walls.at(-1).hp = 1));
+      await pick(3);
+      await touch("touchStart", to);
+      await hint("Release to repair · 1 plank");
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
+      await touch("touchEnd");
+      await page.waitForFunction((n) => lab.game.w.players[0].wood === n - 17, planks);
+      assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).hp), WALL_HP);
+      console.log("Touch placement, hold and drag, backtracking, cancellation and repair passed");
     }
 
     await page.evaluate(() => {

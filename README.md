@@ -130,7 +130,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
-- **Personal planks:** Each player starts with **24 planks** (max **48**), earns **1 plank for every 5 kills**, and gains **+6 planks** on wave clear. Anyone can repair a damaged wall for 1 plank; only a wall's builder can salvage it (starting walls have no owner).
+- **Personal planks:** Each player starts with **48 planks**, enough for **24 barricades**. Earn **12 planks per wave cleared** and **1 plank for every 5 kills** until you reach **96 planks**. Anyone can restore a damaged wall to full health for **half its build cost**. Only the builder can salvage it, except for starting walls, which have no owner.
 - **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, generous ammo for unlocked weapons (**stacks without a limit** and persists between waves), **shared bonus ammo for teammates**, and **5 seconds of 2x fire rate**.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Toggle music and SFX independently in the top bar or pause menu.
@@ -172,9 +172,9 @@ Everyone unlocks new slots together as waves are cleared (late joiners receive t
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
 | `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
-| `7` | Start | **Barricade** | 2 planks, 360 HP, repairs +190, salvages 1 plank. |
-| `8` | Start | **Fortified wall** | 5 planks, 1,000 HP, repairs +300, salvages 2 planks. |
-| `9` | Wave 2 | **Spike wall** | 4 planks, 56 HP, repairs +14, deals 1 dmg back per zombie hit, salvages 2 planks. |
+| `7` | Start | **Barricade** | 360 HP. Build for 2 planks, repair for 1, salvage for 1. |
+| `8` | Start | **Fortified wall** | 1,000 HP. Build for 4 planks, repair for 2, salvage for 2. |
+| `9` | Wave 2 | **Spike wall** | 40 HP. Build for 4 planks, repair for 2, salvage for 2. Deals 1 damage to each attacker per hit. |
 | `0` | Wave 4 | **Blast wall** | 5 planks, 0.3s fuse on hit or nearby blast, 4 dmg in 5-tile radius, chains nearby blast walls. |
 
 ---
@@ -249,7 +249,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v21**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v23**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

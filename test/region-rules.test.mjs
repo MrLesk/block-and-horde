@@ -15,6 +15,8 @@ import {
   BAZOOKA,
   BLAST_WALL,
   BARRICADE,
+  CLEAR_PLANKS,
+  PLANKS_PER_PLAYER,
   FORTIFIED,
   SNIPER,
   PULSE,
@@ -174,7 +176,7 @@ test("simultaneous builds from opposite areas on the same tile spend planks once
   const w = h.recovered();
   assert.equal(w.walls.length, 1);
   for (const p of w.players) {
-    assert.equal(p.wood, p.id === w.walls[0].who ? 22 : 24);
+    assert.equal(p.wood, PLANKS_PER_PLAYER - (p.id === w.walls[0].who ? 2 : 0));
     assert.equal(p.built, Number(p.id === w.walls[0].who));
   }
 });
@@ -188,7 +190,7 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
   const w = h.recovered();
   assert.deepEqual(
     w.players.map((p) => p.wood),
-    [22, 22],
+    [PLANKS_PER_PLAYER - 2, PLANKS_PER_PLAYER - 2],
   );
   assert.equal(w.walls.length, 2);
   for (const s of h.sectors) {
@@ -203,7 +205,7 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
   }
   assert.deepEqual(
     h.recovered().players.map((p) => p.wood),
-    [23, 22],
+    [PLANKS_PER_PLAYER - 1, PLANKS_PER_PLAYER - 2],
   );
 });
 
@@ -221,7 +223,7 @@ test("a build in the next area spends personal planks once and protects the owne
     );
     assert.deepEqual(
       w.players.map((p) => p.wood),
-      [0, 24],
+      [0, PLANKS_PER_PLAYER],
     );
     h.step({}, true);
   }
@@ -236,17 +238,35 @@ test("a build in the next area spends personal planks once and protects the owne
   h.steps(3);
   assert.deepEqual(
     h.recovered().players.map((p) => p.wood),
-    [0, 23],
+    [0, PLANKS_PER_PLAYER - 1],
   );
   h.step({ 1: { ...idle(), action: 2, slot: BARRICADE, ax: 48 } }, true);
   h.steps(5);
   assert.equal(h.recovered().walls.length, 0);
   assert.deepEqual(
     h.recovered().players.map((p) => p.wood),
-    [1, 23],
+    [1, PLANKS_PER_PLAYER - 1],
   );
   assert.ok(!h.sectors[1].barriers[42 + 30 * COLS]);
 });
+
+test("repairing a teammate’s fortified wall across areas charges two planks once", () => {
+  const h = setup((w) => {
+    w.players[0].wood = 2;
+    w.walls.push({ x: 42, y: 30, kind: FORTIFIED, hp: 1, pressure: 0, who: 2, fuse: 0 });
+  });
+  h.step({ 1: { ...idle(), action: 1, slot: BARRICADE, ax: 48 } }, true);
+  h.steps(5);
+  const w = h.recovered();
+  assert.deepEqual(
+    w.players.map((p) => p.wood),
+    [0, PLANKS_PER_PLAYER],
+  );
+  assert.equal(w.players[0].built, 0);
+  assert.equal(w.walls[0].who, 2);
+  assert.equal(w.walls[0].hp, equipment[FORTIFIED].hp);
+});
+
 test("an isolated long shot resolves in distance order across three authorities", () => {
   const h = setup((w) => {
     fighter(w.players[0], 26, 30);
@@ -263,7 +283,7 @@ test("an isolated long shot resolves in distance order across three authorities"
     assert.equal(w.players[0].kills, 5);
     assert.deepEqual(
       w.players.map((p) => p.wood),
-      [25, 24],
+      [PLANKS_PER_PLAYER + 1, PLANKS_PER_PLAYER],
     );
     assert.deepEqual(
       w.zombies.map((z) => z.x),
@@ -670,11 +690,13 @@ test("players moving across a wave change receive one refill in either order", (
     for (const result of [h.recovered(), h.recovered()]) {
       assert.equal(result.players[0].health, 34);
       assert.equal(result.players[0].ammo, 32);
+      assert.equal(result.players[0].wood, PLANKS_PER_PLAYER + CLEAR_PLANKS);
     }
     source.receive([a]);
     target.receive([b, ...crossing]);
     assert.equal(target.w.players.find((p) => p.id === 1).health, 34);
     assert.equal(target.w.players.find((p) => p.id === 1).ammo, 32);
+    assert.equal(target.w.players.find((p) => p.id === 1).wood, PLANKS_PER_PLAYER + CLEAR_PLANKS);
   }
 });
 
@@ -714,7 +736,7 @@ test("a broke builder cannot spend a teammate’s planks in either area", () => 
     assert.equal(w.walls.length, 0);
     assert.deepEqual(
       w.players.map((p) => p.wood),
-      [1, 24],
+      [1, PLANKS_PER_PLAYER],
     );
   }
 });

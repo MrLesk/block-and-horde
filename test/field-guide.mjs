@@ -44,7 +44,7 @@ const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
   if ("bite" in item)
     return [item.hp, item.bite, rate(item.stepTicks / (item.name === "Colossus" ? 2 : 1)), item.drop + "%"];
-  if ("cost" in item) return [item.cost, item.hp, item.repair ? "+" + item.repair : "—", item.salvage];
+  if ("cost" in item) return [item.cost, item.hp, "fuse" in item ? "—" : item.cost / 2, item.salvage];
   return [
     "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
     "manual" in item ? rate(item.manual) : "—",

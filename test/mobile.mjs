@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
+import { PLANKS_PER_PLAYER } from "../src/game.ts";
 import { checkTouchActions } from "./touch-actions.mjs";
 
 const url = process.argv[2] || pathToFileURL(resolve("dist/index.html")).href;
@@ -117,7 +118,10 @@ try {
   }
   await tap("#touchbuild");
   await page.touchscreen.tap(195, 380);
-  await page.waitForFunction(() => document.getElementById("wood").textContent === "22");
+  await page.waitForFunction(
+    (n) => document.getElementById("wood").textContent === n,
+    String(PLANKS_PER_PLAYER - 2),
+  );
   await tap("#touchbuild");
   await tap('[data-slot="1"]');
   await tap("#skip");
