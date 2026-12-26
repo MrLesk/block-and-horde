@@ -3,7 +3,7 @@
 // or durable consensus is implied. Each replica runs the actual game rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, BARRICADE, PLANKS_PER_PLAYER, PULSE, idle } from "../src/game.ts";
+import { Game, BARRICADE, PLANKS_PER_PLAYER, UZI, idle } from "../src/game.ts";
 
 class Copy {
   term = 0;
@@ -75,8 +75,8 @@ const area = (seed) => ["a", "b", "c"].map((id) => new Copy(id, seed));
 const wall = { inputs: { 2: { ...idle(), action: 1, ax: 48, slot: BARRICADE } } };
 const fighting = {
   inputs: {
-    1: { ...idle(), fire: 2, slot: PULSE },
-    2: { ...idle(), fire: 2, slot: PULSE },
+    1: { ...idle(), fire: 2, slot: UZI },
+    2: { ...idle(), fire: 2, slot: UZI },
   },
   skip: true,
 };

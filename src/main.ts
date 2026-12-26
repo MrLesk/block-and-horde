@@ -15,7 +15,7 @@ import {
   toolbar,
   REVIVE_TICKS,
   PISTOL,
-  PULSE,
+  UZI,
   SNIPER,
   RAPID_TICKS,
   checksum,
@@ -575,9 +575,9 @@ function how() {
       " zombies you kill. These rewards stop at " +
       PLANK_LIMIT +
       " planks.</p>" +
-      "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
-      equipment[PULSE].refill +
-      " shots back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
+      "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
+      equipment[UZI].refill +
+      " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
       CRATE_TICKS / HZ +
       " seconds for health, ammo and " +

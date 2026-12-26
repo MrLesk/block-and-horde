@@ -49,8 +49,8 @@ function describe(item: Item): [string, string] {
   switch (item.icon) {
     case "pistol":
       return ["Unlimited ammo", "Your fallback when other guns run dry."];
-    case "pulse":
-      return ["Hits two in a line", "One shot can take out two Walkers."];
+    case "uzi":
+      return ["Submachine gun", "Hold to fire continuously. Line up two zombies to hit both."];
     case "grenade":
       return [
         `Blast radius of ${item.radius / S} tiles`,
@@ -191,7 +191,8 @@ export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
 
   const selections = new Map<string, string>();
   const first = sections.find((s) => slug(s) === page) ?? sections[0];
-  if (item) selections.set(first.name, item);
+  const oldWeaponLink = page === "weapons" && item === "pulse";
+  if (item) selections.set(first.name, oldWeaponLink ? "uzi" : item);
 
   // Held arrow keys can exceed Safari's history update limit. Render every
   // selection immediately, but only write the latest link in each burst.
@@ -261,7 +262,7 @@ export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
       };
     }
     const selected = entries.findIndex((entry) => slug(entry) === selections.get(section.name));
-    select(Math.max(0, selected), !initial);
+    select(Math.max(0, selected), !initial || oldWeaponLink);
     // The preview has no simulation ID and never joins the live zombie table.
     const preview = comparison.querySelector<HTMLButtonElement>(".boss-link");
     if (preview) {

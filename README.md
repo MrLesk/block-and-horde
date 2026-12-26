@@ -174,7 +174,7 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | Key | Unlock | Item | Role & stats |
 | :---: | --- | --- | --- |
 | `1` | Start | **Pistol** | Unlimited ammo, 1 dmg, 3 shots/s. Reliable fallback. |
-| `2` | Start | **Pulse** | Pierces 2 zombies in a line (2 dmg each), 7.5 shots/s. Starts 60, +32/wave, +32 crate (+4 team). |
+| `2` | Start | **Uzi** | Automatic submachine gun. Hits 2 zombies in a line (2 dmg each), 7.5 shots/s. Starts 60, +32/wave, +32 crate (+4 team). |
 | `3` / `G` | Start | **Grenade** | 3 dmg in 5-tile blast radius after 0.47s flight. Starts 3, +1/wave, +2 crate. |
 | `4` | Wave 1 | **Shotgun** | Wide 7-pellet spread (1 dmg/pellet) at close range. Starts 20, +10/wave, +10 crate (+1 team). |
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |

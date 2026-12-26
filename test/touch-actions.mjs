@@ -366,7 +366,7 @@ export async function checkTouchActions(browser) {
       await touch("touchStart", left);
       await touch("touchStart", left, finger);
       await touch("touchMove", left, { ...finger, x: finger.x - 15 });
-      assert.equal(await page.locator("#item").textContent(), "Pulse");
+      assert.equal(await page.locator("#item").textContent(), "Uzi");
       assert.equal((await preview()).dx, 1);
       await touch("touchEnd");
       await settle();
@@ -490,7 +490,7 @@ export async function checkTouchActions(browser) {
       await lift();
       await tap('#tool-wheel .tool[data-tool="1"]');
       await settle();
-      assert.equal(await page.locator("#item").textContent(), "Pulse");
+      assert.equal(await page.locator("#item").textContent(), "Uzi");
       assert.equal(await page.evaluate(() => lab.game.w.players[0].ammo), 60);
       assert.deepEqual(await stock(), [remaining, 4]);
     }

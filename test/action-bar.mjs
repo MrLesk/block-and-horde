@@ -189,7 +189,7 @@ async function mobile() {
   };
   // A single touch must only move one step, even with mobile's click forwarding.
   await tap("#tool-next");
-  await selected(p, "Pulse");
+  await selected(p, "Uzi");
   await tap("#tool-prev");
   await selected(p, "Pistol");
   await tap("#tool-prev");

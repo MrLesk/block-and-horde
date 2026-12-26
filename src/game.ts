@@ -60,7 +60,7 @@ export const KILLS_PER_PLANK = 5,
   CLEAR_PLANKS = 12,
   REVIVE_TICKS = 2 * HZ;
 export const PISTOL = 0,
-  PULSE = 1,
+  UZI = 1,
   BARRICADE = 2,
   FORTIFIED = 3,
   GRENADE = 4,
@@ -75,8 +75,8 @@ export const PISTOL = 0,
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
   {
-    name: "Pulse",
-    icon: "pulse",
+    name: "Uzi",
+    icon: "uzi",
     after: 0,
     manual: 4,
     auto: 6,
@@ -218,7 +218,7 @@ function addAmmo(p: Player, item: (typeof supplies)[number], amount: number) {
 export type Slot = Gun | Structure | typeof GRENADE;
 export type Gun =
   | typeof PISTOL
-  | typeof PULSE
+  | typeof UZI
   | typeof SHOTGUN
   | typeof BAZOOKA
   | typeof MINIGUN
@@ -239,7 +239,7 @@ export function plankText(n: number) {
 // Slot IDs stay stable in saved games and on the wire. This is the order players see.
 export const toolbar: readonly Slot[] = [
   PISTOL,
-  PULSE,
+  UZI,
   GRENADE,
   SHOTGUN,
   BAZOOKA,
@@ -764,7 +764,7 @@ export class Game {
       cool: 0,
       slot: PISTOL,
       gun: PISTOL,
-      ammo: equipment[PULSE].capacity,
+      ammo: equipment[UZI].capacity,
       grenades: equipment[GRENADE].capacity,
       shells: equipment[SHOTGUN].capacity,
       rockets: equipment[BAZOOKA].capacity,

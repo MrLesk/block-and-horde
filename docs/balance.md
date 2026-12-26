@@ -20,7 +20,7 @@ The [test](../test/balance.mjs) starts a new game with the normal opening defens
 | --- | --- |
 | `pistol` | Stay at spawn and hold Space with the starting pistol. |
 | `fort` | Do the same, with one player building and repairing a camp during breaks. When Lashers appear, start replacing single blocks with two fortified rows on each side. |
-| `pulse` | Use Pulse every wave, then fall back to the pistol when it runs dry. |
+| `uzi` | Use the Uzi every wave, then fall back to the pistol when it runs dry. |
 | `kit` | Use Space, change equipment as crowds approach and throw grenades into groups. |
 | `camp` | Use the same equipment decisions as `kit` and the same builder as `fort`. |
 | `manual` | Use the same equipment decisions, aim at a visible target five times a second and allow a small aiming error. |
@@ -40,7 +40,7 @@ The table shows mean waves **cleared**. A player who loses on wave four cleared 
 | --- | ---: | ---: | ---: |
 | Pistol | 5.7 → 3 | 6 → 2.7 | 7 → 2 |
 | Pistol with a camp | 9 → 5 | 8 → 5.3 | 8.7 → 4.7 |
-| Pulse and pistol | 6.3 → 5 | 7 → 5 | 7.7 → 5 |
+| Uzi and pistol | 6.3 → 5 | 7 → 5 | 7.7 → 5 |
 | Full kit | 13 → 9.7 | 15 → 10.7 | 17.3 → 12.7 |
 | Full kit with a camp | 14 → 10.7 | 15 → 11.7 | 18 → 13 |
 | Manual aim | 11.3 → 9 | 13 → 10.7 | 15.7 → 12 |
@@ -63,7 +63,7 @@ These are game-time measurements from scripted play. The large groups took no hi
 
 ## What to check when tuning
 
-- **Weapons.** The pistol can clear the first wave. Pulse and the minigun can hit two targets in a line. Pulse does more damage per hit. The shotgun covers a close group with seven separate pellets. The sniper fires once per second and hits up to eight zombies in a line for five damage each. Ammo is personal. Each weapon’s starting amount is its carry limit for crate pickups, team rewards and wave refills. Firing stops during breaks.
+- **Weapons.** The pistol can clear the first wave. The Uzi and the minigun can hit two targets in a line. The Uzi does more damage per hit. The shotgun covers a close group with seven separate pellets. The sniper fires once per second and hits up to eight zombies in a line for five damage each. Ammo is personal. Each weapon’s starting amount is its carry limit for crate pickups, team rewards and wave refills. Firing stops during breaks.
 - **Crates.** Every kill source can trigger a drop. The first kill is guaranteed. Later kills use the [chance for each zombie](../README.md#zombie-waves). The minimum gap in seconds is eight divided by the square root of the wave's peak player count. The number of active crates is limited to that count plus two, up to 16. The drop check uses the zombie ID and the existing random seed, so a drop does not change the sequence of spawns.
 - **Building.** Each player starts with 48 planks, enough for 24 barricades around a 5×5 space. Each wave clear gives 12 planks, enough for six more barricades even without a kill. Players also earn one plank for every five personal kills. Both rewards stop at 96 planks. A player can still spend wood during combat and earn more immediately.
 - **Repairs.** One repair restores full health for half the wall’s build cost. A barricade costs 1 plank to repair. Fortified walls and spike walls each cost 2. A spike wall breaks on the tenth hit from a lone Walker, just as it earns the second plank. Its kills alone cannot keep it repaired forever. Blast walls trigger on hit and cannot be repaired.

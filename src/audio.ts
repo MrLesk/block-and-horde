@@ -1,4 +1,4 @@
-import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, PULSE, SHOTGUN, SNIPER, type Effect, type World } from "./game.ts";
+import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, UZI, SHOTGUN, SNIPER, type Effect, type World } from "./game.ts";
 import { Music, musicCue, type Cue } from "./music.ts";
 export function saved(key: string) {
   try {
@@ -255,9 +255,10 @@ export function effect(e: Effect, own: number) {
         break;
       }
       if (e.gun === FLAMETHROWER) break; // The visible jet drives setFlame().
-      if (e.gun === PULSE) {
-        tone(970, 130, 0.125, 0.17 * strength, "triangle");
-        tone(2900, 170, 0.095, 0.2 * strength, "noise");
+      if (e.gun === UZI) {
+        tone(185, 56, 0.09, 0.28 * strength, "triangle");
+        tone(4900, 210, 0.082, 0.36 * strength, "noise");
+        tone(3100, 1400, 0.032, 0.1 * strength, "noise", 0.044);
         break;
       }
       tone(174, 30, 0.135, 0.34 * strength, "triangle");

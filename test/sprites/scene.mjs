@@ -3,7 +3,7 @@ import {
   Game,
   HZ,
   PISTOL,
-  PULSE,
+  UZI,
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
@@ -98,15 +98,15 @@ export function scene(arena, spec, direction = 0) {
     crowd.push({ z, x, y, dx: axis === 1 ? 0 : x < CX ? -1 : 1, dy: axis === 0 ? 0 : y < CY ? -1 : 1 });
   }
   const starts = w.players.map((p) => ({ x: p.x, y: p.y }));
-  const weapons = spec.wave < 3 ? [PISTOL, PULSE] : [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN];
+  const weapons = spec.wave < 3 ? [PISTOL, UZI] : [PISTOL, UZI, SHOTGUN, BAZOOKA, MINIGUN];
   if (spec.mixed) for (const p of w.players) p.gun = p.slot = weapons[p.id % weapons.length];
-  const input = { ...idle(), slot: PULSE, ax: -72 };
+  const input = { ...idle(), slot: UZI, ax: -72 };
   const preview = { touch: matchMedia("(pointer: coarse)").matches, targeting: false, salvage: false };
   const path = () => "direct",
     label = (id) => "P" + id;
   const shots = w.players.slice(0, 8).map((p, i) => ({
     mine: !i,
-    gun: PULSE,
+    gun: UZI,
     x: p.x,
     y: p.y - 7,
     tx: p.x + (i % 2 ? 110 : -110),

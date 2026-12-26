@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, BARRICADE, PULSE, idle, checksum, checkpointHash } from "../src/game.ts";
+import { Game, BARRICADE, UZI, idle, checksum, checkpointHash } from "../src/game.ts";
 import { StepEncoder, StepDecoder } from "../src/wire.ts";
 import { catchUp, RecentSteps, Rewind } from "../src/recovery.ts";
 
@@ -12,7 +12,7 @@ function battle(gap) {
     recent = new RecentSteps();
   for (let seq = 1; seq <= 64; seq++) {
     const inputs = {
-      1: { ...idle(), fire: 2, slot: PULSE, sample: seq },
+      1: { ...idle(), fire: 2, slot: UZI, sample: seq },
       2: { ...idle(), dx: -1, sample: seq },
       3: { ...idle(), dy: 1, sample: seq },
     };

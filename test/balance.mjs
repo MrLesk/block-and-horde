@@ -19,7 +19,7 @@ import {
   equipment,
   variants,
   PISTOL,
-  PULSE,
+  UZI,
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
@@ -29,7 +29,7 @@ import {
   BLAST_WALL,
 } from "../src/game.ts";
 
-const profiles = ["pistol", "fort", "pulse", "kit", "camp", "manual", "move", "loot", "manual-loot"];
+const profiles = ["pistol", "fort", "uzi", "kit", "camp", "manual", "move", "loot", "manual-loot"];
 const ring = [-1, 0, 1].flatMap((i) => [
   [i, -2],
   [i, 2],
@@ -97,7 +97,7 @@ function fight(g, p, profile, tick) {
   if (done >= equipment[BAZOOKA].after && p.rockets && close >= 12) c.slot = BAZOOKA;
   else if (done >= equipment[MINIGUN].after && p.belt && close >= 6) c.slot = MINIGUN;
   else if (done >= equipment[SHOTGUN].after && p.shells && close >= 4) c.slot = SHOTGUN;
-  else if (p.ammo && close >= 2) c.slot = PULSE;
+  else if (p.ammo && close >= 2) c.slot = UZI;
   if (close >= 10 && p.grenades && !g.w.grenades.length && !g.w.rockets.length && c.slot !== BAZOOKA)
     c.action = 3;
   const error = manual ? (((g.w.tick * 17 + p.id * 37) % 101) - 50) / 1000 : 0;
@@ -153,7 +153,7 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
   const waves = [];
   const frame = {};
   const builder = profile === "camp" || profile === "fort";
-  const single = profile === "pistol" || profile === "fort" || profile === "pulse";
+  const single = profile === "pistol" || profile === "fort" || profile === "uzi";
   while (!w.over && w.wave < limit) {
     while (w.intermission) {
       const c = builder && w.intermission % 12 === 0 && build(g, w.players[0]);
@@ -177,9 +177,9 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
       const tick = w.tick - start;
       for (const p of w.players) {
         if (single) {
-          // Keep the Pulse-only benchmark comparable when more guns unlock.
+          // Keep the Uzi-only benchmark comparable when more guns unlock.
           const command = (frame[p.id] ??= { ...idle(), fire: 2 });
-          command.slot = profile === "pulse" && p.ammo ? PULSE : PISTOL;
+          command.slot = profile === "uzi" && p.ammo ? UZI : PISTOL;
         } else if (tick % 6 === 0) frame[p.id] = fight(g, p, profile, tick);
         else frame[p.id].action = 0;
       }

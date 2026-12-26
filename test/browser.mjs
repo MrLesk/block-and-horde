@@ -178,7 +178,7 @@ try {
     assert.equal(await a.evaluate(() => lab.controls.slot), slot);
   }
   await a.keyboard.press("KeyQ");
-  await selected(a, "Pulse", "60 / 60");
+  await selected(a, "Uzi", "60 / 60");
   await a.keyboard.press("1");
   await a.keyboard.press("b");
   await a.keyboard.press("2");
@@ -204,26 +204,26 @@ try {
   await a.keyboard.press("BracketRight");
   await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketRight");
-  await selected(a, "Pulse", "60 / 60");
+  await selected(a, "Uzi", "60 / 60");
   await a.mouse.click(830, 340);
   await a.waitForFunction(() => lab.arena.aim.has(1));
-  await selected(a, "Pulse", "59 / 60");
+  await selected(a, "Uzi", "59 / 60");
   await a.mouse.move(650, 380);
   await a.keyboard.press("KeyG");
   await a.waitForFunction(() => lab.game.w.players[0].grenades === 1);
-  await selected(a, "Pulse", "59 / 60");
+  await selected(a, "Uzi", "59 / 60");
   await a.keyboard.press("3");
   await selected(a, "Grenade", "1 / 3");
   await a.mouse.click(650, 380);
-  await selected(a, "Pulse", "59 / 60");
+  await selected(a, "Uzi", "59 / 60");
   assert.equal(await a.locator('.tool[data-tool="4"]').isDisabled(), true);
   await a.keyboard.press("1");
   await a.keyboard.press("BracketLeft");
-  await selected(a, "Pulse", "59 / 60");
+  await selected(a, "Uzi", "59 / 60");
   await a.keyboard.press("b");
   await selected(a, "Barricade", "2 planks");
   await a.keyboard.press("KeyB");
-  await selected(a, "Pulse", "59 / 60");
+  await selected(a, "Uzi", "59 / 60");
   await a.locator('.tool[data-tool="0"]').click();
   await selected(a, "Pistol", "∞");
   await a.keyboard.down("KeyD");
@@ -264,7 +264,7 @@ try {
   await a.waitForFunction(() => lab.game.w.wave === 1);
   await a.evaluate(() => (lab.game.w.players[0].ammo = 1));
   await a.keyboard.press("2");
-  await selected(a, "Pulse", "1 / 60");
+  await selected(a, "Uzi", "1 / 60");
   await a.mouse.click(830, 340);
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator('.tool[data-tool="1"]').isDisabled(), true);
@@ -345,7 +345,7 @@ try {
   assert.ok(await b.evaluate(() => lab.game.w.players[0].ammo < 60));
   await a.waitForFunction(() => lab.game.w.peak === 2);
   await b.keyboard.press("2");
-  await selected(b, "Pulse", "60 / 60");
+  await selected(b, "Uzi", "60 / 60");
   await b.mouse.click(850, 350);
   await a.waitForFunction(() => lab.game.w.players[1].ammo < 60);
   await b.keyboard.press("3");
@@ -360,7 +360,7 @@ try {
   await b.mouse.click(640, 500);
   await a.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 3));
   await b.keyboard.press("b");
-  await selected(b, "Pulse", "59 / 60");
+  await selected(b, "Uzi", "59 / 60");
   await b.keyboard.down("KeyD");
   await b.keyboard.down("Space");
   await a.waitForFunction((x) => lab.game.w.players[1].x >= x, coord(CX + 2));
@@ -585,7 +585,7 @@ try {
   await selected(touch, "Grenade", "2 / 3");
   await touch.waitForFunction(() => lab.arena.bursts.length === 1);
   await pickTool(touch, 1);
-  await selected(touch, "Pulse", "60 / 60");
+  await selected(touch, "Uzi", "60 / 60");
   await pickTool(touch, 0);
   await selected(touch, "Pistol", "∞");
   await touch.locator("button[data-group=Build]").tap();
@@ -656,7 +656,7 @@ try {
   await touch.mouse.down();
   await aimAt(40, 0);
   await touch.waitForFunction(() => lab.arena.aim.get(1)?.x === 1);
-  assert.equal(await touch.locator("#item").textContent(), "Pulse");
+  assert.equal(await touch.locator("#item").textContent(), "Uzi");
   await aimAt(0, -70);
   await touch.waitForFunction(() => lab.arena.aim.get(1)?.y === -1);
   await aimAt(30, 40);

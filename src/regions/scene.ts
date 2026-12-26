@@ -23,7 +23,7 @@ import {
   isStructure,
   variants,
   PISTOL,
-  PULSE,
+  UZI,
   SHOTGUN,
   BAZOOKA,
   MINIGUN,
@@ -542,7 +542,7 @@ const names: Effect["type"][] = [
 // across the whole arena can use the same five coordinate bytes. Zombie hits
 // land at the center of a tile. Reserve 15 for the general form, including
 // any future effect with a longer trail, a subtitle or an off-grid hit.
-const guns: Gun[] = [PISTOL, PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER];
+const guns: Gun[] = [PISTOL, UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER];
 const EXTENDED = 15;
 // Hit and kill code 7 are free. Colossus hits are between tiles and always use
 // extended coordinates. A wall slam only needs the impacted tile.

@@ -4,7 +4,7 @@ import {
   Game,
   idle,
   HZ,
-  PULSE,
+  UZI,
   SHOTGUN,
   MINIGUN,
   FLAMETHROWER,
@@ -337,7 +337,7 @@ test("indexed combat and compressed aiming agree with a full search in a crowded
   ref.indexCombat = () => {};
   const encoder = new StepEncoder(),
     decoder = new StepDecoder();
-  const guns = [PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER];
+  const guns = [UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER];
   for (let tick = 1; tick <= 135; tick++) {
     const frame = {};
     for (const p of ref.w.players) {

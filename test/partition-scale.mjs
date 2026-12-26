@@ -2,7 +2,7 @@
 // has a leader and two complete copies. No networking, rendering, elections
 // or border crossings. Compare area zero with an uninterrupted reference.
 import assert from "node:assert/strict";
-import { Game, HZ, PULSE, checksum, idle } from "../src/game.ts";
+import { Game, HZ, UZI, checksum, idle } from "../src/game.ts";
 import { markFacingOnly, StepDecoder, StepEncoder } from "../src/wire.ts";
 
 const groups = Number(process.argv[2] ?? 100);
@@ -23,7 +23,7 @@ function commands(ids, tick) {
     const d = (Math.floor((tick + id * 13) / 23) + id) % 4;
     inputs[id] = {
       ...idle(),
-      slot: PULSE,
+      slot: UZI,
       sample: tick,
       fire: 1,
       dx: [1, 0, -1, 0][d],

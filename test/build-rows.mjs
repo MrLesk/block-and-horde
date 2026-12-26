@@ -42,7 +42,7 @@ export async function desktopRows(page) {
   await move(0, 2);
   await page.mouse.up({ button: "right" });
   await waitWood(PLANKS_PER_PLAYER - 10 * 2);
-  assert.equal(await page.locator("#item").textContent(), "Pulse");
+  assert.equal(await page.locator("#item").textContent(), "Uzi");
   assert.equal(await page.evaluate(() => lab.controls.manual), false);
   // A blur during a hold must not keep building under the cursor.
   await move(1, 2);
@@ -80,7 +80,7 @@ export async function desktopRows(page) {
   });
   await page.locator('#action-row [data-tool="11"]:not(.locked)').waitFor();
   const selected = () => page.locator("#item").textContent();
-  const weapons = ["Pistol", "Pulse", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper"];
+  const weapons = ["Pistol", "Uzi", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper"];
   const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Salvage"];
   for (const names of [weapons, defenses]) {
     for (const [i, name] of names.entries()) {
@@ -96,7 +96,7 @@ export async function desktopRows(page) {
   await page.keyboard.press("Numpad4");
   assert.equal(await selected(), "Shotgun");
   await page.mouse.click(830, 340);
-  await page.waitForFunction(() => document.getElementById("item").textContent === "Pulse");
+  await page.waitForFunction(() => document.getElementById("item").textContent === "Uzi");
   assert.deepEqual(
     await page.evaluate(() => {
       const { slot, gun, shells, rockets, belt } = lab.game.w.players[0];

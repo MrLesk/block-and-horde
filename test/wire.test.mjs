@@ -6,7 +6,7 @@ import {
   H,
   idle,
   checksum,
-  PULSE,
+  UZI,
   PLANKS_PER_PLAYER,
   SHOTGUN,
   BAZOOKA,
@@ -116,7 +116,7 @@ test("prediction replays only unacknowledged movement and never changes the conf
   assert.equal(pred.visual(50), undefined);
 });
 test("predicted shots show once and cannot spend real ammo, damage a mob or create a projectile", () => {
-  for (const slot of [PULSE, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER]) {
+  for (const slot of [UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER]) {
     const g = new Game([1, 2]),
       p = g.w.players[1],
       pred = new Prediction(),

@@ -14,8 +14,6 @@ const palette: Record<string, string> = {
   B: "#f59343",
   f: "#fb5837",
   y: "#ffbe45",
-  t: "#25c5d5",
-  T: "#9cfff1",
   g: "#4e6d44",
   G: "#9dbb56",
   L: "#d9ea82",
@@ -48,16 +46,22 @@ function prepare(item: (typeof equipment)[number]) {
       ]);
       end = 13;
       break;
-    case "pulse":
-      pixels(1, -4, [
-        ".....######.....",
-        "...###SSss####..",
-        "..#wSSSSSSi#s###",
-        ".#ssiTTTiit#sTt#",
-        ".#iiiitttit#itt#",
-        ".##i##ss#####i##",
-        ".#s#.#ii#...###.",
-        ".##..###........",
+    case "uzi":
+      pixels(0, -5, [
+        ".###..####.###...",
+        ".#s####ss###s#...",
+        "#wSSSSSSSSSSs#...",
+        "#isss####isss####",
+        "#issi#yy#isis#SS#",
+        "#iisiiiiiisis#si#",
+        ".####si##i#######",
+        "....#ii#..#......",
+        "....#si####......",
+        "....#ii#.........",
+        "....####.........",
+        "....#Ss#.........",
+        "....#si#.........",
+        "....####.........",
       ]);
       end = 17;
       break;
@@ -185,6 +189,34 @@ const grip = (slot: Slot, angle: number) => (held[slot].end >= 17 ? shoulder : h
 export function barrel(slot: Slot, angle: number, ux: number, uy: number, distance: number) {
   const reach = Math.min(distance, held[slot].end - 1);
   return { x: ux * reach + grip(slot, angle), y: uy * reach - (uy > 0 ? 1 : 0) };
+}
+export const tracerMs = 82;
+
+// Keep the tracer short, even when a round crosses the whole arena.
+export function drawUziTracer(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tx: number,
+  ty: number,
+  age: number,
+) {
+  if (age >= tracerMs) return;
+  const dx = tx - x,
+    dy = ty - y;
+  const progress = Math.max(0, Math.min(1, age / 64));
+  const length = 32 / Math.max(32, Math.hypot(dx, dy));
+  const tail = (1 - length) * progress;
+  const head = tail + length;
+  c.beginPath();
+  c.moveTo(x + dx * tail, y + dy * tail);
+  c.lineTo(x + dx * head, y + dy * head);
+  c.lineWidth = 2;
+  c.strokeStyle = "#ffad40";
+  c.stroke();
+  c.lineWidth = 1;
+  c.strokeStyle = "#fff6bd";
+  c.stroke();
 }
 export function drawHeld(
   c: CanvasRenderingContext2D,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, BARRICADE, PULSE, idle, checksum, checkpointHash } from "../src/game.ts";
+import { Game, BARRICADE, UZI, idle, checksum, checkpointHash } from "../src/game.ts";
 import { StepEncoder, StepDecoder } from "../src/wire.ts";
 import { RecentSteps, Rewind } from "../src/recovery.ts";
 
@@ -14,7 +14,7 @@ function ahead(lead, own, size = 4) {
   let expected, proof;
   for (let seq = 1; seq <= 64 + lead; seq++) {
     const inputs = {
-      1: { ...idle(), fire: 2, slot: PULSE, sample: seq },
+      1: { ...idle(), fire: 2, slot: UZI, sample: seq },
       2: { ...idle(), dx: seq % 2 ? -1 : 0, sample: seq },
       3: { ...idle(), dy: seq < 60 ? 1 : -1, sample: seq },
       4: { ...idle(), fire: seq < 62 ? 0 : 1, ax: (17 * seq) % 101, ay: 12, sample: seq },

@@ -21,7 +21,7 @@ import {
   dropsCrate,
   OPENING_TICKS,
   PISTOL,
-  PULSE,
+  UZI,
   GRENADE,
   SHOTGUN,
   SPIKES,
@@ -93,7 +93,7 @@ test("the team can build before wave one and keep its work without receiving a r
   g.addPlayer(3);
   const guest = new Game([], 0, structuredClone(w));
   for (let t = 1; t < OPENING_TICKS - 1; t++) {
-    const input = { 1: { ...idle(), slot: PULSE, fire: 1 } };
+    const input = { 1: { ...idle(), slot: UZI, fire: 1 } };
     g.step(input);
     guest.step(input);
     assert.equal(w.zombies.length + w.spawning, 0);
@@ -108,7 +108,7 @@ test("the team can build before wave one and keep its work without receiving a r
     w.players.map((p) => p.wood),
     [PLANKS_PER_PLAYER, PLANKS_PER_PLAYER],
   );
-  assert.equal(w.players[0].ammo, equipment[PULSE].capacity);
+  assert.equal(w.players[0].ammo, equipment[UZI].capacity);
   assert.ok(w.walls.includes(wall));
   assert.equal(w.spawning + w.zombies.length, 76);
   assert.equal(cleared(w), 0);
@@ -426,7 +426,7 @@ test("a cornered zombie breaks the wall before it can touch the defender", () =>
   assert.ok(p.health < 100);
 });
 
-test("the starting pistol is unlimited, Pulse is faster and consumes one shot per use", () => {
+test("the starting pistol is unlimited, the Uzi is faster and consumes one shot per use", () => {
   const g = new Game([1, 2]);
   clear(g);
   g.w.spawning = 1;
@@ -434,15 +434,15 @@ test("the starting pistol is unlimited, Pulse is faster and consumes one shot pe
   const [a, b] = g.w.players;
   assert.equal(a.slot, PISTOL);
   assert.equal(b.slot, PISTOL);
-  const capacity = equipment[PULSE].capacity;
+  const capacity = equipment[UZI].capacity;
   const fire = { ...idle(), fire: 1, ax: 200 };
-  g.step({ 1: fire, 2: { ...fire, slot: PULSE } });
+  g.step({ 1: fire, 2: { ...fire, slot: UZI } });
   assert.ok(a.cool > b.cool * 2);
   assert.equal(a.ammo, capacity);
   assert.equal(b.ammo, capacity - 1);
-  g.step({ 1: { ...fire, slot: PULSE }, 2: { ...fire, slot: PISTOL } });
+  g.step({ 1: { ...fire, slot: UZI }, 2: { ...fire, slot: PISTOL } });
   assert.equal(g.events.filter((e) => e.type === "fire").length, 0, "cycling does not clear a cooldown");
-  g.step({ 1: { ...idle(), slot: PISTOL }, 2: { ...idle(), slot: PULSE } });
+  g.step({ 1: { ...idle(), slot: PISTOL }, 2: { ...idle(), slot: UZI } });
   for (let t = 0; t < 1000; t++) g.step({ 1: fire, 2: fire });
   assert.equal(a.ammo, capacity);
   assert.equal(b.ammo, 0);
@@ -452,7 +452,7 @@ test("the starting pistol is unlimited, Pulse is faster and consumes one shot pe
   g.w.spawning = 0;
   g.step({});
   assert.equal(a.ammo, capacity);
-  assert.equal(b.ammo, equipment[PULSE].refill);
+  assert.equal(b.ammo, equipment[UZI].refill);
   g.addPlayer(3);
   assert.equal(g.w.players[2].slot, PISTOL);
   assert.equal(g.w.players[2].ammo, capacity);
@@ -464,13 +464,13 @@ test("auto-fire waits for a target and can cover a builder with their last weapo
   g.w.spawning = 1;
   g.w.countdown = 30;
   const p = g.w.players[0];
-  g.step({ 1: { ...idle(), slot: PULSE, fire: 2 } });
-  assert.equal(p.ammo, equipment[PULSE].capacity);
+  g.step({ 1: { ...idle(), slot: UZI, fire: 2 } });
+  assert.equal(p.ammo, equipment[UZI].capacity);
   zombie(g, CX + 5, CY, 3, 2);
   g.step({ 1: { ...idle(), slot: FORTIFIED, fire: 1 } });
-  assert.equal(p.ammo, equipment[PULSE].capacity);
+  assert.equal(p.ammo, equipment[UZI].capacity);
   g.step({ 1: { ...idle(), slot: FORTIFIED, fire: 2, action: 1, ax: 36 } });
-  assert.equal(p.ammo, equipment[PULSE].capacity - 1);
+  assert.equal(p.ammo, equipment[UZI].capacity - 1);
   assert.equal(p.slot, FORTIFIED);
   assert.equal(g.w.zombies[0].hp, 1);
   assert.equal(g.w.walls[0].kind, FORTIFIED);
@@ -481,7 +481,7 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
   const p = g.w.players[0];
   g.w.wave = 7;
   g.w.intermission = 120;
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, GRENADE]) {
+  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, GRENADE]) {
     g.step({ 1: { ...idle(), slot, fire: 1, action: slot === GRENADE ? 3 : 0, ax: 120 } });
     const item = equipment[slot];
     if ("stock" in item) assert.equal(p[item.stock], item.capacity);
@@ -490,18 +490,18 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
   }
 });
 
-test("manual fire is faster, Pulse hits harder and the minigun clears a line of walkers", () => {
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER]) {
+test("manual fire is faster, the Uzi hits harder and the minigun clears a line of walkers", () => {
+  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER]) {
     assert.ok(equipment[slot].manual < equipment[slot].auto);
   }
-  for (const slot of [PISTOL, PULSE, MINIGUN]) {
+  for (const slot of [PISTOL, UZI, MINIGUN]) {
     const g = new Game();
     clear(g);
     g.w.wave = 8;
     for (const d of [7, 5, 3]) zombie(g, CX + d, CY, 5, 3);
     g.step({ 1: { ...idle(), slot, fire: 1, ax: 120 } });
     const hp = g.w.zombies.map((z) => z.hp);
-    assert.deepEqual(hp, slot === PISTOL ? [5, 5, 4] : slot === PULSE ? [5, 3, 3] : [5, 4, 4]);
+    assert.deepEqual(hp, slot === PISTOL ? [5, 5, 4] : slot === UZI ? [5, 3, 3] : [5, 4, 4]);
     assert.equal(g.events[0].tx, coord(CX + (slot === PISTOL ? 3 : 5)));
   }
 });
@@ -558,7 +558,7 @@ test("a sniper round stops at solid scenery", () => {
 });
 
 test("manual and automatic attacks pass through teammates and both wall types without friendly fire", () => {
-  for (const slot of [PISTOL, PULSE]) {
+  for (const slot of [PISTOL, UZI]) {
     for (const fire of [1, 2]) {
       const g = new Game([1, 2]);
       clear(g);
@@ -637,7 +637,7 @@ test("friendly fire includes your own explosions and respects protection and swi
 });
 
 test("bullets and pellets pass over every defense and never damage blocks next to their target", () => {
-  for (const slot of [PISTOL, PULSE, SHOTGUN, MINIGUN])
+  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN])
     for (const fire of [1, 2]) {
       const g = new Game([1]);
       clear(g);
@@ -825,13 +825,13 @@ test("grenades are personal, require a deliberate action, and refill by one per 
   g.w.countdown = 120;
   const select = { ...idle(), slot: GRENADE };
   const toss = { ...select, action: 3, ax: 64 };
-  g.step({ 1: { ...idle(), slot: PULSE } });
+  g.step({ 1: { ...idle(), slot: UZI } });
   for (let t = 0; t < 30; t++) g.step({ 1: { ...select, fire: 2 } });
   assert.equal(a.grenades, 3);
   assert.equal(g.w.grenades.length, 0);
   for (let t = 0; t < 4; t++) g.step({ 1: toss });
   assert.equal(a.grenades, 0);
-  assert.equal(a.slot, PULSE);
+  assert.equal(a.slot, UZI);
   assert.equal(b.grenades, 3);
   assert.equal(g.w.grenades.length, 3);
   assert.equal(g.events[0].type, "error");
@@ -965,13 +965,13 @@ test("mixed waves, late joins, equipment and ammo survive a network snapshot", (
   clear(g);
   g.w.wave = 15;
   g.startWave();
-  g.step({ 1: { ...idle(), slot: PULSE, fire: 1, ax: 180 } });
+  g.step({ 1: { ...idle(), slot: UZI, fire: 1, ax: 180 } });
   g.addPlayer(2);
   g.step({ 2: { ...idle(), slot: FORTIFIED, action: 1, ax: -48 } });
   const copy = new Game([], 0, JSON.parse(JSON.stringify(g.w)));
   for (let i = 0; i < 180; i++) {
     const frame = {
-      1: { ...idle(), slot: PULSE, fire: 2 },
+      1: { ...idle(), slot: UZI, fire: 2 },
       2: { ...idle(), slot: i % 4, fire: 2 },
     };
     g.step(frame);
@@ -1209,8 +1209,8 @@ test("blast walls chain in order, never double-pay, and survive a builder leavin
 
 test("each gun steps down even with every higher gun loaded, and refills independently", () => {
   for (const [slot, next] of [
-    [PULSE, PISTOL],
-    [SHOTGUN, PULSE],
+    [UZI, PISTOL],
+    [SHOTGUN, UZI],
     [BAZOOKA, SHOTGUN],
     [MINIGUN, BAZOOKA],
     [FLAMETHROWER, MINIGUN],
@@ -1244,9 +1244,9 @@ test("ammo fallback skips locked and empty slots, including on repeated input an
   clear(g);
   const [p] = g.w.players;
   for (const [wave, slot, next] of [
-    [1, PULSE, PISTOL],
-    [2, PULSE, PISTOL],
-    [4, PULSE, PISTOL],
+    [1, UZI, PISTOL],
+    [2, UZI, PISTOL],
+    [4, UZI, PISTOL],
     [6, MINIGUN, BAZOOKA],
     [6, BAZOOKA, SHOTGUN],
     [6, SHOTGUN, PISTOL],
@@ -1291,8 +1291,8 @@ test("empty selected grenades switch guns, quick throws and auto-fire preserve a
   g.w.wave = 4;
   p.grenades = 1;
   g.control(p, { ...idle(), slot: GRENADE, ax: 99, action: 3 });
-  assert.equal(p.slot, PULSE);
-  assert.equal(p.gun, PULSE);
+  assert.equal(p.slot, UZI);
+  assert.equal(p.gun, UZI);
   g.control(p, { ...idle(), slot: BAZOOKA });
   p.grenades = 1;
   g.control(p, { ...idle(), slot: BARRICADE, ax: 99, action: 3 });
@@ -1548,7 +1548,7 @@ test("personal, shared and wave ammo stop at each weapon's carry limit", () => {
   // Old team bonuses cannot be banked and claimed after firing.
   teammate.ammo--;
   g.catchUpPacks(teammate);
-  assert.equal(teammate.ammo, equipment[PULSE].capacity - 1);
+  assert.equal(teammate.ammo, equipment[UZI].capacity - 1);
 });
 
 test("rapid fire lasts five combat seconds for manual aim and Space, then returns to normal", () => {

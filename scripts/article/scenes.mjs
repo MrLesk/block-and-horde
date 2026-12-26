@@ -1,6 +1,6 @@
 // Three staged frames of one camp. These explain the rules and never
 // stand in for the measured maps or telemetry.
-import { Game, S, W, H, CX, CY, COLS, BARRICADE, PULSE, idle, coord, variants } from "../../src/game.ts";
+import { Game, S, W, H, CX, CY, COLS, BARRICADE, UZI, idle, coord, variants } from "../../src/game.ts";
 import { artReady } from "../../src/actor-sheet.ts";
 import { Arena, pose } from "../../src/render.ts";
 import { PAD, surface } from "../../src/scenery.ts";
@@ -42,7 +42,7 @@ export async function scenes(sky) {
     place(right, 4, -1);
     left.face = -1;
     right.face = 1;
-    right.gun = right.slot = PULSE;
+    right.gun = right.slot = UZI;
     if (revive) {
       you.health = 0;
       you.revive = 32;
@@ -79,16 +79,16 @@ export async function scenes(sky) {
       w.crates = [{ x: coord(CX + 9), y: coord(CY + 2), end: w.tick + 260 }];
       arena.bursts.push({ x: coord(CX - 10), y: coord(CY - 1), start: 855, radius: 5 * S });
       arena.streaks.push({
-        x: right.x,
-        y: right.y - 7,
+        x: right.x + 16,
+        y: right.y - 8,
         tx: coord(CX + 13),
         ty: coord(CY - 3),
-        gun: PULSE,
+        gun: UZI,
         mine: false,
         end: 1050,
       });
     }
-    const input = { ...idle(), ax: 1, ay: 0, slot: build ? BARRICADE : PULSE };
+    const input = { ...idle(), ax: 1, ay: 0, slot: build ? BARRICADE : UZI };
     arena.draw(
       game,
       1,

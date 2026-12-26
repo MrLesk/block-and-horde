@@ -4,8 +4,8 @@ import { select } from "./audio.ts";
 import { drawCrash, drawStars } from "./charge-effects.ts";
 import { charge } from "./charge.ts";
 import { defenses } from "./defenses.ts";
-import { CX, CY, equipment, PULSE, S } from "./game.ts";
-import { drawHeld } from "./held.ts";
+import { CX, CY, equipment, UZI, S } from "./game.ts";
+import { drawHeld, drawUziTracer } from "./held.ts";
 import { pose } from "./render.ts";
 import { PAD, surface } from "./scenery.ts";
 
@@ -186,11 +186,12 @@ export function devourPreview(
     const duration = (blast ? boss.stun : boss.feeding) * 1000;
     const falling = age - duration;
     const shots = Math.min(duration / 500, Math.max(0, Math.floor(age / 500)));
-    const hp = boss.hp - shots * equipment[PULSE].damage * 2;
+    const hp = boss.hp - shots * equipment[UZI].damage * 2;
     const step = reduced || elapsed >= emerge ? 0 : 1 + (Math.floor(elapsed / 220) % 2);
     const t = Math.max(0, Math.min(1, (elapsed - arrival) / warning));
     const x = -12 - Math.round(54 * (reduced ? Number(t > 0) : Math.min(1, t * 1.7)));
-    const shot = shots > 0 && falling < 0 && age % 500 < 130 && !reduced;
+    const shotAge = age % 500;
+    const shot = shots > 0 && falling < 0 && shotAge < 130 && !reduced;
     c.drawImage(scene.canvas, -center, -120);
     for (const [px, py, kind] of horde) actor(c, kind, px, py, step && (px % 2 ? step : 3 - step));
     if (age < 0) {
@@ -227,11 +228,8 @@ export function devourPreview(
       }
     }
     actor(c, -1, x, 8, t > 0 && t < 0.59 ? step : 0);
-    drawHeld(c, PULSE, x, 8, 1, 0, 0, shot ? 108 : 0);
-    if (shot) {
-      c.fillStyle = "#93fff6";
-      c.fillRect(x + 21, 0, -x - 24, 1);
-    }
+    drawHeld(c, UZI, x, 8, 1, 0, 0, shot ? 140 - shotAge : 0);
+    if (shot) drawUziTracer(c, x + 16, 0, -3, 0, shotAge);
     c.fillStyle = gold;
     for (let j = 0; j < 5; j++) c.fillRect(x - 4 + j, -25 + j, 9 - 2 * j, 1);
 

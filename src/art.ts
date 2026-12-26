@@ -80,11 +80,14 @@ const equipmentArt: Record<string, string> = {
     <path fill="#8597ad" d="M2 4h11v1h1v3H2zM6 9h2v1H6z"/>
     <path fill="#fcf3dc" d="M2 4h10v1H2zm1 1h2v1H3z"/>
     <path fill="#ffb03d" d="M12 5h2v3h-2z"/> `,
-  pulse: `<path fill="#100f1c" d="M0 5h3V3h7v1h3v1h3v5h-5v2H7v-2H5v3H1v-3h1V9H0z"/>
-    <path fill="#566183" d="M1 6h3V4h5v1h3v4H9v2H8V9H4v3H2v-2h1V8H1zM13 6h2v3h-2z"/>
-    <path fill="#b3d3de" d="M4 4h5v1H4zm5 1h3v1H9zM1 6h2v1H1z"/>
-    <path fill="#33dadf" d="M4 6h4v2H4zm6 0h1v3h-1zm3 0h2v2h-2z"/>
-    <path fill="#d0fff2" d="M4 6h3v1H4zm9 0h2v1h-2z"/>`,
+  uzi: `<g transform="scale(.5)">
+    <path fill="#100f1c" d="M0 6h2V3h5v3h4V4h6v2h4V3h4v3h1v2h6v6h-6v3h-6v3h-5v4h-1v5H8v-5H7v-8H2v-2H0zM15 16v2h3v-2z"/>
+    <path fill="#3c465e" d="M1 7h24v5h-1v4h-7v-2h-3v9H8v-8H3v-2H1zM9 24h4v4H9zM26 9h5v4h-5z"/>
+    <path fill="#8294ab" d="M2 7h22v4H2zM3 4h2v2H3zM12 5h4v1h-4zM22 4h2v2h-2zM3 13h5v1H3zM8 15h1v7H8zM9 24h2v3H9zM26 9h5v2h-5z"/>
+    <path fill="#dbe4e9" d="M2 7h21v1H2zM3 9h2v1H3zM26 9h5v1h-5zM9 24h1v3H9z"/>
+    <path fill="#202539" d="M10 9h7v3h-7zM10 15h3v6h-3zM17 12h1v3h-1zM20 12h1v3h-1zM23 12h1v3h-1zM27 9h1v4h-1z"/>
+    <path fill="#ffb346" d="M12 10h4v1h-4zM8 12h2v1H8z"/>
+  </g>`,
 };
 for (const [name, layers] of Object.entries(defenses)) {
   equipmentArt[name] =

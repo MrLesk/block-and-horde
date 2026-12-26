@@ -19,7 +19,7 @@ import {
   PLANKS_PER_PLAYER,
   FORTIFIED,
   SNIPER,
-  PULSE,
+  UZI,
   GRENADE,
   FLAMETHROWER,
 } from "../src/game.ts";
@@ -278,7 +278,7 @@ test("an isolated long shot resolves in distance order across three authorities"
     w.kills = 7;
     w.players[0].kills = 3;
   }, 3);
-  h.step({ 1: { ...idle(), slot: PULSE, ax: 380, fire: 1 } }, true);
+  h.step({ 1: { ...idle(), slot: UZI, ax: 380, fire: 1 } }, true);
   for (let i = 0; i < 12; i++) {
     const w = h.recovered();
     assert.equal(w.kills, 9);
@@ -362,11 +362,11 @@ test("friendly fire applies across area boundaries once, including a player's ow
       fighter(w.players[1], 43, 30);
       zombie(w, 47, 30, 1);
     });
-    h.step({ 1: { ...idle(), slot: PULSE, ax: 200, fire: 1 } }, true);
+    h.step({ 1: { ...idle(), slot: UZI, ax: 200, fire: 1 } }, true);
     h.steps(3);
     const w = h.recovered();
     assert.equal(w.friendlyFire, on);
-    assert.equal(w.players[1].health, on ? 100 - equipment[PULSE].damage * 10 : 100);
+    assert.equal(w.players[1].health, on ? 100 - equipment[UZI].damage * 10 : 100);
     assert.equal(w.kills, 1);
     h.steps(10);
     const a = h.sectors[0].w.players[0];

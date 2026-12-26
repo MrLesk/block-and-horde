@@ -148,7 +148,10 @@ try {
   assert.equal(await page.textContent(preview), "Pistol");
   await page.keyboard.press("Tab");
   await page.keyboard.press("ArrowDown");
-  assert.equal(await page.textContent(preview), "Pulse");
+  assert.equal(await page.textContent(preview), "Uzi");
+  assert.match(await page.textContent(".caption span"), /submachine gun/i);
+  assert.equal(await page.locator(".specimen .icon.uzi").count(), 1);
+  await page.waitForURL(/#guide\/weapons\/uzi$/);
   // Hold a key past WebKit's history update limit, then close during another burst.
   await page.evaluate((count) => {
     for (let i = 0; i < count; i++) {
@@ -165,6 +168,12 @@ try {
   await page.waitForSelector("#hud.opening");
   assert.match(new URL(page.url()).hash, /^#match=[A-Z2-9]{12}$/);
   await page.close();
+
+  // Previously shared links should open the renamed weapon and give players its current link.
+  const oldLink = await open(site + "#guide/weapons/pulse", true);
+  assert.equal(await oldLink.textContent(preview), "Uzi");
+  assert.equal(new URL(oldLink.url()).hash, "#guide/weapons/uzi");
+  await oldLink.close();
 
   const phone = await open(address, true);
   assert.equal(await phone.textContent(preview), "Blast wall");

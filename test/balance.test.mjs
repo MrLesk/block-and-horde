@@ -11,14 +11,14 @@ test("the opening is forgiving, then building or switching gear improves surviva
   assert.ok(pistol.at(-1).wave <= 5, "a stationary pistol should struggle by the first Brutes");
 
   const fort = solo("fort");
-  const pulse = solo("pulse");
-  assert.deepEqual(new Set(pulse.flatMap((w) => Object.keys(w.shots))), new Set(["Pistol", "Pulse"]));
+  const uzi = solo("uzi");
+  assert.deepEqual(new Set(uzi.flatMap((w) => Object.keys(w.shots))), new Set(["Pistol", "Uzi"]));
   const kit = solo("kit");
   const camp = solo("camp");
-  for (const run of [pistol, fort, pulse, kit, camp]) assert.equal(run.at(-1).end, "lost");
+  for (const run of [pistol, fort, uzi, kit, camp]) assert.equal(run.at(-1).end, "lost");
   assert.ok(fort.length > pistol.length);
-  assert.ok(pulse.length > pistol.length);
-  assert.ok(kit.length > pulse.length && kit.length > fort.length);
+  assert.ok(uzi.length > pistol.length);
+  assert.ok(kit.length > uzi.length && kit.length > fort.length);
   // The same wave can end very differently. Check progress in a tied wave
   // as well as total clears across the three standard benchmark seeds.
   const unprotected = kit.at(-1);
@@ -35,7 +35,7 @@ test("the opening is forgiving, then building or switching gear improves surviva
   }
   assert.ok(extraClears > 0, "building should improve mean waves cleared across seeds");
   const used = new Set(kit.flatMap((w) => Object.keys(w.shots)));
-  assert.deepEqual(used, new Set(["Pistol", "Pulse", "Shotgun", "Bazooka", "Grenade", "Minigun"]));
+  assert.deepEqual(used, new Set(["Pistol", "Uzi", "Shotgun", "Bazooka", "Grenade", "Minigun"]));
 });
 
 test("a surrounded group cannot hold Space and revive indefinitely", () => {

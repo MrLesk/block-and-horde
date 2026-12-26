@@ -1,4 +1,4 @@
-import { barrel, drawHeld } from "./held.ts";
+import { barrel, drawHeld, drawUziTracer, tracerMs } from "./held.ts";
 import { actors as art, drawActor } from "./actor-sheet.ts";
 import { bearing, chargeBearing, chargePose, Headings } from "./facing.ts";
 import { idleFrame, leftStep, rightStep, gait, windup, strike, dazedFrame } from "./sprite-layout.ts";
@@ -21,7 +21,7 @@ import {
   BLAST_WALL,
   MINIGUN,
   FLAMETHROWER,
-  PULSE,
+  UZI,
   coord,
   equipment,
   grenadeTarget,
@@ -413,7 +413,7 @@ export class Arena {
         y: y - 8 + tip.y,
         tx: e.tx!,
         ty: e.ty! - 8,
-        end: now + 82,
+        end: now + tracerMs,
       });
       return;
     }
@@ -946,20 +946,24 @@ export class Arena {
     this.streaks = this.streaks.filter((f) => f.end > now);
     for (const f of this.streaks) {
       const strength = f.mine || !dense ? 1 : crowded ? 0.35 : 0.55;
-      c.globalAlpha = ((f.end - now) / 84) * strength;
+      const remaining = f.end - now;
+      c.globalAlpha = (remaining / 84) * strength;
+      if (f.gun === UZI) {
+        drawUziTracer(c, f.x, f.y, f.tx, f.ty, this.reduced ? 0 : tracerMs - remaining);
+        continue;
+      }
       c.beginPath();
       c.moveTo(f.x, f.y);
       c.lineTo(f.tx, f.ty);
-      const pulse = f.gun === PULSE,
-        sniper = f.gun === SNIPER,
+      const sniper = f.gun === SNIPER,
         spread = f.gun === SHOTGUN;
-      c.strokeStyle = sniper ? "#b777ff" : pulse ? "#32ccea" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
+      c.strokeStyle = sniper ? "#b777ff" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
       c.lineWidth = spread ? 2 : 3;
       c.stroke();
       c.lineWidth = 1;
-      c.strokeStyle = sniper ? "#fcf4ff" : pulse ? "#cbfffb" : "#fffab5";
+      c.strokeStyle = sniper ? "#fcf4ff" : "#fffab5";
       c.stroke();
-      c.fillStyle = pulse ? "#56f6ff" : "#ffb337";
+      c.fillStyle = "#ffb337";
       c.fillRect(Math.round(f.x - 4), Math.round(f.y) - 2, 8, 4);
       c.fillStyle = "#fffdd9";
       c.fillRect(Math.round(f.x - 2), Math.round(f.y) - 4, 4, 8);

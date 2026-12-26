@@ -2,7 +2,7 @@ import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
-import { Game, GORE, idle, BARRICADE, PULSE, GRENADE, FLAMETHROWER, SNIPER } from "../src/game.ts";
+import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -21,7 +21,7 @@ function examples() {
   const tile = project.x + project.y * COLS;
   const hit = { who, tx: x - 25, ty: y + 31 };
   const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1 };
-  const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: PULSE };
+  const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: UZI };
   return [
     { k: "arrive", p, back: 0, held: cell, sample: 65535, generation: 401, wave: 7, rest: false },
     { k: "arrive", p: g.w.players[0], held: cell, generation: 51, wave: 7, rest: true },
@@ -125,7 +125,7 @@ test("piercing shots cannot claim extra hits across a border", () => {
   for (const [gun, left, skip] of [
     [SNIPER, 9, []],
     [SNIPER, 7, [1, 2]],
-    [PULSE, 3, []],
+    [UZI, 3, []],
   ]) {
     const trace = examples().find((e) => e.op.k === "ray");
     Object.assign(trace.op.ray, { gun, left, skip });

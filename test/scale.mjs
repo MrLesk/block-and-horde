@@ -1,4 +1,4 @@
-import { Game, HZ, MINIGUN, SHOTGUN, PULSE, checksum } from "../src/game.ts";
+import { Game, HZ, MINIGUN, SHOTGUN, UZI, checksum } from "../src/game.ts";
 import { StepEncoder, StepDecoder, markFacingOnly } from "../src/wire.ts";
 import assert from "node:assert/strict";
 
@@ -26,7 +26,7 @@ for (const profile of ["normal", "auto", "rapid", "spread"]) {
     bytes = 0;
   for (let n = 0; n < ticks; n++) {
     const inputs = {};
-    const slot = profile === "spread" ? SHOTGUN : profile === "rapid" ? MINIGUN : PULSE;
+    const slot = profile === "spread" ? SHOTGUN : profile === "rapid" ? MINIGUN : UZI;
     for (let i = 0; i < total; i++) {
       const id = i + 1,
         d = (Math.floor((n + id * 13) / 23) + id) % 4,
