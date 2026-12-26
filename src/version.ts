@@ -1,3 +1,4 @@
+// Version 24 adds diagonal Colossus charges and caps ammo from every source.
 // Version 23 lowers the fortified wall price and fully repairs walls for half the build cost.
 // Version 22 doubles each player's starting planks, reward cap and wave refill.
 // Version 21 carries sniper rounds and the remaining hits on piercing shots across areas.
@@ -18,4 +19,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 23;
+export const GAME_VERSION = 24;

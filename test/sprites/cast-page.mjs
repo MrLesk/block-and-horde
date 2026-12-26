@@ -27,7 +27,7 @@ window.check = async (only) => {
   const headings = new Set(),
     variants = new Set();
   const byOrigin = new Map(__FRAMES__.coords.map(([x, y], id) => [x + y * __FRAMES__.width, id]));
-  ensure(byOrigin.size === 1528, "invalid frame count");
+  ensure(byOrigin.size === 1552, "invalid frame count");
   c.drawImage = function (...args) {
     if (args[0] === actors) {
       const [, u, v, w, h, , , dw, dh] = args;

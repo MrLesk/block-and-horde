@@ -59,28 +59,29 @@ test("players face their aim, foot travel or last real shot without changing the
 
 test("the Colossus turns before bracing and stays aligned with each locked lane through impact", () => {
   const at = idx(38, 30);
-  for (const [d, step] of [1, COLS, -1, -COLS].entries()) {
+  for (const [d, step] of [1, COLS + 1, COLS, COLS - 1, -1, -COLS - 1, -COLS, 1 - COLS].entries()) {
     const z = { x: 38, y: 30, from: at - 2, delay: charge.windup, moved: 20 };
-    const lane = { phase: "windup", target: at + step * 12 };
+    const lane = { phase: "windup", target: at + step * (d % 2 ? 8 : 12) };
     assert.equal(chargeBearing(z, lane, false), 0);
-    assert.equal(chargeBearing(z, lane, true), d * 4);
+    assert.equal(chargeBearing(z, lane, true), d * 2);
     assert.equal(chargePose(z, lane, false), idleFrame);
-    if (d === 3) {
+    if (d === 6) {
       z.delay = charge.windup - 5;
       assert.equal(chargeBearing(z, lane, false), 14, "turn northeast across zero");
     }
     z.delay = 1;
-    assert.equal(chargeBearing(z, lane, false), d * 4);
+    assert.equal(chargeBearing(z, lane, false), d * 2);
     assert.equal(chargePose(z, lane, false), brace);
     z.from = at - step * 2;
     for (const phase of ["rush", "breach"]) {
       lane.phase = phase;
-      assert.equal(chargeBearing(z, lane, false), d * 4);
+      assert.equal(chargeBearing(z, lane, false), d * 2);
       lane.target = at;
-      assert.equal(chargeBearing(z, lane, false), d * 4);
-      z.moved = charge.stride * 2;
+      assert.equal(chargeBearing(z, lane, false), d * 2);
+      const ticks = d % 2 ? 4 : charge.stride;
+      z.moved = ticks * 2;
       assert.equal(chargePose(z, lane, false), rushLeft);
-      z.moved += charge.stride;
+      z.moved += ticks;
       assert.equal(chargePose(z, lane, false), rushRight);
       assert.equal(chargePose(z, lane, true), rushLeft);
     }
@@ -97,7 +98,7 @@ test("every frame fits the checked-in WebP and its flash uses the same foot anch
   for (let kind = -2; kind <= COLOSSUS; kind++) {
     const last = kind < 0 ? rightStep : kind === COLOSSUS ? rushRight : strike;
     for (let pose = 0; pose <= last; pose++)
-      for (let a = 0; a < directions; a += pose >= brace ? 4 : 1) {
+      for (let a = 0; a < directions; a += pose >= brace ? 2 : 1) {
         const normal = frameId(kind, pose, a, false);
         for (const hit of [false, true]) {
           const id = frameId(kind, pose, a, hit);
@@ -115,6 +116,6 @@ test("every frame fits the checked-in WebP and its flash uses the same foot anch
         }
       }
   }
-  assert.equal(seen.size, 1528);
+  assert.equal(seen.size, 1552);
   assert.equal(seen.size, coords.length);
 });

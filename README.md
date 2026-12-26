@@ -131,7 +131,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
 - **Personal planks:** Each player starts with **48 planks**, enough for **24 barricades**. Earn **12 planks per wave cleared** and **1 plank for every 5 kills** until you reach **96 planks**. Anyone can restore a damaged wall to full health for **half its build cost**. Only the builder can salvage it, except for starting walls, which have no owner.
-- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, generous ammo for unlocked weapons (**stacks without a limit** and persists between waves), **shared bonus ammo for teammates**, and **5 seconds of 2x fire rate**.
+- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
@@ -169,7 +169,7 @@ The [classic controls](https://blockandhorde.com/?controls=classic) are still av
 
 ### Arsenal & defenses
 
-Everyone unlocks new slots together as waves are cleared (late joiners receive the current unlocked kit at full ammo):
+Everyone unlocks new slots together as waves are cleared. Every weapon starts full, including for late joiners. The starting amount is also the **carry limit** for that weapon. Crates, team rewards and wave refills can only replace what you’ve spent.
 
 | Key | Unlock | Item | Role & stats |
 | :---: | --- | --- | --- |
@@ -200,10 +200,10 @@ Every zombie type keeps fixed stats for the entire run; only the mix and crowd s
 | <img src="docs/article/brute.png" alt="Brute" width="28" /> | **Brute** | 5 | 3 | 24 | 24 | 1.30 | 9% | Heavy wall-breaker; resists knockback. |
 | <img src="docs/article/bloater.png" alt="Bloater" width="28" /> | **Bloater** | 7 | 3 | 18 | 14 | 1.43 | 12% | Bursts on death for 30 dmg to players & 3 to zombies within 3 tiles (even with friendly fire off); chains Bloaters & blast walls. |
 | <img src="docs/article/armored.png" alt="Armored" width="28" /> | **Armored** | 8 | 5 | 14 | 8 | 1.67 | 13% | Tough frontline tank; resists knockback. |
-| <img src="docs/article/colossus.png" alt="Colossus" width="46" /> | **Colossus** | 10 | 36 | 42 | 120 | 1.43 | 100% | 2x2 giant; smashes 2 blocks at once; +1 every 5 waves; guaranteed crate; telegraphed 12-tile charge. |
+| <img src="docs/article/colossus.png" alt="Colossus" width="46" /> | **Colossus** | 10 | 36 | 42 | 120 | 1.43 | 100% | 2x2 giant; smashes 2 blocks at once; +1 every 5 waves; guaranteed crate; charges up to 12 tiles in eight directions. |
 | <img src="docs/article/ravager.png" alt="Ravager" width="28" /> | **Ravager** | 12 | 3 | 20 | 10 | 3.00 | 18% | Fast, durable, and lethal up close. |
 
-**Colossus charge:** Telegraphs a straight lane for **1.1 seconds** (dodge sideways), then charges **12 tiles**, throwing players aside for **70 damage** once. It smashes straight through a single fortified row, while a **second fortified row stops the charge** (650 damage per block in range) and **dazes the giant for 3 seconds (2x damage taken)**. It waits six normal turns before charging again.
+**Colossus charge:** Marks a lane for **1.1 seconds** (dodge sideways), then charges **12 tiles** horizontally or vertically, or **8 tiles along each axis** diagonally, throwing players aside for **70 damage** once. It smashes straight through a single fortified row, while a **second fortified row stops the charge** (650 damage per block in range) and **dazes the giant for 3 seconds (2x damage taken)**. It waits six normal turns before charging again.
 
 See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/balance.md](docs/balance.md) for wave math, spawn shares, and solo/group tuning benchmarks.
 
@@ -258,7 +258,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v23**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v24**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

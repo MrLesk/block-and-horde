@@ -1,4 +1,4 @@
-import { COLOSSUS, LASHER, BLOATER, wideCells } from "../src/infected.ts";
+import { COLOSSUS, LASHER, BLOATER, variants, wideCells } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -153,6 +153,8 @@ test("a remote crate claim follows the player without granting the bonus twice",
     const a = fighter(w.players[0], 41, 30);
     a.x += 5;
     a.health = 40;
+    a.ammo = 42;
+    w.players[1].ammo = 59;
     w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
   });
   h.step({ 1: { ...idle(), dx: 1 } }, true);
@@ -161,7 +163,7 @@ test("a remote crate claim follows the player without granting the bonus twice",
     assert.equal(w.players[0].health, 65);
     assert.deepEqual(
       w.players.map((p) => p.ammo),
-      [92, 64],
+      [60, 60],
     );
     assert.equal(w.crates.length, 0);
     h.step({}, true);
@@ -897,6 +899,37 @@ test("a charging giant remembers the first reinforced layer through a crossing a
     }
     assert.equal(Object.keys(h.sectors[0].m.holds).length, 0);
   }
+});
+
+test("a diagonal charge hits on both sides of a boundary and keeps its direction after recovery", () => {
+  const h = setup((w) => {
+    w.wave = 10;
+    fighter(w.players[0], 38, 28);
+    fighter(w.players[1], 42, 33);
+    const z = zombie(w, 36, 26, variants[COLOSSUS].hp, 1);
+    z.kind = COLOSSUS;
+    z.charge = { phase: "rush", target: 44 + 34 * COLS };
+  });
+  let resumed;
+  for (let t = 0; t < 25; t++) {
+    h.step({}, true);
+    if (!resumed && h.sectors[0].m.out.some((e) => e.op.k === "zombie" && e.op.z.kind === COLOSSUS))
+      resumed = new Game([], 0, h.recovered());
+  }
+  assert.ok(resumed);
+  for (let i = 0; i < 16; i++) resumed.step({});
+  for (const w of [h.recovered(), resumed.w]) {
+    const z = w.zombies.find((z) => z.kind === COLOSSUS);
+    assert.deepEqual([z.x, z.y, z.charge.phase], [44, 34, "cooldown"]);
+    for (const p of w.players) {
+      const before = h.initial.players.find((q) => q.id === p.id);
+      assert.equal(p.health, 30);
+      assert.equal(p.knockback.by, z.id);
+      assert.equal(p.x + p.y, before.x + before.y);
+      assert.ok(Math.abs(p.x - before.x) >= 25);
+    }
+  }
+  assert.ok(h.sectors.every((s) => Object.keys(s.m.holds).length === 0));
 });
 
 test("the charge crosses a player on the area boundary and keeps going after recovery", () => {

@@ -63,6 +63,123 @@ function run(g, z, action = () => ({})) {
   return events;
 }
 
+function diagonal(dx = 1, dy = 1, count = 1) {
+  const g = new Game(
+    Array.from({ length: count }, (_, i) => i + 1),
+    123,
+  );
+  for (const w of [...g.w.walls]) g.remove(w);
+  Object.assign(g.w, { wave: 10, intermission: 0, spawning: 1 });
+  const dir = dx + dy * COLS;
+  const start = center - 4 * dir;
+  for (const p of g.w.players) Object.assign(p, { x: aimX(center), y: aimY(center), inv: 0 });
+  // The ID breaks path ties. Start one walking step east or west of
+  // the diagonal so the ordinary approach sets up the attack.
+  g.w.nextId = dx > 0 ? 1 : 3;
+  g.spawnAt(start - 2 * dx, g.w.nextId++, g.w.spawned++, COLOSSUS);
+  const z = g.w.zombies[0];
+  z.delay = 1;
+  g.step({});
+  assert.equal(z.x + z.y * COLS, start);
+  assert.equal(z.charge, undefined);
+  for (let i = 0; i < variants[COLOSSUS].stepTicks; i++) g.step({});
+  const end = start + 8 * dir;
+  assert.deepEqual(z.charge, { phase: "windup", target: end });
+  return { g, z, p: g.w.players[0], start, end, dir };
+}
+
+test("all four diagonal charges lock, cross the lane, throw sideways and land on the warning", () => {
+  for (const dx of [-1, 1])
+    for (const dy of [-1, 1]) {
+      const { g, z, p, end, dir } = diagonal(dx, dy, 3);
+      const [, edge, outside] = g.w.players;
+      // Halfway between strides, just inside and outside the red lane.
+      edge.x += dx * (S + 11);
+      edge.y += dy * (S - 11);
+      outside.x += dx * (S + 12);
+      outside.y += dy * (S - 12);
+      assert.equal(chargeTarget(z, [edge], terrain), end);
+      assert.equal(chargeTarget(z, [outside], terrain), undefined);
+      const events = run(g, z, () => {
+        assert.equal(z.charge.target, end);
+        assert.equal(Math.abs((end - z.x - z.y * COLS) % (2 * dir)), 0);
+        assert.deepEqual(unpackWorld(packWorld(g.w)).zombies[0], z);
+        return {};
+      });
+      assert.equal(z.x + z.y * COLS, end);
+      assert.equal(z.charge.phase, "cooldown");
+      assert.equal(events.filter((e) => e.type === "ouch").length, 2);
+      assert.deepEqual(
+        g.w.players.map((q) => q.health),
+        [30, 30, 100],
+      );
+      assert.deepEqual(
+        events.find((e) => e.type === "crash"),
+        { type: "crash", x: aimX(end), y: aimY(end) },
+      );
+      assert.equal((p.x - aimX(center)) * dx + (p.y - aimY(center)) * dy, 0);
+      assert.ok(Math.abs(Math.hypot(p.x - aimX(center), p.y - aimY(center)) - 3 * S) < 1);
+    }
+});
+
+test("a diagonal dodge leaves the marked impact fixed, and scenery between steps blocks aim", () => {
+  const { g, z, p, start, end, dir } = diagonal();
+  const solid = terrain.slice();
+  // The anchors can both fit while the shoulders clip a solid corner.
+  solid[start + 2] = 1;
+  assert.equal(chargeTarget(z, [p], solid), undefined);
+  solid[start + 2] = 0;
+  solid[start + 2 + COLS] = 1;
+  assert.equal(chargeTarget(z, [p], solid), undefined);
+  solid[start + 2 + COLS] = 0;
+  solid[start + 6 * dir + 2 + COLS] = 1;
+  assert.equal(chargeTarget(z, [p], solid), start + 6 * dir);
+  const events = run(g, z, (i) => (i < 15 ? { 1: { ...idle(), dx: 1, dy: -1 } } : {}));
+  assert.equal(p.health, 100);
+  assert.equal(z.x + z.y * COLS, end);
+  assert.ok(!events.some((e) => e.type === "ouch"));
+});
+
+test("a diagonal charge breaks a straight fortified row once, and stops at the second row", () => {
+  for (const dx of [-1, 1])
+    for (const dy of [-1, 1])
+      for (const rows of [1, 2]) {
+        const { g, z, p, end } = diagonal(dx, dy);
+        for (let n = 0; n < rows; n++)
+          for (let side = -2; side <= 2; side++)
+            g.place(
+              z.x + Number(dx > 0) + (2 + n) * dx,
+              z.y + Number(dy > 0) + (2 + side) * dy,
+              FORTIFIED,
+              1,
+            );
+        Object.assign(p, { x: aimX(end), y: aimY(end) });
+        run(g, z);
+        assert.equal(z.charge.phase, rows === 1 ? "cooldown" : "dazed");
+        assert.equal(p.health, rows === 1 ? 30 : 100);
+      }
+});
+
+test("waiting for a blast trap never counts a diagonal wall twice, even after a reload", () => {
+  for (const n of [2, 3]) {
+    const { g, z, p, end } = diagonal();
+    for (let side = -2; side <= 2; side++) g.place(z.x + n, z.y + n + side, FORTIFIED, 1);
+    g.place(z.x + n + 1, z.y + n + 1, BLAST_WALL, 1);
+    Object.assign(p, { x: aimX(end), y: aimY(end) });
+    let resumed;
+    const events = run(g, z, () => {
+      if (!resumed && z.charge.phase === "breach") resumed = new Game([], 0, unpackWorld(packWorld(g.w)));
+      return {};
+    });
+    assert.equal(events.filter((e) => e.type === "burst").length, 1);
+    assert.ok(resumed);
+    run(resumed, resumed.w.zombies[0]);
+    assert.equal(z.charge.phase, "cooldown");
+    assert.equal(z.x + z.y * COLS, end);
+    assert.equal(checkpointHash(g.w), checkpointHash(resumed.w));
+  }
+});
+
 test("a Colossus locks one lane, gives time to sidestep and never tracks the dodge", () => {
   const { g, z, p, end } = lane();
   const start = z.x;

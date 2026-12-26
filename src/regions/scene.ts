@@ -18,6 +18,7 @@ import {
   grid,
   rocketPoint,
   equipment,
+  supplies,
   isSlot,
   isStructure,
   variants,
@@ -163,6 +164,7 @@ export const EXTRA_AMMO = [equipment[FLAMETHROWER].capacity, equipment[SNIPER].c
 export const AMMO_START = 23;
 export const CAMERA_FIELDS = AMMO_START + EXTRA_AMMO.length;
 export const PLAYER_FIELDS = CAMERA_FIELDS + 1;
+const stockColumn = { ammo: 10, grenades: 11, shells: 12, rockets: 13, belt: 14, fuel: 23, rounds: 24 };
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
@@ -193,14 +195,16 @@ export function valid(k: number, a: number[]) {
       a[20] < 0 ||
       a[21] < 0 ||
       a[22] < 0 ||
-      a[23] < 0 ||
-      a[24] < 0 ||
       a[CAMERA_FIELDS] < 0 ||
       a[CAMERA_FIELDS] >= charge.damage ||
       (a[PLAYER_FIELDS] && !validKnock(a[PLAYER_FIELDS])) ||
       a[9] === GRENADE
     )
       throw Error("Invalid player");
+    for (const { stock, capacity } of supplies) {
+      const count = a[stockColumn[stock]];
+      if (count < 0 || count > capacity) throw Error("Invalid player");
+    }
   } else if (type === ZOMBIE) {
     if (
       !id ||

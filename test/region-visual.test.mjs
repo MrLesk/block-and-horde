@@ -2,7 +2,8 @@ import { COLOSSUS } from "../src/infected.ts";
 import { charge } from "../src/charge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLS, ROWS, CX, CY, Game, coord, idle, variants, GRENADE, PISTOL } from "../src/game.ts";
+import { COLS, ROWS, CX, CY, Game, coord, idle, variants, equipment, GRENADE, PISTOL } from "../src/game.ts";
+import { packWorld, unpackWorld } from "../src/snapshot.ts";
 import { Reader, Writer, diff, readRows } from "../src/regions/codec.ts";
 import { Publisher, maskFor, empty, Access } from "../src/regions/interest.ts";
 import { Directory, whole } from "../src/regions/layout.ts";
@@ -10,6 +11,22 @@ import { apply, changes, picture, pointPage, playerRow, initial, valid } from ".
 import { VisualSender, VisualReceiver } from "../src/regions/visual.ts";
 import { reading, Survey } from "../src/regions/report.ts";
 import { Lab } from "./region-lab.mjs";
+
+test("snapshots and player transfers reject ammo outside each weapon's carry limit", () => {
+  const { w } = new Game();
+  const p = w.players[0];
+  for (const item of equipment) {
+    if (!("stock" in item)) continue;
+    for (const invalid of [-1, item.capacity + 1]) {
+      p[item.stock] = invalid;
+      assert.equal(unpackWorld(packWorld(w)), undefined, item.name);
+      assert.throws(() => valid(p.id * 8, playerRow(p, 0)), /Invalid player/, item.name);
+    }
+    p[item.stock] = item.capacity;
+  }
+  assert.deepEqual(unpackWorld(packWorld(w)), w);
+  valid(p.id * 8, playerRow(p, 0));
+});
 
 test("only the holder receives full inventory, the rest arrive as precise visual movement", () => {
   const send = new VisualSender(),
@@ -33,9 +50,9 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       p.face = t % 36 < 18 ? 1 : -1;
       p.inv = Math.max(0, p.inv - 1);
       if (t === 6) p.fuel = 0;
-      if (t === 7) p.fuel = 250;
+      if (t === 7) p.fuel = 89;
       if (t === 8) p.rounds = 0;
-      if (t === 9) p.rounds = 250;
+      if (t === 9) p.rounds = 11;
       if (t === 45 && p.id === 7) {
         p.health = 0;
         p.revive = 10;
@@ -598,7 +615,8 @@ test("public player pages retain border generation and facing without dropping a
         assert.ok(encode(before, after) <= 3);
         for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24, 25]) {
           const privateRow = after.slice();
-          privateRow[k] = k === 25 ? 10 : 501;
+          const ammo = (k >= 10 && k <= 14) || k === 23 || k === 24;
+          privateRow[k] = ammo ? 1 : k === 25 ? 10 : 501;
           assert.ok(encode(undefined, privateRow) > 18);
           encode(before, privateRow);
           encode(privateRow, after);

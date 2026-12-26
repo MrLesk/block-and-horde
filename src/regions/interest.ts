@@ -1,4 +1,4 @@
-import { charge, aimX, aimY, readCharge, strideToward } from "../charge.ts";
+import { charge, aimX, aimY, readCharge, strideTicks, strideToward } from "../charge.ts";
 import { COLOSSUS, variants } from "../infected.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
@@ -332,7 +332,7 @@ function sample(
         );
       }
       if (i === lane.target) break;
-      due += charge.stride;
+      due += strideTicks(stride);
     }
     return false;
   };

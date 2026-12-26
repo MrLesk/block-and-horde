@@ -41,7 +41,7 @@ import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
 import { defenses } from "./defenses.ts";
 import { COLOSSUS, LASHER } from "./infected.ts";
-import { charge, aimX, aimY } from "./charge.ts";
+import { charge, aimX, aimY, strideTicks } from "./charge.ts";
 import { drawAlert, drawCrash, drawLane, drawRush, drawStars } from "./charge-effects.ts";
 import { colors, undead, raised, snarl, chomp, dazed } from "./zombie-art.ts";
 import { Bites, windingUp } from "./bite-effects.ts";
@@ -680,7 +680,7 @@ export class Arena {
       // Keep the last stride at rush speed after impact. Switching to
       // walking speed before the first normal step would rewind the sprite.
       const sprinting = z.charge && (z.charge.phase !== "cooldown" || z.charge.turns === charge.cooldown);
-      const duration = sprinting ? charge.stride : variants[z.kind].stepTicks * 0.7;
+      const duration = sprinting ? strideTicks(z.x + COLS * z.y - z.from) : variants[z.kind].stepTicks * 0.7;
       const frac = Math.min(1, Math.max(0, time - z.moved) / duration);
       const extra = z.kind === COLOSSUS ? S / 2 : 0;
       const x = Math.round(extra + coord(z.from % COLS) + (z.x - (z.from % COLS)) * S * frac);

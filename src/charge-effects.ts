@@ -52,7 +52,7 @@ function chevron(c: Canvas, x: number, lit: boolean) {
 export function drawLane(c: Canvas, x: number, y: number, end: number, time: number, reduced: boolean) {
   const tx = aimX(end),
     ty = aimY(end);
-  const length = Math.abs(tx - x) + Math.abs(ty - y);
+  const length = Math.hypot(tx - x, ty - y);
   const phase = reduced ? 0 : Math.floor(time * 1.4) % 18;
   c.save();
   c.translate(x, y);

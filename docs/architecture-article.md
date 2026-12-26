@@ -28,7 +28,7 @@ Every five zombies you kill earn you a plank until your reserve is full. Anyone 
 
 *A Walker on wave 30 is as slow as a Walker on wave one. What changes is the mix. A Runner can slip through a gap while a Brute tears down the wall beside it.*
 
-A Lasher can reach three tiles and flick its tentacle over one row of barricades. Build a second row or step out of reach. A Bloater bursts when it dies and can take a whole group with it. Stay more than three tiles away or you can lose 30 HP, even with friendly fire off. In wave ten, a Colossus arrives. It takes up four tiles. When a red lane appears, step sideways. The giant charges 12 tiles straight ahead. It throws players aside and keeps going. Each player can take 70 damage once per charge. The giant smashes through one fortified row. A second row stops it and leaves it dazed. When stars appear over its head, you have three seconds to deal double damage.
+A Lasher can reach three tiles and flick its tentacle over one row of barricades. Build a second row or step out of reach. A Bloater bursts when it dies and can take a whole group with it. Stay more than three tiles away or you can lose 30 HP, even with friendly fire off. In wave ten, a Colossus arrives. It takes up four tiles. When a red lane appears, step sideways. The giant can charge up to 12 tiles in eight directions, including diagonally. It throws players aside and keeps going. Each player can take 70 damage once per charge. The giant smashes through one fortified row. A second row stops it and leaves it dazed. When stars appear over its head, you have three seconds to deal double damage.
 
 That charge can start on one browser and finish on another. When the giant crosses a boundary, the next browser gets its target, the time left until its next step and whether it has already broken through a fortified row. If the hit throws you into another area, the browser that takes over also needs to know which giant hit you and how far you still have to travel. That way you land in the right place and the final slam can’t hit you twice.
 
@@ -164,7 +164,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill and five seconds of rapid fire. Everyone else gets a few rounds. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill and five seconds of rapid fire. Everyone else gets a few rounds. Each weapon can only hold its starting amount. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -338,4 +338,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 23 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 24 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

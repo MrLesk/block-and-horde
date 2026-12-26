@@ -26,7 +26,7 @@ const traits = {
   Ravager: "Fast, with a vicious bite and long claws.",
   Lasher: "Reaches three tiles over one row of walls. Two rows stop it.",
   Bloater: `Bursts on death. Deals ${playerDamage(gore.damage)} damage to you and ${gore.damage} to zombies within ${gore.radius / S} tiles.`,
-  Colossus: `Charges ${charge.strides * 2} tiles. Flings you aside. Two fortified rows daze it for 2× damage.`,
+  Colossus: `Charges up to ${charge.strides * 2} tiles in 8 directions. Flings you aside. Two fortified rows daze it for 2× damage.`,
 };
 
 function zombies(): Entry[] {
@@ -113,9 +113,9 @@ const sections = [
   {
     name: "Weapons",
     icon: "target",
-    headings: ["Weapon", "Damage", "Shots/s", "Start", "Refill"],
+    headings: ["Weapon", "Damage", "Shots/s", "Max", "Refill"],
     entries: () => gear(false),
-    note: "Shots/s uses manual aim. Each wave refills up to the starting amount. Crate ammo stacks without a limit.",
+    note: "Shots/s uses manual aim. Weapons start full. Crates and wave refills stop at each weapon’s limit.",
   },
   {
     name: "Defenses",

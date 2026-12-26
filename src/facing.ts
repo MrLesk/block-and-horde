@@ -1,4 +1,4 @@
-import { charge, type Lane } from "./charge.ts";
+import { charge, strideTicks, type Lane } from "./charge.ts";
 import type { Command, Player, Zombie } from "./game.ts";
 import { COLS, idx } from "./grid.ts";
 import { brace, directions, idleFrame, rushLeft, rushRight } from "./sprite-layout.ts";
@@ -15,19 +15,20 @@ export function bearing(dx: number, dy: number) {
 
 export function chargePose(z: Zombie, lane: Lane, reduced: boolean) {
   if (lane.phase === "windup") return z.delay * 2 > charge.windup ? idleFrame : brace;
-  return !reduced && Math.floor(z.moved / charge.stride) % 2 ? rushRight : rushLeft;
+  const duration = strideTicks(idx(z.x, z.y) - z.from);
+  return !reduced && Math.floor(z.moved / duration) % 2 ? rushRight : rushLeft;
 }
 
 // Turn along the shortest arc, then hold the locked lane. A dodge during
 // the warning must never make the giant turn toward a different target.
 export function chargeBearing(z: Zombie, lane: Lane, reduced: boolean) {
   const at = idx(z.x, z.y);
-  const delta = lane.target - at || at - z.from;
-  const end = Math.abs(delta) >= COLS ? (delta > 0 ? 4 : 12) : delta < 0 ? 8 : 0;
+  const start = bearing(z.x - (z.from % COLS), z.y - Math.floor(z.from / COLS));
+  const end =
+    lane.target === at ? start : bearing((lane.target % COLS) - z.x, Math.floor(lane.target / COLS) - z.y);
   if (reduced || lane.phase !== "windup" || z.from === at) return end;
   const t = (charge.windup - z.delay) / (charge.windup * 0.32);
   if (t >= 1) return end;
-  const start = bearing(z.x - (z.from % COLS), z.y - Math.floor(z.from / COLS));
   const diff = ((end - start + 24) & 15) - 8;
   return (start + Math.round(diff * Math.max(t, 0))) & 15;
 }

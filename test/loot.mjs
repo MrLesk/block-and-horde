@@ -96,8 +96,8 @@ try {
   await hint(phone, "Rapid fire");
   assert.equal((await world(phone)).crates.length, 0);
   assert.ok(before + 32 > 60);
-  assert.equal((await world(phone)).players[0].ammo, before + 32);
-  assert.equal(await phone.locator("#amount.bonus").textContent(), String(before + 32));
+  assert.equal((await world(phone)).players[0].ammo, 60);
+  assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
   await click(phone, "pause");
   const toggle = (p) => p.locator('[data-act="friendly"]');
   assert.equal(await toggle(phone).getAttribute("aria-checked"), "false");
@@ -181,12 +181,12 @@ try {
   }
   assert.equal(
     collected.players.find((p) => p.id === 1).ammo,
-    64,
-    "the other player gets the smaller top-up",
+    60,
+    "team ammo cannot exceed the limit",
   );
   const boost = collected.players.find((p) => p.id === 2).rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
-  assert.equal(collected.players.find((p) => p.id === 2).grenades, 5, "a full stock still gets two grenades");
+  assert.equal(collected.players.find((p) => p.id === 2).grenades, 3, "grenade pouch is full");
   assert.ok(!collected.players[0].rapid);
   assert.deepEqual(await saved(guest, 2), collected);
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
@@ -223,7 +223,7 @@ try {
   await leader.waitForFunction(() => lab.view === "pause");
   assert.deepEqual(await saved(guest, 2), await saved(later, 2));
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
-  assert.equal((await world(guest)).players.find((p) => p.id === 2).grenades, 5, "surplus survives takeover");
+  assert.equal((await world(guest)).players.find((p) => p.id === 2).grenades, 3, "limit survives takeover");
   assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");
   assert.ok(await toggle(leader).isEnabled());
   await click(leader, "friendly");

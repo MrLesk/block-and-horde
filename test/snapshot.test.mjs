@@ -13,7 +13,7 @@ test("the compact snapshot restores all fields and simulates the same next steps
   a.fuel = 0;
   game.w.players[1].fuel = 67;
   a.rounds = 0;
-  game.w.players[1].rounds = 67;
+  game.w.players[1].rounds = 7;
   game.w.players[1].rapid = 84;
   const grenade = { who: 1, x: a.x, y: a.y, tx: a.x + 36, ty: a.y - 26, end: game.w.tick + 10 };
   game.w.grenades.push(grenade);

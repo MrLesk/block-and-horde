@@ -1493,7 +1493,7 @@ test("the first living player to run over a crate gets the full ammo bonus for u
   assert.equal(first.health, 52 + CRATE_HEALTH);
   assert.equal(first.ammo, 32);
   assert.equal(first.grenades, 2);
-  assert.equal(first.shells, 29);
+  assert.equal(first.shells, 20);
   assert.equal(first.rockets, 2);
   assert.equal(first.belt, 0, "locked equipment gets nothing");
   assert.equal(first.rapid, RAPID_TICKS);
@@ -1506,41 +1506,49 @@ test("the first living player to run over a crate gets the full ammo bonus for u
   for (let i = 0; i < 4; i++) g.step({ 2: step });
   assert.equal(first.health, 100);
   assert.equal(first.belt, 84);
-  assert.equal(first.shells, 39);
+  assert.equal(first.shells, 20);
   assert.equal(second.ammo, 8);
-  assert.equal(second.shells, 21);
+  assert.equal(second.shells, 20);
   assert.equal(second.belt, 10);
   assert.equal(second.grenades + second.rockets, 0);
   assert.equal(first.rapid, RAPID_TICKS);
   assert.equal(second.health, 52);
 });
 
-test("crate ammo stacks for every unlocked weapon and wave refills never reduce a stockpile", () => {
+test("personal, shared and wave ammo stop at each weapon's carry limit", () => {
   const g = new Game([1, 2]);
   clear(g);
   const w = g.w;
   w.wave = 8;
-  const [rich, low] = w.players;
+  const [collector, teammate] = w.players;
   const supplies = equipment.filter((e) => "stock" in e);
   for (const item of supplies) {
-    rich[item.stock] = item.capacity;
-    low[item.stock] = item.capacity - 1;
+    collector[item.stock] = 0;
+    teammate[item.stock] = item.capacity - 1;
   }
-  for (let i = 0; i < 30; i++) g.pickup(rich, rich.x, rich.y);
-  const stockpile = (item) => item.capacity + 30 * item.crate;
-  for (const item of supplies) assert.equal(rich[item.stock], stockpile(item));
+  g.pickup(collector, collector.x, collector.y);
   for (const item of supplies) {
-    assert.equal(low[item.stock], item.capacity - 1 + 30 * item.shared);
-    low[item.stock] = item.capacity - 1;
+    assert.equal(collector[item.stock], item.crate);
+    assert.equal(teammate[item.stock], item.capacity - Number(!item.shared));
+  }
+  for (let i = 0; i < 30; i++) g.pickup(collector, collector.x, collector.y);
+  assert.equal(g.events.at(-1).msg, "Ammo full");
+  assert.equal(collector.rapid, RAPID_TICKS);
+  for (const item of supplies) {
+    assert.equal(collector[item.stock], item.capacity);
+    assert.equal(teammate[item.stock], item.capacity - Number(!item.shared));
+    teammate[item.stock] = item.capacity - 1;
   }
   g.step({});
   assert.ok(w.intermission);
   for (const item of supplies) {
-    assert.equal(rich[item.stock], stockpile(item));
-    assert.equal(low[item.stock], item.capacity);
+    assert.equal(collector[item.stock], item.capacity);
+    assert.equal(teammate[item.stock], item.capacity);
   }
-  g.refill(rich);
-  for (const item of supplies) assert.equal(rich[item.stock], stockpile(item));
+  // Old team bonuses cannot be banked and claimed after firing.
+  teammate.ammo--;
+  g.catchUpPacks(teammate);
+  assert.equal(teammate.ammo, equipment[PULSE].capacity - 1);
 });
 
 test("rapid fire lasts five combat seconds for manual aim and Space, then returns to normal", () => {

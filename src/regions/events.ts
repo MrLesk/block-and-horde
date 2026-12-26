@@ -1,4 +1,4 @@
-import { validLanding } from "../charge.ts";
+import { validStride, validLanding } from "../charge.ts";
 import { LASHER, COLOSSUS } from "../infected.ts";
 import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
@@ -411,8 +411,7 @@ function readAction(r: Reader): Action {
       const at = r.uint(maxCell);
       const by = r.uint(0xffffffff),
         stride = r.int();
-      if (!validLanding(at) || !by || (stride && Math.abs(stride) !== 2 && Math.abs(stride) !== 2 * COLS))
-        throw Error("Invalid landing");
+      if (!validLanding(at) || !by || (stride && !validStride(stride))) throw Error("Invalid landing");
       return { k, at, by, stride };
     }
     case "strike":

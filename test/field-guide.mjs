@@ -69,6 +69,10 @@ try {
     defenses: equipment.filter((item) => "cost" in item),
   })) {
     await page.click(section(tab));
+    if (tab === "weapons") {
+      assert.equal(await page.locator("#field thead th").nth(3).textContent(), "Max");
+      assert.match(await page.textContent("#field .field-note"), /crates and wave refills stop/i);
+    }
     const rows = page.locator("#field tbody tr");
     assert.equal(await rows.count(), items.length);
     for (const [i, item] of items.entries()) {
@@ -94,7 +98,7 @@ try {
         assert.match(await page.textContent(".caption span"), new RegExp(charge.damage + " charge"));
         assert.match(
           await page.textContent(".caption p"),
-          /charges 12 tiles.*flings.*two fortified rows.*2× damage/i,
+          /charges up to 12 tiles in 8 directions.*flings.*two fortified rows.*2× damage/i,
         );
       }
       if ("icon" in item) {

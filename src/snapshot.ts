@@ -10,7 +10,7 @@ import {
   validKnock,
 } from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
-import { COLS, ROWS, GRENADE, isSlot, isStructure, variants, type World } from "./game.ts";
+import { COLS, ROWS, GRENADE, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
 
 // Repeated field names dominate the full copy sent on a mid-game join.
@@ -158,7 +158,7 @@ export function unpackWorld(packed: Snapshot): World | undefined {
   for (const p of result.players) {
     if (p.id < 1 || p.id > 0xffffffff || ids.has(p.id) || !isSlot(p.slot) || !isGun(p.gun)) return;
     if (p.lastBite !== undefined && (!p.inv || p.lastBite < 1 || p.lastBite >= charge.damage)) return;
-    if (p.fuel < 0 || p.rounds < 0) return;
+    for (const { stock, capacity } of supplies) if (p[stock] < 0 || p[stock] > capacity) return;
     ids.add(p.id);
   }
   if (

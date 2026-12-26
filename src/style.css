@@ -980,9 +980,6 @@ kbd {
 #amount.infinite {
   font: bold 26px/1 sans-serif;
 }
-#amount.bonus {
-  color: #74ffb2;
-}
 #amount.low {
   color: #ff795c;
 }

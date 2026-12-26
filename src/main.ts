@@ -422,7 +422,7 @@ function hint(text: string, duration = 1500) {
   hintUntil = performance.now() + duration;
 }
 function ammoText(count: number, limit: number) {
-  return count > limit ? String(count) : count + " / " + limit;
+  return count + " / " + limit;
 }
 function supply(player: Player, repair?: Plan) {
   const wood = player.wood;
@@ -454,7 +454,6 @@ function supply(player: Player, repair?: Plan) {
   setText("resource", resource);
   setText("amount", amount);
   el("amount").classList.toggle("low", low);
-  el("amount").classList.toggle("bonus", !action && "stock" in item && player[item.stock] > item.capacity);
 }
 function guide(attempt?: Slot) {
   if (attempt !== undefined && !controls.available(attempt)) {
@@ -572,7 +571,7 @@ function how() {
       " planks.</p>" +
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. Pulse can hit two zombies in a line and gets " +
       equipment[PULSE].refill +
-      " shots back per wave. Crate ammo stacks without a limit. You keep any extra between waves.</p>" +
+      " shots back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
       CRATE_TICKS / HZ +
       " seconds for health, ammo and " +

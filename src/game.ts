@@ -11,6 +11,10 @@ import {
   type Knockback,
   aimX,
   aimY,
+  clearStride,
+  diagonalStride,
+  inStride,
+  strideTicks,
   strideToward,
   inSlam,
   type Charge,
@@ -205,6 +209,12 @@ export const equipment = [
     shared: 1,
   },
 ] as const;
+export const supplies = equipment.filter((item) => "stock" in item);
+function addAmmo(p: Player, item: (typeof supplies)[number], amount: number) {
+  const before = p[item.stock];
+  p[item.stock] = Math.min(item.capacity, before + amount);
+  return p[item.stock] > before;
+}
 export type Slot = Gun | Structure | typeof GRENADE;
 export type Gun =
   | typeof PISTOL
@@ -652,8 +662,9 @@ export class Game {
     };
     if (snapshot) {
       for (const p of snapshot.players) {
-        p.fuel ??= equipment[FLAMETHROWER].capacity;
-        p.rounds ??= equipment[SNIPER].capacity;
+        // Older local saves can contain surplus ammo or lack newer weapons.
+        for (const item of supplies)
+          p[item.stock] = Math.min(item.capacity, p[item.stock] ?? item.capacity);
       }
       for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
@@ -1020,7 +1031,8 @@ export class Game {
     if (push && distance) {
       // Use the ordinary collision grid throughout the throw. Moving a
       // pixel at a time stops at the near edge of a one-tile barricade.
-      for (let n = 0; n < distance; n++) {
+      const pixels = push.direction < 4 ? distance : Math.round(distance * Math.SQRT1_2);
+      for (let n = 0; n < pixels; n++) {
         const x = p.x + throwX[push.direction],
           y = p.y + throwY[push.direction];
         if (!clear(x, y)) break;
@@ -1396,12 +1408,13 @@ export class Game {
     const w = this.w;
     const health = Math.min(CRATE_HEALTH, 100 - p.health);
     p.health += health;
-    for (const item of equipment)
-      if ("stock" in item && item.after <= cleared(w)) p[item.stock] += item.crate - item.shared;
+    let gained = false;
+    for (const item of supplies)
+      if (item.after <= cleared(w) && addAmmo(p, item, item.crate - item.shared)) gained = true;
     p.looted++;
     this.sharePack();
     p.rapid = RAPID_TICKS;
-    const msg = health ? "+" + health + " HP  +Ammo" : "+Ammo";
+    const msg = (health ? "+" + health + " HP  " : "") + (gained ? "+Ammo" : "Ammo full");
     this.events.push({ type: "pickup", x, y, who: p.id, msg });
   }
   // Include the collector in the small shared portion. When an avatar
@@ -1413,8 +1426,8 @@ export class Game {
   protected catchUpPacks(p: Player) {
     const n = this.w.packs - p.packs;
     if (n <= 0) return;
-    for (const item of equipment)
-      if ("shared" in item && item.shared && item.after <= cleared(this.w)) p[item.stock] += n * item.shared;
+    for (const item of supplies)
+      if (item.shared && item.after <= cleared(this.w)) addAmmo(p, item, n * item.shared);
     p.packs = this.w.packs;
   }
   toss(p: Player, c: Command) {
@@ -1761,11 +1774,15 @@ export class Game {
   private throwDirection(p: Player, at: number, by: number, stride: number) {
     const dx = p.x - aimX(at),
       dy = p.y - aimY(at);
-    const horizontal = stride ? Math.abs(stride) === 2 * COLS : Math.abs(dx) >= Math.abs(dy);
-    const offset = horizontal ? dx : dy;
-    const first = (horizontal ? 0 : 1) + (offset < 0 || (!offset && p.id % 2) ? 2 : 0);
+    // Choose a perpendicular to the lane, then use the player's side
+    // of that line to decide which way along it to throw.
+    let first = (stride ? Math.abs(stride) === 2 * COLS : Math.abs(dx) >= Math.abs(dy)) ? 0 : 1;
+    if (diagonalStride(stride)) first = Math.abs(stride) > 2 * COLS ? 7 : 4;
+    const offset = dx * throwX[first] + dy * throwY[first];
+    if (offset < 0 || (!offset && p.id % 2)) first ^= 2;
     const open = (dir: number) => {
-      for (const n of [S, 2 * S]) {
+      for (const distance of [S, 2 * S]) {
+        const n = dir < 4 ? distance : Math.round(distance * Math.SQRT1_2);
         const x = grid(p.x + n * throwX[dir]),
           y = grid(p.y + n * throwY[dir]);
         const i = idx(x, y);
@@ -1780,13 +1797,12 @@ export class Game {
     if (open(first ^ 1)) return first ^ 1;
     return open(first ^ 3) ? first ^ 3 : first;
   }
-  // Apply only to players owned here. The two-tile footprints of
-  // consecutive strides cover the whole lane without a gap.
+  // Apply only to players owned here.
   protected groundHit(at: number, by: number, stride = 0) {
     for (const p of this.w.players) {
       if (!p.health || (p.inv && !p.lastBite) || p.knockback?.by === by) continue;
       if (stride) {
-        if (Math.abs(p.x - aimX(at)) > charge.contact || Math.abs(p.y - aimY(at)) > charge.contact) continue;
+        if (!inStride(at, stride, p.x, p.y)) continue;
       } else if (!inSlam(at, p.x, p.y, terrain)) continue;
       // Count a recent bite toward the same damage total. Spawn and
       // revive protection still block the whole hit, including the throw.
@@ -1823,40 +1839,43 @@ export class Game {
     const start = idx(z.x, z.y);
     const stride = strideToward(start, lane.target);
     const step = start + stride;
-    if (!canFitGiant(step, (i) => !terrain[i])) return this.crash(z, start, "wall");
+    if (!clearStride(start, stride, terrain)) return this.crash(z, start, "wall");
 
-    // Check ranks in travel order, not array order. Two blocks abreast
-    // are one layer even when moving left or up. A rush spends its one
-    // breach on the first fortified rank, wherever it falls in the lane.
+    // Advance the footprint one tile at a time. A diagonal move enters
+    // three cells, the leading corner and one block on either flank.
     const ahead = stride / 2;
-    const across = Math.abs(stride) === 2 ? COLS : 1;
-    const face = step + (stride < 0 ? -ahead : 0);
+    const dx = Math.sign((step % COLS) - z.x),
+      dy = ahead - dx;
+    const face = start + ahead + Number(dx > 0) + (dy > 0 ? COLS : 0);
     let pierced = lane.pierced;
     for (let rank = 0; rank < 2; rank++) {
       const row = face + rank * ahead;
-      const a = this.barriers[row],
-        b = this.barriers[row + across];
-      if (!a && !b) continue;
-      const fortified = a?.kind === FORTIFIED || b?.kind === FORTIFIED;
-      if (fortified && pierced) {
+      const cells = dx && dy ? [row, row - dx, row - dy] : [row, row + (dx ? COLS : 1)];
+      const walls = cells.map((i) => this.barriers[i]).filter((wall) => !!wall);
+      // The next flank can still be part of the same straight wall
+      // that the leading corner just broke, even across a handoff.
+      const corner = diagonalStride(stride) && this.barriers[row]?.kind === FORTIFIED;
+      const continuation = pierced === (rank === 0 ? "corner" : "midpoint");
+      const fortified = walls.some((wall) => wall.kind === FORTIFIED);
+      if (fortified && pierced && (!continuation || corner)) {
         // Land short. The second layer takes the slam, but someone
         // standing immediately behind it is outside the impact radius.
         return this.crash(z, start + rank * ahead, "wall");
       }
-      if (a?.kind === BLAST_WALL || b?.kind === BLAST_WALL) {
+      if (walls.some((wall) => wall.kind === BLAST_WALL)) {
         // Let the fuse run. A single explosive trap cannot cancel the
         // rush, but its explosion can still kill the giant.
         // The first explosion can light the next rank in the same stride.
         // Wait for that chain. A fresh, unlit replacement still blocks it.
-        if (lane.phase === "breach" && !a?.fuse && !b?.fuse) return this.crash(z, step, "wall");
-        for (const wall of [a, b]) if (wall?.kind === BLAST_WALL) this.strike(wall, z, charge.force, true);
+        if (lane.phase === "breach" && !walls.some((wall) => wall.fuse)) return this.crash(z, step, "wall");
+        for (const wall of walls) if (wall.kind === BLAST_WALL) this.strike(wall, z, charge.force, true);
         z.charge = { ...lane, phase: "breach", ...(pierced && { pierced }) };
         z.delay = equipment[BLAST_WALL].fuse + 1;
         return;
       }
-      if (fortified) pierced = true;
-      for (const wall of [a, b]) {
-        if (!wall) continue;
+      if (corner) pierced = rank === 0 ? "midpoint" : "corner";
+      else if (continuation || fortified) pierced = true;
+      for (const wall of walls) {
         // An edge strike and a transfer share one ordered channel.
         // Remove the block before placing any of the four occupied tiles.
         this.strike(wall, z, equipment[wall.kind].hp, true);
@@ -1871,7 +1890,7 @@ export class Game {
     if (step === lane.target) return this.crash(z, step, lane.wall ? "wall" : "distance");
     this.groundHit(step, z.id, stride);
     z.charge = { ...lane, phase: "rush", ...(pierced && { pierced }) };
-    z.delay = charge.stride;
+    z.delay = strideTicks(stride);
   }
   private giantPath?: ColossusPath;
   private stomp(z: Zombie, targets: Player[]) {
@@ -2122,10 +2141,7 @@ export class Game {
   }
   protected refill(p: Player, wave = this.w.wave) {
     p.wood += Math.max(0, Math.min(CLEAR_PLANKS, PLANK_LIMIT - p.wood));
-    // Only the free refill has a ceiling. Never take away a crate bonus.
-    for (const item of equipment)
-      if ("stock" in item && item.after <= wave && p[item.stock] < item.capacity)
-        p[item.stock] = Math.min(item.capacity, p[item.stock] + item.refill);
+    for (const item of supplies) if (item.after <= wave) addAmmo(p, item, item.refill);
     p.health = Math.min(100, p.health ? p.health + 22 : 60);
     p.revive = 0;
   }

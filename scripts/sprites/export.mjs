@@ -77,7 +77,7 @@ for (let kind = -2; kind <= COLOSSUS; kind++) {
   const last = kind < 0 ? rightStep : kind === COLOSSUS ? rushRight : strike;
   for (let pose = 0; pose <= last; pose++) {
     const render = kind < 0 ? fighter(kind, pose) : kind === COLOSSUS ? colossus(pose) : infected(kind, pose);
-    for (let angle = 0; angle < directions; angle += pose >= brace ? 4 : 1) {
+    for (let angle = 0; angle < directions; angle += pose >= brace ? 2 : 1) {
       const pixels = render(angle);
       const id = hash(pixels);
       assert(!unique.has(id), "Duplicate pose " + [kind, pose, angle]);
@@ -87,7 +87,7 @@ for (let kind = -2; kind <= COLOSSUS; kind++) {
     }
   }
 }
-assert.equal(frames.length, 1528);
+assert.equal(frames.length, 1552);
 assert.equal(frames.length, unique.size * 2);
 
 // Pack tight rectangles on rows of similar height. One transparent pixel

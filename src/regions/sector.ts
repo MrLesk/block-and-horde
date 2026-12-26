@@ -1,4 +1,4 @@
-import { charge, aimX, aimY } from "../charge.ts";
+import { charge, aimX, aimY, diagonalStride } from "../charge.ts";
 import { COLOSSUS, LASHER, center, occupy, canFitGiant, wideCells } from "../infected.ts";
 import {
   Game,
@@ -184,7 +184,7 @@ export class Sector extends Game {
     // this area costs no traffic, regardless of how many players it hits.
     const x = aimX(at),
       y = aimY(at),
-      r = stride ? charge.contact : charge.radius;
+      r = !stride ? charge.radius : diagonalStride(stride) ? 2 * S : charge.contact;
     const b = this.bounds;
     if (x - r >= b.left * S && x + r < b.right * S && y - r >= b.top * S && y + r < b.bottom * S) return;
     this.nearbyAreas(x, y, r, (to) => this.mail.post(to, { k: "crash", at, by, stride }));

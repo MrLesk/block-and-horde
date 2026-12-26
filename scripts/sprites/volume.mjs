@@ -14,7 +14,7 @@ import { directions } from "../../src/sprite-layout.ts";
 const margin = 3;
 export const foot = 27 + margin,
   giantFoot = 46,
-  giantTile = 52,
+  giantTile = 64,
   tile = 32 + margin * 2;
 export const ink = "#141424",
   light = "#fff2cc",

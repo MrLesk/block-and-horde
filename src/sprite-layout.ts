@@ -12,13 +12,13 @@ export const dazedFrame = 5,
   rushRight = 8;
 
 // Players have three poses. Each zombie adds a windup and a hit. Only the
-// last zombie has a daze, then three poses locked to a horizontal or vertical lane.
+// last zombie has a daze, then three charge poses in eight directions.
 // Consecutive pairs hold the regular frame and its damage flash.
 export function frameId(kind: number, pose: number, angle: number, hit: boolean) {
   const row = kind < 0 ? (-kind - 1) * 3 : 6 + kind * 5;
   const slot =
     pose < brace
       ? (row + pose) * directions + angle
-      : (row + brace) * directions + (pose - brace) * 4 + (angle >> 2);
+      : (row + brace) * directions + (pose - brace) * 8 + (angle >> 1);
   return slot * 2 + Number(hit);
 }
