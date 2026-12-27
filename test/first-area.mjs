@@ -1,5 +1,5 @@
 // The normal browser entry point with no URL overrides. Start alone,
-// admit a player in build time, grow in combat and lose the room owner.
+// admit a player as the wave approaches, grow in combat and lose the room owner.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { tileAt } from "./build-rows.mjs";
@@ -65,7 +65,9 @@ async function join() {
   const id = await p.evaluate(() => {
     const read = lab.controls.read.bind(lab.controls);
     lab.controls.read = (...args) =>
-      lab.game?.w.wave ? move(lab.game.w.tick, lab.room.id, "crowd") : read(...args);
+      window.drive && lab.game?.w.wave
+        ? { ...move(lab.game.w.tick, lab.room.id, "crowd"), fire: 2 }
+        : read(...args);
     return lab.room.id;
   });
   tabs.set(id, p);
@@ -279,7 +281,7 @@ try {
     await server.inspect(guest, 1, true, 1);
     await checkRelayIcons();
   }
-  // Place a single block and salvage it during the opening time.
+  // Place a single block and salvage it while the horde approaches.
   const { x, y } = await tileAt(guest, 5, 2);
   const { count, barricades } = await guest.evaluate(() => ({
     count: lab.game.w.walls.length,
@@ -291,7 +293,7 @@ try {
     ({ count, barricades }) =>
       lab.game.w.walls.length === count + 1 &&
       lab.game.w.players[0].barricades === barricades &&
-      lab.game.w.wave === 0,
+      lab.game.w.wave === 1,
     { count, barricades },
   );
   await guest.waitForFunction(
@@ -318,7 +320,7 @@ try {
         ({ count, barricades }) =>
           lab.game.w.walls.length === count + 5 &&
           lab.game.w.players[0].barricades === barricades - (lab.room.host ? 0 : 5) &&
-          lab.game.w.wave === 0,
+          lab.game.w.wave === 1,
         { count, barricades },
       ),
     ),
@@ -326,7 +328,7 @@ try {
   await guest.keyboard.press("Escape");
   assert.equal(await guest.evaluate(() => lab.view === "game" && !lab.controls.build), true);
   console.log(
-    "PASS a guest built and salvaged a barricade, then dragged a five-block row before the first wave",
+    "PASS a guest built and salvaged a barricade, then dragged a five-block row while the first wave approached",
   );
   // Drop the guest's real W release before game code sees it. A single
   // reversal must move both the prediction and the owner away from the wall.
@@ -360,8 +362,8 @@ try {
   await guest.waitForFunction(() => lab.room.regions.runtime.view.position?.id === lab.room.id);
   await check(2);
   await resume();
-  await host.click("#skip");
-  await host.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.tick > 30);
+  await Promise.all([...tabs.values()].map((p) => p.evaluate(() => (window.drive = true))));
+  await host.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.tick > 30);
   await host.evaluate(() => {
     return lab.room.regions.runtime.audit({ inv: 5000 });
   });
@@ -373,7 +375,9 @@ try {
   await join();
   await live(5);
   if (args.includes("--lost-save")) await loseReceipt(5);
-  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 80);
+  await host.waitForFunction(() => lab.room.regions.runtime.stats.steps > 80 && lab.game.w.kills > 0, null, {
+    timeout: 65_000,
+  });
   const before = await check(5);
   if (branch) assert.ok(await host.evaluate(() => lab.room.branches.parent.size === 2));
   assert.equal(before.peak, 5);
@@ -439,7 +443,7 @@ try {
     await Promise.all(
       [...tabs.values()].map((p) =>
         p.waitForFunction(
-          () => lab.view === "game" && lab.game.w.wave === 0 && lab.game.w.players[0].health === 100,
+          () => lab.view === "game" && lab.game.w.wave === 1 && lab.game.w.players[0].health === 100,
         ),
       ),
     );

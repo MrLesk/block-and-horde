@@ -113,6 +113,8 @@ export async function checkTouchActions(browser) {
     // Let the real step finish wave one while both thumbs are still down.
     // Unlocks must change only the contents of the slots.
     await page.evaluate(() => {
+      lab.game.w.zombies = [];
+      lab.game.crowd.fill(0);
       Object.assign(lab.game.w, { wave: 1, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await pick(1);
@@ -132,8 +134,10 @@ export async function checkTouchActions(browser) {
     await page.evaluate(() => (lab.game.w.spawning = 0));
     await page.locator("#hud #unlock").waitFor();
     await page.locator('.tool[data-tool="5"]:not(.locked)').waitFor({ state: "attached" });
-    assert.equal(await page.locator("#hud.build-time #number").textContent(), "Build time");
-    assert.equal(await page.locator("#left").textContent(), "Wave 2 in 10s");
+    assert.equal(await page.locator("#number").textContent(), "Wave 02");
+    assert.equal(await page.locator("#skip").isHidden(), true);
+    assert.ok(await page.locator("#notice small").isVisible());
+    assert.match(await page.locator("#left").textContent(), /\d+ left/);
     assert.deepEqual(await layout(), opening);
     assert.equal(await page.locator("#action-row .locked").count(), 4);
     assert.deepEqual(await center("#stick"), stick);
@@ -195,7 +199,7 @@ export async function checkTouchActions(browser) {
       await touch("touchEnd");
       await page.setViewportSize({ width: 390, height: 844 });
     }
-    // The unlock and next-wave buttons must leave the small-screen controls free.
+    // The unlock must leave the small-screen controls free.
     await pick(2);
     for (const [width, height] of [
       [320, 568],
@@ -206,15 +210,12 @@ export async function checkTouchActions(browser) {
       for (const [first, second] of [
         ["#unlock", "#picker"],
         ["#unlock", "#wave"],
-        ["#unlock", "#skip"],
         ["#unlock", "#equipment"],
         ["#unlock", "#attack"],
         ["#unlock", "#touch-tools"],
         ["#attack", "#touch-tools"],
         ["#stick", "#touch-tools"],
         ["#unlock", "#stick"],
-        ["#skip", "#music"],
-        ["#skip", "#wave"],
       ]) {
         const a = await page.locator(first).boundingBox();
         const b = await page.locator(second).boundingBox();
@@ -540,16 +541,19 @@ export async function checkTouchActions(browser) {
     await pick(BAZOOKA);
     await settle();
     assert.equal(await page.textContent("#hint"), "");
-    // Keep an aim held through the entire break. Lifting in the next wave
+    // Keep an aim held across the wave boundary. Lifting in the next wave
     // must not spend any of the newly refilled ammunition.
     await start();
     await drag(36, 0);
-    await page.evaluate(() => (lab.game.w.spawning = 0));
-    await page.waitForFunction(() => lab.game.w.intermission > 0);
+    await page.evaluate(() => {
+      lab.game.w.zombies = [];
+      lab.game.crowd.fill(0);
+      lab.game.w.spawning = 0;
+    });
+    await page.waitForFunction(() => lab.game.w.wave === 9);
     await neutral();
     const refilled = await stock();
-    await page.evaluate(() => document.querySelector("#skip").click());
-    await page.waitForFunction(() => lab.game.w.wave === 9);
+    assert.equal(await page.evaluate(() => lab.game.w.intermission), 0);
     await lift();
     await settle();
     await neutral();

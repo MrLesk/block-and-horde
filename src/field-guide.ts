@@ -122,7 +122,7 @@ const sections = [
     icon: "hammer",
     headings: ["Defense", "HP", "Max", "Refill", "Repair"],
     entries: () => gear(true),
-    note: "Each crate you collect or wave you clear adds the refill amount. Repair with one matching defense. Salvage intact walls to reuse them.",
+    note: "You get the listed refill after each wave and from every gold crate you collect. Repair with one matching defense. Salvage intact walls to reuse them.",
   },
 ];
 

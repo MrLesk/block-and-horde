@@ -108,7 +108,7 @@ async function desktop() {
       );
   assert.equal(await lookUp("#arena"), false, "firm clicks stay in the game");
   assert.equal(await lookUp("#item"), false);
-  await checkLookupTarget(p, "#skip");
+  assert.ok(await p.locator("#skip").isHidden());
   await checkLookupTarget(p, "#item");
   await checkLookupTarget(p, "button[data-group=Build]");
   await press("7");

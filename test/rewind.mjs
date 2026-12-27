@@ -77,7 +77,6 @@ async function disconnect(lead, rewind) {
       document.querySelector("[data-act=start]").click();
       lab.game.w.seed = 24819;
       lab.snapshot();
-      document.getElementById("skip").click();
       const broadcast = lab.room.broadcast;
       lab.room.broadcast = function (msg, except) {
         if (msg.type === "step") {

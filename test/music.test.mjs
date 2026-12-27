@@ -31,8 +31,8 @@ test("music changes for the menu, countdown, next wave and defeat", () => {
   const g = new Game();
   const { w } = g;
   assert.equal(musicCue(null, 1).section, "menu");
-  assert.deepEqual(musicCue(w, 1), { section: "build", wave: 0, intensity: 0 });
-  g.step({}, true);
+  assert.equal(musicCue(w, 1), null);
+  g.step({});
   assert.equal(musicCue(w, 1).section, "fight");
   w.intermission = 10 * HZ;
   assert.deepEqual(musicCue(w, 1), { section: "build", wave: 1, intensity: 0 });

@@ -96,8 +96,10 @@ try {
   await host.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "Ash");
   for (const p of [host, guest]) {
     await p.locator("#hud.opening").waitFor({ state: "visible" });
-    assert.equal(await p.locator("#number").textContent(), "Build time");
-    assert.equal(await p.locator("#skip").isVisible(), p === host);
+    assert.equal(await p.locator("#number").textContent(), "Wave 01");
+    assert.equal(await p.locator("#left").textContent(), "76 left");
+    assert.equal(await p.locator("#skip").isHidden(), true);
+    await p.locator("#notice").getByText("Build barricades!").waitFor();
   }
   if (touch) {
     await guest.tap("button[data-group=Build]");
@@ -118,12 +120,13 @@ try {
     "a guest builds from their own supplies",
   );
   await host.keyboard.press("b");
-  await host.click("#skip");
   await guest.waitForFunction(() => document.querySelector("#number").textContent === "Wave 01");
   // The host targets a nearby zombie. Both cameras cover that drop.
   // A phone's first manual shot can land beyond the host's visible pages.
   await host.keyboard.down("Space");
-  await guest.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0);
+  await guest.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0, null, {
+    timeout: 65_000,
+  });
   await host.keyboard.up("Space");
   for (const p of [host, guest])
     await p.waitForFunction(() => document.querySelector("#hint").textContent.includes("gold crates"));
@@ -189,7 +192,8 @@ try {
   // the last browser closes so the test cannot enter the leaderboard.
   await guest.click("#pause");
   await guest.click('[data-act="restart"]');
-  await guest.locator("#skip").waitFor();
+  await guest.locator("#hud.opening").waitFor();
+  assert.equal(await guest.locator("#skip").isHidden(), true);
   assert.deepEqual(errors, []);
   console.log(
     "PASS",

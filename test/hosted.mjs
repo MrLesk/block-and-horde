@@ -93,7 +93,7 @@ async function divided(origin) {
     );
     // Starting immediately can put everyone in the first area until the
     // browsers have reported two healthy samples. Watch the room owner's
-    // actual WebRTC announcements and let the split finish in build time.
+    // actual WebRTC announcements and let the split finish as the horde approaches.
     await host.evaluate(() => {
       const send = RTCDataChannel.prototype.send;
       const plans = new Map();
@@ -118,9 +118,10 @@ async function divided(origin) {
     } finally {
       console.log("Active areas since start", await host.evaluate(() => window.starts));
     }
-    await host.click("#skip");
     await host.keyboard.down("Space");
-    await host.waitForFunction(() => Number(document.querySelector("#kills")?.textContent) > 0);
+    await host.waitForFunction(() => Number(document.querySelector("#kills")?.textContent) > 0, null, {
+      timeout: 65_000,
+    });
     await host.keyboard.up("Space");
     await host.keyboard.press("Shift+F8");
     await host.keyboard.press("Escape");

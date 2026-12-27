@@ -131,12 +131,14 @@ test("players racing from both sides of a border win a single crate", () => {
     a.x += 3;
     a.health = b.health = 40;
     a.ammo = b.ammo = 0;
+    a.fortified = b.fortified = 0;
     w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
   });
   h.step({ 1: { ...idle(), dx: 1 }, 2: { ...idle(), dy: -1 } }, true);
   for (let i = 0; i < 5; i++) {
     const w = h.recovered();
     assert.equal(w.players.filter((p) => p.rapid).length, 1);
+    for (const p of w.players) assert.equal(p.fortified, p.rapid ? equipment[FORTIFIED].refill : 0);
     assert.deepEqual(
       w.players.map((p) => p.ammo).sort((a, b) => a - b),
       [4, 32],
@@ -153,12 +155,33 @@ test("players racing from both sides of a border win a single crate", () => {
     h.step({}, true);
   }
 });
+test("a close pass along an area border collects a neighboring crate exactly once", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 41, 28);
+    w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
+  });
+  // One tile sideways and one tile above the crate is still too far.
+  const walk = { 1: { ...idle(), dy: 1 } };
+  h.steps(4, walk);
+  h.steps(3);
+  assert.equal(h.recovered().crates.length, 1);
+  // One more step puts the player 12 pixels across and 9 up, exactly 15 away.
+  h.step(walk, true);
+  h.steps(5);
+  const w = h.recovered();
+  assert.equal(w.crates.length, 0);
+  assert.equal(w.packs, 1);
+  assert.equal(w.players[0].looted, 1);
+  assert.equal(h.d.player(w.players[0]), 0);
+});
+
 test("a remote crate claim follows the player without granting the bonus twice", () => {
   const h = setup((w) => {
     const a = fighter(w.players[0], 41, 30);
     a.x += 5;
     a.health = 40;
     a.ammo = 42;
+    a.barricades = a.spikes = a.blastWalls = 0;
     a.fortified = w.players[1].fortified = 2;
     w.players[1].ammo = 59;
     w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
@@ -167,6 +190,8 @@ test("a remote crate claim follows the player without granting the bonus twice",
   for (let i = 0; i < 6; i++) {
     const w = h.recovered();
     assert.equal(w.players[0].health, 65);
+    const { barricades, fortified, spikes, blastWalls } = w.players[0];
+    assert.deepEqual([barricades, fortified, spikes, blastWalls], [6, 4, 1, 1]);
     assert.deepEqual(
       w.players.map((p) => p.fortified),
       [4, 2],
@@ -558,24 +583,23 @@ test("crossing zombies reserve their origin and reject occupied destinations", (
   assert.equal(new Set(w.zombies.map((z) => z.x + z.y * COLS)).size, 4);
   assert.equal(w.zombies.find((z) => z.id === out.op.z.id).x, 41);
 });
-test("every area gets a full ten seconds to rebuild after the final kill", () => {
+test("every area starts the next wave as soon as the last kill settles", () => {
   const h = setup((w) => {
     w.zombies = [];
     zombie(w, 39, 30);
+    for (const p of w.players) p.health = 42;
   });
   h.step({ 1: { ...idle(), fire: 1, ax: 80 } });
-  for (let i = 0; i < 30 && !h.sectors[0].w.intermission; i++) h.step();
-  assert.equal(h.sectors[0].w.intermission, 10 * HZ);
-  h.steps(10 * HZ - 1);
-  for (const s of h.sectors) {
-    assert.equal(s.w.intermission, 1);
-    assert.equal(s.w.wave, 6);
-    assert.equal(s.w.zombies.length + s.w.spawning, 0);
+  for (let i = 0; i < 30 && h.sectors.some((s) => s.w.wave === 6); i++) {
+    h.step();
+    for (const s of h.sectors) assert.equal(s.w.intermission, 0);
   }
-  h.step();
-  assert.equal(h.sectors[0].w.wave, 7);
-  h.step();
-  assert.equal(h.sectors[1].w.wave, 7);
+  for (const s of h.sectors) {
+    assert.equal(s.w.wave, 7);
+    assert.ok(s.w.spawning + s.w.zombies.length > 0);
+    assert.equal(s.w.players[0].health, 64);
+  }
+  assert.equal(h.recovered().kills, 1);
 });
 
 test("all regions must finish before the wave clears. New spawn tickets are unique and react to joins", () => {
@@ -586,12 +610,13 @@ test("all regions must finish before the wave clears. New spawn tickets are uniq
   });
   h.step({ 1: { ...idle(), fire: 1, ax: 80 } });
   h.steps(18);
-  assert.equal(h.parts[0].w.intermission, 0);
+  assert.equal(h.parts[0].w.wave, 6);
   h.step({ 2: { ...idle(), fire: 1, ax: 80 } });
   h.steps(18);
-  for (const s of h.sectors) assert.ok(s.w.intermission);
-  h.sectors[0].waves.early();
-  h.steps(12);
+  for (const s of h.sectors) {
+    assert.equal(s.w.wave, 7);
+    assert.equal(s.w.intermission, 0);
+  }
   const before = h.recovered();
   assert.equal(before.wave, 7);
   assert.equal(before.zombies.length + before.spawning, waveBudget(7, 2));
@@ -676,7 +701,41 @@ test("stale counts cannot declare defeat during a crossing or when a living play
   h.steps(20);
   assert.ok(h.sectors.every((s) => s.w.over));
 });
-test("traveling enemies do not free a second slot, and spawning still works when no distant tile exists", () => {
+test("a split around camp only spawns on the outside of the map, never on an internal border", () => {
+  const regions = Array.from({ length: 9 }, (_, i) => {
+    const left = ((i % 3) * COLS) / 3;
+    const top = (Math.floor(i / 3) * ROWS) / 3;
+    return { left, top, right: left + COLS / 3, bottom: top + ROWS / 3 };
+  });
+  const workers = regions.map((_, i) => i + 1);
+  const d = new Directory({ regions, workers, seats: workers.map((id, i) => [id, i]) });
+  const { w } = new Game(workers, 123);
+  Object.assign(w, { wave: 10, spawning: waveBudget(10, workers.length) });
+  const parts = splitWorld(w, d);
+  assert.equal(parts[4].w.players.length, workers.length);
+  assert.deepEqual([d.edgeCounts[4], parts[4].m.cap, parts[4].w.spawning], [0, 0, 0]);
+  const kinds = [];
+  for (const [area, part] of parts.entries()) {
+    const sector = new Sector(area, d, part);
+    sector.run({});
+    assert.equal(part.w.zombies.length > 0, area !== 4);
+    for (const z of part.w.zombies) {
+      const step = z.kind === COLOSSUS ? 2 : 1;
+      const x = z.from % COLS,
+        y = Math.floor(z.from / COLS);
+      assert.equal(d.at(x, y), area);
+      assert.ok(x === step || y === step || x === COLS - 2 * step || y === ROWS - 2 * step);
+      kinds.push(z.kind);
+    }
+  }
+  assert.equal(kinds.filter((kind) => kind === COLOSSUS).length, 1);
+  assert.equal(
+    parts.reduce((n, p) => n + p.m.cap, kinds.length),
+    ACTIVE_LIMIT,
+  );
+});
+
+test("reserved edge cells hold spawn tickets until free, without losing or duplicating active slots", () => {
   const h = setup((w) => {
     w.zombies = [];
     w.spawning = 6;
@@ -685,8 +744,7 @@ test("traveling enemies do not free a second slot, and spawning still works when
   });
   const a = h.sectors[0],
     b = h.sectors[1];
-  // Leave legal terrain only close to the fighters. The normal safety
-  // distance cannot be met in any of the areas.
+  // Keep the outside reserved for transfers. Interior tiles are still free.
   for (const s of [a, b])
     for (let i = 0; i < COLS * ROWS; i++) {
       const dx = Math.abs((i % COLS) - 42),
@@ -694,7 +752,8 @@ test("traveling enemies do not free a second slot, and spawning still works when
       if (dx > 2 || dy > 2) s.m.holds[i] = 3;
     }
   h.steps(48);
-  assert.ok(h.parts.some((p) => p.w.zombies.length));
+  assert.equal(h.recovered().spawning, 6);
+  assert.ok(h.parts.every((p) => !p.w.zombies.length));
   for (const s of [a, b]) s.m.holds = {};
   for (let t = 0; t < 45; t++) {
     h.step({}, true);
@@ -749,7 +808,8 @@ test("players moving across a wave change receive one refill in either order", (
       p.barricades = p.fortified = p.ammo = 0;
     }, 3);
     const [book, source, target] = h.sectors;
-    for (let i = 0; i < 3; i++) book.mail.post(i, { k: "clear", wave: 6 });
+    for (const s of h.sectors) s.m.announced = s.m.drain = 1;
+    book.waves.grant(waveBudget(7, 2), 7, 2, true);
     book.settle();
     const [a, b] = book.mail.batch().out;
     if (first === "source") source.receive([a]);

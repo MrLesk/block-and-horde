@@ -50,6 +50,8 @@ try {
   }
   const host = pages[0];
   await host.click("[data-act=start]");
+  // Sample the fight once the edge walkers approach automatic firing range.
+  await host.waitForFunction(() => lab.game?.w.tick >= 29 * 30, null, { timeout: 55_000 });
   for (const page of pages) {
     await page.waitForFunction(() => lab.room.regions.running && lab.game?.w.tick > 10);
     await page.evaluate(() => {
@@ -96,10 +98,9 @@ try {
       };
     });
   }
-  await host.click("#skip");
   await Promise.all(
     pages.map(async (page) => {
-      await page.waitForFunction(() => lab.game.w.wave === 1);
+      await page.waitForFunction(() => lab.game?.w.wave === 1);
       await page.keyboard.down("Space");
       // Run back and forth inside the initial walls.
       for (let i = 0; i < 20; i++) {

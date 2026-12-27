@@ -66,7 +66,6 @@ try {
     .get(5)
     .evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
   await host.click("[data-act=start]");
-  await host.click("#skip");
   await host.waitForFunction(
     () => lab.room.placement.shards.report().byOwner.filter(([, n]) => n > 20).length >= 2,
   );

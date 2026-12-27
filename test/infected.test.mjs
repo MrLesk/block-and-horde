@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Game,
+  HZ,
   coord,
   terrain,
   CX,
@@ -369,7 +370,8 @@ test("the Colossus gets through a full wave without losing or duplicating smalle
     g.startWave();
     p.inv = 10000;
     const giant = g.w.zombies.find((z) => z.kind === COLOSSUS);
-    for (let i = 0; i < 900; i++) g.step({});
+    for (let i = 0; i < 150 * HZ && Math.max(Math.abs(giant.x - CX), Math.abs(giant.y - CY)) > 2; i++)
+      g.step({});
     assert.ok(Math.max(Math.abs(giant.x - CX), Math.abs(giant.y - CY)) <= 2);
     assert.equal(g.w.zombies.length, waveBudget(10, 1));
     assert.equal(g.crowd.filter(Boolean).length, g.w.zombies.length + 3);

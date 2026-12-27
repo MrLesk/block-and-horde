@@ -472,9 +472,8 @@ async function startRoom() {
     }),
   );
   if (!process.argv.includes("--combat")) {
-    await host.click("#skip");
     await all((p) =>
-      p.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.stats.frames > 30),
+      p.waitForFunction(() => lab.game?.w.wave === 1 && lab.room.regions.runtime?.stats.frames > 30),
     );
   }
   return host;
@@ -983,7 +982,7 @@ async function rematch(host) {
           r.running &&
           r.runtime?.stats.frames > 8 &&
           r.runtime.totals?.count === n &&
-          lab.game.w.wave === 0 &&
+          lab.game.w.wave === 1 &&
           !lab.game.w.over &&
           lab.game.w.kills === 0
         );
@@ -991,9 +990,8 @@ async function rematch(host) {
       [count + 2, epoch],
     ),
   );
-  await host.click("#skip");
   await all((p) =>
-    p.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.stats.steps >= 0),
+    p.waitForFunction(() => lab.game?.w.wave === 1 && lab.room.regions.runtime?.stats.steps >= 0),
   );
   const restarted = await pause(host, count + 2);
   assert.equal(restarted.peak, count + 2);

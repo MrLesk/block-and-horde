@@ -10,8 +10,6 @@ import {
   GRENADE,
   HZ,
   KILLS_PER_BARRICADE,
-  OPENING_TICKS,
-  BREAK_TICKS,
   toolbar,
   REVIVE_TICKS,
   PISTOL,
@@ -28,6 +26,7 @@ import {
   isSlot,
   isStructure,
   variants,
+  waveBudget,
   type Frame,
   type World,
   type Plan,
@@ -142,14 +141,15 @@ if (!bar) {
   for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
   el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
 }
-let rewardSlot = -1;
+let rewardSlot = -1,
+  rewardUntil = 0;
 const reward = el("unlock");
 reward.onclick = () => {
   if (!canPlay() || !isSlot(rewardSlot)) return;
   if (bar) bar.choose(rewardSlot);
   else slots[rewardSlot]?.click();
 };
-function showReward(wave: number) {
+function showReward(wave: number, tick: number) {
   rewardSlot = equipment.findIndex((item) => item.after === wave);
   if (!isSlot(rewardSlot)) return;
   const item = equipment[rewardSlot];
@@ -165,6 +165,7 @@ function showReward(wave: number) {
       ? ""
       : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>") +
     lookupGuard;
+  rewardUntil = tick + 5 * HZ;
   reward.hidden = false;
   sound.reward();
 }
@@ -557,11 +558,8 @@ function how() {
     "help",
     "How to play",
     close("back") +
-      "<p>You have " +
-      OPENING_TICKS / HZ +
-      " seconds to build before wave one and " +
-      BREAK_TICKS / HZ +
-      " seconds between waves. To revive a friend, stay close and avoid hits for " +
+      "<p>Waves start right away. Build barricades while zombies walk in from the edges of the map. " +
+      "To revive a friend, stay close and avoid hits for " +
       REVIVE_TICKS / HZ +
       " seconds. If you go down, the camera stays with you for " +
       SPECTATE_TICKS / HZ +
@@ -598,7 +596,7 @@ function how() {
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
       equipment[UZI].refill +
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
-      "<p>Tougher zombies drop gold crates more often. Run over one within " +
+      "<p>Tougher zombies drop gold crates more often. Move close to one within " +
       CRATE_TICKS / HZ +
       " seconds for health, ammo, defenses and " +
       RAPID_TICKS / HZ +
@@ -833,13 +831,17 @@ function home() {
   show("home");
 }
 function announceWave(wave: number) {
-  notice("Wave " + wave);
+  const newType = variants.find((v) => v.wave === wave);
+  notice("", 2600);
+  const title = document.createElement("span");
+  title.textContent = newType === variants[COLOSSUS] ? "Colossus!" : "Wave " + wave;
+  const reminder = document.createElement("small");
+  reminder.textContent = newType === variants[COLOSSUS] ? "Build two fortified rows!" : "Build barricades!";
+  el("notice").append(title, " ", reminder);
   if (wave === 1 && controls.touch && !controls.build && controls.slot !== GRENADE)
     return hint("Drag the right stick to fire", 3000);
   const next = equipment.find((item) => item.after === wave);
-  const newType = variants.find((v) => v.wave === wave);
   if (newType === variants[COLOSSUS]) {
-    notice(controls.touch ? "" : "Colossus!", 1500);
     hint(controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Two fortified rows daze it!", 3500);
     sound.colossus();
   } else if (newType === variants[LASHER]) hint("Lasher! Two rows stop its tentacles", 3000);
@@ -879,10 +881,10 @@ function enter() {
   show("game");
   hud(game!.w, lastStep);
   const { wave, intermission } = game!.w;
-  if (!intermission) {
+  if (wave && !intermission) {
     announceWave(wave);
     sound.effect({ type: "wave", x: 0, y: 0 }, own());
-  } else if (wave && intermission >= HZ * 3) showReward(wave);
+  }
 }
 function preparing() {
   syncMatchUrl();
@@ -1444,7 +1446,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
       view: (frame, initial, ids, held) => {
         if (!room) return;
         const fresh = !game;
-        const was = game?.w.intermission ?? frame.w.intermission;
+        const was = game?.w.wave ?? frame.w.wave;
         if (initial) {
           roster = ids;
           paused = held;
@@ -1677,14 +1679,14 @@ function sampleGuest() {
 }
 function advance(inputs: Frame, early: boolean, ack?: number, moves?: Uint8Array) {
   if (!game) return;
-  const was = game.w.intermission;
+  const was = game.w.wave;
   const battle = room?.play;
   if (battle?.observeAreas) battle.placement.routes.frame(battle, game.w, inputs);
   arena.motion.capture(game.w.tick, game.w.players);
   const started = room ? performance.now() : 0;
   const next = game.w.tick + 1;
   const turn =
-    battle?.host && battle.sharding && !was
+    battle?.host && battle.sharding && !game.w.intermission
       ? battle.placement.shards.turn(next, battle.placement.routes.current(next), battle.term)
       : undefined;
   game.step(inputs, early, moves ?? turn?.orders);
@@ -1698,7 +1700,15 @@ function advance(inputs: Frame, early: boolean, ack?: number, moves?: Uint8Array
 }
 function effects(was: number, ack?: number) {
   if (!game) return;
-  if (game.w.tick % 6 === 0 || !!was !== !!game.w.intermission) updateMusic();
+  if (game.w.tick % 6 === 0 || was !== game.w.wave) updateMusic();
+  if (game.w.wave > was) {
+    announceWave(game.w.wave);
+    if (game.w.wave > 1) {
+      // A late release must not fire a newly refilled rocket.
+      controls.finishWave();
+      showReward(game.w.wave - 1, game.w.tick);
+    }
+  }
   lastStep = performance.now();
   const myId = own();
   if (!game.viewOnly && game.w.players.length > 1) {
@@ -1727,7 +1737,6 @@ function effects(was: number, ack?: number) {
       (!e.pellet && remoteSounds++ < 3)
     )
       sound.effect(e, focus);
-    if (e.type === "wave") announceWave(game.w.wave);
     if (e.type === "pickup" && e.who === myId) {
       sawCrate = true;
       hintUntil = 0;
@@ -1736,13 +1745,12 @@ function effects(was: number, ack?: number) {
   }
   if (!sawCrate && game.w.crates.length) {
     sawCrate = true;
-    hint("Grab gold crates for ammo, defenses, health and rapid fire", 4000);
-  }
-  if (!was && game.w.intermission) {
-    notice("", 0);
-    controls.finishWave();
-    showReward(game.w.wave);
-    hint("Health, ammo and defenses replenished", 2000);
+    hint(
+      controls.touch
+        ? "Grab gold crates\nfor ammo and defenses"
+        : "Move near gold crates for health, ammo, defenses and rapid fire",
+      4000,
+    );
   }
   if (game.w.over) end();
 }
@@ -1839,7 +1847,7 @@ function touchHint(player: Player, plan?: Plan) {
   return "";
 }
 function openingHint() {
-  if (bar?.pad.active) return canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
+  if (bar?.pad.active) return debugRoom && canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
   if (controls.touch) return bar ? "Tap arrows to switch\nTap weapon for wheel" : "Tap the hammer to build";
   return "Right-click or press B to build";
 }
@@ -1863,7 +1871,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       hint(empty + "  /  Switched to " + equipment[controls.gun].name, 1900);
     }
   }
-  if (w.intermission < HZ * 3 || (controls.build && controls.aiming === "ground")) reward.hidden = true;
+  if (w.tick >= rewardUntil || (controls.build && controls.aiming === "ground")) reward.hidden = true;
   const repair =
     plan?.existing &&
     !controls.salvage &&
@@ -1879,24 +1887,19 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   const pct = player.health + "%";
   const hp = el("health").firstElementChild as HTMLElement;
   if (hp.style.width !== pct) hp.style.width = pct;
-  const opening = w.wave === 0;
+  const opening = !w.wave || (w.wave === 1 && w.tick < 8 * HZ);
   el("hud").classList.toggle("opening", opening);
   el("hud").classList.toggle("build-time", !!w.intermission);
-  setText("number", w.intermission ? "Build time" : "Wave " + String(w.wave).padStart(2, "0"));
-  if (w.intermission)
-    el("wave").style.setProperty(
-      "--remaining",
-      String(w.intermission / (opening ? (debugRoom ? DEBUG_BUILD_TICKS : OPENING_TICKS) : BREAK_TICKS)),
-    );
+  setText("number", w.intermission ? "Build time" : "Wave " + String(w.wave || 1).padStart(2, "0"));
+  if (w.intermission) el("wave").style.setProperty("--remaining", String(w.intermission / DEBUG_BUILD_TICKS));
   const seconds = Math.ceil(w.intermission / HZ);
   const countdown =
     debugRoom && seconds >= 60
       ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
       : seconds + "s";
-  setText(
-    "left",
-    w.intermission ? "Wave " + (w.wave + 1) + " in " + countdown : w.zombies.length + w.spawning + " left",
-  );
+  // The room roster is ready one frame before the first spawn count.
+  const left = w.wave ? w.zombies.length + w.spawning : waveBudget(1, roster.length);
+  setText("left", w.intermission ? "Wave " + (w.wave + 1) + " in " + countdown : left + " left");
   if (healthLabels.size)
     for (const p of w.players) {
       const label = healthLabels.get(p.id);
@@ -1940,10 +1943,6 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     setText("hint", repair.error ?? "Repair uses 1 " + equipment[repair.kind].name.toLowerCase());
   else if (plan?.recover === false && now > hintUntil)
     setText("hint", removalReason(plan) + " · Remove only");
-  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[LASHER].wave)
-    setText("hint", "Lashers next! Build two rows");
-  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[COLOSSUS].wave)
-    setText("hint", "Colossus next! Build two fortified rows");
   else if (now > hintUntil)
     setText(
       "hint",

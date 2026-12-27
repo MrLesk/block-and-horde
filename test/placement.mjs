@@ -68,7 +68,6 @@ try {
   );
   await host.click("[data-act=start]");
   await Promise.all(clients.map((p) => p.locator("#arena").waitFor({ state: "visible" })));
-  await host.click("#skip");
   await Promise.all(
     clients.map(async (page, index) => {
       const east = index >= 3;
@@ -78,12 +77,12 @@ try {
       if (east) await page.keyboard.down("KeyD");
     }),
   );
-  await delay(3100);
-  await Promise.all(clients.map((page) => page.keyboard.up("KeyD")));
+  // Keep moving until the eastern players have crossed into a separate area.
   await host.waitForFunction(() => {
     const picks = [...document.querySelectorAll("#area-preview span")].map((e) => e.textContent);
     return new Set(picks.filter((t) => t.startsWith("P"))).size >= 2;
   });
+  await Promise.all(clients.map((page) => page.keyboard.up("KeyD")));
   await delay(5000);
   await Promise.all(clients.map((page) => page.mouse.up()));
   assert.equal(await clients[1].locator("#area-preview").count(), 0);
@@ -176,13 +175,13 @@ try {
     assert.equal(h, 0);
     await host.waitForFunction(() => lab.room.placement.latest?.eligible === 6);
   }
-  // Only the coordinator can start a wave. Use this same visible control
-  // on the published site where the test-only state is unavailable.
+  // The host crown identifies the elected owner even on the published site.
+  const crown = '#your-role [data-role="host"], #your-role [data-role="both"]';
   const survivors = clients.slice(1);
   await Promise.all(survivors.map((p) => p.locator("#hud.opening").waitFor()));
   await host.close();
-  await Promise.any(survivors.map((p) => p.locator("#skip").waitFor({ state: "visible" })));
-  const votes = await Promise.all(survivors.map((p) => p.locator("#skip").isVisible()));
+  await Promise.any(survivors.map((p) => p.locator(crown).waitFor({ state: "visible" })));
+  const votes = await Promise.all(survivors.map((p) => p.locator(crown).isVisible()));
   assert.equal(votes.filter(Boolean).length, 1);
   const next = survivors[votes.indexOf(true)];
   if (!remote) {

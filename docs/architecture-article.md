@@ -8,9 +8,9 @@ We had a place to host **Block & Horde** and a way to introduce browsers to each
 
 *In a busy room, one browser can run the camp while two others run the streets on either side. Everyone plays in the same world.*
 
-## Fifteen seconds to build a camp
+## Build while the zombies approach
 
-You and two friends land at a crossroads with a few wooden walls. You each start with 24 barricades and six fortified walls. Each one fills a square. In 15 seconds the first wave will arrive.
+You and two friends land at a crossroads with a few wooden walls. You each start with 24 barricades and six fortified walls. Each one fills a square. The first zombies are already walking in from the edges of the map. You can build as they approach.
 
 I wanted the players to shape the battlefield. The first decision is whether to close the gap in the camp or leave an escape route.
 
@@ -22,7 +22,7 @@ The first wave sends 38 Walkers per player. With two friends that’s **114 zomb
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
-Every ten zombies you kill earn you a barricade until you have 24. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
+Every ten zombies you kill earn you a barricade until you have 24. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. As soon as a wave ends, your supplies refill and the next horde starts walking in. That gives you time to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 ![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
@@ -164,7 +164,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, more of each unlocked defense and five seconds of rapid fire. Everyone else gets a few rounds. Each weapon can only hold its starting amount. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked defenses and five seconds of rapid fire. Everyone else gets a few rounds. Each supply stops at its starting amount. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -233,7 +233,7 @@ Neighboring owners share positions near the edge so a zombie can chase you acros
 
 Your supplies travel with your character. Suppose you try to place your last barricade across a border. The browser running your area sets it aside. The area that owns the square decides who gets to build. If your friend claimed it first, the unused barricade comes back to you, even if you have moved again.
 
-Ammo from a crate travels differently. One area sends a single pickup notice to each of the others. Each area adds a few rounds to its own players’ unlocked guns. Your character carries a count of the pickups already credited, so crossing a border during the award still pays you once.
+Shared ammo from a crate travels differently. One area sends a single pickup notice to each of the others. Each area adds a few rounds to its own players’ unlocked guns. Your character carries a count of the pickups already credited, so crossing a border during the award still pays you once.
 
 [Track a boundary crossing](https://blockandhorde.com/map?flow=cross-a-border) · [Place a block in the next area](https://blockandhorde.com/map?flow=build-across-areas)
 
@@ -338,4 +338,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 28 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 29 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

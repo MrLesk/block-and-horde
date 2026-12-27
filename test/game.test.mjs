@@ -19,7 +19,6 @@ import {
   RAPID_TICKS,
   crateLimit,
   dropsCrate,
-  OPENING_TICKS,
   PISTOL,
   UZI,
   GRENADE,
@@ -74,76 +73,65 @@ function verify(g) {
   assert.equal(g.barriers.filter(Boolean).length, g.w.walls.length);
   for (const a of g.w.walls) assert.equal(g.barriers[wallCell(a)], a);
 }
-test("the team can build before wave one and keep its work without receiving a reward", () => {
+test("the first step opens wave one without a countdown or free supplies and allows building", () => {
   const g = new Game([1, 2]);
   const w = g.w;
-  assert.equal(w.intermission, 15 * HZ);
+  assert.equal(w.intermission, 0);
   assert.equal(cleared(w), 0);
   assert.equal(w.spawning + w.zombies.length, 0);
   const wallCount = w.walls.length;
-  g.step({
-    1: { ...idle(), slot: SHOTGUN, fire: 1 },
-    2: { ...idle(), action: 1, ax: 48, slot: BARRICADE },
-  });
-  assert.equal(w.walls.length, wallCount + 1);
-  assert.equal(w.players[0].slot, PISTOL);
-  const wall = w.walls.at(-1);
-  assert.equal(wall.who, 2);
-  verify(g);
+  w.players[0].ammo = 1;
   g.leave(2);
   g.addPlayer(3);
   const guest = new Game([], 0, structuredClone(w));
-  for (let t = 1; t < OPENING_TICKS - 1; t++) {
-    const input = { 1: { ...idle(), slot: UZI, fire: 1 } };
-    g.step(input);
-    guest.step(input);
-    assert.equal(w.zombies.length + w.spawning, 0);
-    assert.equal(cleared(w), 0);
-  }
-  assert.equal(w.intermission, 1);
-  g.step({});
-  guest.step({});
+  const frame = {
+    1: { ...idle(), slot: SHOTGUN, fire: 1 },
+    3: { ...idle(), action: 1, ax: 48, slot: BARRICADE },
+  };
+  g.step(frame);
+  guest.step(frame);
+  assert.equal(w.walls.length, wallCount + 1);
+  assert.equal(w.players[0].slot, PISTOL);
+  assert.equal(w.walls.at(-1).who, 3);
   assert.equal(w.wave, 1);
   assert.equal(w.intermission, 0);
-  assert.deepEqual(
-    w.players.map((p) => p.barricades),
-    [equipment[BARRICADE].capacity, equipment[BARRICADE].capacity],
-  );
-  assert.equal(w.players[0].ammo, equipment[UZI].capacity);
-  assert.ok(w.walls.includes(wall));
+  assert.equal(w.players[1].barricades, equipment[BARRICADE].capacity - 1);
+  assert.equal(w.players[0].ammo, 1);
   assert.equal(w.spawning + w.zombies.length, 76);
   assert.equal(cleared(w), 0);
   assert.equal(g.events.filter((e) => e.type === "wave").length, 1);
   assert.equal(checksum(w), checksum(guest.w));
   verify(g);
 });
-test("skipping build time starts wave one with the players still present", () => {
+test("wave one uses the players still present at startup", () => {
   const g = new Game([1, 2]);
   g.leave(2);
-  g.step({}, true);
+  g.step({});
   assert.equal(g.w.peak, 1);
   assert.equal(g.w.wave, 1);
   assert.equal(g.w.zombies.length + g.w.spawning, 38);
   assert.equal(g.w.players[0].barricades, equipment[BARRICADE].capacity);
 });
-test("the last kill starts ten full seconds of building, including the final step", () => {
+test("the last kill refills once and starts the next wave immediately, with live building", () => {
   const g = new Game();
   clear(g);
   zombie(g, CX + 2, CY);
+  const p = g.w.players[0];
+  p.barricades = 0;
+  p.health = 50;
   g.step({ 1: { ...idle(), fire: 1, ax: 48 } });
   assert.equal(g.w.kills, 1);
-  assert.equal(g.w.intermission, 10 * HZ);
-  for (let i = 1; i < 10 * HZ; i++) {
-    g.step({});
-    assert.equal(g.w.wave, 1);
-    assert.equal(g.w.spawning + g.w.zombies.length, 0);
-  }
-  assert.equal(g.w.intermission, 1);
+  assert.equal(g.w.wave, 2);
+  assert.equal(g.w.intermission, 0);
+  assert.equal(cleared(g.w), 1);
+  assert.equal(p.health, 72);
+  assert.equal(p.barricades, equipment[BARRICADE].refill);
+  assert.equal(g.w.zombies.length + g.w.spawning, waveBudget(2, 1));
+  assert.equal(g.events.filter((e) => e.type === "wave").length, 1);
   g.step({ 1: { ...idle(), slot: BARRICADE, action: 1, ax: 48 } });
   assert.equal(g.w.walls.at(-1)?.x, CX + 4);
-  assert.equal(g.w.intermission, 0);
-  assert.equal(g.w.wave, 2);
-  assert.ok(g.w.spawning > 0);
+  assert.equal(p.barricades, equipment[BARRICADE].refill - 1);
+  assert.equal(p.health, 72);
 });
 test("a late join immediately increases pressure, a replacement does not count twice", () => {
   const g = new Game();
@@ -161,9 +149,7 @@ test("a late join immediately increases pressure, a replacement does not count t
   g.leave(3);
   clear(g);
   g.step({});
-  assert.equal(g.w.peak, 2);
-  assert.equal(g.w.intermission, HZ * 10);
-  g.step({}, true);
+  assert.equal(g.w.intermission, 0);
   assert.equal(g.w.peak, 1);
   assert.equal(g.w.wave, 2);
 });
@@ -331,7 +317,7 @@ test("crowding behind the front zombie increases damage and creates a breach", (
 test("movement, combat, waves and restored snapshots stay in sync", () => {
   const g = new Game([1, 2], 123);
   let copy;
-  for (let t = 0; t < 1350; t++) {
+  for (let t = 0; t < 90 * HZ; t++) {
     if (t % 120 === 23) copy = new Game([], 0, JSON.parse(JSON.stringify(g.w)));
     const input = {
       1: { ...idle(), fire: 2, dx: Math.sign((t % 240) - 120) },
@@ -356,7 +342,7 @@ test("co-op can revive downed players and ends on the last fall", () => {
   g.leave(b.id);
   assert.ok(g.w.over);
   const solo = new Game();
-  for (let i = 0; i < 1500 && !solo.w.over; i++) solo.step({});
+  for (let i = 0; i < 90 * HZ && !solo.w.over; i++) solo.step({});
   assert.ok(solo.w.over);
   const ended = solo.w.tick;
   solo.step({});
@@ -813,7 +799,8 @@ test("overlapping grenade hits pay once even if the first player has left", () =
     if (!leave) assert.equal(a.kills, KILLS_PER_BARRICADE);
     assert.equal(b.barricades, equipment[BARRICADE].refill);
     if (!leave) assert.equal(a.barricades, 1 + equipment[BARRICADE].refill);
-    assert.equal(g.w.intermission, 10 * HZ);
+    assert.equal(g.w.intermission, 0);
+    assert.equal(g.w.wave, 2);
     assert.equal(g.w.grenades.length, 0);
     verify(g);
   }
@@ -843,7 +830,8 @@ test("grenades are personal, require a deliberate action, and refill by one per 
   assert.equal(a.grenades, 1);
   assert.equal(b.grenades, 3);
   g.step({ 1: toss });
-  assert.equal(a.grenades, 1, "the building break cannot spend grenades");
+  assert.equal(a.grenades, 0, "the new grenade can be thrown as soon as the next wave begins");
+  assert.equal(g.w.grenades.length, 1);
 });
 
 test("a full repair uses one matching defense, even with another tool selected", () => {
@@ -1016,13 +1004,15 @@ test("each of 20 opening layouts can finish the wave without a stuck enemy", () 
   for (let seed = 1; seed <= 20; seed++) {
     const g = new Game([1], seed);
     g.step({}, true);
-    for (let n = 0; n < 28 * HZ && !g.w.intermission && !g.w.over; n++) g.step({ 1: { ...idle(), fire: 2 } });
-    assert.ok(g.w.intermission > 0, "seed " + seed);
+    for (let n = 0; n < 75 * HZ && g.w.wave === 1 && !g.w.over; n++) g.step({ 1: { ...idle(), fire: 2 } });
+    assert.equal(g.w.wave, 2, "seed " + seed);
+    assert.equal(g.w.kills, waveBudget(1, 1));
+    assert.equal(g.w.intermission, 0);
     verify(g);
   }
 });
 
-test("every clear unlocks one slot in the break, with no early access or carryover", () => {
+test("every clear unlocks a slot for immediate use in the next wave, with no early access", () => {
   const g = new Game([1, 2]);
   const w = g.w;
   for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER, SNIPER]) {
@@ -1041,14 +1031,15 @@ test("every clear unlocks one slot in the break, with no early access or carryov
     assert.equal(w.walls.length + w.rockets.length, 0);
     assert.ok(!g.events.some((e) => e.type === "fire"));
     assert.equal(cleared(w), item.after);
-    assert.equal(w.intermission, 10 * HZ);
+    assert.equal(w.intermission, 0);
+    w.players[1].cool = 0;
     g.step({ 2: cmd });
     assert.equal(w.players[1].slot, slot);
     if ("hp" in item) {
       assert.equal(w.walls[0].kind, slot);
       assert.equal(w.players[1][item.stock], item.capacity - 1);
-    } else assert.equal(w.players[1][item.stock], item.capacity);
-    g.step({}, true);
+    } else assert.equal(w.players[1][item.stock], item.capacity - 1);
+    g.step({});
     assert.equal(cleared(w), item.after);
     g.step({ 2: { ...idle(), slot: PISTOL } });
   }
@@ -1250,7 +1241,8 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     }
     assert.equal(ally[item.stock], item.capacity);
     w.spawning = 0;
-    for (let n = 0; n < 20 && !w.intermission; n++) g.step({});
+    for (let n = 0; n < 20 && w.wave === 8; n++) g.step({});
+    assert.equal(w.wave, 9);
     assert.equal(p[item.stock], item.refill);
   }
 });
@@ -1439,14 +1431,15 @@ test("every first kill drops a crate at the victim, even when it finishes a wave
     g.step({ 1: { ...idle(), ax: 80, fire: 1 } });
     assert.equal(w.kills, 1);
     assert.deepEqual(w.crates, [{ x: coord(CX + 4), y: coord(CY), end: w.tick + CRATE_TICKS }]);
-    assert.ok(w.intermission > 0);
-    assert.equal(w.seed, seed, "loot never changes the spawn generator");
+    assert.equal(w.wave, 2);
+    const reference = new Game([1], seed);
+    reference.w.wave = 2;
+    reference.startWave();
+    assert.equal(w.seed, reference.w.seed, "loot never changes the spawn generator");
     assert.equal(g.plan(p, { ...idle(), ax: 4 * S, slot: BARRICADE }).error, "Space blocked");
-    for (let t = 0; t < 18; t++) g.step({ 1: { ...idle(), dx: 1 } });
+    for (let t = 0; t < 18 && w.crates.length; t++) g.step({ 1: { ...idle(), dx: 1 } });
     assert.equal(w.crates.length, 0);
-    assert.equal(p.rapid, 5 * HZ);
-    g.step({}, true);
-    assert.equal(p.rapid, RAPID_TICKS, "a break does not spend the boost");
+    assert.equal(p.rapid, RAPID_TICKS);
     g.step({});
     assert.equal(p.rapid, RAPID_TICKS - 1);
   }
@@ -1464,6 +1457,24 @@ test("stronger zombies have higher independent chances before spacing and capaci
   }
   assert.equal(crateLimit({ peak: 1 }), 3);
   assert.ok(crateLimit({ peak: 1000 }) <= 16);
+});
+
+test("walking past a crate one row away collects it once, but a wider pass misses", () => {
+  for (const gap of [S, -S, 16, 17]) {
+    const g = new Game();
+    clear(g);
+    const { w } = g;
+    const [p] = w.players;
+    w.spawning = 1;
+    w.countdown = 1000;
+    p.y += gap;
+    w.crates.push({ x: p.x + 2 * S, y: coord(CY), end: CRATE_TICKS });
+    for (let t = 0; t < 16; t++) g.step({ 1: { ...idle(), dx: 1 } });
+    const collected = Math.abs(gap) <= 16 ? 1 : 0;
+    assert.equal(p.looted, collected, "passing at " + gap + " pixels");
+    assert.equal(w.packs, collected);
+    assert.equal(w.crates.length, 1 - collected);
+  }
 });
 
 test("a real barrier stops a pickup, and an unclaimed drop expires at twelve seconds", () => {
@@ -1526,7 +1537,8 @@ test("the first living player to run over a crate gets the full ammo bonus for u
   // A second pickup refreshes the timer without stacking or overhealing.
   w.wave = 6;
   w.crates.push({ x: coord(CX + 2), y: first.y, end: CRATE_TICKS });
-  for (let i = 0; i < 4; i++) g.step({ 2: step });
+  for (let i = 0; i < 4 && w.crates.length; i++) g.step({ 2: step });
+  assert.equal(first.looted, 2);
   assert.equal(first.health, 100);
   assert.equal(first.belt, 84);
   assert.equal(first.shells, 20);
@@ -1594,7 +1606,8 @@ test("personal, shared and wave supplies stop at each carry limit", () => {
     teammate[item.stock] = item.capacity - 1;
   }
   g.step({});
-  assert.ok(w.intermission);
+  assert.equal(w.wave, 9);
+  assert.equal(w.intermission, 0);
   for (const item of supplies) {
     assert.equal(collector[item.stock], item.capacity);
     assert.equal(teammate[item.stock], item.capacity);

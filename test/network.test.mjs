@@ -333,6 +333,8 @@ test("indexed combat and compressed aiming agree with a full search in a crowded
   );
   ref.w.wave = 19;
   ref.startWave();
+  // Let the fastest zombies cross the map before comparing the two aim paths.
+  for (let t = 0; t < 11 * HZ; t++) ref.step({});
   const game = new Game([], 0, structuredClone(ref.w));
   ref.indexCombat = () => {};
   const encoder = new StepEncoder(),

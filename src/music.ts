@@ -1,4 +1,4 @@
-import { BREAK_TICKS, coord, S, type World } from "./game.ts";
+import { HZ, coord, S, type World } from "./game.ts";
 
 export type Cue = { section: "menu" | "fight" | "build"; wave: number; intensity: number };
 
@@ -7,8 +7,9 @@ export function musicCue(world: World | null, id: number): Cue | null {
   if (!world) return { section: "menu", wave: 0, intensity: 0 };
   if (world.over) return null;
   const { wave, intermission } = world;
-  // Keep the drum fill in the last 1.6 seconds even during the longer opening.
-  if (intermission) return { section: "build", wave, intensity: Math.max(0, 1 - intermission / BREAK_TICKS) };
+  // Only debug rooms have a pre-game timer.
+  if (intermission) return { section: "build", wave, intensity: Math.max(0, 1 - intermission / (10 * HZ)) };
+  if (!wave) return null;
   const p = world.players.find((player) => player.id === id);
   let intensity = 0.12 + Math.min(0.32, (wave - 1) * 0.04);
   if (p) {
@@ -22,7 +23,7 @@ export function musicCue(world: World | null, id: number): Cue | null {
   return { section: "fight", wave, intensity: Math.min(1, intensity) };
 }
 
-// 150 BPM, 16 steps per bar. The eight-second building break is five bars.
+// 150 BPM, 16 steps per bar.
 const stepTime = 0.1;
 const tau = Math.PI * 2;
 const sin = (cycles: number) => Math.sin(tau * cycles);

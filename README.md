@@ -26,7 +26,7 @@
     <td align="center" width="33%">
       <img src="docs/article/build.png" alt="Three players building barricades at the crossroads" width="100%" /><br />
       <strong>1. Fortify the crossroads</strong><br />
-      <sub>15 seconds to place walls before wave 1 hits.</sub>
+      <sub>Build while the horde walks in from the edges of the map.</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/article/siege.png" alt="Players fighting a surrounding zombie siege with blasts and a gold crate" width="100%" /><br />
@@ -130,11 +130,11 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
-- **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
+- **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking in from the map edges. Use the approach to build barricades and repair your camp.
 - **Personal defenses** — Start with **24 barricades** and **6 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
-- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **one wave’s refill of each unlocked defense**, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
+- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **one wave’s refill of each unlocked defense** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
-- **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
+- **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops and eases off as you clear the area. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
 ### Controls
 
@@ -191,7 +191,7 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 
 ## Zombie waves
 
-Every zombie type keeps fixed stats for the entire run; only the mix and crowd size escalate. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
+Zombies enter from all four map edges. They keep their normal speed the entire way. The outermost row stays clear of defenses. You can build one tile in. If the edge is full, the rest wait for a free spot. Each type keeps its stats throughout the run. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
 
 | | Zombie | Wave | HP | Bite | Wall dmg | Speed (tiles/s) | Crate % | Behavior |
 | :---: | --- | :---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -213,7 +213,7 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 ## Leaderboards
 
 - **Match leaderboard (`This game`)** — Pause as host to show the table to everyone. Players who leave keep their scores and get a **Left** label. The table stays available at game over until you start a new match or return to the menu. Sort by name, kills, blocks placed, or crates collected, and use **You** to jump straight to your row. A **gold crown** marks the host, a **mint crown** marks an area coordinator, and a **gold crown with a mint center** marks both.
-- **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. The game skips opening build time, debug rooms, and local files. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.
+- **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. Debug rooms and local files do not submit scores. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.
 
 ---
 
@@ -261,7 +261,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v28**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v29**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

@@ -51,8 +51,7 @@ try {
   await child.keyboard.down("KeyD");
   await host.waitForFunction(() => lab.game.w.players.find((p) => p.id === 4).walk > 0);
   await child.keyboard.up("KeyD");
-  await host.click("#skip");
-  await child.waitForFunction(() => lab.game.w.wave === 1);
+  await child.waitForFunction(() => lab.game?.w.wave === 1);
   await child.keyboard.press("2");
   await child.mouse.move(890, 300);
   await child.mouse.down();
@@ -94,7 +93,7 @@ try {
   await child.close();
   await host.waitForFunction(() => lab.game.w.players.length === 4);
   await host.click("[data-act=restart]");
-  await late.waitForFunction(() => lab.game?.w.wave === 0 && lab.game.w.players.length === 4);
+  await late.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.players.length === 4);
   assert.equal(await late.evaluate(() => lab.room.names.label(4)), "");
   assert.deepEqual(errors, []);
   console.log(

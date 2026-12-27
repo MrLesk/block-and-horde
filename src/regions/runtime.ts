@@ -769,7 +769,7 @@ export class Runtime {
       this.stats.stalls++;
       return;
     }
-    const was = s.w.intermission,
+    const wave = s.w.wave,
       departures = s.stats.departures,
       arrivals = s.stats.arrivals;
     const first = s.m.out.length;
@@ -804,7 +804,7 @@ export class Runtime {
       this.d.layout.regions.length === 1 ||
       this.d.seats.size < 20 ||
       s.w.over ||
-      !!was !== !!s.w.intermission ||
+      wave !== s.w.wave ||
       s.stats.departures !== departures ||
       s.stats.arrivals !== arrivals
     )

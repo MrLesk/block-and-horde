@@ -50,7 +50,6 @@ try {
     }),
   );
   await owner.click("[data-act=start]");
-  await owner.click("#skip");
   await friend.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.tick > 15);
   await owner.evaluate((makeExit) => {
     const room = lab.room,

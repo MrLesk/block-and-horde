@@ -49,7 +49,7 @@ export function validScore(score: Finish, elapsed: number, seats: number) {
     kills < 0 ||
     kills > 0xffffffff ||
     !Number.isSafeInteger(ticks) ||
-    // A player can skip build time and leave during the first second.
+    // A player can leave during the first second of wave one.
     ticks < 1 ||
     elapsed < 0 ||
     ticks > HZ * (elapsed / 1000 + 3) ||

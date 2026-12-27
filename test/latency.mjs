@@ -55,7 +55,6 @@ try {
   }
   await checkRelay();
   await host.click("[data-act=start]");
-  await host.click("#skip");
   await guest.waitForFunction(() => lab.game?.w.wave === 1);
   await guest.keyboard.press("2");
   await guest.mouse.move(890, 300);
@@ -80,7 +79,7 @@ try {
     };
     const draw = arena.draw.bind(arena);
     arena.draw = (...args) => {
-      const predicted = args.at(-2),
+      const predicted = args.at(-3),
         now = performance.now() - m.started;
       if (predicted?.x > initial) m.firstVisible ??= now;
       if (player.x > initial) m.confirmedMovement ??= now;

@@ -22,7 +22,7 @@ groma:
 description: Resolves movement, zombies, hits and pickups on the owning side.
 ---
 
-The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the largest ammo refill. The rest of the team gets a smaller refill, including players in other areas. Neither refill can exceed a weapon’s starting amount.
+The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the largest ammo refill and one wave’s refill of each unlocked defense. The rest of the team gets a smaller ammo refill, including players in other areas. Each supply stops at its starting amount.
 
 Shots fly over barricades. A blast carries the friendly fire setting from the moment it went off. Each area applies that rule to its own walls and players. A dying Bloater can hurt players within three tiles even with friendly fire off.
 

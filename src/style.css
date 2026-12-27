@@ -692,6 +692,13 @@ h1 {
     0 -3px #150f22;
   letter-spacing: 0.03em;
 }
+#notice small {
+  display: block;
+  margin-top: 5px;
+  font-size: clamp(20px, 2.8vw, 36px);
+  color: #7bf0ae;
+  letter-spacing: 0.02em;
+}
 #hud #guide {
   bottom: 9px;
   min-height: 35px;
@@ -1953,10 +1960,7 @@ kbd {
     top: max(110px, 15%);
   }
   #hud #notice {
-    top: max(172px, 22%);
-  }
-  #hud:has(#unlock:not([hidden])) #notice {
-    display: none;
+    top: max(144px, 18%);
   }
 }
 @media (max-width: 360px) {
@@ -2002,6 +2006,15 @@ kbd {
   #unlock .icon {
     width: 30px;
     height: 30px;
+  }
+}
+@media (max-height: 620px) {
+  /* The wave number is already in the HUD. Leave the fighter visible. */
+  #notice span {
+    display: none;
+  }
+  #notice small {
+    margin-top: 0;
   }
 }
 @media (max-height: 500px) {

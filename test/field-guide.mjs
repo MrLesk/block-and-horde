@@ -74,6 +74,7 @@ try {
       assert.match(await page.textContent("#field .field-note"), /crates and wave refills stop/i);
     }
     if (tab === "defenses") {
+      assert.match(await page.textContent("#field .field-note"), /refill.*wave.*gold crate/i);
       assert.deepEqual(await page.locator("#field thead th").allTextContents(), [
         "Defense",
         "HP",

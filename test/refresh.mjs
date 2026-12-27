@@ -96,11 +96,11 @@ try {
   const solo = a.url();
   sameMatch(a, solo);
   assert.equal(new URL(solo).pathname, "/");
-  await click(a, "skip");
   await a.keyboard.press("2");
-  await a.keyboard.down("Space");
+  await a.mouse.move(890, 330);
+  await a.mouse.down();
   await a.waitForFunction(() => lab.game.w.players[0].ammo < 57);
-  await a.keyboard.up("Space");
+  await a.mouse.up();
   await click(a, "pause");
   await click(a, "friendly");
   const alive = await state(a);
@@ -152,8 +152,7 @@ try {
   await b.fill("#player-name", "Bee");
   await b.press("#player-name", "Enter");
   await click(b, "resume");
-  await click(a, "skip");
-  await b.waitForFunction(() => lab.game.w.wave === 1);
+  await b.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(b, 1);
   const pad = await b.locator("#attack").boundingBox();
   await b.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
@@ -276,7 +275,10 @@ try {
   await b.reload();
   await view(b, "home");
   assert.equal(b.url(), home);
-  assert.equal(finishes.length, 0);
+  // Returning to the menu after the solo restart now ends a live wave.
+  // Reloads and restarts themselves must never submit a result.
+  assert.equal(finishes.length, worker ? 1 : 0);
+  if (worker) assert.equal(finishes[0], a);
 
   // A guest taking over in the lobby must be able to start the game.
   await click(b, "coop");
@@ -291,7 +293,6 @@ try {
   // The results screen has no private seat to restore. Reloading it
   // closes the last host, while the same URL in a new tab is an invite.
   const finished = a.url();
-  await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 1);
   await click(a, "pause");
   await a.evaluate(() => lab.room.regions.runtime.audit({ health: 0 }));

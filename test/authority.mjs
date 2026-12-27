@@ -119,8 +119,7 @@ try {
   for (let i = 1; i < Math.min(10, total); i++) await join();
   await addBots(host, total - pages.size);
   await host.click("[data-act=start]");
-  await host.click("#skip");
-  await host.waitForFunction(() => lab.game.w.wave === 1);
+  await host.waitForFunction(() => lab.game?.w.wave === 1);
   await host.evaluate(() => {
     lab.game.w.spawning = 5000;
     lab.snapshot();

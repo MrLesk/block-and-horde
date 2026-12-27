@@ -180,8 +180,7 @@ async function loss(silent) {
   const guest = await page(invite, "absent");
   await guest.click("[data-act=ready]");
   await guest.waitForFunction(() => lab.game?.viewOnly && lab.room.regions.runtime?.stats.replicated > 5);
-  await click(p, "skip");
-  await guest.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.totals.count === 2);
+  await guest.waitForFunction(() => lab.game?.w.wave === 1 && lab.room.regions.runtime?.totals.count === 2);
   const before = await p.evaluate((silent) => {
     const a = lab.room.regions;
     const result = { tick: lab.game.w.tick, epoch: a.epoch };
@@ -223,8 +222,8 @@ async function offline() {
   await click(p, "start");
   await p.locator("#hud.opening").waitFor();
   if (engine === "chromium") assert.equal(p.workers().length, 1);
-  await p.click("#skip");
-  await p.waitForFunction(() => !document.querySelector("#hud").classList.contains("opening"));
+  await p.waitForFunction(() => document.getElementById("left").textContent === "38 left");
+  assert.ok(await p.locator("#skip").isHidden());
   await leave(p);
   console.log("PASS standalone release ran a co-op game from a file URL");
 }

@@ -205,8 +205,7 @@ try {
   await host.waitForFunction(() => lab.room.names.label(6) === "Late");
   await host.click("[data-act=start]");
   await late.waitForFunction(() => lab.view === "game");
-  await host.click("#skip");
-  await late.waitForFunction(() => lab.game.w.wave === 1);
+  await late.waitForFunction(() => lab.game?.w.wave === 1);
   await late.keyboard.press("2");
   await late.mouse.move(890, 300);
   await late.mouse.down();

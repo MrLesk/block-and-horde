@@ -284,7 +284,8 @@ test("clearing a wave returns a downed player to their own camera", () => {
   assert.equal(l.views.get(1).watching?.id, 2);
   step(l, HZ);
   const frame = l.views.get(1);
-  assert.ok(frame.w.intermission);
+  assert.equal(frame.w.wave, 2);
+  assert.equal(frame.w.intermission, 0);
   assert.equal(frame.w.players[0].health, 60);
   assert.equal(frame.watching, undefined);
   assert.deepEqual(

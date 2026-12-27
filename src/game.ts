@@ -29,7 +29,6 @@ import {
   zombieKind,
   dropsCrate,
   wideCells,
-  canFitGiant,
   center,
   hitRadius,
   occupy,
@@ -39,11 +38,10 @@ import {
 export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
 export { variants, zombieKind, dropsCrate } from "./infected.ts";
 
+import { entrances, isEntrance, SAFE_DISTANCE, spawnChoices } from "./spawn.ts";
 import { ACTIVE_LIMIT, HZ, openingPack, waveBudget, wavePace } from "./wave-budget.ts";
 export { ACTIVE_LIMIT, HZ, waveBudget };
 export const WALK_STEP = 3;
-export const OPENING_TICKS = 15 * HZ,
-  BREAK_TICKS = 10 * HZ;
 export const CRATE_TICKS = 12 * HZ,
   CRATE_GAP = 8 * HZ,
   CRATE_HEALTH = 25,
@@ -53,7 +51,6 @@ export const WALL_HP = 360,
   BUILD_TILES = Math.ceil(BUILD_RANGE / S);
 const LASH_RANGE = 3 * S,
   AUTO_RANGE = 10 * S,
-  SAFE_DISTANCE = 10,
   CAMP_RADIUS = BUILD_TILES;
 export const KILLS_PER_BARRICADE = 10,
   REVIVE_TICKS = 2 * HZ;
@@ -69,7 +66,7 @@ export const PISTOL = 0,
   MINIGUN = 9,
   FLAMETHROWER = 10,
   SNIPER = 11;
-// "after" counts completed waves. The build break belongs to the reward.
+// "after" counts completed waves. The next wave starts on the last kill.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
   {
@@ -267,7 +264,7 @@ export const isSlot = (value: unknown): value is Slot =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < equipment.length;
 export const overlapsPlayer = (x: number, y: number, px: number, py: number) =>
   Math.abs(px - coord(x)) < 11 && Math.abs(py - coord(y)) < 11;
-export const cleared = (w: World) => w.wave - (w.intermission ? 0 : 1);
+export const cleared = (w: World) => Math.max(0, w.wave - (w.intermission ? 0 : 1));
 export const hasSupply = (p: Player, slot: Slot) => {
   const item = equipment[slot];
   // An empty build slot can still repair another defense or salvage a wall.
@@ -468,6 +465,11 @@ export type Wall = {
 export type Grenade = { who: number; x: number; y: number; tx: number; ty: number; end: number };
 export type Rocket = Grenade & { start: number };
 export type Crate = { x: number; y: number; end: number };
+// One tile plus the player's four-pixel radius allows a pass in the next row.
+const CRATE_REACH = S + 4;
+export const inCrateRange = (p: Pick<Player, "x" | "y">, crate: Crate) =>
+  (p.x - crate.x) ** 2 + (p.y - crate.y) ** 2 <= CRATE_REACH ** 2;
+
 // A Bloater's death uses the normal blast rules, including cross-area credit.
 export const GORE = equipment.length;
 export type BlastKind = typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
@@ -658,13 +660,13 @@ export class Game {
     this.w = snapshot ?? {
       seed,
       tick: 0,
-      // The build break before wave one has no kills, rewards or unlocked gear.
+      // The first simulation step starts wave one with the confirmed roster.
       wave: 0,
       peak: 0,
       spawning: 0,
       spawned: 0,
       countdown: 0,
-      intermission: OPENING_TICKS,
+      intermission: 0,
       kills: 0,
       packs: 0,
       friendlyFire: false,
@@ -800,7 +802,7 @@ export class Game {
     });
     if (w.players.length > w.peak) {
       // A late join increases the remaining load immediately, without replaying the elapsed wave.
-      if (w.peak && !w.intermission) {
+      if (w.wave && w.peak && !w.intermission) {
         const before = waveBudget(w.wave, w.peak);
         const extra = waveBudget(w.wave, w.players.length) - before;
         w.spawning += Math.max(4, Math.ceil(((w.spawning + w.zombies.length) * extra) / before));
@@ -824,111 +826,30 @@ export class Game {
     w.countdown = 0;
     this.events.push({ type: "wave", x: 0, y: 0 });
     const opening = Math.min(w.spawning, openingPack(w.wave, w.peak));
-    this.spawnBatch(opening, true);
+    this.spawnBatch(opening);
   }
-  // Chessboard distance to the nearest living player. Two sweeps are enough
-  // because the safety zone is a square and ignores obstacles.
-  private safety = new Uint8Array(COLS * ROWS);
-  private spawnDistances(targets: Player[]) {
-    const d = this.safety;
-    d.fill(255);
-    for (const p of targets) d[cell(p)] = 0;
-    for (let y = 1; y < ROWS - 1; y++)
-      for (let x = 1; x < COLS - 1; x++) {
-        const i = idx(x, y);
-        d[i] = Math.min(d[i], 1 + Math.min(d[i - 1], d[i - COLS - 1], d[i - COLS], d[i - COLS + 1]));
-      }
-    for (let y = ROWS - 2; y > 0; y--)
-      for (let x = COLS - 2; x > 0; x--) {
-        const i = idx(x, y);
-        d[i] = Math.min(d[i], 1 + Math.min(d[i + 1], d[i + COLS + 1], d[i + COLS], d[i + COLS - 1]));
-      }
-    return d;
-  }
-  private spawnBatch(count: number, opening = false) {
-    if (!count) return;
+  private spawnBatch(count: number) {
+    if (count <= 0) return;
     const w = this.w,
       targets = living(w);
     if (!targets.length) return;
-    const safety = targets.length >= 16 ? this.spawnDistances(targets) : null;
-    const minRadius = opening ? 12 : w.peak > 8 ? 13 : 16;
-    let fallback: number[][] | undefined;
+    const choices = spawnChoices(
+      entrances,
+      targets,
+      w.peak,
+      (i) => !terrain[i] && !this.barriers[i] && !this.crowd[i],
+      (n) => this.random(n),
+    );
     for (let n = 0; n < count; n++) {
-      let spot = -1;
-      for (let attempt = 0; attempt < 32 && !fallback; attempt++) {
-        const target = targets[this.random(targets.length)];
-        // Pick a side and a tile along it. Each corner belongs to one side.
-        const side = this.random(4),
-          radius = minRadius + this.random(7),
-          along = this.random(2 * radius) - radius;
-        const dx = side % 2 ? radius : along,
-          dy = side % 2 ? along : -radius;
-        const x = grid(target.x) + (side < 2 ? dx : -dx),
-          y = grid(target.y) + (side < 2 ? dy : -dy);
-        const i = idx(x, y);
-        if (!inMap(x, y) || terrain[i] || this.barriers[i] || this.crowd[i]) continue;
-        if (
-          safety
-            ? safety[i] < SAFE_DISTANCE
-            : targets.some(
-                (p) => Math.abs(grid(p.x) - x) < SAFE_DISTANCE && Math.abs(grid(p.y) - y) < SAFE_DISTANCE,
-              )
-        )
-          continue;
-        spot = i;
-        break;
-      }
-      if (spot < 0) {
-        if (!safety) continue;
-        // Fill the closest safe rings first to avoid a long walk across the
-        // arena. Only use closer cells if the team covers the entire map.
-        if (!fallback) {
-          fallback = [];
-          for (let y = 1; y < ROWS - 1; y++)
-            for (let x = 1; x < COLS - 1; x++) {
-              const i = idx(x, y);
-              const distance = safety[i];
-              if (!terrain[i] && !this.barriers[i] && !this.crowd[i] && distance) {
-                const priority =
-                  distance < SAFE_DISTANCE ? distance : Math.max(COLS, ROWS) + SAFE_DISTANCE - distance;
-                (fallback[priority] ??= []).push(i);
-              }
-            }
-        }
-        while (fallback.length && !fallback[fallback.length - 1]?.length) fallback.pop();
-        if (!fallback.length) break;
-        const list = fallback[fallback.length - 1],
-          k = this.random(list.length);
-        spot = list[k];
-        list[k] = list[list.length - 1];
-        list.pop();
-      }
-      // A previous Colossus may already occupy a cached fallback cell.
-      if (this.crowd[spot]) {
-        n--;
-        continue;
-      }
       const range = w.pendingSpawns?.[0];
       const ordinal = range?.[0] ?? w.spawned;
       let kind = zombieKind(w.wave, ordinal);
-      if (kind === COLOSSUS) {
-        const d = safety ?? this.spawnDistances(targets);
-        const x = spot % COLS,
-          y = Math.floor(spot / COLS);
-        let best = Infinity;
-        const free = (cell: number) =>
-          !terrain[cell] && !this.barriers[cell] && !this.crowd[cell] && d[cell] >= SAFE_DISTANCE;
-        for (let b = 2; b < ROWS - 2; b += 2)
-          for (let a = 2; a < COLS - 2; a += 2) {
-            const s = (a - x) ** 2 + (b - y) ** 2;
-            const i = idx(a, b);
-            if (s < best && canFitGiant(i, free)) {
-              best = s;
-              spot = i;
-            }
-          }
-        // Never block a saturated wave waiting for a 2x2 opening.
-        if (best === Infinity) kind = 2;
+      let spot = kind === COLOSSUS ? choices.giant(SAFE_DISTANCE) : -1;
+      if (spot < 0) {
+        spot = choices.single();
+        if (spot < 0) break;
+        // A packed perimeter can still admit a Brute instead of a giant.
+        if (kind === COLOSSUS) kind = 2;
       }
       this.spawnAt(spot, w.nextId++, ordinal, kind);
       w.spawned++;
@@ -965,6 +886,7 @@ export class Game {
     const i = idx(x, y);
     return (
       inMap(x, y) &&
+      !isEntrance(x, y) &&
       !terrain[i] &&
       !this.barriers[i] &&
       !this.crowd[i] &&
@@ -993,6 +915,7 @@ export class Game {
       }
       if (existing.hp >= item.hp) return { ...plan, error: "Already repaired" };
     } else if (c.action === 2) return { ...plan, error: "Aim at a wall" };
+    else if (isEntrance(x, y)) return { ...plan, error: "Keep the map edge clear" };
     const item = equipment[plan.kind];
     if (!p[item.stock]) return { ...plan, error: "No " + item.name.toLowerCase() + "s left" };
     if (!existing && (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)))
@@ -1418,10 +1341,10 @@ export class Game {
   protected collect(p: Player) {
     const w = this.w;
     for (let i = 0; i < w.crates.length; i++) {
-      const { x, y } = w.crates[i];
-      if ((x - p.x) ** 2 + (y - p.y) ** 2 > (S - 2) ** 2) continue;
+      const crate = w.crates[i];
+      if (!inCrateRange(p, crate)) continue;
       this.removeCrate(i);
-      this.pickup(p, x, y);
+      this.pickup(p, crate.x, crate.y);
       return;
     }
   }
@@ -2139,8 +2062,9 @@ export class Game {
     this.events = [];
     if (w.over || this.viewOnly) return;
     this.advancePlayers(frame);
-    if (w.intermission) {
-      if (--w.intermission === 0 || skip) {
+    // Only the debug room requests a countdown before play.
+    if (!w.wave || w.intermission) {
+      if (!w.intermission || --w.intermission === 0 || skip) {
         w.wave++;
         this.startWave();
       }
@@ -2167,8 +2091,9 @@ export class Game {
       !w.grenades.length &&
       !w.walls.some((a) => a.fuse)
     ) {
-      w.intermission = BREAK_TICKS;
       for (const p of w.players) this.refill(p);
+      w.wave++;
+      this.startWave();
     }
   }
   protected refill(p: Player, wave = this.w.wave) {

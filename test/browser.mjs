@@ -9,7 +9,7 @@ import { checkCrowns } from "./crowns.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
-import { BARRICADE, BAZOOKA, COLS, CX, coord, equipment } from "../src/game.ts";
+import { BARRICADE, BAZOOKA, COLS, CX, S, coord, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -53,15 +53,19 @@ try {
   await file.locator("#arena").waitFor({ state: "visible" });
   assert.equal(await file.locator("#item").textContent(), "Pistol");
   assert.equal(await file.locator("#amount").textContent(), "∞");
-  assert.equal(await file.locator("#number").textContent(), "Build time");
+  await file.locator("#notice small").waitFor();
+  assert.equal(await file.locator("#number").textContent(), "Wave 01");
+  assert.equal(await file.locator("#notice small").textContent(), "Build barricades!");
+  assert.ok(await file.locator("#skip").isHidden());
   await file.keyboard.press("b");
   assert.equal(await file.locator("#amount").textContent(), "24 left");
   assert.equal(await file.locator('.tool[data-tool="2"] .tool-count').textContent(), "24");
   assert.equal(await file.locator('.tool[data-tool="3"] .tool-count').textContent(), "6");
   await file.keyboard.press("b");
-  await click(file, "skip");
   await file.keyboard.down("Space");
-  await file.waitForFunction(() => Number(document.getElementById("kills").innerText) > 0);
+  await file.waitForFunction(() => Number(document.getElementById("kills").innerText) > 0, null, {
+    timeout: 65_000,
+  });
   await file.keyboard.up("Space");
   await file.keyboard.press("Escape");
   assert.equal(
@@ -116,8 +120,9 @@ try {
       [label, amount],
     );
   await selected(a, "Pistol", "∞");
-  assert.equal(await a.locator("#number").textContent(), "Build time");
-  assert.match(await a.locator("#left").textContent(), /Wave 1 in 1\ds/);
+  await a.locator("#notice small").waitFor();
+  assert.equal(await a.locator("#number").textContent(), "Wave 01");
+  assert.equal(await a.locator("#left").textContent(), "38 left");
   const command = () => a.evaluate(() => lab.controls.read(lab.game.w.players[0]));
   await checkKeyboard(a);
   // The left button can be released without a pointerup while the right is down.
@@ -143,19 +148,19 @@ try {
   assert.equal((await command()).fire, 0);
   await a.mouse.up();
   assert.equal((await command()).fire, 0);
-  assert.equal(await a.locator("#skip").textContent(), "Start wave 1");
+  assert.ok(await a.locator("#skip").isHidden());
   await a.mouse.click(640, 450, { button: "right" });
   await a.waitForFunction(
     (n) => lab.game.w.players[0].barricades === n && lab.game.w.walls.length === 22,
     equipment[BARRICADE].capacity - 1,
   );
   await a.keyboard.press("Escape");
-  const remaining = await a.evaluate(() => lab.game.w.intermission);
+  const pausedTick = await a.evaluate(() => lab.game.w.tick);
   await a.waitForTimeout(140);
-  assert.equal(await a.evaluate(() => lab.game.w.intermission), remaining);
+  assert.equal(await a.evaluate(() => lab.game.w.tick), pausedTick);
   await click(a, "resume");
   await a.keyboard.press("Enter");
-  await a.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.zombies.length > 0);
+  await a.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.zombies.length > 0);
   assert.equal(await a.evaluate(() => lab.game.w.players[0].barricades), equipment[BARRICADE].capacity - 1);
   await a.mouse.move(640, 450);
   await a.keyboard.press("x");
@@ -263,8 +268,7 @@ try {
   await selected(a, "Pistol", "∞");
   assert.equal(await hp(a), 100);
   assert.equal(await a.locator('.tool[data-tool="4"] .tool-count').textContent(), "3");
-  await click(a, "skip");
-  await a.waitForFunction(() => lab.game.w.wave === 1);
+  await a.waitForFunction(() => lab.game?.w.wave === 1);
   await a.evaluate(() => (lab.game.w.players[0].ammo = 1));
   await a.keyboard.press("2");
   await selected(a, "Uzi", "1 / 60");
@@ -275,26 +279,27 @@ try {
   await selected(a, "Grenade", "3 / 3");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Pistol", "∞");
-  await a.waitForFunction(() => lab.game.w.over, null, { timeout: 21000 });
+  await a.waitForFunction(() => lab.game.w.over, null, { timeout: 90_000 });
   await view(a, "over");
   assert.equal(await exitLabel(a), "Back to menu");
   await click(a, "restart");
   await view(a, "game");
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator('.tool[data-tool="1"]').isDisabled(), false);
-  await click(a, "skip");
-  await a.waitForFunction(() => lab.game.w.wave === 1);
+  await a.waitForFunction(() => lab.game?.w.wave === 1);
   assert.equal(await a.evaluate(() => lab.game.w.wave), 1);
   await a.keyboard.down("Space");
-  await a.waitForFunction(() => lab.game.w.intermission > 0, null, { timeout: 25000 });
-  assert.equal((await command()).fire, 0, "holding Space must not carry fire into build time");
+  await a.waitForFunction(() => lab.game.w.wave === 2, null, { timeout: 90_000 });
+  assert.equal((await command()).fire, 0, "holding Space must not spend the new wave's supplies");
   await a.keyboard.down("Space");
   assert.equal((await command()).fire, 0, "a repeated keydown must not restart a cleared hold");
   await a.locator("#unlock").waitFor({ state: "visible" });
   assert.match(await a.locator("#unlock").textContent(), /Shotgun/);
   assert.equal(await a.locator("#unlock kbd").textContent(), "Fight 4");
-  assert.equal(await a.locator("#hud.build-time #number").textContent(), "Build time");
-  assert.match(await a.locator("#left").textContent(), /Wave 2 in (10|9)s/);
+  await a.waitForFunction(() => document.getElementById("number").textContent === "Wave 02");
+  assert.ok(await a.locator("#skip").isHidden());
+  assert.equal(await a.locator("#left").textContent(), "49 left");
+  assert.ok(await a.locator("#notice small").isVisible());
   await a.locator("#unlock").click();
   await selected(a, "Shotgun", "20 / 20");
   await a.keyboard.press("BracketRight");
@@ -302,7 +307,6 @@ try {
   await a.keyboard.press("BracketLeft");
   await selected(a, "Shotgun", "20 / 20");
   assert.equal(await a.locator("#action-row .tool:not(.locked)").count(), 4);
-  await click(a, "skip");
   await a.waitForFunction(() => lab.game.w.wave === 2);
   await a.keyboard.up("Space");
   await a.keyboard.down("KeyW");
@@ -329,8 +333,7 @@ try {
   const code = await a.locator("#code").innerText();
   assert.equal(invite, url + "join/" + code);
   await click(a, "start");
-  await click(a, "skip");
-  await a.waitForFunction(() => lab.game.w.wave === 1);
+  await a.waitForFunction(() => lab.game?.w.wave === 1);
   await a.keyboard.press("2");
   await a.mouse.click(810, 360);
   await a.waitForFunction(() => lab.game.w.players[0].ammo < 60);
@@ -384,17 +387,16 @@ try {
   await click(a, "resume");
   await a.keyboard.down("Space");
   // Leave just one kill to finish after the remote player's departure.
-  await a.evaluate((cols) => {
+  await a.evaluate(([cols, size]) => {
     const w = lab.game.w;
     w.spawning = 0;
-    for (const z of w.zombies.slice(1)) {
-      z.hp = 0;
-      lab.game.crowd[z.y * cols + z.x] = 0;
-    }
-    w.zombies[0].hp = 1;
-  }, COLS);
-  await a.waitForFunction(() => lab.game.w.intermission > 0);
-  await a.keyboard.press("Enter");
+    w.zombies.length = 1;
+    lab.game.crowd.fill(0);
+    const p = w.players[0];
+    const z = w.zombies[0];
+    z.hp = 1;
+    lab.game.shift(z, Math.floor(p.y / size) * cols + Math.floor(p.x / size) + 2);
+  }, [COLS, S]);
   await a.waitForFunction(() => lab.game.w.wave === 2);
   assert.equal(await a.evaluate(() => lab.game.w.peak), 1);
   await a.keyboard.up("Space");
@@ -410,23 +412,23 @@ try {
   await click(a, "restart");
   await view(b, "game");
   await selected(b, "Pistol", "∞");
-  await b.waitForFunction(() => lab.game.w.wave === 0 && lab.game.w.players.length === 2);
+  await b.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.players.length === 2);
   assert.equal(await b.locator("#skip").isHidden(), true);
   await b.keyboard.press("Enter");
-  assert.equal(await b.evaluate(() => lab.game.w.intermission > 0), true);
+  assert.equal(await b.evaluate(() => lab.game.w.intermission), 0);
   assert.equal(await b.locator("#action-row .tool:not(.locked)").count(), 3);
   // Make one copy wrong and verify that the peers repair it without a restart.
   await b.evaluate(() => (lab.game.w.players[0].barricades = 9999));
   await b.waitForFunction(() => lab.game.w.tick > 65 && lab.game.w.players[0].barricades !== 9999);
   assert.equal(await a.locator("#teammates bdi").textContent(), "Blue Fox");
-  // A third player joins during build time. Keep real channels and simulate only
+  // A third player joins as the horde approaches. Keep real channels and simulate only
   // the STUN candidate metadata that a second network would provide.
   const c = await tab();
   await c.goto(invite);
   await c.click("[data-act=ready]");
   await view(c, "game");
   const third = await c.evaluate(() => lab.room.id);
-  assert.ok(await c.evaluate(() => lab.game.w.intermission > 0 && lab.game.w.tick > 65));
+  assert.ok(await c.evaluate(() => lab.game.w.wave === 1 && lab.game.w.tick > 65));
   assert.match(await c.locator("#teammates").textContent(), /Blue Fox/);
   // A guest cannot name another player, including the host.
   await c.evaluate(() => {
@@ -465,8 +467,7 @@ try {
   await c.close();
   await b.waitForFunction(() => !document.querySelector('#teammates [data-path="online"]'));
   await click(a, "resume");
-  await click(a, "skip");
-  await b.waitForFunction(() => lab.game.w.wave === 1 && lab.game.w.zombies.length > 0);
+  await b.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.zombies.length > 0);
   await a.keyboard.press("Escape");
   await view(b, "waiting");
   await same(a, b);
@@ -583,8 +584,7 @@ try {
 
   const touch = await tab(url, true);
   await click(touch, "solo");
-  await touch.locator("#skip").tap();
-  await touch.waitForFunction(() => lab.game.w.wave === 1);
+  await touch.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(touch, 4);
   await selected(touch, "Grenade", "3 / 3");
   await touch.touchscreen.tap(188, 420);
@@ -680,7 +680,8 @@ try {
   });
   assert.equal(await touch.evaluate(() => lab.game.w.zombies.length), 1);
   await aimAt(-42, 0);
-  await touch.waitForFunction(() => !lab.game.w.zombies.length);
+  await touch.waitForFunction(() => lab.game.w.wave === 6 && lab.game.w.zombies.length > 0);
+  assert.equal(await touch.evaluate(() => lab.game.w.intermission), 0);
   await touch.keyboard.press("Escape");
   await view(touch, "pause");
   assert.equal(await touch.evaluate(() => lab.controls.read(lab.game.w.players[0]).fire), 0);

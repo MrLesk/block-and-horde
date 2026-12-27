@@ -73,7 +73,11 @@ export async function checkKeyboard(a) {
     const path = [[p.x, p.y]];
     lab.game.w.spawning = 0;
     for (let i = 0; i < 6; i++) {
-      if (i === 3) lab.game.w.intermission = 1;
+      if (i === 3) {
+        lab.game.w.zombies = [];
+        lab.game.crowd.fill(0);
+        lab.game.w.spawning = 0;
+      }
       lab.step();
       path.push([p.x, p.y]);
     }

@@ -284,7 +284,7 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
     // wave transitions, replica updates and receipts use production rules.
     for (const { sector: s } of owners)
       for (const z of s.w.zombies)
-        if (z.hp > 0) {
+        if (s.w.wave === finished + 1 && z.hp > 0) {
           assert.ok(!dead.has(z.id));
           dead.add(z.id);
           s.damageZombie(z, z.hp, undefined);
@@ -298,7 +298,8 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
       assert.equal(snapshot.kills + snapshot.spawning + snapshot.zombies.length, budget);
       assert.ok(snapshot.zombies.length <= ACTIVE_LIMIT);
     }
-    if (owners.every((o) => o.sector.w.wave === finished + 1 && o.sector.w.intermission)) {
+    assert.ok(owners.every((o) => !o.sector.w.intermission));
+    if (owners.every((o) => o.sector.w.wave === finished + 2)) {
       expected += waveBudget(++finished, n);
       const w = lab.recover();
       assert.equal(w.kills, expected);
@@ -312,10 +313,10 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
         );
       }
       assert.equal(dead.size, expected);
-      assert.equal(w.zombies.length + w.spawning, 0);
-      assert.equal(w.nextId, expected + 1);
+      const next = waveBudget(finished + 1, n);
+      assert.equal(w.zombies.length + w.spawning, next);
+      assert.equal(w.nextId, expected + next + 1);
       assert.ok(w.players.every((p) => p.health === Math.min(11 + 22 * finished, 100)));
-      owners[0].sector.waves.early();
     }
   }
   assert.equal(finished, waves);
@@ -324,14 +325,15 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
 test("a crowded fight keeps spawning even when most open tiles belong to a few areas", () => {
   const l = new Lab(224, "crowd");
   let kills = 0;
-  for (let i = 1; i <= 90; i++) {
-    l.play(undefined, false);
-    const counts = l.audit();
+  // Hold auto-fire so players save their ammo during the walk from the edge.
+  const defend = () => ({ ...idle(), fire: 2 });
+  for (let i = 1; i <= 1500; i++) {
+    l.play(defend, false);
     if (i % 15) continue;
+    const counts = l.audit();
     assert.ok(counts.left > 0);
-    // Fewer than half the slots in use, despite thousands of pending
-    // enemies, used to mean the slots and tickets were circulating.
     assert.ok(counts.living >= ACTIVE_LIMIT / 2, "Starved arena at step " + i);
+    if (i < 750 || i % 150) continue;
     assert.ok(counts.kills > kills);
     kills = counts.kills;
   }
@@ -547,6 +549,12 @@ test("one full viewer queue skips pictures, tracks a moving camera and resumes f
     via = lab.clients.get(lab.layout.workers[guest.service]);
   const buddy = lab.layout.seats.find(([id, service]) => id !== 1 && service === guest.service)[0];
   const move = (id, t) => ({ ...idle(), dx: id === 1 && t < 220 ? 1 : 0 });
+  // Skipping a picture changes the insertion order of visible actors.
+  const frame = (l) => {
+    const v = structuredClone(l.views.get(1));
+    v.w.zombies.sort((a, b) => a.id - b.id);
+    return v;
+  };
   let last, others;
   for (let t = 1; t <= 260; t++) {
     if (t === 20) {
@@ -571,7 +579,7 @@ test("one full viewer queue skips pictures, tracks a moving camera and resumes f
     reference.play(move);
     lab.audit();
     if (t >= 236) {
-      assert.deepEqual(lab.views.get(1), reference.views.get(1));
+      assert.deepEqual(frame(lab), frame(reference));
       assert.ok(lab.views.get(1).ack >= t - 12);
     }
   }

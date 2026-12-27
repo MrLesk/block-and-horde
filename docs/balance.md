@@ -14,12 +14,12 @@ npm run bench:balance -- --against=tmp/reference.json --out=tmp/candidate.json -
 
 The [earlier measurements](benchmarks/balance.json) predate single-square defenses. The current players react to Colossus charges. Record a fresh reference with the same strategies on both builds before comparing them.
 
-The [test](../test/balance.mjs) starts a new game with the normal opening camp, ammo and defense supplies. It plays every step of Build Time and every break. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
+The [test](../test/balance.mjs) starts a new game with the normal opening camp, ammo and defense supplies. It includes the full walk from the edge of the map. Wave one starts immediately and the next wave starts as soon as the previous one clears. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
 
 | Strategy | What the players do |
 | --- | --- |
 | `pistol` | Stay at spawn and hold Space with the starting pistol. |
-| `fort` | Do the same, with one player building and repairing a camp during breaks. When Lashers appear, start replacing single blocks with two fortified rows on each side. |
+| `fort` | Do the same, with one player building and repairing a camp in the first ten seconds of each wave. When Lashers appear, start replacing single blocks with two fortified rows on each side. |
 | `uzi` | Use the Uzi every wave, then fall back to the pistol when it runs dry. |
 | `kit` | Use Space, change equipment as crowds approach and throw grenades into groups. |
 | `camp` | Use the same equipment decisions as `kit` and the same builder as `fort`. |
@@ -30,9 +30,17 @@ The [test](../test/balance.mjs) starts a new game with the normal opening camp, 
 
 The player collecting crates looks for one within 16 cells when the boost has a second or less left, or when health drops to 50 or less. That player skips crates too far away to reach in time. Running straight toward a crate can leave the player stuck behind a wall or a group of zombies. On seeing a nearby charge warning, the runner tries to step sideways before continuing toward the crate. The stationary players stay at spawn even when a Colossus charges.
 
-The default comparison uses one, two and four players with seeds 1, 42 and 12345. Each team stops on defeat, after 18 clears or after 90 seconds of combat in one wave. A timeout counts only the waves already cleared. The time limit belongs to the test. Real matches are endless.
+The default comparison uses one, two and four players with seeds 1, 42 and 12345. Each team stops on defeat, after 18 clears or after 180 seconds in one wave. A timeout counts only the waves already cleared. The time limit belongs to the test. Real matches are endless.
 
-## Results from the balance update
+## Continuous waves from the map edge
+
+Wave one starts on the first step. Each new horde starts walking in as soon as the previous fight ends. Players can use that travel time to build. The reminder lasts 2.6 seconds and never stops play.
+
+Across seeds 1 through 20, a solo player who stood at camp and held Space with the starting pistol fired the first shot after **31.5 to 32.7 seconds**. Wave two started after **53.3 to 58.0 seconds**. Going out to meet the horde shortens that wait.
+
+All 81 runs in the default comparison finished without a timeout. With the pistol alone, the solo player cleared an average of 4.3 waves. Adding a camp raised that to 6.3. With the full kit, the same comparison went from 9.7 to 10.3 waves.
+
+## Earlier results before edge spawns
 
 The table shows mean waves **cleared**. A player who loses on wave four cleared three waves. Each cell compares the [previous game](benchmarks/balance-before.json) with the [updated game](benchmarks/balance.json) across three seeds.
 
@@ -64,7 +72,7 @@ These are game-time measurements from scripted play. The large groups took no hi
 ## What to check when tuning
 
 - **Weapons.** The pistol can clear the first wave. The Uzi and the minigun can hit two targets in a line. The Uzi does more damage per hit. The shotgun covers a close group with seven separate pellets. The sniper fires once per second and hits up to eight zombies in a line for five damage each. Ammo is personal. Each weapon’s starting amount is its carry limit for crate pickups, team rewards and wave refills. Firing stops during breaks.
-- **Crates.** Every kill source can trigger a drop. The first kill is guaranteed. Later kills use the [chance for each zombie](../README.md#zombie-waves). The minimum gap in seconds is eight divided by the square root of the wave's peak player count. The number of active crates is limited to that count plus two, up to 16. The drop check uses the zombie ID and the existing random seed, so a drop does not change the sequence of spawns.
+- **Crates.** Moving within 16 game pixels of a crate collects it. A tile is 12 pixels wide, so players can pick one up by passing in the next row. Every kill source can trigger a drop. The first kill is guaranteed. Later kills use the [chance for each zombie](../README.md#zombie-waves). The minimum gap in seconds is eight divided by the square root of the wave's peak player count. The number of active crates is limited to that count plus two, up to 16. The drop check uses the zombie ID and the existing random seed, so a drop does not change the sequence of spawns.
 - **Building.** Each player starts with 24 barricades, enough to surround a 5×5 space, and 6 fortified walls. After wave 2, players get 4 spike walls. After wave 4, they get 2 blast walls. Each wave you clear and each gold crate you collect adds 6 barricades, 2 fortified walls and 1 of each unlocked trap, up to the starting amounts. Only the player who collects a crate gets the defense refill. Every 10 personal kills also earn 1 barricade, up to 24.
 - **Repairs.** One matching defense restores a damaged wall to full health. Only intact walls return to your supply when removed. A spike wall breaks on the tenth hit from a lone Walker. Those kills earn a barricade, so they cannot keep the spike wall repaired forever. Blast walls trigger on hit and cannot be repaired.
 - **Zombies.** The [roster](../README.md#zombie-waves) has fixed stats. Only counts and proportions change. Nearby walls remain targets. A distant zombie can walk around an abandoned section if the detour adds at most eight cells.

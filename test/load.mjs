@@ -176,7 +176,7 @@ function drive({ layout, stop, warm }) {
     // This is distinct from receiving the authoritative step and does
     // not measure the delay between rendering and a physical display.
     if (pendingDraws.length) {
-      if (args.at(-2)?.health) for (const then of pendingDraws) s.localDraws.push(end - then);
+      if (args.at(-3)?.health) for (const then of pendingDraws) s.localDraws.push(end - then);
       pendingDraws.length = 0;
     }
   };
@@ -444,13 +444,11 @@ try {
   if (fixed) {
     await host.evaluate(() => {
       document.querySelector("[data-act=resume]").click();
-      document.getElementById("skip").click();
     });
     await host.waitForFunction(() => lab.view === "pause" || lab.view === "over", null, {
       timeout: (seconds + warmup) * 1500 + 10000,
     });
   } else {
-    await host.click("#skip");
     await delay(seconds * 1000);
   }
   console.log(

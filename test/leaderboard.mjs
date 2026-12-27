@@ -45,7 +45,6 @@ try {
   await solo.locator('[data-act="resume"]').waitFor();
   assert.equal(solo.url(), soloMatch);
   await click(solo, "resume");
-  await click(solo, "skip");
   const host = await open();
   await click(host, "coop");
   await host.fill("#player-name", "Leader");
@@ -113,8 +112,7 @@ try {
   await guest.waitForFunction(() => document.querySelectorAll("#match-board tbody tr").length === 3);
   assert.equal(guest.url(), match);
   await click(host, "resume");
-  await click(host, "skip");
-  await Promise.all([solo, host, guest].map((p) => p.locator("#rank-result").waitFor({ timeout: 42000 })));
+  await Promise.all([solo, host, guest].map((p) => p.locator("#rank-result").waitFor({ timeout: 90_000 })));
   for (const p of [solo, host])
     await p.waitForFunction(
       () => document.querySelector("#rank-result").textContent.includes("Global rank #"),
@@ -176,10 +174,10 @@ try {
   assert.equal(JSON.parse(data).length, 2);
   console.log("Public ranking, private roster, browser navigation and phone menu passed");
 
-  // A rematch has its own score. The room owner leaves during build
-  // time after a late arrival. Only the two remaining players count.
+  // A rematch has its own score. The room owner leaves early in wave one
+  // after a late arrival. Only the two remaining players count.
   await click(host, "restart");
-  await host.locator("#skip").waitFor();
+  await host.locator("#hud.opening").waitFor();
   await click(host, "pause");
   const later = await open(invite);
   await later.fill("#player-name", "Newcomer");
@@ -195,11 +193,10 @@ try {
     }),
   );
   await click(next, "resume");
-  await click(next, "skip");
   await next.waitForFunction(
     () => document.querySelector("#rank-result")?.textContent.includes("Global rank #"),
     null,
-    { timeout: 42000 },
+    { timeout: 90_000 },
   );
   assert.equal(finishes.length, 2);
   assert.ok(finishes[1] === next);
