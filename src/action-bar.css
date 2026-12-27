@@ -240,7 +240,7 @@
   flex: none;
 }
 #hud.grouped[data-group="Build"]:not(.picking) {
-  --bar-height: 174px;
+  --bar-height: 168px;
 }
 #hud[data-group="Build"]:not(.picking) #build-tabs {
   display: flex;
