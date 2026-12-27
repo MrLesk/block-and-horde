@@ -247,6 +247,39 @@ type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end
 type Float = { x: number; y: number; color: string; msg: string; start: number };
 type Burst = { x: number; y: number; start: number };
 type Tumble = Burst & { dx: number; dy: number; kind: number };
+type PlayerTag = {
+  id: number;
+  x: number;
+  y: number;
+  color: string;
+  badge?: Badge;
+  role?: Role;
+};
+
+// Use the same positions as the sprites, including interpolation and knockback.
+// A vertical pass must not swap sides when the players change drawing order.
+function tagShift(tag: PlayerTag, others: PlayerTag[], half: number) {
+  let left = 0,
+    right = 0;
+  for (const other of others) {
+    if (tag === other) continue;
+    const dx = tag.x - other.x;
+    const gap = Math.abs(dx);
+    // Share the gap, leaving ten pixels for the other player's head. Let the
+    // label slide back to center once the other player is past its top edge.
+    const room = Math.min(Math.floor(gap / 2), gap - 10);
+    const clear = Math.max(0, Math.abs(tag.y - other.y) - 44);
+    const limit = Math.max(0, half - room - clear);
+    // Prefer opposite sides by player ID in the same column. Blend across
+    // one tile so moving horizontally can't flip a label in a single frame.
+    const side = 2 * (dx + (tag.id < other.id ? S : -S));
+    const shift = Math.max(-limit, Math.min(limit, side));
+    left = Math.min(left, shift);
+    right = Math.max(right, shift);
+  }
+  return left + right;
+}
+
 export class Arena {
   canvas: HTMLCanvasElement;
   private viewWidth = 0;
@@ -294,8 +327,6 @@ export class Arena {
     this.dense = players > 12;
     this.tracerBudget = players > 80 ? 8 : 16;
   }
-  private teammateY = new Int16Array(W);
-  private nameY = new Int16Array(W * 2);
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private lens?: CanvasRenderingContext2D;
   constructor(canvas: HTMLCanvasElement, lens?: HTMLCanvasElement) {
@@ -777,11 +808,8 @@ export class Arena {
         a.y -= Math.round(44 * u * (1 - u));
       }
     }
-    if (w.players.length > 1) {
-      this.teammateY.fill(-100);
-      this.nameY.fill(-100);
-    }
-    let hovered: { id: number; x: number; y: number; badge: Badge } | undefined;
+    const tags: PlayerTag[] = [];
+    let hovered: PlayerTag | undefined;
     this.bites.expire(now);
     this.headings.begin();
     this.jets.length = this.flameVolume = 0;
@@ -928,29 +956,25 @@ export class Arena {
             c.fillStyle = marker;
             c.fillRect(x - 2, y + 2, 5, 1);
             const role = roleFor?.(p.id);
-            if (role === "host" || role === "both") c.drawImage(roleSprite(role), x - 6, y - 34, 12, 10);
+            const host = role === "host" || role === "both";
+            if (host) c.drawImage(roleSprite(role), x - 6, y - 34);
             if (badge && viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
-              hovered = { id: p.id, x, y, badge };
+              // The host already has a crown. Show the name just above it.
+              hovered = {
+                id: p.id,
+                x,
+                y: host ? y - 13 : y,
+                color: badge.color,
+                badge,
+                role: host ? "" : role,
+              };
             }
           }
           continue;
         }
-        // Actors are drawn from top to bottom. Move the tag aside if it would
-        // cover the player immediately above, without checking every pair.
-        const stacked = w.players.length > 1 && this.teammateY[x] > y - 43;
-        const side = stacked ? (this.teammateY[x + 19] > y - 43 ? -1 : 1) : 0;
-        const px = x + 19 * side,
-          py = y + (side ? 7 : art ? -2 : 0);
-        c.fillStyle = ink;
-        c.fillRect(px - 4, py - 28, 9, 4);
-        c.fillRect(px - 2, py - 24, 5, 2);
-        c.fillStyle = marker;
-        c.fillRect(px - 3, py - 27, 7, 2);
-        c.fillRect(px - 1, py - 25, 3, 2);
-        c.fillRect(px, py - 23, 1, 1);
-        if (w.players.length > 1) {
-          this.nameTag(labelFor(p.id), x, y - (art && !side ? 2 : 0), marker, badge, side, roleFor?.(p.id));
-          this.teammateY.fill(y, Math.max(0, x - 15), x + 16);
+        if (w.players.length === 1) this.arrow(x, y, marker);
+        else {
+          tags.push({ id: p.id, x, y, color: marker, badge, role: roleFor?.(p.id) });
           c.fillStyle = ink;
           c.fillRect(x - 8, y + 5, 16, 3);
           c.fillStyle = marker;
@@ -958,6 +982,7 @@ export class Arena {
         }
       }
     }
+    if (tags.length) this.drawTags(tags, labelFor);
     if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);
     for (const f of w.grenades) drawFlight(c, f, Math.max(f.end - equipment[GRENADE].flight, time));
     for (const r of w.rockets) drawRocket(c, r, Math.max(r.start, time));
@@ -1006,26 +1031,22 @@ export class Arena {
     this.labels = this.labels.filter((a) => now - a.start < 700);
     for (const a of this.labels) this.text(a.msg, a.x, a.y - 15 - Math.round((now - a.start) / 30), a.color);
     if (dense && watching) {
-      this.nameTag(
-        labelFor(watching.id),
-        Math.round(center.x),
-        Math.round(center.y),
-        "#ffda59",
-        badges[pathFor(watching.id)],
-        undefined,
-        roleFor?.(watching.id),
+      this.drawTags(
+        [
+          {
+            id: watching.id,
+            x: Math.round(center.x),
+            y: Math.round(center.y),
+            color: "#ffda59",
+            badge: badges[pathFor(watching.id)],
+            role: roleFor?.(watching.id),
+          },
+        ],
+        labelFor,
+        true,
       );
     } else if (dense && viewer.health) {
-      if (hovered)
-        this.nameTag(
-          labelFor(hovered.id),
-          hovered.x,
-          hovered.y,
-          hovered.badge.color,
-          hovered.badge,
-          undefined,
-          roleFor?.(hovered.id),
-        );
+      if (hovered) this.drawTags([hovered], labelFor, true);
       const x = Math.round(center.x),
         y = Math.round(center.y) - (art ? 4 : 0);
       c.fillStyle = ink;
@@ -1082,53 +1103,72 @@ export class Arena {
       c.globalAlpha = 1;
     }
   }
-  private nameTag(
-    label: string,
-    x: number,
-    y: number,
-    color: string,
-    badge?: Badge,
-    side?: number,
-    role?: Role,
-  ) {
-    this.ctx.font = "12px Jersey";
-    // Reserve the icon and its gap as part of the name. A single hovered
-    // or watched name in a crowd doesn't need collision avoidance.
-    const offset = (badge ? 7 : 0) + (role ? 6 : 0);
-    const half = Math.ceil(Math.min(64, this.ctx.measureText(label).width) / 2) + 2 + offset;
-    let baseline = y - 25;
-    if (side !== undefined) [x, baseline] = this.placeName(x, y, half, side);
-    if (badge) this.ctx.drawImage(markers.get(badge)!, x - half + 1, baseline - 10);
-    if (role) this.ctx.drawImage(roleSprite(role), x - half + (badge ? 14 : 0), baseline - 10, 12, 10);
-    this.text(label, x + offset, baseline, color, 64);
+  private arrow(x: number, y: number, color: string) {
+    const c = this.ctx;
+    y -= art ? 2 : 0;
+    c.fillStyle = ink;
+    c.fillRect(x - 4, y - 28, 9, 4);
+    c.fillRect(x - 2, y - 24, 5, 2);
+    c.fillStyle = color;
+    c.fillRect(x - 3, y - 27, 7, 2);
+    c.fillRect(x - 1, y - 25, 3, 2);
+    c.fillRect(x, y - 23, 1, 1);
   }
-  private placeName(x: number, y: number, half: number, side: number) {
-    if (side) x += side * (half + 10);
-    else {
-      // Keep wide labels clear of the head of a player in the row above.
-      const behind = (column: number) => this.teammateY[column] > y - 43 && this.teammateY[column] < y - 12;
-      if (behind(x - half)) x += half - 7;
-      else if (behind(x + half)) x -= half - 7;
-    }
-    let baseline = y - 32 + (side ? 7 : 0);
-    const left = Math.max(0, x - half),
-      right = Math.min(W, x + half);
-    // Reserve two rows by column, so adjacent tags stagger without a pairwise search.
-    for (let row = 0; row < 2; row++) {
-      let blocked = false;
-      for (let i = left; i < right; i++) {
-        if (this.nameY[row * W + i] > baseline - 14) {
-          blocked = true;
-          break;
+  private drawTags(tags: PlayerTag[], labelFor: (id: number) => string, dense = false) {
+    // At most 12 players get labels. Reserve crowns first, independently of
+    // the order the bodies are painted in as two players pass each other.
+    tags.sort((a, b) => Number(!!b.role) - Number(!!a.role) || a.id - b.id);
+    const c = this.ctx;
+    c.font = "12px Jersey";
+    const placed: {
+      left: number;
+      right: number;
+      baseline: number;
+      textX: number;
+      label: string;
+      tag: PlayerTag;
+    }[] = [];
+    for (const tag of tags) {
+      const label = labelFor(tag.id);
+      const offset = (tag.badge ? 7 : 0) + (tag.role ? 6 : 0);
+      const half = Math.ceil(Math.min(64, c.measureText(label).width) / 2) + 2 + offset;
+      const target = tag.x + tagShift(tag, tags, half);
+      let x = target,
+        baseline = tag.y - (dense ? 25 : art ? 34 : 32);
+      // Nudge a name up to ten pixels to fit a gap. A larger adjustment
+      // could put it back over the head that tagShift moved it away from.
+      for (let row = 0; row <= 2; row++) {
+        const near = placed.filter((p) => Math.abs(p.baseline - baseline) < 14);
+        const fits = (x: number) => near.every((p) => x + half <= p.left || x - half >= p.right);
+        if (fits(target)) break;
+        let best = Infinity;
+        for (const p of near) {
+          for (const edge of [p.left - half, p.right + half]) {
+            const distance = Math.abs(edge - target);
+            if (distance > 10 || distance >= best) continue;
+            if (Math.abs(edge - tag.x) <= half + 10 && fits(edge)) {
+              x = edge;
+              best = distance;
+            }
+          }
         }
+        if (best < Infinity || row === 2) break;
+        baseline -= 14;
       }
-      if (!blocked) {
-        this.nameY.fill(baseline, row * W + left, row * W + right);
-        break;
+      const left = x - half,
+        right = x + half;
+      placed.push({ left, right, baseline, textX: x + offset, label, tag });
+      if (!dense) {
+        const inset = Math.min(5, half);
+        this.arrow(Math.max(left + inset, Math.min(right - inset, tag.x)), tag.y, tag.color);
       }
-      baseline -= 14;
     }
-    return [x, baseline];
+    // Draw the names together so a later arrow can't paint over a crown.
+    for (const { label, tag, left, textX, baseline } of placed.reverse()) {
+      if (tag.badge) c.drawImage(markers.get(tag.badge)!, left + 1, baseline - 10);
+      if (tag.role) c.drawImage(roleSprite(tag.role), left + (tag.badge ? 14 : 0), baseline - 10);
+      this.text(label, textX, baseline, tag.color, 64);
+    }
   }
   text(label: string, x: number, y: number, color: string, maxWidth?: number) {
     const c = this.ctx;

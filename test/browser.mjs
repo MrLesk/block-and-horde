@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { serve } from "../scripts/serve.mjs";
 import { checkKeyboard } from "./keyboard.mjs";
+import { checkCrowns } from "./crowns.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
@@ -104,6 +105,7 @@ try {
 
   const a = await tab();
   await click(a, "solo");
+  await checkCrowns(a);
   await desktopRows(a);
   const selected = (p, label, amount) =>
     p.waitForFunction(
