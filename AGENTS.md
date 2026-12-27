@@ -21,7 +21,7 @@ ask first and continue with the silent checks.
 After every production deployment, compare the version on the live main menu
 with `GAME_VERSION` in `src/version.ts` from the deployed build.
 
-Report the live game version in your final reply using the same `v<number>`
-format as the menus. Include the deployment ID when available. If the versions
+If the versions match, report only the live game version in the same
+`v<number>` format as the menus. Omit the deployment ID. If the versions
 differ or you cannot verify the live game, report the expected version and
 what you could confirm.
