@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { S, COLS, CX, CY, PLANKS_PER_PLAYER } from "../src/game.ts";
+import { S, COLS, CX, CY, equipment, BARRICADE } from "../src/game.ts";
 
 // Use the rendered canvas bounds, including the portrait camera crop.
 export function tileAt(page, x, y) {
@@ -18,7 +18,9 @@ export function tileAt(page, x, y) {
 }
 
 export async function desktopRows(page) {
-  const waitWood = (wood) => page.waitForFunction((n) => lab.game.w.players[0].wood === n, wood);
+  const capacity = equipment[BARRICADE].capacity;
+  const waitBuilt = (n) =>
+    page.waitForFunction((left) => lab.game.w.players[0].barricades === left, capacity - n);
   const move = async (x, y) => {
     const p = await tileAt(page, x, y);
     await page.mouse.move(p.x, p.y);
@@ -26,11 +28,11 @@ export async function desktopRows(page) {
   await page.keyboard.press("b");
   await move(-3, -2);
   await page.mouse.down();
-  await waitWood(PLANKS_PER_PLAYER - 2);
+  await waitBuilt(1);
   await move(3, -2);
   await move(-3, -2);
   await page.mouse.up();
-  await waitWood(PLANKS_PER_PLAYER - 7 * 2);
+  await waitBuilt(7);
   assert.deepEqual(
     await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
     Array.from({ length: 7 }, (_, i) => [CX - 3 + i, CY - 2]),
@@ -41,33 +43,34 @@ export async function desktopRows(page) {
   await page.mouse.down({ button: "right" });
   await move(0, 2);
   await page.mouse.up({ button: "right" });
-  await waitWood(PLANKS_PER_PLAYER - 10 * 2);
+  await waitBuilt(10);
   assert.equal(await page.locator("#item").textContent(), "Uzi");
   assert.equal(await page.evaluate(() => lab.controls.manual), false);
   // A blur during a hold must not keep building under the cursor.
   await move(1, 2);
   await page.mouse.down({ button: "right" });
-  await waitWood(PLANKS_PER_PLAYER - 11 * 2);
+  await waitBuilt(11);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await move(2, 2);
   await page.mouse.up({ button: "right" });
   const tick = await page.evaluate(() => lab.game.w.tick);
   await page.waitForFunction((n) => lab.game.w.tick >= n + 3, tick);
-  assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER - 11 * 2);
+  assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), capacity - 11);
 
-  // The target sets the price even when the selected block costs less.
+  // Repair uses the target type even while another tool is selected.
   await page.keyboard.press("b");
   await page.keyboard.press("2");
   const target = await tileAt(page, 2, 2);
   await page.mouse.click(target.x, target.y);
-  await waitWood(PLANKS_PER_PLAYER - 11 * 2 - 4);
+  await page.waitForFunction(() => lab.game.w.players[0].fortified === 5);
   await page.evaluate(() => (lab.game.w.walls.at(-1).hp = 1));
   await page.keyboard.press("1");
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Repair");
   assert.equal(await page.locator("#item").textContent(), "Fortified wall");
-  assert.equal(await page.locator("#amount").textContent(), "2 planks");
+  assert.equal(await page.locator("#amount").textContent(), "5 left");
   await page.mouse.click(target.x, target.y);
-  await waitWood(PLANKS_PER_PLAYER - 11 * 2 - 4 - 2);
+  await page.waitForFunction(() => lab.game.w.players[0].fortified === 4);
+  assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), capacity - 11);
   assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).hp), 1000);
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Build");
   assert.equal(await page.locator("#item").textContent(), "Barricade");

@@ -6,7 +6,6 @@ import {
   PISTOL,
   FLAMETHROWER,
   SNIPER,
-  plankText,
   type Slot,
   type Gun,
   type Player,
@@ -77,7 +76,7 @@ export class ActionBar {
     this.hud.classList.add("grouped");
     this.equipment.innerHTML =
       '<div id="action-head"><div id="action-groups" role="group" aria-label="Actions"></div>' +
-      '<button id="picker" aria-expanded="false" aria-controls="tool-wheel"><span class="tool-image"></span><span id="item"></span>' +
+      '<button id="picker" aria-expanded="false" aria-controls="tool-wheel" aria-describedby="amount"><span class="tool-image"></span><span id="item"></span>' +
       '<span id="quantity"><span id="resource"></span><span id="amount"></span></span>' +
       pickerIcon +
       lookupGuard +
@@ -108,7 +107,7 @@ export class ActionBar {
     next.id = "tool-next";
     prev.innerHTML = next.innerHTML = nextIcon;
     shortcuts.append(prev, next);
-    el("mobile").append(shortcuts);
+    el("dock").append(shortcuts);
     controls.bar = this;
   }
 
@@ -281,29 +280,38 @@ export class ActionBar {
   }
 
   detail(tool: Tool) {
-    if (typeof tool !== "number") return tool === "Salvage" ? "Recover planks" : "Mark once";
+    if (typeof tool !== "number") return tool === "Salvage" ? "Recover intact walls" : "Mark once";
     const item = equipment[tool];
     if (item.after > this.controls.cleared) return "After wave " + item.after;
-    if ("cost" in item) return plankText(item.cost);
     if ("stock" in item && this.player) return this.player[item.stock] + " left";
     return "Unlimited";
   }
-  // Update only the numbers while firing. Replacing buttons during an ammo
-  // change can drop the up event of an unrelated click or touch.
-  supply(player: Player) {
+  private showItem(tool: Tool) {
+    if (this.picker.dataset.tool === String(tool)) return;
+    this.picker.setAttribute("aria-label", "Open " + this.group + " wheel · " + toolName(tool));
+    this.picker.querySelector(".tool-image")!.innerHTML = toolIcon(tool);
+    this.picker.dataset.tool = String(tool);
+  }
+  // Preview the wall being repaired without changing the selected build tool.
+  // Update counts in place so held buttons keep receiving pointer events.
+  supply(player: Player, target: Tool = this.selected) {
     this.player = player;
+    this.showItem(target);
+    let changed = false;
     this.tools.forEach((tool, i) => {
       if (typeof tool !== "number") return;
       const item = equipment[tool];
       const count = this.counts[i];
-      if (!count) return;
-      if ("cost" in item) {
-        count.classList.toggle("low", player.wood < item.cost);
-      } else if ("stock" in item) {
-        const left = String(player[item.stock]);
-        if (count.textContent !== left) count.textContent = left;
-      }
+      if (!count || !("stock" in item)) return;
+      const left = player[item.stock];
+      if (count.textContent === String(left)) return;
+      count.textContent = String(left);
+      count.classList.toggle("low", "hp" in item && left === 0);
+      if ("hp" in item && item.after <= this.controls.cleared)
+        this.buttons[i].setAttribute("aria-description", left + " left");
+      changed = true;
     });
+    if (changed && this.wheel.open) this.wheel.describe();
   }
   render() {
     const group = this.group,
@@ -342,9 +350,7 @@ export class ActionBar {
       tab.setAttribute("aria-pressed", String(name === group));
       tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
     });
-    this.picker.setAttribute("aria-label", "Open " + group + " wheel · " + toolName(selected));
-    this.picker.querySelector(".tool-image")!.innerHTML = toolIcon(selected);
-    this.picker.dataset.tool = String(selected);
+    this.showItem(selected);
     this.rail.setAttribute("aria-label", group === "Build" ? "Walls, traps and salvage" : group);
     if (this.mounted !== group) {
       this.mounted = group;
@@ -362,10 +368,10 @@ export class ActionBar {
       b.disabled = !locked && typeof tool === "number" && !c.available(tool);
       b.title = name + lockedHint + (item && "tip" in item && !locked ? " · " + item.tip : "");
       b.setAttribute("aria-label", name + lockedHint);
+      if (locked) b.removeAttribute("aria-description");
       b.setAttribute("aria-pressed", String(selected === tool));
       const alias = tool === GRENADE ? " G" : tool === FLAMETHROWER ? " F" : tool === SNIPER ? " R" : "";
       b.setAttribute("aria-keyshortcuts", String(i + 1) + alias);
-      const cost = item && "cost" in item ? icon("wood") + item.cost : tool === PISTOL ? "∞" : "";
       b.innerHTML =
         key(String(i + 1)) +
         '<span class="tool-image">' +
@@ -373,7 +379,7 @@ export class ActionBar {
         "</span>" +
         (group === "Fight" ? "" : '<span class="tool-label">' + name + "</span>") +
         '<span class="tool-count">' +
-        cost +
+        (tool === PISTOL ? "∞" : "") +
         "</span>" +
         (locked ? icon("lock") : "") +
         lookupGuard;
@@ -446,7 +452,7 @@ export class ActionBar {
         pad
           ? "LB / RB to cycle"
           : touch
-            ? "Use the arrows by the right stick"
+            ? "Tap the arrows above your item"
             : "1–8 or scroll in the active row",
       ) +
       line(
@@ -482,7 +488,7 @@ export class ActionBar {
         : touch
           ? "<p>In Build, hold and drag on the ground to place a row. Drag the right stick and release to place one item. Slide back to the center to cancel. The same gesture aims grenades and the bazooka in Fight.</p>"
           : line("Quick build / grenade", "Right-click / G")) +
-      "<p>Only you can see your map markers. After marking, you return to your previous tool. The plank count on each defense is its cost.</p>"
+      "<p>Only you can see your map markers. After marking, you return to your previous tool.</p>"
     );
   }
 }

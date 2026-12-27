@@ -81,7 +81,7 @@ flowchart TB
   C <--> PC[Players near the south camp]
 ```
 
-This borrows partitioning, replica placement and repair from [Cassandra's Dynamo architecture](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html). A last-write-wins rule could spend the same plank twice. Use an ordered log and majority agreement for actions with consequences, following [Raft's election and membership rules](https://raft.github.io/raft.pdf). The three copies of one area form one small decision group, independent of other areas.
+This borrows partitioning, replica placement and repair from [Cassandra's Dynamo architecture](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html). A last-write-wins rule could use the same barricade twice. Use an ordered log and majority agreement for actions with consequences, following [Raft's election and membership rules](https://raft.github.io/raft.pdf). The three copies of one area form one small decision group, independent of other areas.
 
 ### Placement and capacity
 
@@ -99,7 +99,7 @@ This borrows partitioning, replica placement and repair from [Cassandra's Dynamo
 | Move a fighter | Current area | Predict locally. The ordered input log settles collision and position. Nearby areas receive read-only border copies. |
 | Cross a border | Source and destination | Transfer a single ownership record with an increasing generation and an agreed step. The source stops accepting moves before the destination starts. Retry the same transfer ID until confirmed. |
 | Place or salvage a wall | Area containing its anchor | Reserve all occupied cells and one supply token. Apply the same operation ID once. A wall spanning two areas requires a reservation in both. |
-| Spend shared wood | Area with a reserved share | Pre-assign small shares of the team supply. Refill from the wave group. The sum of unused shares and the reserve must equal the available wood. |
+| Use a defense | Area running the player | Set aside one matching defense. If placement fails, return that defense to the player exactly once. |
 | Hit a zombie across a border | Zombie's owning area | Send the shot ID and trace to intersected areas. Resolve hits in distance order with the same tie break. Each target applies a hit once. Only its owner records a death. |
 | Award a kill or spawn a zombie | Owning area | Use a unique spawn ticket and a unique death record. Duplicate delivery cannot create another zombie or reward. |
 | Start or clear a wave | Separate three-browser wave group | Agree on the wave number, area membership revision and spawn quotas. Increase the quota immediately on join. Keep the peak count until the next wave. |
@@ -139,7 +139,7 @@ The field considered here was 84 by 60 tiles. The current arena is 168 by 120 ti
 
 The [area model](../test/areas.test.mjs) exercises the proposed rule before connecting it to real browsers. It runs the game on three in-memory copies. In the first scenario, a wall reaches two copies and the owner disappears before telling the second one to apply it. A stale copy tries to lead. The replacement recovers the wall, survives a replay from the old owner, and matches an uninterrupted game for 270 combat steps. Another test cuts two peers off from one camp while the other camp advances 90 steps.
 
-The third test moves four planks between camps. The sending leader disappears after reserving them. The receiving leader disappears after delivery and its confirmation never arrives. Both groups retry with the same operation ID. One camp ends with eight planks, the other with sixteen. They started with twelve each. These are fixed groups with controlled message delivery. They do not model persistent storage, browser scheduling, map borders or all possible network failures.
+The third test moves four barricades between camps. The sending leader disappears after reserving them. The receiving leader disappears after delivery and its confirmation never arrives. Both groups retry with the same operation ID. The camps start with 24 and 20 barricades. They finish with 20 and 24. These are fixed groups with controlled message delivery. They do not model persistent storage, browser scheduling, map borders or all possible network failures.
 
 The [offline area experiment](multiplayer.md#offline-area-experiment) ran both 100 groups of 100 fighters and 10 groups of 1,000. It verified that unrelated fights leave one area's result and update size unchanged. The smaller groups reduced the work per owner while increasing the total work across the whole system.
 

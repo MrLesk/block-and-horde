@@ -29,6 +29,9 @@ import {
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
+  FORTIFIED,
+  SPIKES,
+  BLAST_WALL,
   GRENADE,
   type World,
   type Effect,
@@ -110,12 +113,15 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.kills,
     p.rapid === undefined ? -1 : timer(t, p.rapid, !p.health || !!w?.intermission),
     generation,
-    p.wood,
+    p.barricades,
     p.packs,
     p.built,
     p.looted,
     p.fuel,
     p.rounds,
+    p.fortified,
+    p.spikes,
+    p.blastWalls,
     p.lastBite ?? 0,
   ];
   if (p.knockback) row.push(knockCode(p.knockback));
@@ -159,12 +165,26 @@ export function picture(w: World, m: Data) {
 }
 // Only simulation and backup copies need the last bite. Movement
 // prediction never applies incoming damage, so cameras omit this tail.
-// The camera can omit this pair while both weapons still have their initial stock.
-export const EXTRA_AMMO = [equipment[FLAMETHROWER].capacity, equipment[SNIPER].capacity] as const;
-export const AMMO_START = 23;
-export const CAMERA_FIELDS = AMMO_START + EXTRA_AMMO.length;
+// The camera omits trailing supplies while they are all full.
+export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL] as const).map(
+  (id) => equipment[id].capacity,
+);
+export const STOCK_START = 23;
+export const CAMERA_FIELDS = STOCK_START + EXTRA_STOCK.length;
 export const PLAYER_FIELDS = CAMERA_FIELDS + 1;
-const stockColumn = { ammo: 10, grenades: 11, shells: 12, rockets: 13, belt: 14, fuel: 23, rounds: 24 };
+const stockColumn = {
+  ammo: 10,
+  grenades: 11,
+  shells: 12,
+  rockets: 13,
+  belt: 14,
+  barricades: 19,
+  fuel: 23,
+  rounds: 24,
+  fortified: 25,
+  spikes: 26,
+  blastWalls: 27,
+};
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
   const type = kind(k),
@@ -191,7 +211,6 @@ export function valid(k: number, a: number[]) {
       !isSlot(a[8]) ||
       !isSlot(a[9]) ||
       isStructure(a[9]) ||
-      a[19] < 0 ||
       a[20] < 0 ||
       a[21] < 0 ||
       a[22] < 0 ||
@@ -253,12 +272,15 @@ export function player(id: number, a: number[], tick: number): Player {
     belt: a[14],
     revive: a[15],
     kills: a[16],
-    wood: a[19],
+    barricades: a[19],
     packs: a[20],
     built: a[21],
     looted: a[22],
     fuel: a[23],
     rounds: a[24],
+    fortified: a[25],
+    spikes: a[26],
+    blastWalls: a[27],
   };
   if (a[CAMERA_FIELDS]) p.lastBite = a[CAMERA_FIELDS];
   if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
@@ -372,13 +394,6 @@ export const initial: RowTemplate = {
       // Keep the generation that identifies its latest border crossing.
       if (
         a.length !== PLAYER_FIELDS ||
-        a[19] ||
-        a[20] ||
-        a[21] ||
-        a[22] ||
-        a[23] ||
-        a[24] ||
-        a[CAMERA_FIELDS] ||
         a[3] !== -1 ||
         a[7] ||
         a[10] ||
@@ -395,6 +410,8 @@ export const initial: RowTemplate = {
         a[15] > 255
       )
         return false;
+      // All fields after the crossing generation are private.
+      for (let i = 19; i < PLAYER_FIELDS; i++) if (a[i]) return false;
       out.uint(id).byte(3);
       writeActor(out, a);
       out.uint(a[18]);
@@ -415,7 +432,7 @@ export const initial: RowTemplate = {
   },
   read(input, id) {
     if (kind(id) === PLAYER) {
-      const row = readActor(input);
+      const row = readActor(input, PLAYER_FIELDS);
       row[18] = input.uint();
       return row;
     }
@@ -530,7 +547,7 @@ const names: Effect["type"][] = [
   "toss",
   "burst",
   "ouch",
-  "wood",
+  "barricade",
   "pickup",
   "wave",
   "revive",

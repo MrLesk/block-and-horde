@@ -1,6 +1,8 @@
 import {
   BARRICADE,
+  BUILD_TILES,
   canReachBlock,
+  defenseSlots,
   equipment,
   grid,
   isStructure,
@@ -8,6 +10,7 @@ import {
   type Game,
   type Player,
   type Command,
+  type Structure,
   type Wall,
 } from "../game.ts";
 import { distance, type Directory } from "./layout.ts";
@@ -32,20 +35,23 @@ export class Construction {
     if (!canReachBlock(p.x, p.y, x, y)) return this.give(p.id, { k: "error", msg: "Out of reach" });
     const area = this.d.at(x, y);
     if (area === this.post.area) return this.apply(p, c);
-    // Reserve at most one block. The destination may see a repair
-    // instead, or a teammate may win a race for the same tile.
-    const kind = isStructure(c.slot) ? c.slot : BARRICADE;
-    const wood = c.action === 2 ? 0 : Math.min(p.wood, equipment[kind].cost);
-    p.wood -= wood;
-    this.post.post(area, { k: "construct", who: p.id, x: p.x, y: p.y, wood, c });
+    // Keep walls within building reach visible across borders. A repair
+    // needs a spare of the wall on the tile, even with another tool selected.
+    const wall = this.game.barriers[tile(x, y)];
+    const kind = wall?.kind ?? (isStructure(c.slot) ? c.slot : BARRICADE);
+    const stock = equipment[kind].stock;
+    const reserved = c.action !== 2 && p[stock] > 0 ? kind : 0;
+    if (reserved) p[stock]--;
+    this.post.post(area, { k: "construct", who: p.id, x: p.x, y: p.y, reserved, c });
   }
-  start(who: number, x: number, y: number, wood: number, c: Command) {
-    const p = { id: who, x, y, wood, built: 0 };
+  start(who: number, x: number, y: number, reserved: Structure | 0, c: Command) {
+    const p: Builder = { id: who, x, y, built: 0, barricades: 0, fortified: 0, spikes: 0, blastWalls: 0 };
+    if (reserved) p[equipment[reserved].stock] = 1;
     this.apply(p, c);
-    // The usual ordered award route follows a player through a handoff.
-    // Replayed mail can neither spend nor return the same plank twice.
+    // A failed attempt returns its reservation. Salvaging returns the
+    // actual wall. Both follow the player through any area handoff.
     if (p.built) this.give(who, { k: "placed" });
-    if (p.wood) this.give(who, { k: "refund", n: p.wood });
+    for (const kind of defenseSlots) if (p[equipment[kind].stock]) this.give(who, { k: "refund", kind });
   }
   private apply(p: Builder, c: Command) {
     const x = grid(p.x + c.ax),
@@ -60,7 +66,7 @@ export class Construction {
   }
   publish(wall: Wall, present: boolean) {
     for (let i = 0; i < this.d.layout.regions.length; i++) {
-      if (i === this.post.area || distance(this.d.layout.regions[i], wall.x, wall.y) > 2) continue;
+      if (i === this.post.area || distance(this.d.layout.regions[i], wall.x, wall.y) > BUILD_TILES) continue;
       this.post.post(i, { k: "edge", tile: tile(wall.x, wall.y), wall: present ? { ...wall } : undefined });
     }
   }

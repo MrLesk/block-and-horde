@@ -59,7 +59,7 @@ function writeGift(b: Writer, g: Gift) {
       b.byte(7);
       break;
     case "refund":
-      b.byte(6).byte(g.n);
+      b.byte(6).byte(g.kind);
       break;
     case "credit":
       b.byte(0).uint(g.n);
@@ -98,8 +98,11 @@ function readGift(r: Reader): Gift {
       };
     case 7:
       return { k: "placed" };
-    case 6:
-      return { k: "refund", n: r.uint(5) };
+    case 6: {
+      const kind = r.byte();
+      if (!isSlot(kind) || !isStructure(kind)) throw Error("Invalid defense refund");
+      return { k: "refund", kind };
+    }
     case 3:
       return { k: "error", msg: r.text(200) };
     default:
@@ -195,7 +198,7 @@ function writeAction(b: Writer, op: Action) {
       b.uint(op.who)
         .uint(op.x)
         .uint(op.y)
-        .byte(op.wood)
+        .byte(op.reserved)
         .byte(Number((op.c as Sample).sample !== undefined))
         .raw(encodeInput(op.c));
       break;
@@ -391,12 +394,14 @@ function readAction(r: Reader): Action {
       const who = r.uint(0xffffffff),
         x = r.uint(W - 1),
         y = r.uint(H - 1),
-        wood = r.uint(5),
+        reserved = r.byte(),
         has = r.uint(1),
         c = decodeInput(r.raw(8));
       if (!c || !(c.action === 1 || c.action === 2)) throw Error("Invalid construction request");
       if (!has) delete c.sample;
-      return { k, who, x, y, wood, c };
+      if (reserved !== 0 && (c.action === 2 || !isSlot(reserved) || !isStructure(reserved)))
+        throw Error("Invalid defense reservation");
+      return { k, who, x, y, reserved, c };
     }
     case "pack":
       return { k };

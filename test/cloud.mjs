@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
-import { PLANKS_PER_PLAYER } from "../src/game.ts";
+import { BARRICADE, equipment } from "../src/game.ts";
 import { GAME_VERSION } from "../src/version.ts";
 
 const url = new URL(process.argv.slice(2).find((a) => !a.startsWith("--")) || "http://127.0.0.1:8789/");
@@ -107,14 +107,16 @@ try {
   if (touch) await guest.touchscreen.tap(195, 485);
   else await guest.mouse.click(640, 500);
   await guest.waitForFunction(
-    (n) => document.querySelector("#wood").textContent === n,
-    String(PLANKS_PER_PLAYER - 2),
+    (n) => document.querySelector("#amount").textContent === n,
+    equipment[BARRICADE].capacity - 1 + " left",
   );
+  await host.keyboard.press("b");
   assert.equal(
-    await host.locator("#wood").textContent(),
-    String(PLANKS_PER_PLAYER),
+    await host.locator("#amount").textContent(),
+    equipment[BARRICADE].capacity + " left",
     "a guest builds from their own supplies",
   );
+  await host.keyboard.press("b");
   await host.click("#skip");
   await guest.waitForFunction(() => document.querySelector("#number").textContent === "Wave 01");
   // The host targets a nearby zombie. Both cameras cover that drop.

@@ -3,7 +3,7 @@ import { pickTool } from "./pick-tool.mjs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
-import { PLANKS_PER_PLAYER } from "../src/game.ts";
+import { BARRICADE, equipment } from "../src/game.ts";
 import { checkTouchActions } from "./touch-actions.mjs";
 
 const url = process.argv[2] || pathToFileURL(resolve("dist/index.html")).href;
@@ -129,8 +129,8 @@ try {
   await tap("button[data-group=Build]");
   await page.touchscreen.tap(195, 380);
   await page.waitForFunction(
-    (n) => document.getElementById("wood").textContent === n,
-    String(PLANKS_PER_PLAYER - 2),
+    (n) => document.getElementById("amount").textContent === n,
+    equipment[BARRICADE].capacity - 1 + " left",
   );
   await tap("button[data-group=Build]");
   await pickTool(page, 1);

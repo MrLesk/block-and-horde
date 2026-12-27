@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLS, ROWS, Game, FORTIFIED, PLANKS_PER_PLAYER, coord, idle, checksum } from "../src/game.ts";
+import { COLS, ROWS, Game, FORTIFIED, BARRICADE, equipment, coord, idle, checksum } from "../src/game.ts";
 import { Directory, assign, areaBoundary } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
 import { splitWorld } from "../src/regions/state.ts";
@@ -122,7 +122,7 @@ test("the latest standby can complete a player handoff even if either leader van
       );
       assert.equal(w.players.length, 2);
       assert.equal(w.players[0].x, coord(41) + 5 + (t ? 3 : 0));
-      assert.ok(w.players.every((p) => p.wood === PLANKS_PER_PLAYER));
+      assert.ok(w.players.every((p) => p.barricades === equipment[BARRICADE].capacity));
     }
     pending = next;
     acks = replies;
@@ -162,7 +162,7 @@ test("unchanged walker timers cost no public bytes and a dense region is recover
   assert.equal(checksum(x), checksum(y));
 });
 
-test("100 areas settle competing personal purchases and a refund after recovery", () => {
+test("100 areas settle competing placements and a refund after recovery", () => {
   const regions = Array.from({ length: 100 }, (_, i) => ({
     left: areaBoundary(i % 10, COLS, 10),
     right: areaBoundary((i % 10) + 1, COLS, 10),
@@ -178,7 +178,7 @@ test("100 areas settle competing personal purchases and a refund after recovery"
     ],
   });
   const w = new Game([1, 2], 421).w;
-  for (const p of w.players) p.wood = 4;
+  for (const p of w.players) p.fortified = 1;
   w.walls = [];
   for (const [i, p] of w.players.entries()) {
     p.x = coord(3);
@@ -188,12 +188,12 @@ test("100 areas settle competing personal purchases and a refund after recovery"
   const a = new Sector(0, d, parts[0]),
     b = new Sector(10, d, parts[10]);
   // Both players order the block across the first horizontal cut. Only the owning area
-  // commits it. Recover with the rejected buyer's refund still in flight.
+  // commits it. Recover with the other player's returned wall still in flight.
   a.run({ 1: { ...idle(), action: 1, slot: FORTIFIED, ay: 48 } });
   b.run({ 2: { ...idle(), action: 1, slot: FORTIFIED, ay: -24 } });
   const requests = a.mail.batch().out.filter((e) => e.to === 10);
   assert.equal(requests.filter((e) => e.op.k === "construct").length, 1);
-  assert.deepEqual([a.w.players[0].wood, b.w.players[0].wood], [0, 0]);
+  assert.deepEqual([a.w.players[0].fortified, b.w.players[0].fortified], [0, 0]);
   b.receive([...requests, ...requests]);
   b.settle();
   assert.equal(b.m.out.filter((e) => e.op.gift?.k === "refund").length, 1);
@@ -205,8 +205,8 @@ test("100 areas settle competing personal purchases and a refund after recovery"
   });
   const result = fold(d, snapshot, [1, 2]);
   assert.deepEqual(
-    result.players.map((p) => p.wood),
-    [4, 0],
+    result.players.map((p) => p.fortified),
+    [1, 0],
   );
   assert.equal(result.walls.length, 1);
   assert.equal(result.walls[0].who, 2);

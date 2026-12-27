@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import {
-  equipment,
-  toolbar,
-  PLANKS_PER_PLAYER,
-  SPIKES,
-  FORTIFIED,
-  SNIPER,
-  FLAMETHROWER,
-} from "../src/game.ts";
+import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
@@ -25,6 +17,13 @@ const player = (p) => p.evaluate(() => lab.game.w.players[0]);
 const selected = async (p, name) => {
   await p.waitForFunction((expected) => document.querySelector("#item").textContent === expected, name);
   assert.equal(await p.locator(".tool[aria-pressed=true]").getAttribute("aria-label"), name);
+};
+const placed = async (p, kind, left) => {
+  await p.waitForFunction(([stock, n]) => lab.game.w.players[0][stock] === n, [equipment[kind].stock, left]);
+  assert.equal(await p.evaluate(() => lab.game.w.walls.at(-1)?.kind), kind);
+  // The simulation can place a wall between two paints of the supply count.
+  await frames(p, 1);
+  assert.equal(await p.textContent("#amount"), left + " left");
 };
 const center = async (p, selector, id = 1) => {
   const box = await p.locator(selector).boundingBox();
@@ -82,13 +81,14 @@ async function lateWave(p) {
     Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
   });
   await p.waitForFunction(() => lab.controls.cleared === 7);
-  assert.equal((await player(p)).wood, PLANKS_PER_PLAYER);
+  assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
   assert.equal(await p.locator(".tool.locked").count(), 0);
 }
 async function desktop() {
   const classic = await open({ classic: true });
   await classic.keyboard.press("7");
   assert.equal(await classic.locator("#item").textContent(), "Barricade");
+  assert.equal(await classic.locator("#amount").textContent(), "24 left");
   assert.equal(await classic.locator("#action-head").count(), 0);
   await checkLookupTarget(classic, '#slots button[aria-pressed="true"] span');
   const item = await center(classic, "#item");
@@ -146,9 +146,11 @@ async function desktop() {
   await selected(p, "Spike wall");
   const spot = await tileAt(p, 3, 2);
   await p.mouse.click(spot.x, spot.y);
-  await p.waitForFunction((kind) => lab.game.w.walls.at(-1).kind === kind, SPIKES);
-  const wood = PLANKS_PER_PLAYER - equipment[SPIKES].cost;
-  assert.equal((await player(p)).wood, wood);
+  await placed(p, SPIKES, 3);
+  assert.equal(await p.textContent('.tool[data-tool="2"] .tool-count'), "24");
+  assert.equal(await p.textContent('.tool[data-tool="6"] .tool-count'), "3");
+  const spikes = equipment[SPIKES].capacity - 1;
+  assert.equal((await player(p)).spikes, spikes);
   await press("m");
   await press("2");
   await selected(p, "Danger");
@@ -156,13 +158,13 @@ async function desktop() {
   await p.mouse.click(spot.x + 30, spot.y);
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 1);
-  assert.equal((await player(p)).wood, wood);
+  assert.equal((await player(p)).spikes, spikes);
   await press("5");
   await press("m");
   await press("Escape");
   await selected(p, "Salvage");
   await p.mouse.click(spot.x, spot.y);
-  await p.waitForFunction((n) => lab.game.w.players[0].wood === n, wood + equipment[SPIKES].salvage);
+  await p.waitForFunction((n) => lab.game.w.players[0].spikes === n, equipment[SPIKES].capacity);
   await press("b");
   await selected(p, "Sniper");
   await p.mouse.click(spot.x, spot.y, { button: "right" });
@@ -214,6 +216,23 @@ async function mobile() {
     await tap("#picker");
     await tap('.tool[data-tool="' + id + '"]');
   };
+  const checkArrows = async (group) => {
+    const arrows = await p.locator("#touch-tools").boundingBox();
+    const item = await p.locator("#picker").boundingBox();
+    assert.ok(arrows && item && arrows.y + arrows.height <= item.y, "arrows above the item");
+    assert.ok(item.y - arrows.y - arrows.height <= 14, "arrows next to the item");
+    assert.ok(Math.abs(arrows.x - item.x) <= 1 && Math.abs(arrows.width - item.width) <= 1, "aligned edges");
+    const color = await p
+      .locator("button[data-group=" + group + "]")
+      .evaluate((b) => getComputedStyle(b).backgroundColor);
+    const colors = await p
+      .locator("#touch-tools button")
+      .evaluateAll((buttons) => buttons.map((b) => getComputedStyle(b).backgroundColor));
+    assert.deepEqual(colors, [color, color], group + " arrow colors");
+    assert.equal(await p.locator("#mobile #touch-tools").count(), 0);
+    const hint = await p.locator("#hint").boundingBox();
+    if (hint) assert.ok(hint.x + hint.width <= arrows.x, "hint leaves the arrows clear");
+  };
   // A single touch must only move one step, even with mobile's click forwarding.
   await tap("#tool-next");
   await selected(p, "Uzi");
@@ -228,13 +247,15 @@ async function mobile() {
   await selected(p, "Pistol");
   assert.match(await p.locator("#hint").textContent(), /after wave 7/);
   await lateWave(p);
-  for (const [width, height] of [
+  const layouts = [
     [320, 568],
     [390, 844],
+    [480, 320],
     [568, 320],
     [844, 390],
     [1024, 768],
-  ]) {
+  ];
+  for (const [width, height] of layouts) {
     await p.setViewportSize({ width, height });
     await frames(p);
     assert.equal(await p.getAttribute("#tool-prev", "aria-label"), "Previous weapon");
@@ -255,8 +276,10 @@ async function mobile() {
             );
           }).length,
       );
-    assert.equal(await usable("#touch-tools button"), 2, "aim buttons at " + width + " × " + height);
+    assert.equal(await usable("#touch-tools button"), 2, "arrows at " + width + " × " + height);
+    await checkArrows("Fight");
     await tap("#picker");
+    assert.equal(await p.locator("#touch-tools").isVisible(), false);
     assert.equal(await usable("#tool-wheel .tool"), 8, "wheel targets at " + width + " × " + height);
     await tap('.tool[data-tool="' + FLAMETHROWER + '"]');
     await selected(p, "Flamethrower");
@@ -271,39 +294,46 @@ async function mobile() {
     await selected(p, "Flamethrower");
   }
   await tap("button[data-group=Build]");
+  await checkArrows("Build");
+  assert.equal(await p.textContent("#amount"), "24 left");
   assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next build tool");
   await tap("#tool-next");
   await selected(p, "Fortified wall");
+  assert.equal(await p.textContent("#amount"), "6 left");
   await tap("#tool-prev");
   await selected(p, "Barricade");
   await tap("#attack");
   await selected(p, "Barricade");
   const stick = await center(p, "#attack");
-  const wood = (await player(p)).wood;
+  const barricades = (await player(p)).barricades;
   await p.mouse.move(stick.x, stick.y);
   await p.mouse.down();
   await p.mouse.move(stick.x + 40, stick.y);
   await frames(p);
   assert.equal(await p.locator("#build-lens").isVisible(), false);
   assert.match(await p.textContent("#hint"), /Release to place/);
-  assert.equal((await player(p)).wood, wood);
+  assert.equal((await player(p)).barricades, barricades);
   assert.equal((await player(p)).fuel, 90);
   await p.mouse.move(stick.x, stick.y);
   await p.mouse.up();
   await frames(p);
-  assert.equal((await player(p)).wood, wood);
+  assert.equal((await player(p)).barricades, barricades);
   await p.mouse.down();
   await p.mouse.move(stick.x + 40, stick.y);
   await p.mouse.up();
-  await p.waitForFunction((n) => lab.game.w.players[0].wood === n - 2, wood);
+  await placed(p, BARRICADE, barricades - 1);
   await selected(p, "Barricade");
-  await pick(SPIKES);
+  await tap("#picker");
+  assert.equal(await p.textContent('#tool-wheel .tool[data-tool="2"] .tool-count'), "23");
+  assert.equal(await p.textContent('#tool-wheel .tool[data-tool="3"] .tool-count'), "6");
+  await tap('.tool[data-tool="' + SPIKES + '"]');
   await selected(p, "Spike wall");
   const { x, y } = await tileAt(p, 2, 2);
   await p.touchscreen.tap(x, y);
-  await p.waitForFunction((kind) => lab.game.w.walls.at(-1).kind === kind, SPIKES);
+  await placed(p, SPIKES, 3);
   const before = await player(p);
   await tap("button[data-group=Map]");
+  await checkArrows("Map");
   assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next marker");
   await tap("#tool-next");
   await selected(p, "Danger");
@@ -319,7 +349,7 @@ async function mobile() {
   await p.mouse.up();
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 2);
-  assert.equal((await player(p)).wood, before.wood);
+  assert.equal((await player(p)).spikes, before.spikes);
   if (engine === chromium) {
     const session = await p.context().newCDPSession(p);
     const touch = async (type, ...touchPoints) => {
@@ -328,7 +358,7 @@ async function mobile() {
     };
     await touch("Start", { x: x + 52, y, id: 1 });
     await touch("Cancel");
-    assert.equal((await player(p)).wood, before.wood);
+    assert.equal((await player(p)).spikes, before.spikes);
     const move = await center(p, "#stick"),
       aim = await center(p, "#attack", 2);
     const left = { ...move, x: move.x - 32 };
@@ -336,7 +366,7 @@ async function mobile() {
     await touch("Move", { ...aim, x: aim.x + 36 });
     await touch("Cancel");
     await selected(p, "Spike wall");
-    assert.equal((await player(p)).wood, before.wood);
+    assert.equal((await player(p)).spikes, before.spikes);
     assert.equal((await player(p)).fuel, 90);
     await tap("button[data-group=Fight]");
     await touch("Start", move);
@@ -357,7 +387,7 @@ async function mobile() {
     await selected(p, "Flamethrower");
     const both = await player(p);
     assert.ok(both.x < before.x);
-    assert.equal(both.wood, before.wood);
+    assert.equal(both.spikes, before.spikes);
     await lateWave(p);
     const button = await center(p, "#picker", 2);
     const start = await player(p);
@@ -375,8 +405,36 @@ async function mobile() {
     await selected(p, "Sniper");
     assert.equal(await p.locator("#tool-wheel").isVisible(), false);
   }
+  await lateWave(p);
+  await tap("button[data-group=Build]");
+  await p.evaluate(() => (lab.game.w.players[0].barricades = 1));
+  const last = await tileAt(p, 3, 2);
+  await p.touchscreen.tap(last.x, last.y);
+  await p.waitForFunction(() => document.getElementById("amount").textContent === "0 left");
+  await selected(p, "Barricade");
+  assert.ok(await p.locator("#amount.low").count());
+  assert.match(await p.textContent("#hint"), /Switch defenses/);
+  const count = await p.evaluate(() => lab.game.w.walls.length);
+  const blocked = await tileAt(p, 4, 2);
+  await p.touchscreen.tap(blocked.x, blocked.y);
+  await p.waitForFunction(() => document.getElementById("hint").textContent === "No barricades left");
+  assert.equal(await p.evaluate(() => lab.game.w.walls.length), count);
+  await tap("#picker");
+  const empty = p.locator('#tool-wheel .tool[data-tool="2"]');
+  assert.equal(await empty.locator(".tool-count.low").textContent(), "0");
+  assert.equal(await empty.getAttribute("aria-description"), "0 left");
+  await tap('#tool-wheel .tool[data-tool="Salvage"]');
+  await p.touchscreen.tap(last.x, last.y);
+  await p.waitForFunction(() => lab.game.w.players[0].barricades === 1);
+  await tap("#tool-next");
+  await selected(p, "Barricade");
+  assert.equal(await p.textContent("#amount"), "1 left");
+  assert.equal(await p.locator("#amount.low").count(), 0);
+  await tap("#tool-next");
+  await selected(p, "Fortified wall");
+  assert.equal(await p.textContent("#amount"), "6 left");
   await p.close();
-  console.log("Touch arrows, wheels, five layouts, held Build, placement, cancellation and markers passed");
+  console.log("Touch arrows, wheels, six layouts, empty supplies, salvage, placement and markers passed");
 }
 
 async function gamepad() {
@@ -420,7 +478,8 @@ async function gamepad() {
   await input([6]);
   await selected(p, "Fortified wall");
   await input([6, 7]);
-  await p.waitForFunction((kind) => lab.game.w.walls.at(-1).kind === kind, FORTIFIED);
+  await placed(p, FORTIFIED, 5);
+  assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
   await input([7]);
   await selected(p, "Sniper");
   assert.equal((await player(p)).rounds, 12, "releasing Build must not fire");

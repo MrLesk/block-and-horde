@@ -72,10 +72,10 @@ function examples() {
     { k: "drop", cell, tier: 1 },
     { k: "spent", cell },
     { k: "claim", who, x, y, cell, expires: 935 },
-    { k: "construct", who, x, y, wood: 2, c },
-    { k: "construct", who, x, y, wood: 0, c: { ...c, action: 2, sample: 0 } },
+    { k: "construct", who, x, y, reserved: BARRICADE, c },
+    { k: "construct", who, x, y, reserved: 0, c: { ...c, action: 2, sample: 0 } },
     { k: "pack" },
-    { k: "award", who, gift: { k: "refund", n: 5 } },
+    { k: "award", who, gift: { k: "refund", kind: BARRICADE } },
     { k: "edge", tile, wall: { ...project, hp: 3, pressure: 4, fuse: 0 } },
     { k: "edge", tile },
     { k: "strike", tile, force: 20 },
@@ -119,6 +119,22 @@ test("reject malformed directions, excessive batches, unknown actions and wrong 
   assert.throws(() => readLetters(new Reader(b.done())));
   assert.throws(() => new Writer().float(Infinity));
   assert.throws(() => new Reader(new Uint8Array(8).fill(255)).float());
+});
+
+test("construction messages can only reserve or return one defense", () => {
+  for (const action of [1, 2]) {
+    const request = examples().find((e) => e.op.k === "construct");
+    request.op.c.action = action;
+    request.op.reserved = action === 1 ? UZI : BARRICADE;
+    const b = new Writer();
+    writeLetters(b, [request]);
+    assert.throws(() => readLetters(new Reader(b.done())), /defense reservation/);
+  }
+  const refund = examples().find((e) => e.op.gift?.k === "refund");
+  refund.op.gift.kind = GRENADE;
+  const b = new Writer();
+  writeLetters(b, [refund]);
+  assert.throws(() => readLetters(new Reader(b.done())), /defense refund/);
 });
 
 test("piercing shots cannot claim extra hits across a border", () => {

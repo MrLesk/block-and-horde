@@ -1,7 +1,7 @@
 import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
-import { equipment, gore, HZ, playerDamage, repairCost, S, variants } from "./game.ts";
+import { equipment, gore, HZ, playerDamage, S, variants } from "./game.ts";
 import { colossusPreview, directions, gait } from "./sprite-layout.ts";
 import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { pose } from "./render.ts";
@@ -79,12 +79,12 @@ function describe(item: Item): [string, string] {
 
 function gear(defenses: boolean): Entry[] {
   return equipment
-    .filter((item) => "cost" in item === defenses)
+    .filter((item) => "hp" in item === defenses)
     .map((item) => {
       const [trait, tip] = describe(item);
       const stats =
-        "cost" in item
-          ? [item.cost, item.hp, repairCost(item) || "—", item.salvage]
+        "hp" in item
+          ? [item.hp, item.capacity, "+" + item.refill, "fuse" in item ? "—" : 1]
           : [
               "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
               "manual" in item ? pace(item.manual) : "—",
@@ -120,9 +120,9 @@ const sections = [
   {
     name: "Defenses",
     icon: "hammer",
-    headings: ["Defense", "Build", "HP", "Repair", "Salvage"],
+    headings: ["Defense", "HP", "Max", "Refill", "Repair"],
     entries: () => gear(true),
-    note: "Build, repair and salvage amounts are in planks. One repair restores full health for half the build cost.",
+    note: "Each defense starts full and refills after waves. A full repair uses one matching defense. Salvage an intact wall to get it back.",
   },
 ];
 

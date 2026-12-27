@@ -1,5 +1,6 @@
 import { charge, aimX, aimY, readCharge, strideTicks, strideToward } from "../charge.ts";
 import { COLOSSUS, variants } from "../infected.ts";
+import { publicActor } from "./appearance.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
 import { type Directory, intersects, distance, type Rect, MAX_REGIONS } from "./layout.ts";
@@ -15,6 +16,7 @@ import {
   pointPage,
   PAGES,
   PLAYER,
+  PLAYER_FIELDS,
   ZOMBIE,
   CRATE,
   WALL,
@@ -108,34 +110,7 @@ function visibleRows(rows: Rows | undefined, seats: Map<number, number>, target:
   for (const [k, a] of rows) {
     if (kind(k) !== PLAYER || seats.get(identity(k)) === target) continue;
     out ??= new Map(rows);
-    out.set(k, [
-      a[0],
-      a[1],
-      a[2],
-      -1,
-      a[4],
-      a[5],
-      a[6],
-      0,
-      a[8],
-      a[9],
-      0,
-      0,
-      0,
-      0,
-      0,
-      a[15],
-      0,
-      -1,
-      a[18],
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ]);
+    out.set(k, publicActor(PLAYER_FIELDS, a));
   }
   return out ?? rows;
 }

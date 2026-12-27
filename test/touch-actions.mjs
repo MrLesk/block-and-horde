@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
-import { CX, CY, PLANKS_PER_PLAYER, BAZOOKA, FLAMETHROWER, SNIPER, WALL_HP, toolbar } from "../src/game.ts";
+import {
+  CX,
+  CY,
+  BARRICADE,
+  FORTIFIED,
+  equipment,
+  BAZOOKA,
+  FLAMETHROWER,
+  SNIPER,
+  WALL_HP,
+  toolbar,
+} from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { serve } from "../scripts/serve.mjs";
 
@@ -64,19 +75,19 @@ export async function checkTouchActions(browser) {
     const target = await tileAt(page, 3, 2);
     await page.touchscreen.tap(target.x, target.y);
     await page.waitForFunction(
-      (n) => Number(document.getElementById("wood").textContent) === n,
-      PLANKS_PER_PLAYER - 2,
+      (n) => document.getElementById("amount").textContent === n + " left",
+      equipment[BARRICADE].capacity - 1,
     );
     assert.deepEqual(
       await page.evaluate(() => {
         const b = lab.game.w.walls.at(-1);
-        return [b.x, b.y, lab.game.w.players[0].wood];
+        return [b.x, b.y, lab.game.w.players[0].barricades];
       }),
-      [CX + 3, CY + 2, PLANKS_PER_PLAYER - 2],
+      [CX + 3, CY + 2, equipment[BARRICADE].capacity - 1],
     );
     await pick("Salvage");
     await page.touchscreen.tap(target.x, target.y);
-    await page.waitForFunction((n) => lab.game.w.players[0].wood === n, PLANKS_PER_PLAYER - 1);
+    await page.waitForFunction((n) => lab.game.w.players[0].barricades === n, equipment[BARRICADE].capacity);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => lab.launch());
     await settle();
@@ -221,9 +232,9 @@ export async function checkTouchActions(browser) {
       Object.assign(lab.game.w, { wave: 4, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await pick(2);
-    await hint("Tap to place · Hold to build a row");
+    await hint("Tap to place\nHold and drag for a row");
     assert.equal(await page.locator("#turn").count(), 0);
-    assert.equal(await page.locator("#wood").textContent(), String(PLANKS_PER_PLAYER));
+    assert.equal(await page.locator("#amount").textContent(), equipment[BARRICADE].capacity + " left");
     if (cdp) {
       // A wall follows the captured finger and commits only at the final position.
       const here = { id: 1, x: 195, y: 430 };
@@ -237,26 +248,32 @@ export async function checkTouchActions(browser) {
       const r = await lens.boundingBox();
       assert.ok(r.y + r.height < there.y - 32, "the preview stays above the thumb");
       assert.ok((await preview()).ax > 30);
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER);
+      assert.equal(
+        await page.evaluate(() => lab.game.w.players[0].barricades),
+        equipment[BARRICADE].capacity,
+      );
       await touch("touchCancel");
       await lens.waitFor({ state: "hidden" });
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), PLANKS_PER_PLAYER);
+      assert.equal(
+        await page.evaluate(() => lab.game.w.players[0].barricades),
+        equipment[BARRICADE].capacity,
+      );
       // A wall in preview at wave clear must not be built by the old finger.
       await touch("touchStart", there);
       await hint("Release to place");
       await page.evaluate(() => (lab.game.w.spawning = 0));
       await page.locator("#unlock").waitFor();
       await neutral();
-      const planks = await page.evaluate(() => lab.game.w.players[0].wood);
+      const barricades = await page.evaluate(() => lab.game.w.players[0].barricades);
       await touch("touchEnd");
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades);
       assert.equal((await preview()).slot, 2);
       await touch("touchStart", here);
       await touch("touchMove", there);
       await touch("touchEnd");
-      await page.waitForFunction((n) => lab.game.w.players[0].wood === n - 2, planks);
+      await page.waitForFunction((n) => lab.game.w.players[0].barricades === n - 1, barricades);
       assert.deepEqual(
         await page.evaluate(() => {
           const { game } = lab;
@@ -270,15 +287,15 @@ export async function checkTouchActions(browser) {
       const to = { ...(await tileAt(page, 3, -2)), id: 1 };
       await touch("touchStart", from);
       await hint("Drag for a row");
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 2);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades - 1);
       await touch("touchMove", to);
       await hint("Lift to stop");
-      await page.waitForFunction((n) => lab.game.w.players[0].wood === n - 16, planks);
+      await page.waitForFunction((n) => lab.game.w.players[0].barricades === n - 8, barricades);
       assert.equal(await lens.evaluate((el) => el.style.borderColor), "rgb(114, 255, 185)");
       await touch("touchMove", from);
       await touch("touchEnd");
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades - 8);
       assert.deepEqual(
         await page.evaluate(() => lab.game.w.walls.slice(-7).map((w) => [w.x, w.y])),
         Array.from({ length: 7 }, (_, i) => [CX - 3 + i, CY - 2]),
@@ -291,17 +308,42 @@ export async function checkTouchActions(browser) {
       await touch("touchMove", await center("#stick"));
       await touch("touchEnd");
       await settle();
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades - 8);
       await neutral();
       await page.evaluate(() => (lab.game.w.walls.at(-1).hp = 1));
       await pick(3);
       await touch("touchStart", to);
-      await hint("Release to repair · 1 plank");
-      assert.equal(await page.evaluate(() => lab.game.w.players[0].wood), planks - 16);
+      await hint("Release to repair\nUses 1 barricade");
+      assert.equal(await page.locator("#picker").getAttribute("data-tool"), "2");
+      assert.equal(await page.textContent("#amount"), barricades - 8 + " left");
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades - 8);
       await touch("touchEnd");
-      await page.waitForFunction((n) => lab.game.w.players[0].wood === n - 17, planks);
+      await page.waitForFunction((n) => lab.game.w.players[0].barricades === n - 9, barricades);
       assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).hp), WALL_HP);
-      console.log("Touch placement, hold and drag, backtracking, cancellation and repair passed");
+      assert.equal(await page.locator("#picker").getAttribute("data-tool"), "3");
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].fortified), equipment[FORTIFIED].capacity);
+      await pick("Salvage");
+      const walls = await page.evaluate(() => {
+        lab.game.w.walls.at(-1).hp--;
+        return lab.game.w.walls.length;
+      });
+      await touch("touchStart", to);
+      await hint("Damaged wall");
+      assert.equal(await page.textContent("#amount"), "No return");
+      await touch("touchEnd");
+      await page.waitForFunction((n) => lab.game.w.walls.length === n - 1, walls);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), barricades - 9);
+      // An intact wall can also be removed without a return when the supply is full.
+      const max = equipment[BARRICADE].capacity;
+      await page.evaluate((n) => (lab.game.w.players[0].barricades = n), max);
+      await touch("touchStart", from);
+      await hint("Supply full");
+      assert.equal(await page.textContent("#amount"), "No return");
+      await touch("touchEnd");
+      await page.waitForFunction((n) => lab.game.w.walls.length === n - 2, walls);
+      assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), max);
+      assert.equal(await page.evaluate(() => lab.arena.labels.at(-1)?.msg), "Removed");
+      console.log("Touch placement, hold and drag, backtracking, cancellation, repair and salvage passed");
     }
 
     await page.evaluate(() => {

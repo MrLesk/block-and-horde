@@ -453,11 +453,12 @@ export class Arena {
       this.labels.some((a) => a.msg === "Breach!" && (a.x - x) ** 2 + (a.y - y) ** 2 <= (6 * S) ** 2)
     )
       return;
-    if (this.dense && type === "wood") return;
-    if (["wood", "place", "repair", "remove", "revive", "break"].includes(type)) {
+    if (this.dense && type === "barricade") return;
+    if (["barricade", "repair", "remove", "revive", "break"].includes(type)) {
       const message: Record<string, string> = {
-        wood: "+1",
+        barricade: "+1 barricade",
         repair: "Repaired",
+        remove: "Removed",
         revive: "Revived",
         break: "Breach!",
       };

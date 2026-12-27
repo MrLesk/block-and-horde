@@ -10,7 +10,7 @@ We had a place to host **Block & Horde** and a way to introduce browsers to each
 
 ## Fifteen seconds to build a camp
 
-You and two friends land at a crossroads with a few wooden walls. You each start with 48 planks. A basic barricade costs two and fills one square. In 15 seconds the first wave will arrive.
+You and two friends land at a crossroads with a few wooden walls. You each start with 24 barricades and six fortified walls. Each one fills a square. In 15 seconds the first wave will arrive.
 
 I wanted the players to shape the battlefield. The first decision is whether to close the gap in the camp or leave an escape route.
 
@@ -22,7 +22,7 @@ The first wave sends 38 Walkers per player. With two friends that’s **114 zomb
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
-Every five zombies you kill earn you a plank until your reserve is full. Anyone can restore a damaged wall to full health for half its build cost. Only the builder can take it apart. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
+Every ten zombies you kill earn you a barricade until you have 24. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. Between waves you have ten seconds to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 ![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
@@ -38,7 +38,7 @@ If you fall, the camera stays with you for four seconds before switching to a su
 
 ## Who decides whether the wall goes up?
 
-You spend the last two planks to close the gap. At the same moment your friend tries to run through it. Your browser thinks the gap is empty. Your friend’s browser thinks they’re already standing there. You need one answer before the zombies arrive.
+You place your last barricade to close the gap. At the same moment your friend tries to run through it. Your browser thinks the gap is empty. Your friend’s browser thinks they’re already standing there. You need one answer before the zombies arrive.
 
 A dedicated game server could make that decision for everyone. We needed the match to run on the devices already in the room. Our first rule was simple. **For any part of the map, exactly one browser gets the final say.**
 
@@ -138,7 +138,7 @@ Connecting every pair of owners would take 78 links. The 13 owners in this match
 
 Each of the 13 owners in the test had three up-to-date backups. That’s the **39 of 39** on the pause screen. Why spend so much effort copying a game that changes 30 times a second?
 
-Imagine you spend your last two planks on a barricade. It appears on screen. The browser running that street closes. If the replacement has an older copy of the game, you could lose the wall just as the horde arrives.
+Imagine you place your last barricade. It appears on screen. The browser running that street closes. If the replacement has an older copy of the game, you could lose the wall just as the horde arrives.
 
 Before showing the wall, the owner sends a numbered record of the changes to its backups. A backup replies with the last record it saved in memory. With three backups, the owner waits for **two replies**. It keeps running the game while they travel.
 
@@ -229,9 +229,9 @@ The camera asks for changes to **map blocks**, each seven tiles wide and six hig
 
 *The frame follows your friend. Your browser still gets updates about your own character, so the camera can return when you revive.*
 
-Neighboring owners share positions near the edge so a zombie can chase you across it. If you build on the other side of the line, the owner of the square you picked checks that it’s free. It holds that square while it pays for the block, so two players can’t build there at once.
+Neighboring owners share positions near the edge so a zombie can chase you across it. If you build on the other side of the line, the owner of the square you picked checks that it’s free. It handles requests in order so two players can’t build there at once.
 
-Planks travel with your character. Suppose you have two left and try to build across a border. The browser running your area sets your two planks aside. The area that owns the square decides who gets to build. If your friend claimed it first, the unused planks come back to you, even if you have moved again.
+Your supplies travel with your character. Suppose you try to place your last barricade across a border. The browser running your area sets it aside. The area that owns the square decides who gets to build. If your friend claimed it first, the unused barricade comes back to you, even if you have moved again.
 
 Ammo from a crate travels differently. One area sends a single pickup notice to each of the others. Each area adds a few rounds to its own players’ unlocked guns. Your character carries a count of the pickups already credited, so crossing a border during the award still pays you once.
 
@@ -338,4 +338,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 25 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 26 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

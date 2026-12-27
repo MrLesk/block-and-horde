@@ -3,7 +3,9 @@
 // or durable consensus is implied. Each replica runs the actual game rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, BARRICADE, PLANKS_PER_PLAYER, UZI, idle } from "../src/game.ts";
+import { Game, BARRICADE, equipment, UZI, idle } from "../src/game.ts";
+
+const capacity = equipment[BARRICADE].capacity;
 
 class Copy {
   term = 0;
@@ -44,13 +46,13 @@ class Copy {
       const { inputs, skip, debit, credit, ack } = this.log[this.applied++];
       if (debit) {
         if (this.sent.has(debit.id)) continue;
-        if (this.game.w.players[0].wood < debit.amount) continue;
-        this.game.w.players[0].wood -= debit.amount;
+        if (this.game.w.players[0].barricades < debit.amount) continue;
+        this.game.w.players[0].barricades -= debit.amount;
         this.sent.set(debit.id, debit);
       } else if (credit) {
         if (this.received.has(credit.id)) continue;
         this.received.add(credit.id);
-        this.game.w.players[0].wood += credit.amount;
+        this.game.w.players[0].barricades += credit.amount;
       } else if (ack) {
         if (this.sent.has(ack)) this.acknowledged.add(ack);
       } else {
@@ -88,9 +90,9 @@ test("area model keeps a majority write if the owner dies before notifying its b
   // Two copies received the build, only A heard it was committed. C missed it.
   assert.ok(first(wall, [a, b], [a]));
   oracle.step(wall.inputs);
-  assert.equal(oracle.w.players[1].wood, PLANKS_PER_PLAYER - 2);
+  assert.equal(oracle.w.players[1].barricades, capacity - 1);
   assert.deepEqual(a.game.w, oracle.w);
-  assert.equal(b.game.w.players[1].wood, PLANKS_PER_PLAYER);
+  assert.equal(b.game.w.players[1].barricades, capacity);
   assert.equal(election(c, 2, [b, c]), undefined, "a stale copy cannot lead");
   const replacement = election(b, 3, [b, c]);
   assert.ok(replacement);
@@ -119,35 +121,36 @@ test("area model pauses a minority, while another camp continues", () => {
   assert.equal(election(b, 2, [b]), undefined);
   for (let i = 0; i < 90; i++) assert.ok(southRun(fighting, south));
   assert.equal(a.game.w.tick, 0);
-  assert.equal(a.game.w.players[1].wood, PLANKS_PER_PLAYER);
+  assert.equal(a.game.w.players[1].barricades, capacity);
   assert.equal(south[0].game.w.tick, 90);
   for (const peer of south) assert.deepEqual(peer.game.w, south[0].game.w);
   const recovered = election(c, 3, [b, c]);
   assert.ok(recovered(wall, [b, c]));
-  assert.equal(b.game.w.players[1].wood, PLANKS_PER_PLAYER - 2);
+  assert.equal(b.game.w.players[1].barricades, capacity - 1);
   assert.deepEqual(b.game.w, c.game.w);
 });
 
-test("area model transfers planks once across two owner losses and a lost acknowledgement", () => {
+test("area model transfers barricades once across two owner losses and a lost acknowledgement", () => {
   const [a, b, c] = area(27);
   const [x, y, z] = area(39);
   const send = election(a, 1, [a, b, c]);
   const receive = election(x, 1, [x, y, z]);
   const id = "battle-8/north/south/71";
   const debit = { id, amount: 4 };
-  // The source has reserved the wood and crashes before contacting the destination.
+  for (const replica of [x, y, z]) replica.game.w.players[0].barricades -= debit.amount;
+  // The source has reserved the barricades and crashes before contacting the destination.
   assert.ok(send({ debit }, [a, b], [a]));
   const retry = election(b, 2, [b, c]);
   assert.ok(retry({ debit }, [b, c]));
-  assert.equal(b.game.w.players[0].wood, PLANKS_PER_PLAYER - debit.amount);
-  assert.equal(c.game.w.players[0].wood, PLANKS_PER_PLAYER - debit.amount);
+  assert.equal(b.game.w.players[0].barricades, capacity - debit.amount);
+  assert.equal(c.game.w.players[0].barricades, capacity - debit.amount);
   // Only a committed source record can be delivered to the destination.
   const credit = b.sent.get(id);
   assert.deepEqual(credit, debit);
   assert.equal(receive({ credit }, [x]), false);
-  assert.equal(x.game.w.players[0].wood, PLANKS_PER_PLAYER);
+  assert.equal(x.game.w.players[0].barricades, capacity - debit.amount);
   assert.ok(receive({ credit }, [x, y], [x]));
-  assert.equal(x.game.w.players[0].wood, PLANKS_PER_PLAYER + debit.amount);
+  assert.equal(x.game.w.players[0].barricades, capacity);
   // The acknowledgement was lost. Resend the same record to a fresh leader.
   const redeliver = election(y, 2, [y, z]);
   assert.ok(redeliver({ credit }, [y, z]));
@@ -157,8 +160,11 @@ test("area model transfers planks once across two owner losses and a lost acknow
   for (const source of [b, c]) {
     assert.ok(source.acknowledged.has(id));
     for (const destination of [y, z]) {
-      assert.equal(source.game.w.players[0].wood + destination.game.w.players[0].wood, 2 * PLANKS_PER_PLAYER);
-      assert.equal(destination.game.w.players[0].wood, PLANKS_PER_PLAYER + debit.amount);
+      assert.equal(
+        source.game.w.players[0].barricades + destination.game.w.players[0].barricades,
+        2 * capacity - debit.amount,
+      );
+      assert.equal(destination.game.w.players[0].barricades, capacity);
     }
   }
 });

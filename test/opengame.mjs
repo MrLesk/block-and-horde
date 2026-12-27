@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { chromium, webkit } from "playwright";
-import { PLANKS_PER_PLAYER } from "../src/game.ts";
+import { BARRICADE, equipment } from "../src/game.ts";
 import { bundle } from "../scripts/build.mjs";
 import { localSignalWorker } from "./signal-worker.mjs";
 
@@ -67,10 +67,11 @@ try {
   assert.equal(await guest.textContent("#item"), "Barricade");
   await guest.touchscreen.tap(195, 485);
   await guest.waitForFunction(
-    (n) => document.querySelector("#wood").textContent === n,
-    String(PLANKS_PER_PLAYER - 2),
+    (n) => document.querySelector("#amount").textContent === n,
+    equipment[BARRICADE].capacity - 1 + " left",
   );
-  assert.equal(await host.locator("#wood").textContent(), String(PLANKS_PER_PLAYER));
+  await host.keyboard.press("b");
+  assert.equal(await host.locator("#amount").textContent(), equipment[BARRICADE].capacity + " left");
   await click(host, "pause");
   await guest.waitForSelector('[data-act="home"]:visible');
   assert.deepEqual(errors, []);

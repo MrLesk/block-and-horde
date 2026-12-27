@@ -12,9 +12,9 @@ import {
   waveBudget,
   idle,
   ACTIVE_LIMIT,
-  PLANK_LIMIT,
-  CLEAR_PLANKS,
-  KILLS_PER_PLANK,
+  BARRICADE,
+  equipment,
+  KILLS_PER_BARRICADE,
 } from "../src/game.ts";
 import { COLOSSUS } from "../src/infected.ts";
 import { Prediction } from "../src/prediction.ts";
@@ -271,7 +271,7 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
       for (const p of w.players) {
         p.inv = 10000;
         p.health = 11;
-        p.ammo = 0;
+        p.barricades = p.fortified = p.ammo = 0;
       }
     },
   });
@@ -303,10 +303,12 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
       const w = lab.recover();
       assert.equal(w.kills, expected);
       for (const p of w.players) {
-        const earned = Math.floor(p.kills / KILLS_PER_PLANK) + CLEAR_PLANKS * finished;
+        const { capacity, refill } = equipment[BARRICADE];
+        const earned = Math.floor(p.kills / KILLS_PER_BARRICADE) + refill * finished;
+        assert.equal(p.barricades, Math.min(capacity, earned));
         assert.equal(
-          p.wood,
-          Math.min(PLANK_LIMIT, lab.initial.players.find((q) => q.id === p.id).wood + earned),
+          p.fortified,
+          Math.min(equipment[FORTIFIED].capacity, finished * equipment[FORTIFIED].refill),
         );
       }
       assert.equal(dead.size, expected);

@@ -505,7 +505,6 @@ h1 {
   display: flex;
 }
 .cup,
-.wood,
 .hammer {
   color: var(--gold);
 }
@@ -596,10 +595,6 @@ h1 {
   background: linear-gradient(#ff8770 22%, #ed423b 22%, #ed423b 75%, #9c2233 75%);
   height: 100%;
   transition: width 0.12s;
-}
-#you .big:last-child {
-  padding-left: 12px;
-  border-left: 2px solid #463c4f;
 }
 #hud #wave {
   left: 50%;
@@ -851,11 +846,6 @@ kbd {
 #death-return.reviving,
 #watch-return.reviving {
   color: #61ffaa;
-}
-@media (max-width: 370px) {
-  #hud.down #you .big:last-child {
-    display: none;
-  }
 }
 @media (max-height: 480px) {
   #hud #spectate {
@@ -1633,9 +1623,6 @@ kbd {
   #tally .icon {
     width: 16px;
     height: 16px;
-  }
-  #you .big:last-child {
-    padding-left: 5px;
   }
   #hud #wave {
     top: 9px;

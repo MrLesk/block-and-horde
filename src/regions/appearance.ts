@@ -73,7 +73,16 @@ export function writeActor(out: Writer, p: number[]) {
 export function allowedSlots(slot: number, gun: number) {
   return isSlot(slot) && isSlot(gun) && !isStructure(gun) && gun !== GRENADE;
 }
-export function readActor(r: Reader) {
+// Both a nearby observer and a newly connected camera start with the same
+// private fields cleared. New supplies stay private by default.
+const visible = [0, 1, 2, 4, 5, 6, 8, 9, 15, 18];
+export function publicActor(fields: number, source?: number[]) {
+  const row = new Array<number>(fields).fill(0);
+  row[3] = row[17] = -1; // No input receipt or rapid-fire timer.
+  if (source) for (const i of visible) row[i] = source[i];
+  return row;
+}
+export function readActor(r: Reader, fields: number) {
   const x = r.uint(W - 1),
     y = r.uint(H - 1),
     f = r.byte(),
@@ -84,32 +93,15 @@ export function readActor(r: Reader) {
   const slot = slots >> 4,
     gun = slots & 15;
   if ((f & 31) > 23 || f >= 64 || hp > 100 || !allowedSlots(slot, gun)) throw Error("Invalid actor");
-  return [
-    x,
-    y,
-    f & 31,
-    -1,
-    f & 32 ? -1 : 1,
-    hp,
-    inv,
-    0,
-    slot,
-    gun,
-    0,
-    0,
-    0,
-    0,
-    0,
-    revive,
-    0,
-    -1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ];
+  const row = publicActor(fields);
+  row[0] = x;
+  row[1] = y;
+  row[2] = f & 31;
+  row[4] = f & 32 ? -1 : 1;
+  row[5] = hp;
+  row[6] = inv;
+  row[8] = slot;
+  row[9] = gun;
+  row[15] = revive;
+  return row;
 }

@@ -17,6 +17,7 @@ import {
   overlapsPlayer,
   terrain,
   equipment,
+  returnDefense,
   cleared,
   rocketPoint,
   canDrop,
@@ -114,13 +115,13 @@ export class Sector extends Game {
     }
     switch (gift.k) {
       case "credit":
-        if (this.creditKills(p, gift.n)) this.events.push({ type: "wood", x: p.x, y: p.y, who });
+        if (this.creditKills(p, gift.n)) this.events.push({ type: "barricade", x: p.x, y: p.y, who });
         return;
       case "placed":
         p.built++;
         return;
       case "refund":
-        p.wood += gift.n;
+        returnDefense(p, gift.kind);
         return;
       case "pickup":
         this.pickup(p, gift.x, gift.y);
@@ -628,7 +629,7 @@ export class Sector extends Game {
       case "claim":
         return this.claim(op);
       case "construct":
-        return works.start(op.who, op.x, op.y, op.wood, op.c);
+        return works.start(op.who, op.x, op.y, op.reserved, op.c);
       case "pack":
         if (this.area === 0) {
           for (let i = 1; i < this.d.layout.regions.length; i++) mail.post(i, { k: "pack" });

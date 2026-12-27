@@ -49,15 +49,13 @@ export const CRATE_TICKS = 12 * HZ,
   CRATE_HEALTH = 25,
   RAPID_TICKS = 5 * HZ;
 export const WALL_HP = 360,
-  BUILD_RANGE = 88;
+  BUILD_RANGE = 88,
+  BUILD_TILES = Math.ceil(BUILD_RANGE / S);
 const LASH_RANGE = 3 * S,
   AUTO_RANGE = 10 * S,
   SAFE_DISTANCE = 10,
-  CAMP_RADIUS = Math.ceil(BUILD_RANGE / S);
-export const KILLS_PER_PLANK = 5,
-  PLANKS_PER_PLAYER = 48,
-  PLANK_LIMIT = 2 * PLANKS_PER_PLAYER,
-  CLEAR_PLANKS = 12,
+  CAMP_RADIUS = BUILD_TILES;
+export const KILLS_PER_BARRICADE = 10,
   REVIVE_TICKS = 2 * HZ;
 export const PISTOL = 0,
   UZI = 1,
@@ -88,8 +86,24 @@ export const equipment = [
     crate: 32,
     shared: 4,
   },
-  { name: "Barricade", icon: "barricade", after: 0, cost: 2, hp: WALL_HP, salvage: 1 },
-  { name: "Fortified wall", icon: "fortified", after: 0, cost: 4, hp: 1000, salvage: 2 },
+  {
+    name: "Barricade",
+    icon: "barricade",
+    after: 0,
+    stock: "barricades",
+    capacity: 24,
+    refill: 6,
+    hp: WALL_HP,
+  },
+  {
+    name: "Fortified wall",
+    icon: "fortified",
+    after: 0,
+    stock: "fortified",
+    capacity: 6,
+    refill: 2,
+    hp: 1000,
+  },
   {
     name: "Grenade",
     icon: "grenade",
@@ -126,10 +140,10 @@ export const equipment = [
     icon: "spikes",
     after: 2,
     tip: "Hurts zombies that attack it",
-    cost: 4,
-    // The tenth lone Walker earns the second repair plank but breaks the wall.
+    stock: "spikes",
+    capacity: 4,
+    refill: 1,
     hp: 40,
-    salvage: 2,
     damage: 1,
   },
   {
@@ -153,9 +167,10 @@ export const equipment = [
     icon: "blastwall",
     after: 4,
     tip: "Zombie hits and blasts set it off",
-    cost: 5,
+    stock: "blastWalls",
+    capacity: 2,
+    refill: 1,
     hp: 1,
-    salvage: 2,
     fuse: 9,
     radius: 5 * S,
     damage: 4,
@@ -210,7 +225,8 @@ export const equipment = [
   },
 ] as const;
 export const supplies = equipment.filter((item) => "stock" in item);
-function addAmmo(p: Player, item: (typeof supplies)[number], amount: number) {
+const crateSupplies = supplies.filter((item) => "crate" in item);
+function restock(p: Player, item: (typeof supplies)[number], amount: number) {
   const before = p[item.stock];
   p[item.stock] = Math.min(item.capacity, before + amount);
   return p[item.stock] > before;
@@ -230,11 +246,9 @@ export function hitLimit(gun: Gun) {
 }
 export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
 export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
-export function repairCost(item: (typeof equipment)[Structure]) {
-  return "fuse" in item ? 0 : item.cost / 2;
-}
-export function plankText(n: number) {
-  return n + (n === 1 ? " plank" : " planks");
+export function returnDefense(p: Builder, kind: Structure) {
+  const { stock, capacity } = equipment[kind];
+  if (p[stock] < capacity) p[stock]++;
 }
 // Slot IDs stay stable in saved games and on the wire. This is the order players see.
 export const toolbar: readonly Slot[] = [
@@ -248,8 +262,7 @@ export const toolbar: readonly Slot[] = [
   SNIPER,
   ...defenseSlots,
 ];
-export const isStructure = (slot?: Slot): slot is Structure =>
-  slot !== undefined && "cost" in equipment[slot];
+export const isStructure = (slot?: Slot): slot is Structure => slot !== undefined && "hp" in equipment[slot];
 export const isSlot = (value: unknown): value is Slot =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < equipment.length;
 export const overlapsPlayer = (x: number, y: number, px: number, py: number) =>
@@ -257,7 +270,8 @@ export const overlapsPlayer = (x: number, y: number, px: number, py: number) =>
 export const cleared = (w: World) => w.wave - (w.intermission ? 0 : 1);
 export const hasSupply = (p: Player, slot: Slot) => {
   const item = equipment[slot];
-  return !("stock" in item) || p[item.stock] > 0;
+  // An empty build slot can still repair another defense or salvage a wall.
+  return "hp" in item || !("stock" in item) || p[item.stock] > 0;
 };
 // Step down without wrapping. A held trigger must never select a grenade.
 export function lowerGun(p: Player, from: Slot, completed: number): Gun {
@@ -422,11 +436,14 @@ export type Player = {
   kills: number;
   built: number;
   looted: number;
-  wood: number;
+  barricades: number;
+  fortified: number;
+  spikes: number;
+  blastWalls: number;
   packs: number;
   rapid?: number;
 };
-export type Builder = Pick<Player, "id" | "x" | "y" | "wood" | "built">;
+export type Builder = Pick<Player, "id" | "x" | "y" | "built" | (typeof equipment)[Structure]["stock"]>;
 export type Zombie = {
   id: number;
   kind: number;
@@ -531,7 +548,7 @@ export type Effect = {
     | "windup"
     | "crash"
     | "ouch"
-    | "wood"
+    | "barricade"
     | "pickup"
     | "wave"
     | "revive"
@@ -555,8 +572,8 @@ export type Plan = {
   x: number;
   y: number;
   kind: Structure;
-  cost: number;
   existing?: Wall;
+  recover?: boolean;
   error?: string;
 };
 export function rocketPoint(r: Rocket, tick: number) {
@@ -662,9 +679,8 @@ export class Game {
     };
     if (snapshot) {
       for (const p of snapshot.players) {
-        // Older local saves can contain surplus ammo or lack newer weapons.
-        for (const item of supplies)
-          p[item.stock] = Math.min(item.capacity, p[item.stock] ?? item.capacity);
+        // Older local saves can contain surplus ammo or lack newer supplies.
+        for (const item of supplies) p[item.stock] = Math.min(item.capacity, p[item.stock] ?? item.capacity);
       }
       for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
@@ -776,7 +792,10 @@ export class Game {
       kills: 0,
       built: 0,
       looted: 0,
-      wood: PLANKS_PER_PLAYER,
+      barricades: equipment[BARRICADE].capacity,
+      fortified: equipment[FORTIFIED].capacity,
+      spikes: equipment[SPIKES].capacity,
+      blastWalls: equipment[BLAST_WALL].capacity,
       packs: w.packs,
     });
     if (w.players.length > w.peak) {
@@ -957,7 +976,7 @@ export class Game {
     const x = grid(p.x + c.ax),
       y = grid(p.y + c.ay);
     const kind = isStructure(c.slot) ? c.slot : BARRICADE;
-    const plan: Plan = { x, y, kind, cost: 0 };
+    const plan: Plan = { x, y, kind };
     if (equipment[kind].after > cleared(this.w)) return { ...plan, error: "Still locked" };
     if (!canReachBlock(p.x, p.y, x, y)) return { ...plan, error: "Out of reach" };
     const existing = this.barriers[idx(x, y)];
@@ -965,18 +984,17 @@ export class Game {
       plan.existing = existing;
       plan.kind = existing.kind;
       if (existing.fuse) return { ...plan, error: "Already triggered" };
+      const item = equipment[existing.kind];
       if (c.action === 2) {
         if (existing.who && existing.who !== p.id) plan.error = "Only the builder can salvage";
+        // Returning a damaged wall would allow free repairs by picking it up.
+        else plan.recover = existing.hp === item.hp && p[item.stock] < item.capacity;
         return plan;
       }
-      const item = equipment[existing.kind];
       if (existing.hp >= item.hp) return { ...plan, error: "Already repaired" };
-      plan.cost = repairCost(item);
-    } else {
-      if (c.action === 2) return { ...plan, error: "Aim at a wall" };
-      plan.cost = equipment[kind].cost;
-    }
-    if (p.wood < plan.cost) return { ...plan, error: "Need " + plankText(plan.cost) };
+    } else if (c.action === 2) return { ...plan, error: "Aim at a wall" };
+    const item = equipment[plan.kind];
+    if (!p[item.stock]) return { ...plan, error: "No " + item.name.toLowerCase() + "s left" };
     if (!existing && (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)))
       return { ...plan, error: "Space blocked" };
     return plan;
@@ -986,22 +1004,26 @@ export class Game {
     if (msg) this.events.push({ type: "error", x: p.x, y: p.y, who: p.id, msg });
   }
   construct(p: Builder, c: Command) {
-    const { x, y, kind, cost, existing, error } = this.plan(p, c);
+    const { x, y, kind, existing, recover, error } = this.plan(p, c);
     const item = equipment[kind];
     const at = { x: coord(x), y: coord(y), who: p.id };
     if (error) return error;
-    p.wood -= cost;
     if (existing && c.action === 2) {
       this.remove(existing);
-      p.wood += item.salvage;
-      this.events.push({ ...at, type: "remove", msg: "+" + item.salvage });
-    } else if (existing) {
+      if (recover) returnDefense(p, kind);
+      // Another area may own the player's inventory. Only the removal
+      // is certain here. The supply count reflects any returned wall.
+      this.events.push({ ...at, type: "remove" });
+      return;
+    }
+    p[item.stock]--;
+    if (existing) {
       existing.hp = item.hp;
       this.events.push({ ...at, type: "repair" });
     } else {
       this.place(x, y, kind, p.id);
       p.built++;
-      this.events.push({ ...at, type: "place", msg: "-" + cost });
+      this.events.push({ ...at, type: "place" });
     }
   }
   move(p: Player, c: Command) {
@@ -1367,15 +1389,14 @@ export class Game {
     if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
     w.kills++;
     if (owner && this.creditKills(owner, 1) && !burst)
-      this.events.push({ type: "wood", x, y, who: owner.id });
+      this.events.push({ type: "barricade", x, y, who: owner.id });
     this.rewards(z, x, y);
   }
   protected creditKills(p: Player, n: number) {
-    const earned = Math.floor((p.kills + n) / KILLS_PER_PLANK) - Math.floor(p.kills / KILLS_PER_PLANK);
+    const earned =
+      Math.floor((p.kills + n) / KILLS_PER_BARRICADE) - Math.floor(p.kills / KILLS_PER_BARRICADE);
     p.kills += n;
-    const gain = Math.max(0, Math.min(earned, PLANK_LIMIT - p.wood));
-    p.wood += gain;
-    return gain;
+    return earned > 0 && restock(p, equipment[BARRICADE], earned);
   }
   protected rewards(z: Zombie, x: number, y: number) {
     const w = this.w;
@@ -1409,8 +1430,8 @@ export class Game {
     const health = Math.min(CRATE_HEALTH, 100 - p.health);
     p.health += health;
     let gained = false;
-    for (const item of supplies)
-      if (item.after <= cleared(w) && addAmmo(p, item, item.crate - item.shared)) gained = true;
+    for (const item of crateSupplies)
+      if (item.after <= cleared(w) && restock(p, item, item.crate - item.shared)) gained = true;
     p.looted++;
     this.sharePack();
     p.rapid = RAPID_TICKS;
@@ -1426,8 +1447,8 @@ export class Game {
   protected catchUpPacks(p: Player) {
     const n = this.w.packs - p.packs;
     if (n <= 0) return;
-    for (const item of supplies)
-      if (item.shared && item.after <= cleared(this.w)) addAmmo(p, item, n * item.shared);
+    for (const item of crateSupplies)
+      if (item.shared && item.after <= cleared(this.w)) restock(p, item, n * item.shared);
     p.packs = this.w.packs;
   }
   toss(p: Player, c: Command) {
@@ -1471,7 +1492,7 @@ export class Game {
     const { tx: x, ty: y, who } = hit;
     const owner = w.players.find((p) => p.id === who);
     const before = w.kills,
-      wood = owner?.wood ?? 0;
+      previous = owner?.barricades ?? 0;
     const targets = this.nearby(x, y, radius);
     // A tile query must award drops in the same order as a full scan.
     if (this.indexed) targets.sort((a, b) => a.id - b.id);
@@ -1494,9 +1515,9 @@ export class Game {
       if (d2 <= radius ** 2) this.pressure(wall, d2 <= (2 * S) ** 2 ? wallDamage : wallDamage / 2, hit);
     }
     const kills = w.kills - before,
-      planks = (owner?.wood ?? 0) - wood;
+      gained = (owner?.barricades ?? 0) - previous;
     let msg = kills > 1 ? kills + " kills" : "";
-    if (planks) msg += (msg ? "   " : "") + "+" + plankText(planks);
+    if (gained) msg += (msg ? "   " : "") + "+" + gained + (gained === 1 ? " barricade" : " barricades");
     this.events.push({ type: "burst", x, y, who, radius, msg });
   }
   resolveExplosives() {
@@ -2140,8 +2161,7 @@ export class Game {
     }
   }
   protected refill(p: Player, wave = this.w.wave) {
-    p.wood += Math.max(0, Math.min(CLEAR_PLANKS, PLANK_LIMIT - p.wood));
-    for (const item of supplies) if (item.after <= wave) addAmmo(p, item, item.refill);
+    for (const item of supplies) if (item.after <= wave) restock(p, item, item.refill);
     p.health = Math.min(100, p.health ? p.health + 22 : 60);
     p.revive = 0;
   }
@@ -2207,7 +2227,10 @@ export function checksum(w: World) {
     add(p.kills);
     add(p.built);
     add(p.looted);
-    add(p.wood);
+    add(p.barricades);
+    add(p.fortified);
+    add(p.spikes);
+    add(p.blastWalls);
     add(p.packs);
     if (p.rapid !== undefined) add(p.rapid);
   }

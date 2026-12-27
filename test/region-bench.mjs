@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { HZ, ACTIVE_LIMIT, waveBudget } from "../src/game.ts";
+import { HZ, ACTIVE_LIMIT, defenseSlots, equipment, waveBudget } from "../src/game.ts";
 import { GAME_VERSION } from "../src/version.ts";
 import { targetRegions } from "../src/regions/layout.ts";
 import { OWNER_LIMIT } from "../src/regions/policy.ts";
@@ -91,7 +91,13 @@ function verify(world, missing = 0) {
     "Missing or duplicate spawn ticket",
   );
   assert.ok(world.zombies.length <= ACTIVE_LIMIT);
-  assert.ok(world.players.every((p) => p.wood >= 0) && world.crates.length <= 16);
+  for (const kind of defenseSlots) {
+    const { stock, capacity } = equipment[kind];
+    assert.ok(
+      world.players.every((p) => Number.isInteger(p[stock]) && p[stock] >= 0 && p[stock] <= capacity),
+    );
+  }
+  assert.ok(world.crates.length <= 16);
   assert.equal(new Set(world.zombies.map((z) => z.id)).size, world.zombies.length);
   assert.equal(new Set(world.players.map((p) => p.id)).size, world.players.length);
 }

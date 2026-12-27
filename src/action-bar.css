@@ -207,13 +207,7 @@
 .tool.locked .tool-count {
   display: none;
 }
-.tool-count .wood {
-  height: 14px;
-  width: 14px;
-  margin-right: 4px;
-}
-.tool-count.low,
-.tool-count.low .wood {
+.tool-count.low {
   color: #ff9883;
 }
 [data-tool="0"] .tool-count {
@@ -355,11 +349,6 @@
   bottom: 2px;
   right: 4px;
 }
-#tool-wheel .tool-count .wood {
-  width: 11px;
-  height: 11px;
-  margin-right: 2px;
-}
 #tool-wheel .tool.pointed {
   background: var(--accent);
   color: var(--ink);
@@ -367,10 +356,8 @@
   box-shadow: inset 0 -4px #18141c33;
 }
 #tool-wheel .pointed .tool-count {
+  color: inherit;
   text-shadow: none;
-}
-#tool-wheel .pointed .wood {
-  color: var(--ink);
 }
 #tool-wheel .hub {
   position: absolute;
@@ -562,10 +549,59 @@
 #hud.grouped[data-input="touch"] {
   --bar-bottom: max(9px, env(safe-area-inset-bottom));
   --bar-height: 76px;
+  --item-width: 46%;
+}
+/* The top row shares the tabs' and item's inner edges. Hints and unlocks
+   use the left column, leaving the arrows and both sticks in place. */
+#hud[data-input="touch"] #dock {
+  position: absolute;
+  display: grid;
+  grid-template: 46px var(--bar-height) / minmax(0, 1fr) var(--item-width);
+  gap: 3px 4px;
+  left: 50%;
+  bottom: var(--bar-bottom);
+  transform: translateX(-50%);
+  width: min(440px, 100% - var(--edge-left) - var(--edge-right));
+  padding-inline: 8px;
 }
 #hud[data-input="touch"] #equipment {
-  width: min(440px, 100% - var(--edge-left) - var(--edge-right));
+  grid-area: 2 / 1 / 3 / -1;
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: auto;
+  margin-inline: -8px;
   padding: 5px 5px 7px;
+}
+#hud[data-input="touch"] #dock :is(#unlock, #hint:not(:empty)) {
+  grid-area: 1 / 1;
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  transform: none;
+  align-self: center;
+  justify-content: center;
+  padding: 1px 3px;
+  gap: 5px;
+  font-size: clamp(15px, 4vw, 18px);
+  line-height: 1;
+  text-wrap: balance;
+}
+#hud[data-input="touch"] #hint {
+  white-space: pre-line;
+}
+#hud[data-input="touch"] #unlock small {
+  display: block;
+  font-size: 10px;
+}
+#hud[data-input="touch"] #unlock span {
+  text-align: left;
+  font-size: 19px;
+}
+#hud[data-input="touch"] #unlock .icon {
+  width: 25px;
+  height: 25px;
 }
 [data-input="touch"] #action-head {
   height: 100%;
@@ -588,7 +624,7 @@
   display: block;
 }
 [data-input="touch"] #picker {
-  flex: 0 0 46%;
+  flex: 0 0 var(--item-width);
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 22px;
   grid-template-rows: 1fr 1fr;
@@ -627,7 +663,7 @@
 }
 @media (orientation: portrait) {
   #hud[data-input="touch"] #mobile {
-    /* Reserve the 44px unlock button even before it appears. Keep both
+    /* Reserve the arrow row even before an unlock appears. Keep both
        sticks still when a wave ends under the player's thumbs. */
     --pad-bottom: calc(var(--bar-bottom) + var(--bar-height) + 57px);
   }
@@ -636,7 +672,7 @@
   #hud[data-input="touch"] #mobile {
     --pad-bottom: max(20px, env(safe-area-inset-bottom));
   }
-  #hud[data-input="touch"] #equipment {
+  #hud[data-input="touch"] #dock {
     width: min(390px, 100% - 208px - var(--edge-left) - var(--edge-right));
   }
   #hud[data-input="touch"].picking #equipment {
@@ -653,10 +689,19 @@
   }
 }
 @media (orientation: landscape) and (min-width: 705px) {
-  #hud[data-input="touch"] #equipment {
+  #hud[data-input="touch"] #dock {
     left: auto;
     right: calc(var(--edge-right) + 137px);
     transform: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 559px) {
+  /* The two sticks shrink to 80px at this width. */
+  #hud[data-input="touch"] #dock {
+    width: calc(100% - 168px - var(--edge-left) - var(--edge-right));
+  }
+  #hud[data-input="touch"] #dock #hint:not(:empty) {
+    font-size: 15px;
   }
 }
 @media (max-width: 415px), (max-width: 625px) and (orientation: landscape) {
@@ -694,34 +739,31 @@
   }
 }
 
-/* Keep one wheel on the selected item. The two thumb buttons only cycle
-   the current group, including defenses and map markers. */
+/* Keep the cycle buttons aligned with the item that opens the wheel. */
 #touch-tools {
   display: none;
-  position: absolute;
-  right: max(var(--edge-right), var(--pad-right) + (var(--pad-size) - 100px) / 2);
-  bottom: calc(var(--pad-bottom) + var(--pad-size) + 10px);
-  gap: 6px;
+  grid-area: 1 / 2;
+  gap: 4px;
 }
-#hud[data-input="touch"]:not(.picking) #touch-tools {
+#hud[data-input="touch"]:not(.picking, .down) #touch-tools {
   display: flex;
 }
 #touch-tools button {
-  width: 47px;
+  flex: 1;
   height: 46px;
   padding: 0;
   border: 3px solid var(--ink);
-  background: #353349;
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
   box-shadow:
-    inset 0 3px #57546c,
-    inset 0 -4px #242238;
+    inset 0 3px #ffffff65,
+    inset 0 -4px #17162450;
   clip-path: var(--cut);
 }
 #touch-tools button:active {
   transform: none;
-  color: var(--ink);
-  background: var(--accent);
+  color: var(--accent);
+  background: var(--well);
   box-shadow: inset 0 3px #25142048;
 }
 #touch-tools .icon {
@@ -745,11 +787,4 @@
   box-shadow:
     inset 0 3px #ffffff55,
     inset 0 -4px #25142055;
-}
-@media (orientation: portrait) {
-  #touch-tools {
-    right: min(50% - 50px, var(--pad-right) + var(--pad-size) + 10px);
-    bottom: calc(var(--pad-bottom) + var(--pad-size) / 2);
-    transform: translateY(50%);
-  }
 }

@@ -116,7 +116,7 @@ Explore the entire system in 3D isometric or 2D blueprint view in the **[Groma A
 | **Split the arena** | 21st player arrives -> peer health checks -> weighted layout -> Web Worker handoff | [Open flow ->](https://blockandhorde.com/map?flow=split-the-arena) |
 | **Claim a crate** | Two players race across a border -> owner decides -> 2-of-3 quorum confirms | [Jump to step 3 ->](https://blockandhorde.com/map?flow=claim-a-crate&step=3) |
 | **Cross a border** | Character handoff between east and west owners with membership gossip | [Open flow ->](https://blockandhorde.com/map?flow=cross-a-border) |
-| **Build across areas** | Set aside personal planks -> cross-border build request -> refund unused planks -> neighbor wall sync | [Open flow ->](https://blockandhorde.com/map?flow=build-across-areas) |
+| **Build across areas** | Set aside one defense → request the build → return any unused defense → update neighboring areas | [Open flow ->](https://blockandhorde.com/map?flow=build-across-areas) |
 | **Replace the host** | Lease expiry -> automatic peer vote -> new term -> backup state recovery | [Open flow ->](https://blockandhorde.com/map?flow=replace-the-host) |
 | **Save a score** | Final host reports match stats -> room verifies sender & limits -> Cloudflare D1 ranks top 1,000 | [Open flow ->](https://blockandhorde.com/map?flow=save-a-score) |
 
@@ -130,7 +130,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
-- **Personal planks:** Each player starts with **48 planks**, enough for **24 barricades**. Earn **12 planks per wave cleared** and **1 plank for every 5 kills** until you reach **96 planks**. Anyone can restore a damaged wall to full health for **half its build cost**. Only the builder can salvage it, except for starting walls, which have no owner.
+- **Personal defenses** — Start with **24 barricades** and **6 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
 - **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
@@ -143,7 +143,7 @@ Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a 
 | --- | --- | --- | --- |
 | Move | WASD or arrow keys | Left stick | Left stick |
 | Aim and fire | Left click, hold Space for auto-fire | Drag the right stick | Aim with right stick and press RT |
-| Pick an item | Number keys, scroll or brackets | Use the arrows by the right stick, or tap the current item at the bottom to open the wheel | Tap LB / RB |
+| Pick an item | Number keys, scroll or brackets | Use the arrows above the current item or tap its name to open the wheel | Tap LB / RB |
 | Pick by direction | Hold Q, point and release | Slide from the current item and lift | Hold RB, point the right stick and release RB |
 | Swap guns in Fight | Tap Q | Tap the active Fight button | X |
 | Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
@@ -162,7 +162,7 @@ The [classic controls](https://blockandhorde.com/?controls=classic) are still av
 <summary>More control tips (auto-step-down, touch build lens, pinch guard)</summary>
 
 - **Automatic weapon fallback:** When a gun runs dry, you automatically step down to the next loaded gun to its left (skipping grenades, never wrapping) down to the infinite-ammo Pistol.
-- **Touch build lens:** Holding on a touch screen opens a magnified build preview showing green (valid) or red (blocked) squares; rows skip occupied tiles and spend planks once per square. In Build, drag the hammer to aim and release to place or repair. Slide back to the center to cancel. Tap Fight to return to your last gun.
+- **Touch build lens** — Hold to magnify the target. Green means you can build there. Red means the square is blocked. Drag to build a row, using one defense per empty square. To aim with the hammer, drag and release to place or repair. Slide back to the center to cancel. Tap Fight to return to your last gun.
 - **Touch guards:** Accidental pinch zoom, double-tap zoom, and text selection are blocked during active play while menus, names, and invite copy stay interactive.
 
 </details>
@@ -181,10 +181,10 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
 | `7` / `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
-| Build `1` | Start | **Barricade** | 360 HP. Build for 2 planks, repair for 1, salvage for 1. |
-| Build `2` | Start | **Fortified wall** | 1,000 HP. Build for 4 planks, repair for 2, salvage for 2. |
-| Build `3` | Wave 2 | **Spike wall** | 40 HP. Build for 4 planks, repair for 2, salvage for 2. Deals 1 damage to each attacker per hit. |
-| Build `4` | Wave 4 | **Blast wall** | 5 planks, 0.3s fuse on hit or nearby blast, 4 dmg in 5-tile radius, chains nearby blast walls. |
+| Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave and 1 every 10 kills. |
+| Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave. |
+| Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 4. Get 1 per wave. Deals 1 damage to each attacker per hit. |
+| Build `4` | Wave 4 | **Blast wall** | Carry 2. Get 1 per wave. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
 
 ---
 
@@ -258,7 +258,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v25**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v26**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

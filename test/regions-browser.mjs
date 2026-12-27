@@ -848,7 +848,7 @@ async function inspect(host, expected) {
   const snapshot = {
     players: a.players.length,
     kills: a.kills,
-    wood: a.players[0].wood,
+    barricades: a.players[0].barricades,
     wave: a.wave,
     zombies: a.zombies.length,
     regions: plan.regions.length,
@@ -1296,13 +1296,18 @@ async function scenario(host) {
     await all((p) => p.waitForFunction(() => lab.room.regions.runtime?.settled));
     await Promise.all(groups.map((run) => run("settled")));
     const restored = await inspect(host, 16);
-    for (const key of ["kills", "peak", "wave", "wood"]) assert.equal(restored[key], before[key]);
+    for (const key of ["kills", "peak", "wave"]) assert.equal(restored[key], before[key]);
+    const hostSupply = (world) => {
+      const { barricades, fortified, spikes, blastWalls } = world.players.find((p) => p.id === 1);
+      return [barricades, fortified, spikes, blastWalls];
+    };
+    assert.deepEqual(hostSupply(restored), hostSupply(before));
     assert.equal(await host.evaluate(() => lab.room.regions.stats.folds), 1);
     await resume(host);
     await host.waitForFunction(() => lab.room.regions.runtime?.stats.steps > 95);
     await pause(host, 16);
     console.log(
-      "PASS 21 to 17 retained areas, 16 returned to the owner with wave, kills, wood and peak intact",
+      "PASS 21 to 17 retained areas, 16 returned to the owner with wave, kills, defenses and peak intact",
     );
     return;
   }

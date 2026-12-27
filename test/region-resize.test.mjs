@@ -4,7 +4,7 @@ import { Directory, targetRegions, validLayout, assign, firstArea, whole } from 
 import { editLayout, settled, validSeal, reshape, sealed } from "../src/regions/resize.ts";
 import { transferBytes, unpackTransfer, replaceWorkers } from "../src/regions/replacement.ts";
 import { fold } from "../src/regions/recovery.ts";
-import { ACTIVE_LIMIT, Game, CX, CY, coord } from "../src/game.ts";
+import { ACTIVE_LIMIT, defenseSlots, equipment, Game, CX, CY, coord } from "../src/game.ts";
 import { splitWorld } from "../src/regions/state.ts";
 import { startingWorld } from "./workload.ts";
 import { MAX_PLAYERS } from "../src/session.ts";
@@ -88,10 +88,11 @@ function checkResize(players, grow, regions = targetRegions(players), expected =
       )
       .sort(([a], [b]) => a - b);
   assert.deepEqual(tickets(pieces), tickets(l.owners.map((o) => o.copy(o.worker))));
-  assert.equal(
-    pieces.flatMap((c) => c.w.players).reduce((n, p) => n + p.wood, 0),
-    original.players.reduce((n, p) => n + p.wood, 0),
-  );
+  for (const slot of defenseSlots) {
+    const { stock } = equipment[slot];
+    const total = (players) => players.reduce((n, p) => n + p[stock], 0);
+    assert.equal(total(pieces.flatMap((c) => c.w.players)), total(original.players), stock);
+  }
   assert.equal(
     pieces.reduce((n, c) => n + c.m.cap + c.w.zombies.length, 0),
     ACTIVE_LIMIT,
@@ -203,10 +204,6 @@ test("more volunteers can take a full roster to 100 areas without losing any sta
     const check = fold(next, structuredClone(parts), ids);
     assert.deepEqual(check.players, w.players);
     assert.equal(check.spawning, w.spawning);
-    assert.deepEqual(
-      check.players.map((p) => p.wood),
-      w.players.map((p) => p.wood),
-    );
     assert.equal(
       parts.reduce((n, c) => n + c.m.cap + c.w.zombies.length, 0),
       ACTIVE_LIMIT,

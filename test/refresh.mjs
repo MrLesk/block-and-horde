@@ -58,13 +58,17 @@ const state = (p) =>
   p.evaluate(() => {
     const w = lab.game.w,
       id = lab.room?.id ?? 1;
-    const { x, y, health, wood, ammo, grenades, kills, built } = w.players.find((p) => p.id === id);
+    const { x, y, health, barricades, fortified, spikes, blastWalls, ammo, grenades, kills, built } =
+      w.players.find((p) => p.id === id);
     return {
       id,
       x,
       y,
       health,
-      wood,
+      barricades,
+      fortified,
+      spikes,
+      blastWalls,
       ammo,
       grenades,
       kills,

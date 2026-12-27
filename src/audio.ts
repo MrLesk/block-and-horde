@@ -291,7 +291,7 @@ export function effect(e: Effect, own: number) {
       tone(2800, 500, 0.13, 0.4, "noise");
       tone(205, 60, 0.13, 0.17, "square", 0.095);
       break;
-    case "wood":
+    case "barricade":
       tone(720, 1150, 0.09, 0.07, "square", 0.055);
       break;
     case "windup":

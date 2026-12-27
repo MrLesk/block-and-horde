@@ -1,5 +1,6 @@
 import {
   ACTIVE_LIMIT,
+  BUILD_TILES,
   COLS,
   coord,
   grid,
@@ -9,6 +10,7 @@ import {
   type Impact,
   type Player,
   type Rocket,
+  type Structure,
   type Wall,
   type World,
   type Zombie,
@@ -67,7 +69,7 @@ export type Ledger = {
 export type Gift =
   | { k: "placed" }
   | { k: "credit"; n: number }
-  | { k: "refund"; n: number }
+  | { k: "refund"; kind: Structure }
   | { k: "pickup"; x: number; y: number }
   | { k: "bite"; x: number; y: number; damage: number; kind?: number }
   | { k: "error"; msg: string };
@@ -95,7 +97,7 @@ export type Action =
   | { k: "drop"; cell: number; tier: number }
   | { k: "spent"; cell: number }
   | { k: "claim"; who: number; x: number; y: number; cell: number; expires: number }
-  | { k: "construct"; who: number; x: number; y: number; wood: number; c: Command }
+  | { k: "construct"; who: number; x: number; y: number; reserved: Structure | 0; c: Command }
   | { k: "pack" }
   | { k: "edge"; tile: number; wall?: Wall }
   | { k: "crash"; at: number; by: number; stride: number }
@@ -280,7 +282,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       clearance: 0,
     };
     for (const b of w.walls)
-      if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= 2) m.edges[tile(b.x, b.y)] = { ...b };
+      if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= BUILD_TILES) m.edges[tile(b.x, b.y)] = { ...b };
     return { w: part, m };
   });
   parts[0].m.ledger = {

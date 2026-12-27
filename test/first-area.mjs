@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { tileAt } from "./build-rows.mjs";
+import { CY, coord } from "../src/grid.ts";
 import { serve } from "../scripts/serve.mjs";
 import { instrument } from "./rtc.mjs";
 import { driveCommand } from "./workload.ts";
@@ -271,25 +272,29 @@ try {
   }
   // Place a single block and salvage it during the opening time.
   const { x, y } = await tileAt(guest, 5, 2);
-  const { count, wood } = await guest.evaluate(() => ({
+  const { count, barricades } = await guest.evaluate(() => ({
     count: lab.game.w.walls.length,
-    wood: lab.game.w.players[0].wood,
+    barricades: lab.game.w.players[0].barricades,
   }));
   await guest.keyboard.press("KeyB");
   await guest.mouse.click(x, y);
   await host.waitForFunction(
-    ({ count, wood }) =>
-      lab.game.w.walls.length === count + 1 && lab.game.w.players[0].wood === wood && lab.game.w.wave === 0,
-    { count, wood },
+    ({ count, barricades }) =>
+      lab.game.w.walls.length === count + 1 &&
+      lab.game.w.players[0].barricades === barricades &&
+      lab.game.w.wave === 0,
+    { count, barricades },
   );
   await guest.waitForFunction(
-    ({ count, wood }) => lab.game.w.walls.length === count + 1 && lab.game.w.players[0].wood === wood - 2,
-    { count, wood },
+    ({ count, barricades }) =>
+      lab.game.w.walls.length === count + 1 && lab.game.w.players[0].barricades === barricades - 1,
+    { count, barricades },
   );
   await guest.keyboard.press("KeyX");
   await guest.waitForFunction(
-    ({ count, wood }) => lab.game.w.walls.length === count && lab.game.w.players[0].wood === wood - 1,
-    { count, wood },
+    ({ count, barricades }) =>
+      lab.game.w.walls.length === count && lab.game.w.players[0].barricades === barricades,
+    { count, barricades },
   );
   // The host is two tiles south and east of this guest. Pass one row below.
   const from = await tileAt(guest, -2, 3),
@@ -301,11 +306,11 @@ try {
   await Promise.all(
     [host, guest].map((p) =>
       p.waitForFunction(
-        ({ count, wood }) =>
+        ({ count, barricades }) =>
           lab.game.w.walls.length === count + 5 &&
-          lab.game.w.players[0].wood === wood - (lab.room.host ? 0 : 11) &&
+          lab.game.w.players[0].barricades === barricades - (lab.room.host ? 0 : 5) &&
           lab.game.w.wave === 0,
-        { count, wood },
+        { count, barricades },
       ),
     ),
   );
@@ -321,11 +326,17 @@ try {
     return lab.room.id;
   });
   await guest.keyboard.down("KeyW");
-  await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id)?.y === 318, guestId);
+  await host.waitForFunction(
+    ([id, y]) => lab.game.w.players.find((p) => p.id === id)?.y === y,
+    [guestId, coord(CY - 4)],
+  );
   await guest.keyboard.up("KeyW");
   assert.equal(await guest.evaluate(() => !window.dropW && lab.controls.keys.has("KeyW")), true);
   await guest.keyboard.down("KeyS");
-  await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id).y >= 330, guestId);
+  await host.waitForFunction(
+    ([id, y]) => lab.game.w.players.find((p) => p.id === id).y >= y,
+    [guestId, coord(CY - 3)],
+  );
   await guest.keyboard.up("KeyS");
   await host.waitForFunction((id) => lab.game.w.players.find((p) => p.id === id).walk === 0, guestId);
   const stoppedY = await host.evaluate((id) => lab.game.w.players.find((p) => p.id === id).y, guestId);

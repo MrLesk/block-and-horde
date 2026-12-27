@@ -17,7 +17,6 @@ const paths: Record<string, string> = {
     "M2 1h2v2h2v2h1v1h2V5h1V3h2V1h2v3h-1v2h-2v1h-1v2h1v1h2v2h1v3h-2v-2h-2v-2H9v-1H7v1H6v2H4v2H2v-3h1v-2h2V9h1V7H5V6H3V4H2z",
   heart:
     "M2 2h4v1h1v1h2V3h1V2h4v1h1v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V9H1V8H0V4h1V3h1z",
-  wood: "M2 2h13v5H2zm1 1v2h1V3zm10 0v2h1V3zM0 9h14v5H0zm1 1v2h1v-2zm11 0v2h1v-2z",
   skull:
     "M4 1h8v1h2v2h1v6h-2v2h-1v3h-2v-2H9v2H7v-2H6v2H4v-3H3v-2H1V4h1V2h2zM3 6v3h4V6zm6 0v3h4V6zm-2 4v1h2v-1z",
   target:

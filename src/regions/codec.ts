@@ -124,6 +124,8 @@ export class Reader {
 }
 
 export type Rows = Map<number, number[]>;
+// Bits 1 through 30 of the positive change mask are field flags.
+const MAX_FIELDS = 30;
 
 // The ordinary format handles arbitrary rows. Scene pages can also
 // encode common starting states with a known template. Private journal
@@ -151,6 +153,7 @@ export function writeRow(
   template?: RowTemplate,
 ) {
   if (old === row) return;
+  if (row.length > MAX_FIELDS) throw Error("Too many row fields");
   if (!old || old.length !== row.length) {
     if (template?.write(out, id, row)) return;
     out.uint(id).byte(1).uint(row.length);
@@ -182,7 +185,7 @@ export function readRows(
     let row: number[];
     if (mask === 3 && template) row = template.read(b, id);
     else if (mask === 1) {
-      const n = b.uint(29);
+      const n = b.uint(MAX_FIELDS);
       row = [];
       for (let i = 0; i < n; i++) row.push(b.int());
     } else {

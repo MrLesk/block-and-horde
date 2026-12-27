@@ -17,6 +17,7 @@ import {
   idle,
   cleared,
   equipment,
+  defenseSlots,
   variants,
   PISTOL,
   UZI,
@@ -49,21 +50,16 @@ const fortifiedCamp = [
   ...camp,
 ];
 
-// Spend 24 of the starting planks on a closed ring. Repair damaged blocks
+// Use 12 barricades for a closed ring. Repair damaged blocks
 // before adding spikes and blast walls outside the camp.
 function build(g, p) {
-  const wall = g.w.wave && p.wood >= equipment[FORTIFIED].cost ? FORTIFIED : BARRICADE;
+  const wall = g.w.wave && p.fortified > 0 ? FORTIFIED : BARRICADE;
   const layout = g.w.wave + 1 >= variants[LASHER].wave ? fortifiedCamp : camp;
   for (const [x, y, kind] of layout) {
     const c = { ...idle(), slot: kind ?? wall, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
     const plan = g.plan(p, c);
-    // A build on occupied ground only repairs. Salvage first if we can afford the upgrade.
-    if (
-      kind === FORTIFIED &&
-      plan.existing &&
-      plan.existing.kind !== kind &&
-      p.wood >= equipment[kind].cost
-    ) {
+    // A build on occupied ground only repairs. Salvage first if a fortified wall is available.
+    if (kind === FORTIFIED && plan.existing && plan.existing.kind !== kind && p.fortified > 0) {
       const salvage = { ...c, action: 2 };
       if (!g.plan(p, salvage).error) return salvage;
     }
@@ -201,7 +197,10 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
     }
     assert.equal(row.kills + w.zombies.length + w.spawning, row.total);
     row.seconds = +((w.tick - start) / HZ).toFixed(1);
-    row.wood = w.players.reduce((sum, p) => sum + p.wood, 0);
+    for (const kind of defenseSlots) {
+      const { stock } = equipment[kind];
+      row[stock] = w.players.reduce((sum, p) => sum + p[stock], 0);
+    }
     row.hp = w.players.map((p) => p.health);
     row.end = w.over ? "lost" : w.intermission ? "cleared" : "timeout";
     waves.push(row);

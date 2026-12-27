@@ -45,7 +45,7 @@ const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
   if ("bite" in item)
     return [item.hp, item.bite, rate(item.stepTicks / (item.name === "Colossus" ? 2 : 1)), item.drop + "%"];
-  if ("cost" in item) return [item.cost, item.hp, "fuse" in item ? "—" : item.cost / 2, item.salvage];
+  if ("hp" in item) return [item.hp, item.capacity, "+" + item.refill, "fuse" in item ? "—" : 1];
   return [
     "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
     "manual" in item ? rate(item.manual) : "—",
@@ -65,13 +65,22 @@ try {
   const sprites = new Set();
   for (const [tab, items] of Object.entries({
     zombies: [...variants].sort((a, b) => a.wave - b.wave),
-    weapons: equipment.filter((item) => !("cost" in item)),
-    defenses: equipment.filter((item) => "cost" in item),
+    weapons: equipment.filter((item) => !("hp" in item)),
+    defenses: equipment.filter((item) => "hp" in item),
   })) {
     await page.click(section(tab));
     if (tab === "weapons") {
       assert.equal(await page.locator("#field thead th").nth(3).textContent(), "Max");
       assert.match(await page.textContent("#field .field-note"), /crates and wave refills stop/i);
+    }
+    if (tab === "defenses") {
+      assert.deepEqual(await page.locator("#field thead th").allTextContents(), [
+        "Defense",
+        "HP",
+        "Max",
+        "Refill",
+        "Repair",
+      ]);
     }
     const rows = page.locator("#field tbody tr");
     assert.equal(await rows.count(), items.length);

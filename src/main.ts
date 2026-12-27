@@ -5,12 +5,11 @@ import { marque, decorate, embers, icon } from "./art.ts";
 import {
   Game,
   BAZOOKA,
-  CLEAR_PLANKS,
   CRATE_TICKS,
   FLAMETHROWER,
   GRENADE,
   HZ,
-  KILLS_PER_PLANK,
+  KILLS_PER_BARRICADE,
   OPENING_TICKS,
   BREAK_TICKS,
   toolbar,
@@ -28,10 +27,6 @@ import {
   idle,
   isSlot,
   isStructure,
-  plankText,
-  repairCost,
-  PLANKS_PER_PLAYER,
-  PLANK_LIMIT,
   variants,
   type Frame,
   type World,
@@ -115,7 +110,7 @@ const slots = grouped
       button.setAttribute("aria-keyshortcuts", hotkey(index));
       button.innerHTML = "<span>" + hotkey(index) + "</span>" + icon(item.icon);
       if (item.after) button.innerHTML += icon("lock");
-      if ("cost" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
+      if ("hp" in item) button.innerHTML += '<b class="stock" id="blocks-' + index + '"></b>';
       if (index === GRENADE) {
         button.innerHTML += '<b class="stock" id="grenade-count"></b>';
         button.setAttribute("aria-keyshortcuts", hotkey(GRENADE) + " G");
@@ -444,28 +439,28 @@ function hint(text: string, duration = 1500) {
 function ammoText(count: number, limit: number) {
   return count + " / " + limit;
 }
-function supply(player: Player, repair?: Plan) {
-  const wood = player.wood;
+function supply(player: Player, repair?: Plan, removeOnly = false) {
   const slot = repair?.kind ?? controls.slot;
   const item = equipment[slot];
-  const action = bar && (bar.marking || (controls.salvage ? "Salvage" : undefined));
+  const action = bar?.marking ?? (controls.salvage ? "Salvage" : undefined);
   setText("item", action || item.name);
-  if (bar) bar.supply(player);
+  if (bar) bar.supply(player, repair?.kind);
   else {
     setText("grenade-count", player.grenades);
-    for (const index of defenseSlots) setText("blocks-" + index, Math.floor(wood / equipment[index].cost));
+    for (const index of defenseSlots) setText("blocks-" + index, player[equipment[index].stock]);
   }
   let resource = slot === FLAMETHROWER ? "Fuel" : "Ammo",
     amount = "∞",
     low = false;
   if (action) {
     resource = "";
-    amount = action === "Salvage" ? "Recover" : "Mark once";
-  } else if ("cost" in item) {
-    const cost = repair?.cost ?? item.cost;
+    amount = action === "Salvage" ? (removeOnly ? "No return" : "Recover") : "Mark once";
+    low = removeOnly;
+  } else if ("hp" in item) {
+    const left = player[item.stock];
     resource = repair ? "Repair" : "Build";
-    amount = plankText(cost);
-    low = wood < cost;
+    amount = left + " left";
+    low = left === 0;
   } else if ("stock" in item) {
     const left = player[item.stock];
     amount = ammoText(left, item.capacity);
@@ -583,18 +578,11 @@ function how() {
           line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
           line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
-          line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall") +
-          "<p>The number on each block shows how many you can build.</p>") +
-      "<p>Each defense takes one square. One repair restores full health for half the build cost. You can salvage your own walls and the starting walls.</p>" +
-      "<p>You start with " +
-      PLANKS_PER_PLAYER +
-      " planks. Earn " +
-      CLEAR_PLANKS +
-      " more after each wave and one for every " +
-      KILLS_PER_PLANK +
-      " zombies you kill. These rewards stop at " +
-      PLANK_LIMIT +
-      " planks.</p>" +
+          line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall")) +
+      "<p>Each defense has its own supply. The number shows how many you have left. You get more after each wave and one extra barricade every " +
+      KILLS_PER_BARRICADE +
+      " kills, up to your limit.</p>" +
+      "<p>Use one matching defense to fully repair a wall. You can salvage your own walls and the starting walls. Only intact walls return to your supply.</p>" +
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
       equipment[UZI].refill +
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
@@ -1636,7 +1624,7 @@ function effects(was: number, ack?: number) {
   arena.beginEffects(game.w.players.length);
   let remoteSounds = 0;
   for (const e of game.viewOnly ? game.events : combatEffects(game.events)) {
-    if (e.type === "wood" && e.who !== myId) continue;
+    if (e.type === "barricade" && e.who !== myId) continue;
     if (e.who === myId && prediction.played(e, ack)) continue;
     const focus = watching && e.type === "fire" ? watching : myId;
     if (e.who !== focus && e.type !== "wave" && !arena.visible(e)) continue;
@@ -1664,8 +1652,7 @@ function effects(was: number, ack?: number) {
     notice("", 0);
     controls.finishWave();
     showReward(game.w.wave);
-    const full = (game.w.players.find((p) => p.id === myId)?.wood ?? 0) >= PLANK_LIMIT;
-    hint((full ? "Planks full" : "+" + CLEAR_PLANKS + " planks") + "   /   Health and ammo bonus", 2000);
+    hint("Health, ammo and defenses replenished", 2000);
   }
   if (game.w.over) end();
 }
@@ -1716,23 +1703,41 @@ function clock() {
 function setText(id: string, text: string | number) {
   if (el(id).textContent !== String(text)) el(id).textContent = String(text);
 }
-function repairHint(cost: number) {
-  return "Full repair for " + plankText(cost);
+function removalReason(plan: Plan) {
+  return plan.existing?.hp === equipment[plan.kind].hp ? "Supply full" : "Damaged wall";
 }
-function touchHint(plan?: Plan) {
+function buildHint(player: Player) {
+  const touch = bar ? bar.touch : controls.touch;
+  if (controls.salvage) {
+    if (bar?.pad.active) return "Aim at a wall and press RT";
+    return touch ? "Tap a wall to salvage" : "Click a wall to salvage";
+  }
+  const wall = equipment[controls.wall];
+  if (!player[wall.stock])
+    return touch ? "Switch defenses\nor salvage a wall" : "Switch defenses or salvage a wall";
+  if (touch) return bar ? "Tap to place\nHold and drag for a row" : "Tap to place · Hold to build a row";
+  const gun = equipment[controls.gun];
+  const ammo = "stock" in gun ? gun.name + " " + ammoText(player[gun.stock], gun.capacity) : "";
+  const tip = "tip" in wall ? wall.tip : "";
+  return ammo && tip ? ammo + "   ·   " + tip : ammo || tip;
+}
+function touchHint(player: Player, plan?: Plan) {
   if (controls.build) {
-    if (bar && controls.aiming === "stick" && plan) {
-      const action = controls.salvage ? "salvage" : plan.existing ? "repair" : "place";
-      return plan.error ?? "Release to " + action + " · Center to cancel";
+    if (!plan) return buildHint(player);
+    if (plan.recover === false) return removalReason(plan) + "\nRelease to remove";
+    if (plan.existing && !plan.error && !controls.salvage && !controls.drawing)
+      return "Release to repair\nUses 1 " + equipment[plan.kind].name.toLowerCase();
+    if (bar && controls.aiming === "stick") {
+      const action = controls.salvage ? "salvage" : "place";
+      return plan.error ?? "Release to " + action + "\nCenter to cancel";
     }
-    if (controls.salvage) return plan?.error ?? (plan ? "Release to salvage" : "Tap a wall to salvage");
-    if (!plan) return "Tap to place · Hold to build a row";
+    if (controls.salvage) return plan.error ?? "Release to salvage";
     if (controls.drawing) {
       if (plan.error && (!plan.existing || plan.existing.fuse)) return plan.error;
       return "Drag to build · Lift to stop";
     }
     if (controls.rowReady && !plan.error && !plan.existing) return "Drag for a row · Lift for one";
-    return plan.error ?? (plan.existing ? "Release to repair · " + plankText(plan.cost) : "Release to place");
+    return plan.error ?? "Release to place";
   }
   if (controls.slot === GRENADE) {
     if (controls.aiming === "ground") return "Release to throw";
@@ -1745,7 +1750,7 @@ function touchHint(plan?: Plan) {
 }
 function openingHint() {
   if (bar?.pad.active) return canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
-  if (controls.touch) return bar ? "Tap your weapon below to switch" : "Tap the hammer to build";
+  if (controls.touch) return bar ? "Tap arrows to switch\nTap weapon for wheel" : "Tap the hammer to build";
   return "Right-click or press B to build";
 }
 function hud(w: World, now: number, aimY = 0, plan?: Plan) {
@@ -1769,12 +1774,18 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     }
   }
   if (w.intermission < HZ * 3 || (controls.build && controls.aiming === "ground")) reward.hidden = true;
-  const repair = plan?.existing && plan.cost > 0 && !controls.drawing ? plan : undefined;
-  supply(player, repair);
+  const repair =
+    plan?.existing &&
+    !controls.salvage &&
+    !controls.drawing &&
+    !plan.existing.fuse &&
+    plan.existing.hp < equipment[plan.kind].hp
+      ? plan
+      : undefined;
+  supply(player, repair, plan?.recover === false);
   setText("hp", player.health || "Down");
   setText("kills", w.kills);
   el("friendly-badge").hidden = !w.friendlyFire;
-  setText("wood", player.wood);
   const pct = player.health + "%";
   const hp = el("health").firstElementChild as HTMLElement;
   if (hp.style.width !== pct) hp.style.width = pct;
@@ -1810,8 +1821,6 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     setText("notice", "Reconnecting…");
   } else if (now > noticeUntil) setText("notice", "");
   if (!player.health) return;
-  const gun = equipment[controls.gun];
-  const wall = equipment[controls.wall];
   if (bar?.picking) {
     if (now > hintUntil)
       setText(
@@ -1823,12 +1832,13 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
             : bar.touch
               ? controls.markerAim
                 ? "Release to mark · Center to cancel"
-                : "Tap the map to mark · Only you can see it"
+                : "Tap to mark a spot\nOnly you can see it"
               : "Choose a spot · Only you can see it",
       );
     return;
   }
-  const gesture = (bar ? bar.touch : controls.touch) && player.health ? touchHint(plan) : "";
+  const touch = bar ? bar.touch : controls.touch;
+  const gesture = touch ? touchHint(player, plan) : "";
   if (controls.touch) {
     const aiming = !!gesture && !!controls.aiming;
     if (aiming) hintUntil = 0;
@@ -1836,7 +1846,10 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     el("hint").classList.toggle("aim-down", aiming && aimY > 0);
   }
   if (gesture && now > hintUntil) setText("hint", gesture);
-  else if (repair && now > hintUntil) setText("hint", repair.error ?? repairHint(repair.cost));
+  else if (repair && now > hintUntil)
+    setText("hint", repair.error ?? "Repair uses 1 " + equipment[repair.kind].name.toLowerCase());
+  else if (plan?.recover === false && now > hintUntil)
+    setText("hint", removalReason(plan) + " · Remove only");
   else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[LASHER].wave)
     setText("hint", "Lashers next! Build two rows");
   else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[COLOSSUS].wave)
@@ -1847,12 +1860,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       player.rapid
         ? "Rapid fire  ·  " + Math.ceil(player.rapid / HZ) + "s"
         : controls.build
-          ? controls.salvage
-            ? bar?.pad.active
-              ? "Aim at a wall and press RT"
-              : "Tap a wall to salvage"
-            : ("stock" in gun ? gun.name + " " + ammoText(player[gun.stock], gun.capacity) + "   ·   " : "") +
-              ("tip" in wall ? wall.tip : repairHint(repairCost(wall)))
+          ? buildHint(player)
           : opening
             ? openingHint()
             : "",
