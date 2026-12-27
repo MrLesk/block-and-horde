@@ -12,6 +12,7 @@ import {
   FORTIFIED,
   SPIKES,
   BLAST_WALL,
+  TURRET,
   variants,
 } from "../../src/game.ts";
 import { COLOSSUS } from "../../src/infected.ts";
@@ -84,6 +85,21 @@ function emptyGame() {
   for (const p of g.w.players) Object.assign(p, { x: coord(42), y: coord(30), inv: 0 });
   return g;
 }
+
+test("a closer turret draws a Brute until it breaks, then player routing resumes", () => {
+  const g = emptyGame();
+  g.place(48, 30, TURRET, 1);
+  monster(g, 46, 30, 2).hp = 10;
+  const games = copies(g.w);
+  const [brute] = games[0].w.zombies;
+  for (let t = 0; t < 50; t++) {
+    for (const game of games) game.step({});
+    verify(games, t);
+    if (!t) assert.equal(brute.x, 47);
+  }
+  assert.equal(games[0].w.walls.length, 0);
+  assert.equal(brute.x, 46);
+});
 
 test("both targets on one cell, high IDs, bite order, cooldowns and downed players", () => {
   const g = emptyGame();

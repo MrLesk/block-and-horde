@@ -241,7 +241,9 @@ export class ArenaShards {
       } else if (owner === peer.id) {
         if (!moves.length) game.paths(living(w));
         include(mine, z);
-        moves.push(game.zombieAction(z, base + z.delay));
+        // Only propose the player route. The live turn compares distances
+        // again before diverting a zombie to a turret.
+        moves.push(game.zombieAction(z, base + z.delay, null));
       }
     }
     if (moves.length) {

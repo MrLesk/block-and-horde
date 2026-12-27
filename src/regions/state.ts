@@ -1,6 +1,7 @@
 import {
   ACTIVE_LIMIT,
   BUILD_TILES,
+  TURRET,
   COLS,
   coord,
   grid,
@@ -156,6 +157,13 @@ export const tile = (x: number, y: number) => x + COLS * y;
 export const pixelTile = (x: number, y: number) => tile(grid(x), grid(y));
 export const tileCenter = (i: number) => ({ x: coord(i % COLS), y: coord(Math.floor(i / COLS)) });
 
+// Most defenses only affect neighboring areas. A turret can draw the
+// horde from farther away, so share its placement and removal everywhere.
+export function observesWall(r: Rect, wall: Wall) {
+  const gap = distance(r, wall.x, wall.y);
+  return gap > 0 && (gap <= BUILD_TILES || wall.kind === TURRET);
+}
+
 export function occupiedPlayerTiles(players: Player[], m: Data) {
   const tiles = new Set<number>();
   for (const p of players) if (p.health) tiles.add(pixelTile(p.x, p.y));
@@ -294,8 +302,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       clearance: 0,
     };
     assignProps(part, m, r);
-    for (const b of w.walls)
-      if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= BUILD_TILES) m.edges[tile(b.x, b.y)] = { ...b };
+    for (const b of w.walls) if (observesWall(r, b)) m.edges[tile(b.x, b.y)] = { ...b };
     return { w: part, m };
   });
   parts[0].m.ledger = {

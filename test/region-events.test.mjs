@@ -172,6 +172,8 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
   }
   check({ type: "chip", x: box.cx, y: box.cy });
   check({ type: "shatter", x: box.cx, y: box.cy });
+  for (const kind of [0, LASHER, 6])
+    check({ type: "turretStrike", x: coord(43), y: coord(30), tx: coord(42), ty: coord(30), kind });
   check({ type: "fire", x: 25, y: 225, tx: 167, ty: 205, who: 19, gun: LAUNCHER });
   for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER, TURRET]) {
     for (const [x, y, dx, dy] of [

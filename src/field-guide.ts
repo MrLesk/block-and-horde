@@ -83,7 +83,7 @@ function describe(item: Item): [string, string] {
     case "turret":
       return [
         `${item.damage} damage · ${pace(item.interval)} shots/s · ${item.range / S} tiles`,
-        "Only found in gold crates. Fires at the nearest visible zombie. Protect it behind a barricade.",
+        "Only found in gold crates. Fires at the nearest visible zombie. Zombies target it if it’s closer than any player. Put it behind a barricade.",
       ];
     case "snare":
       return [

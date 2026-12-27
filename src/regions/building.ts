@@ -1,6 +1,5 @@
 import {
   BARRICADE,
-  BUILD_TILES,
   canReachBlock,
   defenseSlots,
   equipment,
@@ -13,8 +12,8 @@ import {
   type Structure,
   type Wall,
 } from "../game.ts";
-import { distance, type Directory } from "./layout.ts";
-import { tile, type Mail, type Gift } from "./state.ts";
+import type { Directory } from "./layout.ts";
+import { observesWall, tile, type Mail, type Gift } from "./state.ts";
 
 // The player owns the supplies. Only the area containing the target
 // cell can decide whether a block can be placed, repaired or removed.
@@ -68,7 +67,7 @@ export class Construction {
   }
   publish(wall: Wall, present: boolean) {
     for (let i = 0; i < this.d.layout.regions.length; i++) {
-      if (i === this.post.area || distance(this.d.layout.regions[i], wall.x, wall.y) > BUILD_TILES) continue;
+      if (!observesWall(this.d.layout.regions[i], wall)) continue;
       this.post.post(i, { k: "edge", tile: tile(wall.x, wall.y), wall: present ? { ...wall } : undefined });
     }
   }

@@ -17,7 +17,8 @@ import {
   idle,
   variants,
 } from "../src/game.ts";
-import { occupy } from "../src/infected.ts";
+import { COLOSSUS, LASHER, occupy } from "../src/infected.ts";
+import { charge } from "../src/charge.ts";
 import { packWorld, unpackWorld } from "../src/snapshot.ts";
 
 const gun = equipment[TURRET];
@@ -173,6 +174,136 @@ test("an exposed turret falls to a single Brute strike and stops shooting", () =
   assert.equal(g.w.walls.length, 0);
   assert.ok(g.events.some((e) => e.type === "break"));
   assert.deepEqual(run(g, 2 * HZ), []);
+});
+
+test("a closer turret draws zombies away from players until it breaks", () => {
+  const g = arena();
+  const z = target(g, CX + 4, CY, 10, 1, 2);
+  g.place(CX + 6, CY, TURRET, 1);
+  g.step({});
+  assert.deepEqual([z.x, z.y], [CX + 5, CY]);
+  run(g, variants[z.kind].stepTicks);
+  assert.equal(g.w.walls.length, 0);
+  run(g, variants[z.kind].stepTicks);
+  assert.deepEqual([z.x, z.y], [CX + 4, CY]);
+});
+
+test("a zombie walks around the truck to reach a closer turret", () => {
+  const g = arena();
+  g.place(CX - 3, CY - 12, TURRET, 1);
+  const z = target(g, CX - 7, CY - 12, 20, 1);
+  const [turret] = g.w.walls;
+  for (let turn = 0; turn < 10 && turret.hp === gun.hp; turn++) {
+    z.delay = 1;
+    g.step({});
+    assert.equal(g.terrain[z.x + z.y * COLS], 0);
+  }
+  assert.equal(turret.hp, gun.hp - variants[z.kind].force);
+});
+
+test("the nearest living player wins ties and can draw a zombie back from a turret", () => {
+  const g = arena();
+  const [p, other] = g.w.players;
+  const z = target(g, CX + 4, CY, 10, 1);
+  g.place(CX + 7, CY, TURRET, 1);
+  Object.assign(other, { x: coord(CX + 3), y: coord(CY), health: 0 });
+  g.step({});
+  assert.equal(z.x, CX + 5);
+  Object.assign(p, { x: coord(CX + 3), inv: 0 });
+  run(g, variants[z.kind].stepTicks);
+  assert.equal(z.x, CX + 4);
+  run(g, variants[z.kind].stepTicks);
+  assert.equal(p.health, 100 - variants[z.kind].bite);
+  assert.equal(g.w.walls[0].hp, gun.hp);
+});
+
+test("zombies compare actual distances, including diagonal contact and moving players", () => {
+  const g = arena();
+  const [p] = g.w.players;
+  const z = target(g, CX + 1, CY + 1, 10, 1);
+  p.inv = 0;
+  g.place(CX + 2, CY + 1, TURRET, 1);
+  g.step({});
+  assert.equal(g.w.walls[0].hp, gun.hp - variants[z.kind].force);
+  assert.equal(p.health, 100);
+  p.x += 5;
+  p.y += 5;
+  run(g, variants[z.kind].stepTicks);
+  assert.equal(p.health, 100 - variants[z.kind].bite);
+});
+
+test("a diagonal turret is attacked through the blocking wall first", () => {
+  const g = arena();
+  const z = target(g, CX + 4, CY, 10, 1);
+  g.place(CX + 5, CY + 1, TURRET, 1);
+  g.place(CX + 5, CY);
+  const [turret, cover] = g.w.walls;
+  cover.hp = variants[z.kind].force;
+  g.step({});
+  assert.deepEqual(g.w.walls, [turret]);
+  assert.equal(turret.hp, gun.hp);
+  run(g, variants[z.kind].stepTicks);
+  assert.equal(turret.hp, gun.hp - variants[z.kind].force);
+});
+
+test("turret choices survive reordered saves and change after salvage", () => {
+  const g = arena();
+  target(g, CX + 5, CY, 10, 1);
+  g.place(CX + 5, CY + 2, TURRET, 1);
+  g.place(CX + 5, CY - 2, TURRET, 2);
+  const saved = unpackWorld(packWorld(g.w));
+  saved.walls.reverse();
+  for (const game of [g, new Game([], 0, saved)]) {
+    const [z] = game.w.zombies;
+    game.step({});
+    assert.deepEqual([z.x, z.y], [CX + 5, CY - 1]);
+    game.remove(game.w.walls.find((w) => w.y < CY));
+    run(game, variants[z.kind].stepTicks);
+    assert.deepEqual([z.x, z.y], [CX + 5, CY]);
+  }
+});
+
+test("a Lasher attacks a closer turret instead of lashing a player", () => {
+  const g = arena();
+  const [p] = g.w.players;
+  p.inv = 0;
+  target(g, CX + 3, CY, 10, 1, LASHER);
+  g.place(CX + 5, CY, TURRET, 1);
+  g.place(CX + 4, CY);
+  g.step({});
+  assert.equal(p.health, 100);
+  assert.equal(g.w.walls[0].hp, gun.hp - variants[LASHER].force);
+  assert.equal(g.w.walls[1].hp, WALL_HP);
+});
+
+test("a Colossus pursues and smashes a closer turret instead of charging a player", () => {
+  const g = arena();
+  g.w.players[0].inv = 0;
+  const z = target(g, CX + 6, CY, 40, 1, COLOSSUS);
+  z.from -= 2;
+  g.place(CX + 10, CY, TURRET, 2);
+  g.step({});
+  assert.deepEqual([z.x, z.y, z.charge], [CX + 8, CY, undefined]);
+  run(g, variants[COLOSSUS].stepTicks);
+  assert.equal(g.w.walls.length, 0);
+  assert.ok(g.events.some((e) => e.type === "slam"));
+});
+
+test("a Colossus commits to a charge at a turret even if a player then moves closer", () => {
+  const g = arena();
+  const [p, other] = g.w.players;
+  Object.assign(p, { x: coord(CX - 9), inv: 0 });
+  other.health = 0;
+  const z = target(g, CX, CY, 40, 1, COLOSSUS);
+  z.from -= 2;
+  g.place(CX + 6, CY, TURRET, 1);
+  g.step({});
+  assert.deepEqual(z.charge, { phase: "windup", target: CX + 12 + CY * COLS });
+  p.x = coord(CX - 2);
+  run(g, charge.windup + charge.stride * charge.strides);
+  assert.equal(g.w.walls.length, 0);
+  assert.equal(p.health, 100);
+  assert.equal(z.x, CX + 12);
 });
 
 test("turrets ignore allies in the line of fire and keep defending if the builder leaves", () => {

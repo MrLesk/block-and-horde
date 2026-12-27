@@ -350,4 +350,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 39 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 40 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

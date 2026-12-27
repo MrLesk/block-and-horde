@@ -1,4 +1,4 @@
-import type { Player, Zombie } from "./game.ts";
+import type { Player, TurretTarget, Zombie } from "./game.ts";
 import { S, COLS, ROWS, idx } from "./grid.ts";
 import { canFitGiant, center, obstruction, wideCells } from "./infected.ts";
 import { HZ } from "./wave-budget.ts";
@@ -94,17 +94,18 @@ export function inStride(at: number, stride: number, x: number, y: number) {
   return Math.abs(dx - offset) <= charge.contact * Math.SQRT2 && Math.abs(dx + offset) <= 2 * S;
 }
 
-// Point-blank targets still get the normal swing. Pick one real fighter
-// in a straight lane. A distant area's anonymous path hint cannot be hit.
-export function chargeTarget(z: Zombie, players: Player[], terrain: Uint8Array) {
+// Point-blank targets still get the normal swing. A distant area's
+// anonymous path hint cannot be hit.
+export function chargeTarget(z: Zombie, targets: (Player | TurretTarget)[], terrain: Uint8Array) {
   const x = center(z, "x"),
     y = center(z, "y"),
     start = idx(z.x, z.y);
   let target: number | undefined,
     best = Infinity,
     owner = Infinity;
-  for (const p of players) {
-    if (!p.health || !p.id || p.inv > charge.windup) continue;
+  for (const p of targets) {
+    if ("id" in p && (!p.health || !p.id || p.inv > charge.windup)) continue;
+    const id = "id" in p ? p.id : p.tile;
     const dx = p.x - x,
       dy = p.y - y;
     const ax = Math.abs(dx),
@@ -114,7 +115,7 @@ export function chargeTarget(z: Zombie, players: Player[], terrain: Uint8Array) 
     if (along < 5 * S || along > charge.strides * 2 * S) continue;
     if (diagonal && Math.abs(ax - ay) > charge.contact * Math.SQRT2) continue;
     const distance = dx * dx + dy * dy;
-    if (distance > best || (distance === best && p.id >= owner)) continue;
+    if (distance > best || (distance === best && id >= owner)) continue;
     const step = 2 * idx(diagonal || ax > ay ? Math.sign(dx) : 0, diagonal || ay > ax ? Math.sign(dy) : 0);
     let end = start,
       steps = 0;
@@ -126,7 +127,7 @@ export function chargeTarget(z: Zombie, players: Player[], terrain: Uint8Array) 
     if (steps < Math.round(along / (2 * S * (diagonal ? Math.SQRT2 : 1)))) continue;
     target = end;
     best = distance;
-    owner = p.id;
+    owner = id;
   }
   return target;
 }

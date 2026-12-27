@@ -1,4 +1,4 @@
-import { W, coord, grid, type Effect, type Game, type Player, type Zombie } from "./game.ts";
+import { W, coord, grid, type Effect, type Game, type Player, type TurretTarget, type Zombie } from "./game.ts";
 import { COLOSSUS, LASHER, center, obstruction } from "./infected.ts";
 import { surface } from "./scenery.ts";
 
@@ -7,19 +7,20 @@ const ink = "#141424";
 
 // Give a nearby player a few frames to see the arms come up. This is
 // anticipation only. The lunge and the contact marks require a real hit.
-export function windingUp(g: Game, z: Zombie, p: Player) {
-  if (z.delay <= 0 || z.delay > 5 || !p.health || p.inv > z.delay) return false;
+export function windingUp(g: Game, z: Zombie, p: Player | TurretTarget) {
+  if (z.delay <= 0 || z.delay > 5 || ("health" in p && (!p.health || p.inv > z.delay))) return false;
   if (z.kind === LASHER) return g.canLash(z.x, z.y, p);
   if (Math.max(Math.abs(p.x - coord(z.x)), Math.abs(p.y - coord(z.y))) > 18) return false;
   const x = grid(p.x),
     y = grid(p.y);
   if (Math.abs(x - z.x) > 1 || Math.abs(y - z.y) > 1) return false;
-  return obstruction(z.x, z.y, x, y, (i) => !!(g.terrain[i] || g.barriers[i])) < 0;
+  const target = "tile" in p ? p.tile : -1;
+  return obstruction(z.x, z.y, x, y, (i) => i !== target && !!(g.terrain[i] || g.barriers[i])) < 0;
 }
 
 type Bite = {
   start: number;
-  who: number;
+  who?: number;
   x: number;
   y: number;
   tx: number;
@@ -114,7 +115,7 @@ export class Bites {
     this.active.clear();
   }
   add(e: Effect, own: number, now: number) {
-    if (e.tx === undefined || e.ty === undefined || !e.who) return;
+    if (e.tx === undefined || e.ty === undefined || (!e.who && e.type !== "turretStrike")) return;
     if (this.active.size >= 24 && e.who !== own) return;
     const dx = e.x - e.tx,
       dy = e.y - e.ty;

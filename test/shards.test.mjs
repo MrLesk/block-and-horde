@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AREA_COUNT, areaWidth, tileArea } from "../src/area-address.ts";
 import { AreaRouting } from "../src/area-routing.ts";
 import { ArenaShards } from "../src/shards.ts";
-import { Game, ACTIVE_LIMIT, COLS, HZ, variants, coord, terrain, checkpointHash, idle } from "../src/game.ts";
+import { Game, ACTIVE_LIMIT, COLS, HZ, TURRET, variants, coord, terrain, checkpointHash, idle } from "../src/game.ts";
 import { StepDecoder, StepEncoder, packMoves, unpackMoves } from "../src/wire.ts";
 import { catchUp, RecentSteps } from "../src/recovery.ts";
 
@@ -160,6 +160,25 @@ test("a remote decision replaces the hub search and moves across a border exactl
   const next = { ...map, version: 6, owners: map.owners.map((v, i) => (i === origin ? 3 : v)) };
   assert.ok(schedule(state, next, 3));
   assert.equal(shards.stats.assigned, 2);
+});
+test("a planned turret pursuit cannot override a player who moves into a tie", () => {
+  const state = setup();
+  const { game, z, shards } = state;
+  const start = z.x;
+  game.place(start - 3, z.y, TURRET, 1);
+  const p = game.w.players[0];
+  p.x = coord(start + 4);
+  assert.ok(shards.receive(2, schedule(state), 3, map));
+  const replica = new Game([], 0, structuredClone(game.w));
+  for (let i = 5; i <= 8; i++) {
+    const frame = { 1: { ...idle(), dx: -1 } };
+    const turn = shards.turn(i, map, 3);
+    game.step(frame, false, turn?.orders);
+    replica.step(frame, false, turn?.finish());
+    assert.deepEqual(replica.w, game.w);
+  }
+  assert.equal(p.x, coord(start + 3));
+  assert.equal(z.x, start + 1);
 });
 test("only the chosen channel, term, version, roster and time can supply a result", () => {
   const state = setup(),

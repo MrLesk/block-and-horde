@@ -1,4 +1,4 @@
-import type { Player, Zombie } from "./game.ts";
+import type { Player, TurretTarget, Zombie } from "./game.ts";
 import { S, COLS, ROWS, grid, coord, idx, inMap } from "./grid.ts";
 
 // The first five IDs are already used by replays and network snapshots.
@@ -112,7 +112,7 @@ export class ColossusPath {
   private open = new Uint8Array(count);
   private first = new Int16Array(count);
   private queue = new Uint16Array(count / 4);
-  private targets: (Player | undefined)[] = new Array(count);
+  private targets: (Player | TurretTarget | undefined)[] = new Array(count);
   private solid: (i: number) => boolean;
   constructor(terrain: Uint8Array) {
     this.solid = (i) => !!terrain[i];
@@ -122,18 +122,19 @@ export class ColossusPath {
         if (wideCells.every((offset) => !terrain[i + offset])) this.open[i] = 1;
       }
   }
-  route(z: Zombie, players: Player[], crowd: Int32Array) {
+  route(z: Zombie, goals: (Player | TurretTarget)[], crowd: Int32Array) {
     const { targets, first, queue, open } = this;
     targets.fill(undefined);
-    for (const p of players) {
-      if (!p.health) continue;
+    for (const p of goals) {
+      if ("health" in p && !p.health) continue;
       const tx = grid(p.x),
         ty = grid(p.y);
       for (let y = (ty - 2) & ~1; y <= ty + 2; y += 2)
         for (let x = (tx - 2) & ~1; x <= tx + 2; x += 2) {
           if (!inMap(x, y)) continue;
           const at = idx(x, y);
-          if (!open[at] || (targets[at] && !targets[at]?.inv)) continue;
+          const current = targets[at];
+          if (!open[at] || (current && !("inv" in current && current.inv))) continue;
           if (obstruction(nearest(tx, x), nearest(ty, y), tx, ty, this.solid) < 0) targets[at] = p;
         }
     }

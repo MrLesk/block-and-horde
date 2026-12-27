@@ -405,6 +405,15 @@ export type Wall = {
   who: number;
   fuse: number;
 };
+// Turret positions use the same world coordinates as players for aiming.
+// The wall itself stays in tile coordinates and owns all damage.
+export type TurretTarget = {
+  wall: Wall;
+  x: number;
+  y: number;
+  tile: number;
+  distance?: Uint16Array;
+};
 export type Projectile = { who: number; x: number; y: number; tx: number; ty: number; end: number };
 export type Grenade = Projectile & { kind: typeof GRENADE | typeof LAUNCHER };
 export const isLob = (slot: unknown): slot is Grenade["kind"] => slot === GRENADE || slot === LAUNCHER;
@@ -493,6 +502,7 @@ export type Effect = {
     | "break"
     | "shatter"
     | "chip"
+    | "turretStrike"
     | "hit"
     | "kill"
     | "fire"
@@ -543,7 +553,7 @@ export function grenadeTarget(p: Player, { ax, ay }: Pick<Command, "ax" | "ay">,
     y: Math.max(S, Math.min(H - S - 1, p.y + Math.round(ay / scale))),
   };
 }
-const cell = (p: Player) => idx(grid(p.x), grid(p.y));
+const cell = (p: Pick<Player, "x" | "y">) => idx(grid(p.x), grid(p.y));
 const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
 // Test the snapped tile's center. Sliding within a tile must not change its range.
 export const canReachBlock = (px: number, py: number, x: number, y: number) =>
@@ -614,6 +624,7 @@ export class Game {
   // Snares occupy a building tile but never block paths or shots. The crowd
   // already permits only one zombie per tile, even after a resync.
   protected snares = new Map<number, Wall>();
+  protected turrets = new Map<number, TurretTarget>();
   distance = new Uint16Array(COLS * ROWS);
   private goal = new Uint16Array(COLS * ROWS);
   private detour = new Uint16Array(COLS * ROWS);
@@ -670,6 +681,7 @@ export class Game {
     this.crowd.fill(0);
     this.barriers.fill(undefined);
     this.snares.clear();
+    this.turrets.clear();
     this.indexed = false;
     this.detourRoutes = undefined;
     this.sources = "";
@@ -690,6 +702,7 @@ export class Game {
     if (this.viewOnly) return;
     this.sources = "";
     this.giantPath = undefined;
+    for (const turret of this.turrets.values()) turret.distance = undefined;
     // The shared starting routes are immutable. Only cells in and beside
     // the opening gain legal steps, including diagonal corner checks.
     if (this.directRoutes === initialRoutes) this.directRoutes = new Routes(this.terrain, undefined, initialRoutes);
@@ -713,6 +726,10 @@ export class Game {
     }
     this.sources = "";
     this.barriers[i] = present ? wall : undefined;
+    if (wall.kind === TURRET) {
+      if (present) this.turrets.set(i, { wall, tile: i, x: coord(wall.x), y: coord(wall.y) });
+      else this.turrets.delete(i);
+    }
     // Only the eight neighbors can step onto or diagonally past a changed cell.
     if (this.detourRoutes) for (const dir of dirs) this.detourRoutes.update(i + dir, this.terrain, this.barriers);
   }
@@ -1617,6 +1634,20 @@ export class Game {
     this.resolveBursts();
   }
   strike(wall: Wall, z: Zombie, force: number, immediate = false) {
+    // The attacker owns the swing, even across a border. Giants already
+    // show a slam or a charge impact.
+    if (wall.kind === TURRET && z.kind !== COLOSSUS)
+      this.events.push({
+        type: "turretStrike",
+        x: coord(wall.x),
+        y: coord(wall.y),
+        tx: coord(z.x),
+        ty: coord(z.y),
+        kind: z.kind,
+      });
+    this.applyStrike(wall, z, force, immediate);
+  }
+  protected applyStrike(wall: Wall, z: Zombie, force: number, immediate: boolean) {
     if (immediate) this.pressure(wall, force);
     else if (wall.kind === BLAST_WALL) this.light(wall);
     else wall.pressure += force;
@@ -1640,14 +1671,32 @@ export class Game {
     z.y = Math.floor(i / COLS);
     occupy(this.crowd, z);
   }
+  // Compare centers before choosing a route. Equal distances favor players,
+  // then the lower turret tile, independent of wall order after recovery.
+  closerTurret(z: Zombie, players = this.w.players) {
+    if (!this.turrets.size) return null;
+    const x = center(z, "x"),
+      y = center(z, "y");
+    let best: TurretTarget | null = null,
+      nearest = Infinity;
+    for (const turret of this.turrets.values()) {
+      const d = (turret.x - x) ** 2 + (turret.y - y) ** 2;
+      if (d > nearest || (d === nearest && best && turret.tile >= best.tile)) continue;
+      best = turret;
+      nearest = d;
+    }
+    for (const p of players)
+      if (p.health && (p.x - x) ** 2 + (p.y - y) ** 2 <= nearest) return null;
+    return best;
+  }
   // The horde shares one field of distances to living players. Only compute
   // an alternate route if someone left walls behind away from the camp.
   paths(targets: Player[]) {
-    const key = targets.map(cell).join(",");
+    const key = targets.map(cell).join(",") || "-";
     if (this.sources === key) return;
     this.sources = key;
     this.flood(targets, this.distance, this.directRoutes);
-    this.distantWalls = this.w.walls.some(
+    this.distantWalls = targets.length > 0 && this.w.walls.some(
       (wall) => wall.kind !== SNARE && this.distance[idx(wall.x, wall.y)] > CAMP_RADIUS,
     );
     if (this.distantWalls) {
@@ -1655,9 +1704,9 @@ export class Game {
       this.flood(targets, this.detour, this.detourRoutes);
     }
   }
-  private flood(targets: Player[], d: Uint16Array, routes: Routes) {
+  private flood(targets: Pick<Player, "x" | "y">[], d: Uint16Array, routes: Routes, until?: number) {
     const q = this.queue,
-      avoidWalls = d === this.detour;
+      trackGoals = d === this.distance;
     d.fill(65535);
     let start = 0,
       end = 0;
@@ -1665,36 +1714,53 @@ export class Game {
       const i = cell(p);
       if (d[i]) {
         d[i] = 0;
-        this.goal[i] = i;
+        if (trackGoals) this.goal[i] = i;
         q[end++] = i;
       }
     }
     while (start < end) {
       const i = q[start++];
+      // Finish the ring containing the requesting zombie so every equally
+      // short step is available, even when the route is reused later.
+      if (until !== undefined && d[i] >= d[until]) break;
       for (let k = i * 8; k < routes.end[i]; k++) {
         const j = routes.tiles[k];
         if (d[j] !== 65535) continue;
         d[j] = d[i] + 1;
-        if (!avoidWalls) this.goal[j] = this.goal[i];
+        if (trackGoals) this.goal[j] = this.goal[i];
         q[end++] = j;
       }
     }
   }
   // Read only. An area coordinator can evaluate its slice against a confirmed
   // world without advancing timers, spending resources or moving any entity.
-  zombieAction(z: Zombie, tick: number) {
+  zombieAction(z: Zombie, tick: number, turret = this.closerTurret(z)) {
     if (z.kind === COLOSSUS) return 0;
     const i = idx(z.x, z.y),
       type = variants[z.kind];
     // Take short detours around abandoned barricades. At the camp, or
     // against a sealed perimeter, keep pushing directly into the walls.
     const direct = this.distance[i];
-    const path =
-      this.distantWalls && direct > CAMP_RADIUS && this.detour[i] <= direct + CAMP_RADIUS
-        ? this.detour
-        : this.distance;
+    let path: Uint16Array = this.distance;
+    if (turret) {
+      // The target never moves. Share its route until scenery opens or
+      // the turret is removed, pushing through defenses that guard it.
+      if (!turret.distance || turret.distance[i] === 65535) {
+        turret.distance ??= new Uint16Array(COLS * ROWS);
+        this.flood([turret], turret.distance, this.directRoutes, i);
+      }
+      path = turret.distance;
+    } else if (this.distantWalls && direct > CAMP_RADIUS && this.detour[i] <= direct + CAMP_RADIUS)
+      path = this.detour;
     const dist = path[i];
-    if (dist <= 1) return CONTACT;
+    if (dist <= 1) {
+      // Face-on hits use ordinary wall pressure, including the crowd bonus.
+      if (turret && dist === 1) {
+        const dir = dirs.indexOf(turret.tile - i);
+        if (dir < 4) return 9 + dir;
+      }
+      return CONTACT;
+    }
     let best = -1,
       score = dist * 16 + 6;
     let wall = 0,
@@ -1702,7 +1768,7 @@ export class Game {
     const offset = (z.id + tick) % 4;
     // Break ties in the direction of the target. Stagger straight and
     // diagonal steps by slope so everyone doesn't merge into four lines.
-    const goal = this.goal[i],
+    const goal = turret?.tile ?? this.goal[i],
       dx = (goal % COLS) - z.x,
       dy = Math.floor(goal / COLS) - z.y,
       ax = Math.abs(dx),
@@ -1729,7 +1795,7 @@ export class Game {
         }
         continue;
       }
-      if (this.crowd[j] || v === 0) continue;
+      if (this.crowd[j] || v === 0 || (turret && this.distance[j] === 0)) continue;
       const s = v * 16 + (step === route ? 0 : dir >= 4 ? 2 : 1);
       if (s < score) {
         best = j;
@@ -1789,7 +1855,7 @@ export class Game {
       obstruction(x, y, tx, ty, (i) => {
         if (this.terrain[i]) return true;
         const wall = this.barriers[i];
-        if (!wall) return false;
+        if (!wall || i === idx(tx, ty)) return false;
         first ??= wall;
         vertical &&= wall.x === first.x;
         horizontal &&= wall.y === first.y;
@@ -1797,7 +1863,12 @@ export class Game {
       }) < 0
     );
   }
-  private lash(z: Zombie, targets: Player[]) {
+  private lash(z: Zombie, targets: Player[], turret?: TurretTarget | null) {
+    if (turret) {
+      if (!this.canLash(z.x, z.y, turret)) return false;
+      this.strike(turret.wall, z, variants[LASHER].force);
+      return true;
+    }
     const x = coord(z.x),
       y = coord(z.y);
     let victim: Player | undefined,
@@ -1977,7 +2048,7 @@ export class Game {
     z.delay = strideTicks(stride);
   }
   private giantPath?: ColossusPath;
-  private stomp(z: Zombie, targets: Player[]) {
+  private stomp(z: Zombie, targets: (Player | TurretTarget)[]) {
     const state = z.charge;
     if (state && "target" in state) return this.rush(z, state);
     if (state) {
@@ -1995,7 +2066,7 @@ export class Game {
         y = Math.max(z.y, Math.min(z.y + 1, ty));
       const blocked = obstruction(x, y, tx, ty, (i) => !!this.barriers[i]);
       if (blocked >= 0) this.slam(z, this.barriers[blocked]!);
-      else if (!target.inv && target.id) this.bite(target, type.bite, z);
+      else if ("id" in target && !target.inv && target.id) this.bite(target, type.bite, z);
     } else if (step !== undefined) {
       // Take a first walking step on entry so the giant is visible.
       // Never interrupt a close-range swing to aim at a second player.
@@ -2044,19 +2115,20 @@ export class Game {
         this.pressure(trap, 1);
         continue;
       }
-      if (!targets.length && !z.charge) continue;
+      if (!targets.length && !this.turrets.size && !z.charge) continue;
       if (--z.delay > 0) continue;
       z.delay = type.stepTicks;
       const proposed = replay ? replay[n++] : live?.pick(z);
+      const turret = this.closerTurret(z, targets);
       // These turns use geometry beyond the single-cell movement code.
       // Re-evaluate them identically on live and replayed steps.
-      if (z.kind === COLOSSUS || (z.kind === LASHER && this.lash(z, targets))) {
-        if (z.kind === COLOSSUS) this.stomp(z, targets);
+      if (z.kind === COLOSSUS || (z.kind === LASHER && this.lash(z, targets, turret))) {
+        if (z.kind === COLOSSUS) this.stomp(z, turret ? [turret] : targets);
         live?.record(0, false);
         continue;
       }
       let action: number;
-      if (proposed !== undefined && this.legal(i, proposed)) {
+      if (!turret && proposed !== undefined && this.legal(i, proposed)) {
         action = proposed;
         live?.record(action, true);
       } else {
@@ -2064,10 +2136,16 @@ export class Game {
           this.paths(targets);
           prepared = true;
         }
-        action = this.zombieAction(z, w.tick);
+        action = this.zombieAction(z, w.tick, turret);
         live?.record(action, false);
       }
       if (action === CONTACT) {
+        if (turret) {
+          const wall = turret.wall;
+          const corner = this.barriers[idx(z.x, wall.y)] ?? this.barriers[idx(wall.x, z.y)];
+          this.strike(corner ?? wall, z, type.force);
+          continue;
+        }
         const x = coord(z.x),
           y = coord(z.y);
         for (const p of targets) {

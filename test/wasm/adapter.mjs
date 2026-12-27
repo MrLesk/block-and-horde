@@ -55,10 +55,14 @@ export function attach(game, mode, module, audit) {
   game.detour = view(6);
   game.goal = view(7);
   const known = [];
-  game.flood = (players, field, routes) => {
+  const flood = game.flood.bind(game);
+  game.flood = (players, field, routes, until) => {
+    // The Rust kernel has only the two shared player fields. A turret's
+    // partial search must not overwrite either of them.
+    if (until !== undefined) return flood(players, field, routes, until);
     const avoid = Number(field === game.detour);
     if (known[avoid] !== routes) {
-      // The direct graph is immutable and shared across all games in JS.
+      // Only the initial direct graph is shared across games in JS.
       // Detour graphs are local. Keep their buffers live for incremental
       // changes to the eight neighbors when a barricade goes up or down.
       const graph = graphs[avoid];
@@ -82,15 +86,17 @@ export function attach(game, mode, module, audit) {
     }
     core.paths(players.length, avoid);
   };
-  if (mode === "paths") return;
-
-  const ground = view(8, Uint8Array);
-  ground.set(game.terrain);
+  const ground = mode === "horde" ? view(8, Uint8Array) : undefined;
+  ground?.set(game.terrain);
   const openProp = game.openProp.bind(game);
   game.openProp = (p) => {
     openProp(p);
-    ground.set(game.terrain);
+    // Later openings update the same direct graph in place.
+    known[0] = undefined;
+    ground?.set(game.terrain);
   };
+  if (mode === "paths") return;
+
   const walls = view(9, Uint8Array);
   const crowd = view(10, Int32Array);
   const input = view(11, Uint32Array, 3 * N);
@@ -104,8 +110,11 @@ export function attach(game, mode, module, audit) {
     walls[wallCell(wall)] = Number(present);
   };
 
+  const horde = game.horde.bind(game);
   game.horde = (orders, players = living(game.w)) => {
     if (orders !== undefined) throw Error("Legacy order replay is outside this benchmark");
+    // The batched kernel only knows how to pursue players.
+    if (game.turrets.size) return horde(orders, players);
     const { w } = game;
     if (players.length > N || w.zombies.length > N) throw Error("Batch too large");
     for (const wall of w.walls) wall.pressure = 0;

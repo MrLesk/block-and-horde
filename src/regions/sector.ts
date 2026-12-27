@@ -56,6 +56,7 @@ import {
   type Ray,
 } from "./state.ts";
 
+export const PLAYER_FRINGE = 10;
 export type Fringe = {
   players: Player[];
   zombies: Zombie[];
@@ -181,10 +182,10 @@ export class Sector extends Game {
         },
       });
   }
-  strike(wall: Wall, z: Zombie, force: number, immediate = false) {
+  protected applyStrike(wall: Wall, z: Zombie, force: number, immediate: boolean) {
     const dst = this.d.at(wall.x, wall.y);
     this.credit = wall.who;
-    if (dst === this.area) super.strike(wall, z, force, immediate);
+    if (dst === this.area) super.applyStrike(wall, z, force, immediate);
     else {
       this.mail.post(dst, { k: "strike", tile: tile(wall.x, wall.y), force });
       if (wall.kind === SPIKES) this.damageZombie(z, equipment[SPIKES].damage, this.local(wall.who));
@@ -756,10 +757,20 @@ export class Sector extends Game {
     const list = living(this.w);
     const seen = new Set(list.map((p) => p.id));
     for (const p of this.fringe.players) if (p.health && !seen.has(p.id)) list.push(p);
-    if (!list.length) {
-      for (const i of this.fringe.focus)
-        if (i >= 0 && this.d.tiles[i] !== this.area)
-          list.push({ ...tileCenter(i), health: 1, id: 0, inv: 1 } as Player);
+    const empty = !list.length;
+    if (empty || this.turrets.size) {
+      // When a turret competes with a distant player, use the occupied
+      // tiles already shared for spawning. Nearby players have exact poses.
+      const hint = (i: number) => {
+        if (i < 0 || this.d.tiles[i] === this.area) return;
+        if (!empty && distance(this.bounds, i % COLS, Math.floor(i / COLS)) <= PLAYER_FRINGE) return;
+        list.push({ ...tileCenter(i), health: 1, id: 0, inv: 1 } as Player);
+      };
+      for (const [area, focus] of this.fringe.focus.entries()) {
+        const tiles = this.turrets.size && this.fringe.spawnTiles?.get(area);
+        if (tiles) for (const i of tiles) hint(i);
+        else hint(focus);
+      }
     }
     return list;
   }
@@ -811,7 +822,10 @@ export class Sector extends Game {
         );
       }
       // Finish a committed lane even if its target leaves the area.
-      if (w.zombies.length && (targets.length || this.snares.size || w.zombies.some((z) => z.charge))) {
+      if (
+        w.zombies.length &&
+        (targets.length || this.turrets.size || this.snares.size || w.zombies.some((z) => z.charge))
+      ) {
         this.horde(undefined, targets);
         w.zombies = w.zombies.filter((z) => z.hp > 0);
       }

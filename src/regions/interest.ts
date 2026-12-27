@@ -29,7 +29,7 @@ import {
   type Patch,
 } from "./scene.ts";
 import { type Score, tileCenter } from "./state.ts";
-import { emptyFringe, type Fringe } from "./sector.ts";
+import { emptyFringe, PLAYER_FRINGE, type Fringe } from "./sector.ts";
 import { VisualReceiver, VisualSender, onCameraClock, type CameraSample } from "./visual.ts";
 import { Living, DOWN, SPECTATE_TICKS, chooseTarget, type Tracking } from "./spectate.ts";
 import { Writer, diff, type Rows, type Reader } from "./codec.ts";
@@ -367,7 +367,7 @@ export class Access {
     this.cb = cb;
     this.living = new Living(d, own, cb);
     this.bounds = d.layout.regions[own];
-    this.fringe = this.bounds ? maskFor(this.bounds, 10) : empty();
+    this.fringe = this.bounds ? maskFor(this.bounds, PLAYER_FRINGE) : empty();
     this.sectors = d.layout.regions.map(() => cache());
     this.coverage = d.layout.regions.map((r) => maskFor(r));
     this.wanted = d.layout.regions.map(() => empty());
@@ -655,7 +655,7 @@ export class Access {
           if (has(this.fringe, p)) {
             for (const [k, a] of rows) {
               const id = identity(k);
-              if (kind(k) === PLAYER && distance(b, grid(a[0]), grid(a[1])) <= 10)
+              if (kind(k) === PLAYER && distance(b, grid(a[0]), grid(a[1])) <= PLAYER_FRINGE)
                 ring.players.push(player(id, a, c.tick));
               else if (kind(k) === ZOMBIE) {
                 const gap = distance(b, a[0] % COLS, Math.floor(a[0] / COLS));

@@ -602,11 +602,16 @@ const CHARGE = names.indexOf("kill") * 16 + 7;
 // Pickups and player hits never carry a blast origin. Reuse that flag
 // for a one-byte armor cue without changing ordinary events.
 const armorCues = ["upgrade", "repair", "block", "depleted", "break"] as const;
-// A wall break never carries a pellet flag. Reuse those two codes for
-// scenery impacts, whose exact position is already on the fixed map.
+// Wall breaks never carry the pellet flag. Reuse these codes for scenery
+// impacts and for a zombie hitting a turret from another tile.
 const CHIP = names.indexOf("break") * 16 + 8;
 const SHATTER = CHIP + 1;
+const TURRET_STRIKE = CHIP + 2;
 export function writeEvent(w: Writer, e: Effect) {
+  if (e.type === "turretStrike") {
+    w.byte(TURRET_STRIKE).uint(pixelTile(e.x, e.y)).uint(pixelTile(e.tx!, e.ty!)).byte(e.kind!);
+    return;
+  }
   if (e.type === "chip" || e.type === "shatter") {
     w.byte(e.type === "chip" ? CHIP : SHATTER).uint(pixelTile(e.x, e.y));
     return;
@@ -692,6 +697,13 @@ export function writeEvent(w: Writer, e: Effect) {
 }
 export function readEvent(r: Reader) {
   let flags = r.byte();
+  if (flags === TURRET_STRIKE) {
+    const target = tileCenter(r.uint(COLS * ROWS - 1));
+    const from = tileCenter(r.uint(COLS * ROWS - 1));
+    const kind = r.byte();
+    if (kind >= COLOSSUS) throw Error("Invalid turret strike");
+    return { type: "turretStrike", ...target, tx: from.x, ty: from.y, kind } as Effect;
+  }
   if (flags === CHIP || flags === SHATTER) {
     const id = r.uint(COLS * ROWS - 1), p = propAt[id];
     if (!p?.hp || p.id !== id || (flags === SHATTER && p.type !== "crates")) throw Error("Invalid prop effect");

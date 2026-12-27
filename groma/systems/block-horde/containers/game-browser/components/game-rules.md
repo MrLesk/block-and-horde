@@ -34,7 +34,7 @@ Each gold crate refills the collector’s armor. The first, third and sixth pers
 
 Each player starts with three snares. A snare holds one zombie. The area that owns the tile drains one point of health per occupied tick. The snare breaks after 30 seconds or as soon as the trapped zombie dies.
 
-After wave eight, each gold crate gives its collector one turret. Players can carry up to two and place them behind barricades. The area that owns a turret picks the nearest visible zombie within eight tiles. The zombie’s area applies the hit and credits the builder for a kill.
+After wave eight, each gold crate gives its collector one turret. Players can carry up to two and place them behind barricades. Every area learns when a turret appears or disappears. A zombie targets a turret when it is closer than any living player. The area that owns a turret picks the nearest visible zombie within eight tiles. The zombie’s area applies the hit and credits the builder for a kill.
 
 Each player carries up to six hand grenades. After wave 15, a grenade launcher adds six separate rounds. The firing area tracks each projectile until it lands, so a faster round can pass a hand grenade. Neighboring areas apply the blast once to their own targets.
 

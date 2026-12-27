@@ -293,6 +293,69 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
   );
 });
 
+test("a zombie pursues a nearer turret across an area border and returns to a player after it breaks", () => {
+  const h = setup((w) => {
+    w.wave = 9;
+    fighter(w.players[0], 36, 30);
+    zombie(w, 40, 30, 20, 1);
+    w.walls.push({ kind: TURRET, who: 2, x: 42, y: 30, hp: equipment[TURRET].hp, pressure: 0, fuse: 0 });
+  });
+  const [west, east] = h.sectors;
+  const [z] = west.w.zombies;
+  h.step();
+  assert.deepEqual([z.x, z.y], [41, 30]);
+  h.steps(variants[z.kind].stepTicks);
+  assert.equal(west.events.filter((e) => e.type === "turretStrike").length, 1);
+  assert.equal(east.w.walls.length, 1);
+  h.steps(2);
+  assert.equal(east.w.walls.length, 0);
+  assert.equal(west.structureAt(42 + 30 * COLS), undefined);
+  h.steps(variants[z.kind].stepTicks);
+  assert.deepEqual([z.x, z.y], [40, 30]);
+});
+
+test("a turret beyond the building border attracts zombies until its owner salvages it", () => {
+  const h = setup((w) => {
+    w.wave = 9;
+    fighter(w.players[0], 24, 30);
+    fighter(w.players[1], 58, 30).turrets = 1;
+    zombie(w, 40, 30, 10, 3);
+  });
+  const [west] = h.sectors;
+  const [z] = west.w.zombies;
+  const build = { ...idle(), action: 1, slot: TURRET, ax: -6 * S };
+  h.step({ 2: build }, true);
+  h.steps(2);
+  assert.deepEqual([z.x, z.y], [41, 30]);
+  assert.equal(west.w.walls.length, 0);
+  h.step({ 2: { ...build, action: 2 } }, true);
+  h.steps(variants[z.kind].stepTicks);
+  assert.deepEqual([z.x, z.y], [40, 30]);
+  assert.equal(h.recovered().walls.length, 0);
+});
+
+test("a closer player outside the camera border still wins over a local turret", () => {
+  for (const useTiles of [false, true]) {
+    const h = setup((w) => {
+      w.wave = 9;
+      fighter(w.players[0], 24, 30);
+      fighter(w.players[1], 53, 30);
+      zombie(w, 40, 30, 10, 1);
+      w.walls.push({ kind: TURRET, who: 1, x: 26, y: 30, hp: equipment[TURRET].hp, pressure: 0, fuse: 0 });
+    });
+    const [west] = h.sectors;
+    const remote = 53 + 30 * COLS;
+    // The full player pose stops ten tiles beyond the area. A newer
+    // occupied tile, when present, supersedes the older area hint.
+    west.run({}, [], {
+      players: [], zombies: [], crates: [],
+      focus: [-1, useTiles ? remote + 5 : remote],
+      spawnTiles: useTiles ? new Map([[1, [remote]]]) : undefined,
+    });
+    assert.equal(west.w.zombies[0].x, 41);
+  }
+});
+
 test("a remote turret spends, credits, repairs and refunds the right players exactly once", () => {
   const h = setup((w) => {
     w.wave = 9;

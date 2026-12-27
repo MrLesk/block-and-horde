@@ -136,7 +136,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **Bird view** — Expand the minimap to see the whole arena, teammate names, health and recent actions. Your character stays in place and can take damage. You can only send map commands until you close it.
 - **Personal defenses** — Start with **16 barricades**, **12 fortified walls** and **3 snares**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair a damaged wall or turret, including a teammate’s. You can remove your own defenses and the starting walls. Only intact defenses return to your supply, up to the limit for that type.
 - **Snares** — Place one in a zombie’s path. The first zombie to step on it cannot move or attack for 30 seconds. You can still shoot it. Killing it breaks the snare immediately. Otherwise the snare wears out and releases it. You can salvage an unused snare.
-- **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. Turrets only come from crates. Place them behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
+- **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. A zombie targets the nearest turret if it is closer than any living player. Players win ties. Place turrets behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
 - **Armor** — Your first gold crate gives you **10 armor**. Your third raises the limit to **20**, and your sixth raises it to **30**. Every crate you collect refills your armor. Damage uses armor first. Your level lasts until the match ends.
 - **Cars and red barrels** — Shoot them to blast nearby zombies. Cars and trucks leave solid wrecks. Barrels clear the way when they explode.
 - **Wooden boxes** — Break each box separately to open a path. Each has a **25% chance** to drop a gold crate if there is room.
@@ -279,7 +279,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v39**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v40**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

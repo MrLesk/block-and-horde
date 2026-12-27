@@ -1,11 +1,10 @@
-import { ACTIVE_LIMIT, BUILD_TILES, COLS, ROWS, grid, rocketPoint, type World } from "../game.ts";
+import { ACTIVE_LIMIT, COLS, ROWS, grid, rocketPoint, type World } from "../game.ts";
 import { mix } from "../areas.ts";
 import {
   Directory,
   type Rect,
   type Layout,
   contains,
-  distance,
   size,
   targetRegions,
   validLayout,
@@ -13,7 +12,7 @@ import {
   cutsX,
   cutsY,
 } from "./layout.ts";
-import { assignProps, distribute, rowCount, tile, type Copy, type Data, type LocalCount } from "./state.ts";
+import { assignProps, distribute, observesWall, rowCount, tile, type Copy, type Data, type LocalCount } from "./state.ts";
 import { transferable } from "./replacement.ts";
 
 // Only membership, load, an optional suggested cut and per-neighbor sequence
@@ -450,7 +449,7 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
   }
   for (const source of donor ? [part, donor] : [part]) {
     for (const b of [...Object.values(source.m.edges), ...source.w.walls]) {
-      if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= BUILD_TILES) m.edges[tile(b.x, b.y)] = b;
+      if (observesWall(r, b)) m.edges[tile(b.x, b.y)] = b;
     }
   }
   if (area === 0) {

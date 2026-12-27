@@ -135,7 +135,10 @@ try {
         }
         if (item.icon === "turret") {
           assert.match(await page.textContent(".caption span"), /1 damage · 2 shots\/s · 8 tiles/);
-          assert.match(await page.textContent(".caption p"), /only found in gold crates.*nearest visible zombie.*behind a barricade/i);
+          assert.match(
+            await page.textContent(".caption p"),
+            /only found in gold crates.*nearest visible zombie.*closer than any player.*behind a barricade/i,
+          );
         }
         const art = await page.evaluate((markup) => {
           const template = document.createElement("template");

@@ -14,9 +14,9 @@ export function record(players, layout, wave, ticks = 180) {
   const decisions = owners.map(() => 0);
   for (const { sector, worker } of owners) {
     const decide = sector.zombieAction.bind(sector);
-    sector.zombieAction = (z, tick) => {
+    sector.zombieAction = (z, tick, turret) => {
       decisions[worker]++;
-      return decide(z, tick);
+      return decide(z, tick, turret);
     };
   }
   const opening = owners.map((p) => structuredClone(p.sector.copy));

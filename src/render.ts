@@ -471,7 +471,7 @@ export class Arena {
       return;
     }
     if (type === "ouch" && e.kind === COLOSSUS && e.who && !this.reduced) this.airborne.set(e.who, now);
-    if (type === "ouch" || type === "down") this.bites.add(e, own, now);
+    if (type === "ouch" || type === "down" || type === "turretStrike") this.bites.add(e, own, now);
     if (type === "burst") {
       if (this.bursts.length >= 24) this.bursts.shift();
       this.bursts.push({ x, y, start: now, radius: e.radius! });
@@ -956,16 +956,16 @@ export class Arena {
         const stunned = state?.phase === "dazed";
         const charging = active && active.phase !== "windup";
         const hit = trap || stunned || active ? undefined : this.bites.attacker(z);
-        const ready =
-          active?.phase === "windup" ||
-          (!trap && !hit && !this.reduced && (big ? !stunned && z.delay > 0 && z.delay <= 9 : windingUp(g, z, local)));
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
         const mx = z.x - (z.from % COLS),
           my = z.y - Math.floor(z.from / COLS);
         const waiting = !mx && !my;
-        const dx = active ? aimX(active.target) - x : hit ? hit.dx : ready || waiting ? local.x - x : mx;
-        const dy = active ? aimY(active.target) - y : hit ? hit.dy : ready || waiting ? local.y - y : my;
+        const preparing = !trap && !hit && !stunned && !this.reduced && z.delay > 0 && z.delay <= (big ? 9 : 5);
+        const target = !active && (waiting || preparing) ? g.closerTurret(z) ?? local : local;
+        const ready = active?.phase === "windup" || (preparing && (big || windingUp(g, z, target)));
+        const dx = active ? aimX(active.target) - x : hit ? hit.dx : ready || waiting ? target.x - x : mx;
+        const dy = active ? aimY(active.target) - y : hit ? hit.dy : ready || waiting ? target.y - y : my;
         let footX = x,
           footY = y + (big ? S / 2 : 0);
         if (hit && !this.reduced) {

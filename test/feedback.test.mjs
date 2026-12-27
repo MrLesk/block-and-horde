@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, coord, CX, CY, gore, BAZOOKA, SPIKES } from "../src/game.ts";
+import { Game, coord, CX, CY, gore, BAZOOKA, SPIKES, TURRET } from "../src/game.ts";
 import { LASHER } from "../src/infected.ts";
 import { Bites, windingUp } from "../src/bite-effects.ts";
 import { combatEffects } from "../src/effects.ts";
@@ -28,6 +28,28 @@ test("the wind-up respects walls and protection and a confirmed lunge stays on i
   assert.equal(fx.attacker({ ...z, id: 12 }), undefined);
   fx.expire(450);
   assert.equal(fx.attacker(z), undefined);
+});
+
+test("the wind-up and swing face the turret without marking the builder as hurt", () => {
+  const g = new Game();
+  const [p] = g.w.players;
+  const z = { id: 74, x: CX + 2, y: CY, kind: 0, delay: 5, hp: 1 };
+  g.place(CX + 3, CY, TURRET, p.id);
+  const target = g.closerTurret(z);
+  assert.ok(windingUp(g, z, target));
+  g.w.zombies.push(z);
+  z.delay = 1;
+  g.horde();
+  const hit = g.events.find((e) => e.type === "turretStrike");
+  assert.deepEqual(hit, {
+    type: "turretStrike", kind: z.kind, x: coord(CX + 3), y: p.y, tx: coord(z.x), ty: p.y,
+  });
+  const fx = new Bites();
+  fx.add(hit, p.id, 100);
+  const swing = fx.attacker(z);
+  assert.equal(swing.dx, 1);
+  assert.equal(swing.who, undefined);
+  assert.equal(p.health, 100);
 });
 
 test("a confirmed lash stays visible if the attacker leaves the camera before impact", () => {
