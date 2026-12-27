@@ -57,6 +57,7 @@ export type Intent =
   | { op: "access"; id: number; via: number }
   | { op: "scores"; request: number }
   | { op: "scores-area"; request: number; rows: ResultRow[] }
+  | { op: "departure-score"; row: ResultRow }
   | { op: "scores-team"; rows: ResultRow[]; final?: Finished }
   | { op: "inspect"; request: number }
   | { op: "reading"; request: number; value: Reading }

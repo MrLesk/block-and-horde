@@ -203,6 +203,7 @@ try {
   assert.equal(await b.evaluate(() => lab.room.host), false);
   assert.deepEqual(await state(b), second);
   assert.deepEqual(await state(a), first);
+  assert.deepEqual(await a.evaluate(() => lab.room.departures.snapshot()), []);
   assert.equal(await a.locator("#teammates bdi").textContent(), "Bee");
   console.log("PASS timed-out host rejoined as the same guest with their supplies and selected weapon");
 
@@ -247,7 +248,13 @@ try {
   await view(a, "waiting");
   await click(a, "home");
   assert.equal(a.url(), home);
-  await b.waitForFunction(() => lab.room.paths.size === 0);
+  await b.waitForFunction(
+    () => lab.room.paths.size === 0 && lab.room.regions.stable && lab.room.regions.soloWorld(),
+  );
+  const left = () => b.locator("#match-board tbody tr:has(small:text-is('Left')) bdi").allTextContents();
+  assert.deepEqual(await left(), ["Alex", "P3"]);
+  await reload(b, "pause");
+  assert.deepEqual(await left(), ["Alex", "P3"]);
   if (process.argv.includes("--slow")) {
     // Let the reservation actually expire between pagehide and re-opening
     // the same address. This owner was originally the second player.

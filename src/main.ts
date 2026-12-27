@@ -201,7 +201,7 @@ const manager = () => debugRoom?.owner ?? (room?.host ? room : undefined);
 const canManage = () => !room || !!manager();
 const orders = () => !room || (!room.regions.active && room.play.host);
 const pathFor = (id: number) => room?.pathFor(id) ?? "direct";
-const labelFor = (id: number) => room?.names.label(id) || (id === own() ? "YOU" : "P" + id);
+const labelFor = (id: number, names = room?.names) => names?.label(id) || (id === own() ? "YOU" : "P" + id);
 const debugLabel = (id: number) => {
   const name = id === own() ? "YOU" : room?.names.label(id);
   return "P" + id + (id === room?.leaderId ? " HOST" : name ? " " + name : "");
@@ -218,14 +218,16 @@ function updateScores(final = false) {
   if (!game || (!final && !paused)) return;
   const ids = room ? roster : game.w.players.map((p) => p.id);
   const local = own();
+  const names = room?.departures.labels(room.names, ids);
   const values = matchRows ?? game.w.players.filter((p) => !game!.viewOnly || p.id === local).map(resultRow);
   matchBoard.update(
     ids,
     local,
-    (id) => (id === local && !room ? playerName || "YOU" : labelFor(id)),
+    (id) => (id === local && !room ? playerName || "YOU" : labelFor(id, names)),
     roles,
     values,
     final,
+    room?.departures.snapshot(),
   );
 }
 
@@ -1525,6 +1527,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
   if (seat) {
     if (seat.key) room.reclaim(seat.key);
     room.match = match = seat.match;
+    if (seat.world) room.departures.restore(seat.departures);
   } else if (asHost && game) room.match = match;
   room.splitAuthority = !__TEST__ || options.get("authority") !== "0";
   room.regions.enabled =
@@ -2386,6 +2389,7 @@ function saveForReload() {
   return keepSeat({
     ...seat,
     world,
+    departures: world ? room?.departures.snapshot() : undefined,
     ticket: soloTicket,
     exitAttempt: room ? undefined : exitAttempt,
   });

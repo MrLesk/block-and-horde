@@ -1,5 +1,6 @@
 import { Branches, CHILDREN, DIRECT_LINKS, GROUP_INPUT, InputBatch } from "./fanout.ts";
 import { checkpointHash, type World } from "./game.ts";
+import { Departures, resultRow, type Departure, type ResultRow } from "./match.ts";
 import { validMatch } from "./match-link.ts";
 import { GAME_VERSION } from "./version.ts";
 import { Repairs } from "./repairs.ts";
@@ -52,6 +53,7 @@ export type Packet =
   | { type: "pause"; value: boolean }
   | Step
   | { type: "member"; id: number; joined: boolean; path?: Path }
+  | { type: "departed"; entry: Departure }
   | {
       type: "state";
       world: World | null;
@@ -159,7 +161,15 @@ export function roomCode() {
 // Without a signal service, tabs on the same origin can still introduce each other.
 export class Room {
   code: string;
-  match?: string;
+  private matchId?: string;
+  departures = new Departures();
+  get match() {
+    return this.matchId;
+  }
+  set match(id: string | undefined) {
+    if (this.matchId !== id) this.departures = new Departures();
+    this.matchId = id;
+  }
   host: boolean;
   id = 1;
   leaderId = 1;
@@ -309,6 +319,7 @@ export class Room {
     game.started = true;
     game.sharding = game.observeAreas = true;
     game.names = this.names;
+    game.departures = this.departures;
     return game;
   }
   beginRegions() {
@@ -1079,6 +1090,9 @@ export class Room {
         this.relaySignal({ type: "release", id: s.returning });
       }
     }
+    // A vanished owner never sends a leave. Compare the old seats with
+    // the election result before transfer prunes the names and world.
+    for (const id of seats) if (id !== this.id && !this.paths.has(id)) this.rememberDeparture(id);
     this.cb.transfer?.(world ? this.participants.slice(1) : [...this.paths.keys()]);
     if (!members.length) this.resume();
     else this.migrationTimer = window.setTimeout(() => this.resume(), 6500);
@@ -1709,8 +1723,14 @@ export class Room {
       }
       return;
     }
-    if (!this.host && (msg?.type === "state" || msg?.type === "holding") && validMatch(msg.match))
+    if (!this.host && (msg?.type === "state" || msg?.type === "holding") && validMatch(msg.match)) {
       this.match = msg.match;
+      this.departures.restore(msg.departures);
+    }
+    if (!this.host && msg?.type === "departed") {
+      if (this.departures.record(msg.entry) && this.cb.paused?.()) this.cb.connection();
+      return;
+    }
     if (!this.host && msg?.type === "state" && this.authority.active) this.authority.clear();
     if (!this.host && msg?.type === "state" && this.regions.active) this.regions.reset();
     if (!this.host && (msg?.type === "pause" || msg?.type === "state")) {
@@ -1836,7 +1856,8 @@ export class Room {
   private encode(msg: Packet) {
     if (msg.type === "input") return encodeInput(msg.command);
     if (msg.type === "step") return this.encoder.encode(msg);
-    if (msg.type === "holding") return JSON.stringify({ ...msg, match: this.match });
+    if (msg.type === "holding")
+      return JSON.stringify({ ...msg, match: this.match, departures: this.departures.snapshot() });
     if (msg.type === "state") {
       this.started = true;
       if (msg.checkpoint && !msg.paused) {
@@ -1846,6 +1867,7 @@ export class Room {
       return JSON.stringify({
         ...msg,
         match: this.match,
+        departures: this.departures.snapshot(),
         world: msg.world && packWorld(msg.world),
         revision: this.revision,
       });
@@ -2075,6 +2097,21 @@ export class Room {
     this.retries.set(id, (this.retries.get(id) ?? 0) + 1);
     this.relaySignal({ type: "restart", id });
   }
+  private rememberDeparture(id: number) {
+    const player = this.cb.world?.()?.players.find((p) => p.id === id);
+    if (!player && !this.regions.directory?.seats.has(id)) return;
+    const entry = this.departures.record({
+      name: this.names.get(id),
+      row: player ? resultRow(player) : [id, 0, 0, 0],
+    });
+    if (entry) this.broadcast({ type: "departed", entry });
+  }
+  departureScore(row: ResultRow) {
+    const entry = this.departures.update(row);
+    if (!entry) return;
+    this.broadcast({ type: "departed", entry });
+    if (this.cb.paused?.()) this.cb.connection();
+  }
   drop(id: number) {
     this.placement.forget(id);
     const link = this.peers.get(id);
@@ -2114,6 +2151,7 @@ export class Room {
       }
       const name = this.names.label(id);
       const waiting = this.unready.delete(id) && this.inProgress;
+      if (this.host && !waiting) this.rememberDeparture(id);
       this.names.set(id, "");
       if (!waiting && (!this.host || (!this.regions.left(id) && !this.authority.left(id))))
         this.cb.leave(id, name);

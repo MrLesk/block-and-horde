@@ -1,7 +1,7 @@
 import { roleIcon, type Role } from "./roles.ts";
-import type { ResultRow } from "./match.ts";
+import type { Departure, ResultRow } from "./match.ts";
 
-type Entry = { id: number; name: string; role: Role; row?: ResultRow };
+type Entry = { id: number; name: string; role: Role; row?: ResultRow; left?: boolean };
 const columns = ["Player", "Kills", "Built", "Crates"] as const;
 type Column = 0 | 1 | 2 | 3;
 const pageSize = 12;
@@ -33,6 +33,7 @@ export class MatchBoard {
     role: (id: number) => Role,
     rows: ResultRow[],
     final: boolean,
+    departed: Departure[] = [],
   ) {
     if (this.frozen) return;
     this.me = me;
@@ -40,6 +41,14 @@ export class MatchBoard {
     if (final) this.page = 0;
     const scores = new Map(rows.map((row) => [row[0], row]));
     this.entries = ids.map((id) => ({ id, name: name(id), role: role(id), row: scores.get(id) }));
+    if (departed.length) {
+      // The final score can arrive just before the updated roster.
+      const active = new Set(ids);
+      for (const { row } of departed) {
+        const id = row[0];
+        if (!active.has(id)) this.entries.push({ id, name: name(id), role: "", row, left: true });
+      }
+    }
     this.draw();
   }
   mount(panel: HTMLElement) {
@@ -139,10 +148,10 @@ export class MatchBoard {
       name.textContent = e.name;
       name.title = e.name;
       holder.append(name);
-      if (mine && e.name !== "YOU") {
-        const self = document.createElement("small");
-        self.textContent = "You";
-        holder.append(self);
+      if (e.left || (mine && e.name !== "YOU")) {
+        const status = document.createElement("small");
+        status.textContent = e.left ? "Left" : "You";
+        holder.append(status);
       }
       label.append(holder);
       for (let j = 1; j <= 3; j++) {

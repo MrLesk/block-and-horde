@@ -1,4 +1,5 @@
 import { isSlot, type Slot, type World } from "./game.ts";
+import type { Departure } from "./match.ts";
 import { packWorld, unpackWorld } from "./snapshot.ts";
 import { GAME_VERSION } from "./version.ts";
 
@@ -11,6 +12,7 @@ export type ReturnSeat = {
   code?: string;
   key?: string;
   world?: World;
+  departures?: Departure[];
   ticket?: string;
   exitAttempt?: number;
   paused: boolean;
@@ -84,6 +86,7 @@ export function takeSeat(match: string, code?: string): ReturnSeat | undefined {
       match,
       code,
       world,
+      departures: world && code ? saved.departures : undefined,
       key: code ? saved.key : undefined,
       ticket: typeof saved.ticket === "string" ? saved.ticket : undefined,
       exitAttempt:

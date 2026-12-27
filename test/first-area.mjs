@@ -19,6 +19,7 @@ const abrupt = args.includes("--abrupt");
 const kit = process.env.BROWSER === "webkit";
 const errors = [];
 const tabs = new Map();
+const departed = new Set();
 const server = relay
   ? await (await import("./turn/index.mjs")).loopbackRelay()
   : await serve({ port: 0, test: true });
@@ -182,19 +183,23 @@ async function check(n) {
         (n) =>
           document.querySelectorAll("#match-board tbody tr").length === n &&
           !document.querySelector("#match-board tbody")?.textContent.includes("–"),
-        n,
+        n + departed.size,
         { timeout: 5000 },
       );
       const rows = await p.evaluate(() =>
         [...document.querySelectorAll("#match-board tbody tr")].map((tr) => [
           tr.classList.contains("mine") ? lab.room.id : Number(tr.querySelector("bdi").textContent.slice(1)),
+          tr.querySelector("small")?.textContent === "Left",
           ...[...tr.cells].slice(2).map((c) => Number(c.textContent.replaceAll(",", ""))),
         ]),
       );
+      rows.sort((a, b) => a[0] - b[0]);
+      assert.deepEqual(new Set(rows.filter((r) => r[1]).map((r) => r[0])), departed);
       assert.deepEqual(
-        rows.sort((a, b) => a[0] - b[0]).map((r) => r.slice(1)),
+        rows.filter((r) => !r[1]).map((r) => r.slice(2)),
         expected,
       );
+      if (departed.has(2)) assert.equal(rows.find((r) => r[0] === 2)[3], 6);
     }),
   );
   for (const p of parts.filter((p) => p !== main)) {
@@ -224,6 +229,7 @@ async function resume() {
 async function remove(p, drop = false) {
   const id = [...tabs].find(([, page]) => p === page)[0];
   tabs.delete(id);
+  departed.add(id);
   if (!drop) {
     await p.evaluate(() => lab.room.close());
     await p.waitForTimeout(135);
@@ -428,6 +434,7 @@ try {
     );
     assert.ok(await host.evaluate(() => lab.room.regions.allowed));
     await host.click("[data-act=restart]");
+    departed.clear();
     await live(2);
     await Promise.all(
       [...tabs.values()].map((p) =>
@@ -436,6 +443,7 @@ try {
         ),
       ),
     );
+    await check(2);
     console.log("PASS a shared loss returns everyone to the same new game");
   }
   assert.deepEqual(errors, []);

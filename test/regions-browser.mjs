@@ -1016,7 +1016,7 @@ async function runChanges(host) {
   const now = (await log(host)).score;
   assert.ok(now.wave > snap.wave || now.left + now.kills > snap.kills + snap.spawning + snap.zombies.length);
   console.log("PASS mid-wave admission increased the quota without changing ownership");
-  await pause(host, count + 1);
+  const beforeExit = await pause(host, count + 1);
   await resume(host);
   await remove(await late.evaluate(() => lab.room.id));
   await host.waitForFunction((n) => lab.room.regions.runtime?.totals?.count === n, count);
@@ -1206,6 +1206,15 @@ async function runChanges(host) {
   console.log("Reused", reused, "connection endpoints across all reassignments");
   assert.ok(reused > 0);
   const after = await pause(host, survivors);
+  const left = beforeExit.players.filter((p) => !after.players.some((current) => current.id === p.id));
+  const scores = await all((p) => p.evaluate(() => lab.room.departures.snapshot().map(({ row }) => row)));
+  for (const rows of scores) {
+    assert.equal(rows.length, left.length);
+    for (const p of left) {
+      const row = rows.find(([id]) => id === p.id);
+      assert.ok(row && row[1] >= p.kills && row[2] >= p.built && row[3] >= p.looted);
+    }
+  }
   if (wasm) {
     const replacements = await host.evaluate(() => {
       const plan = lab.room.regions.runtime.d.layout;
