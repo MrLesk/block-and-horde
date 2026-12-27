@@ -88,7 +88,7 @@ async function desktop() {
   const classic = await open({ classic: true });
   await classic.keyboard.press("7");
   assert.equal(await classic.locator("#item").textContent(), "Barricade");
-  assert.equal(await classic.locator("#amount").textContent(), "24 left");
+  assert.equal(await classic.locator("#amount").textContent(), equipment[BARRICADE].capacity + " left");
   assert.equal(await classic.locator("#action-head").count(), 0);
   await checkLookupTarget(classic, '#slots button[aria-pressed="true"] span');
   const item = await center(classic, "#item");
@@ -160,10 +160,13 @@ async function desktop() {
   await selected(p, "Spike wall");
   const spot = await tileAt(p, 3, 2);
   await p.mouse.click(spot.x, spot.y);
-  await placed(p, SPIKES, 3);
-  assert.equal(await p.textContent('.tool[data-tool="2"] .tool-count'), "24");
-  assert.equal(await p.textContent('.tool[data-tool="6"] .tool-count'), "3");
   const spikes = equipment[SPIKES].capacity - 1;
+  await placed(p, SPIKES, spikes);
+  assert.equal(
+    await p.textContent('.tool[data-tool="2"] .tool-count'),
+    String(equipment[BARRICADE].capacity),
+  );
+  assert.equal(await p.textContent('.tool[data-tool="6"] .tool-count'), String(spikes));
   assert.equal((await player(p)).spikes, spikes);
   await press("m");
   await press("2");
@@ -309,11 +312,11 @@ async function mobile() {
   }
   await tap("button[data-group=Build]");
   await checkArrows("Build");
-  assert.equal(await p.textContent("#amount"), "24 left");
+  assert.equal(await p.textContent("#amount"), equipment[BARRICADE].capacity + " left");
   assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next build tool");
   await tap("#tool-next");
   await selected(p, "Fortified wall");
-  assert.equal(await p.textContent("#amount"), "6 left");
+  assert.equal(await p.textContent("#amount"), equipment[FORTIFIED].capacity + " left");
   await tap("#tool-prev");
   await selected(p, "Barricade");
   await tap("#attack");
@@ -338,13 +341,16 @@ async function mobile() {
   await placed(p, BARRICADE, barricades - 1);
   await selected(p, "Barricade");
   await tap("#picker");
-  assert.equal(await p.textContent('#tool-wheel .tool[data-tool="2"] .tool-count'), "23");
-  assert.equal(await p.textContent('#tool-wheel .tool[data-tool="3"] .tool-count'), "6");
+  assert.equal(await p.textContent('#tool-wheel .tool[data-tool="2"] .tool-count'), String(barricades - 1));
+  assert.equal(
+    await p.textContent('#tool-wheel .tool[data-tool="3"] .tool-count'),
+    String(equipment[FORTIFIED].capacity),
+  );
   await tap('.tool[data-tool="' + SPIKES + '"]');
   await selected(p, "Spike wall");
   const { x, y } = await tileAt(p, 2, 2);
   await p.touchscreen.tap(x, y);
-  await placed(p, SPIKES, 3);
+  await placed(p, SPIKES, equipment[SPIKES].capacity - 1);
   const before = await player(p);
   await tap("button[data-group=Map]");
   await checkArrows("Map");
@@ -446,7 +452,7 @@ async function mobile() {
   assert.equal(await p.locator("#amount.low").count(), 0);
   await tap("#tool-next");
   await selected(p, "Fortified wall");
-  assert.equal(await p.textContent("#amount"), "6 left");
+  assert.equal(await p.textContent("#amount"), equipment[FORTIFIED].capacity + " left");
   await p.close();
   console.log("Touch arrows, wheels, six layouts, empty supplies, salvage, placement and markers passed");
 }
@@ -492,7 +498,7 @@ async function gamepad() {
   await input([6]);
   await selected(p, "Fortified wall");
   await input([6, 7]);
-  await placed(p, FORTIFIED, 5);
+  await placed(p, FORTIFIED, equipment[FORTIFIED].capacity - 1);
   assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
   await input([7]);
   await selected(p, "Sniper");

@@ -127,7 +127,7 @@ test("the camp arithmetic, join example and placement scores follow the game rul
   );
   assert.equal(CRATE_HEALTH, 25);
   const gear = Object.fromEntries(equipment.map((e) => [e.name, e]));
-  assert.deepEqual([gear.Barricade.capacity, gear.Uzi.capacity, gear.Grenade.capacity], [24, 60, 3]);
+  assert.deepEqual([gear.Barricade.capacity, gear.Uzi.capacity, gear.Grenade.capacity], [16, 60, 3]);
   assert.deepEqual(
     ["Shotgun", "Spike wall", "Bazooka", "Blast wall"].map((key) => gear[key].after),
     [1, 2, 3, 4],

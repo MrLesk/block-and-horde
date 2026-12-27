@@ -264,7 +264,7 @@ test("all four defenses fit side by side, restore and change one tile at a time"
     g.build(p, action);
     verify(g);
   }
-  assert.deepEqual(counts(p), [23, 5, 3, 1]);
+  assert.deepEqual(counts(p), [15, 11, 7, 3]);
   const copy = new Game([], 0, structuredClone(g.w));
   const [builder] = copy.w.players;
   const [barricade, steel, spikes, blast] = copy.w.walls;
@@ -279,7 +279,7 @@ test("all four defenses fit side by side, restore and change one tile at a time"
   copy.build(builder, { ...actions[1], action: 2 });
   assert.equal(copy.barriers[wallCell(steel)], undefined);
   assert.deepEqual(copy.w.walls, [barricade, spikes, blast]);
-  assert.deepEqual(counts(builder), [23, 5, 3, 1]);
+  assert.deepEqual(counts(builder), [15, 11, 7, 3]);
   assert.equal(copy.plan(builder, actions[1]).error, undefined);
   verify(copy);
 });
@@ -1134,7 +1134,7 @@ test("a spike wall takes wear, hurts its attacker once and credits its builder",
   g.step({ 1: cmd });
   assert.equal(wall.hp, equipment[SPIKES].hp);
   g.step({ 1: { ...cmd, action: 2 } });
-  assert.deepEqual(counts(p), [24, 6, 3, 2]);
+  assert.deepEqual(counts(p), [16, 12, 7, 4]);
   verify(g);
 });
 
@@ -1370,12 +1370,12 @@ test("each player refills unlocked defenses independently up to the limit for ea
   const g = new Game([1, 2]);
   clear(g);
   const [a, b] = g.w.players;
-  assert.deepEqual(counts(a), [24, 6, 4, 2]);
+  assert.deepEqual(counts(a), [16, 12, 8, 4]);
   assert.deepEqual(counts(b), counts(a));
   for (const kind of defenseSlots) b[equipment[kind].stock] = 0;
   a.barricades--;
   g.step({});
-  assert.deepEqual(counts(a), [24, 6, 4, 2]);
+  assert.deepEqual(counts(a), [16, 12, 8, 4]);
   assert.deepEqual(counts(b), [6, 2, 0, 0]);
   clear(g);
   g.w.wave = 5;
@@ -1383,10 +1383,10 @@ test("each player refills unlocked defenses independently up to the limit for ea
   assert.deepEqual(counts(b), [12, 4, 1, 1]);
   g.leave(2);
   g.addPlayer(3);
-  assert.deepEqual(counts(g.w.players[1]), [24, 6, 4, 2]);
+  assert.deepEqual(counts(g.w.players[1]), [16, 12, 8, 4]);
 });
 
-test("each ten kills earn only the killer a barricade, up to 24", () => {
+test("each ten kills earn only the killer a barricade, up to 16", () => {
   const g = new Game([1, 2]);
   clear(g);
   const [a, b] = g.w.players;
@@ -1396,10 +1396,10 @@ test("each ten kills earn only the killer a barricade, up to 24", () => {
     if (i === 6) g.build(a, { ...idle(), slot: BARRICADE, ax: -3 * S, action: 1 });
     zombie(g, CX + 4, CY);
     g.damageZombie(g.w.zombies.pop(), 1, a);
-    assert.equal(a.barricades, i >= 6 && i < 10 ? 23 : 24);
+    assert.equal(a.barricades, i >= 6 && i < 10 ? 15 : 16);
   }
-  assert.deepEqual(counts(a), [24, 0, 0, 0]);
-  assert.deepEqual(counts(b), [0, 6, 4, 2]);
+  assert.deepEqual(counts(a), [16, 0, 0, 0]);
+  assert.deepEqual(counts(b), [0, 12, 8, 4]);
 });
 test("repair is open to everyone but salvage belongs to the builder", () => {
   const g = new Game([1, 2]);
@@ -1412,12 +1412,12 @@ test("repair is open to everyone but salvage belongs to the builder", () => {
   wall.hp -= 50;
   g.build(b, other);
   assert.equal(wall.hp, WALL_HP);
-  assert.deepEqual([a.barricades, b.barricades], [23, 23]);
+  assert.deepEqual([a.barricades, b.barricades], [15, 15]);
   g.build(b, { ...other, action: 2 });
   assert.equal(g.events.at(-1).msg, "Only the builder can salvage");
   assert.deepEqual(g.w.walls, [wall]);
   g.build(a, { ...build, action: 2 });
-  assert.deepEqual([a.barricades, b.barricades], [24, 23]);
+  assert.deepEqual([a.barricades, b.barricades], [16, 15]);
   assert.equal(g.w.walls.length, 0);
 });
 
@@ -1561,7 +1561,7 @@ test("a gold crate restocks each unlocked defense even when ammo and health are 
   for (const [wave, expected] of [
     [1, [6, 2, 0, 0]],
     [3, [12, 4, 1, 0]],
-    [5, [18, 6, 2, 1]],
+    [5, [16, 6, 2, 1]],
   ]) {
     w.wave = wave;
     w.crates.push({ x: p.x + S, y: p.y, end: w.tick + CRATE_TICKS });

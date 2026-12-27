@@ -9,7 +9,20 @@ import { checkCrowns } from "./crowns.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
-import { BARRICADE, BAZOOKA, COLS, CX, S, coord, equipment } from "../src/game.ts";
+import {
+  BARRICADE,
+  BAZOOKA,
+  BLAST_WALL,
+  COLS,
+  CX,
+  FORTIFIED,
+  S,
+  SPIKES,
+  coord,
+  equipment,
+} from "../src/game.ts";
+
+const defenseLeft = (kind, spent = 0) => equipment[kind].capacity - spent + " left";
 
 const server = await serve({ port: 0, test: "previous" });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -58,9 +71,15 @@ try {
   assert.equal(await file.locator("#notice small").textContent(), "Build barricades!");
   assert.ok(await file.locator("#skip").isHidden());
   await file.keyboard.press("b");
-  assert.equal(await file.locator("#amount").textContent(), "24 left");
-  assert.equal(await file.locator('.tool[data-tool="2"] .tool-count').textContent(), "24");
-  assert.equal(await file.locator('.tool[data-tool="3"] .tool-count').textContent(), "6");
+  assert.equal(await file.locator("#amount").textContent(), defenseLeft(BARRICADE));
+  assert.equal(
+    await file.locator('.tool[data-tool="2"] .tool-count').textContent(),
+    String(equipment[BARRICADE].capacity),
+  );
+  assert.equal(
+    await file.locator('.tool[data-tool="3"] .tool-count').textContent(),
+    String(equipment[FORTIFIED].capacity),
+  );
   await file.keyboard.press("b");
   await file.keyboard.down("Space");
   await file.waitForFunction(() => Number(document.getElementById("kills").innerText) > 0, null, {
@@ -190,15 +209,15 @@ try {
   await a.keyboard.press("1");
   await a.keyboard.press("b");
   await a.keyboard.press("2");
-  await selected(a, "Fortified wall", "6 left");
+  await selected(a, "Fortified wall", defenseLeft(FORTIFIED));
   await a.mouse.wheel(0, -100);
-  await selected(a, "Barricade", "24 left");
+  await selected(a, "Barricade", defenseLeft(BARRICADE));
   await a.mouse.wheel(0, 100);
-  await selected(a, "Fortified wall", "6 left");
+  await selected(a, "Fortified wall", defenseLeft(FORTIFIED));
   await a.mouse.wheel(0, 100);
   await selected(a, "Salvage", "Recover");
   await a.mouse.wheel(0, 100);
-  await selected(a, "Barricade", "24 left");
+  await selected(a, "Barricade", defenseLeft(BARRICADE));
   await a.keyboard.press("b");
   await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketLeft");
@@ -229,7 +248,7 @@ try {
   await a.keyboard.press("BracketLeft");
   await selected(a, "Uzi", "59 / 60");
   await a.keyboard.press("b");
-  await selected(a, "Barricade", "24 left");
+  await selected(a, "Barricade", defenseLeft(BARRICADE));
   await a.keyboard.press("KeyB");
   await selected(a, "Uzi", "59 / 60");
   await a.locator('.tool[data-tool="0"]').click();
@@ -252,11 +271,11 @@ try {
     1,
   );
   await a.keyboard.press("KeyE");
-  await selected(a, "Barricade", "23 left");
+  await selected(a, "Barricade", defenseLeft(BARRICADE, 1));
   assert.equal(await a.evaluate(() => lab.game.w.players[0].barricades), equipment[BARRICADE].capacity - 1);
   await a.keyboard.press("KeyX");
   await a.waitForFunction((n) => lab.game.w.players[0].barricades === n, equipment[BARRICADE].capacity);
-  await selected(a, "Barricade", "24 left");
+  await selected(a, "Barricade", defenseLeft(BARRICADE));
   await a.keyboard.press("Escape");
   await a.keyboard.press("Escape");
   await view(a, "pause");
@@ -545,7 +564,7 @@ try {
   await selected(b, "Bazooka", "4 / 5");
   await b.keyboard.press("b");
   await b.keyboard.press("3");
-  await selected(b, "Spike wall", "4 left");
+  await selected(b, "Spike wall", defenseLeft(SPIKES));
   await b.keyboard.press("KeyF");
   await selected(b, "Bazooka", "4 / 5");
   await b.keyboard.press("7");
@@ -601,12 +620,15 @@ try {
     (n) => lab.game.w.players[0].barricades === n,
     equipment[BARRICADE].capacity - 1,
   );
-  await selected(touch, "Barricade", "23 left");
+  await selected(touch, "Barricade", defenseLeft(BARRICADE, 1));
   await pickTool(touch, 3);
-  await selected(touch, "Fortified wall", "6 left");
+  await selected(touch, "Fortified wall", defenseLeft(FORTIFIED));
   await touch.touchscreen.tap(260, 422);
-  await selected(touch, "Fortified wall", "5 left");
-  assert.equal(await touch.evaluate(() => lab.game.w.players[0].barricades), 23);
+  await selected(touch, "Fortified wall", defenseLeft(FORTIFIED, 1));
+  assert.equal(
+    await touch.evaluate(() => lab.game.w.players[0].barricades),
+    equipment[BARRICADE].capacity - 1,
+  );
   // Fast forward to a real wave-clear event, then use the touch reward and wall.
   await touch.evaluate(() => {
     const g = lab.game;
@@ -616,19 +638,19 @@ try {
     g.crowd.fill(0);
   });
   await touch.locator("#unlock").tap();
-  await selected(touch, "Blast wall", "2 left");
+  await selected(touch, "Blast wall", defenseLeft(BLAST_WALL));
   await touch.touchscreen.tap(130, 422);
   await touch.waitForFunction(() => lab.game.w.walls.some((wall) => wall.kind === 8));
-  await selected(touch, "Blast wall", "1 left");
+  await selected(touch, "Blast wall", defenseLeft(BLAST_WALL, 1));
   assert.deepEqual(
     await touch.evaluate(() => {
       const { barricades, fortified, spikes, blastWalls } = lab.game.w.players[0];
       return [barricades, fortified, spikes, blastWalls];
     }),
-    [24, 6, 4, 1],
+    [16, 12, 8, 3],
   );
   await pickTool(touch, 6);
-  await selected(touch, "Spike wall", "4 left");
+  await selected(touch, "Spike wall", defenseLeft(SPIKES));
   await pickTool(touch, 7);
   await selected(touch, "Bazooka", "5 / 5");
   // Keep the only zombie close on the left. Firing elsewhere must never turn

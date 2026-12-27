@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { S, COLS, CX, CY, equipment, BARRICADE } from "../src/game.ts";
+import { S, COLS, CX, CY, equipment, BARRICADE, FORTIFIED } from "../src/game.ts";
 
 // Use the rendered canvas bounds, including the portrait camera crop.
 export function tileAt(page, x, y) {
@@ -62,14 +62,15 @@ export async function desktopRows(page) {
   await page.keyboard.press("2");
   const target = await tileAt(page, 2, 2);
   await page.mouse.click(target.x, target.y);
-  await page.waitForFunction(() => lab.game.w.players[0].fortified === 5);
+  const fortified = equipment[FORTIFIED].capacity;
+  await page.waitForFunction((n) => lab.game.w.players[0].fortified === n, fortified - 1);
   await page.evaluate(() => (lab.game.w.walls.at(-1).hp = 1));
   await page.keyboard.press("1");
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Repair");
   assert.equal(await page.locator("#item").textContent(), "Fortified wall");
-  assert.equal(await page.locator("#amount").textContent(), "5 left");
+  assert.equal(await page.locator("#amount").textContent(), fortified - 1 + " left");
   await page.mouse.click(target.x, target.y);
-  await page.waitForFunction(() => lab.game.w.players[0].fortified === 4);
+  await page.waitForFunction((n) => lab.game.w.players[0].fortified === n, fortified - 2);
   assert.equal(await page.evaluate(() => lab.game.w.players[0].barricades), capacity - 11);
   assert.equal(await page.evaluate(() => lab.game.w.walls.at(-1).hp), 1000);
   await page.waitForFunction(() => document.getElementById("resource").textContent === "Build");

@@ -100,7 +100,7 @@ function camp(caption) {
       "build",
       "Build",
       "A team of three finishes the perimeter. A green outline shows the next barricade.",
-      "Each player starts with 24 barricades and 6 fortified walls. The green outline shows where the next block will go.",
+      "Each player starts with 16 barricades and 12 fortified walls. The green outline shows where the next block will go.",
     ],
     ["siege", "Defend", "Three friends in a camp under attack, with a supply crate outside.", caption],
     [

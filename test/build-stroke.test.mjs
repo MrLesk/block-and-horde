@@ -37,7 +37,7 @@ test("one player can build a full 7 by 7 perimeter while the first wave approach
     stroke.extend(point(3, side));
     stroke.end();
     assert.equal(paint(game, stroke).length, 7);
-    stroke.begin(BARRICADE, point(side, -2));
+    stroke.begin(FORTIFIED, point(side, -2));
     stroke.extend(point(side, 2));
     stroke.end();
     assert.equal(paint(game, stroke).length, 5);
@@ -45,7 +45,8 @@ test("one player can build a full 7 by 7 perimeter while the first wave approach
   assert.equal(game.w.wave, 1);
   assert.equal(game.w.intermission, 0);
   assert.equal(player.built, 24);
-  assert.equal(player.barricades, 0);
+  assert.equal(player.barricades, 2);
+  assert.equal(player.fortified, 2);
 });
 
 test("fast swipes fill each tile once, including corners, before and after release", () => {

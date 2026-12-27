@@ -53,7 +53,7 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       if (t === 7) p.fuel = 89;
       if (t === 8) p.rounds = 0;
       if (t === 9) p.rounds = 11;
-      if (t === 10) Object.assign(p, { barricades: 23, fortified: 5, spikes: 2, blastWalls: 1 });
+      if (t === 10) Object.assign(p, { barricades: 15, fortified: 11, spikes: 7, blastWalls: 3 });
       if (t === 11) Object.assign(p, { barricades: 0, fortified: 0, spikes: 0, blastWalls: 0 });
       if (t === 45 && p.id === 7) {
         p.health = 0;
