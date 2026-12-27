@@ -1,8 +1,8 @@
 import { openingPack, wavePace } from "../wave-budget.ts";
 import { COLOSSUS, zombieKind } from "../infected.ts";
-import { ACTIVE_LIMIT, terrain, waveBudget, type Player, type World } from "../game.ts";
+import { ACTIVE_LIMIT, COLS, ROWS, terrain, waveBudget, type World } from "../game.ts";
 import { mix } from "../areas.ts";
-import { entrances, SAFE_DISTANCE, spawnChoices } from "../spawn.ts";
+import { SAFE_DISTANCE, spawnChoices } from "../spawn.ts";
 import type { Directory } from "./layout.ts";
 import {
   distribute,
@@ -74,7 +74,7 @@ export class Waves {
     const b = this.post.data.ledger!;
     if (fresh) b.ordinal = 0;
     b.goal += total;
-    const shares = distribute(total, this.d.edgeCounts);
+    const shares = distribute(total, this.d.sizes);
     for (let i = 0; i < this.n; i++) {
       const count = shares[i];
       this.post.post(i, { k: "budget", wave, peak, next: b.nextId, count, ordinal: b.ordinal, fresh });
@@ -139,7 +139,7 @@ export class Waves {
       w.wave = b.wave;
       m.ids = [];
       m.clearance = m.blocked = 0;
-      m.cap = distribute(ACTIVE_LIMIT, this.d.edgeCounts)[this.post.area];
+      m.cap = distribute(ACTIVE_LIMIT, this.d.sizes)[this.post.area];
       m.opening = Math.min(
         b.count,
         Math.ceil((openingPack(w.wave, b.peak) * b.count) / waveBudget(w.wave, b.peak)),
@@ -212,13 +212,13 @@ export class Waves {
 // Above this size the arena is crowded enough to need smaller bursts.
 const DENSE_TEAM = 160;
 
-// Only the outside of the map admits new zombies. Transferred tickets
-// keep their global IDs and ordinals, even when a region has no free edge.
+// An area outside the spawn band can pass its tickets to one inside it.
+// Transfers keep their global IDs, ordinals and share of the active cap.
 export function spawn(
   w: World,
   post: Mail,
   d: Directory,
-  targets: Player[],
+  targets: number[],
   crowd: Int32Array,
   blocked: unknown[],
   space: number[],
@@ -226,7 +226,6 @@ export function spawn(
   place: (cell: number, id: number, ordinal: number, kind: number) => void,
 ) {
   const m = post.data;
-  if (--w.countdown > 0) return;
   const { batch: packSize, interval } = wavePace(w.wave);
   // Large groups spend their share in smaller, more frequent batches.
   // This also spreads pathfinding and visual changes over more steps.
@@ -234,25 +233,25 @@ export function spawn(
   const cadence = crowded ? 3 : interval;
   w.countdown = cadence;
   const areas = d.layout.regions.length;
-  // A sparse perimeter can hold most of the vacant slots. Scale its
+  if (!w.spawning && areas === 1) return;
+  // A sparse region can hold most of the vacant slots. Scale its
   // rate by its share of the capacity. The global active cap stays exact.
   const share = (w.peak * packSize * cadence) / interval;
   const rate = Math.max(
-    Math.ceil((share * d.edgeCounts[post.area]) / entrances.single.length),
+    Math.ceil((share * d.sizes[post.area]) / (COLS * ROWS)),
     Math.ceil(m.cap * Math.min(1, (share * (crowded ? 2 : 1)) / ACTIVE_LIMIT)),
   );
   const preferred = crowded
     ? Math.max(3, SAFE_DISTANCE - Math.round(Math.log2(w.peak / DENSE_TEAM) * 2.5))
     : SAFE_DISTANCE;
   const batch = Math.min(w.spawning, m.opening || rate, m.cap);
-  m.opening = 0;
   // Advertise open entrances even when no ticket is available here.
   const choices = spawnChoices(
-    d.entrances[post.area],
     targets,
     w.peak,
     (i) => !crowd[i] && !terrain[i] && !blocked[i] && m.holds[i] === undefined,
     random,
+    d.layout.regions[post.area],
   );
   m.clearance = choices.clearance;
   // Prefer the safest reporting area and spread ties across its actual
@@ -263,13 +262,13 @@ export function spawn(
       weight = 0;
     const seed = mix((m.ids[0]?.[0] ?? 0) ^ w.tick ^ Math.imul(post.area, 0x45d9f3b));
     for (let i = 0; i < space.length; i++) {
-      const rank = Math.min(preferred, space[i] & 15);
-      if (i === post.area || !d.edgeCounts[i] || rank < best || !test(space[i])) continue;
+      const rank = space[i] & 15;
+      if (i === post.area || rank < best || !test(space[i])) continue;
       if (rank > best) {
         weight = 0;
         best = rank;
       }
-      const n = d.edgeCounts[i];
+      const n = d.sizes[i];
       weight += n;
       if (mix(seed ^ Math.imul(i + 1, 0x9e3779b1)) % weight < n) winner = i;
     }
@@ -312,36 +311,36 @@ export function spawn(
     if (to >= 0) redirect(to);
     return;
   }
+  // Keep the opening pack while waiting for the first reports from the
+  // other owners. Only the edge fallback needs to wait for these hints.
+  if (areas > 1 && m.clearance <= SAFE_DISTANCE && !space.some((v) => v & 15) && ++m.blocked < 2) return;
+  m.opening = 0;
   for (let n = 0; n < batch; n++) {
     const ticket = m.ids[0],
       hops = ticket[3];
+    // Give areas with a safe approach priority over the perimeter. If
+    // nobody can offer one, fall back to the safest open stretch of edge.
+    if (m.clearance <= SAFE_DISTANCE) {
+      const to = destination((s) => (s & 15) > m.clearance);
+      if (to >= 0 && (!m.clearance || hops < Math.min(3, areas - 1))) {
+        redirect(to);
+        break;
+      }
+      if (!m.clearance) break;
+    }
     let kind = zombieKind(w.wave, ticket[1]);
     let i = kind === COLOSSUS ? choices.giant(preferred) : -1;
     if (i < 0) {
-      // Give a giant a chance on every other edge before falling back to a Brute.
+      // Try other owners before replacing a giant that has no 2x2 opening.
       if (kind === COLOSSUS && hops < areas - 1) {
-        let next = (post.area + 1) % areas;
-        while (next !== post.area && !d.edgeCounts[next]) next = (next + 1) % areas;
-        if (next !== post.area) {
-          redirect(next, true);
-          break;
-        }
-      }
-      if (m.clearance < preferred) {
-        const to = destination((s) => (s & 15) > m.clearance);
-        if (to >= 0 && (!m.clearance || hops < Math.min(3, areas - 1))) {
-          redirect(to);
-          break;
-        }
-        // A full perimeter is temporary. Keep the ticket here until an
-        // entrance opens, and allow time for distant hints before spawning close.
-        if (!m.clearance || (!space.some((v) => v & 15) && ++m.blocked < 2)) break;
+        redirect((post.area + 1) % areas, true);
+        break;
       }
       if (kind === COLOSSUS) kind = 2;
       i = choices.single();
-      m.clearance = choices.clearance;
     }
     place(i, ticket[0]++, ticket[1]++, kind);
+    m.clearance = choices.clearance;
     w.spawned++;
     m.cap--;
     if (!--ticket[2]) m.ids.shift();

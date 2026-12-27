@@ -44,6 +44,7 @@ import { Waves, spawn } from "./waves.ts";
 import {
   Mail,
   tile,
+  occupiedPlayerTiles,
   pixelTile,
   tileCenter,
   type Action,
@@ -59,6 +60,8 @@ export type Fringe = {
   zombies: Zombie[];
   crates: Crate[];
   focus: number[];
+  // Null until every nearby owner reports its first committed positions.
+  spawnTiles?: ReadonlyMap<number, number[]> | null;
   space?: number[];
 };
 export const emptyFringe = (): Fringe => ({ players: [], zombies: [], crates: [], focus: [] });
@@ -741,17 +744,21 @@ export class Sector extends Game {
     this.mail.flush(this.apply);
     if (w.wave && !w.intermission) {
       const targets = this.targets();
-      spawn(
-        w,
-        this.mail,
-        this.d,
-        targets,
-        this.crowd,
-        this.barriers,
-        fringe.space ?? [],
-        (n) => this.random(n),
-        (i, id, ordinal, kind) => this.spawnAt(i, id, ordinal, kind),
-      );
+      if (fringe.spawnTiles !== null && --w.countdown <= 0) {
+        const tiles = occupiedPlayerTiles(fringe.spawnTiles ? w.players : targets, m);
+        if (fringe.spawnTiles) for (const nearby of fringe.spawnTiles.values()) tiles.push(...nearby);
+        spawn(
+          w,
+          this.mail,
+          this.d,
+          tiles,
+          this.crowd,
+          this.barriers,
+          fringe.space ?? [],
+          (n) => this.random(n),
+          (i, id, ordinal, kind) => this.spawnAt(i, id, ordinal, kind),
+        );
+      }
       // Finish a committed lane even if its target leaves the area.
       if (w.zombies.length && (targets.length || w.zombies.some((z) => z.charge))) {
         this.horde(undefined, targets);

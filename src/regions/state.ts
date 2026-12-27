@@ -148,8 +148,17 @@ export type Copy = { w: World; m: Data };
 export const tile = (x: number, y: number) => x + COLS * y;
 export const pixelTile = (x: number, y: number) => tile(grid(x), grid(y));
 export const tileCenter = (i: number) => ({ x: coord(i % COLS), y: coord(Math.floor(i / COLS)) });
-// The low four bits are the best available spawn distance, capped
-// at ten. The next two indicate pending spawns and free active slots.
+
+export function occupiedPlayerTiles(players: Player[], m: Data) {
+  const tiles = new Set<number>();
+  for (const p of players) if (p.health) tiles.add(pixelTile(p.x, p.y));
+  // Keep the last tile protected until the next area accepts the player.
+  for (const i in m.holds) if (m.holds[i] < 0) tiles.add(+i);
+  return [...tiles];
+}
+
+// The low four bits report edge clearance up to ten, or eleven for a
+// preferred spawn. The next two indicate pending spawns and free slots.
 export const TICKETS = 16,
   SLOTS = 32,
   MAX_HINT = 63;
@@ -206,8 +215,8 @@ export function splitWorld(w: World, d: Directory): Copy[] {
   const { regions } = d.layout;
   const starts: NumberMap = {};
   for (const p of w.players) starts[p.id] = d.player(p);
-  const caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), d.edgeCounts);
-  const quotas = distribute(w.spawning, d.edgeCounts);
+  const caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), d.sizes);
+  const quotas = distribute(w.spawning, d.sizes);
   let next = w.nextId,
     ordinal = w.spawned;
   const { pendingSpawns, ...base } = w;

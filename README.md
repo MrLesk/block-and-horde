@@ -26,7 +26,7 @@
     <td align="center" width="33%">
       <img src="docs/article/build.png" alt="Three players building barricades at the crossroads" width="100%" /><br />
       <strong>1. Fortify the crossroads</strong><br />
-      <sub>Build while the horde walks in from the edges of the map.</sub>
+      <sub>Build barricades while the horde approaches.</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/article/siege.png" alt="Players fighting a surrounding zombie siege with blasts and a gold crate" width="100%" /><br />
@@ -130,7 +130,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
-- **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking in from the map edges. Use the approach to build barricades and repair your camp.
+- **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.
 - **Personal defenses** — Start with **16 barricades** and **12 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
 - **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **one wave’s refill of each unlocked defense** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
@@ -191,7 +191,7 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 
 ## Zombie waves
 
-Zombies enter from all four map edges. They keep their normal speed the entire way. The outermost row stays clear of defenses. You can build one tile in. If the edge is full, the rest wait for a free spot. Each type keeps its stats throughout the run. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
+Zombies normally appear 26–32 tiles from the nearest living player. When players cover the map or the approach is blocked, the horde enters from the safest open stretches of the map edges. Zombies walk at their normal speed. The outermost row stays clear of defenses. You can build one tile in. Each type keeps its stats throughout the run. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
 
 | | Zombie | Wave | HP | Bite | Wall dmg | Speed (tiles/s) | Crate % | Behavior |
 | :---: | --- | :---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -261,7 +261,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v30**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v31**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

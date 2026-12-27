@@ -10,7 +10,7 @@ We had a place to host **Block & Horde** and a way to introduce browsers to each
 
 ## Build while the zombies approach
 
-You and two friends land at a crossroads with a few wooden walls. You each start with 16 barricades and 12 fortified walls. Each one fills a square. The first zombies are already walking in from the edges of the map. You can build as they approach.
+You and two friends land at a crossroads with a few wooden walls. You each start with 16 barricades and 12 fortified walls. Each one fills a square. The first zombies are already walking toward you. You can build as they approach.
 
 I wanted the players to shape the battlefield. The first decision is whether to close the gap in the camp or leave an escape route.
 
@@ -338,4 +338,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 30 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 31 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

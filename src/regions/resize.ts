@@ -411,7 +411,7 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
   if (growing && index >= 0) {
     const right = Number(area === other);
     w = divide(w, r);
-    const sizes = [d.edgeCounts[keep], d.edgeCounts[other]];
+    const sizes = [d.sizes[keep], d.sizes[other]];
     ids = cutTickets(ids, distribute(part.w.spawning, sizes)[0], !!right);
     opening = distribute(opening, sizes)[right];
     if (right) w = { ...w, seed: mix(w.seed ^ area), spawned: 0 };
@@ -420,7 +420,7 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
     ids = ids.concat(donor.m.ids);
     opening += donor.m.opening;
   }
-  const cap = distribute(change.free, d.edgeCounts)[area];
+  const cap = distribute(change.free, d.sizes)[area];
   const m: Data = {
     seen: {},
     sent: {},

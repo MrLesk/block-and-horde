@@ -59,7 +59,9 @@ test("one area runs combat and renders the same type of view at every room size"
       regions: 1,
       edit(w) {
         const g = new Game([], 0, w);
-        for (let t = 0; t < 35 * HZ; t++) g.step({});
+        // Let the first Walkers approach, then hand the live fight to the area.
+        for (let t = 0; t < 12 * HZ; t++) g.step({});
+        assert.ok(!w.over && w.kills === 0);
       },
     });
     for (let i = 0; i < 100; i++) lab.play(() => ({ ...idle(), fire: 2 }));

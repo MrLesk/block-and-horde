@@ -14,7 +14,7 @@ npm run bench:balance -- --against=tmp/reference.json --out=tmp/candidate.json -
 
 The [earlier measurements](benchmarks/balance.json) predate single-square defenses. The current players react to Colossus charges. Record a fresh reference with the same strategies on both builds before comparing them.
 
-The [test](../test/balance.mjs) starts a new game with the normal opening camp, ammo and defense supplies. It includes the full walk from the edge of the map. Wave one starts immediately and the next wave starts as soon as the previous one clears. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
+The [test](../test/balance.mjs) starts a new game with the normal opening camp, ammo and defense supplies. It includes the time zombies take to reach the camp. Wave one starts immediately and the next wave starts as soon as the previous one clears. The only player actions are normal commands. The comparison checks that both runs use the same test code, players, strategies, seeds and time limits. A seed fixes the starting sequence of random choices. Different tactics can change what happens later.
 
 | Strategy | What the players do |
 | --- | --- |
@@ -32,15 +32,17 @@ The player collecting crates looks for one within 16 cells when the boost has a 
 
 The default comparison uses one, two and four players with seeds 1, 42 and 12345. Each team stops on defeat, after 18 clears or after 180 seconds in one wave. A timeout counts only the waves already cleared. The time limit belongs to the test. Real matches are endless.
 
-## Continuous waves from the map edge
+## Continuous waves around the team
 
 Wave one starts on the first step. Each new horde starts walking in as soon as the previous fight ends. Players can use that travel time to build. The reminder lasts 2.6 seconds and never stops play.
 
-Across seeds 1 through 20, a solo player who stood at camp and held Space with the starting pistol fired the first shot after **31.5 to 32.7 seconds**. Wave two started after **53.3 to 58.0 seconds**. Going out to meet the horde shortens that wait.
+Zombies usually start 26–32 tiles from the closest living player. Diagonal steps count as one tile. Once at least three quarters of an area lies within 32 tiles of a player, it stops spawning zombies inland. This keeps mobs out of the gaps between evenly spaced players. If no area has a preferred spot, zombies use the safest open map edges. They wait for other zombies to move before reusing a full lane.
 
-All 81 runs with the new defense limits finished without a timeout. With the pistol alone, the solo player cleared an average of 4.3 waves. Adding a camp raised that to 6.7. With the full kit, the same comparison went from 9.7 to 10.7 waves.
+Across seeds 1 through 20, a solo player who stood at camp and held Space with the starting pistol fired the first shot after **10.2 to 11.7 seconds**. Wave two started after **28.0 to 29.1 seconds**. Going out to meet the horde shortens that wait.
 
-## Earlier results before edge spawns
+All 81 runs finished without a timeout. With the pistol alone, the solo player cleared an average of 2.3 waves. Adding a camp raised that to 6.7. With the full kit, the same comparison went from 9.3 to 10.7 waves.
+
+## Earlier results before continuous waves
 
 The table shows mean waves **cleared**. A player who loses on wave four cleared three waves. Each cell compares the [previous game](benchmarks/balance-before.json) with the [updated game](benchmarks/balance.json) across three seeds.
 

@@ -3,7 +3,8 @@ import { combatEffects } from "../effects.ts";
 import { InputBuffer } from "../input-buffer.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { encodeInput, decodeInput, type Sample } from "../wire.ts";
-import { requiredSaves, type Directory } from "./layout.ts";
+import { intersects, requiredSaves, type Directory } from "./layout.ts";
+import { SPAWN_MAX } from "../spawn.ts";
 import { Reader, Writer } from "./codec.ts";
 import { writeLetters, readLetters } from "./events.ts";
 import { packStage, readStage, PAGES, type Patch } from "./scene.ts";
@@ -33,7 +34,8 @@ const REPLICA = 5,
   CYCLE = 18,
   OBSERVE = 19,
   LIVING = 20,
-  RESCUE = 21;
+  RESCUE = 21,
+  SPAWN_TILES = 22;
 export const traffic = [
   "",
   "input",
@@ -57,6 +59,7 @@ export const traffic = [
   "spectator interest",
   "living players",
   "rescue markers",
+  "spawn tiles",
 ];
 type Bytes = Uint8Array<ArrayBuffer>;
 export type RuntimePort = {
@@ -184,6 +187,9 @@ export class Runtime {
   private readonly guests = new Set<number>();
   private inbox: Letter[] = [];
   private focus: number[];
+  private readonly spawnPeers: number[] = [];
+  private readonly spawnTiles = new Map<number, number[]>();
+  private sentTiles?: number[];
   private space: number[];
   private lastTally?: Commit["summary"];
   private team?: Score;
@@ -241,6 +247,9 @@ export class Runtime {
     if (self >= d.layout.regions.length) return;
     if (!copy) throw Error("Missing authoritative copy");
     this.sector = new Sector(self, d, copy);
+    const regions = d.layout.regions;
+    for (let i = 0; i < regions.length; i++)
+      if (i !== self && intersects(regions[self], regions[i], SPAWN_MAX)) this.spawnPeers.push(i);
     this.publisher = new Publisher(d, self, (to, s) => this.distribute(to, s));
   }
   begin() {
@@ -334,7 +343,9 @@ export class Runtime {
     const valid =
       tag === TALLY
         ? from === 0
-        : tag === RESCUE || (tag === PUBLISH && data[3 + n] === from && from < this.d.layout.regions.length);
+        : tag === RESCUE ||
+          (tag === SPAWN_TILES && from < this.d.layout.regions.length) ||
+          (tag === PUBLISH && data[3 + n] === from && from < this.d.layout.regions.length);
     if (n < 2 || n >= workers.length || !valid) throw Error("Invalid multicast");
     const targets = new Set(data.subarray(2, 2 + n));
     if (targets.size !== n) throw Error("Duplicate subscription");
@@ -568,9 +579,21 @@ export class Runtime {
     }
     this.dirty = false;
   }
+  // Only neighboring area owners need these anonymous tiles. Keep the
+  // camera subscriptions small and publish only committed changes.
+  private shareSpawnTiles(tiles: number[]) {
+    if (!this.spawnPeers.length) return;
+    const prev = this.sentTiles;
+    if (prev && prev.length === tiles.length && prev.every((i, j) => i === tiles[j])) return;
+    this.sentTiles = tiles;
+    const out = write(SPAWN_TILES);
+    for (const i of tiles) out.uint(i);
+    this.multicast(this.spawnPeers, out.done());
+  }
   private publish(c: Commit) {
     this.stats.commits++;
     if (c.summary) this.ledger(c.summary);
+    this.shareSpawnTiles(c.spawnTiles);
     for (const p of c.locations) {
       const worker = this.d.seats.get(p.id);
       if (worker === undefined) continue;
@@ -691,6 +714,18 @@ export class Runtime {
         r.end();
         return;
       }
+      case SPAWN_TILES: {
+        if (!this.spawnPeers.includes(from)) throw Error("Unexpected spawn neighbor");
+        const tiles: number[] = [];
+        while (r.remaining && tiles.length < this.d.sizes[from]) {
+          const i = r.uint(this.d.tiles.length - 1);
+          if (this.d.tiles[i] !== from) throw Error("Invalid spawn tile");
+          tiles.push(i);
+        }
+        r.end();
+        this.spawnTiles.set(from, tiles);
+        return;
+      }
       case LIVING: {
         for (let n = 0; r.remaining && n < MAX_PLAYERS; n++)
           this.access!.location(from, r.uint(0xffffffff), r.uint(PAGES));
@@ -773,7 +808,10 @@ export class Runtime {
       departures = s.stats.departures,
       arrivals = s.stats.arrivals;
     const first = s.m.out.length;
-    s.run(this.takeInputs, this.inbox, this.access!.neighbors(this.focus, this.space));
+    const fringe = this.access!.neighbors(this.focus, this.space);
+    if (this.spawnPeers.length)
+      fringe.spawnTiles = this.spawnTiles.size === this.spawnPeers.length ? this.spawnTiles : null;
+    s.run(this.takeInputs, this.inbox, fringe);
     if (s.stats.departures !== departures)
       for (let i = first; i < s.m.out.length; i++) {
         const { to, op } = s.m.out[i];

@@ -38,7 +38,7 @@ import {
 export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
 export { variants, zombieKind, dropsCrate } from "./infected.ts";
 
-import { entrances, isEntrance, SAFE_DISTANCE, spawnChoices } from "./spawn.ts";
+import { isEntrance, SAFE_DISTANCE, spawnChoices } from "./spawn.ts";
 import { ACTIVE_LIMIT, HZ, openingPack, waveBudget, wavePace } from "./wave-budget.ts";
 export { ACTIVE_LIMIT, HZ, waveBudget };
 export const WALK_STEP = 3;
@@ -834,8 +834,7 @@ export class Game {
       targets = living(w);
     if (!targets.length) return;
     const choices = spawnChoices(
-      entrances,
-      targets,
+      targets.map(cell),
       w.peak,
       (i) => !terrain[i] && !this.barriers[i] && !this.crowd[i],
       (n) => this.random(n),
@@ -848,7 +847,7 @@ export class Game {
       if (spot < 0) {
         spot = choices.single();
         if (spot < 0) break;
-        // A packed perimeter can still admit a Brute instead of a giant.
+        // A packed arena can still admit a Brute instead of a giant.
         if (kind === COLOSSUS) kind = 2;
       }
       this.spawnAt(spot, w.nextId++, ordinal, kind);

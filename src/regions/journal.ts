@@ -12,7 +12,7 @@ import {
   type Pages,
   type Stage,
 } from "./scene.ts";
-import type { Copy, Data, Letter, Mail, Score } from "./state.ts";
+import { occupiedPlayerTiles, type Copy, type Data, type Letter, type Mail, type Score } from "./state.ts";
 
 type Batch = ReturnType<Mail["batch"]>;
 type Summary = { score: Score; focus: number[]; space: number[] };
@@ -26,6 +26,7 @@ export type Commit = {
   wave: number;
   rest: number;
   locations: Location[];
+  spawnTiles: number[];
 };
 
 // The standby receives the public changes once, plus private bookkeeping.
@@ -277,6 +278,7 @@ export class Journal {
       wave: copy.w.wave,
       rest: copy.w.intermission,
       locations,
+      spawnTiles: occupiedPlayerTiles(copy.w.players, copy.m),
     });
     return b.done();
   }

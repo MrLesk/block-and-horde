@@ -1,3 +1,4 @@
+// Version 31 places the horde around living players and uses the edges when the team spreads out.
 // Version 30 sets the personal defense limits to 16 barricades, 12 fortified, 8 spike and 4 blast walls.
 // Version 29 starts waves immediately at the map edge and increases crate pickup range.
 // Version 28 gives each crate collector a wave refill of every unlocked defense.
@@ -25,4 +26,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 30;
+export const GAME_VERSION = 31;

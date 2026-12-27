@@ -3,7 +3,7 @@
 // or durable consensus is implied. Each replica runs the actual game rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, BARRICADE, equipment, UZI, idle, coord } from "../src/game.ts";
+import { Game, BARRICADE, equipment, UZI, idle, HZ } from "../src/game.ts";
 
 const capacity = equipment[BARRICADE].capacity;
 
@@ -86,8 +86,6 @@ const fighting = {
 test("area model keeps a majority write if the owner dies before notifying its backup", () => {
   const [a, b, c] = area(745);
   const oracle = new Game([1, 2], 745);
-  // Put the first fighter near the north road so this short election also covers combat.
-  for (const g of [a.game, b.game, c.game, oracle]) g.w.players[0].y = coord(12);
   const first = election(a, 1, [a, b, c]);
   // Two copies received the build, only A heard it was committed. C missed it.
   assert.ok(first(wall, [a, b], [a]));
@@ -99,7 +97,7 @@ test("area model keeps a majority write if the owner dies before notifying its b
   const replacement = election(b, 3, [b, c]);
   assert.ok(replacement);
   assert.equal(first(wall, [a, b, c]), false, "an old term cannot change the game");
-  for (let step = 0; step < 270; step++) {
+  for (let step = 0; step < 20 * HZ && !oracle.w.kills; step++) {
     assert.ok(replacement(fighting, [b, c]));
     oracle.step(fighting.inputs, true);
     c.commit(c.log.length); // Duplicate confirmation after a lost reply.

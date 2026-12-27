@@ -141,11 +141,10 @@ test("1,100 distinct spawns can start a wave and a spread-out team never blocks 
   assert.equal(cells.size, 1100);
   for (const i of cells) assert.ok(!terrain[i] && !g.barriers[i]);
   g.step({}, true);
-  const perimeter = 2 * (COLS - 2) + 2 * (ROWS - 4);
-  assert.equal(g.w.zombies.length, perimeter);
-  assert.equal(new Set(g.w.zombies.map((z) => z.from)).size, perimeter);
+  assert.equal(g.w.zombies.length, ACTIVE_LIMIT);
+  assert.equal(new Set(g.w.zombies.map((z) => z.from)).size, ACTIVE_LIMIT);
   for (const z of g.w.zombies) assert.ok(!cells.has(z.x + COLS * z.y));
-  for (let t = 0; t < 60 && g.w.zombies.length < ACTIVE_LIMIT; t++) {
+  for (let t = 0; t < 60; t++) {
     g.step({});
     assert.equal(g.w.spawning + g.w.zombies.length, 1100 * 38);
   }
@@ -159,6 +158,16 @@ test("1,100 distinct spawns can start a wave and a spread-out team never blocks 
     }
   other.step({}, true);
   assert.ok(other.w.zombies.length > 0);
+  for (const z of other.w.zombies) {
+    assert.ok(z.x === 1 || z.x === COLS - 2 || z.y === 1 || z.y === ROWS - 2);
+    assert.ok(
+      other.w.players.every((p) => Math.max(Math.abs(z.x - grid(p.x)), Math.abs(z.y - grid(p.y))) >= 3),
+    );
+  }
+  // Filling the safest edge tiles must not force the next batch closer.
+  const waiting = other.w.spawning;
+  other.spawnBatch(100);
+  assert.equal(other.w.spawning, waiting);
 });
 
 test("a private snapshot restores held aim, returning IDs and wrapping acknowledgements without a global reset", () => {

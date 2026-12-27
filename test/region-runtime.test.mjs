@@ -4,9 +4,11 @@ import {
   Game,
   FORTIFIED,
   COLS,
+  ROWS,
   CX,
   CY,
   coord,
+  grid,
   GRENADE,
   S,
   waveBudget,
@@ -322,10 +324,52 @@ test("repeated wave transitions with jitter keep identifiers, refills and totals
   assert.equal(finished, waves);
 });
 
+test("the first spawns account for teammates across delayed area links", () => {
+  for (const spread of [false, true]) {
+    const n = spread ? 6 : 24;
+    const lab = new Lab(n, spread ? "crowd" : "split", {
+      live: false,
+      regions: spread ? 2 : 3,
+      rtt: 6,
+      jitter: 1,
+      edit(w) {
+        if (!spread) return;
+        for (const [k, p] of w.players.entries()) {
+          p.x = coord(28 + (k % 3) * 56);
+          p.y = coord(k < 3 ? 30 : 90);
+        }
+      },
+    });
+    const seen = new Set();
+    for (let t = 0; t < 45; t++) {
+      lab.play(() => idle());
+      for (const { sector } of lab.owners) {
+        for (const z of sector.w.zombies) {
+          if (seen.has(z.id)) continue;
+          seen.add(z.id);
+          const x = z.from % COLS,
+            y = Math.floor(z.from / COLS);
+          if (spread) assert.ok(x === 1 || x === COLS - 2 || y === 1 || y === ROWS - 2);
+          else {
+            const nearest = Math.min(
+              ...lab.initial.players.map((p) => Math.max(Math.abs(x - grid(p.x)), Math.abs(y - grid(p.y)))),
+            );
+            assert.ok(nearest >= 26 && nearest <= 32, "unexpected opening distance " + nearest);
+          }
+        }
+      }
+    }
+    assert.ok(seen.size >= 20 * n, "missing opening pack");
+    const w = lab.recover();
+    assert.equal(w.spawning + w.zombies.length + w.kills, waveBudget(1, n));
+    lab.verifyBackups();
+  }
+});
+
 test("a crowded fight keeps spawning even when most open tiles belong to a few areas", () => {
   const l = new Lab(224, "crowd");
   let kills = 0;
-  // Hold auto-fire so players save their ammo during the walk from the edge.
+  // Hold auto-fire so players save their ammo while the horde approaches.
   const defend = () => ({ ...idle(), fire: 2 });
   for (let i = 1; i <= 1500; i++) {
     l.play(defend, false);
@@ -548,7 +592,8 @@ test("one full viewer queue skips pictures, tracks a moving camera and resumes f
   const guest = lab.clients.get(1),
     via = lab.clients.get(lab.layout.workers[guest.service]);
   const buddy = lab.layout.seats.find(([id, service]) => id !== 1 && service === guest.service)[0];
-  const move = (id, t) => ({ ...idle(), dx: id === 1 && t < 220 ? 1 : 0 });
+  // Clear the path as the camera travels through the approaching horde.
+  const move = (id, t) => (id === 1 && t < 220 ? { ...idle(), dx: 1, fire: 1, ax: 120 } : idle());
   // Skipping a picture changes the insertion order of visible actors.
   const frame = (l) => {
     const v = structuredClone(l.views.get(1));

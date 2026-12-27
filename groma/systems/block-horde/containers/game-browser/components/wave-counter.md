@@ -18,4 +18,4 @@ groma:
 description: Keeps the areas on the same wave and limits crate drops.
 ---
 
-One area combines the totals from the others. It divides new zombies among the areas along the outside edge of the map and sets the time between crate drops. The horde walks in at normal speed. When the team clears a wave, each area refills its players and starts the next wave immediately. A fast chain of kills can earn extra crates. The areas count pickups so each teammate gets their share of ammo once, even after crossing a border. New players add pressure to the current wave. Departures affect the next one.
+One area combines the totals from the others. It divides new zombies among areas and sets the time between crate drops. The horde approaches from 26–32 tiles away at normal speed. If players cover the map, zombies enter from the edges. When the team clears a wave, each area refills its players and starts the next wave immediately. A fast chain of kills can earn extra crates. The areas count pickups so each teammate gets their share of ammo once, even after crossing a border. New players add pressure to the current wave. Departures affect the next one.

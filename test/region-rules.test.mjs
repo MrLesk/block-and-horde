@@ -25,7 +25,7 @@ import {
 } from "../src/game.ts";
 import { Directory } from "../src/regions/layout.ts";
 import { Sector } from "../src/regions/sector.ts";
-import { splitWorld, score, rowCount } from "../src/regions/state.ts";
+import { splitWorld, score, rowCount, occupiedPlayerTiles } from "../src/regions/state.ts";
 import { fold, settleCopies } from "../src/regions/recovery.ts";
 
 const capacity = equipment[BARRICADE].capacity;
@@ -114,6 +114,9 @@ test("a transfer survives failure before delivery, after delivery and before the
   h.step({ 1: { ...idle(), dx: 1, sample: 127 } });
   assert.equal(h.sectors[0].w.players.length, 0);
   assert.equal(h.parts[0].m.out.filter((e) => e.op.k === "arrive").length, 1);
+  // Spawns must still avoid this player while neither area has a local copy.
+  const protectedTiles = () => occupiedPlayerTiles(h.parts[0].w.players, h.parts[0].m);
+  assert.deepEqual(protectedTiles(), [41 + 30 * COLS]);
   for (let n = 0; n < 5; n++) {
     const w = h.recovered();
     assert.equal(w.players.length, 2);
@@ -121,6 +124,7 @@ test("a transfer survives failure before delivery, after delivery and before the
     h.step({}, true);
   }
   assert.equal(h.sectors[1].stats.arrivals, 1);
+  assert.deepEqual(protectedTiles(), []);
   assert.equal(h.parts[1].m.samples[1], 127);
 });
 
@@ -701,41 +705,97 @@ test("stale counts cannot declare defeat during a crossing or when a living play
   h.steps(20);
   assert.ok(h.sectors.every((s) => s.w.over));
 });
-test("a split around camp only spawns on the outside of the map, never on an internal border", () => {
-  const regions = Array.from({ length: 9 }, (_, i) => {
-    const left = ((i % 3) * COLS) / 3;
-    const top = (Math.floor(i / 3) * ROWS) / 3;
-    return { left, top, right: left + COLS / 3, bottom: top + ROWS / 3 };
-  });
+test("a region with no map edge can own the approach without losing tickets or splitting a giant", () => {
+  const regions = [
+    { left: 44, top: 20, right: 124, bottom: 100 },
+    { left: 0, top: 0, right: COLS, bottom: 20 },
+    { left: 0, top: 100, right: COLS, bottom: ROWS },
+    { left: 0, top: 20, right: 44, bottom: 100 },
+    { left: 124, top: 20, right: COLS, bottom: 100 },
+  ];
   const workers = regions.map((_, i) => i + 1);
-  const d = new Directory({ regions, workers, seats: workers.map((id, i) => [id, i]) });
+  const d = new Directory({
+    regions,
+    workers,
+    seats: workers.map((id, i) => [id, i]),
+  });
   const { w } = new Game(workers, 123);
   Object.assign(w, { wave: 10, spawning: waveBudget(10, workers.length) });
   const parts = splitWorld(w, d);
-  assert.equal(parts[4].w.players.length, workers.length);
-  assert.deepEqual([d.edgeCounts[4], parts[4].m.cap, parts[4].w.spawning], [0, 0, 0]);
-  const kinds = [];
-  for (const [area, part] of parts.entries()) {
-    const sector = new Sector(area, d, part);
-    sector.run({});
-    assert.equal(part.w.zombies.length > 0, area !== 4);
-    for (const z of part.w.zombies) {
-      const step = z.kind === COLOSSUS ? 2 : 1;
-      const x = z.from % COLS,
-        y = Math.floor(z.from / COLS);
-      assert.equal(d.at(x, y), area);
-      assert.ok(x === step || y === step || x === COLS - 2 * step || y === ROWS - 2 * step);
-      kinds.push(z.kind);
+  assert.equal(parts[0].w.players.length, workers.length);
+  const sectors = parts.map((p, i) => new Sector(i, d, p));
+  for (const s of sectors) s.run({});
+  assert.equal(parts[0].w.zombies[0].kind, COLOSSUS);
+  assert.equal(parts[0].m.clearance, 11);
+  const space = parts.map((p) => rowCount(p.w, p.m).space);
+  for (const s of sectors.slice(1)) {
+    s.w.countdown = 0;
+    s.run({}, [], { players: [], zombies: [], crates: [], focus: [], space });
+    assert.equal(s.w.zombies.length, 0);
+    assert.ok(s.m.out.some((e) => e.to === 0 && e.op.k === "rehome" && e.op.count > 0));
+  }
+  for (const z of parts[0].w.zombies) {
+    for (const off of z.kind === COLOSSUS ? wideCells : [0]) {
+      const x = (z.from + off) % COLS,
+        y = Math.floor((z.from + off) / COLS);
+      assert.equal(d.at(x, y), 0);
+      const near = Math.min(
+        ...w.players.map((p) => Math.max(Math.abs(x - grid(p.x)), Math.abs(y - grid(p.y)))),
+      );
+      assert.ok(near >= 26 && near <= 33);
     }
   }
-  assert.equal(kinds.filter((kind) => kind === COLOSSUS).length, 1);
+  const recovered = settleCopies(d, structuredClone(parts));
   assert.equal(
-    parts.reduce((n, p) => n + p.m.cap, kinds.length),
+    recovered.reduce((n, p) => n + p.m.cap + p.w.zombies.length, 0),
     ACTIVE_LIMIT,
+  );
+  assert.equal(
+    recovered.reduce((n, p) => n + p.w.spawning + p.w.zombies.length, 0),
+    w.spawning,
   );
 });
 
-test("reserved edge cells hold spawn tickets until free, without losing or duplicating active slots", () => {
+test("players covering both halves push new spawns to the real map edges, never an area border", () => {
+  const regions = [
+    { left: 0, top: 0, right: 84, bottom: ROWS },
+    { left: 84, top: 0, right: COLS, bottom: ROWS },
+  ];
+  const ids = [1, 2, 3, 4, 5, 6];
+  const d = new Directory({
+    regions,
+    workers: [1, 2],
+    seats: ids.map((id, i) => [id, i % 2]),
+  });
+  const { w } = new Game(ids, 42);
+  for (const [k, p] of w.players.entries()) fighter(p, 28 + (k % 3) * 56, k < 3 ? 30 : 90);
+  Object.assign(w, { wave: 1, spawning: waveBudget(1, ids.length) });
+  const parts = splitWorld(w, d);
+  const sectors = parts.map((p, i) => new Sector(i, d, p));
+  for (const s of sectors) {
+    const fringe = {
+      players: parts[1 - s.area].w.players,
+      zombies: [],
+      crates: [],
+      focus: [],
+    };
+    s.run({}, [], fringe);
+    s.w.countdown = 0;
+    s.run({}, [], {
+      ...fringe,
+      space: parts.map((p) => rowCount(p.w, p.m).space),
+    });
+    assert.ok(s.w.zombies.length);
+    for (const z of s.w.zombies) {
+      const x = z.from % COLS,
+        y = Math.floor(z.from / COLS);
+      assert.equal(d.at(x, y), s.area);
+      assert.ok(x === 1 || x === COLS - 2 || y === 1 || y === ROWS - 2);
+    }
+  }
+});
+
+test("reserved approaches hold spawn tickets until free, without losing or duplicating active slots", () => {
   const h = setup((w) => {
     w.zombies = [];
     w.spawning = 6;
@@ -744,7 +804,7 @@ test("reserved edge cells hold spawn tickets until free, without losing or dupli
   });
   const a = h.sectors[0],
     b = h.sectors[1];
-  // Keep the outside reserved for transfers. Interior tiles are still free.
+  // Leave only the tiles near the two players free. The approach and edges are reserved.
   for (const s of [a, b])
     for (let i = 0; i < COLS * ROWS; i++) {
       const dx = Math.abs((i % COLS) - 42),

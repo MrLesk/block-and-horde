@@ -561,7 +561,7 @@ function how() {
     "help",
     "How to play",
     close("back") +
-      "<p>Waves start right away. Build barricades while zombies walk in from the edges of the map. " +
+      "<p>Waves start right away. Build barricades while the horde approaches. " +
       "To revive a friend, stay close and avoid hits for " +
       REVIVE_TICKS / HZ +
       " seconds. If you go down, the camera stays with you for " +
