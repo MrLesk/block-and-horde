@@ -1,5 +1,6 @@
 import { charge, aimX, aimY, readCharge, strideTicks, strideToward } from "../charge.ts";
 import { COLOSSUS, variants } from "../infected.ts";
+import { propAt } from "../props.ts";
 import { publicActor } from "./appearance.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
 import { COLS, ROWS, W, H, S, HZ, grid, TURRET, equipment, type Player, type Effect, type World } from "../game.ts";
@@ -737,6 +738,10 @@ export class Viewer {
     if (!raw.me || !s || !this.dirty) return;
     this.dirty = false;
     const w = complete(raw.snapshot());
+    // Unlike moving markers, a destroyed prop never becomes solid again.
+    // Keep distant wrecks visible when their camera pages fall out of view.
+    if (raw.minimap)
+      for (const id of raw.minimap.destroyed) (w.propDamage ??= {})[id] = propAt[id]!.hp;
     w.tick = s.endedAt ?? raw.tick;
     w.kills = s.kills;
     w.packs = raw.me.packs;

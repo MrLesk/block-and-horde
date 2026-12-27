@@ -13,7 +13,6 @@ import {
   grid,
   living,
   variants,
-  terrain,
   wallCell,
 } from "../../src/game.ts";
 
@@ -85,7 +84,13 @@ export function attach(game, mode, module, audit) {
   };
   if (mode === "paths") return;
 
-  view(8, Uint8Array).set(terrain);
+  const ground = view(8, Uint8Array);
+  ground.set(game.terrain);
+  const openProp = game.openProp.bind(game);
+  game.openProp = (p) => {
+    openProp(p);
+    ground.set(game.terrain);
+  };
   const walls = view(9, Uint8Array);
   const crowd = view(10, Int32Array);
   const input = view(11, Uint32Array, 3 * N);
@@ -154,7 +159,7 @@ export function attach(game, mode, module, audit) {
         game.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
       }
     }
-    game.burstBloaters();
+    game.resolveBursts();
   };
 }
 

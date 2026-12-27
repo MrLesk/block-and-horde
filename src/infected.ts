@@ -32,11 +32,14 @@ export const debutOrder = variants.map((_, kind) => kind).sort((a, b) => variant
 export const colossiPerWave = (wave: number) =>
   Math.max(0, 1 + Math.floor((wave - variants[COLOSSUS].wave) / 5));
 
-// Mix the zombie ID with the current seed without consuming a spawn roll.
-export function dropsCrate(seed: number, id: number, kind: number) {
+// Mix the victim or map object with the seed without consuming a spawn roll.
+export function lootRoll(seed: number, id: number) {
   const key = seed ^ Math.imul(id, 0x9e3779b1);
   const mix = Math.imul(key ^ (key >>> 16), 0x45d9f3b);
-  return ((mix ^ (mix >>> 16)) >>> 0) % 100 < variants[kind].drop;
+  return ((mix ^ (mix >>> 16)) >>> 0) % 100;
+}
+export function dropsCrate(seed: number, id: number, kind: number) {
+  return lootRoll(seed, id) < variants[kind].drop;
 }
 export function zombieKind(wave: number, spawned: number) {
   // Ordinals belong to the whole wave. Splitting a camp or adding more

@@ -341,6 +341,10 @@ export function effect(e: Effect, own: number) {
       tone(740, 52, 0.33, 0.48, "noise");
       tone(103, 46, 0.18, 0.22, "sawtooth", 0.035);
       break;
+    case "chip":
+      tone(1850, 280, 0.1, 0.13, "noise");
+      break;
+    case "shatter":
     case "break":
       tone(1980, 132, 0.35, 0.45, "noise");
       tone(184, 40, 0.28, 0.19, "sawtooth");

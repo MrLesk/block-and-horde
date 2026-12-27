@@ -230,7 +230,7 @@ test("detailed map changes preserve separate players on the same tile and remove
   assert.equal(alone.down.size, 0);
   assert.equal(both.team.size, 2);
   const bad = (id, spot, hp, action) => () =>
-    readMap(new Reader(new Uint8Array([1, 1, 1, id, spot, hp, action])), undefined, undefined, true);
+    readMap(new Reader(new Uint8Array([1, 1, 1, 1, id, spot, hp, action])), undefined, undefined, true);
   assert.throws(bad(0, 1, 1, 1), /player/);
   assert.throws(bad(1, 1, 101, 0), /number/);
   assert.throws(bad(1, 1, 1, 99), /teammate/);

@@ -88,6 +88,7 @@ export function fold(d: Directory, parts: Copy[], roster: number[]): World {
       zombies.add(z.id);
       w.zombies.push({ ...z, moved: z.moved + delta });
     }
+    if (src.propDamage) w.propDamage = { ...w.propDamage, ...src.propDamage };
     for (const b of src.walls) w.walls.push({ ...b, fuse: b.fuse ? b.fuse + delta : 0, pressure: 0 });
     for (const c of src.crates) w.crates.push({ ...c, end: c.end + delta });
     for (const g of src.grenades) w.grenades.push({ ...g, end: g.end + delta });

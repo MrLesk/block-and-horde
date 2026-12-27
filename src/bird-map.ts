@@ -51,6 +51,7 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n,
 // The large map has its own full-resolution terrain. Keep all seven columns
 // and five rows in view. Pointer coordinates always refer to the field alone.
 export class BirdMap {
+  private groundVersion = -1;
   private ground = surface(1, 1);
   private ctx: CanvasRenderingContext2D;
   private width = 0;
@@ -78,6 +79,7 @@ export class BirdMap {
     this.canvas.height = c.canvas.height = Math.round(height * ratio);
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = "high";
+    this.groundVersion = this.arena.groundVersion;
     c.drawImage(this.arena.ground, PAD, PAD, W, H, 0, 0, c.canvas.width, c.canvas.height);
     c.fillStyle = "#10122666";
     c.fillRect(0, 0, c.canvas.width, c.canvas.height);
@@ -95,6 +97,7 @@ export class BirdMap {
     kind: Order["kind"],
     highlight?: number,
   ) {
+    if (this.groundVersion !== this.arena.groundVersion) this.resize();
     const { ctx: c, width, height } = this;
     if (!width || !height) return;
     c.setTransform(1, 0, 0, 1, 0, 0);

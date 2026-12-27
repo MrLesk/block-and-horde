@@ -1,7 +1,8 @@
 import { COLS, ROWS, HZ, TURRET, type Effect } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
+import { propAt } from "../props.ts";
 import type { Reader, Writer } from "./codec.ts";
-import { type Pages, kind, identity, PLAYER, WALL, ZOMBIE } from "./scene.ts";
+import { type Pages, kind, identity, PLAYER, WALL, ZOMBIE, PROP } from "./scene.ts";
 import { healthOf } from "./appearance.ts";
 import { pixelTile } from "./state.ts";
 import { contains, type Rect } from "./layout.ts";
@@ -12,7 +13,7 @@ import { contains, type Rect } from "./layout.ts";
 export const MAP_INTERVAL = HZ / 2;
 export const BLOCK = 4;
 export const ACROSS = COLS / BLOCK;
-const field = ["zombies", "walls"] as const;
+const field = ["zombies", "walls", "destroyed"] as const;
 const layers = [...field, "allies", "down"] as const;
 const activities = [
   "Ready",
@@ -32,6 +33,7 @@ export type MapTiles = Record<(typeof layers)[number], Set<number>> & { team: Te
 const empty = (): MapTiles => ({
   zombies: new Set(),
   walls: new Set(),
+  destroyed: new Set(),
   allies: new Set(),
   down: new Set(),
   team: new Map(),
@@ -72,6 +74,9 @@ export function mapTiles(pages: Pages, recent?: Map<number, Activity>, prior?: M
           tiles.team.set(id, { tile, health, activity });
           break;
         }
+        case PROP:
+          if (a[0] === propAt[identity(k)]?.hp) tiles.destroyed.add(identity(k));
+          break;
         case WALL:
           tiles.walls.add(identity(k));
           break;
@@ -142,6 +147,7 @@ export function readMap(r: Reader, prior?: MapTiles, area?: Rect, detailed = fal
       const gap = r.uint(count - 1);
       i += gap;
       if (i >= count || (n && !gap)) throw Error("Invalid minimap cell");
+      if (layer === "destroyed" && (propAt[i]?.id !== i || !propAt[i]?.hp)) throw Error("Invalid minimap prop");
       if (area) {
         const x = (i % width) * step,
           y = Math.floor(i / width) * step;

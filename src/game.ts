@@ -28,6 +28,7 @@ import {
   variants,
   zombieKind,
   dropsCrate,
+  lootRoll,
   wideCells,
   center,
   hitRadius,
@@ -37,6 +38,9 @@ import {
 } from "./infected.ts";
 export { S, COLS, ROWS, W, H, CX, CY, coord, grid } from "./grid.ts";
 export { variants, zombieKind, dropsCrate } from "./infected.ts";
+
+import { clearProp, propAt, props, removable, terrain, type Prop, type PropDamage } from "./props.ts";
+export { props, terrain, type Prop } from "./props.ts";
 
 import { isEntrance, SAFE_DISTANCE, spawnChoices } from "./spawn.ts";
 import { ACTIVE_LIMIT, HZ, openingPack, waveBudget, wavePace } from "./wave-budget.ts";
@@ -344,133 +348,6 @@ export function lowerGun(p: Player, from: Slot, completed: number): Gun {
 // The controls and network encoder also need to know if a shot can fire this tick.
 export const cooldownStep = (p: Player) => (p.rapid ? 2 : 1);
 
-export type Prop = {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  type: "car" | "truck" | "crates" | "container" | "barrels";
-  color: number;
-};
-export const terrain = new Uint8Array(COLS * ROWS);
-export const props: Prop[] = [];
-function prop(dx: number, dy: number, w: number, h: number, type: Prop["type"], color = 0) {
-  const x = CX + dx,
-    y = CY + dy;
-  props.push({ x, y, w, h, type, color });
-  for (let j = y; j < y + h; j++) terrain.fill(1, j * COLS + x, j * COLS + x + w);
-}
-prop(-17, -8, 5, 3, "car", 0);
-prop(11, 5, 5, 3, "car", 1);
-prop(14, -10, 6, 3, "container", 0);
-prop(11, -9, 2, 2, "barrels");
-prop(-15, 8, 4, 2, "crates");
-prop(-21, 6, 2, 2, "barrels");
-prop(-6, -16, 3, 6, "truck", 1);
-prop(6, 12, 3, 6, "truck", 0);
-prop(-19, -18, 6, 3, "container", 1);
-prop(-11, -17, 2, 2, "crates");
-prop(-28, -7, 4, 2, "crates");
-prop(-34, 4, 5, 3, "car", 2);
-prop(-28, 12, 6, 3, "container", 0);
-prop(-27, 16, 2, 2, "barrels");
-prop(-15, 18, 5, 3, "car", 1);
-prop(-4, 19, 3, 6, "truck", 2);
-prop(1, -23, 3, 6, "truck", 2);
-prop(14, -21, 4, 2, "crates");
-prop(22, 16, 6, 3, "container", 1);
-prop(19, 16, 2, 2, "crates");
-prop(29, -6, 5, 3, "car", 2);
-prop(24, 5, 4, 2, "crates");
-prop(30, -16, 2, 2, "barrels");
-prop(-33, -17, 5, 3, "car", 2);
-
-// The four lots outside the service roads have different approaches.
-// Northwest freight yard, with two rows of containers and a loading aisle.
-prop(-78, -54, 6, 3, "container", 1);
-prop(-69, -54, 6, 3, "container", 0);
-prop(-60, -54, 4, 2, "crates");
-prop(-78, -46, 2, 2, "barrels");
-prop(-59, -47, 3, 6, "truck", 2);
-prop(-76, -42, 6, 3, "container", 2);
-prop(-68, -42, 6, 3, "container", 1);
-// Northeast parking lot. Gaps in the rows let the horde in from both sides.
-prop(56, -54, 5, 3, "car", 2);
-prop(56, -48, 5, 3, "car", 0);
-prop(56, -42, 2, 2, "barrels");
-prop(73, -54, 5, 3, "car", 1);
-prop(73, -44, 5, 3, "car", 0);
-prop(65, -46, 4, 2, "crates");
-// Southwest truck stop.
-prop(-78, 40, 3, 6, "truck", 0);
-prop(-72, 40, 3, 6, "truck", 1);
-prop(-60, 40, 3, 6, "truck", 2);
-prop(-78, 52, 4, 2, "crates");
-prop(-67, 51, 3, 6, "truck", 1);
-prop(-60, 53, 2, 2, "barrels");
-// Southeast supply depot.
-prop(56, 40, 6, 3, "container", 0);
-prop(64, 40, 4, 2, "crates");
-prop(75, 40, 3, 6, "truck", 0);
-prop(66, 47, 2, 2, "barrels");
-prop(56, 49, 3, 6, "truck", 1);
-prop(64, 53, 6, 3, "container", 2);
-prop(73, 53, 4, 2, "crates");
-
-// The north and south approaches to the main crossing.
-prop(-44, -54, 5, 3, "car", 0);
-prop(-32, -48, 6, 3, "container", 2);
-prop(-32, -42, 4, 2, "crates");
-prop(-21, -54, 2, 2, "barrels");
-prop(-16, -46, 5, 3, "car", 1);
-prop(2, -53, 3, 6, "truck", 1);
-prop(-5, -42, 2, 2, "barrels");
-prop(12, -54, 6, 3, "container", 0);
-prop(20, -54, 4, 2, "crates");
-prop(17, -40, 5, 3, "car", 2);
-prop(32, -49, 3, 6, "truck", 0);
-prop(41, -43, 2, 2, "barrels");
-prop(-43, 40, 4, 2, "crates");
-prop(-36, 48, 3, 6, "truck", 2);
-prop(-25, 42, 6, 3, "container", 1);
-prop(-15, 51, 5, 3, "car", 0);
-prop(-6, 43, 3, 6, "truck", 0);
-prop(3, 53, 2, 2, "barrels");
-prop(12, 41, 4, 2, "crates");
-prop(19, 51, 5, 3, "car", 2);
-prop(30, 43, 6, 3, "container", 0);
-prop(33, 48, 2, 2, "barrels");
-prop(42, 51, 3, 6, "truck", 1);
-
-// Roadside wrecks and supplies along the highway and its side streets.
-prop(-78, -21, 5, 3, "car", 1);
-prop(-68, -26, 4, 2, "crates");
-prop(-60, -20, 6, 3, "container", 0);
-prop(-53, -15, 3, 6, "truck", 1);
-prop(-72, -7, 5, 3, "car", 0);
-prop(-60, 5, 5, 3, "car", 2);
-prop(-78, 12, 2, 2, "barrels");
-prop(-70, 18, 6, 3, "container", 1);
-prop(-72, 27, 4, 2, "crates");
-prop(-58, 24, 5, 3, "car", 1);
-prop(-48, 14, 3, 6, "truck", 2);
-prop(-40, 21, 4, 2, "crates");
-prop(-38, -7, 2, 2, "barrels");
-prop(39, -24, 6, 3, "container", 2);
-prop(46, -16, 3, 6, "truck", 0);
-prop(59, -28, 2, 2, "barrels");
-prop(68, -24, 5, 3, "car", 0);
-prop(59, -14, 4, 2, "crates");
-prop(74, -7, 5, 3, "car", 1);
-prop(60, -5, 2, 2, "barrels");
-prop(42, 4, 5, 3, "car", 0);
-prop(36, 17, 2, 2, "barrels");
-prop(44, 25, 6, 3, "container", 1);
-prop(56, 12, 5, 3, "car", 2);
-prop(63, 23, 6, 3, "container", 0);
-prop(72, 6, 4, 2, "crates");
-prop(76, 17, 3, 6, "truck", 2);
-
 export type Player = {
   id: number;
   x: number;
@@ -579,11 +456,15 @@ export type World = {
   grenades: Grenade[];
   rockets: Rocket[];
   crates: Crate[];
+  propDamage?: PropDamage;
   lastDrop?: number;
   lastTier?: number;
   combo?: { start: number; kills: number };
   friendlyFire: boolean;
 };
+// A one-time find shares the live crate cap and spacing with kill drops,
+// but it neither consumes nor waits for the kill streak cooldown.
+export const WOOD_DROP = 3;
 export const crateLimit = (w: World) => Math.min(16, 2 + w.peak);
 // A quick streak can earn two extra drops during the ordinary cooldown.
 // Higher tiers can bypass the timer once, never the spacing or live limit.
@@ -596,10 +477,11 @@ export function crateTier(w: World) {
 }
 export const canDrop = (w: World, active = w.crates.length, tier = 0) =>
   active < crateLimit(w) &&
-  (w.lastDrop === undefined ||
+  (tier === WOOD_DROP || w.lastDrop === undefined ||
     tier > (w.lastTier ?? 0) ||
     w.tick - w.lastDrop >= CRATE_GAP / Math.sqrt(w.peak));
 export function recordDrop(w: World, tier: number) {
+  if (tier === WOOD_DROP) return;
   w.lastDrop = w.tick;
   w.lastTier = tier;
 }
@@ -609,6 +491,8 @@ export type Effect = {
     | "repair"
     | "remove"
     | "break"
+    | "shatter"
+    | "chip"
     | "hit"
     | "kill"
     | "fire"
@@ -664,16 +548,18 @@ const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
 // Test the snapped tile's center. Sliding within a tile must not change its range.
 export const canReachBlock = (px: number, py: number, x: number, y: number) =>
   inMap(x, y) && (coord(x) - px) ** 2 + (coord(y) - py) ** 2 <= BUILD_RANGE ** 2;
-// Terrain never changes. Keep each tile's legal steps in the original
+// Keep each tile's legal steps in the original
 // direction order so ties still favor the same player in every browser.
 class Routes {
-  tiles = new Uint16Array(terrain.length * 8);
+  tiles: Uint16Array;
   // Tile IDs fit in 16 bits, but each tile has up to eight route entries.
-  end = new Uint32Array(terrain.length);
-  constructor(walls?: (Wall | undefined)[]) {
-    for (let i = 0; i < terrain.length; i++) this.update(i, walls);
+  end: Uint32Array;
+  constructor(ground: Uint8Array, walls?: (Wall | undefined)[], base?: Routes) {
+    this.tiles = base ? base.tiles.slice() : new Uint16Array(ground.length * 8);
+    this.end = base ? base.end.slice() : new Uint32Array(ground.length);
+    if (!base) for (let i = 0; i < ground.length; i++) this.update(i, ground, walls);
   }
-  update(i: number, walls?: (Wall | undefined)[]) {
+  update(i: number, terrain: Uint8Array, walls?: (Wall | undefined)[]) {
     if (!inMap(i % COLS, Math.floor(i / COLS)) || terrain[i]) return;
     let end = i * 8;
     for (let k = 0; k < dirs.length; k++) {
@@ -689,7 +575,7 @@ class Routes {
     this.end[i] = end;
   }
 }
-const directRoutes = new Routes();
+const initialRoutes = new Routes(terrain);
 export const wallCell = (w: Pick<Wall, "x" | "y">) => idx(w.x, w.y);
 export const living = (w: World) => w.players.filter((p) => p.health > 0);
 
@@ -720,6 +606,9 @@ export class Game {
   viewOnly = false;
   events: Effect[] = [];
   // Derived state is rebuilt on admission and resync. Nothing here travels on the wire.
+  terrain = terrain;
+  private directRoutes = initialRoutes;
+  protected blastProps = props;
   crowd = new Int32Array(COLS * ROWS);
   barriers: Array<Wall | undefined> = new Array(COLS * ROWS);
   // Snares occupy a building tile but never block paths or shots. The crowd
@@ -756,6 +645,7 @@ export class Game {
       crates: [],
     };
     if (snapshot) {
+      this.restoreTerrain();
       for (const p of snapshot.players) {
         // Older local saves can contain surplus ammo or lack newer supplies.
         for (const item of supplies) p[item.stock] = Math.min(item.capacity, p[item.stock] ?? startingStock(item));
@@ -775,6 +665,7 @@ export class Game {
   display(w: World, events: Effect[]) {
     this.viewOnly = true;
     this.w = w;
+    this.restoreTerrain();
     this.events = events;
     this.crowd.fill(0);
     this.barriers.fill(undefined);
@@ -784,6 +675,30 @@ export class Game {
     this.sources = "";
     for (const z of w.zombies) occupy(this.crowd, z);
     for (const wall of w.walls) this.indexWall(wall);
+  }
+  private restoreTerrain() {
+    // Camera pages can be replaced as a viewer moves or starts another run.
+    if (this.terrain !== terrain) this.terrain.set(terrain);
+    for (const id in this.w.propDamage) {
+      const p = propAt[+id]!;
+      if (this.w.propDamage[+id] === p.hp && removable(p)) this.openProp(p);
+    }
+  }
+  protected openProp(p: Prop) {
+    if (this.terrain === terrain) this.terrain = terrain.slice();
+    clearProp(this.terrain, p);
+    if (this.viewOnly) return;
+    this.sources = "";
+    this.giantPath = undefined;
+    // The shared starting routes are immutable. Only cells in and beside
+    // the opening gain legal steps, including diagonal corner checks.
+    if (this.directRoutes === initialRoutes) this.directRoutes = new Routes(this.terrain, undefined, initialRoutes);
+    for (let y = p.y - 1; y <= p.y + p.h; y++)
+      for (let x = p.x - 1; x <= p.x + p.w; x++) {
+        const i = idx(x, y);
+        this.directRoutes.update(i, this.terrain);
+        this.detourRoutes?.update(i, this.terrain, this.barriers);
+      }
   }
   random(n: number) {
     this.w.seed = (Math.imul(this.w.seed, 1664525) + 1013904223) >>> 0;
@@ -799,7 +714,7 @@ export class Game {
     this.sources = "";
     this.barriers[i] = present ? wall : undefined;
     // Only the eight neighbors can step onto or diagonally past a changed cell.
-    if (this.detourRoutes) for (const dir of dirs) this.detourRoutes.update(i + dir, this.barriers);
+    if (this.detourRoutes) for (const dir of dirs) this.detourRoutes.update(i + dir, this.terrain, this.barriers);
   }
   structureAt(i: number) {
     return this.barriers[i] ?? this.snares.get(i);
@@ -856,7 +771,7 @@ export class Game {
             !inMap(x, y) ||
             (allow && !allow(x, y)) ||
             blocked[i] ||
-            terrain[i] ||
+            this.terrain[i] ||
             this.crowd[i] ||
             this.barriers[i]
           )
@@ -934,7 +849,7 @@ export class Game {
     const choices = spawnChoices(
       targets.map(cell),
       w.peak,
-      (i) => !terrain[i] && !this.barriers[i] && !this.crowd[i],
+      (i) => !this.terrain[i] && !this.barriers[i] && !this.crowd[i],
       (n) => this.random(n),
     );
     for (let n = 0; n < count; n++) {
@@ -984,7 +899,7 @@ export class Game {
     return (
       inMap(x, y) &&
       !isEntrance(x, y) &&
-      !terrain[i] &&
+      !this.terrain[i] &&
       !this.structureAt(i) &&
       !this.crowd[i] &&
       !this.w.crates.some((b) => grid(b.x) === x && grid(b.y) === y) &&
@@ -1058,7 +973,7 @@ export class Game {
       for (let u = grid(x - 4); u <= grid(x + 4); u++)
         for (let v = grid(y - 4); v <= grid(y + 4); v++) {
           const i = idx(u, v);
-          if (!inMap(u, v) || terrain[i]) return false;
+          if (!inMap(u, v) || this.terrain[i]) return false;
           // Knockback or a late border update can leave a moving player's
           // edge inside a blocked tile. Allow retreat and sideways movement.
           const mob = this.crowd[i];
@@ -1179,7 +1094,7 @@ export class Game {
     for (let r = 1; r < limit; r += 3) {
       const a = grid(x + ux * r),
         b = grid(y + uy * r);
-      if (!inMap(a, b) || terrain[idx(a, b)]) return r;
+      if (!inMap(a, b) || this.terrain[idx(a, b)]) return r;
     }
     return limit;
   }
@@ -1293,7 +1208,11 @@ export class Game {
         ty: p.y + uy * range,
         who: p.id,
       });
-      if (!preview) this.spray({ who: p.id, x: p.x, y: p.y, ux, uy, friendlyFire: w.friendlyFire }, p);
+      if (!preview) {
+        this.spray({ who: p.id, x: p.x, y: p.y, ux, uy, friendlyFire: w.friendlyFire }, p);
+        const reach = this.ray(p.x, p.y, ux, uy, range);
+        this.hitScenery(p.x + ux * reach, p.y + uy * reach, gun, p.id);
+      }
       return;
     }
     this.shoot(p, gun, ux, uy, false, preview);
@@ -1331,7 +1250,8 @@ export class Game {
   shoot(p: Player, gun: Gun, ux: number, uy: number, pellet = false, preview?: Effect[]) {
     const max = this.shotRange(p, gun, ux, uy);
     const hits = this.hits(this.trace(p, ux, uy, max), p.x, p.y, ux, uy, max, hitLimit(gun), p.id);
-    const reach = hits.at(-1)?.along ?? max;
+    const spent = hits.length === hitLimit(gun);
+    const reach = spent ? hits[hits.length - 1].along : max;
     (preview ?? this.events).push({
       type: "fire",
       gun,
@@ -1345,6 +1265,45 @@ export class Game {
     if (preview) return;
     // Apply the farthest hit first so knockback can free the next tile.
     for (let i = hits.length - 1; i >= 0; i--) this.impact(hits[i].target, p, gun, ux, uy);
+    if (!spent) this.hitScenery(p.x + ux * max, p.y + uy * max, gun, p.id);
+  }
+  protected hitScenery(x: number, y: number, gun: Gun, who: number) {
+    const p = propAt[idx(grid(x), grid(y))];
+    if (p?.hp && this.terrain[p.id] && this.w.propDamage?.[p.id] !== p.hp) this.shootProp(p, gun, who);
+  }
+  protected shootProp(p: Prop, gun: Gun, who: number) {
+    this.damageProp(p, equipment[gun].damage, who, this.w.friendlyFire);
+  }
+  private damageProp(p: Prop, amount: number, who: number, friendlyFire: boolean) {
+    const w = this.w;
+    const before = w.propDamage?.[p.id] ?? 0;
+    if (before >= p.hp) return;
+    const damage = Math.min(before + amount, p.hp);
+    // Rewind points and area splits can retain the previous record.
+    w.propDamage = { ...w.propDamage, [p.id]: damage };
+    if (damage < p.hp) {
+      this.events.push({ type: "chip", x: p.cx, y: p.cy });
+      return;
+    }
+    if (removable(p)) this.clearScenery(p);
+    if (p.type === "crates") {
+      this.events.push({ type: "shatter", x: p.cx, y: p.cy });
+      if (lootRoll(w.seed, -p.id) < 25) this.woodLoot(p);
+      return;
+    }
+    // A fuel cache has the force of a grenade. Vehicles hit as hard as
+    // blast walls, and keep their original blocking footprint as wrecks.
+    this.bursts.push({
+      hit: { who, tx: p.cx, ty: p.cy },
+      kind: p.type === "barrels" ? GRENADE : BLAST_WALL,
+      friendlyFire,
+    });
+  }
+  protected clearScenery(p: Prop) {
+    this.openProp(p);
+  }
+  protected woodLoot(p: Prop) {
+    this.dropCrate(coord(p.id % COLS), coord(Math.floor(p.id / COLS)), WOOD_DROP);
   }
   protected hits(
     candidates: Zombie[],
@@ -1411,7 +1370,7 @@ export class Game {
         ni = idx(nx, ny);
       if (
         inMap(nx, ny) &&
-        !terrain[ni] &&
+        !this.terrain[ni] &&
         !this.crowd[ni] &&
         !this.barriers[ni] &&
         (this.indexed ? !this.playerCounts[ni] : !w.players.some((o) => cell(o) === ni))
@@ -1452,7 +1411,7 @@ export class Game {
     const trap = this.snareFor(z);
     if (trap) this.pressure(trap, trap.hp, burst);
     occupy(this.crowd, z, 0);
-    if (z.kind === BLOATER) this.bursts.push({ who: credit ?? 0, tx: x, ty: y });
+    if (z.kind === BLOATER) this.bursts.push({ hit: { who: credit ?? 0, tx: x, ty: y }, kind: GORE });
     if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
     w.kills++;
     if (owner && this.creditKills(owner, 1) && !burst)
@@ -1470,9 +1429,12 @@ export class Game {
     const tier = crateTier(w);
     // The first kill teaches the pickup. Leave space between subsequent
     // drops so one explosion cannot cover the screen in prizes.
+    if (tier || w.kills === 1 || dropsCrate(w.seed, z.id, z.kind)) this.dropCrate(x, y, tier);
+  }
+  private dropCrate(x: number, y: number, tier: number) {
+    const w = this.w;
     if (
       canDrop(w, w.crates.length, tier) &&
-      (tier || w.kills === 1 || dropsCrate(w.seed, z.id, z.kind)) &&
       !w.crates.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < (3 * S) ** 2)
     ) {
       recordDrop(w, tier);
@@ -1563,12 +1525,12 @@ export class Game {
   light(wall: Wall) {
     if (!wall.fuse) wall.fuse = this.w.tick + equipment[BLAST_WALL].fuse;
   }
-  private bursts: Impact[] = [];
-  protected burstBloaters() {
+  private bursts: { hit: Impact; kind: BlastKind; friendlyFire?: boolean }[] = [];
+  protected resolveBursts() {
     // Defer until the current volley ends. A chain can append new deaths
     // without recursing or overwriting the spatial query in progress.
     if (!this.bursts.length) return;
-    for (const hit of this.bursts) this.explode(hit, GORE);
+    for (const { hit, kind, friendlyFire } of this.bursts) this.explode(hit, kind, friendlyFire);
     this.bursts.length = 0;
   }
   explode(hit: Impact, kind: BlastKind, friendlyFire = this.w.friendlyFire) {
@@ -1598,6 +1560,13 @@ export class Game {
       if (wall.fuse || wall.kind === SNARE || (!friendlyFire && wall.kind !== BLAST_WALL)) continue;
       const d2 = (coord(wall.x) - x) ** 2 + (coord(wall.y) - y) ** 2;
       if (d2 <= radius ** 2) this.pressure(wall, d2 <= (2 * S) ** 2 ? wallDamage : wallDamage / 2, hit);
+    }
+    // A blast must reach the center. Count a multi-tile vehicle once,
+    // and record the destruction before queuing any chain reaction.
+    for (const p of this.blastProps) {
+      if (!p.hp || w.propDamage?.[p.id] === p.hp) continue;
+      if ((p.cx - x) ** 2 + (p.cy - y) ** 2 <= radius ** 2)
+        this.damageProp(p, damage, who, friendlyFire);
     }
     const kills = w.kills - before,
       gained = (owner?.barricades ?? 0) - previous;
@@ -1645,7 +1614,7 @@ export class Game {
         this.remove(wall);
         this.explode({ who: wall.who, tx: coord(wall.x), ty: coord(wall.y) }, BLAST_WALL);
       }
-    this.burstBloaters();
+    this.resolveBursts();
   }
   strike(wall: Wall, z: Zombie, force: number, immediate = false) {
     if (immediate) this.pressure(wall, force);
@@ -1677,12 +1646,12 @@ export class Game {
     const key = targets.map(cell).join(",");
     if (this.sources === key) return;
     this.sources = key;
-    this.flood(targets, this.distance, directRoutes);
+    this.flood(targets, this.distance, this.directRoutes);
     this.distantWalls = this.w.walls.some(
       (wall) => wall.kind !== SNARE && this.distance[idx(wall.x, wall.y)] > CAMP_RADIUS,
     );
     if (this.distantWalls) {
-      this.detourRoutes ??= new Routes(this.barriers);
+      this.detourRoutes ??= new Routes(this.terrain, this.barriers);
       this.flood(targets, this.detour, this.detourRoutes);
     }
   }
@@ -1747,11 +1716,11 @@ export class Game {
       const step = dirs[dir],
         j = i + step,
         v = path[j];
-      if (v > dist || terrain[j]) continue;
+      if (v > dist || this.terrain[j]) continue;
       if (dir >= 4) {
         const a = i + dirs[dir - 4],
           b = i + dirs[(dir - 3) % 4];
-        if (terrain[a] || terrain[b] || this.barriers[a] || this.barriers[b]) continue;
+        if (this.terrain[a] || this.terrain[b] || this.barriers[a] || this.barriers[b]) continue;
       }
       const b = this.barriers[j];
       if (b) {
@@ -1779,7 +1748,7 @@ export class Game {
     this.reach.fill(0);
     for (const p of targets) {
       const i = cell(p);
-      for (let k = i * 8; k < directRoutes.end[i]; k++) this.reach[directRoutes.tiles[k]] |= 1;
+      for (let k = i * 8; k < this.directRoutes.end[i]; k++) this.reach[this.directRoutes.tiles[k]] |= 1;
       this.reach[i] = 3;
     }
   }
@@ -1792,7 +1761,7 @@ export class Game {
     const d = action - 1;
     const j = i + dirs[d];
     if (
-      terrain[j] ||
+      this.terrain[j] ||
       this.barriers[j] ||
       this.crowd[j] ||
       this.reach[j] === 3 ||
@@ -1802,7 +1771,7 @@ export class Game {
     if (d < 4) return true;
     const a = i + dirs[d - 4],
       b = i + dirs[(d - 3) % 4];
-    return !terrain[a] && !terrain[b] && !this.barriers[a] && !this.barriers[b];
+    return !this.terrain[a] && !this.terrain[b] && !this.barriers[a] && !this.barriers[b];
   }
   // The tentacle goes over one straight row. An oblique strike can
   // touch several blocks in that row. At 45 degrees either orientation
@@ -1818,7 +1787,7 @@ export class Game {
     let first: Wall | undefined;
     return (
       obstruction(x, y, tx, ty, (i) => {
-        if (terrain[i]) return true;
+        if (this.terrain[i]) return true;
         const wall = this.barriers[i];
         if (!wall) return false;
         first ??= wall;
@@ -1897,7 +1866,7 @@ export class Game {
         const x = grid(p.x + n * throwX[dir]),
           y = grid(p.y + n * throwY[dir]);
         const i = idx(x, y);
-        if (!inMap(x, y) || terrain[i] || this.barriers[i] || (this.crowd[i] && this.crowd[i] !== by))
+        if (!inMap(x, y) || this.terrain[i] || this.barriers[i] || (this.crowd[i] && this.crowd[i] !== by))
           return false;
       }
       return true;
@@ -1914,7 +1883,7 @@ export class Game {
       if (!p.health || (p.inv && !p.lastBite) || p.knockback?.by === by) continue;
       if (stride) {
         if (!inStride(at, stride, p.x, p.y)) continue;
-      } else if (!inSlam(at, p.x, p.y, terrain)) continue;
+      } else if (!inSlam(at, p.x, p.y, this.terrain)) continue;
       // Count a recent bite toward the same damage total. Spawn and
       // revive protection still block the whole hit, including the throw.
       const hit = this.hurt(p, charge.damage - (p.lastBite ?? 0), 18);
@@ -1924,7 +1893,7 @@ export class Game {
     if (stride) return;
     for (let i = this.w.walls.length - 1; i >= 0; i--) {
       const wall = this.w.walls[i];
-      if (wall.kind === SNARE || !inSlam(at, coord(wall.x), coord(wall.y), terrain)) continue;
+      if (wall.kind === SNARE || !inSlam(at, coord(wall.x), coord(wall.y), this.terrain)) continue;
       this.pressure(wall, charge.force);
     }
   }
@@ -1950,7 +1919,7 @@ export class Game {
     const start = idx(z.x, z.y);
     const stride = strideToward(start, lane.target);
     const step = start + stride;
-    if (!clearStride(start, stride, terrain)) return this.crash(z, start, "wall");
+    if (!clearStride(start, stride, this.terrain)) return this.crash(z, start, "wall");
 
     // Advance the footprint one tile at a time. A diagonal move enters
     // three cells, the leading corner and one block on either flank.
@@ -2016,7 +1985,7 @@ export class Game {
       if (turns === 1) delete z.charge;
       else z.charge = { phase: "cooldown", turns: turns - 1 };
     }
-    this.giantPath ??= new ColossusPath(terrain);
+    this.giantPath ??= new ColossusPath(this.terrain);
     const { target, step } = this.giantPath.route(z, targets, this.crowd);
     const type = variants[COLOSSUS];
     if (target) {
@@ -2031,7 +2000,7 @@ export class Game {
       // Take a first walking step on entry so the giant is visible.
       // Never interrupt a close-range swing to aim at a second player.
       if (!state && z.from !== idx(z.x, z.y)) {
-        const at = chargeTarget(z, targets, terrain);
+        const at = chargeTarget(z, targets, this.terrain);
         if (at !== undefined) {
           z.charge = { phase: "windup", target: at, ...(!fullRun(idx(z.x, z.y), at) && { wall: true }) };
           z.delay = charge.windup;
@@ -2134,7 +2103,7 @@ export class Game {
         this.events.push({ type: "break", x: coord(wall.x), y: coord(wall.y) });
       }
     }
-    this.burstBloaters();
+    this.resolveBursts();
   }
   protected bite(p: Player, damage: number, z: Zombie) {
     this.takeBite(p, damage, center(z, "x"), center(z, "y"), z.kind);
@@ -2371,6 +2340,10 @@ export function checksum(w: World) {
     add(r.ty);
     add(r.start);
     add(r.end);
+  }
+  for (const id in w.propDamage) {
+    add(+id);
+    add(w.propDamage[+id]);
   }
   if (w.lastDrop !== undefined) add(w.lastDrop);
   for (const b of w.crates) {

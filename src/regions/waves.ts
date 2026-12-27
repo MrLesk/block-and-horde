@@ -1,6 +1,6 @@
 import { openingPack, wavePace } from "../wave-budget.ts";
 import { COLOSSUS, zombieKind } from "../infected.ts";
-import { ACTIVE_LIMIT, COLS, ROWS, terrain, waveBudget, type World } from "../game.ts";
+import { ACTIVE_LIMIT, COLS, ROWS, waveBudget, type World } from "../game.ts";
 import { mix } from "../areas.ts";
 import { SAFE_DISTANCE, spawnChoices } from "../spawn.ts";
 import type { Directory } from "./layout.ts";
@@ -177,7 +177,7 @@ export class Waves {
       !w.rockets.length &&
       !w.grenades.length &&
       !w.walls.some((b) => b.fuse) &&
-      !m.out.some((e) => e.op.k === "rocket" || e.op.k === "blast" || e.op.k === "crash")
+      !m.out.some((e) => e.op.k === "rocket" || e.op.k === "blast" || e.op.k === "crash" || e.op.k === "propHit" || e.op.k === "ray")
     ) {
       m.announced = m.drain;
       this.post.post(0, { k: "ready", revision: m.drain });
@@ -221,6 +221,7 @@ export function spawn(
   targets: number[],
   crowd: Int32Array,
   blocked: unknown[],
+  terrain: Uint8Array,
   space: number[],
   random: (n: number) => number,
   place: (cell: number, id: number, ordinal: number, kind: number) => void,

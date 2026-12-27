@@ -321,7 +321,9 @@ export class Arena {
   // Only the standalone sprite benchmark replaces the charging giant.
   declare chargeSprite?: (z: Zombie, target: number) => HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  ground = landscape();
+  private scenery = landscape();
+  ground = this.scenery.canvas;
+  groundVersion = 0;
   stains = surface(W, H);
   x = 0;
   y = 0;
@@ -580,7 +582,7 @@ export class Arena {
       return;
     }
     if (type === "slam" && this.visible(e)) this.shake = now + 95;
-    if (!blood && !["place", "remove", "break", "repair", "slam"].includes(type)) return;
+    if (!blood && !["place", "remove", "break", "repair", "slam", "chip", "shatter"].includes(type)) return;
     const colors = blocked
       ? ["#aefaff", "#50c2ff", "#3587ee", "#ffffff"]
       : blood
@@ -588,7 +590,7 @@ export class Arena {
         : ["#ffc969", "#ed9852", "#9d5234"];
     for (
       let i = 0;
-      i < (e.burst ? 3 : type === "kill" || type === "break" || type === "slam" ? 12 : 5);
+      i < (e.burst ? 3 : type === "kill" || type === "break" || type === "slam" || type === "shatter" ? 12 : 5);
       i++
     ) {
       this.particles.push({
@@ -759,6 +761,7 @@ export class Arena {
     this.last = now;
     const sx = now < this.shake && !this.reduced ? Math.round(Math.random() * 4 - 2) : 0;
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
+    if (this.scenery.update(w.propDamage)) this.groundVersion++;
     c.drawImage(this.ground, -PAD, -PAD);
     c.drawImage(this.stains.canvas, 0, 0);
     if (this.crashes.length) {

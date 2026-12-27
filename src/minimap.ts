@@ -74,6 +74,7 @@ export function fieldPositions(
 // The backing image uses the same roads and obstacles as the main camera.
 export class Minimap {
   private ground = surface(COLS * 2, ROWS * 2);
+  private groundVersion = -1;
   private ctx: CanvasRenderingContext2D;
   private arena: Arena;
   private frame: HTMLButtonElement;
@@ -92,9 +93,6 @@ export class Minimap {
     canvas.height = c.canvas.height;
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = "high";
-    c.drawImage(arena.ground, PAD, PAD, W, H, 0, 0, canvas.width, canvas.height);
-    c.fillStyle = "#0e1025ae";
-    c.fillRect(0, 0, canvas.width, canvas.height);
     this.ctx = canvas.getContext("2d")!;
     canvas.insertAdjacentHTML("afterend", mapKey);
     const frame = canvas.parentElement as HTMLButtonElement;
@@ -116,6 +114,13 @@ export class Minimap {
     const c = this.ctx,
       arena = this.arena,
       w = game.w;
+    if (this.groundVersion !== arena.groundVersion) {
+      const g = this.ground;
+      g.drawImage(arena.ground, PAD, PAD, W, H, 0, 0, g.canvas.width, g.canvas.height);
+      g.fillStyle = "#0e1025ae";
+      g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+      this.groundVersion = arena.groundVersion;
+    }
     const box = this.bounds;
     const pos = arena.screenPoint(focus.x, focus.y);
     const from = arena.worldPoint(box.left, box.top);

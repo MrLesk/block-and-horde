@@ -17,8 +17,9 @@ import {
   type BlastKind,
   type Flame,
 } from "../game.ts";
+import { propAt, removable } from "../props.ts";
 import { mix } from "../areas.ts";
-import { Directory, contains, distance } from "./layout.ts";
+import { Directory, contains, distance, type Rect } from "./layout.ts";
 
 // Each area has a local clock. Timers on transferred entities are relative,
 // so a peer being a couple of steps ahead never shortens a cooldown.
@@ -89,6 +90,8 @@ export type Action =
   | { k: "free"; cell: number; actor: number }
   | { k: "rocket"; r: Rocket; tick: number }
   | { k: "ray"; ray: Ray }
+  | { k: "propHit"; id: number; gun: Gun; who: number }
+  | { k: "opened"; id: number }
   | { k: "impact"; z: number; x: number; y: number; who: number; gun: Gun; ux: number; uy: number }
   | { k: "turret"; z: number; x: number; y: number; who: number }
   | { k: "flame"; flame: Flame }
@@ -133,6 +136,9 @@ export type Data = {
   blasts: Record<number, number[]>;
   serial: number;
   edges: Record<number, Wall>;
+  // Only an object's owner stores its health. Other areas need a permanent
+  // record of cleared paths for long shots, movement and horde routing.
+  opened?: number[];
   ids: [number, number, number, number][];
   // Each living or in-flight zombie uses one slot. Only its death can
   // free that slot, even if it dies far from where it was spawned.
@@ -212,6 +218,22 @@ export function distribute(total: number, weights: number[]) {
   return out;
 }
 
+// Keep damage and wrecks on their center tile's owner. Splitting an
+// area can turn a local opening into a remote one, or vice versa on merge.
+export function assignProps(w: World, m: Data, r: Rect, opened?: number[]) {
+  const local = (id: number) => contains(r, id % COLS, Math.floor(id / COLS));
+  for (const id of opened ?? []) if (!local(id)) (m.opened ??= []).push(id);
+  const damage = w.propDamage;
+  if (!damage) return;
+  delete w.propDamage;
+  for (const key in damage) {
+    const id = +key;
+    if (local(id)) (w.propDamage ??= {})[id] = damage[id];
+    else if (damage[id] === propAt[id]!.hp && removable(propAt[id]!))
+      (m.opened ??= []).push(id);
+  }
+}
+
 export function splitWorld(w: World, d: Directory): Copy[] {
   const { regions } = d.layout;
   const starts: NumberMap = {};
@@ -271,6 +293,7 @@ export function splitWorld(w: World, d: Directory): Copy[] {
       blocked: 0,
       clearance: 0,
     };
+    assignProps(part, m, r);
     for (const b of w.walls)
       if (!contains(r, b.x, b.y) && distance(r, b.x, b.y) <= BUILD_TILES) m.edges[tile(b.x, b.y)] = { ...b };
     return { w: part, m };

@@ -1,4 +1,4 @@
-import { W, coord, grid, terrain, type Effect, type Game, type Player, type Zombie } from "./game.ts";
+import { W, coord, grid, type Effect, type Game, type Player, type Zombie } from "./game.ts";
 import { COLOSSUS, LASHER, center, obstruction } from "./infected.ts";
 import { surface } from "./scenery.ts";
 
@@ -14,7 +14,7 @@ export function windingUp(g: Game, z: Zombie, p: Player) {
   const x = grid(p.x),
     y = grid(p.y);
   if (Math.abs(x - z.x) > 1 || Math.abs(y - z.y) > 1) return false;
-  return obstruction(z.x, z.y, x, y, (i) => !!(terrain[i] || g.barriers[i])) < 0;
+  return obstruction(z.x, z.y, x, y, (i) => !!(g.terrain[i] || g.barriers[i])) < 0;
 }
 
 type Bite = {

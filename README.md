@@ -138,6 +138,8 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **Snares** — Place one in a zombie’s path. The first zombie to step on it cannot move or attack for 30 seconds. You can still shoot it. Killing it breaks the snare immediately. Otherwise the snare wears out and releases it. You can salvage an unused snare.
 - **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. Turrets only come from crates. Place them behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
 - **Armor** — Your first gold crate gives you **10 armor**. Your third raises the limit to **20**, and your sixth raises it to **30**. Every crate you collect refills your armor. Damage uses armor first. Your level lasts until the match ends.
+- **Cars and red barrels** — Shoot them to blast nearby zombies. Cars and trucks leave solid wrecks. Barrels clear the way when they explode.
+- **Wooden boxes** — Break each box separately to open a path. Each has a **25% chance** to drop a gold crate if there is room.
 - **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **a refill of each unlocked wall and snare** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops and eases off as you clear the area. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
@@ -277,7 +279,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v38**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v39**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

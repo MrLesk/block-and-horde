@@ -1,6 +1,7 @@
 import { validStride, validLanding } from "../charge.ts";
 import { LASHER, COLOSSUS } from "../infected.ts";
-import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, isLob, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
+import { propAt, removable } from "../props.ts";
+import { WOOD_DROP, GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, isLob, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer } from "./codec.ts";
@@ -15,6 +16,8 @@ const kinds = [
   "arrive",
   "zombie",
   "ray",
+  "propHit",
+  "opened",
   "free",
   "impact",
   "award",
@@ -132,6 +135,12 @@ function writeAction(b: Writer, op: Action) {
       if (op.stamps) for (const stamp of op.stamps) b.uint(stamp);
       break;
     }
+    case "propHit":
+      b.uint(op.id).byte(op.gun).uint(op.who);
+      break;
+    case "opened":
+      b.uint(op.id);
+      break;
     case "ray": {
       const a = op.ray;
       b.uint(a.who)
@@ -291,6 +300,12 @@ function readAction(r: Reader): Action {
         ...(n ? { stamps: Array.from({ length: n }, () => r.uint()) } : {}),
       };
     }
+    case "propHit":
+    case "opened": {
+      const id = r.uint(maxCell), p = propAt[id];
+      if (!p?.hp || p.id !== id || (k === "opened" && !removable(p))) throw Error("Invalid prop");
+      return k === "opened" ? { k, id } : { k, id, gun: gun(r), who: r.uint(0xffffffff) };
+    }
     case "ray": {
       const who = r.uint(0xffffffff),
         weapon = gun(r),
@@ -369,9 +384,9 @@ function readAction(r: Reader): Action {
     case "spawn":
       return { k, who: r.uint(0xffffffff), left: r.uint(MAX_REGIONS) };
     case "offer":
-      return { k, cell: r.uint(maxCell), lucky: !!r.uint(1), tier: r.uint(2) };
+      return { k, cell: r.uint(maxCell), lucky: !!r.uint(1), tier: r.uint(WOOD_DROP) };
     case "drop":
-      return { k, cell: r.uint(maxCell), tier: r.uint(2) };
+      return { k, cell: r.uint(maxCell), tier: r.uint(WOOD_DROP) };
     case "spent":
       return { k, cell: r.uint(maxCell) };
     case "claim":

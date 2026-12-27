@@ -13,7 +13,7 @@ import {
   cutsX,
   cutsY,
 } from "./layout.ts";
-import { distribute, rowCount, tile, type Copy, type Data, type LocalCount } from "./state.ts";
+import { assignProps, distribute, rowCount, tile, type Copy, type Data, type LocalCount } from "./state.ts";
 import { transferable } from "./replacement.ts";
 
 // Only membership, load, an optional suggested cut and per-neighbor sequence
@@ -375,6 +375,7 @@ function combine(left: World, right: World): World {
     players: a.players.concat(b.players).sort((a, b) => a.id - b.id),
     zombies: a.zombies.concat(b.zombies),
     walls: a.walls.concat(b.walls),
+    ...(b.propDamage && { propDamage: { ...a.propDamage, ...b.propDamage } }),
     crates: a.crates.concat(b.crates).sort((a, b) => a.end - b.end),
     grenades: a.grenades.concat(b.grenades).sort((a, b) => a.end - b.end),
     rockets: a.rockets.concat(b.rockets),
@@ -466,5 +467,7 @@ export function reshape(part: Copy, area: number, d: Directory, change: Change, 
       counts: counts.map((c) => ({ ...c })),
     };
   }
-  return { w: { ...w, kills: 0, spawning: ids.reduce((sum, c) => sum + c[2], 0) }, m };
+  w = { ...w, kills: 0, spawning: ids.reduce((sum, c) => sum + c[2], 0) };
+  assignProps(w, m, r, before.opened);
+  return { w, m };
 }

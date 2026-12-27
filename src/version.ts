@@ -1,3 +1,4 @@
+// Version 39 shares damage to vehicles, red barrels and wooden boxes across areas.
 // Version 38 adds snares, their personal supply and wider co-op player updates.
 // Version 37 adds personal armor upgrades from gold crates and shares armor hits with nearby players.
 // Version 36 carries each player’s chosen survivor alongside their optional name.
@@ -33,4 +34,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 38;
+export const GAME_VERSION = 39;

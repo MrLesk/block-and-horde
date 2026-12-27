@@ -1,3 +1,4 @@
+import { propAt, props, type Prop } from "../props.ts";
 import { charge, aimX, aimY, diagonalStride } from "../charge.ts";
 import { COLOSSUS, LASHER, center, occupy, canFitGiant, wideCells } from "../infected.ts";
 import {
@@ -15,7 +16,7 @@ import {
   coord,
   grid,
   overlapsPlayer,
-  terrain,
+  WOOD_DROP,
   equipment,
   returnDefense,
   cleared,
@@ -93,6 +94,8 @@ export class Sector extends Game {
     this.area = area;
     this.bounds = d.layout.regions[area];
     this.m = copy.m;
+    this.blastProps = props.filter((p) => d.tiles[p.id] === area);
+    for (const id of this.m.opened ?? []) this.openProp(propAt[id]!);
     this.mail = new Mail(area, this.m, this.w);
     this.works = new Construction(this, this.mail, d, (id, g) => this.give(id, g));
     this.waves = new Waves(this.w, this.mail, d);
@@ -251,10 +254,14 @@ export class Sector extends Game {
     const cell = this.m.holds[z.from] === z.id ? z.from : pixelTile(x, y);
     this.mail.post(0, { k: "offer", cell, lucky, tier });
   }
+  protected woodLoot(p: Prop) {
+    this.mail.post(0, { k: "offer", cell: p.id, lucky: true, tier: WOOD_DROP });
+  }
   private offer(area: number, cell: number, lucky: boolean, tier: number) {
     const b = this.m.ledger!,
       { w } = this;
     if (this.d.tiles[cell] !== area || !canDrop(w, b.supplies.length, tier)) return;
+    if (tier === WOOD_DROP && (propAt[cell]?.id !== cell || propAt[cell]?.type !== "crates")) return;
     if (!lucky && (b.base > 0 || w.lastDrop !== undefined)) return;
     const { x, y } = tileCenter(cell);
     for (const other of b.supplies) {
@@ -324,6 +331,18 @@ export class Sector extends Game {
     // whose receipt has not reached us yet. Only hit the exact local object.
     if (to !== this.area && this.m.holds[z.from] === z.id && this.w.zombies.includes(z)) return this.area;
     return to;
+  }
+  protected shootProp(p: Prop, gun: Gun, who: number) {
+    // A long vehicle or a pair of boxes can straddle an area boundary.
+    // Send only a direct hit. Blasts already visit each affected owner.
+    const to = this.d.tiles[p.id];
+    if (to === this.area) super.shootProp(p, gun, who);
+    else this.mail.post(to, { k: "propHit", id: p.id, gun, who });
+  }
+  protected clearScenery(p: Prop) {
+    super.clearScenery(p);
+    for (let i = 0; i < this.d.layout.regions.length; i++)
+      if (i !== this.area) this.mail.post(i, { k: "opened", id: p.id });
   }
   protected turretHit(z: Zombie, who: number) {
     this.stats.shots++;
@@ -414,7 +433,7 @@ export class Sector extends Game {
           ray: { ...ray, start: stop, left: left - hits.length, skip: seen },
         });
       }
-    }
+    } else this.hitScenery(x + ux * end, y + uy * end, gun, who);
     return end;
   }
   private hit(op: Extract<Action, { k: "impact" | "turret" }>) {
@@ -481,7 +500,7 @@ export class Sector extends Game {
     }
   }
   private blocked(i: number) {
-    return terrain[i] || this.crowd[i] || this.barriers[i] || this.m.holds[i] !== undefined;
+    return this.terrain[i] || this.crowd[i] || this.barriers[i] || this.m.holds[i] !== undefined;
   }
   private arrive(from: number, op: Extract<Action, { k: "arrive" }>) {
     const p = op.p,
@@ -527,7 +546,7 @@ export class Sector extends Game {
           (z.charge?.phase === "cooldown" && z.charge.turns === charge.cooldown));
       const free = (cell: number) =>
         this.d.tiles[cell] === this.area &&
-        !terrain[cell] &&
+        !this.terrain[cell] &&
         !this.barriers[cell] &&
         this.m.holds[cell] === undefined &&
         (rushing || !this.w.players.some((p) => playerTile(p) === cell));
@@ -624,6 +643,16 @@ export class Sector extends Game {
         return this.give(op.who, op.gift);
       case "ray":
         this.cast(op.ray);
+        return;
+      case "propHit":
+        if (this.d.tiles[op.id] !== this.area) throw Error("Wrong prop owner");
+        return super.shootProp(propAt[op.id]!, op.gun, op.who);
+      case "opened":
+        if (this.d.tiles[op.id] !== from) throw Error("Invalid prop opening");
+        if (this.terrain[op.id]) {
+          (m.opened ??= []).push(op.id);
+          this.openProp(propAt[op.id]!);
+        }
         return;
       case "turret":
       case "impact":
@@ -740,7 +769,7 @@ export class Sector extends Game {
     this.prepare(fringe);
     this.mail.receive(incoming, this.apply);
     this.mail.flush(this.apply);
-    this.burstBloaters();
+    this.resolveBursts();
     this.w.zombies = this.w.zombies.filter((z) => z.hp > 0);
   }
   settle() {
@@ -775,6 +804,7 @@ export class Sector extends Game {
           tiles,
           this.crowd,
           this.barriers,
+          this.terrain,
           fringe.space ?? [],
           (n) => this.random(n),
           (i, id, ordinal, kind) => this.spawnAt(i, id, ordinal, kind),

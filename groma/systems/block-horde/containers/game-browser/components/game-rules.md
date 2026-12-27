@@ -16,11 +16,15 @@ groma:
       file: src/charge.ts
     - scanner: typescript
       file: src/grid.ts
+    - scanner: typescript
+      file: src/props.ts
   technology: Local game simulation
   color: orange
   icon: crate
 description: Resolves movement, zombies, hits and pickups on the owning side.
 ---
+
+Cars, trucks and red barrels explode once. Vehicle wrecks keep blocking the road. Broken barrels and wooden boxes leave open tiles. Each box has a one in four chance of leaving a gold crate if space allows.
 
 The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the largest ammo refill and one wave’s refill of each unlocked wall and snare. The rest of the team gets a smaller ammo refill, including players in other areas. Each supply stops at its carry limit.
 

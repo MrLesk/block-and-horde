@@ -1,3 +1,4 @@
+import { propAt, removable } from "../props.ts";
 import { readLetters, writeLetters } from "./events.ts";
 import type { World, Effect } from "../game.ts";
 import { Reader, Writer, diff, readRows, type Rows } from "./codec.ts";
@@ -70,6 +71,7 @@ function metadata({ w, m }: Copy) {
   for (const key in m.holds) r.set(+key * 16 + 3, [m.holds[key]]);
   for (const key in m.departed) r.set(+key * 16 + 4, m.departed[key].slice());
   for (const key in m.blasts) r.set(+key * 16 + 5, m.blasts[key].slice());
+  for (const id of m.opened ?? []) r.set(id * 16 + 6, [1]);
   for (const key in m.edges) {
     const b = m.edges[key];
     r.set(+key * 16 + 7, [b.kind, b.hp, b.pressure, b.who, b.fuse]);
@@ -173,6 +175,10 @@ function restore(rows: Rows, pages: Pages, pending: Letter[]): Copy {
         break;
       case 5:
         m.blasts[k] = a.slice();
+        break;
+      case 6:
+        if (propAt[k]?.id !== k || !removable(propAt[k]!)) throw Error("Invalid opening");
+        (m.opened ??= []).push(k);
         break;
       case 7:
         m.edges[k] = wall(k, a);

@@ -11,6 +11,7 @@ import {
 } from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
 import { COLS, ROWS, GRENADE, armorCapacity, isLob, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
+import { validDamage } from "./props.ts";
 import { MAX_PLAYERS } from "./session.ts";
 
 // Repeated field names dominate the full copy sent on a mid-game join.
@@ -113,6 +114,12 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     (packed.lastDrop !== undefined && !Number.isSafeInteger(packed.lastDrop))
   )
     return;
+  if (packed.propDamage !== undefined) {
+    const damage = packed.propDamage;
+    if (!damage || typeof damage !== "object" || Array.isArray(damage)) return;
+    for (const key in damage)
+      if (String(+key) !== key || !validDamage(+key, damage[key])) return;
+  }
   if (packed.pendingSpawns !== undefined) {
     if (!Array.isArray(packed.pendingSpawns) || !packed.pendingSpawns.length) return;
     let end = 0,

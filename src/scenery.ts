@@ -1,6 +1,7 @@
 import { PAD } from "./camera.ts";
 export { PAD };
-import { S, W, H, CX, CY, props, type Prop } from "./game.ts";
+import { S, W, H, CX, CY } from "./grid.ts";
+import { props, removable, type Prop, type PropDamage } from "./props.ts";
 
 export function surface(w: number, h: number) {
   const c = document.createElement("canvas");
@@ -11,7 +12,7 @@ export function surface(w: number, h: number) {
   return ctx;
 }
 const dark = "#191c2a";
-// Prepaint the weathered highway and the impassable scenery, independent of game RNG.
+// Prepaint the weathered highway. Changing scenery never uses the match seed.
 export function landscape() {
   const c = surface(W + PAD * 2, H + PAD * 2);
   let seed = 63871;
@@ -249,40 +250,103 @@ export function landscape() {
     ["#263e52", "#34637b", "#5492a0", "#86b2a1"],
     ["#5a5143", "#987644", "#cc9d4e", "#e6c374"],
   ];
-  function drawProp(p: Prop) {
+  function wreck(w: number, h: number, truck: boolean, paint: string) {
+    // Keep the original wheelbase and bumpers. The roof has collapsed
+    // inward, exposing the seat frames and a split, blackened engine.
+    const ash = "#41404a", steel = "#69616a", coal = "#24212e", rust = "#884635";
+    rect(2, 7, w - 4, h - 14, ash);
+    rect(5, 5, w - 10, h - 12, "#544b50");
+    rect(6, 5, w - 12, 2, steel);
+    rect(5, h - 10, w - 12, 3, coal);
+    rect(2, 9, 3, 10, steel);
+    rect(w - 5, 12, 4, 14, coal);
+    rect(w - 4, 15, 2, 7, steel);
+    rect(5, h - 13, 9, 3, paint);
+    rect(w - 14, 6, 8, 2, paint);
+    const cab = truck ? w - 37 : 15;
+    if (truck) {
+      rect(6, 7, cab - 8, h - 16, dark);
+      for (let x = 9; x < cab - 5; x += 5) rect(x, 9, 2, h - 22, ash);
+      rect(10, 13, 11, 6, coal);
+      rect(17, 18, 12, 4, rust);
+    }
+    rect(cab - 3, 7, w - cab - 15, h - 16, dark);
+    rect(cab - 1, 8, w - cab - 20, h - 20, coal);
+    rect(cab + 1, 8, 4, h - 17, ash);
+    rect(cab + 2, 10, 2, 5, steel);
+    rect(w - 24, 10, 3, 12, "#494049");
+    rect(w - 28, 14, 4, 6, "#100f1f");
+    rect(w - 30, h - 13, 6, 2, rust);
+    rect(w - 17, 9, 10, h - 22, coal);
+    for (let i = 0; i < 3; i++) rect(w - 15, 11 + i * 4, 6, 2, ash);
+    for (let i = 0; i < 24; i++)
+      rect(5 + roll(w - 13), 5 + roll(h - 12), 2 + roll(4), 2, pick([dark, coal, ash, "#653f3c"]));
+    for (const [x, y] of [[cab, 19], [w - 17, 12], [w - 12, 21]]) {
+      rect(x - 1, y - 1, 5, 3, "#7f342a");
+      rect(x, y, 3, 1, "#e65c2b");
+      rect(x + 1, y, 1, 1, "#ffbf5b");
+    }
+  }
+  function debris(p: Prop) {
+    // Flat fragments leave an unmistakable open path.
+    if (p.type === "barrels") {
+      oval(12, 12, 12, 10, "#221c2aad");
+      oval(11, 12, 8, 7, "#201d28b3");
+    }
+    for (let j = 0; j < 9; j++) {
+      const x = 2 + roll(16), y = 2 + roll(19), w = roll(4) + 1;
+      rect(x + 1, y + 1, w, 2, "#21182780");
+      rect(x, y, w, 1 + roll(2), p.type === "crates"
+        ? pick(["#965b3c", "#c18350", "#543437"])
+        : pick(["#8b452f", "#3b3440", "#25222d"]));
+    }
+  }
+  function drawProp(p: Prop, damage = 0) {
     c.save();
     c.translate(p.x * S, p.y * S);
     let w = p.w * S,
       h = p.h * S;
-    rect(2, 3, w + 4, h + 1, "#1618278a");
-    rect(4, h + 3, w, 4, "#19172760");
+    seed = p.id * 1237 + 7;
+    if (damage && damage === p.hp && removable(p)) {
+      debris(p);
+      c.restore();
+      return;
+    }
+    const box = p.type === "crates";
+    rect(2, 3, box ? w - 2 : w + 4, h + 1, "#1618278a");
+    rect(4, h + 3, box ? w - 4 : w, 4, "#19172760");
     const [deep, mid, light, trim] = carColors[p.color];
     if (p.type === "crates") {
-      for (let i = 0; i < w; i += 24) {
-        rect(i, 0, 24, 24, dark);
-        rect(i + 2, 1, 20, 20, "#885236");
-        rect(i + 3, 2, 18, 14, "#daa060");
-        rect(i + 5, 4, 14, 10, "#724133");
-        for (let j = 0; j < 6; j++) {
-          rect(i + 4 + j * 2, 3 + j * 2, 5, 2, "#be7a4d");
-          rect(i + 15 - j * 2, 3 + j * 2, 5, 2, "#d49150");
+      rect(0, 0, w, h, dark);
+      rect(2, 1, 20, 20, "#885236");
+      rect(3, 2, 18, 14, "#daa060");
+      rect(5, 4, 14, 10, "#724133");
+      for (let j = 0; j < 6; j++) {
+        rect(4 + j * 2, 3 + j * 2, 5, 2, "#be7a4d");
+        rect(15 - j * 2, 3 + j * 2, 5, 2, "#d49150");
+      }
+      rect(2, 16, 20, 2, "#4b3031");
+      rect(4, 19, 16, 1, "#ad6a3d");
+      if (damage) {
+        for (const [x, y, length] of [[12, 1, 3], [10, 4, 3], [12, 7, 4], [9, 10, 3], [7, 13, 4], [9, 17, 4]]) {
+          rect(x - 1, y, 2, length, "#ffd17c");
+          rect(x, y, 3, length, "#3a2327");
         }
-        rect(i + 2, 16, 20, 2, "#4b3031");
-        rect(i + 4, 19, 16, 1, "#ad6a3d");
+        rect(13, 9, 5, 2, "#3a2327");
+        rect(17, 7, 4, 2, "#3a2327");
       }
     } else if (p.type === "barrels") {
-      for (const [x, y] of [
-        [6, 13],
-        [15, 11],
-        [9, 4],
-      ]) {
+      for (const [x, y] of [[10, 4], [17, 11], [6, 14]]) {
         oval(x, y + 5, 7, 4, dark);
-        rect(x - 7, y, 14, 6, dark);
-        rect(x - 5, y, 10, 7, "#ac4027");
-        rect(x - 5, y + 4, 10, 2, "#e88c35");
+        rect(x - 7, y, 14, 7, dark);
+        rect(x - 5, y, 10, 8, "#922838");
+        rect(x - 4, y, 6, 8, "#d8402d");
+        rect(x - 5, y + 4, 10, 2, "#ffb53b");
+        rect(x - 4, y + 4, 3, 2, "#ffe18a");
         oval(x, y - 1, 7, 4, dark);
-        oval(x, y - 1, 5, 3, "#ec6733");
-        rect(x + 1, y - 2, 2, 2, "#633337");
+        oval(x, y - 1, 5, 3, "#ff7842");
+        rect(x - 3, y - 3, 5, 1, "#ffba62");
+        rect(x + 1, y - 2, 2, 2, "#702738");
       }
     } else if (p.type === "container") {
       rect(0, -3, w, h + 4, dark);
@@ -311,6 +375,11 @@ export function landscape() {
         }
       rect(0, 6, w, h - 12, dark);
       rect(3, 3, w - 6, h - 6, dark);
+      if (damage === p.hp) {
+        wreck(w, h, p.type === "truck", mid);
+        c.restore();
+        return;
+      }
       rect(2, 7, w - 4, h - 14, deep);
       rect(5, 5, w - 10, h - 13, mid);
       rect(5, 5, w - 10, 2, light);
@@ -352,13 +421,53 @@ export function landscape() {
           roll(3) + 1,
           pick([deep, "#68382d", "#774330"]),
         );
+      if (damage) {
+        rect(w - 29, 11, 6, 6, deep);
+        rect(w - 27, 12, 6, 3, dark);
+        rect(w - 23, 14, 4, 2, "#a7b3b0");
+        rect(w - 21, 16, 2, 3, dark);
+        if (damage >= 2) {
+          oval(w - 12, 17, 7, 7, "#312731");
+          rect(w - 15, 15, 5, 5, "#a33624");
+          rect(w - 13, 11, 3, 8, "#ff6d2c");
+          rect(w - 12, 15, 2, 4, "#ffda6f");
+          rect(w - 17, 13, 2, 4, "#ff9b31");
+          rect(w - 10, 6, 3, 3, "#38303a");
+          rect(w - 13, 2, 5, 3, "#3b3340");
+        }
+      }
     }
     c.restore();
   }
+
   for (const p of props) {
-    drawProp(p);
+    if (!p.hp) drawProp(p);
     for (let j = 0; j < 8; j++) grass(p.x * S + roll(p.w * S + 12) - 6, (p.y + p.h) * S + roll(6) - 3);
   }
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  return c.canvas;
+  // Save just the ground beneath the destructible objects in one small
+  // sheet. A hit repaints only its own patch, including the shadow.
+  const cells = props.filter((p) => p.hp);
+  const sheet = surface(84 * 10, 86 * Math.ceil(cells.length / 10));
+  const patches = cells.map((p, i) => {
+    const pad = p.type === "crates" ? 0 : 6;
+    const x = p.x * S - pad, y = p.y * S - 6, w = p.w * S + 2 * pad, h = p.h * S + 13;
+    const u = (i % 10) * 84, v = Math.floor(i / 10) * 86;
+    sheet.drawImage(c.canvas, PAD + x, PAD + y, w, h, u, v, w, h);
+    return { p, x, y, w, h, u, v };
+  });
+  for (const p of cells) drawProp(p);
+  let current: PropDamage | undefined;
+  function update(next?: PropDamage) {
+    if (next === current) return false;
+    let changed = false;
+    for (const { p, x, y, w, h, u, v } of patches) {
+      if (next?.[p.id] === current?.[p.id]) continue;
+      c.drawImage(sheet.canvas, u, v, w, h, x, y, w, h);
+      drawProp(p, next?.[p.id]);
+      changed = true;
+    }
+    current = next;
+    return changed;
+  }
+  return { canvas: c.canvas, update };
 }

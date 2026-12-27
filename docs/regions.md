@@ -1,6 +1,8 @@
 # One arena, independent areas
 
-Version 38 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 39 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+
+The area containing the center tile of a vehicle, fuel barrel group or wooden box owns its damage. Other areas forward hits to that owner. When a box or barrel group breaks, the owner tells every area to open those tiles for movement and routing. A wreck keeps its original collision tiles.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 

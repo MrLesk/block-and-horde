@@ -50,6 +50,7 @@ import {
   type Slot,
   type Structure,
 } from "../game.ts";
+import { propAt, validDamage } from "../props.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, diff, readRows, type Rows, type RowTemplate } from "./codec.ts";
 import { tile, pixelTile, tileCenter, type Data } from "./state.ts";
@@ -73,7 +74,7 @@ export const pageRect = (p: number): Rect => {
 export type Pages = Map<number, Rows>;
 export type Patch = { page: number; full: boolean; data: Uint8Array };
 export type Stage = { tick: number; patches: Patch[]; events: Effect[] };
-export type Picture = Pick<World, "players" | "zombies" | "walls" | "crates" | "grenades" | "rockets">;
+export type Picture = Pick<World, "players" | "zombies" | "walls" | "crates" | "grenades" | "rockets" | "propDamage">;
 export function blank(): Picture {
   return { players: [], zombies: [], walls: [], crates: [], grenades: [], rockets: [] };
 }
@@ -82,7 +83,8 @@ export const PLAYER = 0,
   WALL = 2,
   CRATE = 3,
   TOSS = 4,
-  ROCKET = 5;
+  ROCKET = 5,
+  PROP = 6;
 const until = (t: number, duration: number) => (duration ? t + duration : 0);
 const left = (t: number, deadline: number) => Math.max(0, deadline - t);
 export const key = (type: number, id: number) => id * 8 + type;
@@ -156,6 +158,10 @@ export function picture(w: World, m: Data) {
   for (const z of w.zombies) rowsFor(pages, page(z.x, z.y)).set(key(ZOMBIE, z.id), zombieRow(z, t));
   for (const b of w.walls)
     rowsFor(pages, page(b.x, b.y)).set(key(WALL, tile(b.x, b.y)), [b.kind, b.hp, b.pressure, b.who, b.fuse]);
+  for (const keyId in w.propDamage) {
+    const id = +keyId;
+    rowsFor(pages, page(id % COLS, Math.floor(id / COLS))).set(key(PROP, id), [w.propDamage[id]]);
+  }
   for (const b of w.crates) rowsFor(pages, pointPage(b)).set(key(CRATE, pixelTile(b.x, b.y)), [b.end]);
   let i = 0;
   for (const g of w.grenades)
@@ -198,7 +204,7 @@ const stockColumn = {
   drum: 29,
   snares: 30,
 };
-const lengths = [PLAYER_FIELDS, 7, 5, 1, 7, 7];
+const lengths = [PLAYER_FIELDS, 7, 5, 1, 7, 7, 1];
 // The same player can throw hand grenades while launcher rounds are airborne.
 const tossLimit = MAX_PLAYERS * (equipment[GRENADE].capacity + equipment[LAUNCHER].capacity);
 export function valid(k: number, a: number[], publicView = false) {
@@ -252,6 +258,8 @@ export function valid(k: number, a: number[], publicView = false) {
       throw Error("Invalid zombie");
   } else if (type === WALL) {
     if (id >= COLS * ROWS || !isSlot(a[0]) || !isStructure(a[0])) throw Error("Invalid wall");
+  } else if (type === PROP) {
+    if (!validDamage(id, a[0])) throw Error("Invalid prop damage");
   } else if (type === CRATE && id >= COLS * ROWS) throw Error("Invalid crate");
   else if (
     (type === ROCKET || type === TOSS) &&
@@ -355,6 +363,9 @@ export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
           break;
         case WALL:
           out.walls.push(wall(id, a));
+          break;
+        case PROP:
+          (out.propDamage ??= {})[id] = a[0];
           break;
         case CRATE:
           out.crates.push({ ...tileCenter(id), end: a[0] });
@@ -591,7 +602,15 @@ const CHARGE = names.indexOf("kill") * 16 + 7;
 // Pickups and player hits never carry a blast origin. Reuse that flag
 // for a one-byte armor cue without changing ordinary events.
 const armorCues = ["upgrade", "repair", "block", "depleted", "break"] as const;
+// A wall break never carries a pellet flag. Reuse those two codes for
+// scenery impacts, whose exact position is already on the fixed map.
+const CHIP = names.indexOf("break") * 16 + 8;
+const SHATTER = CHIP + 1;
 export function writeEvent(w: Writer, e: Effect) {
+  if (e.type === "chip" || e.type === "shatter") {
+    w.byte(e.type === "chip" ? CHIP : SHATTER).uint(pixelTile(e.x, e.y));
+    return;
+  }
   if (e.type === "windup" || e.type === "crash") {
     // Giant centers are grid intersections, not tile centers.
     w.byte(CHARGE).uint(pixelTile(e.x, e.y) * 2 + Number(e.type === "crash"));
@@ -673,6 +692,11 @@ export function writeEvent(w: Writer, e: Effect) {
 }
 export function readEvent(r: Reader) {
   let flags = r.byte();
+  if (flags === CHIP || flags === SHATTER) {
+    const id = r.uint(COLS * ROWS - 1), p = propAt[id];
+    if (!p?.hp || p.id !== id || (flags === SHATTER && p.type !== "crates")) throw Error("Invalid prop effect");
+    return { type: flags === CHIP ? "chip" : "shatter", x: p.cx, y: p.cy } as Effect;
+  }
   if (flags === CHARGE) {
     const n = r.uint(2 * COLS * ROWS - 1),
       i = n >> 1;

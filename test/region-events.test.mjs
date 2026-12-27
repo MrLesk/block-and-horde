@@ -3,9 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
 import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER, LAUNCHER, TURRET } from "../src/game.ts";
+import { props } from "../src/props.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
+
+const box = props.find((p) => p.type === "crates");
 
 function examples() {
   const g = new Game([1, 2], 44);
@@ -23,6 +26,8 @@ function examples() {
   const c = { ...idle(), ax: 25, ay: -36, slot: BARRICADE, action: 1 };
   const aim = { who, ux: -Math.sqrt(0.5), uy: Math.sqrt(0.5), gun: UZI };
   return [
+    { k: "propHit", id: box.id, gun: UZI, who },
+    { k: "opened", id: box.id },
     { k: "arrive", p, back: 0, held: cell, sample: 65535, generation: 401, wave: 7, rest: false },
     { k: "arrive", p: g.w.players[0], held: cell, generation: 51, wave: 7, rest: true },
     { k: "zombie", z, back: 3, age: 3, stamps: [1835, 65536] },
@@ -165,6 +170,8 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     assert.deepEqual(got, expect);
     assert.throws(() => readEvent(new Reader(w.done().subarray(0, w.length - 1))));
   }
+  check({ type: "chip", x: box.cx, y: box.cy });
+  check({ type: "shatter", x: box.cx, y: box.cy });
   check({ type: "fire", x: 25, y: 225, tx: 167, ty: 205, who: 19, gun: LAUNCHER });
   for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER, TURRET]) {
     for (const [x, y, dx, dy] of [

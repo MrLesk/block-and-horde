@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Game,
+  props,
   COLS,
   ROWS,
   HZ,
@@ -40,7 +41,7 @@ function zombie(w, x, y, hp = 1, delay = 50) {
   w.spawned++;
   return z;
 }
-function setup(edit = () => {}, n = 2) {
+function setup(edit = () => {}, n = 2, split = 42) {
   const w = new Game([1, 2], 123).w;
   w.walls = [];
   w.intermission = 0;
@@ -51,7 +52,7 @@ function setup(edit = () => {}, n = 2) {
   zombie(w, 75, 20, 1, 1000); // Keep the wave open until a test asks it to end.
   edit(w);
   // These scenarios cross at column 42, or at 28 and 56 with three owners.
-  const cuts = n === 2 ? [0, 42, COLS] : [0, 28, 56, COLS];
+  const cuts = n === 2 ? [0, split, COLS] : [0, 28, 56, COLS];
   const regions = Array.from({ length: n }, (_, i) => ({
     left: cuts[i],
     right: cuts[i + 1],
@@ -1477,4 +1478,54 @@ test("a launched grenade crosses a border and credits both sides once through ho
     }
     h.step({}, true);
   }
+});
+
+test("two shooters on opposite sides of a car trigger one chain even across recovery", () => {
+  const car = props.find((p) => p.x === 95 && p.y === 65);
+  const fuel = props.find((p) => p.x === 101 && p.y === 65);
+  const h = setup((w) => {
+    w.wave = 9;
+    fighter(w.players[0], 91, 67);
+    fighter(w.players[1], 104, 67);
+    zombie(w, 94, 66);
+    zombie(w, 99, 68);
+  }, 2, 96);
+  h.step({
+    1: { ...idle(), slot: SNIPER, ax: 120, fire: 1 },
+    2: { ...idle(), slot: SNIPER, ax: -120, fire: 1 },
+  }, true);
+  for (let i = 0; i < 6; i++) {
+    const w = h.recovered();
+    assert.equal(w.kills, 2);
+    assert.equal(w.players.reduce((n, p) => n + p.kills, 0), 2);
+    assert.equal(w.propDamage[car.id], car.hp);
+    assert.equal(w.propDamage[fuel.id], fuel.hp);
+    h.step({}, true);
+  }
+  for (const s of h.sectors) {
+    assert.equal(s.terrain[car.id], 1);
+    assert.equal(s.terrain[fuel.id], 0);
+  }
+});
+
+test("a wooden box on a border opens for both areas and stays open after recovery", () => {
+  const box = props.find((p) => p.x === 69 && p.y === 68);
+  const h = setup((w) => {
+    w.wave = 9;
+    fighter(w.players[0], 66, 68);
+    fighter(w.players[1], 76, 64);
+  }, 2, 70);
+  h.step({ 1: { ...idle(), slot: SNIPER, ax: 120, fire: 1 } }, true);
+  for (let i = 0; i < 6; i++) {
+    const w = h.recovered();
+    assert.deepEqual(w.propDamage, { [box.id]: box.hp });
+    assert.equal(w.crates.length, 1, "duplicate hits and recovery must not duplicate the drop");
+    assert.equal(w.kills, 0);
+    const restored = new Game([], 0, w);
+    assert.equal(restored.terrain[box.id], 0);
+    assert.equal(restored.terrain[box.id + 1], 1);
+    h.step({}, true);
+  }
+  for (const s of h.sectors) assert.equal(s.terrain[box.id], 0);
+  assert.equal(h.sectors.filter((s) => s.w.propDamage?.[box.id]).length, 1);
 });

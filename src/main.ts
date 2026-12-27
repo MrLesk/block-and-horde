@@ -672,6 +672,7 @@ function how() {
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
       equipment[UZI].refill +
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
+      "<p>Shoot cars, trucks or red barrels to blast nearby zombies. Wrecks still block the way. Break wooden boxes to open a path and sometimes find a gold crate.</p>" +
       "<p>Tougher zombies drop gold crates more often. Move close to one within " +
       CRATE_TICKS / HZ +
       " seconds for armor, health, ammo, defenses and " +

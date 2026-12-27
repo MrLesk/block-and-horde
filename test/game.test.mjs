@@ -67,7 +67,7 @@ function verify(g) {
     const i = z.y * COLS + z.x;
     assert.ok(z.x > 0 && z.y > 0 && z.x < COLS - 1 && z.y < ROWS - 1);
     for (const offset of z.kind === COLOSSUS ? wideCells : [0]) {
-      assert.ok(!occupied.has(i + offset) && !terrain[i + offset] && !g.barriers[i + offset]);
+      assert.ok(!occupied.has(i + offset) && !g.terrain[i + offset] && !g.barriers[i + offset]);
       assert.equal(g.crowd[i + offset], z.id);
       occupied.add(i + offset);
     }
@@ -540,10 +540,12 @@ test("a sniper round stops at solid scenery", () => {
   clear(g);
   g.w.wave = 8;
   g.w.players[0].y = coord(CY + 5);
-  for (const d of [5, 8, 17]) zombie(g, CX + d, CY + 5);
+  // The bullet stops at the car. Put the last walker beyond both explosions.
+  for (const d of [5, 8, 23]) zombie(g, CX + d, CY + 5);
   for (const z of g.w.zombies) z.delay = 100;
   g.step({ 1: { ...idle(), slot: SNIPER, ax: 400, fire: 1 } });
-  assert.deepEqual(g.w.zombies.map((z) => z.x), [CX + 17]);
+  assert.deepEqual(g.w.zombies.map((z) => z.x), [CX + 23]);
+  assert.ok(g.events.some((e) => e.type === "burst"));
   assert.equal(g.w.kills, 2);
 });
 
