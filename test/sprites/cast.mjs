@@ -14,7 +14,8 @@ const evidence = {
   base: git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}"),
   sheet: (await readFile("assets/actors.webp")).length,
 };
-const current = git("show", evidence.base + ":src/render.ts");
+// The historical renderer calls the current Uzi slot PULSE. Both are slot 1.
+const current = git("show", evidence.base + ":src/render.ts").replace(/\bPULSE\b/g, "UZI");
 const interactive = ["--build-only", "--serve"].includes(process.argv[2]);
 const script = (
   await build({

@@ -468,7 +468,7 @@ try {
   });
   await b.waitForFunction(() => document.querySelector("#teammates").textContent.includes("Check"));
   assert.equal(await b.locator("#teammates bdi").first().textContent(), "P1");
-  await c.evaluate(() => lab.room.setName(""));
+  await c.evaluate(() => lab.room.setProfile(""));
   await b.waitForFunction(() => !document.querySelector("#teammates").textContent.includes("Check"));
   await a.waitForFunction(() => document.querySelectorAll('#teammates [data-path="lan"]').length === 2);
   await a.evaluate(async (id) => {

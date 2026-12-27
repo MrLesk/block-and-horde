@@ -24,7 +24,7 @@ export class DebugPlayer {
       world: () => this.world,
       paused: () => this.paused,
       join: (id) => {
-        if (!r.host) r.setName(name);
+        if (!r.host) r.setProfile(name);
         else this.welcome(id);
       },
       leave: () => {

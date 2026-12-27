@@ -1,28 +1,17 @@
 import { model, detail, renderModel, signs, ink, light, steel, silver, gold } from "./volume.mjs";
 import { leftStep, rightStep } from "../../src/sprite-layout.ts";
+import { outfits, presets } from "../../src/survivors.ts";
 
-// Both survivors wear rolled sleeves, a survival pack and a tied headband.
+const strap = "#784039";
 // The hand stays clear of the separate weapon layer, which tracks precise aim.
 export function fighter(kind, pose) {
   const m = model();
-  const { part, path, block, dot, stamp } = m;
+  const { part, block, dot, stamp } = m;
   const step = pose === leftStep ? 1 : pose === rightStep ? -1 : 0;
-  const red = kind === -1;
-  const hair = red ? "#402236" : "#24203c",
-    tuft = red ? "#803c36" : "#37365a",
-    glint = red ? "#aa5134" : "#585376";
-  const skin = red ? "#ffb566" : "#ed9758",
-    tan = red ? "#b96141" : "#975047";
-  const band = red ? "#e83320" : "#09adbd",
-    bandLight = red ? "#ff672f" : "#65ffed",
-    bandDark = red ? "#9c1931" : "#17637b";
-  const jacket = red ? "#15516a" : "#29406c",
-    edge = red ? "#36b4b1" : "#589cd1";
-  const pants = "#352c47",
-    boot = "#4b2b36",
-    strap = "#784039",
-    pack = red ? "#687047" : "#445673";
-  const accent = red ? "#cebb5f" : "#8accdc";
+  const preset = presets[-kind - 1];
+  const { hair, tuft, skin, tan, bandLight, bandDark, jacket, edge, pack, accent } = outfits[preset];
+  const goggles = preset === "Echo";
+  const pants = "#352c47", boot = "#4b2b36";
   // Thick boots and separated strides. One leg pushes off while the other lands.
   for (const s of signs) {
     const k = s * step,
@@ -50,7 +39,7 @@ export function fighter(kind, pose) {
     part(x, 3, 7, 2, 2, 1, skin);
     part(x - s, 4, 6, 2, 2, 2, skin);
     dot(x - s, 4, 6, tan);
-    part(x, 1, 7, 3, 2, 1, red ? "#73dac1" : "#82c9f3");
+    part(x, 1, 7, 3, 2, 1, preset === "Blaze" ? "#73dac1" : goggles ? "#82c9f3" : bandLight);
     part(x, 2, 6, 2, 1, 2, s < 0 ? bandDark : strap);
     part(s * 2, 2, 6, 1, 1, 4, strap);
     dot(s * 2, 2, 8, gold);
@@ -66,7 +55,7 @@ export function fighter(kind, pose) {
   part(0, -5, 6, 1, 1, 2, strap);
   dot(0, -5, 6, gold);
   for (const s of signs) part(2 * s, -4, 9, 1, 3, 2, strap);
-  if (!red) {
+  if (goggles) {
     part(4, -4, 6, 3, 3, 5, ink);
     stamp(3, -5, 9, ["mmm", "klk", "mmk"], { m: silver, k: ink, l: bandLight });
     part(5, -4, 10, 1, 1, 5, ink);
@@ -92,7 +81,7 @@ export function fighter(kind, pose) {
     -3,
     4,
     13,
-    red ? ["tkssskt", "sksssks", "tssstst", "bhtttbh"] : ["kkkkkkk", "kwgkogk", "tkkkkkt", "hdddhhh"],
+    !goggles ? ["tkssskt", "sksssks", "tssstst", "bhtttbh"] : ["kkkkkkk", "kwgkogk", "tkkkkkt", "hdddhhh"],
     palette,
   );
   for (const s of signs) {
@@ -100,13 +89,50 @@ export function fighter(kind, pose) {
       4 * s,
       -1,
       13,
-      red ? ["hhhtk", "tshsk", "thtss", "hhhtt"] : ["kkkkk", "tthog", "thtkk", "hhddd"],
+      !goggles ? ["hhhtk", "tshsk", "thtss", "hhhtt"] : ["kkkkk", "tthog", "thtkk", "hhddd"],
       palette,
       true,
     );
     dot(4 * s, 0, 12, skin);
     dot(4 * s, 2, 11, tan);
   }
+  if (preset === "Blaze" || goggles) headband(m, preset, step);
+  else headgear(m, preset, step);
+  const draw = renderModel(m);
+  const glasses = { ...palette, l: "#83f8ff", m: "#309dbd", q: preset === "Blaze" ? "#944139" : tan, a: preset === "Blaze" ? "#ffcf7c" : skin };
+  // Exact eye placement for the five front views. Mirrors affect only the
+  // face, never the headband knot, shoulder straps or radio.
+  const faces = !goggles
+    ? [
+        [16, ["htska", "stska", "tqsss", "hhtth"]],
+        [15, ["htskas", "ttskas", "sqtsas", ".htttt"]],
+        [14, ["htskassa", "stskasss", "tqtsass.", ".htttth"]],
+        [13, ["htkasskat", "tskasskas", "qtsasasss", ".httttth"]],
+        [12, ["htkasskat", "tskasskas", "qtsaaasst", ".httttth."]],
+      ]
+    : [
+        [16, ["kkkkk", "htkwl", "ttkmm", "hhkkk"]],
+        [15, ["hkkkkkk", "ttkwllk", "thkmmmk", ".hkkkk"]],
+        [14, ["hkkkkkkk", "stkwllkk", "ttkmmmk.", ".hkkkkk"]],
+        [13, ["hkkkkkkkk", "tkwllkwlk", "hkmmmkmmk", ".hkkkkkkk"]],
+        [12, ["kkkkkkkkk", "kwllkkwlk", "kmmmkmmmk", ".kkkkkkk."]],
+      ];
+  return (a) => {
+    const pixels = draw(a);
+    if (a <= 8) {
+      const f = Math.min(a, 8 - a);
+      const [x, rows] = faces[f];
+      detail(pixels, x, 13, rows, glasses, a > 4);
+    }
+    return pixels;
+  };
+}
+
+function headband(m, preset, step) {
+  const { part, block, dot, path, stamp } = m;
+  const { hair, tuft, band, bandLight, bandDark, pack, accent } = outfits[preset];
+  const red = preset === "Blaze";
+  const glint = red ? "#aa5134" : "#585376";
   part(0, 0, 14, 9, 9, 2, band);
   part(0, 0, 15, 9, 9, 1, bandLight);
   for (const s of signs) {
@@ -221,32 +247,80 @@ export function fighter(kind, pose) {
     1,
   );
   dot(-2, -6, 15, red ? "#ff9b4c" : "#d7ffec");
-  const draw = renderModel(m);
-  const glasses = { ...palette, l: "#83f8ff", m: "#309dbd", q: "#944139", a: "#ffcf7c", v: "#ff8048" };
-  // Exact eye placement for the five front views. Mirrors affect only the
-  // face, never the headband knot, shoulder straps or radio.
-  const faces = red
-    ? [
-        [16, ["htska", "stska", "tqsss", "hhtth"]],
-        [15, ["htskas", "ttskas", "sqtsas", ".htttt"]],
-        [14, ["htskassa", "stskasss", "tqtsass.", ".htttth"]],
-        [13, ["htkasskat", "tskasskas", "qtsasasss", ".httttth"]],
-        [12, ["htkasskat", "tskasskas", "qtsaaasst", ".httttth."]],
-      ]
-    : [
-        [16, ["kkkkk", "htkwl", "ttkmm", "hhkkk"]],
-        [15, ["hkkkkkk", "ttkwllk", "thkmmmk", ".hkkkk"]],
-        [14, ["hkkkkkkk", "stkwllkk", "ttkmmmk.", ".hkkkkk"]],
-        [13, ["hkkkkkkkk", "tkwllkwlk", "hkmmmkmmk", ".hkkkkkkk"]],
-        [12, ["kkkkkkkkk", "kwllkkwlk", "kmmmkmmmk", ".kkkkkkk."]],
-      ];
-  return (a) => {
-    const pixels = draw(a);
-    if (a <= 8) {
-      const f = Math.min(a, 8 - a);
-      const [x, rows] = faces[f];
-      detail(pixels, x, 13, rows, glasses, a > 4);
+}
+
+// The same head, hands and feet stay in place under every outfit. Give each
+// silhouette a strong colour on the back as well as a readable front view.
+function headgear(m, preset, step) {
+  const { part, block, path, dot, stamp } = m;
+  const { band, bandLight, bandDark, hair, tuft, edge, accent } = outfits[preset];
+  if (preset === "Bolt") {
+    // Work helmet with a raised ridge, ear defenders and a square headlamp.
+    part(0, 0, 15, 11, 10, 5, band, 2);
+    part(0, 0, 19, 7, 7, 1, bandLight, 1);
+    part(0, 0, 19, 3, 8, 2, band, 1);
+    block(-1, -3, 20, 1, 7, 1, bandLight);
+    part(0, 0, 16, 11, 10, 1, bandDark);
+    part(0, 1, 15, 11, 11, 1, bandLight, 1);
+    part(0, 6, 15, 7, 2, 1, band);
+    for (const s of signs) {
+      part(s * 5, 0, 12, 2, 4, 4, ink, 1);
+      part(s * 5, 0, 13, 2, 2, 2, steel);
+      block(s * 3, -5, 17, 1, 2, 2, bandLight);
     }
-    return pixels;
-  };
+    stamp(-2, 5, 19, [".kkk.", "kswwk", "kwcck", ".kkk."], { k: ink, s: silver, w: light, c: "#89f8ff" });
+    stamp(-2, -6, 8, ["yykkk", "ykkky", "kkkyy"], { k: ink, y: accent });
+  } else if (preset === "Scout") {
+    // Turned-up trail hat, leather band and a red feather.
+    part(0, 0, 15, 15, 13, 1, bandDark, 2);
+    part(0, 0, 16, 15, 13, 1, band, 2);
+    part(0, 0, 16, 11, 10, 4, band, 2);
+    part(0, 0, 17, 11, 10, 1, "#743229", 1);
+    part(0, 0, 19, 7, 6, 1, bandLight, 1);
+    part(0, -1, 19, 3, 4, 1, band);
+    for (const s of signs) {
+      part(s * 7, 0, 17, 1, 7, 1, bandLight);
+      part(s * 4, -2, 10, 2, 5, 5, hair, 1);
+      part(s * 4, -2, 12, 2, 3, 2, tuft);
+    }
+    path([[-4, 2, 17], [-6, 0, 20], [-6, -2, 21]], "#e83734", 2, 2, 1);
+    path([[-5, 2, 18], [-6, 0, 20]], "#ff9650");
+    stamp(-1, 5, 18, [".g.", "glg", ".g."], { g: gold, l: light });
+    part(0, -5, 8, 5, 2, 1, edge);
+    part(0, 3, 10, 7, 3, 1, "#dd3924");
+  } else if (preset === "Nova") {
+    // Bright hair in a high, swept ponytail with a gold clasp.
+    part(0, 0, 14, 10, 9, 5, tuft, 2);
+    part(0, 0, 16, 10, 9, 3, band, 1);
+    part(-2, 1, 18, 5, 5, 2, band, 1);
+    part(-2, 1, 19, 3, 4, 1, bandLight);
+    block(-4, 3, 16, 4, 2, 1, bandLight);
+    block(2, 3, 15, 2, 2, 2, bandDark);
+    for (const s of signs) {
+      part(s * 4, 0, 13, 2, 4, 4, bandDark, 1);
+      dot(s * 5, 0, 12, gold);
+    }
+    part(0, -4, 17, 4, 3, 4, gold, 1);
+    part(0, -6, 17, 5, 4, 5, band, 1);
+    path([[0, -6, 20], [-1, -8, 18], [-3, -9, 15 + step]], bandDark, 4, 4, 3);
+    path([[-1, -6, 21], [-2, -8, 19], [-4, -9, 16 + step], [-5, -10, 15 + step]], band, 3, 3, 2);
+    path([[-1, -6, 22], [-3, -8, 20], [-5, -9, 17 + step]], bandLight, 2, 1, 1);
+    stamp(-2, -6, 8, ["p.p.p", ".ppp.", "..p.."], { p: bandLight });
+  } else {
+    // Ribbed snow cap, pom-pom and a wind-blown orange scarf.
+    part(0, 0, 15, 10, 9, 5, band, 2);
+    part(0, 0, 19, 7, 6, 1, bandLight, 1);
+    part(0, 0, 15, 11, 10, 2, bandLight, 1);
+    part(0, 0, 17, 10, 9, 1, bandDark, 1);
+    for (const x of [-3, 0, 3]) {
+      block(x, 4, 15, 1, 1, 2, band);
+      block(x, -5, 15, 1, 1, 2, band);
+    }
+    part(0, -1, 20, 5, 5, 3, band, 1);
+    part(-1, 0, 22, 3, 3, 1, bandLight);
+    part(0, 0, 9, 10, 9, 2, "#e9321f", 1);
+    part(0, 0, 10, 10, 9, 1, "#ff7726", 1);
+    path([[3, -3, 10], [5, -6, 11], [7, -8, 9 + step]], "#ee3e24", 2, 2, 3);
+    path([[3, -3, 12], [5, -6, 13], [7, -8, 11 + step]], "#ff902e", 2, 2, 1);
+  }
 }

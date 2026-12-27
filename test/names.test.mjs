@@ -39,3 +39,34 @@ test("new arrivals and rejoining players see only the current roster's names", (
   team.restore(undefined, [1]);
   assert.equal(team.label(1), "");
 });
+
+test("survivors work without names and follow the same roster through joins and departures", () => {
+  const team = new PlayerNames();
+  assert.ok(team.set(1, "", "Nova"));
+  assert.equal(team.label(1), "");
+  assert.equal(team.set(1, "", "Nova"), false);
+  team.set(2, "Alex", "Blaze");
+  team.set(3, "alex", "Bolt");
+  team.set(3, "alex", "Scout");
+  assert.equal(team.label(2), "Alex #2");
+  const original = team.snapshot();
+  assert.deepEqual(original, [[1, "", "Nova"], [2, "Alex", "Blaze"], [3, "alex", "Scout"]]);
+  team.restore(original, [1, 2]);
+  assert.equal(team.preset(1), "Nova");
+  assert.equal(team.label(2), "Alex");
+  assert.equal(team.preset(3), undefined);
+  team.set(2, "", "Blaze");
+  team.set(1, "");
+  assert.deepEqual(team.snapshot(), [[2, "", "Blaze"]]);
+  team.set(2, "");
+  assert.deepEqual(team.snapshot(), []);
+});
+
+test("unknown survivor values cannot select a sprite or affect names", () => {
+  const team = new PlayerNames();
+  for (const bad of [null, 1, -3, 500, true, [], ["Bolt"], {}, "__proto__", "toString", "constructor", "Other"]) {
+    team.restore([[1, "Gale", bad], [2, "", bad]], [1, 2]);
+    assert.deepEqual(team.snapshot(), [[1, "Gale"]]);
+    assert.equal(team.preset(1), undefined);
+  }
+});

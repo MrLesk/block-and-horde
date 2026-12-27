@@ -1,5 +1,6 @@
 import { barrel, drawHeld, drawUziTracer, tracerMs } from "./held.ts";
 import { actors as art, drawActor } from "./actor-sheet.ts";
+import { autoPreset, outfits, presets, survivorKind, type Preset } from "./survivors.ts";
 import { bearing, chargeBearing, chargePose, Headings } from "./facing.ts";
 import {
   colossusPreview,
@@ -97,6 +98,15 @@ const body = [
   "  #h##hh#       ",
   "  ### ###       ",
 ];
+// Keep the hats recognizable while the sheet loads or if it can't decode.
+// The rows replace the top of the original 19-row body.
+const hats: Partial<Record<Preset, string[]>> = {
+  Echo: ["    #####", "  ##hHHhh##", " #hHhHHhhh#", " #hhHhhhhhh#", " #rrrrrrrrr#", "##rRRRRRRRR#", "r##h#######", "  #h#Rrr#Rr#"],
+  Bolt: ["    ######", "  ##RRRrrr##", " #RRRrrr##r#", " #RRrrr#ww#r#", " #rrrrr#wR#r#", " #RRRRRR##RRR#", "  #hskssssk##"],
+  Scout: [" #   #####", " r# #RRrrr##", " Rr#RRrrrrr#", " #Rr#rrrrrr#", "  #rrrRRRRrr##", " #RRRRrrrrrRRR#", "  #hskssssk##"],
+  Nova: ["  #RRr##", " #Rrr#rrr##", " Rrr#RRRrrr#", " rr#RRrrrrr#", " r#Rrrrrrrr#", " #rr###rrrr#", "  #hskssssk#"],
+  Frost: ["     #RR#", "     #Rr#", "   ##rrrr##", "  #RRRrrrrr#", "  #RRrrrrrr#", " #RRRRRRRRRR#", "  #hskssssk#"],
+};
 const ink = "#141424";
 // Cache the outlined icons at the same pixel scale as the character art.
 const blocks = new Map<Structure, HTMLCanvasElement>();
@@ -136,20 +146,22 @@ const READY = 2,
   ATTACK = 3,
   DAZED = 4;
 function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
-  const hero = kind < 0;
+  const preset = kind < 0 ? presets[-kind - 1] : undefined;
+  const hero = preset && outfits[preset];
   const [g, G, h, t, T] = colors[Math.max(0, kind)];
   const pal: Record<string, string> = hero
     ? {
         "#": ink,
-        h: "#382130",
-        H: "#743639",
-        k: "#bc6948",
-        s: "#ffba6f",
-        r: kind === -1 ? "#e42722" : "#18a5af",
-        R: kind === -1 ? "#ff542b" : "#75ffef",
+        h: hero.hair,
+        H: hero.tuft,
+        k: hero.tan,
+        s: hero.skin,
+        r: hero.band,
+        R: hero.bandLight,
+        w: "#fff9e0",
         b: "#92543a",
-        t: "#23526a",
-        T: "#4bacac",
+        t: hero.jacket,
+        T: hero.edge,
         p: "#282438",
         P: "#604757",
       }
@@ -183,6 +195,7 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
   }
   const ready = stride === READY,
     attacking = stride === ATTACK;
+  const hat = preset && hats[preset];
   const grid = hero
     ? body
     : big && stride === DAZED
@@ -204,7 +217,8 @@ function sprite(kind: number, flip: boolean, stride: number, flash: boolean) {
         if (row[i] === "#") ctx.fillRect(i + offset - 1, height - 3 - grid.length + j, 3, 3);
     });
   }
-  grid.forEach((row, j) => {
+  grid.forEach((original, j) => {
+    const row = hat?.[j] ?? original;
     const foot = j >= grid.length - 3;
     for (let i = 0; i < row.length; i++) {
       const mark = row[i];
@@ -224,7 +238,7 @@ const sheets = new Map<number, HTMLCanvasElement>();
 const gallery = new Map<number, HTMLCanvasElement>();
 const walkingPose = (step: number) => (step === 1 ? leftStep : step === -1 ? rightStep : idleFrame);
 export function pose(kind: number, face: number, step: number, flash: boolean) {
-  const key = (kind + 2) * 32 + (face < 0 ? 16 : 0) + (step + 1) * 2 + Number(flash);
+  const key = kind * 32 + (face < 0 ? 16 : 0) + (step + 1) * 2 + Number(flash);
   // Static thumbnails for the field guide and article. Gameplay draws
   // directly from the sheet without creating canvases per actor.
   if (art) {
@@ -280,10 +294,10 @@ function tagShift(tag: PlayerTag, others: PlayerTag[], half: number) {
     if (tag === other) continue;
     const dx = tag.x - other.x;
     const gap = Math.abs(dx);
-    // Share the gap, leaving ten pixels for the other player's head. Let the
-    // label slide back to center once the other player is past its top edge.
+    // Leave ten pixels for the next head. Ease labels back to the center
+    // as players separate into different rows, one tile apart.
     const room = Math.min(Math.floor(gap / 2), gap - 10);
-    const clear = Math.max(0, Math.abs(tag.y - other.y) - 44);
+    const clear = Math.max(0, Math.abs(tag.y - other.y) - 12) * 5;
     const limit = Math.max(0, half - room - clear);
     // Prefer opposite sides by player ID in the same column. Blend across
     // one tile so moving horizontally can't flip a label in a single frame.
@@ -667,6 +681,7 @@ export class Arena {
     predicted?: Player,
     guest = false,
     roleFor?: (id: number) => Role,
+    presetFor: (id: number) => Preset = autoPreset,
   ) {
     const { touch, targeting, salvage, plan, watching } = preview;
     const dt = this.last ? Math.max(0, Math.min(50, now - this.last)) : 16;
@@ -869,6 +884,9 @@ export class Arena {
         a.y -= Math.round(44 * u * (1 - u));
       }
     }
+    // Give the tallest headgear the same clearance as a tied headband.
+    // Keep this constant through turns so labels and crowns don't bob.
+    const headroom = art ? 4 : 0;
     const tags: PlayerTag[] = [];
     let hovered: PlayerTag | undefined;
     this.bites.expire(now);
@@ -1002,7 +1020,7 @@ export class Arena {
           !crowded || my || (a && a.until > now) || (p.x - local.x) ** 2 + (p.y - local.y) ** 2 < 64 ** 2;
         const behind = dy < 0 && 3 * dy * dy > dx * dx;
         if (fullItem && behind) drawHeld(c, slot, x, y, dx, dy, angle, remaining);
-        const kind = p.id === 1 ? -1 : -2;
+        const kind = survivorKind(presetFor(p.id));
         const step = Math.floor(p.walk / 6);
         const flash = p.inv > 0 && p.health < 100 && p.inv % 6 >= 3;
         if (art) drawActor(c, art, kind, gait[step], angle, flash, x, y);
@@ -1010,6 +1028,7 @@ export class Arena {
         if (fullItem && !behind) drawHeld(c, slot, x, y, dx, dy, angle, remaining);
         if (dense) {
           if (!focused) {
+            const tagY = y - headroom;
             // Preserve the link colour without covering the next row of
             // players. Aiming at someone reveals their name.
             c.fillStyle = ink;
@@ -1018,13 +1037,13 @@ export class Arena {
             c.fillRect(x - 2, y + 2, 5, 1);
             const role = roleFor?.(p.id);
             const host = role === "host" || role === "both";
-            if (host) c.drawImage(roleSprite(role), x - 6, y - 34);
+            if (host) c.drawImage(roleSprite(role), x - 6, tagY - 34);
             if (badge && viewer.health && !touch && !paused && (x - ax) ** 2 + (y - 8 - ay) ** 2 < 9 ** 2) {
               // The host already has a crown. Show the name just above it.
               hovered = {
                 id: p.id,
                 x,
-                y: host ? y - 13 : y,
+                y: host ? tagY - 13 : tagY,
                 color: badge.color,
                 badge,
                 role: host ? "" : role,
@@ -1098,7 +1117,7 @@ export class Arena {
           {
             id: watching.id,
             x: Math.round(center.x),
-            y: Math.round(center.y),
+            y: Math.round(center.y) - headroom,
             color: "#ffda59",
             badge: badges[pathFor(watching.id)],
             role: roleFor?.(watching.id),
@@ -1110,7 +1129,7 @@ export class Arena {
     } else if (dense && viewer.health) {
       if (hovered) this.drawTags([hovered], labelFor, true);
       const x = Math.round(center.x),
-        y = Math.round(center.y) - (art ? 4 : 0);
+        y = Math.round(center.y) - (art ? 8 : 0);
       c.fillStyle = ink;
       c.fillRect(x - 10, y - 35, 21, 11);
       c.fillRect(x - 4, y - 24, 9, 2);
@@ -1168,16 +1187,18 @@ export class Arena {
       c.globalAlpha = 1;
     }
   }
-  private arrow(x: number, y: number, color: string) {
+  private arrow(x: number, y: number, color: string, below = false) {
     const c = this.ctx;
-    y -= art ? 2 : 0;
+    // Point at the hat from above, or at the health bar from below.
+    const tip = below ? y + 9 : y - (art ? 28 : 22);
+    const d = below ? -1 : 1;
     c.fillStyle = ink;
-    c.fillRect(x - 4, y - 28, 9, 4);
-    c.fillRect(x - 2, y - 24, 5, 2);
+    c.fillRect(x - 4, tip - 6 * d, 9, 4 * d);
+    c.fillRect(x - 2, tip - 2 * d, 5, 2 * d);
     c.fillStyle = color;
-    c.fillRect(x - 3, y - 27, 7, 2);
-    c.fillRect(x - 1, y - 25, 3, 2);
-    c.fillRect(x, y - 23, 1, 1);
+    c.fillRect(x - 3, tip - 5 * d, 7, 2 * d);
+    c.fillRect(x - 1, tip - 3 * d, 3, 2 * d);
+    c.fillRect(x, tip - d, 1, d);
   }
   private drawTags(tags: PlayerTag[], labelFor: (id: number) => string, dense = false) {
     // At most 12 players get labels. Reserve crowns first, independently of
@@ -1198,8 +1219,15 @@ export class Arena {
       const offset = (tag.badge ? 7 : 0) + (tag.role ? 6 : 0);
       const half = Math.ceil(Math.min(64, c.measureText(label).width) / 2) + 2 + offset;
       const target = tag.x + tagShift(tag, tags, half);
+      // At spawn, a name can hide another survivor's face. Use the
+      // space below the health bar if that side is clear.
+      const coversPlayer = (y: number) =>
+        tags.some((p) => p !== tag && Math.abs(p.x - target) < half + 9 && p.y >= y && p.y < y + 26);
+      const above = tag.y - (dense ? 25 : art ? 38 : 32);
+      const below = tag.y + 28;
+      const under = !dense && coversPlayer(above) && !coversPlayer(below);
       let x = target,
-        baseline = tag.y - (dense ? 25 : art ? 34 : 32);
+        baseline = under ? below : above;
       // Nudge a name up to ten pixels to fit a gap. A larger adjustment
       // could put it back over the head that tagShift moved it away from.
       for (let row = 0; row <= 2; row++) {
@@ -1218,14 +1246,14 @@ export class Arena {
           }
         }
         if (best < Infinity || row === 2) break;
-        baseline -= 14;
+        baseline += under ? 14 : -14;
       }
       const left = x - half,
         right = x + half;
       placed.push({ left, right, baseline, textX: x + offset, label, tag });
       if (!dense) {
         const inset = Math.min(5, half);
-        this.arrow(Math.max(left + inset, Math.min(right - inset, tag.x)), tag.y, tag.color);
+        this.arrow(Math.max(left + inset, Math.min(right - inset, tag.x)), tag.y, tag.color, under);
       }
     }
     // Draw the names together so a later arrow can't paint over a crown.

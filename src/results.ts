@@ -17,11 +17,10 @@ export type Standing = {
   seconds: number;
 };
 export function finish(w: World, ids: number[], names: PlayerNames | undefined, soloName: string): Finish {
-  const snapshot = new Map(names?.snapshot());
   return {
     wave: w.wave,
     kills: w.kills,
     ticks: w.tick,
-    roster: ids.map((id) => [id, names ? (snapshot.get(id) ?? "") : cleanName(soloName)]),
+    roster: ids.map((id) => [id, names ? names.get(id) : cleanName(soloName)]),
   };
 }

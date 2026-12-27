@@ -60,6 +60,8 @@ The invite points to a room service on Cloudflare. A small program called a Dura
 
 The browsers then open **WebRTC** connections to each other. That’s the peer-to-peer part. P2 and P3 send their controls to P1. P1 sends back what each player can see. The other browsers also keep backup copies of the game.
 
+Pick a survivor and P1 shares that choice with your teammates alongside your name. Every browser already has the artwork, so only the name of the preset travels over the connection. With **Auto**, each browser picks the same look for you from your player number.
+
 Some networks block a direct connection. In that case a **TURN relay** forwards the encrypted messages. The same browser still decides whether the wall goes up.
 
 [Follow an invite through the system](https://blockandhorde.com/map?flow=join-a-friend)
@@ -346,4 +348,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 35 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 36 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

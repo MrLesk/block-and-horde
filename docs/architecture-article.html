@@ -1318,6 +1318,7 @@ footer a {
 </svg><figcaption>Dotted lines carry room messages. Solid lines carry the game. Once the players connect, the two guests can close their setup connections.</figcaption></figure>
 <p>The invite points to a room service on Cloudflare. A small program called a Durable Object tracks who belongs to the room. It introduces the browsers over a <strong>WebSocket</strong>, a live connection to the service.</p>
 <p>The browsers then open <strong>WebRTC</strong> connections to each other. That’s the peer-to-peer part. P2 and P3 send their controls to P1. P1 sends back what each player can see. The other browsers also keep backup copies of the game.</p>
+<p>Pick a survivor and P1 shares that choice with your teammates alongside your name. Every browser already has the artwork, so only the name of the preset travels over the connection. With <strong>Auto</strong>, each browser picks the same look for you from your player number.</p>
 <p>Some networks block a direct connection. In that case a <strong>TURN relay</strong> forwards the encrypted messages. The same browser still decides whether the wall goes up.</p>
 <p class="walk"><a href="https://blockandhorde.com/map?flow=join-a-friend">Follow an invite through the system</a></p>
 </section>
@@ -1586,7 +1587,7 @@ footer a {
 <p><a href="https://www.scylladb.com/2024/06/17/how-tablets/">How ScyllaDB distributes data with tablets</a> explores where to draw boundaries as a database grows.</p>
 <p>In <a href="https://www.ledjonbehluli.com/posts/orleans_repartioner_rebalancer_coexistence/">Repartitioner-Rebalancer Coexistence</a>, Ledjon Behluli explains why spreading work evenly across machines can lead to more network traffic. Microsoft Orleans tracks which parts of an app talk to each other most often so it can keep them on the same machine. We use player positions to estimate where a border would cause extra transfers.</p>
 </section>
-<p class="note">This article describes version 35 of the Block &amp; Horde multiplayer protocol. <a href="https://blockandhorde.com/">Play Block &amp; Horde</a> · <a href="https://blockandhorde.com/map">Explore the architecture map</a> · <a href="https://github.com/MrLesk/block-and-horde">View the source on GitHub</a></p>
+<p class="note">This article describes version 36 of the Block &amp; Horde multiplayer protocol. <a href="https://blockandhorde.com/">Play Block &amp; Horde</a> · <a href="https://blockandhorde.com/map">Explore the architecture map</a> · <a href="https://github.com/MrLesk/block-and-horde">View the source on GitHub</a></p>
 </div></div></article></main>
 <footer><span>Block &amp; Horde</span><a href="#top">Back to the top ↑</a></footer>
 <!--

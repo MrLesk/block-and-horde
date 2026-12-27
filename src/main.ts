@@ -71,6 +71,8 @@ import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
+import { SurvivorPicker, portrait } from "./survivor-picker.ts";
+import { autoPreset, cleanPreset } from "./survivors.ts";
 import { GAME_VERSION } from "./version.ts";
 import * as sound from "./audio.ts";
 
@@ -270,17 +272,23 @@ function updateScores(final = false) {
 
 const savedName = sound.saved("name");
 let playerName = cleanName(savedName);
+const picker = new SurvivorPicker(cleanPreset(sound.saved("preset")), (preset) => {
+  sound.save("preset", preset ?? "");
+  room?.setProfile(playerName, preset);
+});
+const presetFor = (id: number) => (id === own() ? picker.preset : room?.names.preset(id)) ?? autoPreset(id);
 let editedName = savedName !== null;
 const nameField = (label = "Name") =>
-  '<label class="nickname"><span>' +
+  '<div class="identity"><label class="nickname"><span>' +
   label +
   '</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
   NAME_LIMIT +
-  '"></label>';
+  '"></label></div>';
 
 function bindNameField() {
   const field = document.getElementById("player-name") as HTMLInputElement | null;
   if (!field) return;
+  if (view !== "home") picker.mount(field.closest(".identity")!, own());
   field.value = playerName;
   let timer = 0;
   const commit = () => {
@@ -290,7 +298,7 @@ function bindNameField() {
     if (name === playerName) return;
     playerName = name;
     sound.save("name", name);
-    room?.setName(name);
+    room?.setProfile(name, picker.preset);
     updateScores();
   };
   field.oninput = (e) => {
@@ -409,6 +417,8 @@ function homeLink() {
 function show(layer: string) {
   if (layer !== "game") bird.close();
   document.getElementById("player-name")?.blur();
+  // A roster update can rebuild the same menu while the picker is open.
+  if (layer !== view) picker.unmount();
   if (layer === "field" || layer === "leaderboard" || view === "field" || view === "leaderboard")
     document.title =
       layer === "field"
@@ -437,12 +447,13 @@ function show(layer: string) {
   if (__OPENGAME__) {
     // Let solo players see and edit their handle before starting a ranked game.
     const actions = el("home").querySelector(".main-actions")!;
-    actions.querySelector(".nickname")?.remove();
+    actions.querySelector(".identity")?.remove();
     if (layer === "home") {
       actions.insertAdjacentHTML("beforeend", nameField("Public name"));
       bindNameField();
     }
   }
+  if (layer === "home") picker.mount(el("utility"), own());
   if (layer === "game") {
     document.getSelection()?.removeAllRanges();
     canvas.focus({ preventScroll: true });
@@ -1047,7 +1058,10 @@ function showGuestList(guests: HTMLElement, r: Room) {
       const ready = !r.unready.has(id);
       status.textContent = ready ? "Ready" : "Not ready";
       row.classList.toggle("ready", ready);
-      row.append(name, status);
+      const survivor = presetFor(id);
+      const image = portrait(survivor);
+      image.alt = image.title = survivor;
+      row.append(image, name, status);
       rows.append(row);
     }
     guests.replaceChildren(rows);
@@ -1348,7 +1362,7 @@ function transfer(members?: number[]) {
     for (const p of game.w.players.slice()) if (!keep.has(p.id)) game.leave(p.id);
   }
   room.names.restore(room.names.snapshot(), roster);
-  room.names.set(own(), playerName);
+  room.names.set(own(), playerName, picker.preset);
 }
 function continueRoom(compact: boolean) {
   if (!room?.host) return;
@@ -1389,7 +1403,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
       if (room?.debug && !debugRoom) {
         debugRoom = new DebugRoom(room, arena, resizeGame, invite() || room.code, toast);
       }
-      if (room?.host) room.names.set(own(), playerName);
+      if (room?.host) room.names.set(own(), playerName, picker.preset);
       if (room?.host && room.ready && seat?.world) {
         const { world, paused: held } = seat;
         seat = undefined;
@@ -1419,7 +1433,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
     },
     join: (id) => {
       if (!room?.play.host) {
-        if (playerName) room?.setName(playerName);
+        room?.setProfile(playerName, picker.preset);
         return;
       }
       if (game && !game.w.over && !game.addPlayer(id)) {
@@ -1521,7 +1535,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
           if (fresh) enter();
           else {
             updateTeam();
-            if (view === "transfer" || view === "connect" || view === "lobby" || view === "waiting")
+            if (view === "transfer" || view === "connect" || view === "lobby" || (view === "waiting" && !paused))
               show("game");
           }
           if (paused) pauseMenu();
@@ -2070,6 +2084,7 @@ function paint(now: number) {
       predicted,
       !orders(),
       roles,
+      presetFor,
     );
     sound.setFlame(document.hidden ? 0 : arena.flameVolume);
     if (view === "game") {
@@ -2333,6 +2348,9 @@ async function action(act: string) {
       )
         skip = true;
       break;
+    case "survivor":
+      picker.open();
+      break;
     case "volume":
       modal("volume", "Volume", close("volume-close") + mix() + button("volume-close", "Done", "", "gold"));
       break;
@@ -2569,7 +2587,7 @@ if (__OPENGAME__ && platformReady) {
     playerName = cleanName(handle);
     const field = document.querySelector<HTMLInputElement>("#player-name");
     if (field) field.value = playerName;
-    room?.setName(playerName);
+    room?.setProfile(playerName, picker.preset);
     updateScores();
   });
   void platformReady.then(() => {

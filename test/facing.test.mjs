@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { presets } from "../src/survivors.ts";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Headings, bearing, chargeBearing, chargePose } from "../src/facing.ts";
@@ -96,7 +97,7 @@ test("every frame fits the checked-in WebP and its flash uses the same foot anch
   assert.equal(img.toString("ascii", 8, 12), "WEBP");
   const occupied = new Uint8Array(width * height);
   const seen = new Set();
-  for (let kind = -2; kind <= COLOSSUS; kind++) {
+  for (let kind = -presets.length; kind <= COLOSSUS; kind++) {
     const last = kind < 0 ? rightStep : kind === COLOSSUS ? rushRight : strike;
     for (let pose = 0; pose <= last; pose++)
       for (let a = 0; a < directions; a += pose >= brace ? 2 : 1) {
@@ -125,6 +126,6 @@ test("every frame fits the checked-in WebP and its flash uses the same foot anch
         }
       }
   }
-  assert.equal(seen.size, 1552);
+  assert.equal(seen.size, 1936);
   assert.equal(seen.size, coords.length);
 });

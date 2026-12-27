@@ -80,8 +80,9 @@ test("store the final team once, including unseen players, and return no private
   const { db, read } = await setup(t);
   const names = new PlayerNames();
   names.set(1, "Left");
-  names.set(2, "Guest");
-  names.set(3, "Current");
+  names.set(2, "Guest", "Frost");
+  names.set(3, "Current", "Nova");
+  names.set(4, "", "Bolt");
   const g = new Game([3]); // A camera may contain only one player.
   const result = finish({ ...g.w, ...sample, tick: 60 }, [2, 3, 4], names, "");
   assert.deepEqual(result.roster, [

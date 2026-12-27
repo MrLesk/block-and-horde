@@ -124,6 +124,8 @@ try {
   console.log("PASS solo checkpoint, equipment, private tab, restart and menu");
   await click(a, "coop");
   await a.fill("#player-name", "Alex");
+  await click(a, "survivor");
+  await a.click('[data-preset="Scout"]');
   await click(a, "host");
   const invite = await a.locator("#invite").inputValue();
   assert.equal(a.url(), home);
@@ -151,6 +153,8 @@ try {
   await click(b, "pause");
   await b.fill("#player-name", "Bee");
   await b.press("#player-name", "Enter");
+  await click(b, "survivor");
+  await b.tap('[data-preset="Bolt"]');
   await click(b, "resume");
   await b.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(b, 1);
@@ -188,6 +192,10 @@ try {
   assert.equal(await a.evaluate(() => lab.game.w.tick), tick);
   assert.equal(await b.locator("#teammates bdi").textContent(), "Alex");
   assert.equal(await a.locator("#teammates bdi").textContent(), "Bee");
+  for (const p of [a, b]) {
+    assert.deepEqual(await p.evaluate(() => [lab.room.names.preset(1), lab.room.names.preset(2)]), ["Scout", "Bolt"]);
+    assert.match(await p.getAttribute("#survivor", "title"), p === a ? /Scout/ : /Bolt/);
+  }
 
   // The new host was originally P2. Let its authority expire with the
   // game paused so that every item and stat can be compared exactly.

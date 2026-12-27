@@ -31,7 +31,8 @@ import {
 } from "./wire.ts";
 import { closeAfterLeave, directWait, isPath, selectedPath, type Path } from "./connection.ts";
 import type { Finish } from "./results.ts";
-import { cleanName, PlayerNames } from "./names.ts";
+import { PlayerNames, type PlayerProfile } from "./names.ts";
+import type { Preset } from "./survivors.ts";
 import { decodePulse } from "./area-routing.ts";
 import { PlacementObserver } from "./placement-observer.ts";
 import { Authority, type BattleTransport, type Transition } from "./authority.ts";
@@ -68,9 +69,9 @@ export type Packet =
       paused: boolean;
       roster: number[];
       paths?: [number, Path][];
-      names?: [number, string][];
+      names?: PlayerProfile[];
     }
-  | { type: "name"; id: number; name: string }
+  | { type: "name"; id: number; name: string; preset?: Preset }
   | { type: "path"; id: number; path: Path }
   | { type: "leave" };
 type Link = {
@@ -1389,14 +1390,16 @@ export class Room {
     }
     return isPath(path) ? path : "direct";
   }
-  // Only hosts distribute labels. A guest can submit a change for its own link.
-  setName(name: string) {
-    const message = { type: "name", id: this.id, name } as const;
-    if (!this.host) this.send(1, message);
-    else if (this.names.set(this.id, name)) {
-      this.broadcast(message);
+  // Only the host distributes profiles. A guest can change its own seat.
+  setProfile(name: string, preset?: Preset) {
+    if (!this.host) this.send(1, { type: "name", id: this.id, name, preset });
+    else if (this.names.set(this.id, name, preset)) {
+      this.broadcastProfile(this.id);
       this.cb.connection();
     }
+  }
+  private broadcastProfile(id: number) {
+    this.broadcast({ type: "name", id, name: this.names.get(id), preset: this.names.preset(id) });
   }
   private publishPath(id: number, link: Link) {
     if (!link.observed) return;
@@ -1687,10 +1690,8 @@ export class Room {
       if (this.inProgress) {
         this.send(id, { type: "admitted" });
         this.admit(id);
-        // Existing players accept names only for known seats. The guest
-        // may have entered a name before the host reserved their fighter.
-        const name = this.names.get(id);
-        if (name) this.broadcast({ type: "name", id, name });
+        // Existing players accept profiles only after the seat is reserved.
+        if (this.names.get(id) || this.names.preset(id)) this.broadcastProfile(id);
       } else {
         this.lobby(this.paths.size + 1, id);
         this.cb.connection();
@@ -1823,9 +1824,8 @@ export class Room {
     if (msg?.type === "name") {
       if (typeof msg.name !== "string" || (this.host && msg.id !== id)) return;
       if (msg.id !== this.leaderId && !this.paths.has(msg.id)) return;
-      if (this.names.set(msg.id, msg.name)) {
-        if (this.host && !this.unready.has(id))
-          this.broadcast({ type: "name", id, name: cleanName(msg.name) });
+      if (this.names.set(msg.id, msg.name, msg.preset)) {
+        if (this.host && !this.unready.has(id)) this.broadcastProfile(id);
         this.cb.connection();
       }
       return;

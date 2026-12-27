@@ -1,5 +1,6 @@
 // Regular builds use the packed WebP. The modelling tools only run here.
 import assert from "node:assert/strict";
+import { presets } from "../../src/survivors.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -73,7 +74,7 @@ function paint(kind, pose, angle, pixels, flash) {
     dy: top - (giant ? giantFoot : foot),
   };
 }
-for (let kind = -2; kind <= COLOSSUS; kind++) {
+for (let kind = -presets.length; kind <= COLOSSUS; kind++) {
   const last = kind < 0 ? rightStep : kind === COLOSSUS ? rushRight : strike;
   for (let pose = 0; pose <= last; pose++) {
     const render = kind < 0 ? fighter(kind, pose) : kind === COLOSSUS ? colossus(pose) : infected(kind, pose);
@@ -87,7 +88,7 @@ for (let kind = -2; kind <= COLOSSUS; kind++) {
     }
   }
 }
-assert.equal(frames.length, 1552);
+assert.equal(frames.length, 1936);
 assert.equal(frames.length, unique.size * 2);
 
 // Pack tight rectangles on rows of similar height. One transparent pixel

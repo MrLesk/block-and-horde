@@ -1,6 +1,6 @@
 # Character art
 
-[actors.webp](actors.webp) contains the two survivors and eight zombie types. The original models live in [scripts/sprites](../scripts/sprites/). Each model is built from layers of colored pixels. The exporter turns it, lights it, adds outlines and finishes details such as eyes and teeth at the game's pixel scale.
+[actors.webp](actors.webp) contains six selectable survivors and eight zombie types. The original models live in [scripts/sprites](../scripts/sprites/). The picker uses the same frames you see in the arena. Each model is built from layers of colored pixels. The exporter turns it, lights it, adds outlines and finishes details such as eyes and teeth at the game's pixel scale.
 
 [actors.json](actors.json) records the rectangle and foot position of each pose. The same pose number selects a frame during export and during play. The build checks that the image and coordinates belong together and embeds both in the HTML. The weapons in [held.ts](../src/held.ts) rotate independently so the aim stays precise.
 

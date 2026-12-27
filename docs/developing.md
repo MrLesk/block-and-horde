@@ -69,7 +69,9 @@ In a regular online match, the room owner can also press **Shift+F8** while play
 
 ### Character art and rendering speed
 
-The game draws both survivors and all eight zombies from one lossless WebP sheet. Each body has 16 views. The Colossus braces and charges along the four possible lanes. Held weapons rotate independently with the exact aim. Other players turn based on movement and confirmed shots already available in the browser. The art adds no messages to a match.
+The game draws six survivors and eight zombie types from one lossless WebP sheet. Each body has 16 views. The Colossus braces and charges along the four possible lanes. Held weapons rotate independently with the exact aim. Other players turn based on movement and confirmed shots already available in the browser. Turning and walking need no extra network messages.
+
+The survivors share [one palette list](../src/survivors.ts) across the exporter, picker and fallback sprites. The browser saves a chosen preset in `bh-preset` with the same storage helpers as `bh-name`. Auto uses the room seat number. The host shares each choice with the name, including for unnamed players. Scores exclude presets.
 
 The build embeds `assets/actors.webp` and the coordinates in `assets/actors.json`. While the image loads, or if it fails to decode, the original pixel drawings work offline. To change the art, edit the models under `scripts/sprites/` and run the exporter. Only the exporter needs the `cwebp` and `dwebp` commands from libwebp. On first use it downloads a pinned copy of Daniel White's [Sprite Stacking](https://github.com/danielwh2/sprite-stacking) tools and license, then checks their hashes. Regular game builds use the files in the repository.
 
@@ -81,7 +83,7 @@ npm run bench:sprites:cast -- pairs 4
 npm run bench:sprites:cast -- blocks 4
 ```
 
-The exporter verifies 1,552 frames, including damage flashes, checks for clipped outlines and compares the decoded pixels with the source. Keep the two generated files together.
+The exporter verifies 1,936 frames, including damage flashes, checks for clipped outlines and compares the decoded pixels with the source. Keep the two generated files together.
 
 The cast benchmark reads the earlier renderer from Git revision `16dbfe9` and builds it alongside the current renderer. It uses the same scene, game state, font and canvas for both. The preflight checks world checksums, sprite counts, all 16 player directions and every zombie type. The opening scene has two players and 40 Walkers. The other three scenes are described below. Offscreen characters still count toward the total. The report also gives the largest number drawn in one frame.
 
@@ -117,7 +119,7 @@ See the [balance guide](balance.md) to compare weapons, camps, supply runs, and 
 
 ### Multiplayer areas and Web Worker
 
-Version 35 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
+Version 36 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
 
 - **Build, backup loss, owner change, and rematch:**
   ```sh
@@ -285,11 +287,11 @@ SIGNAL_URL=wss://example.org/signal npm run build
 
 You can also pass `STUN_URL` at build time for public address discovery. Without a signaling endpoint, static builds can still play across tabs in the same browser via `BroadcastChannel`. No session data persists across signaling restarts.
 
-**Signaling & failover flow ([game version 35](../src/version.ts)):**
+**Signaling & failover flow ([game version 36](../src/version.ts)):**
 
 Everyone in a room must match game rules and wire formats; deploy website and signaling updates together. Existing rooms finish on their version; joining with a mismatched version prompts a refresh.
 
-1. **Connect:** The creator opens `/signal?room=ABC234&role=host&v=34`. Guests connect with `role=join`. The service sends `ready` with a stable player number (the initial owner is P1 and later owners keep their own numbers).
+1. **Connect:** The creator opens `/signal?room=ABC234&role=host&v=36`. Guests connect with `role=join`. The service sends `ready` with a stable player number (the initial owner is P1 and later owners keep their own numbers).
 2. **Negotiate:** The owner receives `hello` and sends an `offer`; each guest returns an `answer`. Direct peers can negotiate on behalf of assigned children, and bounded `restart` requests allow re-routing broken links.
 3. **TURN retry (if configured):** The service supplies ICE/STUN settings upfront. After a direct answer, one `turn` request can issue temporary credentials to the pair for a relay-only retry. Game frames never touch the signaling service.
 4. **Detach:** After receiving lobby state or a first view, guests send `standby` with `detach: true`. The service saves their seat and closes the WebSocket while gameplay and idle checks run over WebRTC. Guests reconnect with a private key (kept out of URLs and invites) if links fail or an election starts. The owner sends `release` when a player leaves. A fresh guest sends `readyUp` over the ordered game link when they select **Mark as ready** or **Join**. The host starts with ready players and admits later arrivals when they choose to join. Returning players with a reserved seat skip this step.
@@ -317,6 +319,7 @@ npm run test:coordinator
 npm run test:share
 npm run test:map
 npm run test:qr
+npm run test:survivors
 npm run test:mobile
 npm run test:guide
 npm run test:loot
@@ -362,6 +365,7 @@ npm run test:cloud -- "$site" --touch
 
 - `npm run test:pacing` checks first-wave visual smoothness in co-op with an 8 ms RTT and 110 ms packet delay spikes every 2.2 seconds, measuring camera motion and animation separately from FPS (set `BROWSER=webkit` to test a WebKit guest).
 - `npm run test:network` bundles latency, branch, migration, resilience (`--worker` targets the local Cloudflare emulator), frozen/background tabs (`test:background`), and 98-player simultaneous join bursts (`test:joins`).
+- `npm run test:survivors` checks saved choices, the six sprites in solo play and what three co-op cameras draw after an appearance change or a late join.
 - `npm run test:qr` decodes QR screenshots across viewport sizes and joins from a second browser session.
 - `npm run test:mobile` validates touch aiming, selection blocking, held controls across waves, build lenses, grenade arcs, bazooka release, pinch blocking, two-thumb play, and rotation.
 - `npm run test:cloud` creates and closes a fresh live room; add `--relay` to force real TURN traffic, `--touch` for mobile guest controls, or `BROWSER=webkit` for WebKit guests.

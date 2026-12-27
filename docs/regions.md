@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 35 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 36 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -47,6 +47,8 @@ The gold crown marks the current room owner. A mint crown marks an active area o
 A player carries three cumulative counters through every transfer and recovery. Kills credit the attacker, blocks credit the builder when a placement succeeds, and crates credit only the collector. A repair, a failed placement or a share of someone else’s ammunition adds nothing to these totals.
 
 When the host pauses or the game ends, [each active area reports its own rows](../src/match.ts) through the existing room connections. An outbound transfer can appear at the old and new owners. For each player the host takes the maximum of each counter, then filters the result by current membership. Reports carry a request number and an assignment version so a late reply from an old pause cannot replace a fresh result. The host waits up to 1.6 seconds for the areas. Missing rows show a dash.
+
+The host shares each player’s optional name and survivor choice over the room link. A late arrival gets the same [roster](../src/names.ts) as everyone else. Each camera draws the chosen survivor or uses the player number for automatic selection. Changing your look leaves the simulation and public score unchanged.
 
 When a player leaves, the host keeps their name and asks the area running that player for their last counters. If the room has to change owners, it reads those counters from the saved game before removing the player. The [local table](../src/match-board.ts) shows these scores with a **Left** label, including for people who join later. Guests can sort the final table even after losing the host. A rematch starts with a fresh table. The public score still uses the team present at the end.
 

@@ -1,3 +1,4 @@
+import type { PlayerProfile } from "../names.ts";
 import type { Finished, ResultRow } from "../match.ts";
 import type { Admin } from "../authority.ts";
 import type { Path } from "../connection.ts";
@@ -17,7 +18,7 @@ export type Intent =
       restart?: boolean;
       paused: boolean;
       friendlyFire: boolean;
-      names?: [number, string][];
+      names?: PlayerProfile[];
       paths?: string;
       sources?: number[];
       change?: Change;
@@ -39,7 +40,7 @@ export type Intent =
       op: "refresh";
       request: number;
       seats: [number, number][];
-      names: [number, string][];
+      names: PlayerProfile[];
       paths?: string;
       paused: boolean;
       friendlyFire: boolean;

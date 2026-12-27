@@ -42,12 +42,20 @@ try {
   const host = await open(gameOrigin);
   // Without an OpenGame session the player should start with an optional, empty name.
   assert.equal(await host.inputValue("#player-name"), "");
+  await host.setViewportSize({ width: 568, height: 320 });
+  assert.ok(await host.locator("#player-name").evaluate((input) => input.clientWidth >= 74));
+  await click(host, "survivor");
+  await host.click('[data-preset="Scout"]');
+  await host.setViewportSize({ width: 1280, height: 720 });
   const name = "Ranger_1234567890123";
   await host.fill("#player-name", name);
   await click(host, "solo");
-  await host.waitForFunction(() => document.querySelector("#left")?.textContent === "38 left");
+  // The initial count appears before the first tick that qualifies the score.
+  await host.locator("#notice span", { hasText: "Wave 1" }).waitFor();
+  assert.equal(await host.textContent("#left"), "38 left");
   await click(host, "pause");
   assert.equal(await host.inputValue("#player-name"), name);
+  assert.match(await host.getAttribute("#survivor", "aria-label"), /Scout/);
   await click(host, "home");
   await click(host, "leaderboard");
   await host.locator("#scores tbody tr").filter({ hasText: name }).waitFor();

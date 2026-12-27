@@ -37,7 +37,9 @@ const name = async (p, label) => {
   await p.press("#player-name", "Enter");
 };
 async function fight(p) {
-  await p.waitForFunction(() => document.getElementById("left").textContent.endsWith(" left"));
+  // The HUD shows a predicted count before the first tick. Only the
+  // announcement confirms that wave one started and this run can score.
+  await p.locator("#notice span", { hasText: "Wave 1" }).waitFor();
   await click(p, "pause");
   await p.locator('[data-act="resume"]').waitFor();
 }
@@ -101,11 +103,14 @@ try {
   await fight(solo);
   assert.deepEqual(await rows(), []);
   await name(solo, "Menu");
+  await click(solo, "survivor");
+  await solo.tap('[data-preset="Nova"]');
   await click(solo, "home");
   await click(solo, "leaderboard");
   await solo.locator("#scores tbody tr").waitFor();
   assert.equal(await solo.locator("#scores bdi").textContent(), "Menu");
   assert.deepEqual(await names(), ["Menu"]);
+  assert.deepEqual(JSON.parse((await rows())[0].roster), [[1, "Menu"]]);
   console.log("Back to menu submitted the solo run before the first leaderboard read");
 
   const closed = await open();

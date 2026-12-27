@@ -1,7 +1,7 @@
 import { Arena as Before } from "./src/baseline-render.ts";
 import { Arena as After } from "./src/render.ts";
 import { actors, artReady } from "./src/actor-sheet.ts";
-import { directions, frameId } from "./src/sprite-layout.ts";
+import { directions, frameId, survivorRows } from "./src/sprite-layout.ts";
 import { COLOSSUS } from "./src/infected.ts";
 import { checksum } from "./src/game.ts";
 import { openingPack } from "./src/wave-budget.ts";
@@ -27,7 +27,7 @@ window.check = async (only) => {
   const headings = new Set(),
     variants = new Set();
   const byOrigin = new Map(__FRAMES__.coords.map(([x, y], id) => [x + y * __FRAMES__.width, id]));
-  ensure(byOrigin.size === 1552, "invalid frame count");
+  ensure(byOrigin.size === 1936, "invalid frame count");
   c.drawImage = function (...args) {
     if (args[0] === actors) {
       const [, u, v, w, h, , , dw, dh] = args;
@@ -40,7 +40,7 @@ window.check = async (only) => {
         if (id < frameId(0, 0, 0, false)) {
           people++;
           headings.add(slot % directions);
-        } else variants.add(Math.floor((Math.floor(slot / directions) - 6) / 5));
+        } else variants.add(Math.floor((Math.floor(slot / directions) - survivorRows) / 5));
       } else ++boss;
     } else if (
       args.length === 3 &&
