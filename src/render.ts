@@ -24,6 +24,8 @@ import {
   W,
   defenseSlots,
   GRENADE,
+  LAUNCHER,
+  isLob,
   SHOTGUN,
   SNIPER,
   BAZOOKA,
@@ -492,8 +494,9 @@ export class Arena {
         return;
       }
       if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140, gun: e.gun! });
-      if ((e.gun === SHOTGUN || e.gun === BAZOOKA || e.gun === SNIPER) && e.who === own) this.shake = now + 65;
-      if (e.gun === BAZOOKA) return;
+      if (e.who === own && (e.gun === SHOTGUN || e.gun === BAZOOKA || e.gun === SNIPER || e.gun === LAUNCHER))
+        this.shake = now + 65;
+      if (e.gun === BAZOOKA || e.gun === LAUNCHER) return;
       const tip = barrel(e.gun!, bearing(dx, dy), dx / len, dy / len, len);
       return this.tracer(e, own, x + tip.x, y - 8 + tip.y, now);
     }
@@ -697,7 +700,7 @@ export class Arena {
     }
     this.areaOverlay?.(c, "ground");
     this.bursts = this.bursts.filter((f) => now - f.start < 490);
-    for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius);
+    for (const f of this.bursts) drawBurst(c, f.x, f.y, Math.max(0, now - f.start) / 490, f.radius, this.reduced);
     for (const wall of w.walls) {
       if (
         coord(wall.x) < this.x - 24 ||
@@ -720,13 +723,17 @@ export class Arena {
       ay = local.y + input.ay;
     const aiming =
       touch && !paused && local.health > 0 && (input.fire === 1 || (targeting && input.slot === BAZOOKA));
-    if (!preview.picking && input.slot === GRENADE && !paused && (!touch || targeting) && local.health) {
-      const target = grenadeTarget(local, input);
-      drawMarker(c, target.x, target.y);
-      if (touch) drawArc(c, center.x, center.y, target.x, target.y);
+    const lob = !preview.picking && isLob(input.slot) && !paused && (!touch || targeting) && local.health
+      ? input.slot : undefined;
+    const target = lob === undefined ? undefined : grenadeTarget(local, input, lob);
+    if (target && lob !== undefined) {
+      drawMarker(c, target.x, target.y, undefined, equipment[lob].radius);
+      if (touch && lob === GRENADE) drawArc(c, center.x, center.y, target.x, target.y);
     }
-    for (const f of w.grenades)
-      drawMarker(c, f.tx, f.ty, Math.max(0, Math.min(1, 1 - (f.end - time) / equipment[GRENADE].flight)));
+    for (const f of w.grenades) {
+      const { flight, radius } = equipment[f.kind];
+      drawMarker(c, f.tx, f.ty, Math.max(0, Math.min(1, 1 - (f.end - time) / flight)), radius);
+    }
     this.tumbles = this.tumbles.filter((f) => now - f.start < 460);
     for (const f of this.tumbles) {
       const t = Math.max(0, now - f.start) / 460;
@@ -1038,7 +1045,7 @@ export class Arena {
     }
     if (tags.length) this.drawTags(tags, labelFor);
     if (w.crates.length) drawCrates(c, w.crates, time, this.reduced, local, this.x, this.y, touch);
-    for (const f of w.grenades) drawFlight(c, f, Math.max(f.end - equipment[GRENADE].flight, time));
+    for (const f of w.grenades) drawFlight(c, f, time, this.reduced);
     for (const r of w.rockets) drawRocket(c, r, Math.max(r.start, time));
     for (const jet of this.jets) {
       const tip = barrel(FLAMETHROWER, bearing(jet.x, jet.y), jet.x, jet.y, equipment[FLAMETHROWER].range);
@@ -1118,7 +1125,10 @@ export class Arena {
       c.fillText("YOU", x, y - 26, 17);
     }
     const previewColor = building && plan ? this.drawPlan(plan, salvage, preview.drawing) : undefined;
-    if (aiming && !(input.slot === FLAMETHROWER && this.aim.get(own) instanceof FlameJet)) {
+    // Keep the landing reticle and drum visible on top of a packed crowd.
+    if (target && lob === LAUNCHER) {
+      drawArc(c, center.x, center.y, target.x, target.y, local.drum);
+    } else if (aiming && !isLob(input.slot) && !(input.slot === FLAMETHROWER && this.aim.get(own) instanceof FlameJet)) {
       // The tracer starts at the character's hands, eight pixels above their feet.
       const length = Math.hypot(input.ax, input.ay) || 1;
       const dx = input.ax / length,

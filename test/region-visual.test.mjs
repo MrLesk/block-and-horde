@@ -2,12 +2,13 @@ import { COLOSSUS } from "../src/infected.ts";
 import { charge } from "../src/charge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLS, ROWS, CX, CY, Game, coord, idle, variants, equipment, GRENADE, PISTOL } from "../src/game.ts";
+import { COLS, ROWS, CX, CY, Game, coord, idle, variants, equipment, GRENADE, LAUNCHER, PISTOL } from "../src/game.ts";
+import { MAX_PLAYERS } from "../src/session.ts";
 import { packWorld, unpackWorld } from "../src/snapshot.ts";
 import { Reader, Writer, diff, readRows } from "../src/regions/codec.ts";
 import { Publisher, maskFor, empty, Access } from "../src/regions/interest.ts";
 import { Directory, whole } from "../src/regions/layout.ts";
-import { apply, changes, picture, pointPage, playerRow, initial, valid } from "../src/regions/scene.ts";
+import { CAMERA_FIELDS, PLAYER_FIELDS, apply, changes, picture, readPicture, pointPage, playerRow, initial, valid } from "../src/regions/scene.ts";
 import { VisualSender, VisualReceiver } from "../src/regions/visual.ts";
 import { reading, Survey } from "../src/regions/report.ts";
 import { Lab } from "./region-lab.mjs";
@@ -55,6 +56,8 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       if (t === 9) p.rounds = 11;
       if (t === 10) Object.assign(p, { barricades: 15, fortified: 11, spikes: 7, blastWalls: 3, turrets: 1 });
       if (t === 11) Object.assign(p, { barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0 });
+      if (t === 12) p.drum = 0;
+      if (t === 13) p.drum = 5;
       if (t === 45 && p.id === 7) {
         p.health = 0;
         p.revive = 10;
@@ -99,6 +102,7 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       assert.equal(p.ammo, 0);
       assert.equal(p.fuel, 0);
       assert.equal(p.rounds, 0);
+      assert.equal(p.drum, 0);
       assert.deepEqual([p.barricades, p.fortified, p.spikes, p.blastWalls, p.turrets], [0, 0, 0, 0, 0]);
       const full = w.players[p.id - 1];
       for (const field of ["x", "y", "health", "revive", "walk", "face", "inv", "slot", "gun"])
@@ -630,7 +634,7 @@ test("public player pages retain border generation and facing without dropping a
       return w.length;
     };
   const before = [
-    345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, ...Array(PLAYER_FIELDS - 19).fill(0),
   ];
   assert.ok(encode(undefined, before) < 18);
   for (const face of [-1, 1])
@@ -642,10 +646,10 @@ test("public player pages retain border generation and facing without dropping a
         after[2] = (after[2] + n) % 24;
         after[4] = face;
         assert.ok(encode(before, after) <= 3);
-        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]) {
+        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, ...Array.from({ length: PLAYER_FIELDS - 19 }, (_, i) => 19 + i)]) {
           const privateRow = after.slice();
-          const supply = (k >= 10 && k <= 14) || k === 19 || (k >= 23 && k <= 28);
-          privateRow[k] = supply ? 1 : k === 29 ? 10 : 501;
+          const supply = (k >= 10 && k <= 14) || k === 19 || (k >= 23 && k < CAMERA_FIELDS);
+          privateRow[k] = supply ? 1 : k === CAMERA_FIELDS ? 10 : 501;
           assert.ok(encode(undefined, privateRow) > 18);
           encode(before, privateRow);
           encode(privateRow, after);
@@ -814,7 +818,7 @@ test("a quiet neighboring area cannot restart the same movement, hit flash or pr
         [9, [cell, cell + 1, 99, 119, 1, 102, 0]],
         [cell * 8 + 3, [130]],
         [5, [2, x, y, x + 12, y + 12, 130, 99]],
-        [4, [2, x, y, x + 12, y + 12, 141]],
+        [4, [2, x, y, x + 12, y + 12, 141, GRENADE]],
       ]),
     ],
   ]);
@@ -939,4 +943,38 @@ test("a teammate's changing pose does not restart the same protection timer whil
     assert.equal(teammate.inv, Math.max(0, 18 - t));
     assert.equal(teammate.x, q.x + t);
   }
+});
+
+test("a row delta carries changes in all 32 fields, including its highest bit", () => {
+  const before = Array(32).fill(0);
+  for (const fields of [[31], [0, 30, 31], [...before.keys()]]) {
+    const after = before.map((_, i) => fields.includes(i) ? i + 1 : 0);
+    const rows = new Map([[8, before]]);
+    const w = new Writer();
+    diff(w, new Map([[8, after]]), rows, initial);
+    readRows(w.done(), rows, undefined, false, initial);
+    assert.deepEqual(rows.get(8), after);
+  }
+});
+
+test("a full room can have six hand grenades and three launched rounds per player in flight", () => {
+  const g = new Game(Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1));
+  Object.assign(g.w, { wave: 16, spawning: 1, countdown: 99 });
+  const input = { ...idle(), slot: LAUNCHER, ax: 120, action: 3, fire: 1 };
+  const frame = {};
+  for (const p of g.w.players) {
+    p.rapid = 30;
+    frame[p.id] = input;
+  }
+  for (let i = 0; i < 9; i++) {
+    if (i === 6) input.action = 0;
+    g.step(frame);
+  }
+  assert.equal(g.w.grenades.length, MAX_PLAYERS * 9);
+  const pages = new Map();
+  apply(pages, changes(picture(g.w, { samples: {}, generations: {} }), new Map()));
+  const view = readPicture(pages, g.w.tick);
+  assert.equal(view.grenades.filter((a) => a.kind === GRENADE).length, MAX_PLAYERS * 6);
+  assert.equal(view.grenades.filter((a) => a.kind === LAUNCHER).length, MAX_PLAYERS * 3);
+  assert.ok(view.players.every(p => p.drum === 3 && !p.grenades));
 });

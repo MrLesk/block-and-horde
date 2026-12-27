@@ -79,12 +79,12 @@ export async function desktopRows(page) {
   // With every item unlocked, buttons, shortcuts and cycling must agree.
   await page.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 9, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 16, intermission: 0, spawning: 1, countdown: 99999 });
     lab.game.w.players[0].shells = 1;
   });
   await page.locator('#action-row [data-tool="11"]:not(.locked)').waitFor();
   const selected = () => page.locator("#item").textContent();
-  const weapons = ["Pistol", "Uzi", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper"];
+  const weapons = ["Pistol", "Uzi", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper", "Grenade Launcher"];
   const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Turret", "Salvage"];
   for (const names of [weapons, defenses]) {
     for (const [i, name] of names.entries()) {

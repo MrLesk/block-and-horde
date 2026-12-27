@@ -1,3 +1,4 @@
+// Version 35 adds a grenade launcher and doubles the hand grenade limit to six.
 // Version 34 adds teammate activity and shared commands to the expanded map.
 // Version 33 adds turret supplies, automated fire and hits across area boundaries.
 // Version 32 adds arena-wide minimap positions to co-op cameras.
@@ -29,4 +30,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 34;
+export const GAME_VERSION = 35;

@@ -1,4 +1,4 @@
-import { BUILD_RANGE, GRENADE, idle, type Command, type Player } from "./game.ts";
+import { BUILD_RANGE, GRENADE, LAUNCHER, isLob, idle, type Command, type Player } from "./game.ts";
 import type { ActionBar } from "./action-bar.ts";
 
 // The standard browser mapping uses the same indices for Xbox and PlayStation.
@@ -201,12 +201,12 @@ export class GamepadInput {
     }
     const length = Math.hypot(ax, ay);
     if (length < 0.21) this.center = false;
-    const pointing = bar.marking || bar.controls.build || bar.controls.slot === GRENADE;
+    const pointing = bar.marking || bar.controls.build || isLob(bar.controls.slot);
     if (!this.center && length > 0.21) {
       if (!pointing) this.aim = { x: ax / length, y: ay / length };
       else this.moveCursor(player, ax, ay, length, dt);
     }
-    this.fire = !pointing && !this.suppress && held[RT];
+    this.fire = (!pointing || (!bar.marking && bar.controls.slot === LAUNCHER)) && !this.suppress && held[RT];
     if (press(RT) && !this.suppress) {
       if (bar.marking) bar.placeMarker(this.target(player)!);
       else if (bar.controls.build) this.action = bar.controls.salvage ? 2 : 1;
@@ -230,7 +230,7 @@ export class GamepadInput {
   target(player: Player) {
     if (this.bar.marking)
       return { x: Math.round(player.x + this.cursor.x), y: Math.round(player.y + this.cursor.y) };
-    if (!this.bar.controls.build && this.bar.controls.slot !== GRENADE)
+    if (!this.bar.controls.build && !isLob(this.bar.controls.slot))
       return { x: player.x + this.aim.x * 60, y: player.y + this.aim.y * 60 - 7 };
   }
   command(consume: boolean) {
@@ -239,10 +239,10 @@ export class GamepadInput {
     cmd.dx = this.dx;
     cmd.dy = this.dy;
     if (this.bar.picking) return cmd;
-    const pointing = this.bar.controls.build || cmd.slot === GRENADE;
+    const pointing = this.bar.controls.build || isLob(cmd.slot);
     cmd.ax = Math.round(pointing ? this.cursor.x : this.aim.x * 320);
     cmd.ay = Math.round(pointing ? this.cursor.y : this.aim.y * 320);
-    cmd.fire = !pointing && (this.fire || this.tap) ? 1 : 0;
+    cmd.fire = (!pointing || cmd.slot === LAUNCHER) && (this.fire || this.tap) ? 1 : 0;
     if (consume) {
       cmd.action = this.action;
       this.action = 0;

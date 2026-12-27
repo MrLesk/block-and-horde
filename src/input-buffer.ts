@@ -1,4 +1,4 @@
-import { BAZOOKA, HZ } from "./game.ts";
+import { BAZOOKA, HZ, LAUNCHER } from "./game.ts";
 import type { Sample } from "./wire.ts";
 
 function sameHold(a: Sample, b: Sample) {
@@ -69,10 +69,9 @@ export class InputBuffer {
     }
     const c = this.queue.shift() ?? this.held;
     if (!c) return;
-    // Never invent a second release during a packet gap. Rapid fire can
-    // recharge the bazooka before the held movement expires.
-    const rocket = c.slot === BAZOOKA && c.fire === 1;
-    this.held = c.action || rocket ? { ...c, action: 0, fire: rocket ? 0 : c.fire } : c;
+    // Don't spend a second explosive round on a missing release packet.
+    const shot = (c.slot === BAZOOKA || c.slot === LAUNCHER) && c.fire === 1;
+    this.held = c.action || shot ? { ...c, action: 0, fire: shot ? 0 : c.fire } : c;
     return c;
   }
 }

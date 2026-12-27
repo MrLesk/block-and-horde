@@ -9,6 +9,7 @@ import {
   BAZOOKA,
   FLAMETHROWER,
   SNIPER,
+  LAUNCHER,
   WALL_HP,
   toolbar,
 } from "../src/game.ts";
@@ -101,10 +102,10 @@ export async function checkTouchActions(browser) {
     const opening = await layout();
     const order = () =>
       page.locator("#action-row .tool").evaluateAll((list) => list.map((b) => b.dataset.tool));
-    assert.deepEqual(await order(), toolbar.slice(0, 8).map(String));
-    assert.equal(await page.locator("#action-row .locked").count(), 5);
+    assert.deepEqual(await order(), toolbar.slice(0, 9).map(String));
+    assert.equal(await page.locator("#action-row .locked").count(), 6);
     await tap('button[data-group="Build"]');
-    assert.deepEqual(await order(), [...toolbar.slice(8).map(String), "Salvage"]);
+    assert.deepEqual(await order(), [...toolbar.slice(9).map(String), "Salvage"]);
     assert.equal(await page.locator("#action-row .locked").count(), 3);
     await tap('button[data-group="Fight"]');
     await pick(5);
@@ -139,7 +140,7 @@ export async function checkTouchActions(browser) {
     assert.ok(await page.locator("#notice small").isVisible());
     assert.match(await page.locator("#left").textContent(), /\d+ left/);
     assert.deepEqual(await layout(), opening);
-    assert.equal(await page.locator("#action-row .locked").count(), 4);
+    assert.equal(await page.locator("#action-row .locked").count(), 5);
     assert.deepEqual(await center("#stick"), stick);
     assert.deepEqual(await center("#attack", 2), attack);
     const moving = await preview();
@@ -348,7 +349,7 @@ export async function checkTouchActions(browser) {
     }
 
     await page.evaluate(() => {
-      Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
+      Object.assign(lab.game.w, { wave: 16, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await tap('button[data-group="Fight"]');
     await page.locator('.tool[data-tool="' + SNIPER + '"]:not(.locked)').waitFor({ state: "attached" });
@@ -427,6 +428,32 @@ export async function checkTouchActions(browser) {
         : page.mouse.move(pad.x + x, pad.y + y);
     const lift = () => (cdp ? touch("touchEnd") : page.mouse.up());
 
+    await pick(LAUNCHER);
+    const drum = () => page.evaluate(() => lab.game.w.players[0].drum);
+    assert.equal(await drum(), 6);
+    await start();
+    await drag(36, 0);
+    await hint("Release to fire");
+    await drag(0, 0);
+    await lift();
+    await settle();
+    assert.equal(await drum(), 6, "centering cancels a launcher round");
+    await start();
+    await drag(-42, -20);
+    const aim = await preview();
+    assert.equal(aim.fire, 0);
+    await lift();
+    await page.waitForFunction(() => lab.game.w.grenades.length > 0);
+    const round = await page.evaluate(() => lab.game.w.grenades[0]);
+    assert.deepEqual([round.kind, round.tx - round.x, round.ty - round.y], [LAUNCHER, aim.ax, aim.ay]);
+    assert.equal(await drum(), 5);
+    await start();
+    await drag(36, 0);
+    await lift();
+    await page.waitForFunction(() => !lab.game.w.grenades.length && lab.game.w.players[0].drum === 4);
+    await page.touchscreen.tap(188, 420);
+    await page.waitForFunction(() => !lab.game.w.grenades.length && lab.game.w.players[0].drum === 3);
+    assert.deepEqual(await stock(), [6, 5]);
     await pick(4);
     await hint("Tap ground");
     await start();
@@ -437,7 +464,7 @@ export async function checkTouchActions(browser) {
     await page.waitForFunction((y) => lab.controls.read(lab.game.w.players[0]).ay < y, near.ay);
     const far = await preview();
     assert.ok(far.ay < near.ay && near.ay < 0);
-    assert.deepEqual(await stock(), [3, 5]);
+    assert.deepEqual(await stock(), [6, 5]);
     await lift();
     await page.waitForFunction(() => lab.game.w.grenades.length === 1);
     assert.equal(
@@ -448,21 +475,21 @@ export async function checkTouchActions(browser) {
       far.ay,
     );
     await settle();
-    assert.deepEqual(await stock(), [2, 5]);
+    assert.deepEqual(await stock(), [5, 5]);
     if (cdp) {
       await touch("touchStart", { id: 1, x: 240, y: 395 });
       await touch("touchMove", { id: 1, x: 210, y: 310 });
       await hint("Release to throw");
-      assert.deepEqual(await stock(), [2, 5]);
+      assert.deepEqual(await stock(), [5, 5]);
       await touch("touchCancel");
       await settle();
-      assert.deepEqual(await stock(), [2, 5]);
+      assert.deepEqual(await stock(), [5, 5]);
       await touch("touchStart", { id: 1, x: 240, y: 395 });
       await touch("touchMove", { id: 1, x: 210, y: 310 });
       await page.waitForFunction(() => lab.controls.read(lab.game.w.players[0]).ay < -60);
       const target = await preview();
       await touch("touchEnd");
-      await page.waitForFunction(() => lab.game.w.players[0].grenades === 1);
+      await page.waitForFunction(() => lab.game.w.players[0].grenades === 4);
       assert.deepEqual(
         await page.evaluate(() => {
           const g = lab.game.w.grenades.at(-1);
@@ -473,7 +500,7 @@ export async function checkTouchActions(browser) {
     }
     await page.touchscreen.tap(188, 420);
     await settle();
-    const remaining = cdp ? 0 : 1;
+    const remaining = cdp ? 3 : 4;
     assert.deepEqual(await stock(), [remaining, 5]);
 
     // The bazooka unlocks after wave 3. Both idle and aiming hints retire

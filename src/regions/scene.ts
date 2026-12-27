@@ -21,6 +21,7 @@ import {
   supplies,
   startingStock,
   isSlot,
+  isLob,
   isStructure,
   variants,
   PISTOL,
@@ -30,6 +31,7 @@ import {
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
+  LAUNCHER,
   FORTIFIED,
   SPIKES,
   BLAST_WALL,
@@ -41,6 +43,7 @@ import {
   type Zombie,
   type Wall,
   type Grenade,
+  type Projectile,
   type Gun,
   type Slot,
   type Structure,
@@ -125,6 +128,7 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.spikes,
     p.blastWalls,
     p.turrets,
+    p.drum,
     p.lastBite ?? 0,
   ];
   if (p.knockback) row.push(knockCode(p.knockback));
@@ -152,7 +156,7 @@ export function picture(w: World, m: Data) {
   for (const b of w.crates) rowsFor(pages, pointPage(b)).set(key(CRATE, pixelTile(b.x, b.y)), [b.end]);
   let i = 0;
   for (const g of w.grenades)
-    rowsFor(pages, pointPage(g)).set(key(TOSS, i++), [g.who, g.x, g.y, g.tx, g.ty, g.end]);
+    rowsFor(pages, pointPage(g)).set(key(TOSS, i++), [g.who, g.x, g.y, g.tx, g.ty, g.end, g.kind]);
   i = 0;
   for (const r of w.rockets)
     rowsFor(pages, pointPage(rocketPoint(r, t))).set(key(ROCKET, i++), [
@@ -169,7 +173,7 @@ export function picture(w: World, m: Data) {
 // Only simulation and backup copies need the last bite. Movement
 // prediction never applies incoming damage, so cameras omit this tail.
 // The camera omits trailing supplies while they match their starting amounts.
-export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL, TURRET] as const).map(
+export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL, TURRET, LAUNCHER] as const).map(
   (id) => startingStock(equipment[id]),
 );
 export const STOCK_START = 23;
@@ -188,8 +192,11 @@ const stockColumn = {
   spikes: 26,
   blastWalls: 27,
   turrets: 28,
+  drum: 29,
 };
-const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
+const lengths = [PLAYER_FIELDS, 7, 5, 1, 7, 7];
+// The same player can throw hand grenades while launcher rounds are airborne.
+const tossLimit = MAX_PLAYERS * (equipment[GRENADE].capacity + equipment[LAUNCHER].capacity);
 export function valid(k: number, a: number[]) {
   const type = kind(k),
     id = identity(k);
@@ -245,7 +252,8 @@ export function valid(k: number, a: number[]) {
   } else if (type === CRATE && id >= COLS * ROWS) throw Error("Invalid crate");
   else if (
     (type === ROCKET || type === TOSS) &&
-    (id > MAX_PLAYERS * 4 ||
+    (id >= (type === TOSS ? tossLimit : MAX_PLAYERS * 4) ||
+      (type === TOSS && !isLob(a[6])) ||
       a[1] < 0 ||
       a[1] >= W ||
       a[2] < 0 ||
@@ -286,6 +294,7 @@ export function player(id: number, a: number[], tick: number): Player {
     spikes: a[26],
     blastWalls: a[27],
     turrets: a[28],
+    drum: a[29],
   };
   if (a[CAMERA_FIELDS]) p.lastBite = a[CAMERA_FIELDS];
   if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
@@ -318,7 +327,7 @@ export function wall(i: number, a: number[]): Wall {
     fuse: a[4],
   };
 }
-function cast(a: number[]): Grenade {
+function cast(a: number[]): Projectile {
   return { who: a[0], x: a[1], y: a[2], tx: a[3], ty: a[4], end: a[5] };
 }
 export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
@@ -344,7 +353,7 @@ export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
           out.crates.push({ ...tileCenter(id), end: a[0] });
           break;
         case TOSS:
-          out.grenades.push(cast(a));
+          out.grenades.push({ ...cast(a), kind: a[6] as Grenade["kind"] });
           break;
         case ROCKET:
           out.rockets.push({ ...cast(a), start: a[6] });
@@ -360,11 +369,11 @@ export function readPicture(pages: Pages, tick: number, m?: Data): Picture {
   // standby that received incremental patches. Use a canonical order
   // when restoring simultaneous events, down to the last tie.
   const at = (a: { x: number; y: number }, b: { x: number; y: number }) => a.y - b.y || a.x - b.x;
-  const byEnd = (a: Grenade, b: Grenade) =>
+  const byEnd = (a: Projectile, b: Projectile) =>
     a.end - b.end || a.who - b.who || at(a, b) || a.ty - b.ty || a.tx - b.tx;
   out.walls.sort(at);
   out.crates.sort((a, b) => a.end - b.end || at(a, b));
-  out.grenades.sort(byEnd);
+  out.grenades.sort((a, b) => byEnd(a, b) || a.kind - b.kind);
   out.rockets.sort((a, b) => a.start - b.start || byEnd(a, b));
   return out;
 }

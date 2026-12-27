@@ -116,6 +116,10 @@ try {
           assert.match(await page.textContent(".caption p"), /shots go over walls.*friendly fire on/i);
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         if (item.icon === "flamethrower") assert.match(await page.textContent(".caption span"), /Narrow cone, 8 tiles/);
+        if (item.icon === "launcher") {
+          assert.match(await page.textContent(".caption span"), /M32.*6-round drum/);
+          assert.match(await page.textContent(".caption p"), /over cover.*4 tiles/);
+        }
         if (item.icon === "sniper") assert.match(await page.textContent(".caption span"), /8 in a line/);
         if (item.icon === "turret") {
           assert.match(await page.textContent(".caption span"), /1 damage · 2 shots\/s · 8 tiles/);

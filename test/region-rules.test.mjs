@@ -20,6 +20,7 @@ import {
   KILLS_PER_BARRICADE,
   FORTIFIED,
   SNIPER,
+  LAUNCHER,
   UZI,
   GRENADE,
   FLAMETHROWER,
@@ -479,7 +480,7 @@ test("a cross-border explosion, chain reaction and kill awards survive a replay"
   const w = h.recovered();
   assert.equal(w.kills, 3);
   assert.equal(w.players[0].kills, 3);
-  assert.equal(w.players[0].grenades, 2);
+  assert.equal(w.players[0].grenades, 5);
   assert.equal(w.walls.length, 0);
   assert.deepEqual(
     w.players.map((p) => p.health),
@@ -504,6 +505,7 @@ test("friendly fire applies across area boundaries once, including a player's ow
     h.steps(10);
     const a = h.sectors[0].w.players[0];
     h.sectors[0].w.grenades.push({
+      kind: GRENADE,
       who: a.id,
       x: a.x,
       y: a.y,
@@ -529,7 +531,7 @@ test("an explosion at the area boundary damages only owned defenses once, even o
       game.place(41, 29, FORTIFIED, 2);
       game.place(42, 29, FORTIFIED, 1);
       game.place(42, 30, BARRICADE, 1);
-      w.grenades.push({ who: 1, x: coord(38), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 1 });
+      w.grenades.push({ kind: GRENADE, who: 1, x: coord(38), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 1 });
     });
     h.step({}, true);
     for (let i = 0; i < 5; i++) {
@@ -542,6 +544,7 @@ test("an explosion at the area boundary damages only owned defenses once, even o
     }
     const a = h.sectors[0].w.players[0];
     h.sectors[0].w.grenades.push({
+      kind: GRENADE,
       who: 1,
       x: a.x,
       y: a.y,
@@ -568,7 +571,7 @@ test("all areas use the friendly fire setting at detonation, even if it changes 
       const game = new Game([], 0, w);
       game.place(41, 29, FORTIFIED, 2);
       game.place(42, 29, FORTIFIED, 1);
-      w.grenades.push({ who: 1, x: coord(39), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 2 });
+      w.grenades.push({ kind: GRENADE, who: 1, x: coord(39), y: coord(30), tx: coord(41), ty: coord(30), end: w.tick + 2 });
     });
     h.step({});
     for (const s of h.sectors) s.w.friendlyFire = on;
@@ -1407,4 +1410,33 @@ test("a giant pushes four smaller zombies across an area boundary before freeing
     h.sectors.map((s) => Object.keys(s.m.holds)),
     [[], []],
   );
+});
+
+test("a launched grenade crosses a border and credits both sides once through host recovery", () => {
+  const h = setup((w) => {
+    w.wave = 16;
+    fighter(w.players[0], 38, 30);
+    zombie(w, 41, 30, 5);
+    zombie(w, 44, 30, 5);
+    zombie(w, 48, 30, 5);
+  });
+  const flight = equipment[LAUNCHER].flight;
+  h.step({ 1: { ...idle(), slot: LAUNCHER, ax: 5 * S, fire: 1 } }, true);
+  for (let i = 0; i < flight + 6; i++) {
+    const w = h.recovered();
+    const p = w.players.find((a) => a.id === 1);
+    assert.equal(p.drum, 5);
+    if (i < flight) {
+      assert.equal(w.grenades.length, 1);
+      assert.equal(w.grenades[0].kind, LAUNCHER);
+      assert.equal(w.grenades[0].end - w.tick, flight - i);
+      assert.equal(w.kills, 0);
+    } else {
+      assert.equal(w.grenades.length, 0);
+      assert.equal(w.kills, 2);
+      assert.equal(p.kills, 2);
+      assert.ok(w.zombies.some((z) => z.x === 48 && z.hp === 5));
+    }
+    h.step({}, true);
+  }
 });

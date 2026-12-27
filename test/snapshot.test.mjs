@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, checkpointHash, idle } from "../src/game.ts";
+import { Game, GRENADE, checkpointHash, idle } from "../src/game.ts";
 import { packWorld, unpackWorld } from "../src/snapshot.ts";
 import { MAX_PLAYERS } from "../src/session.ts";
 
@@ -16,7 +16,7 @@ test("the compact snapshot restores all fields and simulates the same next steps
   game.w.players[1].rounds = 7;
   game.w.players[1].rapid = 84;
   const grenade = { who: 1, x: a.x, y: a.y, tx: a.x + 36, ty: a.y - 26, end: game.w.tick + 10 };
-  game.w.grenades.push(grenade);
+  game.w.grenades.push({ ...grenade, kind: GRENADE });
   game.w.rockets.push({ ...grenade, start: game.w.tick });
   game.w.crates.push({ x: a.x + 24, y: a.y, end: game.w.tick + 33 });
   const original = structuredClone(game.w);

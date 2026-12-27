@@ -13,6 +13,7 @@ import { GAME_VERSION } from "../src/version.ts";
 import {
   BARRICADE,
   BAZOOKA,
+  LAUNCHER,
   BLAST_WALL,
   COLS,
   CX,
@@ -198,7 +199,7 @@ try {
       .evaluateAll((buttons) =>
         buttons.map((b) => [b.querySelector("kbd").textContent, b.getAttribute("aria-keyshortcuts")]),
       ),
-    ["1", "2", "3 G", "4", "5", "6", "7", "8 R"].map((keys) => [keys[0], keys]),
+    ["1", "2", "3 G", "4", "5", "6", "7", "8 R", "9"].map((keys) => [keys[0], keys]),
   );
   for (const key of ["4", "5", "6", "7", "8", "r", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
@@ -228,13 +229,13 @@ try {
   await a.keyboard.press("b");
   await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketLeft");
-  await selected(a, "Grenade", "3 / 3");
+  await selected(a, "Grenade", "6 / 6");
   await a.mouse.move(660, 350);
   await a.mouse.down();
   await a.waitForFunction(() => lab.game.w.grenades.length === 1);
   await a.waitForFunction(() => lab.arena.bursts.length === 1);
   await a.mouse.up();
-  await selected(a, "Grenade", "2 / 3");
+  await selected(a, "Grenade", "5 / 6");
   await a.keyboard.press("BracketRight");
   await selected(a, "Pistol", "∞");
   await a.keyboard.press("BracketRight");
@@ -244,10 +245,13 @@ try {
   await selected(a, "Uzi", "59 / 60");
   await a.mouse.move(650, 380);
   await a.keyboard.press("KeyG");
-  await a.waitForFunction(() => lab.game.w.players[0].grenades === 1);
+  for (let left = 4; left > 0; left--) {
+    await a.waitForFunction((n) => lab.game.w.players[0].grenades === n, left);
+    if (left > 1) await a.keyboard.press("KeyG");
+  }
   await selected(a, "Uzi", "59 / 60");
   await a.keyboard.press("3");
-  await selected(a, "Grenade", "1 / 3");
+  await selected(a, "Grenade", "1 / 6");
   await a.mouse.click(650, 380);
   await selected(a, "Uzi", "59 / 60");
   assert.equal(await a.locator('.tool[data-tool="4"]').isDisabled(), true);
@@ -293,7 +297,7 @@ try {
   await view(a, "game");
   await selected(a, "Pistol", "∞");
   assert.equal(await hp(a), 100);
-  assert.equal(await a.locator('.tool[data-tool="4"] .tool-count').textContent(), "3");
+  assert.equal(await a.locator('.tool[data-tool="4"] .tool-count').textContent(), "6");
   await a.waitForFunction(() => lab.game?.w.wave === 1);
   await a.evaluate(() => (lab.game.w.players[0].ammo = 1));
   await a.keyboard.press("2");
@@ -302,7 +306,7 @@ try {
   await selected(a, "Pistol", "∞");
   assert.equal(await a.locator('.tool[data-tool="1"]').isDisabled(), true);
   await a.keyboard.press("BracketRight");
-  await selected(a, "Grenade", "3 / 3");
+  await selected(a, "Grenade", "6 / 6");
   await a.keyboard.press("BracketLeft");
   await selected(a, "Pistol", "∞");
   await a.waitForFunction(() => lab.game.w.over, null, { timeout: 90_000 });
@@ -384,9 +388,9 @@ try {
   await b.keyboard.press("3");
   await b.mouse.click(670, 414);
   await a.waitForFunction(() => lab.game.w.grenades[0]?.who === 2);
-  await selected(b, "Grenade", "2 / 3");
+  await selected(b, "Grenade", "5 / 6");
   await a.waitForFunction(() => lab.arena.bursts.length > 0);
-  assert.deepEqual(await a.evaluate(() => lab.game.w.players.map((p) => p.grenades)), [3, 2]);
+  assert.deepEqual(await a.evaluate(() => lab.game.w.players.map((p) => p.grenades)), [6, 5]);
   await b.keyboard.press("b");
   await b.keyboard.press("2");
   // The starting barricades are north of the guest. Build to the south.
@@ -556,7 +560,7 @@ try {
   await b.mouse.move(640, 360);
   await b.keyboard.press("KeyG");
   await a.waitForFunction(() => lab.game.w.players[1].kills > 0);
-  assert.equal(await a.evaluate(() => lab.game.w.players[1].grenades), 2);
+  assert.equal(await a.evaluate(() => lab.game.w.players[1].grenades), 5);
   console.log("Guest grenade cleared", await a.evaluate(() => lab.game.w.players[1].kills), "zombies");
   await b.keyboard.press("6");
   await selected(b, "Minigun", "180 / 180");
@@ -587,6 +591,19 @@ try {
   await b.mouse.click(820, 350);
   await a.waitForFunction(() => lab.game.w.players[1].rounds === 11);
   await selected(b, "Sniper", "11 / 12");
+  await b.keyboard.press("9");
+  await selected(b, "Grenade Launcher", "6 / 6");
+  await b.waitForFunction(() => lab.game.w.players[1].cool === 0);
+  await b.mouse.click(830, 344);
+  await a.waitForFunction((id) => lab.game.w.grenades.some((g) => g.kind === id), LAUNCHER);
+  await a.waitForFunction(
+    (radius) => lab.arena.bursts.some((f) => f.radius === radius),
+    equipment[LAUNCHER].radius,
+  );
+  await selected(b, "Grenade Launcher", "5 / 6");
+  await b.keyboard.press("KeyG");
+  await a.waitForFunction(() => lab.game.w.players[1].grenades === 4);
+  await selected(b, "Grenade Launcher", "5 / 6");
   await a.keyboard.press("Escape");
   await view(b, "waiting");
   await same(a, b);
@@ -599,7 +616,9 @@ try {
         lab.room.host &&
         lab.room.id === id &&
         lab.game.w.players.length === 1 &&
-        lab.game.w.players[0].id === id,
+        lab.game.w.players[0].id === id &&
+        lab.game.w.players[0].drum === 5 &&
+        lab.game.w.players[0].grenades === 4,
       survivorId,
     ),
   );
@@ -613,9 +632,9 @@ try {
   await click(touch, "solo");
   await touch.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(touch, 4);
-  await selected(touch, "Grenade", "3 / 3");
+  await selected(touch, "Grenade", "6 / 6");
   await touch.touchscreen.tap(188, 420);
-  await selected(touch, "Grenade", "2 / 3");
+  await selected(touch, "Grenade", "5 / 6");
   await touch.waitForFunction(() => lab.arena.bursts.length === 1);
   await pickTool(touch, 1);
   await selected(touch, "Uzi", "60 / 60");

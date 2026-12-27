@@ -1,7 +1,10 @@
-import { equipment, gore, GRENADE, rocketPoint, type Grenade, type Rocket } from "./game.ts";
+import { equipment, gore, GRENADE, LAUNCHER, rocketPoint, type Grenade, type Rocket } from "./game.ts";
+import { barrel } from "./held.ts";
+import { bearing } from "./facing.ts";
 import { surface } from "./scenery.ts";
 
-const { radius, flight } = equipment[GRENADE];
+const { radius } = equipment[GRENADE];
+const launcher = equipment[LAUNCHER];
 const circle = Math.PI * 2;
 const size = radius + 16;
 const steps = 16;
@@ -66,13 +69,28 @@ function burstFrame(index: number, toxic: boolean) {
 // Build the two short sequences with the other sprites, before play.
 const frames = Array.from({ length: 2 * steps }, (_, i) => burstFrame(i % steps, i >= steps));
 
-export function drawBurst(c: CanvasRenderingContext2D, x: number, y: number, t: number, reach: number) {
+export function drawBurst(c: CanvasRenderingContext2D, x: number, y: number, t: number, reach: number, reduced: boolean) {
   const index = Math.min(steps - 1, Math.floor(t * steps));
   const toxic = reach === gore.radius;
   const frame = frames[index + (toxic ? steps : 0)];
   c.globalAlpha = Math.min(1, (1 - t) * 1.6);
   const scaled = Math.round((size * reach) / radius);
   c.drawImage(frame, x - scaled, y - scaled, scaled * 2, scaled * 2);
+  if (reach === launcher.radius && !reduced) {
+    // A fan of hot fragments cuts through the smoke, then cools as it falls.
+    const spread = 1 - (1 - t) ** 3;
+    for (let i = 0; i < 19; i++) {
+      const a = i * 2.4 + (x + y) % 17;
+      const d = reach * (0.72 + (i % 5) * 0.13);
+      const dx = Math.cos(a) * d, dy = Math.sin(a) * d;
+      for (let j = 0; j < 3; j++) {
+        const f = spread - j * 0.07 * (1 - t);
+        const px = Math.round(x + dx * f), py = Math.round(y + dy * f - 84 * t * (1 - t));
+        c.fillStyle = j === 0 ? (t < 0.45 ? "#fffcd5" : "#fc992d") : j === 1 ? "#ffae25" : "#db5129";
+        c.fillRect(px - 1, py - 1, 3 - j, 3 - j);
+      }
+    }
+  }
   c.globalAlpha = 1;
 }
 
@@ -113,10 +131,10 @@ export function drawGrenade(c: CanvasRenderingContext2D, x: number, y: number) {
   c.fillRect(x - 1, y - 2, 2, 1);
 }
 
-export function drawMarker(c: CanvasRenderingContext2D, x: number, y: number, progress?: number) {
+export function drawMarker(c: CanvasRenderingContext2D, x: number, y: number, progress?: number, reach = radius) {
   c.save();
   c.beginPath();
-  c.arc(x, y, radius, 0, circle);
+  c.arc(x, y, reach, 0, circle);
   c.fillStyle = progress === undefined ? "#ffda5510" : "#ff782333";
   c.fill();
   c.setLineDash([5, 4]);
@@ -126,39 +144,88 @@ export function drawMarker(c: CanvasRenderingContext2D, x: number, y: number, pr
     c.setLineDash([]);
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(x, y, radius, -Math.PI / 2, progress * circle - Math.PI / 2);
+    c.arc(x, y, reach, -Math.PI / 2, progress * circle - Math.PI / 2);
     c.strokeStyle = "#fff2af";
     c.stroke();
   }
   c.restore();
 }
 
-const arcHeight = (t: number) => Math.round((1 - t) * (9 + 156 * t));
+const arcHeight = (t: number, launched: boolean) => Math.round((1 - t) * (9 + (launched ? 84 : 156) * t));
 
-export function drawArc(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number) {
+function muzzle(x: number, y: number, tx: number, ty: number) {
+  const dx = tx - x, dy = ty - y;
+  const len = Math.hypot(dx, dy) || 1;
+  const tip = barrel(LAUNCHER, bearing(dx, dy), dx / len, dy / len, len);
+  return { x: x + tip.x, y: y + tip.y };
+}
+
+export function drawArc(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number, drum?: number) {
+  if (drum !== undefined) ({ x, y } = muzzle(x, y, tx, ty));
   const steps = Math.ceil((Math.hypot(tx - x, ty - y) + 60) / 10);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const px = Math.round(x + (tx - x) * t),
-      py = Math.round(y + (ty - y) * t) - arcHeight(t);
+      py = Math.round(y + (ty - y) * t) - arcHeight(t, drum !== undefined);
     c.fillStyle = "#141424";
     c.fillRect(px - 2, py - 2, 4, 4);
     c.fillStyle = "#ffda65";
     c.fillRect(px - 1, py - 1, 2, 2);
   }
-  drawGrenade(c, tx, ty);
+  if (drum === undefined) return drawGrenade(c, tx, ty);
+  // The six brass cases show how many shots are left while aiming a volley.
+  c.fillStyle = "#141424";
+  c.fillRect(tx - 6, ty - 1, 13, 3);
+  c.fillRect(tx - 1, ty - 6, 3, 13);
+  c.fillStyle = "#fff4a3";
+  c.fillRect(tx - 5, ty, 11, 1);
+  c.fillRect(tx, ty - 5, 1, 11);
+  for (let i = 0; i < launcher.capacity; i++) {
+    const left = tx + 5 * i - 14;
+    c.fillStyle = "#141424";
+    c.fillRect(left - 1, ty + 9, 5, 8);
+    c.fillStyle = i < drum ? "#ffac39" : "#4d4350";
+    c.fillRect(left, ty + 11, 3, 5);
+    c.fillStyle = i < drum ? "#fff5a8" : "#756577";
+    c.fillRect(left + 1, ty + 10, 1, 2);
+  }
 }
 
-export function drawFlight(c: CanvasRenderingContext2D, g: Grenade, tick: number) {
-  const t = Math.min(1, 1 - (g.end - tick) / flight);
-  const x = Math.round(g.x + (g.tx - g.x) * t),
-    y = Math.round(g.y + (g.ty - g.y) * t);
-  const height = arcHeight(t);
+export function drawFlight(c: CanvasRenderingContext2D, g: Grenade, tick: number, reduced: boolean) {
+  const t = Math.max(0, Math.min(1, 1 - (g.end - tick) / equipment[g.kind].flight));
+  const launched = g.kind === LAUNCHER;
+  const start = launched ? muzzle(g.x, g.y, g.tx, g.ty) : g;
+  const dx = g.tx - start.x, dy = g.ty - start.y;
+  const x = Math.round(start.x + dx * t), y = Math.round(start.y + dy * t);
+  const height = arcHeight(t, launched);
   c.fillStyle = "#14142498";
   c.fillRect(x - 3, y - 1, 7, 3);
+  if (launched && !reduced) {
+    for (let i = 9; i > 0; i--) {
+      const f = t - i * 0.028;
+      if (f < 0) continue;
+      const n = i < 4 ? 1 : 2;
+      c.fillStyle = i < 3 ? "#fff1a4" : i < 6 ? "#ffad46cd" : "#f4d0a469";
+      c.fillRect(Math.round(start.x + dx * f) - n, Math.round(start.y + dy * f) - arcHeight(f, true) - n, n * 2 + 1, n * 2 + 1);
+    }
+  }
   c.save();
   c.translate(x, y - height);
-  c.rotate(t * circle * 1.5);
-  drawGrenade(c, 0, 0);
+  if (launched) {
+    c.rotate(Math.atan2(dy - 75 + 168 * t, dx));
+    c.fillStyle = "#141424";
+    c.fillRect(-5, -3, 9, 6);
+    c.fillRect(4, -2, 1, 4);
+    c.fillStyle = "#ffae3c";
+    c.fillRect(-4, -2, 5, 4);
+    c.fillStyle = "#fff5ae";
+    c.fillRect(-4, -2, 5, 1);
+    c.fillStyle = "#ff5531";
+    c.fillRect(1, -2, 2, 4);
+    c.fillRect(3, -1, 1, 2);
+  } else {
+    c.rotate(t * circle * 1.5);
+    drawGrenade(c, 0, 0);
+  }
   c.restore();
 }

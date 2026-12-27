@@ -8,6 +8,8 @@ import {
   CRATE_TICKS,
   FLAMETHROWER,
   GRENADE,
+  LAUNCHER,
+  isLob,
   HZ,
   KILLS_PER_BARRICADE,
   toolbar,
@@ -578,12 +580,12 @@ function touchAim(slot: Slot) {
   } else if (placing) {
     image = controls.salvage ? toolIcon("Salvage") : icon("hammer");
     label = controls.salvage ? "Aim and release to salvage" : "Aim and release to build";
-  } else if (slot === GRENADE || slot === BAZOOKA) {
+  } else if (isLob(slot) || slot === BAZOOKA) {
     image = icon(equipment[slot].icon);
     label = slot === GRENADE ? "Drag and release to throw" : "Aim and release to fire";
   }
   pad.firstElementChild!.innerHTML = image;
-  pad.classList.toggle("release", !!marker || placing || slot === GRENADE || slot === BAZOOKA);
+  pad.classList.toggle("release", !!marker || placing || isLob(slot) || slot === BAZOOKA);
   pad.setAttribute("aria-label", label);
 }
 function how() {
@@ -621,7 +623,7 @@ function how() {
           (touch ? line("Stop firing", "Release the stick") : line("Auto-fire at nearest", keys("Space"))) +
           (touch
             ? line("Switch item", "Tap a slot")
-            : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER))) +
+            : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER), hotkey(LAUNCHER))) +
               line("Defenses", keys("7–9", "0", hotkey(TURRET))) +
               line("Cycle items", "Mouse wheel")) +
           line(
@@ -632,7 +634,7 @@ function how() {
           ) +
           (touch
             ? line("Bazooka", "Aim with right stick") +
-              "<p>For grenades and the bazooka, release the stick to fire. Slide back to the center to cancel. A longer drag throws a grenade farther.</p>"
+              "<p>For grenades, the bazooka and the grenade launcher, release the stick to fire. Slide back to the center to cancel. Drag farther to lob grenades farther.</p>"
             : "") +
           line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
@@ -1907,6 +1909,10 @@ function touchHint(player: Player, plan?: Plan) {
   if (controls.slot === GRENADE) {
     if (controls.aiming === "ground") return "Release to throw";
     return controls.aiming ? "Release to throw  ·  Center to cancel" : "Tap ground or drag the right stick";
+  }
+  if (controls.slot === LAUNCHER) {
+    if (controls.aiming === "ground") return "Release to fire";
+    return controls.aiming ? "Release to fire  ·  Center to cancel" : "Tap ground or drag the right stick";
   }
   // Teach the pull-and-release gesture for the first two waves after unlock.
   if (controls.slot === BAZOOKA && controls.cleared < equipment[BAZOOKA].after + 2)

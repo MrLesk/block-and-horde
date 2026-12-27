@@ -124,9 +124,9 @@ export class Reader {
 }
 
 export type Rows = Map<number, number[]>;
-// Bit zero selects the operation. The other 31 bits flag changed fields,
-// including knockback at the end of a full player row.
-const MAX_FIELDS = 31;
+// Keep all 32 field bits in memory. The extra low bit tagging the row
+// format is added arithmetically on the wire, outside JS bitwise operations.
+const MAX_FIELDS = 32;
 
 // The ordinary format handles arbitrary rows. Scene pages can also
 // encode common starting states with a known template. Private journal
@@ -161,13 +161,13 @@ export function writeRow(
     for (const v of row) out.int(v);
     return;
   }
-  let mask = 0;
-  for (let i = 0; i < row.length; i++) if (row[i] !== old[i]) mask |= 2 << i;
-  mask >>>= 0; // Bitwise operators return a signed integer when bit 31 is set.
-  if (!mask) return;
-  const code = template?.change?.(id, row, old, mask);
+  let fields = 0;
+  for (let i = 0; i < row.length; i++) if (row[i] !== old[i]) fields |= 1 << i;
+  if (!fields) return;
+  const mask = (fields >>> 0) * 2;
+  const code = mask <= 0xffffffff && template?.change?.(id, row, old, mask);
   out.uint(id).uint(code || mask);
-  if (!code) for (let i = 0; i < row.length; i++) if (mask & (2 << i)) out.int(row[i] - old[i]);
+  if (!code) for (let i = 0; i < row.length; i++) if (fields & (1 << i)) out.int(row[i] - old[i]);
 }
 export function readRows(
   data: Uint8Array,
@@ -179,7 +179,7 @@ export function readRows(
   const b = new Reader(data);
   while (b.remaining) {
     const id = b.uint(0xffffffff * 16 + 15),
-      mask = b.uint(0xffffffff);
+      mask = b.uint(2 ** (MAX_FIELDS + 1) - 1);
     if (mask === 0) {
       if (!rows.delete(id)) throw Error("Unknown removed entity");
       continue;
@@ -198,7 +198,8 @@ export function readRows(
         if (!template?.advance?.(id, row, mask)) throw Error("Invalid delta");
       } else {
         if (mask >= 2 ** (old.length + 1)) throw Error("Invalid delta");
-        for (let i = 0; i < row.length; i++) if (mask & (2 << i)) row[i] += b.int();
+        const fields = mask / 2;
+        for (let i = 0; i < row.length; i++) if (fields & (1 << i)) row[i] += b.int();
       }
     }
     verify?.(id, row);

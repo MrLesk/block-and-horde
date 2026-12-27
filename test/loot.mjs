@@ -225,7 +225,7 @@ try {
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
   assert.equal(collector.fortified, guestWalls);
   assert.deepEqual(collected.players.map((p) => p.turrets), [0, 1]);
-  assert.equal(collector.grenades, 3, "grenade pouch is full");
+  assert.equal(collector.grenades, 6, "grenade pouch is full");
   assert.ok(!collected.players[0].rapid);
   assert.deepEqual(await saved(guest, 2), collected);
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
@@ -265,7 +265,7 @@ try {
   assert.deepEqual(await saved(guest, 2), await saved(later, 2));
   const recovered = (await world(guest)).players.find((p) => p.id === 2);
   assert.equal(recovered.rapid, boost);
-  assert.equal(recovered.grenades, 3, "limit survives takeover");
+  assert.equal(recovered.grenades, 6, "limit survives takeover");
   assert.equal(recovered.fortified, guestWalls, "one refill after takeover");
   assert.equal(recovered.turrets, 1, "the only turret stays with the collector after takeover");
   assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");

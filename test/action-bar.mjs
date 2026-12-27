@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, CX, CY, COLS, coord } from "../src/game.ts";
+import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, LAUNCHER, CX, CY, COLS, coord } from "../src/game.ts";
 import { checkBirdRoom } from "./bird-view.mjs";
 import { tileAt } from "./build-rows.mjs";
 import { checkMinimap, checkBirdView } from "./minimap.mjs";
@@ -80,9 +80,9 @@ async function open({ touch = false, controller = false, classic = false } = {})
 async function lateWave(p) {
   await p.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 9, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 16, intermission: 0, spawning: 1, countdown: 99999 });
   });
-  await p.waitForFunction(() => lab.controls.cleared === 8);
+  await p.waitForFunction(() => lab.controls.cleared === 15);
   assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
   assert.equal(await p.locator(".tool.locked").count(), 0);
 }
@@ -110,6 +110,10 @@ async function desktop() {
   await lateWave(classic);
   await classic.keyboard.press("t");
   assert.equal(await classic.textContent("#item"), "Turret");
+  await classic.keyboard.press("l");
+  assert.equal(await classic.locator("#item").textContent(), "Grenade Launcher");
+  await classic.keyboard.press("9");
+  assert.equal(await classic.locator("#item").textContent(), "Spike wall");
   await classic.close();
 
   const p = await open();
@@ -131,6 +135,9 @@ async function desktop() {
   assert.match(await p.locator("#hint").textContent(), /after wave 6/);
   await press("8");
   await selected(p, "Pistol");
+  await press("9");
+  await selected(p, "Pistol");
+  assert.match(await p.locator("#hint").textContent(), /after wave 15/);
   await press("BracketLeft");
   await selected(p, "Grenade");
   await p.getByRole("button", { name: "Build", exact: true }).click();
@@ -151,19 +158,21 @@ async function desktop() {
   assert.equal(await p.getAttribute("#hud", "data-group"), "Fight", "F works before wave 6");
   await selected(p, "Pistol");
   await lateWave(p);
-  for (const [i, id] of toolbar.slice(0, 8).entries()) {
+  for (const [i, id] of toolbar.slice(0, 9).entries()) {
     await press(String(i + 1));
     await selected(p, equipment[id].name);
   }
   await press("q");
-  await selected(p, "Flamethrower");
-  await press("q");
   await selected(p, "Sniper");
+  await press("q");
+  await selected(p, "Grenade Launcher");
   await press("BracketRight");
   await selected(p, "Pistol");
   await p.mouse.wheel(0, -110);
-  await selected(p, "Sniper");
+  await selected(p, "Grenade Launcher");
   await press("Control+7");
+  await selected(p, "Grenade Launcher");
+  await press("8");
   await selected(p, "Sniper");
   await press("b");
   await press("Numpad3");
@@ -237,7 +246,7 @@ async function desktop() {
   await selected(p, "Sniper");
   await p.close();
   console.log(
-    "Classic keys, F/B shortcuts, all eight Fight slots, locks, cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
+    "Classic keys, F/B shortcuts, all nine Fight slots, locks, cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
   );
 }
 
@@ -370,8 +379,11 @@ async function mobile() {
     await checkArrows("Fight");
     await tap("#picker");
     assert.equal(await p.locator("#touch-tools").isVisible(), false);
-    assert.equal(await usable("#tool-wheel .tool"), 8, "wheel targets at " + width + " × " + height);
-    await tap('.tool[data-tool="' + FLAMETHROWER + '"]');
+    assert.equal(await usable("#tool-wheel .tool"), 9, "wheel targets at " + width + " × " + height);
+    await tap('.tool[data-tool="' + LAUNCHER + '"]');
+    await selected(p, "Grenade Launcher");
+    assert.ok(await p.locator("#item").evaluate(n => n.scrollWidth <= n.clientWidth + 1), "launcher fits at " + width);
+    await pick(FLAMETHROWER);
     await selected(p, "Flamethrower");
     assert.equal(
       await p.locator("#item").evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
@@ -495,7 +507,7 @@ async function mobile() {
     await touch("Start", move);
     await touch("Move", left);
     await touch("Start", left, button);
-    await touch("Move", left, { ...button, x: button.x - 28, y: button.y - 28 });
+    await touch("Move", left, { ...button, x: button.x - 38, y: button.y - 7 });
     await touch("End", button);
     await touch("End");
     await selected(p, "Sniper");
@@ -579,10 +591,16 @@ async function gamepad() {
   await selected(p, "Pistol");
   await lateWave(p);
   await tap(4);
-  await selected(p, "Sniper");
+  await selected(p, "Grenade Launcher");
+  await input([], [0, 0, 1, 0]);
+  const aim = await p.evaluate(() => lab.controls.read(lab.game.w.players[0]));
+  assert.ok(aim.ax > 54 && aim.ax < 300);
+  await tap(7);
+  await p.waitForFunction(() => lab.game.w.players[0].drum === 5);
+  assert.equal((await player(p)).grenades, 6);
   await tap(5);
   await selected(p, "Pistol");
-  await input([5], [0, 0, -0.8, -0.8]);
+  await input([5], [0, 0, -1, -0.18]);
   await p.locator("#tool-wheel").waitFor();
   await input();
   await selected(p, "Sniper");

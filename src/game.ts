@@ -66,7 +66,8 @@ export const PISTOL = 0,
   MINIGUN = 9,
   FLAMETHROWER = 10,
   SNIPER = 11,
-  TURRET = 12;
+  TURRET = 12,
+  LAUNCHER = 13;
 // "after" counts completed waves. The next wave starts on the last kill.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
@@ -107,7 +108,7 @@ export const equipment = [
     icon: "grenade",
     after: 0,
     stock: "grenades",
-    capacity: 3,
+    capacity: 6,
     refill: 1,
     crate: 2,
     shared: 0,
@@ -236,6 +237,24 @@ export const equipment = [
     range: 8 * S,
     interval: HZ / 2,
   },
+  {
+    name: "Grenade Launcher",
+    icon: "launcher",
+    after: 15,
+    tip: "Lob six rounds over cover",
+    manual: 8,
+    auto: 12,
+    damage: 6,
+    wallDamage: 240,
+    radius: 4 * S,
+    range: 24 * S,
+    flight: 10,
+    stock: "drum",
+    capacity: 6,
+    refill: 2,
+    crate: 2,
+    shared: 0,
+  },
 ] as const;
 export const supplies = equipment.filter((item) => "stock" in item);
 const ammoSupplies = supplies.filter((item) => "shared" in item);
@@ -255,7 +274,8 @@ export type Gun =
   | typeof BAZOOKA
   | typeof MINIGUN
   | typeof FLAMETHROWER
-  | typeof SNIPER;
+  | typeof SNIPER
+  | typeof LAUNCHER;
 export function hitLimit(gun: Gun) {
   const item = equipment[gun];
   return "maxHits" in item ? item.maxHits : 1;
@@ -276,6 +296,7 @@ export const toolbar: readonly Slot[] = [
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
+  LAUNCHER,
   ...defenseSlots,
 ];
 export const isStructure = (slot?: Slot): slot is Structure => slot !== undefined && "hp" in equipment[slot];
@@ -447,6 +468,7 @@ export type Player = {
   belt: number;
   fuel: number;
   rounds: number;
+  drum: number;
   walk: number;
   revive: number;
   kills: number;
@@ -482,8 +504,10 @@ export type Wall = {
   who: number;
   fuse: number;
 };
-export type Grenade = { who: number; x: number; y: number; tx: number; ty: number; end: number };
-export type Rocket = Grenade & { start: number };
+export type Projectile = { who: number; x: number; y: number; tx: number; ty: number; end: number };
+export type Grenade = Projectile & { kind: typeof GRENADE | typeof LAUNCHER };
+export const isLob = (slot: unknown): slot is Grenade["kind"] => slot === GRENADE || slot === LAUNCHER;
+export type Rocket = Projectile & { start: number };
 export type Crate = { x: number; y: number; end: number };
 // One tile plus the player's four-pixel radius allows a pass in the next row.
 const CRATE_REACH = S + 4;
@@ -492,7 +516,7 @@ export const inCrateRange = (p: Pick<Player, "x" | "y">, crate: Crate) =>
 
 // A Bloater's death uses the normal blast rules, including cross-area credit.
 export const GORE = equipment.length;
-export type BlastKind = typeof GRENADE | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
+export type BlastKind = Grenade["kind"] | typeof BAZOOKA | typeof BLAST_WALL | typeof GORE;
 export const gore = { radius: 3 * S, damage: 3, wallDamage: 120 };
 export const playerDamage = (damage: number) => damage * 10;
 export const payload = (kind: BlastKind) => (kind === GORE ? gore : equipment[kind]);
@@ -602,10 +626,14 @@ export function rocketPoint(r: Rocket, tick: number) {
   const t = Math.min(1, (tick - r.start) / (r.end - r.start));
   return { x: Math.round(r.x + (r.tx - r.x) * t), y: Math.round(r.y + (r.ty - r.y) * t) };
 }
-export const grenadeTarget = (p: Player, c: Command) => ({
-  x: Math.max(S, Math.min(W - S - 1, p.x + c.ax)),
-  y: Math.max(S, Math.min(H - S - 1, p.y + c.ay)),
-});
+// Use the very same landing point for the aim marker and the simulation.
+export function grenadeTarget(p: Player, { ax, ay }: Pick<Command, "ax" | "ay">, kind: Grenade["kind"] = GRENADE) {
+  const scale = kind === LAUNCHER ? Math.max(1, Math.hypot(ax, ay) / equipment[LAUNCHER].range) : 1;
+  return {
+    x: Math.max(S, Math.min(W - S - 1, p.x + Math.round(ax / scale))),
+    y: Math.max(S, Math.min(H - S - 1, p.y + Math.round(ay / scale))),
+  };
+}
 const cell = (p: Player) => idx(grid(p.x), grid(p.y));
 const dirs = [-COLS, 1, COLS, -1, -COLS + 1, COLS + 1, COLS - 1, -COLS - 1];
 // Test the snapped tile's center. Sliding within a tile must not change its range.
@@ -809,6 +837,7 @@ export class Game {
       belt: equipment[MINIGUN].capacity,
       fuel: equipment[FLAMETHROWER].capacity,
       rounds: equipment[SNIPER].capacity,
+      drum: equipment[LAUNCHER].capacity,
       walk: 0,
       revive: 0,
       kills: 0,
@@ -1105,16 +1134,16 @@ export class Game {
     }
     return limit;
   }
-  private autoTarget(x: number, y: number, range: number, turret = false) {
+  private autoTarget(x: number, y: number, range: number, source: Gun | typeof TURRET) {
     let best: Zombie | undefined;
     let nearest = range ** 2;
-    for (const z of this.nearby(x, y, range, turret)) {
+    for (const z of this.nearby(x, y, range, source === TURRET)) {
       const dx = center(z, "x") - x,
         dy = center(z, "y") - y,
         d2 = dx * dx + dy * dy;
       if (z.hp <= 0 || d2 > nearest || (d2 === nearest && best && z.id >= best.id)) continue;
       const d = Math.sqrt(d2) || 1;
-      if (this.ray(x, y, dx / d, dy / d, d) < d) continue;
+      if (source !== LAUNCHER && this.ray(x, y, dx / d, dy / d, d) < d) continue;
       nearest = d2;
       best = z;
     }
@@ -1138,7 +1167,7 @@ export class Game {
     for (const wall of due) {
       const x = coord(wall.x),
         y = coord(wall.y);
-      const z = this.autoTarget(x, y, item.range, true);
+      const z = this.autoTarget(x, y, item.range, TURRET);
       if (!z) continue;
       this.events.push({
         type: "fire",
@@ -1165,22 +1194,28 @@ export class Game {
       ay = c.ay;
     if (c.fire === 2) {
       const range = gun === FLAMETHROWER ? equipment[FLAMETHROWER].range : AUTO_RANGE;
-      const z = this.autoTarget(p.x, p.y, range);
+      const z = this.autoTarget(p.x, p.y, range, gun);
       if (!z) return;
       ax = center(z, "x") - p.x;
       ay = center(z, "y") - p.y;
       if (!ax && !ay) return;
     }
-    if (!ax && !ay) ax = p.face;
+    if (!ax && !ay && gun !== LAUNCHER) ax = p.face;
     if (ax) p.face = Math.sign(ax);
-    const len = Math.sqrt(ax * ax + ay * ay),
-      ux = ax / len,
-      uy = ay / len;
     p.cool = c.fire === 2 ? item.auto : item.manual;
     if ("stock" in item && --p[item.stock] === 0) {
       p.gun = lowerGun(p, gun, cleared(w));
       if (p.slot === gun) p.slot = p.gun;
     }
+    if (gun === LAUNCHER) {
+      const { x: tx, y: ty } = grenadeTarget(p, { ax, ay }, gun);
+      if (!preview) this.lob(p, gun, tx, ty);
+      (preview ?? this.events).push({ type: "fire", gun, x: p.x, y: p.y, tx, ty, who: p.id });
+      return;
+    }
+    const len = Math.sqrt(ax * ax + ay * ay),
+      ux = ax / len,
+      uy = ay / len;
     if (gun === BAZOOKA) {
       const reach = this.ray(p.x, p.y, ux, uy, Math.min(380, len));
       const tx = p.x + Math.round(ux * reach),
@@ -1459,15 +1494,16 @@ export class Game {
     p.grenades--;
     if (!p.grenades && p.slot === GRENADE) p.slot = p.gun = lowerGun(p, GRENADE, cleared(this.w));
     const target = grenadeTarget(p, c);
-    this.w.grenades.push({
-      who: p.id,
-      x: p.x,
-      y: p.y,
-      tx: target.x,
-      ty: target.y,
-      end: this.w.tick + equipment[GRENADE].flight,
-    });
+    this.lob(p, GRENADE, target.x, target.y);
     this.events.push({ type: "toss", x: p.x, y: p.y, who: p.id });
+  }
+  private lob(p: Player, kind: Grenade["kind"], tx: number, ty: number) {
+    const { tick, grenades } = this.w;
+    const end = tick + equipment[kind].flight;
+    // A faster round can overtake a hand grenade. Keep equal deadlines in firing order.
+    let i = grenades.length;
+    while (i && grenades[i - 1].end > end) i--;
+    grenades.splice(i, 0, { who: p.id, x: p.x, y: p.y, tx, ty, end, kind });
   }
   light(wall: Wall) {
     if (!wall.fuse) wall.fuse = this.w.tick + equipment[BLAST_WALL].fuse;
@@ -1516,7 +1552,10 @@ export class Game {
   }
   resolveExplosives() {
     const w = this.w;
-    while (w.grenades.length && w.grenades[0].end <= w.tick) this.explode(w.grenades.shift()!, GRENADE);
+    while (w.grenades.length && w.grenades[0].end <= w.tick) {
+      const g = w.grenades.shift()!;
+      this.explode(g, g.kind);
+    }
     for (let i = 0; i < w.rockets.length; i++) {
       const r = w.rockets[i];
       if (r.start === w.tick) continue;
@@ -2219,6 +2258,7 @@ export function checksum(w: World) {
       add(fuel);
       add(rounds);
     }
+    if (p.drum !== equipment[LAUNCHER].capacity) add(p.drum);
     add(p.walk);
     add(p.revive);
     add(p.kills);
@@ -2233,6 +2273,7 @@ export function checksum(w: World) {
     if (p.rapid !== undefined) add(p.rapid);
   }
   for (const g of w.grenades) {
+    add(g.kind);
     add(g.who);
     add(g.x);
     add(g.y);

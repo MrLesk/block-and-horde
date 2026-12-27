@@ -13,6 +13,7 @@ import {
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
+  LAUNCHER,
   equipment,
   terrain,
   COLS,
@@ -117,12 +118,12 @@ test("prediction replays only unacknowledged movement and never changes the conf
   assert.equal(pred.visual(50), undefined);
 });
 test("predicted shots show once and cannot spend real ammo, damage a mob or create a projectile", () => {
-  for (const slot of [UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER]) {
+  for (const slot of [UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER, LAUNCHER]) {
     const g = new Game([1, 2]),
       p = g.w.players[1],
       pred = new Prediction(),
       shown = [];
-    g.w.wave = 8;
+    g.w.wave = 16;
     g.startWave();
     const original = structuredClone(g.w);
     const c = pred.sample(g, p, { ...idle(), ax: 200, fire: 1, slot }, (e) => shown.push(e));

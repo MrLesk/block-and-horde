@@ -60,6 +60,11 @@ function describe(item: Item): [string, string] {
       return [`${1 + item.spread.length} pellets per shell`, "Close targets can take several hits."];
     case "bazooka":
       return [`Blast radius of ${item.radius / S} tiles`, item.tip + "."];
+    case "launcher":
+      return [
+        `M32 · ${item.capacity}-round drum`,
+        `Lob rounds over cover. Each blast hits within ${item.radius / S} tiles of the mark.`,
+      ];
     case "minigun":
       return ["Hits two in a line", item.tip + "."];
     case "sniper":

@@ -110,7 +110,8 @@ export class ToolWheel {
         ? Math.max(220, Math.min(295, innerWidth * 0.624))
         : Math.max(226, Math.min(284, innerHeight * 0.66))
       : Math.max(230, Math.min(334, innerWidth * 0.35, innerHeight * 0.43));
-    const dim = Math.floor(Math.min(innerHeight - 24, innerWidth - 24, size));
+    const minSize = this.bar.group === "Fight" ? 236 : 0;
+    const dim = Math.floor(Math.min(innerHeight - 24, innerWidth - 24, Math.max(minSize, size)));
     const r = (this.radius = dim / 2);
     const area = this.bar.equipment.getBoundingClientRect();
     const mouse = source === "key" && !touch ? this.bar.controls.mouse : null;
@@ -142,10 +143,12 @@ export class ToolWheel {
   }
   mount(buttons: HTMLButtonElement[]) {
     this.root.replaceChildren(this.hub, ...buttons);
+    // Leave room between the nine square targets, including the diagonals.
+    const radius = this.bar.group === "Fight" ? 38 : 35.5;
     buttons.forEach((b, i) => {
       const angle = (2 * Math.PI * i) / buttons.length;
-      b.style.left = 50 + 35.5 * Math.sin(angle) + "%";
-      b.style.top = 50 - 35.5 * Math.cos(angle) + "%";
+      b.style.left = 50 + radius * Math.sin(angle) + "%";
+      b.style.top = 50 - radius * Math.cos(angle) + "%";
     });
   }
   point(x: number, y: number, deadZone: number) {

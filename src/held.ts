@@ -91,6 +91,24 @@ function prepare(item: (typeof equipment)[number]) {
       ]);
       end = 23;
       break;
+    case "launcher":
+      pixels(-6, -8, [
+        ".............######..........",
+        "............#ySSSsf#....##...",
+        ".............#i##i######s#...",
+        "###.....###########ssssss###.",
+        "#yB######SSSSSSSSS#wSSSSS#S##",
+        "#yBBBBBBsii#yyyBB##sisisi#si#",
+        "#Bb###iiss#ywwwyyy#iiiiii#si#",
+        "#b##..#ii#yBbyyBBf#SSssss#ii#",
+        "##....##i#BBbyyBBf#i#i#######",
+        ".....#si##yfbyyBBb##s#.......",
+        "....#si#.#BBbbBBbb##i#.......",
+        "....#ii#..#bbfffb#.###.......",
+        "....###....######............",
+      ]);
+      end = 23;
+      break;
     case "sniper":
       pixels(-5, -8, [
         "........###.....####.........",

@@ -4,6 +4,7 @@ import {
   BUILD_RANGE,
   FLAMETHROWER,
   GRENADE,
+  LAUNCHER,
   PISTOL,
   SNIPER,
   TURRET,
@@ -14,6 +15,7 @@ import {
   toolbar,
   idle,
   isSlot,
+  isLob,
   isStructure,
   type Command,
   type Game,
@@ -29,7 +31,7 @@ import type { ActionBar } from "./action-bar.ts";
 
 type Point = { x: number; y: number };
 // Classic controls keep the original number keys for defenses.
-const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"], [TURRET, "T"]]);
+const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"], [LAUNCHER, "L"], [TURRET, "T"]]);
 const numberedSlots = toolbar.filter((slot) => !letters.has(slot));
 export const hotkey = (slot: number) =>
   letters.get(slot) ?? String((numberedSlots.findIndex((id) => id === slot) + 1) % 10);
@@ -277,7 +279,7 @@ export class Controls {
   pad = [0, 0];
   target: {
     point: Point | null;
-    action: 1 | 2 | 3;
+    action: Command["action"];
     slot: Slot;
   } | null = null;
   constructor(arena: Arena, active: () => boolean, change: (attempt?: Slot) => void, inGame = active) {
@@ -306,7 +308,7 @@ export class Controls {
           if (this.stroke.active) this.stroke.extend(this.arena.worldPoint(up.clientX, up.clientY));
           if (this.bar?.marking) this.bar.placeMarker(this.arena.worldPoint(up.clientX, up.clientY));
           else if (this.ground && !this.drawing)
-            this.request(this.slot === GRENADE ? 3 : this.salvage ? 2 : 1);
+            this.request(this.slot === GRENADE ? 3 : this.slot === LAUNCHER ? 0 : this.salvage ? 2 : 1);
           this.stroke.end();
         } else this.stroke.cancel();
         if (this.ground) this.mouse = null;
@@ -357,7 +359,7 @@ export class Controls {
         return;
       }
       if (finger(e)) {
-        if ((!this.build && this.slot !== GRENADE) || this.stickAim) return;
+        if ((!this.build && !isLob(this.slot)) || this.stickAim) return;
         // A two-finger pinch on the map should never spend supplies.
         if (this.ground) return this.press.cancel();
         if (!this.press.start(e)) return;
@@ -456,7 +458,7 @@ export class Controls {
       () => active() && !this.ground && !this.bar?.wheel.open,
       (x, y, dragged) => {
         const length = Math.hypot(x, y);
-        const grenade = this.slot === GRENADE;
+        const grenade = isLob(this.slot);
         const placing = !!this.bar && this.build;
         const marking = !!this.bar?.marking;
         const deliberate = placing || marking || grenade || this.gun === BAZOOKA;
@@ -498,7 +500,7 @@ export class Controls {
       },
       () => {
         if (this.bar?.marking) this.bar.releaseMarker();
-        else if (this.stickAim && (this.build || this.slot === GRENADE || this.slot === BAZOOKA))
+        else if (this.stickAim && (this.build || isLob(this.slot) || this.slot === BAZOOKA))
           this.releasedAim = this.stickAim;
       },
     );
@@ -579,6 +581,7 @@ export class Controls {
     this.salvage = false;
     if (this.touch) {
       this.releasedAim = null;
+      if (this.target?.slot === LAUNCHER) this.target = null;
       this.mouse = null;
     }
     if (this.touch || this.build || slot === GRENADE) {
@@ -597,7 +600,7 @@ export class Controls {
   toggle() {
     this.select(this.build ? this.gun : this.wall);
   }
-  request(action: 1 | 2 | 3) {
+  request(action: Command["action"]) {
     if (this.mouse || action === 3)
       this.target = {
         point: this.mouse && this.arena.worldPoint(this.mouse.x, this.mouse.y),
@@ -635,8 +638,9 @@ export class Controls {
       cmd.ay = aim.y;
       if (this.build) cmd.action = release ? (this.salvage ? 2 : 1) : 0;
       else if (this.slot === GRENADE) cmd.action = release ? 3 : 0;
-      else if (this.slot !== BAZOOKA || release) cmd.fire = 1;
-      if (release) this.releasedAim = null;
+      else if ((this.slot !== BAZOOKA && this.slot !== LAUNCHER) || release) cmd.fire = 1;
+      // Keep one quick follow-up shot while the drum is still turning.
+      if (release && (this.slot !== LAUNCHER || p.cool <= cooldownStep(p))) this.releasedAim = null;
       return cmd;
     }
     cmd.ax = point ? point.x - p.x : this.touch ? 0 : 44;
@@ -646,9 +650,11 @@ export class Controls {
     if (this.target && consume) {
       cmd.action = this.target.action;
       cmd.slot = this.target.slot;
-      this.target = null;
+      // A ground tap with the launcher is a gunshot aimed at that tile.
+      if (!cmd.action) cmd.fire = 1;
+      if (cmd.action || p.cool <= cooldownStep(p)) this.target = null;
     }
-    if (consume && cmd.fire === 1 && !cmd.action) cmd.ay += 7;
+    if (consume && cmd.fire === 1 && !cmd.action && cmd.slot !== LAUNCHER) cmd.ay += 7;
     return cmd;
   }
 }

@@ -33,6 +33,20 @@ const paths: Record<string, string> = {
 };
 // Layered pixel art for the equipment buttons.
 const equipmentArt: Record<string, string> = {
+  launcher: `<g transform="scale(.5)">
+    <path fill="#100f1c" d="M0 10h4v2h5v-2h4V9h-1V6h2V5h7v1h1v3h-1v1h5V8h3v2h3v9h-7v4h-4v1h-2v1h-6v-1h-2v-2h-1v4H5v-4h1v-3h1v-2H5v1H4v2H0z"/>
+    <path fill="#aa5830" d="M1 11h2v2h7v3H4v1H3v2H1z"/>
+    <path fill="#ffbe45" d="M1 11h2v2h7v1H3v2H1z"/>
+    <path fill="#39435e" d="M7 14h5v4H9v2H8v2H7v3H6v-3h1v-3h1v-3H7zM14 9h6v2h-6zM20 13h8v5h-8zM29 11h2v7h-2zM22 18h2v4h-2z"/>
+    <path fill="#8196af" d="M10 11h10v2H10zM15 7h5v2h-5zM21 11h7v2h-7zM29 11h2v3h-2zM21 16h7v1h-7zM7 19h2v3H7zM6 22h2v2H6zM22 19h1v2h-1z"/>
+    <path fill="#ffeac1" d="M14 6h6v1h-6zM10 11h10v1H10zM21 11h7v1h-7zM29 11h2v1h-2z"/>
+    <path fill="#100f1c" d="M13 12h6v1h2v2h1v6h-1v2h-2v1h-6v-1h-2v-2h-1v-6h1v-2h2zM23 13h1v2h-1zM26 13h1v2h-1z"/>
+    <path fill="#ad432b" d="M13 13h6v1h1v1h1v6h-1v1h-1v1h-6v-1h-1v-1h-1v-6h1v-1h1z"/>
+    <path fill="#f98a2c" d="M12 15h1v-1h6v1h1v5h-1v1h-6v-1h-1z"/>
+    <path fill="#ffce55" d="M13 13h6v1h1v2h-8v-2h1zM12 17h1v3h-1zM15 17h2v4h-2zM19 17h1v3h-1z"/>
+    <path fill="#fff3ac" d="M13 14h5v1h-5z"/>
+    <path fill="#ff613b" d="M20 6h1v3h-1zM27 9h1v1h-1z"/>
+  </g>`,
   sniper: `<g transform="scale(.5)">
     <path fill="#100f1c" d="M0 14h6v1h2v-3H6V7h4v1h2V6h3v2h1V6h5v7h-3v1h9v-1h5v6h-5v-1h-6v2h-4v4h-5v-4h-1v2h-1v2H6v-3h1v-1H5v1H4v2H0z"/>
     <path fill="#7551a7" d="M1 15h4v1h5v3H8v-1H5v1H3v2H1zM8 19h2v2H9v2H7v-2h1zM15 16h5v3h-5z"/>

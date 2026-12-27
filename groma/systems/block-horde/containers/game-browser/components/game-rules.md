@@ -28,6 +28,8 @@ Shots fly over barricades. A blast carries the friendly fire setting from the mo
 
 After wave eight, each gold crate gives its collector one turret. Players can carry up to two and place them behind barricades. The area that owns a turret picks the nearest visible zombie within eight tiles. The zombie’s area applies the hit and credits the builder for a kill.
 
+Each player carries up to six hand grenades. After wave 15, a grenade launcher adds six separate rounds. The firing area tracks each projectile until it lands, so a faster round can pass a hand grenade. Neighboring areas apply the blast once to their own targets.
+
 A Lasher can reach over one row of walls. When a strike crosses a boundary, the area that owns the player checks for a second row before it applies the damage.
 
 A Colossus has one identity and fills four tiles. It moves two tiles at once. It charges up to 12 tiles in one of eight directions and throws players aside. Each player takes damage once. The giant remembers whether it already broke through one fortified row. A second row stops the charge and dazes the giant, even when a different browser owns the next part of the arena. After a player hit or a miss, the giant acts again on its next normal turn. The browser checks that the whole footprint fits before it accepts a transfer from a neighbor. The wave gives this giant one place in the shared spawn order.

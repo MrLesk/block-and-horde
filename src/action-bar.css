@@ -328,6 +328,10 @@
   transform: translate(-50%, -50%);
   clip-path: var(--cut);
 }
+[data-group="Fight"] #tool-wheel .tool {
+  width: max(44px, 19.25%);
+  height: max(44px, 19.25%);
+}
 #tool-wheel .tool-image {
   width: 68%;
   height: 68%;
@@ -490,8 +494,11 @@
     font-size: 18px;
   }
   [data-group="Fight"] #action-row {
-    grid-template: repeat(2, 1fr) / repeat(4, 1fr);
+    grid-template: repeat(2, 1fr) / repeat(5, minmax(0, 1fr));
     grid-auto-flow: row;
+  }
+  [data-group="Fight"] #action-row .tool:last-child {
+    grid-column: span 2;
   }
   [data-group="Fight"] #action-row .tool-image {
     width: 28px;
@@ -608,6 +615,9 @@
 #hud[data-input="touch"] #unlock span {
   text-align: left;
   font-size: 19px;
+}
+#hud[data-input="touch"] #unlock:has(.launcher) span {
+  font-size: clamp(14px, 4.4vw, 17px);
 }
 #hud[data-input="touch"] #unlock .icon {
   width: 25px;
@@ -749,6 +759,15 @@
   }
 }
 
+[data-input="touch"] #picker:has(.launcher) #item {
+  font-size: clamp(14px, 4.4vw, 17px);
+}
+@media (orientation: landscape) and (max-width: 580px) {
+  [data-input="touch"] #picker:has(.launcher) #item,
+  #hud[data-input="touch"] #unlock:has(.launcher) span {
+    font-size: clamp(14px, 3vw - 1px, 16px);
+  }
+}
 /* Keep the cycle buttons aligned with the item that opens the wheel. */
 #touch-tools {
   display: none;

@@ -1,4 +1,4 @@
-import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, UZI, SHOTGUN, SNIPER, TURRET, type Effect, type World } from "./game.ts";
+import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, UZI, SHOTGUN, SNIPER, LAUNCHER, TURRET, type Effect, type World } from "./game.ts";
 import { Music, musicCue, type Cue } from "./music.ts";
 export function saved(key: string) {
   try {
@@ -205,6 +205,7 @@ export function colossus() {
 // across consecutive updates.
 let nextTurret = 0,
   nextBlast = 0,
+  nextLauncher = 0,
   nextCloud = 0;
 export function effect(e: Effect, own: number) {
   const strength = e.who === own ? 1 : 0.4;
@@ -242,6 +243,18 @@ export function effect(e: Effect, own: number) {
         nextTurret = performance.now() + 55;
         tone(630, 150, 0.065, 0.16 * strength, "triangle");
         tone(5400, 620, 0.055, 0.21 * strength, "noise");
+        break;
+      }
+      if (e.gun === LAUNCHER) {
+        // A hollow launch, then two short clicks as the next chamber turns.
+        // The separate blast sound comes from the actual impact.
+        if (e.who !== own && performance.now() < nextLauncher) break;
+        nextLauncher = performance.now() + 55;
+        tone(215, 54, 0.18, 0.58 * strength, "triangle");
+        tone(1650, 130, 0.17, 0.52 * strength, "noise");
+        tone(390, 105, 0.12, 0.16 * strength, "sine", 0.014);
+        tone(3900, 740, 0.05, 0.2 * strength, "noise", 0.095);
+        tone(5600, 1400, 0.048, 0.15 * strength, "noise", 0.14);
         break;
       }
       if (e.gun === SNIPER) {

@@ -129,7 +129,7 @@ export async function checkKeyboard(a) {
     });
     assert.deepEqual(
       fit,
-      { aligned: true, separate: true, fits: true, targets: 8 },
+      { aligned: true, separate: true, fits: true, targets: 9 },
       "desktop inventory at " + width,
     );
   }

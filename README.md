@@ -150,6 +150,7 @@ Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets),
 | Pick an item | Number keys, scroll or brackets | Use the arrows above the current item or tap its name to open the wheel | Tap LB / RB |
 | Pick by direction | Hold Q, point and release | Slide from the current item and lift | Hold RB, point the right stick and release RB |
 | Swap guns in Fight | Tap Q | Tap the active Fight button | X |
+| Fire the grenade launcher | Aim at the landing spot. Hold left click to fire in sequence. | Tap the ground or aim and release the right stick | Position the marker with the right stick and hold RT |
 | Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
 | Build defenses | B, then 1–5. T selects a turret directly. | Tap Build, then choose a defense | Hold LT and select a defense |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
@@ -162,9 +163,9 @@ Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets),
 
 A team order marks a point in the arena and on both maps for **10 seconds**. The letter and number identify a grid square. A new order replaces your previous one. The team sees up to eight recent orders. Each player decides how to respond.
 
-Only you can see markers placed with **Mark**. After placing one, you return to your previous tool. Touch players can release the right stick to fire the bazooka or throw a grenade, or slide back to the center to cancel.
+Only you can see markers placed with **Mark**. After placing one, you return to your previous tool. On touch, release the right stick to fire the bazooka or grenade launcher, or to throw a hand grenade. Slide back to the center to cancel.
 
-The [classic controls](https://blockandhorde.com/?controls=classic) are still available. Players in one room can use either layout.
+The [classic controls](https://blockandhorde.com/?controls=classic) are still available. Press `L` for the grenade launcher in that layout. Players in one room can use either layout.
 
 <details>
 <summary>More control tips (auto-step-down, touch build lens, pinch guard)</summary>
@@ -183,12 +184,13 @@ Everyone unlocks new slots together as waves are cleared. Guns and grenades star
 | :---: | --- | --- | --- |
 | `1` | Start | **Pistol** | Unlimited ammo, 1 dmg, 3 shots/s. Reliable fallback. |
 | `2` | Start | **Uzi** | Automatic submachine gun. Hits 2 zombies in a line (2 dmg each), 7.5 shots/s. Starts 60, +32/wave, +32 crate (+4 team). |
-| `3` / `G` | Start | **Grenade** | 3 dmg in 5-tile blast radius after 0.47s flight. Starts 3, +1/wave, +2 crate. |
+| `3` / `G` | Start | **Grenade** | 3 dmg in 5-tile blast radius after 0.47s flight. Starts with 6, +1 per wave, +2 per personal crate. |
 | `4` | Wave 1 | **Shotgun** | Wide 7-pellet spread (1 dmg/pellet) at close range. Starts 20, +10/wave, +10 crate (+1 team). |
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
 | `7` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
+| `9` | Wave 15 | **[Grenade Launcher](https://blockandhorde.com/#guide/weapons/grenade-launcher)** | Sweep a crowd with six aimed rounds. Each flies over cover up to 24 tiles and deals 6 damage within 4 tiles. Starts with 6, +2 per wave, +2 per personal crate. Hand grenades stay separate. |
 | Build `1` | Start | **Barricade** | 360 HP. Carry 16. Get 6 per wave or crate and 1 every 10 kills. |
 | Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 12. Get 2 per wave or crate. |
 | Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 8. Get 1 per wave or crate. Deals 1 damage to each attacker per hit. |
@@ -269,7 +271,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v34**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v35**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

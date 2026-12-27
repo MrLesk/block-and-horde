@@ -10,7 +10,7 @@ import {
   validKnock,
 } from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
-import { COLS, ROWS, GRENADE, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
+import { COLS, ROWS, GRENADE, isLob, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
 
 // Repeated field names dominate the full copy sent on a mid-game join.
@@ -50,11 +50,12 @@ const fields = {
     lastBite: 0,
     fuel: 0,
     rounds: 0,
+    drum: 0,
     knockback: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0, charge: 0 },
   walls: { x: 0, y: 0, kind: 0, hp: 0, pressure: 0, who: 0, fuse: 0 },
-  grenades: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0 },
+  grenades: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0, kind: 0 },
   rockets: { who: 0, x: 0, y: 0, tx: 0, ty: 0, end: 0, start: 0 },
   crates: { x: 0, y: 0, end: 0 },
 } satisfies { [K in Table]: Columns<World[K][number]> };
@@ -169,7 +170,8 @@ export function unpackWorld(packed: Snapshot): World | undefined {
     result.zombies.some(
       (z) => !variants[z.kind] || (z.kind === COLOSSUS && !canFitGiant(z.x + COLS * z.y, () => true)),
     ) ||
-    result.walls.some((b) => !isSlot(b.kind) || !isStructure(b.kind))
+    result.walls.some((b) => !isSlot(b.kind) || !isStructure(b.kind)) ||
+    result.grenades.some((g) => !isLob(g.kind))
   )
     return;
   return result;

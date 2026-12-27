@@ -1,6 +1,6 @@
 import type { Controls } from "./controls.ts";
 import type { BirdView } from "./bird-view.ts";
-import { equipment, isStructure, GRENADE, PISTOL, SNIPER, TURRET, type Slot, type Gun, type Player } from "./game.ts";
+import { equipment, isLob, isStructure, GRENADE, PISTOL, SNIPER, TURRET, type Slot, type Gun, type Player } from "./game.ts";
 import { icon } from "./art.ts";
 import { unlock, select } from "./audio.ts";
 import { GamepadInput } from "./gamepad.ts";
@@ -224,7 +224,7 @@ export class ActionBar {
       if (!c.available(tool)) return this.change(tool);
       if (this.marking || isStructure(tool) !== c.build) this.leaveOverlay();
       c.select(tool);
-      if (tool === GRENADE) this.pad.startCursor(true);
+      if (isLob(tool)) this.pad.startCursor(true);
     } else {
       if (this.touch) c.endAction();
       if (tool === "Salvage") {
@@ -439,7 +439,7 @@ export class ActionBar {
           ? "LB / RB to cycle"
           : touch
             ? "Tap the arrows above your item"
-            : "1–8 or scroll in the active row",
+            : "1–" + rows.Fight.length + " or scroll in the active row",
       ) +
       line(
         "Quick wheel",
@@ -472,7 +472,7 @@ export class ActionBar {
       (pad
         ? line("Start wave / pause", "A / Menu")
         : touch
-          ? "<p>In Build, hold and drag on the ground to place a row. Drag the right stick and release to place one item. Slide back to the center to cancel. The same gesture aims grenades and the bazooka in Fight.</p>"
+          ? "<p>In Build, hold and drag on the ground to place a row. Drag the right stick and release to place one item. Slide back to the center to cancel. The same gesture aims grenades, the bazooka and the grenade launcher in Fight.</p>"
           : line("Quick build / grenade", "Right-click / G")) +
       "<p>Only you can see your personal markers. After marking, you return to your previous tool. Use bird view for team orders.</p>"
     );

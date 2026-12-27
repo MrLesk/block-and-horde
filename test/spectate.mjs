@@ -265,7 +265,7 @@ try {
   await host.locator("#spectate").waitFor({ state: "hidden" });
   await host.waitForFunction(() => lab.game.w.players[0].health > 0 && lab.arena.focusedId === 1);
   assert.equal(await host.locator("#equipment").isVisible(), true);
-  assert.equal(await host.evaluate(() => lab.game.w.players[0].grenades), 3);
+  assert.equal(await host.evaluate(() => lab.game.w.players[0].grenades), 6);
   assert.equal(await host.evaluate(() => lab.game.w.players[0].x), coord(17));
   await host.keyboard.down("KeyD");
   await host.waitForFunction((x) => lab.game.w.players[0].x > x, coord(17));

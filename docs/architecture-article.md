@@ -18,13 +18,15 @@ I wanted the players to shape the battlefield. The first decision is whether to 
 
 *Shots fly over walls. With friendly fire on, a rocket that hits a zombie just outside your camp can blow a hole in the barricade.*
 
-The first wave sends 38 Walkers per player. With two friends that’s **114 zombies**. Your pistol never runs out of ammo. Your faster gun has 60 rounds. You also have three grenades.
+The first wave sends 38 Walkers per player. With two friends that’s **114 zombies**. Your pistol never runs out of ammo. Your faster gun has 60 rounds. You also have six hand grenades.
 
 Suppose a fourth player joins when half the wave is gone. You have 57 Walkers left. The game adds 19, so the four of you face **76 Walkers**. If that friend leaves, the horde stays. The next wave uses the smaller team.
 
 Every ten zombies you kill earn you a barricade until you have 16. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. As soon as a wave ends, your supplies refill and the next horde starts walking in. That gives you time to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
 After you clear wave eight, you can find turrets in gold crates. Put one behind a barricade. It can shoot over the wall, and a single hit from a Brute would destroy it out in the open. You still get credit for each kill when you leave camp to help a friend.
+
+Clear wave 15 and everyone gets a grenade launcher. Its six rounds fly over cover. A round stays with the area that fired it until it lands, even if you have already run into another area. Each area in the blast checks its own targets.
 
 ![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
@@ -344,4 +346,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 34 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 35 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

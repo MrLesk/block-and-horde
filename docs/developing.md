@@ -117,7 +117,7 @@ See the [balance guide](balance.md) to compare weapons, camps, supply runs, and 
 
 ### Multiplayer areas and Web Worker
 
-Version 34 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
+Version 35 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
 
 - **Build, backup loss, owner change, and rematch:**
   ```sh
@@ -285,7 +285,7 @@ SIGNAL_URL=wss://example.org/signal npm run build
 
 You can also pass `STUN_URL` at build time for public address discovery. Without a signaling endpoint, static builds can still play across tabs in the same browser via `BroadcastChannel`. No session data persists across signaling restarts.
 
-**Signaling & failover flow ([game version 34](../src/version.ts)):**
+**Signaling & failover flow ([game version 35](../src/version.ts)):**
 
 Everyone in a room must match game rules and wire formats; deploy website and signaling updates together. Existing rooms finish on their version; joining with a mismatched version prompts a refresh.
 

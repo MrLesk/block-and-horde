@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLS, CX, CY, coord, idle, REVIVE_TICKS, HZ } from "../src/game.ts";
+import { GRENADE, COLS, CX, CY, coord, idle, REVIVE_TICKS, HZ } from "../src/game.ts";
 import { Directory, firstArea } from "../src/regions/layout.ts";
 import { DOWN, Living, SPECTATE_TICKS, chooseTarget } from "../src/regions/spectate.ts";
 import { traffic } from "../src/regions/runtime.ts";
@@ -277,7 +277,7 @@ test("clearing a wave returns a downed player to their own camera", () => {
       quiet(w);
       w.players[0].health = 0;
       w.spawning = 0;
-      w.grenades = [{ x: coord(40), y: coord(30), tx: coord(40), ty: coord(31), end: w.tick + HZ, who: 2 }];
+      w.grenades = [{ kind: GRENADE, x: coord(40), y: coord(30), tx: coord(40), ty: coord(31), end: w.tick + HZ, who: 2 }];
     },
   });
   step(l, 18);

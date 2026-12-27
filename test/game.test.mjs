@@ -30,6 +30,7 @@ import {
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
+  LAUNCHER,
   cleared,
   BARRICADE,
   FORTIFIED,
@@ -467,9 +468,9 @@ test("auto-fire waits for a target and can cover a builder with their last weapo
 test("no ammunition is spent during a break, even if the player holds fire", () => {
   const g = new Game();
   const p = g.w.players[0];
-  g.w.wave = 7;
+  g.w.wave = 15;
   g.w.intermission = 120;
-  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, GRENADE]) {
+  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, LAUNCHER, GRENADE]) {
     g.step({ 1: { ...idle(), slot, fire: 1, action: slot === GRENADE ? 3 : 0, ax: 120 } });
     const item = equipment[slot];
     if ("stock" in item) assert.equal(p[item.stock], item.capacity);
@@ -479,7 +480,7 @@ test("no ammunition is spent during a break, even if the player holds fire", () 
 });
 
 test("manual fire is faster, the Uzi hits harder and the minigun clears a line of walkers", () => {
-  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER]) {
+  for (const slot of [PISTOL, UZI, SHOTGUN, MINIGUN, BAZOOKA, FLAMETHROWER, SNIPER, LAUNCHER]) {
     assert.ok(equipment[slot].manual < equipment[slot].auto);
   }
   for (const slot of [PISTOL, UZI, MINIGUN]) {
@@ -745,11 +746,11 @@ test("a guest grenade damages only zombies in the circle and survives a mid-flig
   // Keep the crowd still so the boundary and the damage source are unambiguous.
   for (const z of g.w.zombies) z.delay = 100;
   g.step({ 2: { ...idle(), action: 3, ax: a.x - b.x, slot: GRENADE } });
-  assert.equal(b.grenades, 2);
-  assert.equal(a.grenades, 3);
+  assert.equal(b.grenades, 5);
+  assert.equal(a.grenades, 6);
   assert.equal(g.w.grenades.length, 1);
   g.addPlayer(3);
-  assert.equal(g.w.players[2].grenades, 3);
+  assert.equal(g.w.players[2].grenades, 6);
   g.w.countdown = HZ;
   const copy = new Game([], 0, JSON.parse(JSON.stringify(g.w)));
   copy.w.grenades[0].end++;
@@ -818,19 +819,19 @@ test("grenades are personal, require a deliberate action, and refill by one per 
   const toss = { ...select, action: 3, ax: 64 };
   g.step({ 1: { ...idle(), slot: UZI } });
   for (let t = 0; t < 30; t++) g.step({ 1: { ...select, fire: 2 } });
-  assert.equal(a.grenades, 3);
+  assert.equal(a.grenades, 6);
   assert.equal(g.w.grenades.length, 0);
-  for (let t = 0; t < 4; t++) g.step({ 1: toss });
+  for (let t = 0; t < 7; t++) g.step({ 1: toss });
   assert.equal(a.grenades, 0);
   assert.equal(a.slot, UZI);
-  assert.equal(b.grenades, 3);
-  assert.equal(g.w.grenades.length, 3);
+  assert.equal(b.grenades, 6);
+  assert.equal(g.w.grenades.length, 6);
   assert.equal(g.events[0].type, "error");
   for (let n = 0; n < equipment[GRENADE].flight; n++) g.step({});
   g.w.spawning = 0;
   g.step({});
   assert.equal(a.grenades, 1);
-  assert.equal(b.grenades, 3);
+  assert.equal(b.grenades, 6);
   g.step({ 1: toss });
   assert.equal(a.grenades, 0, "the new grenade can be thrown as soon as the next wave begins");
   assert.equal(g.w.grenades.length, 1);
@@ -1226,13 +1227,14 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     [MINIGUN, BAZOOKA],
     [FLAMETHROWER, MINIGUN],
     [SNIPER, FLAMETHROWER],
+    [LAUNCHER, SNIPER],
   ]) {
     const g = new Game([1, 2]);
     clear(g);
     const w = g.w,
       [p, ally] = w.players;
     const item = equipment[slot];
-    w.wave = 8;
+    w.wave = 16;
     w.spawning = 1;
     w.countdown = 120;
     p[item.stock] = 1;
@@ -1240,13 +1242,13 @@ test("each gun steps down even with every higher gun loaded, and refills indepen
     assert.equal(p[item.stock], 0);
     assert.equal(p.slot, next);
     assert.equal(p.gun, next);
-    for (const ammo of ["ammo", "shells", "rockets", "belt", "fuel", "rounds", "grenades"]) {
+    for (const ammo of ["ammo", "shells", "rockets", "belt", "fuel", "rounds", "drum", "grenades"]) {
       if (ammo !== item.stock) assert.equal(p[ammo], ally[ammo]);
     }
     assert.equal(ally[item.stock], item.capacity);
     w.spawning = 0;
-    for (let n = 0; n < 20 && w.wave === 8; n++) g.step({});
-    assert.equal(w.wave, 9);
+    for (let n = 0; n < 20 && w.wave === 16; n++) g.step({});
+    assert.equal(w.wave, 17);
     assert.equal(p[item.stock], item.refill);
   }
 });
@@ -1583,7 +1585,7 @@ test("personal, shared and wave supplies stop at each carry limit", () => {
   const g = new Game([1, 2]);
   clear(g);
   const w = g.w;
-  w.wave = 9;
+  w.wave = 16;
   const [collector, teammate] = w.players;
   const supplies = equipment.filter((e) => "shared" in e);
   for (const kind of defenseSlots) collector[equipment[kind].stock] = 0;
@@ -1611,7 +1613,7 @@ test("personal, shared and wave supplies stop at each carry limit", () => {
     teammate[item.stock] = item.capacity - 1;
   }
   g.step({});
-  assert.equal(w.wave, 10);
+  assert.equal(w.wave, 17);
   assert.equal(w.intermission, 0);
   assert.equal(teammate.turrets, 0);
   for (const item of supplies) {

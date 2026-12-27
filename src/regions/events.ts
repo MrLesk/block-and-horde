@@ -1,6 +1,6 @@
 import { validStride, validLanding } from "../charge.ts";
 import { LASHER, COLOSSUS } from "../infected.ts";
-import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
+import { GORE, BAZOOKA, BLAST_WALL, COLS, GRENADE, isLob, H, ROWS, W, hitLimit, isSlot, isStructure } from "../game.ts";
 import { decodeInput, encodeInput, type Sample } from "../wire.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer } from "./codec.ts";
@@ -362,7 +362,7 @@ function readAction(r: Reader): Action {
         hit = { who: r.uint(0xffffffff), tx: r.int(), ty: r.int() },
         tag = r.byte(),
         kind = tag >> 1;
-      if (kind !== BAZOOKA && kind !== BLAST_WALL && kind !== GRENADE && kind !== GORE)
+      if (kind !== BAZOOKA && kind !== BLAST_WALL && !isLob(kind) && kind !== GORE)
         throw Error("Invalid blast");
       return { k, token, hit, kind, friendlyFire: !!(tag & 1) };
     }

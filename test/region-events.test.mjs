@@ -2,7 +2,7 @@ import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
-import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER, TURRET } from "../src/game.ts";
+import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER, LAUNCHER, TURRET } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -59,6 +59,7 @@ function examples() {
     { k: "turret", z: z.id, x: project.x, y: project.y, who },
     { k: "flame", flame: { who, x, y, ux: aim.ux, uy: aim.uy, friendlyFire: true } },
     { k: "blast", token: 33, hit, kind: GRENADE, friendlyFire: true },
+    { k: "blast", token: 35, hit, kind: LAUNCHER, friendlyFire: true },
     { k: "blast", token: 34, hit, kind: GORE, friendlyFire: false },
     ...[
       { k: "credit", n: 1 },
@@ -164,6 +165,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     assert.deepEqual(got, expect);
     assert.throws(() => readEvent(new Reader(w.done().subarray(0, w.length - 1))));
   }
+  check({ type: "fire", x: 25, y: 225, tx: 167, ty: 205, who: 19, gun: LAUNCHER });
   for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER, TURRET]) {
     for (const [x, y, dx, dy] of [
       [0, 0, -512, 511],
