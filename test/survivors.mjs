@@ -95,9 +95,24 @@ try {
   assert.equal(await host.locator("#survivors canvas").count(), presets.length);
   await host.keyboard.press("Escape");
   assert.equal(await host.evaluate(() => document.activeElement?.id), "survivor");
+  await click(host, "survivor");
+  await host.fill("#survivor-name", "  Sky  Blue  ");
+  await host.press("#survivor-name", "ArrowLeft");
+  assert.equal(await host.evaluate(() => document.activeElement?.id), "survivor-name");
+  await host.press("#survivor-name", "Enter");
+  assert.equal(await host.locator("#survivors").isVisible(), false);
+  assert.equal(await host.evaluate(() => lab.view), "home");
+  assert.equal(await host.evaluate(() => localStorage.getItem("bh-name")), "Sky Blue");
+  await host.reload();
+  await click(host, "survivor");
+  assert.equal(await host.inputValue("#survivor-name"), "Sky Blue");
+  assert.equal(await selected(host), "auto");
+  await host.fill("#survivor-name", "Taylor");
+  await host.click("#survivors form button");
   await click(host, "solo");
   await live(host);
   await click(host, "pause");
+  assert.equal(await host.inputValue("#player-name"), "Taylor");
   await checkSprites(host, { 1: "Blaze" });
   const before = await host.evaluate(() => lab.checksum);
   for (const preset of presets) {
@@ -110,11 +125,15 @@ try {
   await click(host, "coop");
   await host.fill("#player-name", "Sky");
   await host.fill("#join-code", "ABC234");
-  await choose(host, "Nova");
+  await click(host, "survivor");
+  assert.equal(await host.inputValue("#survivor-name"), "Sky");
+  await host.fill("#survivor-name", "  River  ");
+  await host.click('[data-preset="Nova"]');
+  assert.equal(await host.inputValue("#player-name"), "River");
   assert.equal(await host.inputValue("#join-code"), "ABC234");
   await host.reload();
   await click(host, "coop");
-  assert.equal(await host.inputValue("#player-name"), "Sky");
+  assert.equal(await host.inputValue("#player-name"), "River");
   await host.press("#survivor", "Enter");
   assert.equal(await selected(host), "Nova");
   await host.keyboard.press("ArrowUp");
@@ -133,6 +152,7 @@ try {
   for (const [width, height] of [
     [568, 320],
     [884, 412],
+    [1024, 521],
     [320, 568],
   ]) {
     await guest.setViewportSize({ width, height });
@@ -158,12 +178,19 @@ try {
   await click(host, "pause");
   await waiting(guest);
   for (const p of [host, guest]) await checkSprites(p, { 1: "Nova", 2: "Scout" });
-  await guest.fill("#player-name", "Pip");
-  await choose(guest, "Frost");
+  await guest.tap("#survivor");
+  await guest.fill("#survivor-name", "Pip");
+  await guest.tap('[data-preset="Frost"]');
+  assert.equal(await guest.inputValue("#player-name"), "Pip");
   await host.waitForFunction(() => lab.room.names.preset(2) === "Frost" && lab.room.names.get(2) === "Pip");
   await choose(host, "auto");
   await guest.waitForFunction(() => !lab.room.names.preset(1));
-  assert.equal(await guest.evaluate(() => lab.room.names.get(1)), "Sky");
+  assert.equal(await guest.evaluate(() => lab.room.names.get(1)), "River");
+  await guest.tap("#survivor");
+  await guest.fill("#survivor-name", "");
+  await guest.tap("#survivors form button");
+  await host.waitForFunction(() => lab.room.names.get(2) === "");
+  assert.equal(await host.evaluate(() => lab.room.names.preset(2)), "Frost");
   const late = await open(invite);
   await choose(late, "Echo");
   await click(late, "ready");
@@ -176,9 +203,12 @@ try {
   await click(late, "survivor");
   // A new area can confirm the current pause again just after a late join.
   // Refreshing the same menu must not dismiss a choice in progress.
+  await late.fill("#survivor-name", "Willow");
   await late.evaluate(() => lab.room.cb.regions.pause(true));
   assert.equal(await late.locator("#survivors").isVisible(), true);
+  assert.equal(await late.inputValue("#survivor-name"), "Willow");
   await late.click('[data-preset="auto"]');
+  await host.waitForFunction(() => lab.room.names.get(3) === "Willow");
   await host.waitForFunction(() => !lab.room.names.preset(2) && !lab.room.names.preset(3));
   await checkSprites(host, { 1: "Blaze", 2: "Echo", 3: "Bolt" });
   await click(late, "survivor");

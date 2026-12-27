@@ -1,9 +1,22 @@
 import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { icon } from "./art.ts";
+import { NAME_LIMIT } from "./names.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
 import { directions, gait } from "./sprite-layout.ts";
 import { autoPreset, outfits, presets, survivorKind, type Preset } from "./survivors.ts";
+
+export function nameInput(id: string, label = "Name") {
+  return (
+    '<label class="nickname"><span>' +
+    label +
+    '</span><input id="' +
+    id +
+    '" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
+    NAME_LIMIT +
+    '"></label>'
+  );
+}
 
 // Share the six small portraits across the lobby, even for very large teams.
 const portraits = new Map<Preset, string>();
@@ -63,7 +76,9 @@ export class SurvivorPicker {
       '<h2 id="survivor-title">Choose survivor</h2>' +
       '<button class="square" aria-label="Close">' +
       icon("close") +
-      "</button>" +
+      '</button><form method="dialog">' +
+      nameInput("survivor-name", "Public name") +
+      '<button class="button gold">Done</button></form>' +
       '<div class="survivor-grid"></div>';
     dialog.querySelector("button")!.onclick = () => dialog.close();
     // Escape closes only this dialog, even over a lobby, a pause or the name field.
@@ -84,8 +99,9 @@ export class SurvivorPicker {
         if (!ready) return;
         this.refresh();
         if (dialog.open) {
+          const focused = document.activeElement?.matches("[data-preset]");
           this.options();
-          this.dialog.querySelector<HTMLButtonElement>("[autofocus]")!.focus();
+          if (focused) dialog.querySelector<HTMLButtonElement>("[autofocus]")!.focus();
         }
       });
   }
@@ -103,7 +119,7 @@ export class SurvivorPicker {
 
   private refresh() {
     const current = this.preset ?? this.auto;
-    this.button.title = "Choose survivor (" + (this.preset ?? "Auto · " + current) + ")";
+    this.button.title = "Choose survivor and name (" + (this.preset ?? "Auto · " + current) + ")";
     this.button.setAttribute("aria-label", this.button.title);
     const label = document.createElement("span");
     label.textContent = "Survivor";

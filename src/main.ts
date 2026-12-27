@@ -74,8 +74,8 @@ import { Room, roomCode, type Packet } from "./room.ts";
 import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
-import { cleanName, NAME_LIMIT } from "./names.ts";
-import { SurvivorPicker, portrait } from "./survivor-picker.ts";
+import { cleanName } from "./names.ts";
+import { SurvivorPicker, nameInput, portrait } from "./survivor-picker.ts";
 import { autoPreset, cleanPreset } from "./survivors.ts";
 import { GAME_VERSION } from "./version.ts";
 import * as sound from "./audio.ts";
@@ -288,17 +288,22 @@ const picker = new SurvivorPicker(cleanPreset(sound.saved("preset")), (preset) =
 });
 const presetFor = (id: number) => (id === own() ? picker.preset : room?.names.preset(id)) ?? autoPreset(id);
 let editedName = savedName !== null;
-const nameField = (label = "Name") =>
-  '<div class="identity"><label class="nickname"><span>' +
-  label +
-  '</span><input id="player-name" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
-  NAME_LIMIT +
-  '"></label></div>';
+const nameField = (label = "Name") => '<div class="identity">' + nameInput("player-name", label) + "</div>";
 
-function bindNameField() {
-  const field = document.getElementById("player-name") as HTMLInputElement | null;
+function setPlayerName(name: string, editing?: HTMLInputElement) {
+  playerName = name;
+  // The dialog can be open over a lobby, a pause screen or the OpenGame home.
+  for (const field of document.querySelectorAll<HTMLInputElement>(".nickname input"))
+    if (field !== editing) field.value = name;
+  room?.setProfile(name, picker.preset);
+  updateScores();
+}
+
+function bindNameField(id = "player-name") {
+  const field = document.getElementById(id) as HTMLInputElement | null;
   if (!field) return;
-  if (view !== "home") picker.mount(field.closest(".identity")!, own());
+  const wrapper = field.closest(".identity");
+  if (wrapper && view !== "home") picker.mount(wrapper, own());
   field.value = playerName;
   let timer = 0;
   const commit = () => {
@@ -306,10 +311,8 @@ function bindNameField() {
     const name = cleanName(field.value);
     if (document.activeElement !== field) field.value = name;
     if (name === playerName) return;
-    playerName = name;
     sound.save("name", name);
-    room?.setProfile(name, picker.preset);
-    updateScores();
+    setPlayerName(name, field);
   };
   field.oninput = (e) => {
     editedName = true;
@@ -317,6 +320,8 @@ function bindNameField() {
     if (!(e as InputEvent).isComposing) timer = window.setTimeout(commit, 500);
   };
   field.onblur = commit;
+  // The native dialog form handles Enter and Escape on its own.
+  if (field.form) return;
   field.onkeydown = (e) => {
     if (e.key !== "Enter" && e.key !== "Escape") return;
     e.stopPropagation();
@@ -325,6 +330,8 @@ function bindNameField() {
     field.blur();
   };
 }
+bindNameField("survivor-name");
+
 function active() {
   return !!game && !game.w.over && !paused && view === "game";
 }
@@ -2642,11 +2649,7 @@ if (__OPENGAME__ && platformReady) {
   sound.setHostMuted(true);
   og.player.onChange(({ handle }) => {
     if (editedName) return;
-    playerName = cleanName(handle);
-    const field = document.querySelector<HTMLInputElement>("#player-name");
-    if (field) field.value = playerName;
-    room?.setProfile(playerName, picker.preset);
-    updateScores();
+    setPlayerName(cleanName(handle));
   });
   void platformReady.then(() => {
     const updateMute = () => sound.setHostMuted(platformPaused || og.audio.muted);

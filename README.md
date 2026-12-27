@@ -128,7 +128,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 ### Core rules
 
-- **Choose a survivor** — Select the portrait on the main menu or beside your name in co-op or pause. Your browser remembers your choice. **Auto** assigns one of six looks by player number. All six play the same.
+- **Choose a survivor** — Select the portrait on the main menu or beside your name in co-op or pause. Enter an optional name and choose a survivor, or press **Done** to change only your name. Your browser remembers both. **Auto** assigns one of six looks by player number. All six play the same.
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.
@@ -237,7 +237,7 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 
 ## Co-op & Connection Markers
 
-Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link, a 6-character code, or a scannable QR code. Set an optional display name of up to 20 characters in the lobby or pause menu. On OpenGame, you can also edit your name on the title screen. Only the host’s name appears on the public leaderboard.
+Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link, a 6-character code, or a scannable QR code. Set an optional display name of up to 20 characters in the survivor picker, lobby or pause menu. Only the host’s name appears on the public leaderboard.
 
 Choose **Mark as ready** to let the host know you’re ready. The host can start at any time. Ready guests enter together. If the game has already started, choose **Join** to enter right away. You can also return to the main menu from the lobby.
 

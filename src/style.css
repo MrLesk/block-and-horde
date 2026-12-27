@@ -1327,14 +1327,12 @@ kbd {
   height: clamp(30px, 5vh, 44px);
   background: #100d1ed9;
 }
-.main-actions .nickname span {
-  white-space: nowrap;
-}
 .nickname span {
+  white-space: nowrap;
   color: var(--gold);
   font: 12px Silk;
 }
-#player-name {
+.nickname input {
   min-width: 0;
   width: 100%;
   background: transparent;
@@ -1348,7 +1346,7 @@ kbd {
   user-select: text;
   caret-color: var(--gold);
 }
-#player-name::placeholder {
+.nickname input::placeholder {
   color: #aca3bc;
   opacity: 1;
 }
@@ -1479,6 +1477,19 @@ kbd {
   margin: 0;
   font-size: clamp(29px, 8.5vw, 42px);
 }
+#survivors form {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+#survivors .nickname {
+  flex: 1;
+}
+#survivors .button {
+  height: auto;
+  font-size: 23px;
+  padding-inline: 12px;
+}
 .survivor-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1571,11 +1582,14 @@ kbd {
 @media (max-width: 360px), (max-height: 570px) and (max-width: 700px) {
   #survivor span { display: none; }
 }
-@media (max-height: 430px) {
-  #survivors[open] { padding-block: 9px; gap: 7px; }
+@media (max-height: 520px) {
+  #survivors[open] { padding-block: 8px; gap: 6px; }
   #survivors #survivor-title { font-size: 29px; }
   #survivors .square { top: 7px; }
-  .survivor-grid button { padding: 0 0 6px; gap: 0; font-size: 20px; }
+  #survivors .nickname { height: 34px; }
+  #survivors .button { font-size: 20px; }
+  .survivor-stage { width: min(22vw, 15dvh); }
+  .survivor-grid button { padding: 0 0 4px; gap: 0; font-size: 20px; }
   .survivor-grid [data-preset="auto"] { padding-block: 0 3px; }
   .survivor-grid [data-preset="auto"] .portrait { height: 30px; }
 }
@@ -1830,7 +1844,7 @@ kbd {
   .nickname span {
     font-size: 10px;
   }
-  #player-name {
+  .nickname input {
     font-size: 20px;
   }
   #panel:has(.nickname, .mix) {

@@ -45,10 +45,15 @@ try {
   await host.setViewportSize({ width: 568, height: 320 });
   assert.ok(await host.locator("#player-name").evaluate((input) => input.clientWidth >= 74));
   await click(host, "survivor");
+  await host.fill("#survivor-name", "Ranger");
   await host.click('[data-preset="Scout"]');
+  assert.equal(await host.inputValue("#player-name"), "Ranger");
   await host.setViewportSize({ width: 1280, height: 720 });
   const name = "Ranger_1234567890123";
   await host.fill("#player-name", name);
+  await click(host, "survivor");
+  assert.equal(await host.inputValue("#survivor-name"), name);
+  await host.press("#survivor-name", "Escape");
   await click(host, "solo");
   // The initial count appears before the first tick that qualifies the score.
   await host.locator("#notice span", { hasText: "Wave 1" }).waitFor();
