@@ -1,5 +1,10 @@
 # Block & Horde
 
+## Git workflow
+
+Commit directly to `main`. Use a separate branch or open a pull request only
+if Alex explicitly asks for one.
+
 ## Silent game tests
 
 Keep all game tests, previews and playthroughs silent on the host computer.
