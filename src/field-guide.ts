@@ -7,6 +7,7 @@ import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
 import { leviathanGuide } from "./leviathan.ts";
+import { buildingGroups, categoryLabel, type BuildingCategory } from "./tools.ts";
 
 type Entry = {
   name: string;
@@ -84,32 +85,33 @@ function describe(item: Item): [string, string] {
         `${item.damage} damage · ${pace(item.interval)} shots/s · ${item.range / S} tiles`,
         "Only found in gold crates. Fires at the nearest visible zombie. Protect it behind a barricade.",
       ];
+    case "snare":
+      return [
+        `Holds one zombie for ${item.hp / HZ} seconds`,
+        "Loses 30 HP per second while occupied. You can shoot the zombie. Killing it breaks the snare.",
+      ];
   }
 }
 
-function gear(defenses: boolean): Entry[] {
-  return equipment
-    .filter((item) => "hp" in item === defenses)
-    .map((item) => {
-      const [trait, tip] = describe(item);
-      const stats =
-        "hp" in item
-          ? [item.hp, item.capacity, "crate" in item ? "Crate" : "+" + item.refill, "fuse" in item ? "—" : 1]
-          : [
-              "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
-              "manual" in item ? pace(item.manual) : "—",
-              "stock" in item ? item.capacity : "∞",
-              "stock" in item ? "+" + item.refill : "—",
-            ];
-      return {
-        name: item.name,
-        when: item.after ? "Clear wave " + item.after : "At start",
-        art: item.icon,
-        stats,
-        trait,
-        tip,
-      };
-    });
+function gear(item: Item): Entry {
+  const [trait, tip] = describe(item);
+  const stats =
+    "hp" in item
+      ? [item.hp, item.capacity, "crate" in item ? "Crate" : "+" + item.refill, "fuse" in item || item.icon === "snare" ? "—" : 1]
+      : [
+          "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
+          "manual" in item ? pace(item.manual) : "—",
+          "stock" in item ? item.capacity : "∞",
+          "stock" in item ? "+" + item.refill : "—",
+        ];
+  return {
+    name: item.name,
+    when: item.after ? "Clear wave " + item.after : "At start",
+    art: item.icon,
+    stats,
+    trait,
+    tip,
+  };
 }
 
 const sections = [
@@ -117,26 +119,46 @@ const sections = [
     name: "Zombies",
     icon: "skull",
     headings: ["Zombie", "HP", "Bite", "Speed", "Loot"],
-    entries: zombies,
+    groups: () => [{ entries: zombies() }],
     note: "Speed is in tiles per second. The first kill drops a crate. Get 6 or 16 kills in two seconds for extra chances.",
   },
   {
     name: "Weapons",
     icon: "target",
     headings: ["Weapon", "Damage", "Shots/s", "Max", "Refill"],
-    entries: () => gear(false),
+    groups: () => [{ entries: equipment.filter((item) => !("hp" in item)).map(gear) }],
     note: "Shots/s uses manual aim. Weapons start full. Crates and wave refills stop at each weapon’s limit.",
   },
   {
-    name: "Defenses",
+    name: "Buildings",
+    slug: "defenses", // Keep shared links to existing field guide entries.
     icon: "hammer",
-    headings: ["Defense", "HP", "Max", "Refill", "Repair"],
-    entries: () => gear(true),
-    note: "Walls refill after each wave and from gold crates. After wave 8, each crate you collect also gives you 1 turret. Repair with one matching defense. Salvage intact defenses to reuse them.",
+    headings: ["Building", "HP", "Max", "Refill", "Repair"],
+    groups: () => buildingGroups.map(({ name, slots }) => ({
+      category: name,
+      entries: slots.map((slot) => gear(equipment[slot])),
+    })),
+    note: "Walls and snares refill after each wave and from gold crates. After wave 8, collect a gold crate for a turret. Repairs use one matching building. Salvage intact buildings to reuse them.",
   },
 ];
 
-const slug = (item: { name: string }) => item.name.toLowerCase().replaceAll(" ", "-");
+const slug = (item: { name: string; slug?: string }) => item.slug ?? item.name.toLowerCase().replaceAll(" ", "-");
+
+function entryGroup({ category, entries }: { category?: BuildingCategory; entries: Entry[] }) {
+  const heading = category
+    ? `<tr class="category-row" data-category="${category}"><th scope="rowgroup" colspan="5">
+         <span class="build-heading">${categoryLabel(category)}</span>
+       </th></tr>`
+    : "";
+  const rows = entries.map((entry) => `<tr>
+    <th scope="row"><button tabindex="0" data-entry="${slug(entry)}">
+      <span class="mini" aria-hidden="true"></span>
+      <span>${entry.name}<small>${entry.when}</small></span>
+    </button></th>
+    ${entry.stats.map((value) => `<td>${value}</td>`).join("")}
+  </tr>`);
+  return `<tbody>${heading}${rows.join("")}</tbody>`;
+}
 
 // Copy the arena frames to a strip. CSS only animates the large preview while the guide is open.
 function illustrate(target: Element, art: Entry["art"], large = false) {
@@ -231,24 +253,15 @@ export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
     }
     tabs[current].focus({ preventScroll: true });
     panel.setAttribute("aria-labelledby", tabs[current].id);
-    const entries = section.entries();
+    const groups = section.groups();
+    const entries = groups.flatMap((group) => group.entries);
     comparison.innerHTML = `<table aria-label="${section.name} stats">
       <thead><tr>${section.headings.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
-      <tbody>${entries
-        .map(
-          (entry) => `<tr>
-        <th scope="row"><button tabindex="0" data-entry="${slug(entry)}">
-          <span class="mini" aria-hidden="true"></span>
-          <span>${entry.name}<small>${entry.when}</small></span>
-        </button></th>
-        ${entry.stats.map((value) => `<td>${value}</td>`).join("")}
-      </tr>`,
-        )
-        .join("")}</tbody></table>
+      ${groups.map(entryGroup).join("")}</table>
       ${current === 0 ? `<button class="boss-link" type="button">${icon("skull")} Leviathan preview ${icon("play")}</button>` : ""}
       <p class="field-note">${section.note}</p>`;
     comparison.scrollTop = 0;
-    const rows = Array.from(comparison.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+    const rows = Array.from(comparison.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.category-row)"));
     const buttons = rows.map((row) => row.querySelector("button")!);
     function select(index: number, updateLink: boolean) {
       const entry = entries[index];

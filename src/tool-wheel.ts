@@ -1,4 +1,4 @@
-import { groupTitle, lookupGuard, sector, toolName } from "./tools.ts";
+import { categoryLabel, categoryOf, groupTitle, lookupGuard, sector, toolName } from "./tools.ts";
 import type { ActionBar } from "./action-bar.ts";
 
 // The stick, tap and keyboard versions share the same buttons and angle math.
@@ -141,7 +141,8 @@ export class ToolWheel {
     this.bar.render();
     this.describe();
   }
-  mount(buttons: HTMLButtonElement[]) {
+  mount() {
+    const buttons = this.bar.buttons;
     this.root.replaceChildren(this.hub, ...buttons);
     // Leave room between the nine square targets, including the diagonals.
     const radius = this.bar.group === "Fight" ? 38 : 35.5;
@@ -168,8 +169,10 @@ export class ToolWheel {
           : this.bar.touch
             ? "Tap an item"
             : "Point to pick";
-    this.hub.innerHTML =
-      "<small>" + groupTitle(this.bar.group) + "</small>" + toolName(tool) + "<span>" + hint + "</span>" + lookupGuard;
+    const category = categoryOf(tool);
+    this.hub.dataset.category = category ?? "";
+    const label = category ? categoryLabel(category) : groupTitle(this.bar.group);
+    this.hub.innerHTML = "<small>" + label + "</small>" + toolName(tool) + "<span>" + hint + "</span>" + lookupGuard;
   }
   close(commit = false) {
     this.heldQ = undefined;

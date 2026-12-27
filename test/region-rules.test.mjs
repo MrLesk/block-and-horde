@@ -19,8 +19,10 @@ import {
   BARRICADE,
   KILLS_PER_BARRICADE,
   FORTIFIED,
+  PISTOL,
   SNIPER,
   LAUNCHER,
+  SNARE,
   UZI,
   GRENADE,
   FLAMETHROWER,
@@ -230,6 +232,36 @@ test("simultaneous builds from opposite areas on the same tile use one barricade
     assert.equal(p.barricades, capacity - (p.id === w.walls[0].who ? 1 : 0));
     assert.equal(p.built, Number(p.id === w.walls[0].who));
   }
+});
+
+test("a snare catches a crossing zombie and breaks once on a shot from another area", () => {
+  const h = setup((w) => {
+    fighter(w.players[0], 36, 30);
+    fighter(w.players[1], 44, 30);
+    zombie(w, 41, 30, 1, 6);
+  });
+  const build = { ...idle(), action: 1, slot: SNARE, ax: 6 * S };
+  h.step({ 1: build }, true);
+  h.steps(12);
+  const held = h.recovered();
+  const [trap] = held.walls;
+  assert.equal(trap.x, 42);
+  assert.equal(trap.kind, SNARE);
+  assert.ok(trap.hp < equipment[SNARE].hp);
+  const copy = new Game([], 0, held);
+  assert.equal(copy.snareFor(held.zombies.find((z) => z.x === 42)), trap);
+  assert.equal(held.players[0].snares, equipment[SNARE].capacity - 1);
+  h.step({ 1: { ...build, action: 2 } }, true);
+  h.steps(4);
+  assert.ok(h.recovered().walls[0].hp < trap.hp);
+  h.step({ 1: { ...idle(), slot: PISTOL, ax: 6 * S, fire: 1 } }, true);
+  h.steps(8);
+  const after = h.recovered();
+  assert.equal(after.walls.length, 0);
+  assert.equal(after.zombies.length, 1);
+  assert.equal(after.players[0].snares, equipment[SNARE].capacity - 1);
+  assert.equal(after.players[0].kills, 1);
+  assert.equal(h.sectors[0].structureAt(42 + 30 * COLS), undefined);
 });
 
 test("adjoining blocks on either side of an area boundary can both commit", () => {

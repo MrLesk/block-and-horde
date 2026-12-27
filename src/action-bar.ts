@@ -1,12 +1,16 @@
 import type { Controls } from "./controls.ts";
 import type { BirdView } from "./bird-view.ts";
-import { equipment, isLob, isStructure, GRENADE, PISTOL, SNIPER, TURRET, type Slot, type Gun, type Player } from "./game.ts";
+import { equipment, isLob, isStructure, GRENADE, PISTOL, SNIPER, SNARE, TURRET, type Slot, type Gun, type Player, type Structure } from "./game.ts";
 import { icon } from "./art.ts";
 import { unlock, select } from "./audio.ts";
 import { GamepadInput } from "./gamepad.ts";
 import { MapMarkers } from "./map-markers.ts";
 import { ToolWheel } from "./tool-wheel.ts";
 import {
+  buildingGroups,
+  buildingStat,
+  categoryLabel,
+  categoryOf,
   groupIcon,
   groupTitle,
   groups,
@@ -16,6 +20,7 @@ import {
   rows,
   toolIcon,
   toolName,
+  type BuildingCategory,
   type Group,
   type Marker,
   type Tool,
@@ -42,6 +47,8 @@ export class ActionBar {
   private previous: Gun = PISTOL;
   private player?: Player;
   private mounted?: Group;
+  private buildingTabs: HTMLButtonElement[] = [];
+  private lastBuilding = new Map<BuildingCategory, Structure>();
   private picker: HTMLButtonElement;
   private tabs: HTMLButtonElement[] = [];
   private rail: HTMLElement;
@@ -72,11 +79,12 @@ export class ActionBar {
     this.hud.classList.add("grouped");
     this.equipment.innerHTML =
       '<div id="action-head"><div id="action-groups" role="group" aria-label="Actions"></div>' +
-      '<button id="picker" aria-expanded="false" aria-controls="tool-wheel" aria-describedby="amount"><span class="tool-image"></span><span id="item"></span>' +
+      '<button id="picker" aria-expanded="false" aria-controls="tool-wheel" aria-describedby="amount"><span class="tool-image"></span><span class="build-category"></span><span id="item"></span>' +
       '<span id="quantity"><span id="resource"></span><span id="amount"></span></span>' +
       pickerIcon +
       lookupGuard +
       "</button></div>" +
+      '<div id="build-tabs" role="group" aria-label="Building categories"></div>' +
       '<div id="action-row" role="group"></div>';
     el("touchbuild").hidden = el("salvage").hidden = el("guide").hidden = true;
     this.rail = el("action-row");
@@ -91,6 +99,23 @@ export class ActionBar {
       button.setAttribute("aria-keyshortcuts", groupKeys[group]);
       el("action-groups").append(button);
       this.tabs.push(button);
+    }
+    for (const { name, slots } of buildingGroups) {
+      const tab = this.button(() => {
+        const last = this.lastBuilding.get(name);
+        const available = slots.filter((slot) => this.controls.available(slot));
+        // Opening a category equips a usable building. A locked category
+        // explains the unlock without switching away from the current tool.
+        const stocked = available.filter((slot) => this.player?.[equipment[slot].stock]);
+        const choices = stocked.length ? stocked : available;
+        this.choose(last !== undefined && choices.includes(last) ? last : choices[0] ?? slots[0]);
+      });
+      tab.dataset.category = name;
+      tab.setAttribute("aria-label", name);
+      tab.setAttribute("aria-controls", "action-row");
+      tab.innerHTML = categoryLabel(name) + '<span class="tab-lock">' + icon("lock") + "</span>" + lookupGuard;
+      el("build-tabs").append(tab);
+      this.buildingTabs.push(tab);
     }
     this.marks = new MapMarkers(controls.arena, this.hud);
     this.pad = new GamepadInput(this);
@@ -132,6 +157,7 @@ export class ActionBar {
   reset() {
     this.marks.reset();
     this.previous = PISTOL;
+    this.lastBuilding.clear();
     this.lastMarker = "Rally";
     this.player = undefined;
   }
@@ -143,6 +169,7 @@ export class ActionBar {
     if (refresh) this.render();
   }
   remember(slot: Slot) {
+    if (isStructure(slot)) this.lastBuilding.set(categoryOf(slot)!, slot);
     if (slot !== GRENADE && !isStructure(slot) && slot !== this.controls.gun)
       this.previous = this.controls.gun;
   }
@@ -272,6 +299,9 @@ export class ActionBar {
         case "KeyT":
           this.choose(TURRET);
           break;
+        case "KeyN":
+          this.choose(SNARE);
+          break;
         default:
           return !!this.marking && ["Space", "KeyG", "KeyX"].includes(code);
       }
@@ -289,10 +319,17 @@ export class ActionBar {
   }
   private showItem(tool: Tool) {
     if (this.picker.dataset.tool === String(tool)) return;
-    this.picker.setAttribute("aria-label", "Open " + groupTitle(this.group) + " wheel · " + toolName(tool));
+    const category = categoryOf(tool);
+    this.picker.dataset.category = category ?? "";
+    this.picker.querySelector(".build-category")!.innerHTML = category ? categoryLabel(category) : "";
+    this.picker.setAttribute(
+      "aria-label",
+      "Open " + groupTitle(this.group) + " wheel · " + (category ? category + " · " : "") + toolName(tool),
+    );
     this.picker.querySelector(".tool-image")!.innerHTML = toolIcon(tool);
     this.picker.dataset.tool = String(tool);
   }
+
   // Preview the wall being repaired without changing the selected build tool.
   // Update counts in place so held buttons keep receiving pointer events.
   supply(player: Player, target: Tool = this.selected) {
@@ -323,6 +360,10 @@ export class ActionBar {
       wheel = this.wheel.open;
     this.hud.dataset.group = group;
     this.hud.dataset.input = pad ? "pad" : touch ? "touch" : "keys";
+    // On touch, share the hint cell so neither stick moves when Build opens.
+    const tabs = el("build-tabs");
+    if (touch && tabs.parentElement !== el("dock")) el("dock").append(tabs);
+    if (!touch && tabs.parentElement !== this.equipment) this.rail.before(tabs);
     if (touch) {
       const item = group === "Fight" ? "weapon" : group === "Build" ? "build tool" : "marker";
       el("touch-tools").setAttribute("aria-label", groupTitle(group));
@@ -337,7 +378,18 @@ export class ActionBar {
       tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name === "Map" ? "Place a private marker" : name;
     });
     this.showItem(selected);
-    this.rail.setAttribute("aria-label", group === "Build" ? "Defenses and salvage" : groupTitle(group));
+    const category = categoryOf(c.wall);
+    if (group === "Build") {
+      this.buildingTabs.forEach((tab, i) => {
+        const { name, slots } = buildingGroups[i];
+        const locked = slots.every((slot) => equipment[slot].after > c.cleared);
+        tab.setAttribute("aria-pressed", String(name === category));
+        tab.querySelector<HTMLElement>(".tab-lock")!.hidden = !locked;
+        tab.title = locked ? this.detail(slots[0]) : name;
+        tab.setAttribute("aria-description", locked ? tab.title : slots.map(toolName).join(", "));
+      });
+    }
+    this.rail.setAttribute("aria-label", group === "Build" ? category + " and salvage" : groupTitle(group));
     if (this.mounted !== group) {
       this.mounted = group;
       this.buttons = this.tools.map((tool) => this.button(() => this.choose(tool)));
@@ -350,13 +402,16 @@ export class ActionBar {
       const locked = !!item && item.after > c.cleared;
       const lockedHint = locked ? ", unlocks after wave " + item!.after : "";
       b.className = "tool" + (locked ? " locked" : "");
+      const building = typeof tool === "number" && isStructure(tool);
+      b.dataset.category = categoryOf(tool) ?? "";
+      b.hidden = building && !wheel && categoryOf(tool) !== category;
       b.dataset.tool = String(tool);
       b.disabled = !locked && typeof tool === "number" && !c.available(tool);
       b.title = name + lockedHint + (item && "tip" in item && !locked ? " · " + item.tip : "");
       b.setAttribute("aria-label", name + lockedHint);
       if (locked) b.removeAttribute("aria-description");
       b.setAttribute("aria-pressed", String(selected === tool));
-      const alias = tool === GRENADE ? " G" : tool === SNIPER ? " R" : tool === TURRET ? " T" : "";
+      const alias = tool === GRENADE ? " G" : tool === SNIPER ? " R" : tool === TURRET ? " T" : tool === SNARE ? " N" : "";
       b.setAttribute("aria-keyshortcuts", String(i + 1) + alias);
       b.innerHTML =
         key(String(i + 1)) +
@@ -364,6 +419,7 @@ export class ActionBar {
         toolIcon(tool) +
         "</span>" +
         (group === "Fight" ? "" : '<span class="tool-label">' + name + "</span>") +
+        (building ? "<small>" + (locked ? this.detail(tool) : buildingStat(tool)) + "</small>" : "") +
         '<span class="tool-count">' +
         (tool === PISTOL ? "∞" : "") +
         "</span>" +
@@ -374,7 +430,7 @@ export class ActionBar {
     });
     if (this.player) this.supply(this.player);
     if (wheel) {
-      this.wheel.mount(this.buttons);
+      this.wheel.mount();
       this.wheel.describe();
     } else this.rail.replaceChildren(...this.buttons);
     const verb = this.marking
@@ -450,7 +506,7 @@ export class ActionBar {
             : "Hold Q, point and release",
       ) +
       line("Swap last two guns", pad ? "X in Fight" : touch ? "Tap active Fight" : "Tap Q") +
-      line("Build defenses", pad ? "Hold LT" : touch ? "Tap Build" : "B then " + buildKeys + " or T for turret") +
+      line("Choose a building", pad ? "Hold LT" : touch ? "Tap Build" : "B then " + buildKeys + " · N for snare · T for turret") +
       line(
         "Place or repair",
         pad
@@ -459,7 +515,7 @@ export class ActionBar {
             ? "Tap ground or aim and release the hammer"
             : "Click or drag a row",
       ) +
-      line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a defense or B then " + rows.Build.length) +
+      line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a building or Build " + rows.Build.length) +
       line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "F (also B or Esc in Build)") +
       line(
         "Private marker",

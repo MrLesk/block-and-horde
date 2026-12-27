@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, LAUNCHER, CX, CY, COLS, coord } from "../src/game.ts";
+import { equipment, toolbar, BARRICADE, SNARE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, LAUNCHER, CX, CY, COLS, coord } from "../src/game.ts";
 import { checkBirdRoom } from "./bird-view.mjs";
 import { tileAt } from "./build-rows.mjs";
 import { checkMinimap, checkBirdView } from "./minimap.mjs";
@@ -100,6 +100,8 @@ async function desktop() {
   const classic = await open({ classic: true });
   await classic.keyboard.press("7");
   assert.equal(await classic.locator("#item").textContent(), "Barricade");
+  assert.equal(await classic.locator("#resource").textContent(), "Defensive");
+  assert.equal(await classic.getAttribute('#defenses [data-slot="' + SPIKES + '"]', "aria-description"), "Traps");
   assert.equal(await classic.locator("#amount").textContent(), equipment[BARRICADE].capacity + " left");
   assert.equal(await classic.locator("#action-head").count(), 0);
   await checkLookupTarget(classic, '#slots button[aria-pressed="true"] span');
@@ -142,6 +144,20 @@ async function desktop() {
   await selected(p, "Grenade");
   await p.getByRole("button", { name: "Build", exact: true }).click();
   await selected(p, "Barricade");
+  const tab = (name) => p.getByRole("button", { name, exact: true });
+  const visible = () => p.locator("#action-row .tool:visible .tool-label").allTextContents();
+  assert.deepEqual(await p.locator("#build-tabs button").allTextContents(), ["Defensive", "Traps", "Offensive"]);
+  assert.deepEqual(await visible(), ["Barricade", "Fortified wall", "Salvage"]);
+  await tab("Traps").click();
+  await selected(p, "Snare");
+  assert.deepEqual(await visible(), ["Spike wall", "Blast wall", "Snare", "Salvage"]);
+  assert.equal(await tab("Traps").getAttribute("aria-pressed"), "true");
+  assert.equal(await p.locator("#action-row .tool[aria-pressed=true] small").textContent(), "1 zombie · 30s");
+  await tab("Offensive").click();
+  await selected(p, "Snare");
+  assert.match(await p.textContent("#hint"), /Turret unlocks after wave 8/);
+  await tab("Defensive").click();
+  await selected(p, "Barricade");
   for (const [name, key] of Object.entries({ Fight: "F", Build: "B", Mark: "M" })) {
     const tab = p.getByRole("button", { name, exact: true });
     assert.equal(await tab.locator("kbd").textContent(), key);
@@ -177,6 +193,39 @@ async function desktop() {
   await press("b");
   await press("Numpad3");
   await selected(p, "Spike wall");
+  assert.equal(await p.getAttribute("#picker", "data-category"), "Traps");
+  await tab("Offensive").click();
+  await selected(p, "Turret");
+  assert.deepEqual(await visible(), ["Turret", "Salvage"]);
+  await press("n");
+  await selected(p, "Snare");
+  await press("3");
+  await selected(p, "Spike wall");
+  await p.keyboard.down("q");
+  await p.locator("#tool-wheel").waitFor();
+  const fortified = await center(p, '#tool-wheel .tool[data-tool="' + FORTIFIED + '"]');
+  await p.mouse.move(fortified.x, fortified.y);
+  assert.equal(await p.textContent("#tool-wheel .hub small"), "Defensive");
+  await p.keyboard.up("q");
+  await selected(p, "Fortified wall");
+  for (const [width, height] of [[320, 568], [381, 700], [480, 385], [720, 480], [1280, 720]]) {
+    await p.setViewportSize({ width, height });
+    const fits = await p.evaluate(() => {
+      const labels = document.querySelectorAll("#picker #item, #build-tabs button, #action-row .tool-label");
+      return [...labels].every((label) => label.scrollWidth <= label.clientWidth + 1) &&
+        [...document.querySelectorAll("#action-row .tool:not([hidden]), #build-tabs button")].every((button) => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+    });
+    assert.ok(fits, "Build labels and buttons at " + width);
+  }
+  await tab("Traps").click();
+  await selected(p, "Spike wall");
+  await tab("Snare").click();
+  await selected(p, "Snare");
+  await tab("Spike wall").click();
+  await selected(p, "Spike wall");
   await press("m");
   await selected(p, "Rally");
   await press("f");
@@ -203,7 +252,7 @@ async function desktop() {
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 1);
   assert.equal((await player(p)).spikes, spikes);
-  await press("6");
+  await press("7");
   await press("m");
   await press("Escape");
   await selected(p, "Salvage");
@@ -248,6 +297,34 @@ async function desktop() {
   console.log(
     "Classic keys, F/B shortcuts, all nine Fight slots, locks, cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
   );
+}
+
+async function snare() {
+  const p = await open();
+  await p.evaluate(() => {
+    lab.launch();
+    Object.assign(lab.game.w, { wave: 1, spawning: 1, countdown: 99999 });
+  });
+  await p.keyboard.press("b");
+  await p.locator('#build-tabs [data-category="Traps"]').click();
+  await selected(p, "Snare");
+  const aim = await tileAt(p, 3, 0);
+  await p.mouse.click(aim.x, aim.y);
+  await placed(p, SNARE, equipment[SNARE].capacity - 1);
+  await p.evaluate(([x, y, cols]) => {
+    const { game: g } = lab;
+    g.w.spawning++;
+    g.spawnAt(x + 4 + y * cols, g.w.nextId++, g.w.spawned++, 0);
+    g.w.zombies.at(-1).delay = 1;
+  }, [CX, CY, COLS]);
+  await p.waitForFunction((hp) => lab.game.w.walls.at(-1).hp < hp - 10, equipment[SNARE].hp);
+  await p.keyboard.press("f");
+  await p.mouse.click(aim.x, aim.y);
+  await p.waitForFunction(() => lab.game.w.kills === 1);
+  assert.equal(await p.evaluate((kind) => lab.game.w.walls.some((w) => w.kind === kind), SNARE), false);
+  assert.equal((await player(p)).snares, equipment[SNARE].capacity - 1);
+  await p.close();
+  console.log("Traps tab, placement, capture and shooting the captive passed");
 }
 
 async function turret() {
@@ -397,11 +474,21 @@ async function mobile() {
   }
   await tap("button[data-group=Build]");
   await checkArrows("Build");
+  await tap('#build-tabs [data-category="Traps"]');
+  await selected(p, "Spike wall");
+  await tap('#build-tabs [data-category="Defensive"]');
+  await selected(p, "Barricade");
+  assert.equal(await p.innerText("#picker .build-category"), "Defensive");
   assert.equal(await p.textContent("#amount"), equipment[BARRICADE].capacity + " left");
   assert.equal(await p.getAttribute("#tool-next", "aria-label"), "Next build tool");
   await tap("#tool-next");
   await selected(p, "Fortified wall");
   assert.equal(await p.textContent("#amount"), equipment[FORTIFIED].capacity + " left");
+  assert.ok(await p.locator("#picker").evaluate((picker) => {
+    const bounds = (selector) => picker.querySelector(selector).getBoundingClientRect();
+    return bounds(".build-category").bottom <= bounds("#item").top &&
+      bounds("#item").bottom <= bounds("#amount").top;
+  }), "category, building and supply each have their own line");
   await tap("#tool-prev");
   await selected(p, "Barricade");
   await tap("#attack");
@@ -426,6 +513,7 @@ async function mobile() {
   await placed(p, BARRICADE, barricades - 1);
   await selected(p, "Barricade");
   await tap("#picker");
+  assert.equal(await p.textContent("#tool-wheel .hub small"), "Defensive");
   assert.equal(await p.textContent('#tool-wheel .tool[data-tool="2"] .tool-count'), String(barricades - 1));
   assert.equal(
     await p.textContent('#tool-wheel .tool[data-tool="3"] .tool-count'),
@@ -433,6 +521,7 @@ async function mobile() {
   );
   await tap('.tool[data-tool="' + SPIKES + '"]');
   await selected(p, "Spike wall");
+  assert.equal(await p.innerText("#picker .build-category"), "Traps");
   const { x, y } = await tileAt(p, 2, 2);
   await p.touchscreen.tap(x, y);
   await placed(p, SPIKES, equipment[SPIKES].capacity - 1);
@@ -537,6 +626,7 @@ async function mobile() {
   assert.equal(await empty.locator(".tool-count.low").textContent(), "0");
   assert.equal(await empty.getAttribute("aria-description"), "0 left");
   await tap('#tool-wheel .tool[data-tool="Salvage"]');
+  assert.ok(await p.locator("#picker .build-category").isHidden());
   await p.touchscreen.tap(last.x, last.y);
   await p.waitForFunction(() => lab.game.w.players[0].barricades === 1);
   await tap("#tool-next");
@@ -681,6 +771,7 @@ try {
   await checkBirdView(map);
   await map.close();
   await desktop();
+  await snare();
   await turret();
   await mobile();
   await gamepad();

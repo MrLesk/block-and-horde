@@ -158,6 +158,11 @@ export class Sector extends Game {
     this.works.publish(wall, false);
     super.remove(wall);
   }
+  snareFor(z: Zombie) {
+    // A crossing isn't final until the destination accepts it. Never spend
+    // the neighboring area's copy of a trap on a hit in transit.
+    if (this.snares.size && this.d.at(z.x, z.y) === this.area) return super.snareFor(z);
+  }
   protected bite(p: Player, damage: number, z: Zombie) {
     if (this.local(p.id) === p) super.bite(p, damage, z);
     else if (p.id > 0)
@@ -631,7 +636,7 @@ export class Sector extends Game {
         return this.offer(from, op.cell, op.lucky, op.tier);
       case "drop": {
         if (from !== 0 || this.d.tiles[op.cell] !== this.area) throw Error("Invalid crate grant");
-        if (this.barriers[op.cell]) {
+        if (this.structureAt(op.cell)) {
           mail.post(0, { k: "spent", cell: op.cell });
           return;
         }
@@ -776,7 +781,7 @@ export class Sector extends Game {
         );
       }
       // Finish a committed lane even if its target leaves the area.
-      if (w.zombies.length && (targets.length || w.zombies.some((z) => z.charge))) {
+      if (w.zombies.length && (targets.length || this.snares.size || w.zombies.some((z) => z.charge))) {
         this.horde(undefined, targets);
         w.zombies = w.zombies.filter((z) => z.hp > 0);
       }

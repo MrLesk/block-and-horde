@@ -21,6 +21,7 @@ import {
   UZI,
   SNIPER,
   TURRET,
+  SNARE,
   RAPID_TICKS,
   checksum,
   checkpointHash,
@@ -68,7 +69,7 @@ import { roleIcon, roleOf, type Role } from "./roles.ts";
 import { fieldGuide } from "./field-guide.ts";
 import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
-import { lookupGuard, shortcut, toolIcon } from "./tools.ts";
+import { categoryOf, lookupGuard, shortcut, toolIcon } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
 import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
@@ -146,6 +147,12 @@ const slots = grouped
       button.type = "button";
       button.dataset.slot = String(index);
       button.title = item.name + ("tip" in item ? " · " + item.tip : "");
+      const category = isSlot(index) && categoryOf(index);
+      if (category) {
+        button.title = category + " · " + button.title;
+        button.setAttribute("aria-description", category);
+        button.dataset.category = category;
+      }
       button.setAttribute("aria-label", item.name);
       button.setAttribute("aria-keyshortcuts", hotkey(index));
       button.innerHTML = "<span>" + hotkey(index) + "</span>" + icon(item.icon);
@@ -527,7 +534,7 @@ function supply(player: Player, repair?: Plan, removeOnly = false) {
     low = removeOnly;
   } else if ("hp" in item) {
     const left = player[item.stock];
-    resource = repair ? "Repair" : "Build";
+    resource = repair ? "Repair" : bar ? "Build" : categoryOf(slot) ?? "Build";
     amount = left + " left";
     low = left === 0;
   } else if ("stock" in item) {
@@ -640,7 +647,7 @@ function how() {
           (touch
             ? line("Switch item", "Tap a slot")
             : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER), hotkey(LAUNCHER))) +
-              line("Defenses", keys("7–9", "0", hotkey(TURRET))) +
+              line("Buildings", keys("7–9", "0", hotkey(TURRET), hotkey(SNARE))) +
               line("Cycle items", "Mouse wheel")) +
           line(
             "Grenade",
@@ -655,7 +662,8 @@ function how() {
           line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
           line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
-          line("Salvage", touch ? "Minus, then tap a defense" : keys("X") + " over a defense")) +
+          line("Salvage", touch ? "Minus, then tap a building" : keys("X") + " over a building")) +
+      "<hr><p>Defensive buildings block zombies. Traps hurt or hold zombies. Offensive buildings attack on their own. A snare holds one zombie for 30 seconds. Kill the zombie to break the snare early.</p>" +
       "<p>When you collect a gold crate or clear a wave, you get 6 barricades, 2 fortified walls and 1 of each unlocked trap. You also earn a barricade every " +
       KILLS_PER_BARRICADE +
       " kills, up to your limit.</p>" +
@@ -2010,6 +2018,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     !controls.salvage &&
     !controls.drawing &&
     !plan.existing.fuse &&
+    plan.kind !== SNARE &&
     plan.existing.hp < equipment[plan.kind].hp
       ? plan
       : undefined;
@@ -2069,6 +2078,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   if (controls.touch) {
     const aiming = !!gesture && !!controls.aiming;
     if (aiming) hintUntil = 0;
+    el("hint").classList.toggle("build-idle", controls.build && !aiming && now > hintUntil && !!reward.hidden);
     el("hint").classList.toggle("aim-up", aiming && aimY < 0);
     el("hint").classList.toggle("aim-down", aiming && aimY > 0);
   }

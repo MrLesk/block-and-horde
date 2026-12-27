@@ -55,4 +55,12 @@ export const defenses = {
     ["#fff2be", "M5 4h2v2H5z"],
   ],
   turret: [...turretBase, ...turretHead],
+  snare: [
+    ["#161428", "M0 2h3V1h2v4h2V1h2v1h3v6h-1v2H9v1H3v-1H1V8H0z"],
+    ["#647b99", "M1 3h2v1h1v2h4V4h1V3h2v4h-1v2H8v1H4V9H2V7H1z"],
+    ["#d9faff", "M1 3h1v2H1zM3 2h1v3H3zM8 2h1v3H8zM10 3h1v2h-1zM2 6h1v2H2zM9 6h1v2H9z"],
+    ["#32223a", "M3 6h6v3H3z"],
+    ["#ec7832", "M4 6h4v3H4zM2 8h1v1H2zM9 8h1v1H9z"],
+    ["#ffdc62", "M4 6h4v1H4zM5 7h2v1H5zM4 9h4v1H4z"],
+  ],
 } as const;

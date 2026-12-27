@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import { icon } from "../src/art.ts";
 import { charge } from "../src/charge.ts";
-import { HZ, equipment, variants } from "../src/game.ts";
+import { HZ, equipment, variants, BARRICADE, FORTIFIED, SPIKES, BLAST_WALL, SNARE, TURRET } from "../src/game.ts";
 
 const site = process.argv[2] || pathToFileURL("dist/index.html").href;
 const engine = { chromium, webkit, firefox }[process.env.BROWSER || "chromium"];
@@ -45,7 +45,7 @@ const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
   if ("bite" in item)
     return [item.hp, item.bite, rate(item.stepTicks / (item.name === "Colossus" ? 2 : 1)), item.drop + "%"];
-  if ("hp" in item) return [item.hp, item.capacity, item.icon === "turret" ? "Crate" : "+" + item.refill, "fuse" in item ? "—" : 1];
+  if ("hp" in item) return [item.hp, item.capacity, item.icon === "turret" ? "Crate" : "+" + item.refill, "fuse" in item || item.icon === "snare" ? "—" : 1];
   return [
     "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
     "manual" in item ? rate(item.manual) : "—",
@@ -66,7 +66,7 @@ try {
   for (const [tab, items] of Object.entries({
     zombies: [...variants].sort((a, b) => a.wave - b.wave),
     weapons: equipment.filter((item) => !("hp" in item)),
-    defenses: equipment.filter((item) => "hp" in item),
+    defenses: [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL, SNARE, TURRET].map((slot) => equipment[slot]),
   })) {
     await page.click(section(tab));
     if (tab === "weapons") {
@@ -74,16 +74,24 @@ try {
       assert.match(await page.textContent("#field .field-note"), /crates and wave refills stop/i);
     }
     if (tab === "defenses") {
+      assert.equal(await page.textContent(section(tab)), "Buildings");
+      assert.deepEqual(await page.locator("#field .build-heading").allTextContents(), [
+        "Defensive",
+        "Traps",
+        "Offensive",
+      ]);
+      await page.locator('[data-entry="fortified-wall"]').press("ArrowDown");
+      assert.equal(await page.textContent(preview), "Spike wall", "arrow keys skip category headers");
       assert.match(await page.textContent("#field .field-note"), /refill.*wave.*gold crate/i);
       assert.deepEqual(await page.locator("#field thead th").allTextContents(), [
-        "Defense",
+        "Building",
         "HP",
         "Max",
         "Refill",
         "Repair",
       ]);
     }
-    const rows = page.locator("#field tbody tr");
+    const rows = page.locator("#field tbody tr:has([data-entry])");
     assert.equal(await rows.count(), items.length);
     for (const [i, item] of items.entries()) {
       const row = rows.nth(i);
@@ -121,6 +129,10 @@ try {
           assert.match(await page.textContent(".caption p"), /over cover.*4 tiles/);
         }
         if (item.icon === "sniper") assert.match(await page.textContent(".caption span"), /8 in a line/);
+        if (item.icon === "snare") {
+          assert.match(await page.textContent(".caption span"), /one zombie for 30 seconds/);
+          assert.match(await page.textContent(".caption p"), /shoot.*Killing it breaks the snare/);
+        }
         if (item.icon === "turret") {
           assert.match(await page.textContent(".caption span"), /1 damage · 2 shots\/s · 8 tiles/);
           assert.match(await page.textContent(".caption p"), /only found in gold crates.*nearest visible zombie.*behind a barricade/i);

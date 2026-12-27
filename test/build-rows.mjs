@@ -85,7 +85,7 @@ export async function desktopRows(page) {
   await page.locator('#action-row [data-tool="11"]:not(.locked)').waitFor();
   const selected = () => page.locator("#item").textContent();
   const weapons = ["Pistol", "Uzi", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper", "Grenade Launcher"];
-  const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Turret", "Salvage"];
+  const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Turret", "Snare", "Salvage"];
   for (const names of [weapons, defenses]) {
     for (const [i, name] of names.entries()) {
       await page.keyboard.press(String(i + 1));

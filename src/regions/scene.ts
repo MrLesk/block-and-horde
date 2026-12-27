@@ -37,6 +37,7 @@ import {
   SPIKES,
   BLAST_WALL,
   TURRET,
+  SNARE,
   GRENADE,
   type World,
   type Effect,
@@ -130,6 +131,7 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.blastWalls,
     p.turrets,
     p.drum,
+    p.snares,
     p.lastBite ?? 0,
   ];
   if (p.knockback) row.push(knockCode(p.knockback));
@@ -174,7 +176,7 @@ export function picture(w: World, m: Data) {
 // Only simulation and backup copies need the last bite. Movement
 // prediction never applies incoming damage, so cameras omit this tail.
 // The camera omits trailing supplies while they match their starting amounts.
-export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL, TURRET, LAUNCHER] as const).map(
+export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL, TURRET, LAUNCHER, SNARE] as const).map(
   (id) => startingStock(equipment[id]),
 );
 export const STOCK_START = 23;
@@ -194,6 +196,7 @@ const stockColumn = {
   blastWalls: 27,
   turrets: 28,
   drum: 29,
+  snares: 30,
 };
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 7, 7];
 // The same player can throw hand grenades while launcher rounds are airborne.
@@ -295,6 +298,7 @@ export function player(id: number, a: number[], tick: number): Player {
     blastWalls: a[27],
     turrets: a[28],
     drum: a[29],
+    snares: a[30],
   };
   const armor = armorOf(a[5]);
   if (armor >= 0) p.armor = armor;

@@ -24,6 +24,8 @@ Suppose a fourth player joins when half the wave is gone. You have 57 Walkers le
 
 Every ten zombies you kill earn you a barricade until you have 16. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. As soon as a wave ends, your supplies refill and the next horde starts walking in. That gives you time to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
+You also start with three snares. A snare holds one zombie for 30 seconds. You can shoot the zombie while it is stuck. If you kill it, the snare breaks immediately.
+
 After you clear wave eight, you can find turrets in gold crates. Put one behind a barricade. It can shoot over the wall, and a single hit from a Brute would destroy it out in the open. You still get credit for each kill when you leave camp to help a friend.
 
 Clear wave 15 and everyone gets a grenade launcher. Its six rounds fly over cover. A round stays with the area that fired it until it lands, even if you have already run into another area. Each area in the blast checks its own targets.
@@ -170,7 +172,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked walls and five seconds of rapid fire. The first crate you collect gives you 10 armor. The third raises your limit to 20 and the sixth to 30. Each crate refills your armor. After wave eight, the winner also gets one turret. Everyone else gets a few rounds. Each supply stops at its carry limit. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked walls and snares and five seconds of rapid fire. The first crate you collect gives you 10 armor. The third raises your limit to 20 and the sixth to 30. Each crate refills your armor. After wave eight, the winner also gets one turret. Everyone else gets a few rounds. Each supply stops at its carry limit. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -348,4 +350,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 37 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 38 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

@@ -169,7 +169,7 @@ function prepare(item: (typeof equipment)[number]) {
       break;
     default: {
       const colors = {
-        barricade: "#ffd27a", fortified: "#a3c2d6", spikes: "#8afcd7", blastwall: "#ff573b", turret: "#60edff",
+        barricade: "#ffd27a", fortified: "#a3c2d6", spikes: "#8afcd7", blastwall: "#ff573b", turret: "#60edff", snare: "#ffcb60",
       };
       pixels(
         2,

@@ -1,4 +1,19 @@
-import { defenseSlots, equipment, isStructure, toolbar, type Slot } from "./game.ts";
+import {
+  BARRICADE,
+  BLAST_WALL,
+  FORTIFIED,
+  HZ,
+  S,
+  SNARE,
+  SPIKES,
+  TURRET,
+  defenseSlots,
+  equipment,
+  isStructure,
+  toolbar,
+  type Slot,
+  type Structure,
+} from "./game.ts";
 import { icon } from "./art.ts";
 
 // Only numeric slots enter the simulation. A marker or Salvage is a UI choice,
@@ -6,6 +21,39 @@ import { icon } from "./art.ts";
 export const markers = ["Rally", "Danger", "Defend"] as const;
 export type Marker = (typeof markers)[number];
 export type Tool = Slot | Marker | "Salvage";
+// Categories organise the UI only. Unlocks and supplies never change a slot's
+// shortcut or position on the wheel. Every new building needs a category.
+const categories = ["Defensive", "Traps", "Offensive"] as const;
+export type BuildingCategory = (typeof categories)[number];
+const categoryBySlot: Record<Structure, BuildingCategory> = {
+  [BARRICADE]: "Defensive",
+  [FORTIFIED]: "Defensive",
+  [SPIKES]: "Traps",
+  [BLAST_WALL]: "Traps",
+  [SNARE]: "Traps",
+  [TURRET]: "Offensive",
+};
+export function buildingStat(slot: Structure) {
+  const item = equipment[slot];
+  switch (item.icon) {
+    case "snare":
+      return "1 zombie · " + item.hp / HZ + "s";
+    case "spikes":
+      return item.damage + " damage per hit";
+    case "blastwall":
+      return item.radius / S + "-tile radius";
+    case "turret":
+      return HZ / item.interval + " shots/s · " + item.range / S + " tiles";
+    default:
+      return item.hp + " HP";
+  }
+}
+export const categoryOf = (tool: Tool) =>
+  typeof tool === "number" && isStructure(tool) ? categoryBySlot[tool] : undefined;
+export const buildingGroups = categories.map((name) => ({
+  name,
+  slots: defenseSlots.filter((slot) => categoryBySlot[slot] === name),
+}));
 export const rows: Record<"Fight" | "Build" | "Map", readonly Tool[]> = {
   Fight: toolbar.filter((slot) => !isStructure(slot)),
   Build: [...defenseSlots, "Salvage"],
@@ -39,6 +87,12 @@ const symbols = {
 };
 export const toolIcon = (tool: Tool) =>
   typeof tool === "number" ? icon(equipment[tool].icon) : symbols[tool];
+const categoryIcons = {
+  Defensive: symbols.Defend,
+  Traps: pixel("M1 12V6h1V4h1v2h1v6h2V5h1V2h2v3h1v7h2V6h1V4h1v2h1v8H1z"),
+  Offensive: icon("target"),
+};
+export const categoryLabel = (name: BuildingCategory) => categoryIcons[name] + name;
 // Chrome on macOS can look up even unselectable words. A real, empty child
 // gives the pointer a text-free target while clicks still reach the control.
 export const lookupGuard = '<i class="lookup-guard" aria-hidden="true"></i>';

@@ -33,6 +33,7 @@ import {
   SNIPER,
   BAZOOKA,
   BLAST_WALL,
+  SNARE,
   TURRET,
   MINIGUN,
   FLAMETHROWER,
@@ -610,6 +611,7 @@ export class Arena {
     c.fillRect(x + 1, y + 2, S, S);
     if (w.kind === TURRET) c.drawImage(turretViews[this.turretAim.get(wallCell(w)) ?? 0], x - 4, y - 4);
     else c.drawImage(blocks.get(w.kind)!, x, y);
+    if (w.kind === SNARE) return; // The captive carries the jaws and the wear bar.
     const health = w.hp / equipment[w.kind].hp;
     if (health < 0.66 && w.kind !== TURRET) {
       c.fillStyle = ink;
@@ -628,6 +630,28 @@ export class Arena {
       c.fillStyle = health < 0.35 ? "#fe593c" : "#ffcb48";
       c.fillRect(x + 1, y - 2, Math.ceil((S - 2) * Math.max(0, remaining)), 1);
     }
+  }
+  private drawSnare(x: number, y: number, hp: number) {
+    // Close the steel jaws around the ankles, in front of the sprite.
+    const c = this.ctx;
+    c.fillStyle = ink;
+    c.fillRect(x - 7, y - 2, 14, 6);
+    c.fillRect(x - 5, y - 4, 3, 3);
+    c.fillRect(x + 2, y - 4, 3, 3);
+    c.fillStyle = "#7897aa";
+    c.fillRect(x - 6, y - 1, 12, 4);
+    c.fillStyle = "#dafaff";
+    c.fillRect(x - 5, y - 1, 10, 1);
+    c.fillRect(x - 4, y - 3, 1, 2);
+    c.fillRect(x + 3, y - 3, 1, 2);
+    c.fillStyle = ink;
+    c.fillRect(x - 3, y - 1, 6, 4);
+    c.fillRect(x - 9, y + 4, 18, 4);
+    c.fillStyle = "#ffca52";
+    c.fillRect(x - 2, y, 4, 2);
+    const remaining = hp / equipment[SNARE].hp;
+    if (remaining < 0.25) c.fillStyle = "#ff7659";
+    c.fillRect(x - 8, y + 5, Math.ceil(16 * remaining), 2);
   }
   private drawPlan(plan: Plan, salvage: boolean, drawing = false) {
     const c = this.ctx,
@@ -923,14 +947,15 @@ export class Arena {
     for (const { x, y, z, p } of actors) {
       if (z) {
         const big = z.kind === COLOSSUS;
-        const state = z.charge;
+        const trap = g.snareFor(z);
+        const state = trap ? undefined : z.charge;
         const active = state && "target" in state ? state : undefined;
         const stunned = state?.phase === "dazed";
         const charging = active && active.phase !== "windup";
-        const hit = stunned || active ? undefined : this.bites.attacker(z);
+        const hit = trap || stunned || active ? undefined : this.bites.attacker(z);
         const ready =
           active?.phase === "windup" ||
-          (!hit && !this.reduced && (big ? !stunned && z.delay > 0 && z.delay <= 9 : windingUp(g, z, local)));
+          (!trap && !hit && !this.reduced && (big ? !stunned && z.delay > 0 && z.delay <= 9 : windingUp(g, z, local)));
         const period = variants[z.kind].stepTicks;
         const stride = w.tick - z.moved < period / 2 ? (Math.floor(z.moved / period) % 2 ? 1 : -1) : 0;
         const mx = z.x - (z.from % COLS),
@@ -978,6 +1003,7 @@ export class Arena {
                 );
           c.drawImage(image, footX - (image.width >> 1), footY - image.height + 3);
         }
+        if (trap) this.drawSnare(footX, footY, trap.hp);
         if (big) {
           // Keep the bar clear of the tallest spine, even on an upward swing.
           const bar = art ? Math.min(y, footY - S / 2) - 13 : y;

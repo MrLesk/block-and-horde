@@ -379,12 +379,12 @@ export async function checkTouchActions(browser) {
     ]) {
       await page.setViewportSize({ width, height });
       await settle();
-      for (const selector of ["#action-head button", "#tool-wheel .tool"]) {
+      for (const selector of ["#action-head button", "#build-tabs button", "#tool-wheel .tool"]) {
         if (selector.startsWith("#tool-wheel")) await tap("#picker");
         const misses = await page.evaluate((selector) => {
           const failed = [];
           const buttons = [...document.querySelectorAll(selector)];
-          if (buttons.length !== (selector.startsWith("#tool-wheel") ? 6 : 4)) failed.push("missing targets");
+          if (buttons.length !== (selector.startsWith("#tool-wheel") ? 7 : selector.startsWith("#build-tabs") ? 3 : 4)) failed.push("missing targets");
           for (const slot of buttons) {
             const r = slot.getBoundingClientRect();
             if (r.width < 44 || r.height < 44) failed.push(slot.title + " too small");

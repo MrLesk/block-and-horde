@@ -623,6 +623,7 @@ test("a full player row keeps changed defenses and knockback in the same update"
     p.knockback.age = n;
     p.blastWalls = 2 - n;
     p.turrets = n;
+    p.snares = 3 - n;
     p.fortified = n;
     const row = playerRow(p, w.tick);
     const out = new Writer();
@@ -954,9 +955,9 @@ test("a teammate's changing pose does not restart the same protection timer whil
   }
 });
 
-test("a row delta carries changes in all 32 fields, including its highest bit", () => {
-  const before = Array(32).fill(0);
-  for (const fields of [[31], [0, 30, 31], [...before.keys()]]) {
+test("a row delta carries every field beyond the 32-bit boundary", () => {
+  const before = Array(52).fill(0);
+  for (const fields of [[31], [32], [51], [0, 30, 31, 32, 51], [...before.keys()]]) {
     const after = before.map((_, i) => fields.includes(i) ? i + 1 : 0);
     const rows = new Map([[8, before]]);
     const w = new Writer();

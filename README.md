@@ -134,16 +134,19 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.
 - **Minimap** — The gold triangle marks your position. Blue squares show allies, pink crosses show downed allies, red dots show zombies and white lines show barricades. The frame follows the part of the arena you see.
 - **Bird view** — Expand the minimap to see the whole arena, teammate names, health and recent actions. Your character stays in place and can take damage. You can only send map commands until you close it.
-- **Personal defenses** — Start with **16 barricades** and **12 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair a damaged defense, including a teammate’s. You can remove your own defenses and the starting walls. Only intact defenses return to your supply, up to the limit for that type.
+- **Personal defenses** — Start with **16 barricades**, **12 fortified walls** and **3 snares**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair a damaged wall or turret, including a teammate’s. You can remove your own defenses and the starting walls. Only intact defenses return to your supply, up to the limit for that type.
+- **Snares** — Place one in a zombie’s path. The first zombie to step on it cannot move or attack for 30 seconds. You can still shoot it. Killing it breaks the snare immediately. Otherwise the snare wears out and releases it. You can salvage an unused snare.
 - **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. Turrets only come from crates. Place them behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
 - **Armor** — Your first gold crate gives you **10 armor**. Your third raises the limit to **20**, and your sixth raises it to **30**. Every crate you collect refills your armor. Damage uses armor first. Your level lasts until the match ends.
-- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **a refill of each unlocked wall** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
+- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **a refill of each unlocked wall and snare** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops and eases off as you clear the area. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
 ### Controls
 
-Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets), or `M` for **Mark** (private markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+Press `F` for **Fight** (weapons), `B` for **Build** (buildings and salvage), or `M` for **Mark** (private markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+
+**Build** and the [Field Guide](https://blockandhorde.com/#guide/defenses/barricade) group buildings by what they do. **Defensive** covers the barricade and fortified wall. **Traps** includes the spike wall, blast wall and snare. **Offensive** includes the turret. Pick a building directly or use the wheel. **Salvage** stays separate.
 
 | Action | Desktop | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -154,9 +157,9 @@ Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets),
 | Swap guns in Fight | Tap Q | Tap the active Fight button | X |
 | Fire the grenade launcher | Aim at the landing spot. Hold left click to fire in sequence. | Tap the ground or aim and release the right stick | Position the marker with the right stick and hold RT |
 | Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
-| Build defenses | B, then 1–5. T selects a turret directly. | Tap Build, then choose a defense | Hold LT and select a defense |
+| Choose a building | B, then 1–6. T selects a turret and N selects a snare. | Tap Build, then choose a building | Hold LT and select a building |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
-| Salvage | X over a defense or Build 6 | Choose Salvage in Build and tap a defense | Choose Salvage in Build and press RT |
+| Salvage | X over a building or Build 7 | Choose Salvage in Build and tap a defense | Choose Salvage in Build and press RT |
 | Return to Fight | F from Build or Mark. B and Esc also work in Build. | Tap Fight | Release LT |
 | Expand or collapse the minimap | Click the minimap or press V. Esc also closes it. | Tap the minimap or the collapse button | View opens or closes it. B also closes it. |
 | Signal the team in bird view | Choose Attack (1) or Defend (2) and click a point. You can also use arrows and Enter. | Choose Attack or Defend and tap a point | LB for Attack, RB for Defend, left stick to aim, A to signal |
@@ -198,6 +201,7 @@ Everyone unlocks new slots together as waves are cleared. Guns and grenades star
 | Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 8. Get 1 per wave or crate. Deals 1 damage to each attacker per hit. |
 | Build `4` | Wave 4 | **Blast wall** | Carry 4. Get 1 per wave or crate. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
 | Build `5` or `T` | Wave 8 | **[Turret](https://blockandhorde.com/#guide/defenses/turret)** | 24 HP. Carry 2. Get 1 per gold crate only. Fires twice per second at the nearest visible zombie within 8 tiles. Each shot deals 1 damage and uses no player ammo. |
+| Build `6` or `N` | Start | **[Snare](https://blockandhorde.com/#guide/defenses/snare)** | Holds one zombie for up to 30 seconds. Carry 3. Get 1 per wave or gold crate. |
 
 ---
 
@@ -273,7 +277,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v37**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v38**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

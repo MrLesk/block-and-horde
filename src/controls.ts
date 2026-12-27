@@ -6,6 +6,7 @@ import {
   GRENADE,
   LAUNCHER,
   PISTOL,
+  SNARE,
   SNIPER,
   TURRET,
   cooldownStep,
@@ -31,7 +32,7 @@ import type { ActionBar } from "./action-bar.ts";
 
 type Point = { x: number; y: number };
 // Classic controls keep the original number keys for defenses.
-const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"], [LAUNCHER, "L"], [TURRET, "T"]]);
+const letters = new Map<number, string>([[FLAMETHROWER, "F"], [SNIPER, "R"], [LAUNCHER, "L"], [TURRET, "T"], [SNARE, "N"]]);
 const numberedSlots = toolbar.filter((slot) => !letters.has(slot));
 export const hotkey = (slot: number) =>
   letters.get(slot) ?? String((numberedSlots.findIndex((id) => id === slot) + 1) % 10);

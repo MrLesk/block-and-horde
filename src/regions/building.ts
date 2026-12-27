@@ -37,7 +37,7 @@ export class Construction {
     if (area === this.post.area) return this.apply(p, c);
     // Keep walls within building reach visible across borders. A repair
     // needs a spare of the wall on the tile, even with another tool selected.
-    const wall = this.game.barriers[tile(x, y)];
+    const wall = this.game.structureAt(tile(x, y));
     const kind = wall?.kind ?? (isStructure(c.slot) ? c.slot : BARRICADE);
     const stock = equipment[kind].stock;
     const reserved = c.action !== 2 && p[stock] > 0 ? kind : 0;
@@ -46,7 +46,7 @@ export class Construction {
   }
   start(who: number, x: number, y: number, reserved: Structure | 0, c: Command) {
     const p: Builder = {
-      id: who, x, y, built: 0, barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0,
+      id: who, x, y, built: 0, barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0, snares: 0,
     };
     if (reserved) p[equipment[reserved].stock] = 1;
     this.apply(p, c);

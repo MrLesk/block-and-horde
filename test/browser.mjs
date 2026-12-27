@@ -18,6 +18,7 @@ import {
   COLS,
   CX,
   FORTIFIED,
+  SNARE,
   S,
   SPIKES,
   coord,
@@ -222,6 +223,8 @@ try {
   await selected(a, "Barricade", defenseLeft(BARRICADE));
   await a.mouse.wheel(0, 100);
   await selected(a, "Fortified wall", defenseLeft(FORTIFIED));
+  await a.mouse.wheel(0, 100);
+  await selected(a, "Snare", defenseLeft(SNARE));
   await a.mouse.wheel(0, 100);
   await selected(a, "Salvage", "Recover");
   await a.mouse.wheel(0, 100);

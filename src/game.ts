@@ -78,7 +78,8 @@ export const PISTOL = 0,
   FLAMETHROWER = 10,
   SNIPER = 11,
   TURRET = 12,
-  LAUNCHER = 13;
+  LAUNCHER = 13,
+  SNARE = 14;
 // "after" counts completed waves. The next wave starts on the last kill.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
@@ -266,6 +267,16 @@ export const equipment = [
     crate: 2,
     shared: 0,
   },
+  {
+    name: "Snare",
+    icon: "snare",
+    after: 0,
+    tip: "Holds one zombie for 30s. Killing it breaks the snare",
+    stock: "snares",
+    capacity: 3,
+    refill: 1,
+    hp: 30 * HZ,
+  },
 ] as const;
 export const supplies = equipment.filter((item) => "stock" in item);
 const ammoSupplies = supplies.filter((item) => "shared" in item);
@@ -291,7 +302,7 @@ export function hitLimit(gun: Gun) {
   const item = equipment[gun];
   return "maxHits" in item ? item.maxHits : 1;
 }
-export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL, TURRET] as const;
+export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL, TURRET, SNARE] as const;
 export type Structure = (typeof defenseSlots)[number];
 export function returnDefense(p: Builder, kind: Structure) {
   const { stock, capacity } = equipment[kind];
@@ -491,6 +502,7 @@ export type Player = {
   spikes: number;
   blastWalls: number;
   turrets: number;
+  snares: number;
   packs: number;
   rapid?: number;
 };
@@ -710,6 +722,9 @@ export class Game {
   // Derived state is rebuilt on admission and resync. Nothing here travels on the wire.
   crowd = new Int32Array(COLS * ROWS);
   barriers: Array<Wall | undefined> = new Array(COLS * ROWS);
+  // Snares occupy a building tile but never block paths or shots. The crowd
+  // already permits only one zombie per tile, even after a resync.
+  protected snares = new Map<number, Wall>();
   distance = new Uint16Array(COLS * ROWS);
   private goal = new Uint16Array(COLS * ROWS);
   private detour = new Uint16Array(COLS * ROWS);
@@ -763,22 +778,41 @@ export class Game {
     this.events = events;
     this.crowd.fill(0);
     this.barriers.fill(undefined);
+    this.snares.clear();
     this.indexed = false;
     this.detourRoutes = undefined;
     this.sources = "";
     for (const z of w.zombies) occupy(this.crowd, z);
-    for (const wall of w.walls) this.barriers[wallCell(wall)] = wall;
+    for (const wall of w.walls) this.indexWall(wall);
   }
   random(n: number) {
     this.w.seed = (Math.imul(this.w.seed, 1664525) + 1013904223) >>> 0;
     return Math.floor((this.w.seed / 4294967296) * n);
   }
   indexWall(wall: Wall, present = true) {
-    this.sources = "";
     const i = wallCell(wall);
+    if (wall.kind === SNARE) {
+      if (present) this.snares.set(i, wall);
+      else this.snares.delete(i);
+      return;
+    }
+    this.sources = "";
     this.barriers[i] = present ? wall : undefined;
     // Only the eight neighbors can step onto or diagonally past a changed cell.
     if (this.detourRoutes) for (const dir of dirs) this.detourRoutes.update(i + dir, this.barriers);
+  }
+  structureAt(i: number) {
+    return this.barriers[i] ?? this.snares.get(i);
+  }
+  snareFor(z: Zombie) {
+    if (!this.snares.size) return;
+    const i = idx(z.x, z.y);
+    if (z.kind !== COLOSSUS) return this.snares.get(i);
+    // A Colossus covers four tiles. Use just one snare at a time.
+    for (const offset of wideCells) {
+      const trap = this.snares.get(i + offset);
+      if (trap) return trap;
+    }
   }
   place(x: number, y: number, kind: Structure = BARRICADE, who = 0) {
     const wall = { x, y, kind, hp: equipment[kind].hp, pressure: 0, who, fuse: 0 };
@@ -861,6 +895,7 @@ export class Game {
       spikes: equipment[SPIKES].capacity,
       blastWalls: equipment[BLAST_WALL].capacity,
       turrets: equipment[TURRET].initial,
+      snares: equipment[SNARE].capacity,
       packs: w.packs,
     });
     if (w.players.length > w.peak) {
@@ -950,7 +985,7 @@ export class Game {
       inMap(x, y) &&
       !isEntrance(x, y) &&
       !terrain[i] &&
-      !this.barriers[i] &&
+      !this.structureAt(i) &&
       !this.crowd[i] &&
       !this.w.crates.some((b) => grid(b.x) === x && grid(b.y) === y) &&
       !this.occupiedByPlayer(x, y)
@@ -963,11 +998,12 @@ export class Game {
     const plan: Plan = { x, y, kind };
     if (equipment[kind].after > cleared(this.w)) return { ...plan, error: "Still locked" };
     if (!canReachBlock(p.x, p.y, x, y)) return { ...plan, error: "Out of reach" };
-    const existing = this.barriers[idx(x, y)];
+    const existing = this.structureAt(idx(x, y));
     if (existing) {
       plan.existing = existing;
       plan.kind = existing.kind;
       if (existing.fuse) return { ...plan, error: "Already triggered" };
+      if (existing.kind === SNARE && this.crowd[idx(x, y)] > 0) return { ...plan, error: "Snare occupied" };
       const item = equipment[existing.kind];
       if (c.action === 2) {
         if (existing.who && existing.who !== p.id) plan.error = "Only the builder can salvage";
@@ -1369,7 +1405,7 @@ export class Game {
     if ("health" in z) return this.hitPlayer(z, equipment[gun].damage);
     const w = this.w;
     this.damageZombie(z, equipment[gun].damage, p);
-    if (z.hp > 0 && !variants[z.kind].heavy) {
+    if (z.hp > 0 && !variants[z.kind].heavy && !this.snareFor(z)) {
       const nx = z.x + Math.round(ux),
         ny = z.y + Math.round(uy),
         ni = idx(nx, ny);
@@ -1413,6 +1449,8 @@ export class Game {
       zombie: z.id,
     });
     if (z.hp > 0) return;
+    const trap = this.snareFor(z);
+    if (trap) this.pressure(trap, trap.hp, burst);
     occupy(this.crowd, z, 0);
     if (z.kind === BLOATER) this.bursts.push({ who: credit ?? 0, tx: x, ty: y });
     if (this.indexed) this.byTile[idx(z.x, z.y)] = undefined;
@@ -1557,7 +1595,7 @@ export class Game {
     // Blast walls always light their fuse, even with friendly fire off.
     for (let i = w.walls.length - 1; i >= 0; i--) {
       const wall = w.walls[i];
-      if (wall.fuse || (!friendlyFire && wall.kind !== BLAST_WALL)) continue;
+      if (wall.fuse || wall.kind === SNARE || (!friendlyFire && wall.kind !== BLAST_WALL)) continue;
       const d2 = (coord(wall.x) - x) ** 2 + (coord(wall.y) - y) ** 2;
       if (d2 <= radius ** 2) this.pressure(wall, d2 <= (2 * S) ** 2 ? wallDamage : wallDamage / 2, hit);
     }
@@ -1640,7 +1678,9 @@ export class Game {
     if (this.sources === key) return;
     this.sources = key;
     this.flood(targets, this.distance, directRoutes);
-    this.distantWalls = this.w.walls.some((wall) => this.distance[idx(wall.x, wall.y)] > CAMP_RADIUS);
+    this.distantWalls = this.w.walls.some(
+      (wall) => wall.kind !== SNARE && this.distance[idx(wall.x, wall.y)] > CAMP_RADIUS,
+    );
     if (this.distantWalls) {
       this.detourRoutes ??= new Routes(this.barriers);
       this.flood(targets, this.detour, this.detourRoutes);
@@ -1812,7 +1852,7 @@ export class Game {
       const id = this.crowd[step + offset];
       if (!id) continue;
       const small = this.w.zombies.find((z) => z.id === id);
-      if (!small || small.kind === COLOSSUS || !small.hp) return;
+      if (!small || small.kind === COLOSSUS || !small.hp || this.snareFor(small)) return;
       list.push(small);
     }
     return list;
@@ -1884,7 +1924,7 @@ export class Game {
     if (stride) return;
     for (let i = this.w.walls.length - 1; i >= 0; i--) {
       const wall = this.w.walls[i];
-      if (!inSlam(at, coord(wall.x), coord(wall.y), terrain)) continue;
+      if (wall.kind === SNARE || !inSlam(at, coord(wall.x), coord(wall.y), terrain)) continue;
       this.pressure(wall, charge.force);
     }
   }
@@ -1958,6 +1998,10 @@ export class Game {
     // impact so the last stride also crosses into its destination area.
     this.giantStep(z, step);
     if (idx(z.x, z.y) !== step) return this.crash(z, step, "crowd");
+    if (this.snareFor(z)) {
+      delete z.charge;
+      return;
+    }
     if (step === lane.target) return this.crash(z, step, lane.wall ? "wall" : "distance");
     this.groundHit(step, z.id, stride);
     z.charge = { ...lane, phase: "rush", ...(pierced && { pierced }) };
@@ -2022,8 +2066,16 @@ export class Game {
       const i = idx(z.x, z.y),
         type = variants[z.kind];
       if (z.hp <= 0) continue;
-      if (!targets.length && !z.charge) continue;
       if (z.hit) z.hit--;
+      const trap = this.snareFor(z);
+      if (trap) {
+        // One health per occupied tick, independent of movement or attack speed.
+        // Breakage releases the survivor on its next turn.
+        if (z.charge) delete z.charge;
+        this.pressure(trap, 1);
+        continue;
+      }
+      if (!targets.length && !z.charge) continue;
       if (--z.delay > 0) continue;
       z.delay = type.stepTicks;
       const proposed = replay ? replay[n++] : live?.pick(z);
@@ -2298,6 +2350,7 @@ export function checksum(w: World) {
     add(p.spikes);
     add(p.blastWalls);
     add(p.turrets);
+    add(p.snares);
     add(p.packs);
     if (p.rapid !== undefined) add(p.rapid);
   }

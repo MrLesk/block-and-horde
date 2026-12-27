@@ -3293,6 +3293,42 @@ html:not(.playing) #hud #minimap-frame {
   outline: 2px solid white;
   outline-offset: -2px;
 }
+#field tbody .category-row {
+  cursor: default;
+  background: none;
+}
+#field .category-row th {
+  height: 20px;
+  border: none;
+  font-size: 17px;
+  color: #bfb4cf;
+}
+#field .build-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font: 20px/1 Jersey;
+}
+#field .build-heading .icon {
+  width: 15px;
+  height: 15px;
+}
+#field .build-heading::before,
+#field .build-heading::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.4;
+}
+#field .build-heading::before {
+  flex: 0 0 8px;
+}
+#field table:has(.category-row) {
+  border-spacing: 0 4px;
+  margin-top: -4px;
+}
 #field tbody td,
 #field tbody th {
   height: clamp(51px, 7.3vh, 64px);

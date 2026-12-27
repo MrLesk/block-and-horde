@@ -229,7 +229,7 @@ export class ArenaShards {
     const mine = job(base, map);
     const moves: number[] = [];
     for (const z of w.zombies) {
-      if (z.delay < PERIOD || z.delay >= 2 * PERIOD) continue;
+      if (z.delay < PERIOD || z.delay >= 2 * PERIOD || game.snareFor(z)) continue;
       const owner = ownerAt(map, cellAddress(z.x, z.y));
       if (!owner) continue;
       if (peer.host) {

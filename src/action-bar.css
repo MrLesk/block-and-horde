@@ -16,6 +16,24 @@
   --accent: #cea1ff;
   --well: #55407d;
 }
+[data-category="Defensive"] {
+  --accent: #78f3b4;
+  --well: #205b52;
+}
+[data-category="Traps"] {
+  --accent: #ffcb60;
+  --well: #624322;
+}
+[data-category="Offensive"] {
+  --accent: #ff9382;
+  --well: #66343b;
+}
+#slots #defenses button[data-category] {
+  border-bottom-color: var(--accent);
+}
+#slots:has(#defenses [aria-pressed="true"]) #resource {
+  font: 15px/1 Jersey;
+}
 .grouped #dock {
   display: contents;
 }
@@ -106,7 +124,8 @@
   height: 100%;
   padding-right: 5px;
 }
-#picker > .tool-image {
+#picker > .tool-image,
+#picker > .build-category {
   display: none;
 }
 #picker > .icon {
@@ -213,23 +232,107 @@
 [data-tool="0"] .tool-count {
   font: bold 20px/0.8 sans-serif;
 }
+/* Filter only the visible row. Shortcuts and the wheel keep every slot. */
+#build-tabs {
+  display: none;
+  width: 100%;
+  gap: 5px;
+  flex: none;
+}
+#hud.grouped[data-group="Build"]:not(.picking) {
+  --bar-height: 174px;
+}
+#hud[data-group="Build"]:not(.picking) #build-tabs {
+  display: flex;
+}
+#build-tabs button {
+  position: relative;
+  height: 34px;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 21px;
+  background: #333248;
+  border: 2px solid #504e68;
+  box-shadow: inset 0 2px #454359, inset 0 -3px #272539;
+}
+#build-tabs button:hover {
+  border-color: var(--accent);
+}
+#build-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 2px #ffffff72, inset 0 -4px #100f1c55;
+}
+#build-tabs .icon {
+  width: 17px;
+  height: 17px;
+  color: inherit;
+}
+#build-tabs .tab-lock {
+  display: flex;
+}
+#build-tabs .lock {
+  width: 13px;
+  height: 13px;
+}
+[data-group="Build"] #action-row {
+  display: flex;
+  gap: 6px;
+  min-height: 0;
+  margin-top: -2px;
+}
+[data-group="Build"] #action-row .tool {
+  display: grid;
+  grid-template: "art label" 1fr "art stat" 1fr / auto minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  gap: 1px 9px;
+  padding: 4px 4px 4px 30px;
+  text-align: left;
+}
 [data-group="Build"] #action-row .tool-image {
-  width: 36px;
-  height: 36px;
-  margin-top: -17px;
+  grid-area: art;
+  width: 46px;
+  height: 46px;
 }
 [data-group="Build"] #action-row .tool-label {
-  position: absolute;
-  bottom: 5px;
-  font-size: 21px;
+  grid-area: label;
+  align-self: end;
+  font: 24px/1 Jersey;
+}
+[data-group="Build"] #action-row small {
+  grid-area: stat;
+  align-self: start;
+  color: #c8bfd6;
+  font: 18px/1 Jersey;
 }
 [data-group="Build"] #action-row :is(.tool-count, .lock) {
   bottom: auto;
   top: 5px;
 }
-[data-group="Build"] #action-row .tool:nth-child(3),
+[data-group="Build"] .tool.locked :is(.tool-image, .tool-label, kbd) {
+  opacity: 0.66;
+}
 [data-group="Build"] #action-row [data-tool="Salvage"] {
-  margin-left: 5px;
+  display: flex;
+  flex: 0 0 94px;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+  margin-left: 4px;
+  --accent: #ff9587;
+  --well: #60303c;
+}
+[data-group="Build"] #action-row [data-tool="Salvage"] .tool-image {
+  width: 30px;
+  height: 30px;
+}
+[data-group="Build"] #action-row [data-tool="Salvage"] .tool-label {
+  align-self: center;
+  font-size: 19px;
 }
 [data-tool="Salvage"] .tool-image,
 [data-tool="Danger"] .icon {
@@ -300,10 +403,10 @@
 #hud.picking:not([data-input="touch"]) {
   --bar-height: 62px;
 }
-#hud.grouped :is(#equipment, #tool-wheel) button:focus-visible {
+#hud.grouped :is(#equipment, #build-tabs, #tool-wheel) button:focus-visible {
   outline-offset: -3px;
 }
-#hud.grouped #equipment button:active {
+#hud.grouped :is(#equipment, #build-tabs) button:active {
   transform: none;
 }
 
@@ -337,8 +440,12 @@
   height: 68%;
 }
 #tool-wheel kbd,
-#tool-wheel .tool-label {
+#tool-wheel .tool-label,
+#tool-wheel .tool small {
   display: none;
+}
+#tool-wheel .tool[data-category]:not([data-category=""]) {
+  border-bottom-color: var(--accent);
 }
 #tool-wheel .tool-count {
   font-size: 17px;
@@ -365,6 +472,7 @@
 }
 #tool-wheel .hub {
   position: absolute;
+  z-index: 1;
   inset: 28%;
   display: flex;
   align-items: center;
@@ -380,6 +488,16 @@
 .hub small {
   font: clamp(9px, var(--diameter) * 0.036, 13px)/1 Silk;
   color: var(--accent);
+}
+.hub small:has(.icon) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: clamp(16px, var(--diameter) * 0.068, 22px)/1 Jersey;
+}
+.hub small .icon {
+  width: 0.77em;
+  height: 0.77em;
 }
 .hub span {
   font-size: max(15px, 0.78em);
@@ -443,6 +561,12 @@
   #action-row {
     gap: 3px;
   }
+  [data-group="Build"] #action-row {
+    gap: 5px;
+  }
+  #build-tabs button {
+    font-size: 19px;
+  }
   #picker #item {
     font-size: 21px;
   }
@@ -460,8 +584,22 @@
   #action-row .tool-count {
     font-size: 17px;
   }
+  [data-group="Build"] #action-row .tool {
+    padding-left: 23px;
+    gap: 2px 3px;
+  }
   [data-group="Build"] #action-row .tool-label {
-    font-size: 17px;
+    font-size: 20px;
+  }
+  [data-group="Build"] #action-row .tool-image {
+    width: 34px;
+    height: 34px;
+  }
+  [data-group="Build"] #action-row small {
+    font-size: 16px;
+  }
+  [data-group="Build"] #action-row [data-tool="Salvage"] {
+    flex-basis: 76px;
   }
   #hud #action-hints {
     gap: 9px;
@@ -504,31 +642,49 @@
     width: 28px;
     height: 28px;
   }
-  [data-group="Build"] #action-row .tool-label {
-    font-size: 15px;
-    white-space: normal;
-    bottom: 3px;
-    line-height: 0.9;
-  }
   [data-group="Build"] #action-row .tool {
-    margin-left: 0 !important;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
   }
-  [data-group="Build"] #action-row .tool-image {
-    width: 24px;
-    height: 24px;
-    margin-top: -7px;
+  [data-group="Build"] #action-row .tool-label {
+    font-size: 18px;
+    align-self: center;
+  }
+  [data-group="Build"] #action-row small {
+    display: none;
+  }
+  [data-group="Build"] #action-row [data-tool="Salvage"] {
+    flex-basis: 66px;
+    margin-left: 0;
+  }
+  #build-tabs button {
+    gap: 3px;
+    font-size: 18px;
   }
   [data-group="Map"] #action-row .tool {
     flex-direction: column;
     font-size: 19px;
   }
 }
-@media (max-width: 380px) {
-  .grouped #action-groups button kbd {
+@media (max-width: 420px) {
+  .grouped #action-groups button kbd,
+  #equipment #build-tabs button:has(.tab-lock:not([hidden])) > .icon {
     display: none;
   }
-  [data-group="Build"] #action-row .tool-label {
-    font-size: 12px;
+  [data-group="Build"] #action-row {
+    gap: 3px;
+  }
+  [data-group="Build"] #action-row .tool-label,
+  [data-group="Build"] #action-row [data-tool="Salvage"] .tool-label {
+    font-size: 16px;
+  }
+  [data-group="Build"] #action-row .tool-image,
+  [data-group="Build"] #action-row [data-tool="Salvage"] .tool-image {
+    width: 26px;
+    height: 26px;
+    margin-top: 13px;
   }
 }
 @media (max-height: 570px) and (min-width: 561px) {
@@ -543,6 +699,13 @@
   #action-head {
     height: 29px;
   }
+  #hud.grouped[data-group="Build"]:not(.picking) {
+    --bar-height: 129px;
+  }
+  #build-tabs button {
+    height: 28px;
+    font-size: 18px;
+  }
   #action-groups button {
     font-size: 21px;
   }
@@ -551,12 +714,18 @@
     height: 33px;
   }
   [data-group="Build"] #action-row .tool-image {
-    width: 28px;
-    height: 28px;
+    width: 33px;
+    height: 33px;
   }
   [data-group="Build"] #action-row .tool-label {
-    font-size: 17px;
-    bottom: 3px;
+    font-size: 19px;
+  }
+  [data-group="Build"] #action-row small {
+    font-size: 16px;
+  }
+  [data-group="Build"] #action-row [data-tool="Salvage"] .tool-image {
+    width: 22px;
+    height: 22px;
   }
   #hud #action-hints {
     display: none;
@@ -567,6 +736,38 @@
   --bar-bottom: max(9px, env(safe-area-inset-bottom));
   --bar-height: 76px;
   --item-width: 46%;
+}
+#hud.grouped[data-group="Build"][data-input="touch"]:not(.picking) {
+  --bar-height: 76px;
+}
+/* Keep both sticks and the arrows in place. Aiming, alerts and unlocks
+   temporarily replace the three category buttons with their feedback. */
+#hud[data-input="touch"][data-group="Build"] #hint.build-idle,
+#hud[data-input="touch"][data-group="Build"] #dock:not(:has(.build-idle)) #build-tabs,
+#hud.grouped[data-input="touch"].down #dock #build-tabs {
+  display: none;
+}
+#hud[data-input="touch"] #build-tabs {
+  grid-area: 1 / 1;
+  pointer-events: auto;
+  gap: 3px;
+  align-self: center;
+}
+#hud[data-input="touch"] #build-tabs button {
+  height: 44px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: clamp(13px, 3.95vw, 16px);
+  box-shadow: inset 0 2px #ffffff30, inset 0 -3px #100f1c55, 0 0 0 2px var(--ink);
+}
+#hud[data-input="touch"] #build-tabs .tab-lock {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+}
+#hud[data-input="touch"] #build-tabs .lock {
+  width: 9px;
+  height: 9px;
 }
 /* The top row shares the tabs' and item's inner edges. Hints and unlocks
    use the left column, leaving the arrows and both sticks in place. */
@@ -677,6 +878,34 @@
 }
 [data-input="touch"] #picker #amount {
   font-size: 19px;
+}
+[data-input="touch"] #picker:has(.build-category:not(:empty)) {
+  padding-block: 0;
+  grid-template-rows: 15px 1fr 19px;
+}
+[data-input="touch"] #picker .build-category:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  grid-column: 2 / 4;
+  font-size: 15px;
+  color: var(--accent);
+}
+[data-input="touch"] #picker .build-category .icon {
+  width: 11px;
+  height: 11px;
+}
+[data-input="touch"] #picker:has(.build-category:not(:empty)) .tool-image {
+  grid-row: 1 / -1;
+}
+[data-input="touch"] #picker .build-category:not(:empty) + #item {
+  color: var(--paper);
+}
+[data-input="touch"] #picker:has(.build-category:not(:empty)) > .icon {
+  grid-row: 3;
+  justify-self: end;
+  width: 19px;
+  height: 19px;
 }
 #hud[data-input="touch"].picking #attack {
   visibility: hidden;

@@ -45,6 +45,7 @@ const fields = {
     spikes: 0,
     blastWalls: 0,
     turrets: 0,
+    snares: 0,
     packs: 0,
     rapid: 0,
     lastBite: 0,
