@@ -274,6 +274,27 @@ h1 {
 .home-links .skull {
   color: var(--gold);
 }
+.game-version {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  color: #b6a9bf;
+  font: 12px/1 Silk, monospace;
+  text-shadow: 0 1px var(--ink), 0 0 3px var(--ink);
+  pointer-events: none;
+}
+#cover .game-version {
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+}
+@media (max-height: 570px) and (min-aspect-ratio: 4/5) {
+  #cover .game-version {
+    top: calc(max(9px, env(safe-area-inset-top)) + 48px);
+    left: auto;
+    right: max(16px, env(safe-area-inset-right));
+  }
+}
+#home[hidden] ~ .game-version,
 #home[hidden] ~ .story-links {
   display: none;
 }
@@ -1122,6 +1143,9 @@ kbd {
   max-width: 44%;
 }
 @media (max-aspect-ratio: 4/5) {
+  #stage:has(#toast:not([hidden])) #cover .game-version {
+    display: none;
+  }
   #stage:has(#home:not([hidden])) #toast {
     left: max(10px, env(safe-area-inset-left));
     top: max(10px, env(safe-area-inset-top));

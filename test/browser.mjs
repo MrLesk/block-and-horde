@@ -9,6 +9,7 @@ import { checkCrowns } from "./crowns.mjs";
 import { desktopRows } from "./build-rows.mjs";
 import { crowd } from "./crowd.mjs";
 import { badges } from "../src/connection.ts";
+import { GAME_VERSION } from "../src/version.ts";
 import {
   BARRICADE,
   BAZOOKA,
@@ -50,6 +51,7 @@ const click = (p, action) =>
     .first()
     .click();
 const view = (p, name) => p.waitForFunction((label) => window.lab.view === label, name);
+const versions = (p) => p.locator(".game-version:visible").allTextContents();
 const exitLabel = (p) => p.locator('#panel [data-act="home"]').textContent();
 const hp = (p) => p.evaluate(() => lab.game.w.players[0].health);
 async function same(a, b) {
@@ -60,10 +62,13 @@ async function same(a, b) {
 try {
   const file = await tab(build);
   assert.equal(await file.evaluate(() => typeof window.lab), "undefined");
+  assert.deepEqual(await versions(file), ["v" + GAME_VERSION]);
   await click(file, "help");
+  assert.deepEqual(await versions(file), []);
   await click(file, "back");
   await click(file, "solo");
   await file.locator("#arena").waitFor({ state: "visible" });
+  assert.deepEqual(await versions(file), []);
   assert.equal(await file.locator("#item").textContent(), "Pistol");
   assert.equal(await file.locator("#amount").textContent(), "∞");
   await file.locator("#notice small").waitFor();
@@ -95,7 +100,9 @@ try {
     "paused",
   );
   assert.equal(await exitLabel(file), "Back to menu");
+  assert.deepEqual(await versions(file), ["v" + GAME_VERSION]);
   await click(file, "home");
+  assert.deepEqual(await versions(file), ["v" + GAME_VERSION]);
   await click(file, "coop");
   await click(file, "host");
   await file.locator("#invite").waitFor();
@@ -396,6 +403,7 @@ try {
   await a.keyboard.press("Escape");
   await view(b, "waiting");
   await same(a, b);
+  assert.deepEqual(await versions(b), ["v" + GAME_VERSION]);
   assert.equal(await exitLabel(a), "Leave game");
   assert.equal(await exitLabel(b), "Leave game");
   assert.equal(await a.evaluate(() => lab.room.peers.get(2).channel.readyState), "open");

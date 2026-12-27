@@ -65,6 +65,7 @@ import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
+import { GAME_VERSION } from "./version.ts";
 import * as sound from "./audio.ts";
 
 declare const __TEST__: boolean;
@@ -362,6 +363,7 @@ const link = (act: string, label: string) =>
   '<button class="link" data-act="' + act + '">' + label + "</button>";
 const close = (act: string) =>
   '<button class="square" aria-label="Close" data-act="' + act + '">' + icon("close") + "</button>";
+const versionLabel = '<small class="game-version">v' + GAME_VERSION + "</small>";
 function homeLink() {
   if (!room || game?.w.over) return link("home", "Back to menu");
   if (!room.host || (!room.local && roster.length > 1)) return link("home", "Leave game");
@@ -418,7 +420,8 @@ function modal(layer: string, title: string, content: string) {
     el("panel").insertAdjacentHTML(
       "beforeend",
       '<button data-act="friendly" role="switch" aria-label="Friendly fire, including self-damage and blast damage to walls"><span>Friendly fire <small>Blasts hit you and walls</small></span><b></b></button>' +
-        mix(nameField()),
+        mix(nameField()) +
+        versionLabel,
     );
     friendlySwitch();
   }
@@ -2422,6 +2425,7 @@ window.addEventListener("pageshow", (event) => {
 decorate();
 marque();
 embers();
+el("home").insertAdjacentHTML("afterend", versionLabel);
 audioButtons();
 el("screen").hidden = __OPENGAME__ || !document.fullscreenEnabled;
 show("home");

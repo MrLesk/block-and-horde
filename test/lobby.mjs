@@ -71,6 +71,7 @@ try {
   await host.waitForFunction(() => lab.room.paths.size === 2);
   assert.deepEqual(await fighters(host), ids);
   assert.equal(await host.evaluate(() => lab.room.unready.size), 0);
+  assert.equal(await host.evaluate(() => lab.room.departures.snapshot().length), 0);
   console.log("PASS leaving the joining screen keeps the match unchanged");
 
   const spectator = await open(invite);
