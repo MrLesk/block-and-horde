@@ -26,7 +26,7 @@
     <td align="center" width="33%">
       <img src="docs/article/build.png" alt="Three players building barricades at the crossroads" width="100%" /><br />
       <strong>1. Fortify the crossroads</strong><br />
-      <sub>15 seconds to place walls before wave 1 hits.</sub>
+      <sub>Build while the horde walks in from the edges of the map.</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/article/siege.png" alt="Players fighting a surrounding zombie siege with blasts and a gold crate" width="100%" /><br />
@@ -129,15 +129,16 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 ### Core rules
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
-- **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
+- **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
+- **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking in from the map edges. Use the approach to build barricades and repair your camp.
 - **Personal defenses** — Start with **24 barricades** and **6 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
-- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
+- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **one wave’s refill of each unlocked defense** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
-- **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
+- **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops and eases off as you clear the area. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
 ### Controls
 
-Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a spot. Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+Press `F` for **Fight** (weapons), `B` for **Build** (walls and traps), or `M` for **Map** (markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
 
 | Action | Desktop | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -150,7 +151,7 @@ Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a 
 | Build walls and traps | B, then 1–4 | Tap Build, then choose a defense | Hold LT and select a defense |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
 | Salvage | X over a wall or Build 5 | Choose Salvage in Build and tap a wall | Choose Salvage in Build and press RT |
-| Return to Fight | B or Esc | Tap Fight | Release LT |
+| Return to Fight | F from Build or Map. B and Esc also work in Build. | Tap Fight | Release LT |
 | Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
 | Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
 
@@ -179,18 +180,18 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | `4` | Wave 1 | **Shotgun** | Wide 7-pellet spread (1 dmg/pellet) at close range. Starts 20, +10/wave, +10 crate (+1 team). |
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
-| `7` / `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
+| `7` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
-| Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave and 1 every 10 kills. |
-| Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave. |
-| Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 4. Get 1 per wave. Deals 1 damage to each attacker per hit. |
-| Build `4` | Wave 4 | **Blast wall** | Carry 2. Get 1 per wave. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
+| Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave or crate and 1 every 10 kills. |
+| Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave or crate. |
+| Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 4. Get 1 per wave or crate. Deals 1 damage to each attacker per hit. |
+| Build `4` | Wave 4 | **Blast wall** | Carry 2. Get 1 per wave or crate. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
 
 ---
 
 ## Zombie waves
 
-Every zombie type keeps fixed stats for the entire run; only the mix and crowd size escalate. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
+Zombies enter from all four map edges. They keep their normal speed the entire way. The outermost row stays clear of defenses. You can build one tile in. If the edge is full, the rest wait for a free spot. Each type keeps its stats throughout the run. Wave 1 starts with **38 Walkers per player**. Late joiners increase remaining wave pressure immediately; departures ease the next wave.
 
 | | Zombie | Wave | HP | Bite | Wall dmg | Speed (tiles/s) | Crate % | Behavior |
 | :---: | --- | :---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -211,14 +212,16 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 
 ## Leaderboards
 
-- **Match leaderboard (`This game`):** Pause as host to show the live match table to everyone (at game over each peer keeps its copy until a new match or menu). Sort by name, kills, blocks placed, or crates collected, and use **You** to jump straight to your row. A **gold crown** marks the host, a **mint crown** marks an area coordinator, and a **gold crown with a mint center** marks both.
-- **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. The game skips opening build time, debug rooms, and local files. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.
+- **Match leaderboard (`This game`)** — Pause as host to show the table to everyone. Players who leave keep their scores and get a **Left** label. The table stays available at game over until you start a new match or return to the menu. Sort by name, kills, blocks placed, or crates collected, and use **You** to jump straight to your row. A **gold crown** marks the host, a **mint crown** marks an area coordinator, and a **gold crown with a mint center** marks both.
+- **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. Debug rooms and local files do not submit scores. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.
 
 ---
 
 ## Co-op & Connection Markers
 
 Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link, a 6-character code, or a scannable QR code. Set an optional display name of up to 20 characters in the lobby or pause menu. On OpenGame, you can also edit your name on the title screen. Only the host’s name appears on the public leaderboard.
+
+Choose **Mark as ready** to let the host know you’re ready. The host can start at any time. Ready guests enter together. If the game has already started, choose **Join** to enter right away. You can also return to the main menu from the lobby.
 
 Your own marker is gold. Teammates display a live WebRTC connection indicator (hover in crowded rooms to inspect names and ping):
 
@@ -258,7 +261,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v26**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v29**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

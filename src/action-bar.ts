@@ -1,15 +1,5 @@
 import type { Controls } from "./controls.ts";
-import {
-  equipment,
-  isStructure,
-  GRENADE,
-  PISTOL,
-  FLAMETHROWER,
-  SNIPER,
-  type Slot,
-  type Gun,
-  type Player,
-} from "./game.ts";
+import { equipment, isStructure, GRENADE, PISTOL, SNIPER, type Slot, type Gun, type Player } from "./game.ts";
 import { icon } from "./art.ts";
 import { unlock, select } from "./audio.ts";
 import { GamepadInput } from "./gamepad.ts";
@@ -32,6 +22,8 @@ import {
 const el = (id: string) => document.getElementById(id)!;
 const key = (name: string) => (name ? "<kbd>" + name + "</kbd>" : "");
 const hint = (name: string, action: string) => "<span>" + key(name) + action + "</span>";
+const groupKeys = { Fight: "F", Build: "B", Map: "M" };
+const padKeys = { Fight: "", Build: "LT", Map: "Y" };
 
 // One action model drives number keys, mouse wheel, buttons and both sticks.
 // A map action is temporary. It never replaces the underlying slot or gun.
@@ -92,6 +84,7 @@ export class ActionBar {
       const button = this.button(() => this.activate(group));
       button.dataset.group = group;
       button.setAttribute("aria-label", group);
+      button.setAttribute("aria-keyshortcuts", groupKeys[group]);
       el("action-groups").append(button);
       this.tabs.push(button);
     }
@@ -253,11 +246,14 @@ export class ActionBar {
       if (tool !== undefined) this.choose(tool);
     } else {
       switch (code) {
-        case "KeyM":
-          this.toggleMap();
+        case "KeyF":
+          if (this.group !== "Fight") this.fight();
           break;
         case "KeyB":
-          this.group === "Build" ? this.fight() : this.build();
+          this.activate("Build");
+          break;
+        case "KeyM":
+          this.toggleMap();
           break;
         case "KeyQ":
           this.wheel.pressQ();
@@ -266,10 +262,8 @@ export class ActionBar {
         case "BracketRight":
           this.cycle(code === "BracketLeft" ? -1 : 1);
           break;
-        // Preserve the two existing direct shortcuts without reserving any new letters.
-        case "KeyF":
         case "KeyR":
-          this.choose(code === "KeyF" ? FLAMETHROWER : SNIPER);
+          this.choose(SNIPER);
           break;
         default:
           return !!this.marking && ["Space", "KeyG", "KeyX"].includes(code);
@@ -330,22 +324,7 @@ export class ActionBar {
     }
     this.tabs.forEach((tab, i) => {
       const name = groups[i];
-      const back = name === (c.build ? "Build" : "Fight");
-      const hot = pad
-        ? name === "Build"
-          ? "LT"
-          : name === "Map"
-            ? "Y"
-            : ""
-        : this.marking
-          ? back
-            ? "Esc"
-            : ""
-          : name === "Map"
-            ? "M"
-            : name !== group
-              ? "B"
-              : "";
+      const hot = pad ? padKeys[name] : groupKeys[name];
       tab.innerHTML = groupIcon[name] + name + (touch ? "" : key(hot)) + lookupGuard;
       tab.setAttribute("aria-pressed", String(name === group));
       tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
@@ -370,7 +349,7 @@ export class ActionBar {
       b.setAttribute("aria-label", name + lockedHint);
       if (locked) b.removeAttribute("aria-description");
       b.setAttribute("aria-pressed", String(selected === tool));
-      const alias = tool === GRENADE ? " G" : tool === FLAMETHROWER ? " F" : tool === SNIPER ? " R" : "";
+      const alias = tool === GRENADE ? " G" : tool === SNIPER ? " R" : "";
       b.setAttribute("aria-keyshortcuts", String(i + 1) + alias);
       b.innerHTML =
         key(String(i + 1)) +
@@ -474,7 +453,7 @@ export class ActionBar {
             : "Click or drag a row",
       ) +
       line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a wall or Build 5") +
-      line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "B or Esc") +
+      line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "F (also B or Esc in Build)") +
       line(
         "Map marker",
         pad ? "Y, aim and press RT" : touch ? "Map, pick a marker, tap ground" : "M then 1–3, click ground",

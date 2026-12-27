@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 26 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 29 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -48,7 +48,7 @@ A player carries three cumulative counters through every transfer and recovery. 
 
 When the host pauses or the game ends, [each active area reports its own rows](../src/match.ts) through the existing room connections. An outbound transfer can appear at the old and new owners. For each player the host takes the maximum of each counter, then filters the result by current membership. Reports carry a request number and an assignment version so a late reply from an old pause cannot replace a fresh result. The host waits up to 1.6 seconds for the areas. Missing rows show a dash.
 
-The [local table](../src/match-board.ts) keeps a copy of the final names, roles and totals. Guests can sort it even after losing the host. A rematch starts with a fresh table. Player stats stay in the room. The group result below is a separate submission.
+When a player leaves, the host keeps their name and asks the area running that player for their last counters. If the room has to change owners, it reads those counters from the saved game before removing the player. The [local table](../src/match-board.ts) shows these scores with a **Left** label, including for people who join later. Guests can sort the final table even after losing the host. A rematch starts with a fresh table. The public score still uses the team present at the end.
 
 ## When a run counts
 
@@ -142,11 +142,11 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. Piercing shots carry the remaining hit count and the IDs of zombies already hit. A sniper round can hit eight zombies in total across all areas. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
 | Two players build near a boundary | The player’s area reserves one defense. For repairs it uses the type of wall on the tile. The target area checks the tile, applies the first valid build, tells its neighbors about the wall and returns any unused defense. Anyone can repair a teammate’s wall. Only the builder can remove it. |
 | A crate drops | The local owner checks the zombie type and counts kills in a two-second window. At 6 and 16 kills a higher tier can pass the usual cooldown once. Area zero enforces the cooldown, minimum distance and total number of crates. |
-| A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health and rapid fire. Area zero sends one short message to each area for the shared ammo. Both amounts stop at each weapon’s carry limit. Each player carries the last pickup count applied to them through transfers and recovery. |
+| A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health, rapid fire and one wave’s refill of unlocked defenses. Area zero sends one short message to each area for the shared ammo. Each supply stops at its carry limit. Each player carries the last pickup count applied to them through transfers and recovery. |
 | A teammate falls | Areas announce a change in downed status and the position. Each camera gets only its nearest rescue marker. Reviving or leaving removes it. No offscreen crowd needs to travel with it. |
 | Friendly fire changes | The host sends one ordered instruction on the room links while paused. Area workers apply the setting before resuming. New and returning players get the current value with the area plan. |
-| Starting a wave | Area zero divides a budget into unique ranges of zombie IDs. Every active or traveling zombie consumes a slot. Areas can transfer unused slots and pending spawns. The global limit is 1,400 active zombies. |
-| Ending a wave | Areas send changed counts at roughly five reports per second during combat, with extra reports at transitions. A wave clears after the remaining budget reaches zero and all areas finish pending work. A separate check confirms a team defeat. |
+| Starting a wave | Wave one starts on the first step. Area zero divides unique ranges of zombie IDs and free slots in proportion to each area’s share of the outside edge. Interior areas can receive moving zombies and return free slots to the edge. Every active or traveling zombie consumes a slot. Areas can transfer unused slots and pending spawns. The global limit is 1,400 active zombies. |
+| Ending a wave | Areas send changed counts at roughly five reports per second during combat, with extra reports at transitions. Once the remaining budget reaches zero and every area finishes pending work, one message per area refills players and assigns the next wave. There is no build timer. A separate check confirms a team defeat. |
 
 The area owners exchange these messages over the gameplay graph. They keep separate message numbers for every pair of areas. There is no room-wide order for unrelated actions. Each sender keeps its outstanding actions in the saved copy until the other side has recorded the effect and the message number. Lost receipts can cause a repeat delivery. The receiver discards numbers it has already applied.
 
@@ -206,7 +206,7 @@ The limits are real. The room protocol admits at most 1,701 seats. At most 100 b
 | Work inside a browser | [Page connection](../src/regions/thread.ts), [worker](../src/regions/coordinator.worker.ts), [messages](../src/regions/thread-protocol.ts), [fixed clock](../src/regions/clock.ts) |
 | Choosing owners and changing areas | [Lobby probes](../src/regions/lobby.ts), [live capacity](../src/regions/capacity.ts), [layout](../src/regions/layout.ts), [resizing](../src/regions/resize.ts) |
 | Room connections and recovery | [Session](../src/regions/session.ts), [control messages](../src/regions/control.ts), [WebRTC links](../src/regions/links.ts), [replacement](../src/regions/replacement.ts), [recovery](../src/regions/recovery.ts) |
-| Game rules | [Common game](../src/game.ts), [area simulation](../src/regions/sector.ts), [construction](../src/regions/building.ts), [waves](../src/regions/waves.ts) |
+| Game rules | [Common game](../src/game.ts), [area simulation](../src/regions/sector.ts), [construction](../src/regions/building.ts), [map entrances](../src/spawn.ts), [waves](../src/regions/waves.ts) |
 | Replicas and messages | [Runtime](../src/regions/runtime.ts), [mailbox](../src/regions/state.ts), [journal](../src/regions/journal.ts), [events](../src/regions/events.ts) |
 | What a player sees | [Subscriptions](../src/regions/interest.ts), [spectating](../src/regions/spectate.ts), [camera updates](../src/regions/visual.ts), [prediction](../src/prediction.ts), [interpolation](../src/motion.ts) |
 

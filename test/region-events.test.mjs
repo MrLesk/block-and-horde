@@ -84,7 +84,6 @@ function examples() {
     { k: "rehome", next: 32, count: 31, ordinal: 200, wave: 8, hops: 150, slots: 12 },
     { k: "drain", revision: 89 },
     { k: "ready", revision: 89 },
-    { k: "clear", wave: 8 },
     { k: "check", check: 3, count: 27 },
     { k: "checked", check: 3, down: false },
     { k: "end" },

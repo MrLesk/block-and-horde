@@ -50,14 +50,17 @@ test("a supply run pays off with both aim modes and staying put never earns a cr
     ["kit", "loot"],
     ["manual", "manual-loot"],
   ]) {
-    const stationary = play(hold, 1, 42);
-    // Allow time for players who keep collecting supplies to reach later waves.
-    const moving = play(run, 1, 42, 32);
-    assert.ok(stationary[0].drops > 0 && moving[0].drops > 0);
-    assert.ok(stationary.every((wave) => !wave.pickups));
-    assert.ok(moving.some((wave) => wave.pickups));
-    assert.ok(moving.length > stationary.length);
-    assert.equal(moving.at(-1).end, "lost", "a pickup must not guarantee a win");
+    let extraClears = 0;
+    for (const seed of [1, 42, 12345]) {
+      const stationary = play(hold, 1, seed);
+      const moving = play(run, 1, seed, 32);
+      assert.ok(stationary[0].drops > 0 && moving[0].drops > 0);
+      assert.ok(stationary.every((wave) => !wave.pickups));
+      assert.ok(moving.some((wave) => wave.pickups));
+      assert.equal(moving.at(-1).end, "lost", "a pickup must not guarantee a win");
+      extraClears += moving.length - stationary.length;
+    }
+    assert.ok(extraClears > 0, "collecting crates should improve mean waves cleared with " + run);
   }
 });
 

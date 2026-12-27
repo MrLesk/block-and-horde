@@ -33,7 +33,10 @@ async function join() {
     await p.waitForFunction(() => lab.room?.ready);
     await p.evaluate(() => (lab.room.directLimit = 12));
     invite = await p.locator("#invite").inputValue();
-  } else await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  } else {
+    await p.click("[data-act=ready]");
+    await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  }
   await p.addScriptTag({ content: "window.driveCommand=" + driveCommand.toString() });
   const id = await p.evaluate(() => {
     lab.controls.read = () => driveCommand(lab.game.w.tick, lab.room.id, "split");
@@ -116,8 +119,7 @@ try {
   for (let i = 1; i < Math.min(10, total); i++) await join();
   await addBots(host, total - pages.size);
   await host.click("[data-act=start]");
-  await host.click("#skip");
-  await host.waitForFunction(() => lab.game.w.wave === 1);
+  await host.waitForFunction(() => lab.game?.w.wave === 1);
   await host.evaluate(() => {
     lab.game.w.spawning = 5000;
     lab.snapshot();

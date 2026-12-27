@@ -1,11 +1,20 @@
 import { Branches, CHILDREN, DIRECT_LINKS, GROUP_INPUT, InputBatch } from "./fanout.ts";
 import { checkpointHash, type World } from "./game.ts";
+import { Departures, resultRow, type Departure, type ResultRow } from "./match.ts";
 import { validMatch } from "./match-link.ts";
 import { GAME_VERSION } from "./version.ts";
 import { Repairs } from "./repairs.ts";
 import { packWorld, unpackWorld } from "./snapshot.ts";
 import { Heartbeat } from "./heartbeat.ts";
-import { ECHO, FENCE_MS, MAX_PLAYERS, MAX_RESTARTS, PULSE_INTERVAL, SETUP_TIMEOUT } from "./session.ts";
+import {
+  ECHO,
+  FENCE_MS,
+  HOST_REJOIN_MS,
+  MAX_PLAYERS,
+  MAX_RESTARTS,
+  PULSE_INTERVAL,
+  SETUP_TIMEOUT,
+} from "./session.ts";
 import { catchUp, RecentSteps, Rewind, type Checkpoint } from "./recovery.ts";
 import {
   PAIR,
@@ -37,11 +46,14 @@ export type Packet =
   | { type: "passReady"; request: number; unavailable?: true }
   | { type: "input"; command: Sample }
   | { type: "sync" }
-  | { type: "lobby"; count: number }
+  | { type: "lobby"; count: number; ready: number; started?: true }
+  | { type: "readyUp" }
+  | { type: "admitted" }
   | { type: "holding" }
   | { type: "pause"; value: boolean }
   | Step
   | { type: "member"; id: number; joined: boolean; path?: Path }
+  | { type: "departed"; entry: Departure }
   | {
       type: "state";
       world: World | null;
@@ -149,7 +161,15 @@ export function roomCode() {
 // Without a signal service, tabs on the same origin can still introduce each other.
 export class Room {
   code: string;
-  match?: string;
+  private matchId?: string;
+  departures = new Departures();
+  get match() {
+    return this.matchId;
+  }
+  set match(id: string | undefined) {
+    if (this.matchId !== id) this.departures = new Departures();
+    this.matchId = id;
+  }
   host: boolean;
   id = 1;
   leaderId = 1;
@@ -215,7 +235,26 @@ export class Room {
   });
   private lobbyTimer = 0;
   private started = false;
+  // A connected guest can wait in the lobby while other players fight.
+  // Keep the link for Join, but give them no fighter or simulation work yet.
+  readonly unready = new Set<number>();
+  get hasTeammates() {
+    return this.paths.size > this.unready.size;
+  }
+  get participants() {
+    return [this.id, ...this.paths.keys()].filter((id) => !this.unready.has(id));
+  }
+  private carriesGame(id: number) {
+    // A guest in the lobby may still relay messages for active players.
+    return !this.unready.has(id) || this.branches.hasChildren(id);
+  }
+  private get inProgress() {
+    return this.started || !!this.match || !!this.cb.world?.();
+  }
+  guestReady = false;
+  waitingToJoin = false;
   lobbyCount = 1;
+  lobbyReady = 1;
   paths = new Map<number, Path>();
   names = new PlayerNames();
   socket?: WebSocket;
@@ -280,6 +319,7 @@ export class Room {
     game.started = true;
     game.sharding = game.observeAreas = true;
     game.names = this.names;
+    game.departures = this.departures;
     return game;
   }
   beginRegions() {
@@ -322,7 +362,7 @@ export class Room {
       return 0;
     let sent = 0;
     for (const [to, link] of this.peers)
-      if (link.online && this.paths.has(to)) {
+      if (link.online && this.paths.has(to) && this.carriesGame(to)) {
         this.write(to, link, text);
         sent++;
       }
@@ -332,9 +372,10 @@ export class Room {
     if (text.startsWith("#R")) {
       if (this.host || id !== 1 || text.length > 11998) return;
       for (const [to, child] of this.peers) if (to !== 1 && child.forwarding) this.write(to, child, text);
-      this.regions.receive(1, text);
+      if (!this.waitingToJoin) this.regions.receive(1, text);
       return;
     }
+    if (this.waitingToJoin) return;
     if (text.startsWith("#r")) this.regions.receive(id, text);
     else this.authority.receive(id, text);
   }
@@ -556,7 +597,7 @@ export class Room {
       this.host,
       this.requested,
       () => {
-        if (this.host) this.distribute("~");
+        if (this.host) this.distribute("~", undefined, true);
         else if (this.registered && !this.vacant) this.checkOwner();
       },
       (now) => {
@@ -741,6 +782,7 @@ export class Room {
     this.relaySignal({ type: "full", id });
     // The failed admission never entered the roster.
     this.paths.delete(id);
+    this.unready.delete(id);
     this.drop(id);
   }
   // Start offers as space becomes available. A busy helper or an unfinished
@@ -805,10 +847,12 @@ export class Room {
     this.avoid.delete(id);
     this.paths.set(id, path);
     this.cancelRecovery(id);
+    if (!existing && !this.debug && !this.transport) this.unready.add(id);
     if (this.migrating?.has(id)) {
       // Open the new link, including the forwarding path. All returning
       // replicas receive a single shared checkpoint once they are attached.
-      this.send(id, { type: "holding" });
+      if (this.unready.has(id) && this.inProgress) this.inviteToGame(id);
+      else this.send(id, { type: "holding" });
       this.migrating.delete(id);
       if (!this.migrating.size) this.resume();
       else if (!this.quickResume && this.migrating.size <= Math.max(1, this.paths.size * 0.05)) {
@@ -816,6 +860,8 @@ export class Room {
         // stay reserved and receive a private snapshot when they return.
         this.quickResume = window.setTimeout(() => this.resume(), 1500);
       }
+    } else if (this.unready.has(id) && this.inProgress) {
+      this.inviteToGame(id);
     } else if (existing) {
       // Reconnecting can switch to or from TURN. A reserved link already
       // has its initial label, so the first measurement may not change it.
@@ -824,10 +870,11 @@ export class Room {
       if (this.regions.reconnect(id, reload)) return this.drainAdmissions();
       if (this.authority.layer) this.authority.restore();
       this.cb.packet(id, { type: "sync" });
-    } else {
-      if (!this.regions.joined(id) && !this.authority.joined(id)) this.cb.join(id);
-    }
+    } else this.admit(id);
     this.drainAdmissions();
+  }
+  private admit(id: number) {
+    if (!this.regions.joined(id) && !this.authority.joined(id)) this.cb.join(id);
   }
   private routeControl(from: number, msg: Control) {
     if (!Number.isSafeInteger(msg?.id) || msg.id <= 1) return;
@@ -951,7 +998,7 @@ export class Room {
       return;
     this.voted = this.vacant;
     this.requested = Date.now();
-    const weight = this.repairing ? 0 : (this.cb.rank?.() ?? 0);
+    const weight = this.repairing || this.waitingToJoin ? 0 : (this.cb.rank?.() ?? 0);
     const rank = weight > 0 ? Math.min(15, weight + this.preference) : 0;
     const world = this.cb.world?.();
     this.socket.send(
@@ -1017,21 +1064,36 @@ export class Room {
       return;
     }
     const members = s.members ?? [];
+    const world = this.cb.world?.();
+    const seats = new Set(this.regions.directory?.seats.keys() ?? world?.players.map((p) => p.id));
+    this.unready.clear();
+    this.guestReady = this.waitingToJoin = false;
     this.compact = s.compact === true;
     this.started = false;
     this.paths.clear();
     for (const member of members) {
+      // Lobby guests resend their choice on the new link. In a running
+      // match the confirmed roster tells us who already has a fighter.
+      if (!this.debug && !seats.has(member)) this.unready.add(member);
       this.paths.set(member, "direct");
       this.waitForReturn(member, SETUP_TIMEOUT);
     }
     this.migrating = new Set(members);
-    // Keep the refreshing owner's fighter in the checkpoint without
-    // making the rest of the team wait for a new page to load.
+    // Keep the former host's fighter without blocking the new host.
+    // The service sends "bye" sooner if a normal page reload expires.
     if (s.returning) {
-      this.paths.set(s.returning, "direct");
-      this.waitForReturn(s.returning, FENCE_MS);
+      if (world) {
+        this.paths.set(s.returning, "direct");
+        this.waitForReturn(s.returning, HOST_REJOIN_MS);
+      } else {
+        // A lobby has no fighter to recover. Do not count an empty seat.
+        this.relaySignal({ type: "release", id: s.returning });
+      }
     }
-    this.cb.transfer?.([...this.paths.keys()]);
+    // A vanished owner never sends a leave. Compare the old seats with
+    // the election result before transfer prunes the names and world.
+    for (const id of seats) if (id !== this.id && !this.paths.has(id)) this.rememberDeparture(id);
+    this.cb.transfer?.(world ? this.participants.slice(1) : [...this.paths.keys()]);
     if (!members.length) this.resume();
     else this.migrationTimer = window.setTimeout(() => this.resume(), 6500);
   }
@@ -1411,6 +1473,13 @@ export class Room {
       this.priorRelay = link.viaTurn;
       this.preference = (link.channel?.protocol === "branch" ? 0 : 2) + (link.viaTurn ? 0 : 1);
       this.cb.join(id);
+      if (this.guestReady) {
+        // The last host may have added our fighter and left before its
+        // acknowledgement arrived. Accept the new host's recovery state.
+        // If we still have no seat, it sends a fresh lobby invitation.
+        this.waitingToJoin = false;
+        this.send(1, { type: "readyUp" });
+      }
     }
     link.pc.sctp?.transport?.iceTransport?.addEventListener("selectedcandidatepairchange", () => {
       void this.measure(id, link);
@@ -1528,6 +1597,7 @@ export class Room {
   }
   incoming(id: number, link: Link, data: string | ArrayBuffer) {
     if (typeof data === "string" && data[0] === "#") return this.setupIncoming(id, data);
+    if (this.waitingToJoin && data instanceof ArrayBuffer) return;
     if ((this.regions.active || this.authority.active) && data instanceof ArrayBuffer) return;
     if (data instanceof ArrayBuffer) {
       const bytes = new Uint8Array(data);
@@ -1548,11 +1618,12 @@ export class Room {
         }
         if (bytes[0] === GROUP_INPUT) {
           this.branches.inputs(id, bytes, (from, command) => {
-            if (this.paths.has(from)) this.cb.packet(from, { type: "input", command });
+            if (this.paths.has(from) && !this.unready.has(from))
+              this.cb.packet(from, { type: "input", command });
           });
           return;
         }
-        if (bytes.length !== 8 && bytes.length !== 16) return;
+        if (this.unready.has(id) || (bytes.length !== 8 && bytes.length !== 16)) return;
         for (let i = 0; i < bytes.length; i += 8) {
           const command = decodeInput(bytes.subarray(i, i + 8));
           if (command) this.cb.packet(id, { type: "input", command });
@@ -1605,6 +1676,32 @@ export class Room {
       this.drop(id);
       return;
     }
+    if (msg?.type === "readyUp") {
+      if (!this.host || !this.paths.has(id) || !this.unready.delete(id)) return;
+      if (this.inProgress) {
+        this.send(id, { type: "admitted" });
+        this.admit(id);
+        // Existing players accept names only for known seats. The guest
+        // may have entered a name before the host reserved their fighter.
+        const name = this.names.get(id);
+        if (name) this.broadcast({ type: "name", id, name });
+      } else {
+        this.lobby(this.paths.size + 1, id);
+        this.cb.connection();
+      }
+      return;
+    }
+    if (!this.host && msg?.type === "admitted") {
+      this.waitingToJoin = false;
+      return;
+    }
+    // A helper still forwards broadcasts to its children before this point.
+    if (this.waitingToJoin && msg?.type !== "lobby") return;
+    if (!this.host && msg?.type === "lobby") {
+      this.lobbyCount = msg.count;
+      this.lobbyReady = msg.ready;
+      this.waitingToJoin = msg.started === true;
+    }
     if (msg?.type === "preparePass") return this.preparePass(msg.request);
     if (msg?.type === "passReady") return this.passReady(id, msg.request, msg.unavailable === true);
     if (msg?.type === "load") {
@@ -1626,8 +1723,14 @@ export class Room {
       }
       return;
     }
-    if (!this.host && (msg?.type === "state" || msg?.type === "holding") && validMatch(msg.match))
+    if (!this.host && (msg?.type === "state" || msg?.type === "holding") && validMatch(msg.match)) {
       this.match = msg.match;
+      this.departures.restore(msg.departures);
+    }
+    if (!this.host && msg?.type === "departed") {
+      if (this.departures.record(msg.entry) && this.cb.paused?.()) this.cb.connection();
+      return;
+    }
     if (!this.host && msg?.type === "state" && this.authority.active) this.authority.clear();
     if (!this.host && msg?.type === "state" && this.regions.active) this.regions.reset();
     if (!this.host && (msg?.type === "pause" || msg?.type === "state")) {
@@ -1682,7 +1785,8 @@ export class Room {
       if (typeof msg.name !== "string" || (this.host && msg.id !== id)) return;
       if (msg.id !== this.leaderId && !this.paths.has(msg.id)) return;
       if (this.names.set(msg.id, msg.name)) {
-        if (this.host) this.broadcast({ type: "name", id, name: cleanName(msg.name) });
+        if (this.host && !this.unready.has(id))
+          this.broadcast({ type: "name", id, name: cleanName(msg.name) });
         this.cb.connection();
       }
       return;
@@ -1711,7 +1815,7 @@ export class Room {
     if (this.host) {
       // Inputs always use the validated binary codec. A guest may request
       // recovery, but cannot originate a frame, membership change or pause.
-      if (this.regions.active || msg?.type !== "sync" || !this.paths.has(id)) return;
+      if (this.regions.active || msg?.type !== "sync" || !this.paths.has(id) || this.unready.has(id)) return;
       this.placement.forget(id);
       if (this.started) this.repairs.request(id);
       return;
@@ -1727,21 +1831,33 @@ export class Room {
       this.register();
     }
   }
-  // The lobby shows a count. Even during a rush, each new guest gets an
-  // immediate welcome and only a few count updates go to all existing peers.
+  markReady() {
+    if (this.host || this.closed || this.guestReady) return;
+    this.guestReady = true;
+    this.send(1, { type: "readyUp" });
+    this.cb.connection();
+  }
+  private inviteToGame(id: number) {
+    const count = this.paths.size + 1 - this.unready.size;
+    this.send(id, { type: "lobby", count, ready: count, started: true });
+  }
+  // Welcome each new guest immediately. Batch count updates to everyone else.
   lobby(count: number, newId?: number) {
     this.lobbyCount = count;
-    if (newId !== undefined) this.send(newId, { type: "lobby", count });
+    this.lobbyReady = count - this.unready.size;
+    if (newId !== undefined) this.send(newId, { type: "lobby", count, ready: this.lobbyReady });
     if (!this.lobbyTimer)
       this.lobbyTimer = window.setTimeout(() => {
         this.lobbyTimer = 0;
-        if (!this.closed && !this.started) this.broadcast({ type: "lobby", count: this.lobbyCount });
+        if (!this.closed && !this.inProgress)
+          this.broadcast({ type: "lobby", count: this.lobbyCount, ready: this.lobbyReady });
       }, 100);
   }
   private encode(msg: Packet) {
     if (msg.type === "input") return encodeInput(msg.command);
     if (msg.type === "step") return this.encoder.encode(msg);
-    if (msg.type === "holding") return JSON.stringify({ ...msg, match: this.match });
+    if (msg.type === "holding")
+      return JSON.stringify({ ...msg, match: this.match, departures: this.departures.snapshot() });
     if (msg.type === "state") {
       this.started = true;
       if (msg.checkpoint && !msg.paused) {
@@ -1751,6 +1867,7 @@ export class Room {
       return JSON.stringify({
         ...msg,
         match: this.match,
+        departures: this.departures.snapshot(),
         world: msg.world && packWorld(msg.world),
         revision: this.revision,
       });
@@ -1885,9 +2002,11 @@ export class Room {
   private distribute(
     data: string | Uint8Array<ArrayBuffer> | ((id: number) => Uint8Array<ArrayBuffer>),
     except?: number,
+    includeLobby = false,
   ) {
     for (const [id, link] of this.peers)
-      if (link.online && id !== except) this.write(id, link, typeof data === "function" ? data(id) : data);
+      if (link.online && id !== except && (includeLobby || this.carriesGame(id)))
+        this.write(id, link, typeof data === "function" ? data(id) : data);
   }
   flush(except?: number) {
     const frame = this.heldStep;
@@ -1899,6 +2018,7 @@ export class Room {
     if (msg.type === "step" || msg.type === "member" || msg.type === "pause" || msg.type === "state")
       this.revision++;
     if (!this.peers.size) return;
+    if (msg.type === "state" && !this.started) for (const id of this.unready) this.inviteToGame(id);
     if (!this.started && !this.regions.active && (msg.type === "path" || msg.type === "name")) return;
     if (msg.type === "step") {
       this.heartbeat.seen();
@@ -1918,7 +2038,7 @@ export class Room {
     // Preserve the order of admissions, pauses and repairs relative to ticks.
     this.flush(except);
     if (msg.type === "state") this.encoder.reset();
-    this.distribute(this.encode(msg), except);
+    this.distribute(this.encode(msg), except, msg.type === "lobby" || msg.type === "leave");
   }
   private release(id: number, link: Link) {
     this.peers.delete(id);
@@ -1977,6 +2097,21 @@ export class Room {
     this.retries.set(id, (this.retries.get(id) ?? 0) + 1);
     this.relaySignal({ type: "restart", id });
   }
+  private rememberDeparture(id: number) {
+    const player = this.cb.world?.()?.players.find((p) => p.id === id);
+    if (!player && !this.regions.directory?.seats.has(id)) return;
+    const entry = this.departures.record({
+      name: this.names.get(id),
+      row: player ? resultRow(player) : [id, 0, 0, 0],
+    });
+    if (entry) this.broadcast({ type: "departed", entry });
+  }
+  departureScore(row: ResultRow) {
+    const entry = this.departures.update(row);
+    if (!entry) return;
+    this.broadcast({ type: "departed", entry });
+    if (this.cb.paused?.()) this.cb.connection();
+  }
   drop(id: number) {
     this.placement.forget(id);
     const link = this.peers.get(id);
@@ -2015,8 +2150,11 @@ export class Room {
         else this.pendingReleases.add(id);
       }
       const name = this.names.label(id);
+      const waiting = this.unready.delete(id) && this.inProgress;
+      if (this.host && !waiting) this.rememberDeparture(id);
       this.names.set(id, "");
-      if (!this.host || (!this.regions.left(id) && !this.authority.left(id))) this.cb.leave(id, name);
+      if (!waiting && (!this.host || (!this.regions.left(id) && !this.authority.left(id))))
+        this.cb.leave(id, name);
     } else if (!this.host) this.failure("network");
     if (this.host) {
       for (const orphan of this.branches.takeChildren(id)) this.reassign(orphan);
@@ -2058,7 +2196,7 @@ export class Room {
     this.quickResume = 0;
     clearTimeout(this.timer);
     clearInterval(this.statsTimer);
-    const rejoin = reason === "refresh" && this.host && this.paths.size > 0;
+    const rejoin = reason === "refresh" && this.host && this.hasTeammates;
     this.paths.clear();
     this.repairs.clear();
     this.batch.reset();

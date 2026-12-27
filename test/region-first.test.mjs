@@ -5,7 +5,7 @@ import { frameArea, readArea } from "../src/regions/room-frame.ts";
 import { Links } from "../src/regions/links.ts";
 import { Lab } from "./region-lab.mjs";
 import { Room } from "../src/room.ts";
-import { idle } from "../src/game.ts";
+import { Game, HZ, idle } from "../src/game.ts";
 
 test("two players receiving ordinary inputs in pairs advance one acknowledgement per step", () => {
   const lab = new Lab(2, "bridge", { live: false, regions: 1 });
@@ -55,8 +55,14 @@ test("the first writer can be a replacement owner and backups are distinct passi
 });
 test("one area runs combat and renders the same type of view at every room size", () => {
   for (const count of [1, 2, 3, 4, 8, 10, 16, 20]) {
-    const lab = new Lab(count, "split", { regions: 1 });
-    for (let i = 0; i < 100; i++) lab.play();
+    const lab = new Lab(count, "split", {
+      regions: 1,
+      edit(w) {
+        const g = new Game([], 0, w);
+        for (let t = 0; t < 35 * HZ; t++) g.step({});
+      },
+    });
+    for (let i = 0; i < 100; i++) lab.play(() => ({ ...idle(), fire: 2 }));
     const primary = lab.owners[0];
     assert.equal(primary.worker, 0);
     assert.equal(primary.stats.steps, 100);

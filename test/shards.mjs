@@ -23,7 +23,10 @@ async function join() {
     await p.waitForFunction(() => lab.room?.ready);
     await p.evaluate(() => (lab.room.directLimit = 4));
     invite = await p.locator("#invite").inputValue();
-  } else await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  } else {
+    await p.click("[data-act=ready]");
+    await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  }
   players.set(await p.evaluate(() => lab.room.id), p);
   return p;
 }
@@ -63,7 +66,6 @@ try {
     .get(5)
     .evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
   await host.click("[data-act=start]");
-  await host.click("#skip");
   await host.waitForFunction(
     () => lab.room.placement.shards.report().byOwner.filter(([, n]) => n > 20).length >= 2,
   );

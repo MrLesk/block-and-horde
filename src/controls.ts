@@ -526,7 +526,7 @@ export class Controls {
     this.endAction();
   }
   endAction() {
-    // Movement is continuous through build time. Keep both the physical
+    // Movement is continuous across waves. Keep both the physical
     // hold and its release tracking, including the movement stick's capture.
     // Cancel pending shots and placements so a late lift cannot spend stock.
     this.keys.delete("Space");

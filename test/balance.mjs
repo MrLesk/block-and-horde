@@ -1,4 +1,4 @@
-// Fixed strategies that play from Build Time using ordinary Game commands.
+// Fixed strategies that play from the first wave using ordinary Game commands.
 // No free ammo, health, time skips, injected kills or pre-built fortresses.
 import assert from "node:assert/strict";
 import { aimX, aimY, charge } from "../src/charge.ts";
@@ -39,7 +39,7 @@ const ring = [-1, 0, 1].flatMap((i) => [
 ]);
 const camp = [...ring, [3, 0, SPIKES], [-3, 0, SPIKES], [0, -4, BLAST_WALL], [0, 5, BLAST_WALL]];
 // Start a second row when Lashers appear. Salvaging and rebuilding
-// three blocks across each side takes several breaks before the first giant.
+// three blocks across each side takes several waves before the first giant.
 const fortifiedCamp = [
   ...[2, -2, 3, -3].flatMap((d) =>
     [0, -1, 1].flatMap((k) => [
@@ -53,8 +53,8 @@ const fortifiedCamp = [
 // Use 12 barricades for a closed ring. Repair damaged blocks
 // before adding spikes and blast walls outside the camp.
 function build(g, p) {
-  const wall = g.w.wave && p.fortified > 0 ? FORTIFIED : BARRICADE;
-  const layout = g.w.wave + 1 >= variants[LASHER].wave ? fortifiedCamp : camp;
+  const wall = g.w.wave > 1 && p.fortified > 0 ? FORTIFIED : BARRICADE;
+  const layout = g.w.wave >= variants[LASHER].wave ? fortifiedCamp : camp;
   for (const [x, y, kind] of layout) {
     const c = { ...idle(), slot: kind ?? wall, action: 1, ax: coord(CX + x) - p.x, ay: coord(CY + y) - p.y };
     const plan = g.plan(p, c);
@@ -138,7 +138,7 @@ function fight(g, p, profile, tick) {
   return c;
 }
 
-export function play(profile, players, seed, limit = 18, seconds = 90) {
+export function play(profile, players, seed, limit = 18, seconds = 180) {
   assert.ok(profiles.includes(profile), "Unknown profile: " + profile);
   const g = new Game(
       Array.from({ length: players }, (_, i) => i + 1),
@@ -150,11 +150,8 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
   const frame = {};
   const builder = profile === "camp" || profile === "fort";
   const single = profile === "pistol" || profile === "fort" || profile === "uzi";
-  while (!w.over && w.wave < limit) {
-    while (w.intermission) {
-      const c = builder && w.intermission % 12 === 0 && build(g, w.players[0]);
-      g.step(c ? { 1: c } : {});
-    }
+  g.step({});
+  while (!w.over && w.wave <= limit) {
     const start = w.tick;
     const row = {
       wave: w.wave,
@@ -169,15 +166,21 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
       peak: 0,
       shots: {},
     };
-    while (!w.over && !w.intermission && w.tick - start < seconds * HZ) {
+    while (!w.over && w.wave === row.wave && w.tick - start < seconds * HZ) {
       const tick = w.tick - start;
       for (const p of w.players) {
         if (single) {
           // Keep the Uzi-only benchmark comparable when more guns unlock.
-          const command = (frame[p.id] ??= { ...idle(), fire: 2 });
+          const command = (frame[p.id] = { ...idle(), fire: 2 });
           command.slot = profile === "uzi" && p.ammo ? UZI : PISTOL;
         } else if (tick % 6 === 0) frame[p.id] = fight(g, p, profile, tick);
         else frame[p.id].action = 0;
+      }
+      // Place one block at a time during the approach, using the same
+      // controls and inventory that a player has while the wave is live.
+      if (builder && tick < 10 * HZ && tick % 12 === 0) {
+        const c = build(g, w.players[0]);
+        if (c) frame[1] = c;
       }
       row.peak = Math.max(row.peak, w.zombies.length);
       g.step(frame);
@@ -195,14 +198,15 @@ export function play(profile, players, seed, limit = 18, seconds = 90) {
         }
       }
     }
-    assert.equal(row.kills + w.zombies.length + w.spawning, row.total);
+    const complete = w.wave > row.wave;
+    assert.equal(row.kills + (complete ? 0 : w.zombies.length + w.spawning), row.total);
     row.seconds = +((w.tick - start) / HZ).toFixed(1);
     for (const kind of defenseSlots) {
       const { stock } = equipment[kind];
       row[stock] = w.players.reduce((sum, p) => sum + p[stock], 0);
     }
     row.hp = w.players.map((p) => p.health);
-    row.end = w.over ? "lost" : w.intermission ? "cleared" : "timeout";
+    row.end = w.over ? "lost" : complete ? "cleared" : "timeout";
     waves.push(row);
     if (row.end !== "cleared") break;
   }
@@ -233,7 +237,7 @@ if (import.meta.main) {
       profiles: { type: "string", default: profiles.join(",") },
       seeds: { type: "string", default: "1,42,12345" },
       waves: { type: "string", default: "18" },
-      seconds: { type: "string", default: "90" },
+      seconds: { type: "string", default: "180" },
       against: { type: "string" },
       out: { type: "string" },
       details: { type: "string" },

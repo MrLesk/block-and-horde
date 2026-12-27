@@ -18,7 +18,7 @@ import {
   type Flame,
 } from "../game.ts";
 import { mix } from "../areas.ts";
-import { Directory, contains, distance, size } from "./layout.ts";
+import { Directory, contains, distance } from "./layout.ts";
 
 // Each area has a local clock. Timers on transferred entities are relative,
 // so a peer being a couple of steps ahead never shortens a cooldown.
@@ -107,12 +107,11 @@ export type Action =
   | { k: "rehome"; next: number; count: number; ordinal: number; wave: number; hops: number; slots: number }
   | { k: "drain"; revision: number }
   | { k: "ready"; revision: number }
-  | { k: "clear"; wave: number }
   | { k: "check"; check: number; count: number }
   | { k: "checked"; check: number; down: boolean }
   | { k: "end" };
 export type Letter = { from: number; to: number; seq: number; phase: number; op: Action };
-// Each wave has two ordered phases, fighting and the following break.
+// A debug countdown precedes wave one. Later waves each advance the phase.
 export const phase = (w: World) => w.wave * 2 + Number(!!w.intermission);
 export type NumberMap = Record<number, number>;
 
@@ -203,31 +202,12 @@ export function distribute(total: number, weights: number[]) {
   return out;
 }
 
-export function quota(d: Directory, total: number, users: number[]) {
-  // Spawn into space near a fight. A tiny packed camp still draws enemies
-  // from outside it, and can never reserve the entire horde for one strip.
-  const rects = d.layout.regions;
-  const weight = rects.map((r) => {
-    const x = (r.left + r.right - 1) / 2,
-      y = (r.top + r.bottom - 1) / 2;
-    let pull = 0;
-    for (let i = 0; i < rects.length; i++)
-      if (users[i]) pull += users[i] / (1 + (distance(rects[i], x, y) / 15) ** 2);
-    return size(r) * (pull + 0.2);
-  });
-  return distribute(total, weight);
-}
-
 export function splitWorld(w: World, d: Directory): Copy[] {
   const { regions } = d.layout;
-  const counts = regions.map(() => 0);
   const starts: NumberMap = {};
-  for (const p of w.players) {
-    starts[p.id] = d.player(p);
-    counts[starts[p.id]]++;
-  }
-  const caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), regions.map(size));
-  const quotas = quota(d, w.spawning, counts);
+  for (const p of w.players) starts[p.id] = d.player(p);
+  const caps = distribute(Math.max(0, ACTIVE_LIMIT - w.zombies.length), d.edgeCounts);
+  const quotas = distribute(w.spawning, d.edgeCounts);
   let next = w.nextId,
     ordinal = w.spawned;
   const { pendingSpawns, ...base } = w;

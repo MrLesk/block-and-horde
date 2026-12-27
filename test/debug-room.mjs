@@ -162,7 +162,10 @@ async function quickTest() {
   await pass(page, 2);
   await live(page, 2, 4, 3);
   await page.click("#skip");
-  await page.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0);
+  // The debug timer can be skipped, but walkers still cross the map at normal speed.
+  await page.waitForFunction(() => Number(document.querySelector("#kills").textContent) > 0, null, {
+    timeout: 65_000,
+  });
   const fighting = await tick(page);
   await pass(page, 1);
   await live(page, 1, 4, 3);
@@ -197,7 +200,10 @@ async function quickTest() {
   await click(page, "start");
   await page.locator("#hud.opening").waitFor();
   assert.equal(await page.locator("#debug-panel, #debug-toggle").count(), 0);
-  assert.match(await page.locator("#left").textContent(), /Wave 1 in 1\ds/);
+  await page.locator("#notice small").waitFor();
+  assert.equal(await page.locator("#number").textContent(), "Wave 01");
+  assert.equal(await page.locator("#left").textContent(), "38 left");
+  assert.equal(await page.locator("#skip").isHidden(), true);
   await page.click("#pause");
   await click(page, "home");
   await countSockets(0);

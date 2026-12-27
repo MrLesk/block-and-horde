@@ -1,4 +1,5 @@
 import { isSlot, type Slot, type World } from "./game.ts";
+import type { Departure } from "./match.ts";
 import { packWorld, unpackWorld } from "./snapshot.ts";
 import { GAME_VERSION } from "./version.ts";
 
@@ -11,6 +12,7 @@ export type ReturnSeat = {
   code?: string;
   key?: string;
   world?: World;
+  departures?: Departure[];
   ticket?: string;
   exitAttempt?: number;
   paused: boolean;
@@ -19,9 +21,27 @@ export type ReturnSeat = {
 };
 
 const storageKey = "bh-return";
+const playedKey = "bh-played";
+// A finished match has no seat to reclaim. Remember the public IDs only
+// so this tab can tell a reload from a new invite, even after a redirect.
+export function rememberMatch(match: string, code: string) {
+  try {
+    sessionStorage.setItem(playedKey, code + "." + match);
+  } catch {
+    // The game can still run when tab storage is unavailable.
+  }
+}
+export function playedHere(match: string, code: string) {
+  try {
+    return sessionStorage.getItem(playedKey) === code + "." + match;
+  } catch {
+    return false;
+  }
+}
 export function forgetSeat() {
   try {
     sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem(playedKey);
   } catch {
     // Private storage may be unavailable, especially for file:// games.
   }
@@ -66,6 +86,7 @@ export function takeSeat(match: string, code?: string): ReturnSeat | undefined {
       match,
       code,
       world,
+      departures: world && code ? saved.departures : undefined,
       key: code ? saved.key : undefined,
       ticket: typeof saved.ticket === "string" ? saved.ticket : undefined,
       exitAttempt:

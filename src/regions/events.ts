@@ -34,7 +34,6 @@ const kinds = [
   "rehome",
   "drain",
   "ready",
-  "clear",
   "check",
   "checked",
   "end",
@@ -226,9 +225,6 @@ function writeAction(b: Writer, op: Action) {
     case "drain":
     case "ready":
       b.uint(op.revision);
-      break;
-    case "clear":
-      b.uint(op.wave);
       break;
     case "check":
       b.uint(op.check).uint(op.count);
@@ -444,8 +440,6 @@ function readAction(r: Reader): Action {
     case "drain":
     case "ready":
       return { k, revision: r.uint() };
-    case "clear":
-      return { k, wave: r.uint() };
     case "check":
       return { k, check: r.uint(), count: r.uint(MAX_PLAYERS) };
     case "checked":

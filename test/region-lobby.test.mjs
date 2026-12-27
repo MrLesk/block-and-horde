@@ -12,6 +12,7 @@ test("the lobby uses two fresh replies, measures lag itself and ignores indirect
   const ids = [2, 3, 4, 5, 6, 7, 8, 9, 10];
   const r = {
     peers: new Map(ids.map((id) => [id, { online: id !== 8, viaTurn: id === 4, ms: id === 5 ? 187 : 25 }])),
+    unready: new Set(),
     paths: new Map(ids.map((id) => [id, "direct"])),
     branches: { parent: new Map([[6, 3]]) },
     pathFor: (id) => (id === 7 ? "relayed" : "direct"),
@@ -30,6 +31,9 @@ test("the lobby uses two fresh replies, measures lag itself and ignores indirect
   assert.deepEqual(pool.candidates(r, 1500), []);
   probe(2000);
   assert.deepEqual(pool.candidates(r, 2500), [3, 2]);
+  r.unready.add(3);
+  assert.deepEqual(pool.candidates(r, 2500), [2], "waiting guests cannot run an area");
+  r.unready.clear();
   r.peers.get(3).online = false;
   assert.deepEqual(pool.candidates(r, 3000), [2]);
   pool.forget(2);
@@ -72,6 +76,7 @@ test("live placement excludes relays and holds a stalled backup out of reassignm
   const r = {
     id: 1,
     peers: new Map(ids.map((id) => [id, { online: true, ms: id === 5 ? 42 : 25, viaTurn: id === 4 }])),
+    unready: new Set(),
     paths: new Map(ids.map((id) => [id, "direct"])),
     branches: { parent: new Map() },
     pathFor: (id) => (id === 3 ? "relayed" : "direct"),
@@ -127,6 +132,7 @@ test("a single qualified peer leaves the first area with the room owner", () => 
     splitAuthority: true,
     authority: {},
     cb: { regions: {}, world: () => game.w },
+    unready: new Set(),
     paths: new Map(ids.map((id) => [id, "direct"])),
     peers: new Map(ids.map((id) => [id, { online: true, ms: 23 }])),
     branches: { parent: new Map() },
@@ -159,6 +165,7 @@ test("a cached latency reading never counts as three independent failures", () =
   const r = {
     id: 1,
     peers: new Map([[2, link]]),
+    unready: new Set(),
     paths: new Map([[2, "direct"]]),
     branches: { parent: new Map() },
     pathFor: () => "direct",
@@ -260,6 +267,7 @@ test("a single late backup report cannot trigger an area election", () => {
   const r = {
     id: 1,
     peers: new Map([[2, { online: true, ms: 20 }]]),
+    unready: new Set(),
     paths: new Map([[2, "direct"]]),
     branches: { parent: new Map() },
     pathFor: () => "direct",

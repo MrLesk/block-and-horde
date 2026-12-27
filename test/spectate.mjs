@@ -36,7 +36,10 @@ async function join(name, touch = false) {
     await page.click("[data-act=host]");
     await page.waitForFunction(() => lab.room?.ready);
     invite = await page.locator("#invite").inputValue();
-  } else await page.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  } else {
+    await page.click("[data-act=ready]");
+    await page.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  }
   assert.equal(await page.evaluate(() => lab.room.id), pages.length);
   return page;
 }

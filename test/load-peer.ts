@@ -97,6 +97,7 @@ class Peer {
   }
   receive(msg: Packet) {
     if (msg.type === "lobby") {
+      this.room.markReady();
       this.ready = true;
       return;
     }

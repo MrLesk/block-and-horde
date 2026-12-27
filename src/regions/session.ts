@@ -1,7 +1,10 @@
 import {
   areaResults,
+  copyResults,
   MatchResults,
+  resultRow,
   validFinish,
+  validRow,
   validResults,
   type ResultRow,
   type Finished,
@@ -219,7 +222,7 @@ export class Regions {
     this.timer = window.setTimeout(action, ms);
   }
   private get roster() {
-    return [this.root.id, ...this.root.paths.keys()];
+    return this.root.participants;
   }
   private get allowed() {
     const r = this.root;
@@ -248,7 +251,7 @@ export class Regions {
   // a complete copy, and only while this tab is the sole player.
   soloWorld() {
     const rt = this.runtime;
-    if (!this.root.host || this.root.paths.size) return;
+    if (!this.root.host || this.root.hasTeammates) return;
     if (this.seeded?.players.length === 1) return this.seeded;
     if (!rt || rt.d.seats.size !== 1 || rt.d.layout.regions.length !== 1) return;
     const copy = rt instanceof Coordinator ? rt.soloCopy() : rt.copy(0);
@@ -332,6 +335,7 @@ export class Regions {
       const copy = rt instanceof Coordinator ? rt.live : structuredClone(rt.sector!.copy);
       if (!copy || !r.canOrder) return this.recover("fault");
       try {
+        this.departureScores(copyResults(copy));
         this.repartition(fold(rt.d, [copy], this.roster), pool);
       } catch {
         this.recover("fault");
@@ -786,6 +790,7 @@ export class Regions {
         else if (!change.growing)
           copy = reshape(this.retained!.copy(this.retained!.worker)!, area, d, change, copy);
       }
+      this.departureScores(copyResults(copy));
     }
     this.locked = this.create(d, copy);
     const sector = this.locked instanceof Runtime && this.locked.sector;
@@ -1174,12 +1179,21 @@ export class Regions {
       else this.post(id, { op: "scores", request });
     }
   }
-  private readScores(rt: Endpoint, send: (rows: ResultRow[]) => void) {
+  private readScores(rt: Endpoint, send: (rows: ResultRow[]) => void, only?: number) {
     const take = (rows: ResultRow[]) => {
       if (this.runtime === rt && this.running) send(rows);
     };
-    if (rt instanceof Coordinator) rt.results(take);
-    else take(areaResults(rt));
+    if (rt instanceof Coordinator) rt.results(take, only);
+    else take(areaResults(rt, only));
+  }
+  // A change of owners can bypass the leave message. Check the saved
+  // players before the new simulation drops seats outside its roster.
+  private departureScores(rows: ResultRow[]) {
+    const r = this.root;
+    for (const row of rows) {
+      if (r.host) r.departureScore(row);
+      else if (!this.directory!.seats.has(row[0])) this.post(r.leaderId, { op: "departure-score", row });
+    }
   }
   private areaScores(from: number, request: number, rows: ResultRow[]) {
     const c = this.collecting;
@@ -1440,11 +1454,17 @@ export class Regions {
     this.directory?.seats.delete(id);
     if (this.pausedScores) {
       const row = this.pausedScores.findIndex((item) => item[0] === id);
-      if (row >= 0) this.pausedScores.splice(row, 1);
+      if (row >= 0) {
+        if (this.root.host) this.root.departureScore(this.pausedScores[row]);
+        this.pausedScores.splice(row, 1);
+      }
     }
     if (this.directory?.layout.away)
       this.directory.layout.away = this.directory.layout.away.filter((v) => v !== id);
     this.links?.remove(id);
+    // The host's camera may never have seen this player. Ask the owner
+    // before queuing the removal on the same worker.
+    if (this.runtime?.primary) this.readScores(this.runtime, (rows) => this.departureScores(rows), id);
     this.runtime?.leave(id);
     if (!this.root.host) this.root.paths.delete(id);
     this.root.names.set(id, "");
@@ -1856,6 +1876,7 @@ export class Regions {
     try {
       const roster = this.roster;
       for (const id of d.seats.keys()) if (!roster.includes(id)) d.seats.delete(id);
+      for (const copy of rec.copies.values()) this.departureScores(copyResults(copy));
       const restored = fold(
         d,
         d.layout.regions.map((_, i) => rec.copies.get(i)!),
@@ -1891,6 +1912,7 @@ export class Regions {
     // Membership may change during negotiation of the replacement links.
     const game = new Game([], 0, w);
     const keep = new Set(roster);
+    for (const p of w.players) if (!keep.has(p.id)) r.departureScore(resultRow(p));
     game.w.players = game.w.players.filter((p) => keep.has(p.id));
     if (!w.over) for (const id of roster) if (!game.w.players.some((p) => p.id === id)) game.addPlayer(id);
     if (!game.w.players.some((p) => p.health)) w.over = true;
@@ -2035,6 +2057,12 @@ export class Regions {
         return this.newBoundary(from, msg.id, msg.value);
       case "scores-area":
         return this.areaScores(from, msg.request, msg.rows);
+      case "departure-score": {
+        const layout = this.directory?.layout;
+        if (layout && layout.workers.slice(0, layout.regions.length).includes(from) && validRow(msg.row))
+          r.departureScore(msg.row);
+        return;
+      }
       case "reading": {
         const survey = this.survey;
         if (!survey || msg.request !== survey.request || !this.runtime) return;

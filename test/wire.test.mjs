@@ -16,6 +16,7 @@ import {
   equipment,
   terrain,
   COLS,
+  ACTIVE_LIMIT,
   ROWS,
   grid,
 } from "../src/game.ts";
@@ -140,9 +141,15 @@ test("1,100 distinct spawns can start a wave and a spread-out team never blocks 
   assert.equal(cells.size, 1100);
   for (const i of cells) assert.ok(!terrain[i] && !g.barriers[i]);
   g.step({}, true);
-  assert.equal(g.w.zombies.length, 1400);
-  assert.equal(g.w.spawning + g.w.zombies.length, 1100 * 38);
+  const perimeter = 2 * (COLS - 2) + 2 * (ROWS - 4);
+  assert.equal(g.w.zombies.length, perimeter);
+  assert.equal(new Set(g.w.zombies.map((z) => z.from)).size, perimeter);
   for (const z of g.w.zombies) assert.ok(!cells.has(z.x + COLS * z.y));
+  for (let t = 0; t < 60 && g.w.zombies.length < ACTIVE_LIMIT; t++) {
+    g.step({});
+    assert.equal(g.w.spawning + g.w.zombies.length, 1100 * 38);
+  }
+  assert.equal(g.w.zombies.length, ACTIVE_LIMIT);
   const other = new Game([]);
   for (let y = 4; y < ROWS - 1; y += 8)
     for (let x = 4; x < COLS - 1; x += 8) {

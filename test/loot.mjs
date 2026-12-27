@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
+import { tileAt } from "./build-rows.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { CRATE_TICKS, RAPID_TICKS } from "../src/game.ts";
+import { Game, idle, HZ, CRATE_TICKS, RAPID_TICKS, FORTIFIED, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: true });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -61,17 +62,39 @@ async function dragRight(p, selector) {
   await p.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2);
 }
 
+// Leave space for the whole refill, with the route to the drop still open.
+async function spendWalls(page, touch) {
+  if (touch) await pickTool(page, FORTIFIED);
+  else {
+    await page.keyboard.press("b");
+    await page.keyboard.press("2");
+  }
+  const wall = equipment[FORTIFIED];
+  let left = wall.capacity;
+  for (const x of [-1, 0, 1]) {
+    const tile = await tileAt(page, x, -2);
+    if (touch) await page.touchscreen.tap(tile.x, tile.y);
+    else await page.mouse.click(tile.x, tile.y);
+    left--;
+    await page.waitForFunction((n) => document.querySelector("#amount").textContent === n + " left", left);
+  }
+  return left + wall.refill;
+}
+
 try {
-  // Only choose the seed. Actors, drops, ammo and timers all come from play.
+  // Walk east on the real map until the approaching horde is just
+  // outside the phone camera. All actors and timers come from play.
+  const approach = new Game([1], 15);
+  for (let t = 0; t < 208; t++) approach.step({ 1: { ...idle(), dx: 1 } });
   const phone = await open(true);
-  await click(phone, "solo");
-  await phone.evaluate(() => (lab.game.w.seed = 7));
+  await phone.evaluate((w) => lab.launch(w), approach.w);
+  const expected = await spendWalls(phone, true);
   await pickTool(phone, 1);
-  await click(phone, "skip");
   await dragRight(phone, "#attack");
   await phone.waitForFunction(() => lab.game.w.crates.length === 1);
   await phone.mouse.up();
   await hint(phone, "gold crates");
+  assert.match(await phone.textContent("#hint"), /defenses/);
   assert.ok(
     await phone.evaluate(() => {
       const { arena, game } = lab;
@@ -98,6 +121,10 @@ try {
   assert.ok(before + 32 > 60);
   assert.equal((await world(phone)).players[0].ammo, 60);
   assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
+  assert.ok(await phone.evaluate(() => lab.arena.labels.some((label) => label.msg.includes("+Defenses"))));
+  await pickTool(phone, FORTIFIED);
+  assert.equal(await phone.textContent("#amount"), expected + " left");
+  assert.equal((await world(phone)).intermission, 0, "the crate refills walls before the wave ends");
   await click(phone, "pause");
   const toggle = (p) => p.locator('[data-act="friendly"]');
   assert.equal(await toggle(phone).getAttribute("aria-checked"), "false");
@@ -109,17 +136,18 @@ try {
   await click(phone, "restart");
   assert.equal((await world(phone)).friendlyFire, false);
   await phone.close();
-  console.log("Phone aim, offscreen crate marker, movement, ammo and rapid-fire display passed");
+  console.log("Phone aim, crate marker, movement, ammo, mid-wave fortified walls and rapid fire passed");
 
   const host = await open(false);
   await click(host, "coop");
   await click(host, "host");
   const invite = await host.locator("#invite").inputValue();
-  await click(host, "start");
-  // The first drop is south of the second player's spawn.
+  // Start at camp just before the walkers reach automatic firing range.
+  // This seed puts the first drop south of the second player's spawn.
+  const camp = new Game([1], 1);
+  for (let t = 0; t < 29 * HZ; t++) camp.step({});
+  await host.evaluate((w) => lab.launch(w), camp.w);
   await host.waitForFunction(() => lab.view === "game" && lab.room.regions.runtime?.primary);
-  await host.evaluate(() => lab.room.regions.runtime.audit({ seed: 32 }));
-  await click(host, "skip");
   await host.keyboard.down("Space");
   await host.waitForFunction(() => lab.game.w.crates.length === 1);
   await host.keyboard.up("Space");
@@ -130,6 +158,7 @@ try {
   assert.ok(start.crates[0].end - start.tick <= CRATE_TICKS);
   await click(host, "pause");
   const guest = await open(false, invite);
+  await guest.click("[data-act=ready]");
   await ready(guest);
   assert.deepEqual(
     (await world(guest)).crates,
@@ -139,6 +168,8 @@ try {
   assert.deepEqual(await saved(guest, 2), await saved(host, 2));
   await click(host, "resume");
   await guest.waitForFunction(() => lab.view === "game");
+  const guestWalls = await spendWalls(guest, false);
+  await guest.keyboard.press("b");
   await guest.keyboard.press("2");
   await guest.keyboard.down("Space");
   // Move to the column of the drop first. Wait for the authoritative
@@ -184,9 +215,11 @@ try {
     60,
     "team ammo cannot exceed the limit",
   );
-  const boost = collected.players.find((p) => p.id === 2).rapid;
+  const collector = collected.players.find((p) => p.id === 2);
+  const boost = collector.rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
-  assert.equal(collected.players.find((p) => p.id === 2).grenades, 3, "grenade pouch is full");
+  assert.equal(collector.fortified, guestWalls);
+  assert.equal(collector.grenades, 3, "grenade pouch is full");
   assert.ok(!collected.players[0].rapid);
   assert.deepEqual(await saved(guest, 2), collected);
   assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
@@ -195,6 +228,7 @@ try {
   await guest.waitForFunction(() => lab.game.w.friendlyFire);
   assert.equal(await toggle(guest).getAttribute("aria-checked"), "true");
   const later = await open(true, invite);
+  await later.click("[data-act=ready]");
   await ready(later, 3);
   assert.equal(await toggle(later).getAttribute("aria-checked"), "true");
   assert.deepEqual(await saved(later, 3), await saved(host, 3), "new backup must keep the active boost");
@@ -222,8 +256,10 @@ try {
   const [leader, other] = (await guest.evaluate(() => lab.room.host)) ? [guest, later] : [later, guest];
   await leader.waitForFunction(() => lab.view === "pause");
   assert.deepEqual(await saved(guest, 2), await saved(later, 2));
-  assert.equal((await world(guest)).players.find((p) => p.id === 2).rapid, boost);
-  assert.equal((await world(guest)).players.find((p) => p.id === 2).grenades, 3, "limit survives takeover");
+  const recovered = (await world(guest)).players.find((p) => p.id === 2);
+  assert.equal(recovered.rapid, boost);
+  assert.equal(recovered.grenades, 3, "limit survives takeover");
+  assert.equal(recovered.fortified, guestWalls, "one refill after takeover");
   assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");
   assert.ok(await toggle(leader).isEnabled());
   await click(leader, "friendly");

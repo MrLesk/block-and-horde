@@ -223,8 +223,13 @@ test("players outside the prediction margin stay hidden even on a shared page", 
   assert.ok(!ids.includes(3));
 });
 
-test("stationary players keep their full protection until the opening countdown ends", () => {
-  const lab = new Lab(80, "crowd", { live: false });
+test("stationary players keep their full protection until the debug room countdown ends", () => {
+  const lab = new Lab(80, "crowd", {
+    live: false,
+    edit(w) {
+      w.intermission = 300;
+    },
+  });
   for (let i = 0; i < 80; i++) lab.play(() => idle());
   const view = lab.views.get(1).w;
   assert.equal(view.wave, 0);

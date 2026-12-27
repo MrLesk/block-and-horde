@@ -79,6 +79,7 @@ async function join(name, whileVoting) {
     await whileVoting();
   }
   await page.waitForFunction(() => lab.room?.host || lab.room?.registered);
+  if (!(await page.evaluate(() => lab.room.host))) await page.click("[data-act=ready]");
   const id = await page.evaluate(() => {
     lab.room.directLimit = 2;
     return lab.room.id;
@@ -204,8 +205,7 @@ try {
   await host.waitForFunction(() => lab.room.names.label(6) === "Late");
   await host.click("[data-act=start]");
   await late.waitForFunction(() => lab.view === "game");
-  await host.click("#skip");
-  await late.waitForFunction(() => lab.game.w.wave === 1);
+  await late.waitForFunction(() => lab.game?.w.wave === 1);
   await late.keyboard.press("2");
   await late.mouse.move(890, 300);
   await late.mouse.down();
@@ -315,7 +315,7 @@ try {
   assert.equal(resumed.filter((p) => p.host).length, 1);
   assert.equal(new Set(resumed.map((p) => p.leader)).size, 1);
   assert.ok(resumed.every((p) => p.tick > tick && p.players.includes(8)));
-  console.log("PASS invite opened during the election joined automatically");
+  console.log("PASS a guest who opened the invite during the election could join");
   assert.deepEqual(errors, []);
   console.log(
     "PASS lobby, forwarded links, abrupt departure during combat, pause, clean leave, same invite, new joins, signaling outage",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { localSignalWorker } from "./signal-worker.mjs";
 import { bundle } from "../scripts/build.mjs";
+import { BARRICADE, equipment } from "../src/game.ts";
 
 // Exercise the shipped app against an isolated, temporary Worker and D1.
 const { worker } = await localSignalWorker(false, await bundle({ hosted: true }));
@@ -44,7 +45,6 @@ try {
   await solo.locator('[data-act="resume"]').waitFor();
   assert.equal(solo.url(), soloMatch);
   await click(solo, "resume");
-  await click(solo, "skip");
   const host = await open();
   await click(host, "coop");
   await host.fill("#player-name", "Leader");
@@ -53,11 +53,30 @@ try {
   const guest = await open(invite, true);
   await guest.fill("#player-name", "Crew mate");
   await guest.press("#player-name", "Enter");
-  await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
+  await guest.click("[data-act=ready]");
+  const visitor = await open(invite);
+  await visitor.fill("#player-name", "Builder");
+  await visitor.press("#player-name", "Enter");
+  await visitor.click("[data-act=ready]");
+  await host.waitForFunction(() => document.querySelector("#players")?.textContent === "3 players ready");
   await click(host, "start");
   await host.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "Crew mate");
   await host.locator('#your-role [data-role="both"]').waitFor({ timeout: 5000 });
   await guest.locator('#teammates [data-role="both"]').waitFor({ timeout: 5000 });
+  // A guest builds and leaves before anyone has opened the table.
+  await visitor.locator("#hud.opening").waitFor();
+  await host.waitForFunction(() => document.querySelector("#teammates")?.textContent.includes("Builder"));
+  await visitor.keyboard.press("b");
+  await visitor.locator("#item").filter({ hasText: "Barricade" }).waitFor();
+  await visitor.mouse.click(760, 420);
+  await visitor.waitForFunction(
+    (n) => document.querySelector("#amount").textContent === n,
+    equipment[BARRICADE].capacity - 1 + " left",
+  );
+  await click(visitor, "pause");
+  await click(visitor, "home");
+  await visitor.close();
+  await host.waitForFunction(() => !document.querySelector("#teammates")?.textContent.includes("Builder"));
   await click(host, "pause");
   const rows = (p) =>
     p
@@ -72,7 +91,7 @@ try {
   for (const p of [host, guest]) {
     await p.waitForFunction(
       () =>
-        document.querySelectorAll("#match-board tbody tr").length === 2 &&
+        document.querySelectorAll("#match-board tbody tr").length === 3 &&
         !document.querySelector("#match-board tbody").innerText.includes("–"),
       null,
       { timeout: 5000 },
@@ -81,18 +100,19 @@ try {
     assert.deepEqual(await rows(p), [
       ["Leader", "0", "0", "0"],
       ["Crew mate", "0", "0", "0"],
+      ["Builder", "0", "1", "0"],
     ]);
+    assert.equal(await p.locator("#match-board tr:last-child small").textContent(), "Left");
   }
   await order(guest, 0).tap();
-  assert.equal((await rows(guest))[0][0], "Crew mate");
+  assert.equal((await rows(guest))[0][0], "Builder");
   assert.equal((await rows(host))[0][0], "Leader", "sorting is local to each player");
   const match = host.url();
   await guest.reload();
-  await guest.waitForFunction(() => document.querySelectorAll("#match-board tbody tr").length === 2);
+  await guest.waitForFunction(() => document.querySelectorAll("#match-board tbody tr").length === 3);
   assert.equal(guest.url(), match);
   await click(host, "resume");
-  await click(host, "skip");
-  await Promise.all([solo, host, guest].map((p) => p.locator("#rank-result").waitFor({ timeout: 42000 })));
+  await Promise.all([solo, host, guest].map((p) => p.locator("#rank-result").waitFor({ timeout: 90_000 })));
   for (const p of [solo, host])
     await p.waitForFunction(
       () => document.querySelector("#rank-result").textContent.includes("Global rank #"),
@@ -100,7 +120,11 @@ try {
       { timeout: 10000 },
     );
   for (const p of [host, guest]) {
-    assert.equal((await rows(p)).length, 2);
+    assert.equal((await rows(p)).length, 3);
+    assert.deepEqual(
+      (await rows(p)).find(([name]) => name === "Builder"),
+      ["Builder", "0", "1", "0"],
+    );
     assert.equal(await p.locator('#match-board tbody [data-role="both"]').count(), 1);
   }
   assert.equal(finishes.length, 1);
@@ -146,18 +170,19 @@ try {
   await solo.keyboard.press("Escape");
   await solo.locator("#home").waitFor();
   const data = await (await fetch(origin + "/api/leaderboard")).text();
-  assert.doesNotMatch(data, /Crew mate|roster|run"|token|session/);
+  assert.doesNotMatch(data, /Crew mate|Builder|roster|run"|token|session/);
   assert.equal(JSON.parse(data).length, 2);
   console.log("Public ranking, private roster, browser navigation and phone menu passed");
 
-  // A rematch has its own score. The room owner leaves during build
-  // time after a late arrival. Only the two remaining players count.
+  // A rematch has its own score. The room owner leaves early in wave one
+  // after a late arrival. Only the two remaining players count.
   await click(host, "restart");
-  await host.locator("#skip").waitFor();
+  await host.locator("#hud.opening").waitFor();
   await click(host, "pause");
   const later = await open(invite);
   await later.fill("#player-name", "Newcomer");
   await later.press("#player-name", "Enter");
+  await later.click("[data-act=ready]");
   await later.locator('[data-act="friendly"]:disabled').waitFor();
   await guest.waitForFunction(() => document.querySelector("#teammates")?.textContent.includes("Newcomer"));
   await host.close();
@@ -168,11 +193,10 @@ try {
     }),
   );
   await click(next, "resume");
-  await click(next, "skip");
   await next.waitForFunction(
     () => document.querySelector("#rank-result")?.textContent.includes("Global rank #"),
     null,
-    { timeout: 42000 },
+    { timeout: 90_000 },
   );
   assert.equal(finishes.length, 2);
   assert.ok(finishes[1] === next);
@@ -183,14 +207,18 @@ try {
     JSON.parse(last.roster).sort((a, b) => a[0] - b[0]),
     [
       [2, "Crew mate"],
-      [3, "Newcomer"],
+      [4, "Newcomer"],
     ],
   );
   assert.equal(await db.prepare("SELECT count(*) AS n FROM games").first("n"), 3);
   const remaining = next === guest ? later : guest;
   await remaining.locator("#rank-result").waitFor();
   const finalRows = await rows(remaining);
-  assert.deepEqual(finalRows.map((row) => row[0]).sort(), ["Crew mate", "Newcomer"]);
+  assert.deepEqual(finalRows.map((row) => row[0]).sort(), ["Crew mate", "Leader", "Newcomer"]);
+  assert.equal(
+    await remaining.locator("#match-board tr").filter({ hasText: "Leader" }).locator("small").textContent(),
+    "Left",
+  );
   await next.close();
   // Keep the result through the room election, even with no other peers.
   await remaining.waitForFunction(

@@ -40,6 +40,7 @@ async function disconnect(lead, rewind) {
   const code = await host.locator("#code").textContent();
   const next = await tab();
   await next.goto(url + "?shards=0#room=" + code);
+  await next.click("[data-act=ready]");
   await next.waitForFunction(() => lab.room?.registered);
   const elected = await next.evaluate(() => {
     window.results = { fullCopies: 0, fullBytes: 0 };
@@ -76,7 +77,6 @@ async function disconnect(lead, rewind) {
       document.querySelector("[data-act=start]").click();
       lab.game.w.seed = 24819;
       lab.snapshot();
-      document.getElementById("skip").click();
       const broadcast = lab.room.broadcast;
       lab.room.broadcast = function (msg, except) {
         if (msg.type === "step") {

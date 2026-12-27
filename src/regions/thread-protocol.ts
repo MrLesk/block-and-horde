@@ -30,7 +30,8 @@ export type Command =
   | { op: "join"; id: number; via: number; area: number }
   | { op: "enter" | "leave" | "mute"; id: number }
   | { op: "friendly"; enabled: boolean }
-  | { op: "skip" | "resume" | "inspect" | "scores" | "ping" }
+  | { op: "skip" | "resume" | "inspect" | "ping" }
+  | { op: "scores"; only?: number }
   | { op: "scout"; id: number; growing: boolean }
   | { op: "seal"; drain: Drain }
   | { op: "freeze"; live: boolean }

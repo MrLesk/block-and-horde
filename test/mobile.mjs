@@ -90,7 +90,9 @@ try {
   }
   await tap("[data-act=back]");
   await tap("[data-act=solo]");
-  assert.equal(await page.locator("#number").textContent(), "Build time");
+  await page.locator("#notice").getByText("Build barricades!").waitFor();
+  assert.equal(await page.locator("#number").textContent(), "Wave 01");
+  assert.ok(await page.locator("#skip").isHidden());
   for (const target of [
     "#arena",
     "#stick",
@@ -134,7 +136,6 @@ try {
   );
   await tap("button[data-group=Build]");
   await pickTool(page, 1);
-  await tap("#skip");
   await page.waitForFunction(() => document.getElementById("number").textContent === "Wave 01");
   const stick = { ...(await center("#stick")), id: 1 },
     attack = { ...(await center("#attack")), id: 2 };

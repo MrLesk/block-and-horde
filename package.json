@@ -20,6 +20,7 @@
     "test:hosted": "node test/hosted.mjs",
     "test:opengame": "node test/opengame.mjs",
     "test:debug": "node test/debug-room.mjs",
+    "test:lobby": "node test/lobby.mjs",
     "test:refresh": "node test/refresh.mjs",
     "test:qr": "node test/qr.mjs",
     "test:share": "node test/share.mjs",

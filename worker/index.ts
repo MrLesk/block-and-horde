@@ -192,6 +192,7 @@ export class SignalRoom extends DurableObject<Env> {
       const held = sleeping || (key && this.seats.find(key));
       const owner = host ? peer(host) : (this.seats.owner ?? this.detached.former);
       const reload = query.get("reload") === "1";
+      if (reload && !owner) return reject(4005, "Room closed");
       if (reload && (owner?.vacancy || this.detached.former)) return reject(4004, "Changing host");
       if (
         !held ||
@@ -519,9 +520,9 @@ export class SignalRoom extends DurableObject<Env> {
     guest.serializeAttachment({ ...state, phase });
     send(target, { type, id: state.id, term, sdp });
   }
-  private elect(owner: Peer) {
+  private elect(owner: Peer, timedOut = false) {
     const peers = this.participants(owner.session);
-    this.seats.prepareVote(owner, peers, (state) => this.leave(state));
+    this.seats.prepareVote(owner, peers, (state) => this.leave(state), timedOut);
     if (owner.run && owner.exit && !peers.some((p) => p.peer.standby)) {
       const id = owner.vacancy?.former ?? owner.id;
       this.ctx.waitUntil(
@@ -539,7 +540,7 @@ export class SignalRoom extends DurableObject<Env> {
     const { session, id } = leaving;
     if (leaving.counter !== undefined) {
       this.directory = undefined;
-      this.detached.recall(leaving, waitedForOwner, () => this.elect(leaving));
+      this.detached.recall(leaving, waitedForOwner, () => this.elect(leaving, waitedForOwner));
       return;
     }
     const host = this.host();

@@ -21,6 +21,7 @@ import {
   cleared,
   rocketPoint,
   canDrop,
+  inCrateRange,
   crateTier,
   recordDrop,
   dropsCrate,
@@ -202,7 +203,7 @@ export class Sector extends Game {
     // The crate owner checks an observed position from another owner. A
     // regular client never names the crate or claims its own reward.
     for (const b of this.fringe.crates) {
-      if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 > (S - 2) ** 2) continue;
+      if (!inCrateRange(p, b)) continue;
       this.mail.post(this.d.player(b), {
         k: "claim",
         who: p.id,
@@ -219,7 +220,7 @@ export class Sector extends Game {
     const i = this.w.crates.findIndex((b) => pixelTile(b.x, b.y) === op.cell && b.end === op.expires);
     if (i < 0) return;
     const c = this.w.crates[i];
-    if (c.end <= this.w.tick || (c.x - op.x) ** 2 + (c.y - op.y) ** 2 > (S - 2) ** 2) return;
+    if (c.end <= this.w.tick || !inCrateRange(op, c)) return;
     this.removeCrate(i);
     this.give(op.who, { k: "pickup", x: c.x, y: c.y });
     this.stats.claims++;
@@ -654,8 +655,12 @@ export class Sector extends Game {
       case "count":
         return waves.counted(from, op.report);
       case "budget":
-        if (op.fresh) this.events.push({ type: "wave", x: 0, y: 0 });
-        return waves.budget(op);
+        waves.budget(op);
+        if (op.fresh) {
+          if (op.wave > 1) for (const p of w.players) this.refill(p, op.wave - 1);
+          this.events.push({ type: "wave", x: 0, y: 0 });
+        }
+        return;
       case "rehome":
         // Free capacity expires at the wave boundary. A delayed donation
         // has no spawn IDs and cannot add to the following wave's cap.
@@ -671,9 +676,6 @@ export class Sector extends Game {
         return;
       case "ready":
         return waves.ready(from, op.revision);
-      case "clear":
-        if (waves.clear(op.wave)) for (const p of w.players) this.refill(p);
-        return;
       case "check":
         return waves.check(op.check, op.count);
       case "checked":
@@ -737,7 +739,7 @@ export class Sector extends Game {
     }
     this.advancePlayers(frame, w.players.concat(fringe.players));
     this.mail.flush(this.apply);
-    if (!w.intermission) {
+    if (w.wave && !w.intermission) {
       const targets = this.targets();
       spawn(
         w,

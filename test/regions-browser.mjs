@@ -182,7 +182,10 @@ async function join() {
     await p.waitForFunction(() => lab.room?.ready);
     await p.evaluate((n) => (lab.room.directLimit = n), direct);
     invite = await p.locator("#invite").inputValue();
-  } else await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  } else {
+    await p.click("[data-act=ready]");
+    await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  }
   if (inline)
     await p.evaluate(() => {
       lab.room.regions.threaded = false;
@@ -469,9 +472,8 @@ async function startRoom() {
     }),
   );
   if (!process.argv.includes("--combat")) {
-    await host.click("#skip");
     await all((p) =>
-      p.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.stats.frames > 30),
+      p.waitForFunction(() => lab.game?.w.wave === 1 && lab.room.regions.runtime?.stats.frames > 30),
     );
   }
   return host;
@@ -980,7 +982,7 @@ async function rematch(host) {
           r.running &&
           r.runtime?.stats.frames > 8 &&
           r.runtime.totals?.count === n &&
-          lab.game.w.wave === 0 &&
+          lab.game.w.wave === 1 &&
           !lab.game.w.over &&
           lab.game.w.kills === 0
         );
@@ -988,9 +990,8 @@ async function rematch(host) {
       [count + 2, epoch],
     ),
   );
-  await host.click("#skip");
   await all((p) =>
-    p.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.stats.steps >= 0),
+    p.waitForFunction(() => lab.game?.w.wave === 1 && lab.room.regions.runtime?.stats.steps >= 0),
   );
   const restarted = await pause(host, count + 2);
   assert.equal(restarted.peak, count + 2);
@@ -1013,7 +1014,7 @@ async function runChanges(host) {
   const now = (await log(host)).score;
   assert.ok(now.wave > snap.wave || now.left + now.kills > snap.kills + snap.spawning + snap.zombies.length);
   console.log("PASS mid-wave admission increased the quota without changing ownership");
-  await pause(host, count + 1);
+  const beforeExit = await pause(host, count + 1);
   await resume(host);
   await remove(await late.evaluate(() => lab.room.id));
   await host.waitForFunction((n) => lab.room.regions.runtime?.totals?.count === n, count);
@@ -1203,6 +1204,15 @@ async function runChanges(host) {
   console.log("Reused", reused, "connection endpoints across all reassignments");
   assert.ok(reused > 0);
   const after = await pause(host, survivors);
+  const left = beforeExit.players.filter((p) => !after.players.some((current) => current.id === p.id));
+  const scores = await all((p) => p.evaluate(() => lab.room.departures.snapshot().map(({ row }) => row)));
+  for (const rows of scores) {
+    assert.equal(rows.length, left.length);
+    for (const p of left) {
+      const row = rows.find(([id]) => id === p.id);
+      assert.ok(row && row[1] >= p.kills && row[2] >= p.built && row[3] >= p.looted);
+    }
+  }
   if (wasm) {
     const replacements = await host.evaluate(() => {
       const plan = lab.room.regions.runtime.d.layout;

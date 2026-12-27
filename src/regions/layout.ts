@@ -1,4 +1,5 @@
 import { COLS, ROWS, grid, type World } from "../game.ts";
+import { entrances, type Entrances } from "../spawn.ts";
 import { mix } from "../areas.ts";
 import { MAX_PLAYERS } from "../session.ts";
 
@@ -256,6 +257,8 @@ export class Directory {
   readonly layout: Layout;
   readonly seats: Map<number, number>;
   readonly tiles = new Uint8Array(COLS * ROWS);
+  readonly entrances: Entrances[];
+  readonly edgeCounts: number[];
   readonly width: number;
   readonly mesh: boolean;
   constructor(layout: Layout) {
@@ -270,6 +273,11 @@ export class Directory {
       for (let y = rect.top; y < rect.bottom; y++)
         this.tiles.fill(i, y * COLS + rect.left, y * COLS + rect.right);
     });
+    // Region boundaries are even, so all four cells of a giant share an owner.
+    this.entrances = layout.regions.map(() => ({ single: [], giant: [] }));
+    for (const i of entrances.single) this.entrances[this.tiles[i]].single.push(i);
+    for (const i of entrances.giant) this.entrances[this.tiles[i]].giant.push(i);
+    this.edgeCounts = this.entrances.map((e) => e.single.length);
   }
   at(x: number, y: number) {
     return this.tiles[Math.min(COLS - 1, Math.max(0, x)) + Math.min(ROWS - 1, Math.max(0, y)) * COLS];

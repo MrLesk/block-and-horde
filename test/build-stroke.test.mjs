@@ -28,7 +28,7 @@ function paint(game, stroke) {
   return tiles;
 }
 
-test("one player can build a full 7 by 7 perimeter during opening build time", () => {
+test("one player can build a full 7 by 7 perimeter while the first wave approaches", () => {
   const game = new Game();
   const stroke = new BuildStroke();
   const [player] = game.w.players;
@@ -42,7 +42,8 @@ test("one player can build a full 7 by 7 perimeter during opening build time", (
     stroke.end();
     assert.equal(paint(game, stroke).length, 5);
   }
-  assert.equal(game.w.wave, 0);
+  assert.equal(game.w.wave, 1);
+  assert.equal(game.w.intermission, 0);
   assert.equal(player.built, 24);
   assert.equal(player.barricades, 0);
 });

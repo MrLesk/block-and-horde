@@ -117,7 +117,7 @@ See the [balance guide](balance.md) to compare weapons, camps, supply runs, and 
 
 ### Multiplayer areas and Web Worker
 
-Version 26 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
+Version 29 runs all co-op sessions across [one or more independently owned areas](regions.md) inside a [Web Worker](regions.md#inside-one-browser) on a separate browser thread (falling back to the main thread if workers are blocked).
 
 - **Build, backup loss, owner change, and rematch:**
   ```sh
@@ -285,14 +285,14 @@ SIGNAL_URL=wss://example.org/signal npm run build
 
 You can also pass `STUN_URL` at build time for public address discovery. Without a signaling endpoint, static builds can still play across tabs in the same browser via `BroadcastChannel`. No session data persists across signaling restarts.
 
-**Signaling & failover flow ([game version 26](../src/version.ts)):**
+**Signaling & failover flow ([game version 29](../src/version.ts)):**
 
 Everyone in a room must match game rules and wire formats; deploy website and signaling updates together. Existing rooms finish on their version; joining with a mismatched version prompts a refresh.
 
-1. **Connect:** The creator opens `/signal?room=ABC234&role=host&v=26`. Guests connect with `role=join`. The service sends `ready` with a stable player number (the initial owner is P1 and later owners keep their own numbers).
+1. **Connect:** The creator opens `/signal?room=ABC234&role=host&v=29`. Guests connect with `role=join`. The service sends `ready` with a stable player number (the initial owner is P1 and later owners keep their own numbers).
 2. **Negotiate:** The owner receives `hello` and sends an `offer`; each guest returns an `answer`. Direct peers can negotiate on behalf of assigned children, and bounded `restart` requests allow re-routing broken links.
 3. **TURN retry (if configured):** The service supplies ICE/STUN settings upfront. After a direct answer, one `turn` request can issue temporary credentials to the pair for a relay-only retry. Game frames never touch the signaling service.
-4. **Detach:** After receiving lobby state or a first view, guests send `standby` with `detach: true`. The service saves their seat and closes the WebSocket while gameplay and idle checks run over WebRTC. Guests reconnect with a private key (kept out of URLs and invites) if links fail or an election starts. The owner sends `release` when a player leaves.
+4. **Detach:** After receiving lobby state or a first view, guests send `standby` with `detach: true`. The service saves their seat and closes the WebSocket while gameplay and idle checks run over WebRTC. Guests reconnect with a private key (kept out of URLs and invites) if links fail or an election starts. The owner sends `release` when a player leaves. A fresh guest sends `readyUp` over the ordered game link when they select **Mark as ready** or **Join**. The host starts with ready players and admits later arrivals when they choose to join. Returning players with a reserved seat skip this step.
 5. **Leases & elections:** The room owner heartbeats every 2 seconds. After 7.5 seconds without confirmation it loses authority to advance play or renew assignments; an unexpected WebSocket drop allows 8.5 seconds to reconnect before returning players vote automatically.
 6. **Recovery:** The newly elected room owner collects surviving area reports and moves the latest verifiable copies to new area owners, or reassembles one area if too few browsers remain. See [recovery and limits](regions.md#recovery-and-limits).
 

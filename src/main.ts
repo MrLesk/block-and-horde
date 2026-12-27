@@ -10,8 +10,6 @@ import {
   GRENADE,
   HZ,
   KILLS_PER_BARRICADE,
-  OPENING_TICKS,
-  BREAK_TICKS,
   toolbar,
   REVIVE_TICKS,
   PISTOL,
@@ -28,6 +26,7 @@ import {
   isSlot,
   isStructure,
   variants,
+  waveBudget,
   type Frame,
   type World,
   type Plan,
@@ -44,7 +43,16 @@ import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { beginSolo, finishSolo, leaderboard, soloExit } from "./leaderboard.ts";
 import { finish } from "./results.ts";
-import { forgetSeat, keepSeat, matchLocation, takeSeat, validMatch, type ReturnSeat } from "./match-link.ts";
+import {
+  forgetSeat,
+  keepSeat,
+  matchLocation,
+  playedHere,
+  rememberMatch,
+  takeSeat,
+  validMatch,
+  type ReturnSeat,
+} from "./match-link.ts";
 import { resultRow, type ResultRow } from "./match.ts";
 import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
@@ -53,6 +61,7 @@ import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
 import { lookupGuard, shortcut, toolIcon } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
+import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
@@ -132,14 +141,15 @@ if (!bar) {
   for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
   el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
 }
-let rewardSlot = -1;
+let rewardSlot = -1,
+  rewardUntil = 0;
 const reward = el("unlock");
 reward.onclick = () => {
   if (!canPlay() || !isSlot(rewardSlot)) return;
   if (bar) bar.choose(rewardSlot);
   else slots[rewardSlot]?.click();
 };
-function showReward(wave: number) {
+function showReward(wave: number, tick: number) {
   rewardSlot = equipment.findIndex((item) => item.after === wave);
   if (!isSlot(rewardSlot)) return;
   const item = equipment[rewardSlot];
@@ -155,6 +165,7 @@ function showReward(wave: number) {
       ? ""
       : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>") +
     lookupGuard;
+  rewardUntil = tick + 5 * HZ;
   reward.hidden = false;
   sound.reward();
 }
@@ -191,7 +202,7 @@ const manager = () => debugRoom?.owner ?? (room?.host ? room : undefined);
 const canManage = () => !room || !!manager();
 const orders = () => !room || (!room.regions.active && room.play.host);
 const pathFor = (id: number) => room?.pathFor(id) ?? "direct";
-const labelFor = (id: number) => room?.names.label(id) || (id === own() ? "YOU" : "P" + id);
+const labelFor = (id: number, names = room?.names) => names?.label(id) || (id === own() ? "YOU" : "P" + id);
 const debugLabel = (id: number) => {
   const name = id === own() ? "YOU" : room?.names.label(id);
   return "P" + id + (id === room?.leaderId ? " HOST" : name ? " " + name : "");
@@ -208,14 +219,16 @@ function updateScores(final = false) {
   if (!game || (!final && !paused)) return;
   const ids = room ? roster : game.w.players.map((p) => p.id);
   const local = own();
+  const names = room?.departures.labels(room.names, ids);
   const values = matchRows ?? game.w.players.filter((p) => !game!.viewOnly || p.id === local).map(resultRow);
   matchBoard.update(
     ids,
     local,
-    (id) => (id === local && !room ? playerName || "YOU" : labelFor(id)),
+    (id) => (id === local && !room ? playerName || "YOU" : labelFor(id, names)),
     roles,
     values,
     final,
+    room?.departures.snapshot(),
   );
 }
 
@@ -545,11 +558,8 @@ function how() {
     "help",
     "How to play",
     close("back") +
-      "<p>You have " +
-      OPENING_TICKS / HZ +
-      " seconds to build before wave one and " +
-      BREAK_TICKS / HZ +
-      " seconds between waves. To revive a friend, stay close and avoid hits for " +
+      "<p>Waves start right away. Build barricades while zombies walk in from the edges of the map. " +
+      "To revive a friend, stay close and avoid hits for " +
       REVIVE_TICKS / HZ +
       " seconds. If you go down, the camera stays with you for " +
       SPECTATE_TICKS / HZ +
@@ -579,16 +589,16 @@ function how() {
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
           line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
           line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall")) +
-      "<p>Each defense has its own supply. The number shows how many you have left. You get more after each wave and one extra barricade every " +
+      "<p>When you collect a gold crate or clear a wave, you get 6 barricades, 2 fortified walls and 1 of each unlocked trap. You also earn a barricade every " +
       KILLS_PER_BARRICADE +
       " kills, up to your limit.</p>" +
       "<p>Use one matching defense to fully repair a wall. You can salvage your own walls and the starting walls. Only intact walls return to your supply.</p>" +
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
       equipment[UZI].refill +
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
-      "<p>Tougher zombies drop gold crates more often. Run over one within " +
+      "<p>Tougher zombies drop gold crates more often. Move close to one within " +
       CRATE_TICKS / HZ +
-      " seconds for health, ammo and " +
+      " seconds for health, ammo, defenses and " +
       RAPID_TICKS / HZ +
       " seconds of rapid fire. Teammates get a little ammo too. Quick kills earn extra drops.</p>" +
       "<p>Follow the pink arrow to revive a teammate. The host can switch on friendly fire in Pause. Teammates can then hit each other, and explosions can damage you and your walls.</p>" +
@@ -803,6 +813,7 @@ function clearMatch() {
 function syncMatchUrl() {
   if (debugRoom) return;
   if (room) match = room.match;
+  if (room && match) rememberMatch(match, room.code);
   if (match) matchLocation(hosted && !room?.local, match, room?.code);
 }
 function home() {
@@ -820,13 +831,17 @@ function home() {
   show("home");
 }
 function announceWave(wave: number) {
-  notice("Wave " + wave);
+  const newType = variants.find((v) => v.wave === wave);
+  notice("", 2600);
+  const title = document.createElement("span");
+  title.textContent = newType === variants[COLOSSUS] ? "Colossus!" : "Wave " + wave;
+  const reminder = document.createElement("small");
+  reminder.textContent = newType === variants[COLOSSUS] ? "Build two fortified rows!" : "Build barricades!";
+  el("notice").append(title, " ", reminder);
   if (wave === 1 && controls.touch && !controls.build && controls.slot !== GRENADE)
     return hint("Drag the right stick to fire", 3000);
   const next = equipment.find((item) => item.after === wave);
-  const newType = variants.find((v) => v.wave === wave);
   if (newType === variants[COLOSSUS]) {
-    notice(controls.touch ? "" : "Colossus!", 1500);
     hint(controls.touch ? "Colossus! Dodge sideways" : "Dodge sideways. Two fortified rows daze it!", 3500);
     sound.colossus();
   } else if (newType === variants[LASHER]) hint("Lasher! Two rows stop its tentacles", 3000);
@@ -866,10 +881,10 @@ function enter() {
   show("game");
   hud(game!.w, lastStep);
   const { wave, intermission } = game!.w;
-  if (!intermission) {
+  if (wave && !intermission) {
     announceWave(wave);
     sound.effect({ type: "wave", x: 0, y: 0 }, own());
-  } else if (wave && intermission >= HZ * 3) showReward(wave);
+  }
 }
 function preparing() {
   syncMatchUrl();
@@ -886,7 +901,7 @@ function start(opening?: World) {
   if (!canManage()) return;
   if (owner?.regions.working) owner.regions.cancel();
   if (owner?.authority.layer) owner.authority.restore();
-  const ids = debugRoom && owner ? [owner.id, ...owner.paths.keys()] : [...roster];
+  const ids = debugRoom && owner ? owner.participants : roster.filter((id) => !owner?.unready.has(id));
   const fresh = new Game(ids, crypto.getRandomValues(new Uint32Array(1))[0], opening);
   if (debugRoom && !opening) fresh.w.intermission = DEBUG_BUILD_TICKS;
   // All peers use the same public match ID. The six-character room code
@@ -897,6 +912,7 @@ function start(opening?: World) {
     owner.match = match;
     return toast("Reconnecting…");
   }
+  roster = ids;
   clearMatch();
   match = id;
   if (ranked && !room) {
@@ -923,7 +939,8 @@ function coop() {
       (__OPENGAME__
         ? "<p>Join at any time. Only the host’s name appears on the public leaderboard.</p>"
         : "<p>You can join before or during a wave.</p>") +
-      (!__OPENGAME__ && location.protocol !== "file:" ? link("debug", "Debug room") : ""),
+      (!__OPENGAME__ && location.protocol !== "file:" ? link("debug", "Debug room") : "") +
+      link("home", "Back to main menu"),
   );
 }
 function debugMenu() {
@@ -961,13 +978,60 @@ function inviteQR(url: string) {
   }
 }
 const healthLabels = new Map<number, HTMLElement>();
+function showGuestList(guests: HTMLElement, r: Room) {
+  // Coalesce bursts of arrivals and name changes into one list per frame.
+  if (guests.ariaBusy === "true") return;
+  guests.ariaBusy = "true";
+  requestAnimationFrame(() => {
+    if (!guests.isConnected || room !== r || view !== "lobby") return;
+    const rows = document.createDocumentFragment();
+    for (const id of r.paths.keys()) {
+      const row = document.createElement("li");
+      const name = document.createElement("bdi");
+      name.textContent = labelFor(id);
+      const status = document.createElement("span");
+      const ready = !r.unready.has(id);
+      status.textContent = ready ? "Ready" : "Not ready";
+      row.classList.toggle("ready", ready);
+      row.append(name, status);
+      rows.append(row);
+    }
+    guests.replaceChildren(rows);
+    guests.ariaBusy = "false";
+  });
+}
+function updateLobby(r: Room) {
+  const count = game ? roster.length : r.host ? r.paths.size + 1 : r.lobbyCount;
+  const ready = r.host ? count - r.unready.size : r.lobbyReady;
+  const playing = game || r.waitingToJoin;
+  setText(
+    "players",
+    !playing && ready !== count
+      ? ready + " of " + count + " ready"
+      : count + (count === 1 ? " player" : " players") + (playing ? " in game" : " ready"),
+  );
+  const guests = document.getElementById("lobby-guests");
+  if (guests) showGuestList(guests, r);
+  const action = document.querySelector<HTMLButtonElement>('[data-act="ready"]');
+  if (action) {
+    setText("ready-label", r.waitingToJoin ? "Join" : "Mark as ready");
+    action.hidden = r.guestReady;
+    setText(
+      "ready-status",
+      r.waitingToJoin
+        ? r.guestReady
+          ? "Joining game…"
+          : "The game has started."
+        : r.guestReady
+          ? "You’re ready. Waiting for the host to start."
+          : "Ready players join when the host starts.",
+    );
+  }
+}
 function updateTeam() {
   if (view !== "over") updateScores();
   const team = el("teammates");
-  if (document.getElementById("players")) {
-    const count = room && !room.host && !game ? room.lobbyCount : roster.length;
-    setText("players", count + (count === 1 ? " player ready" : " players ready"));
-  }
+  if (view === "lobby" && room && document.getElementById("players")) updateLobby(room);
   if (healthLabels.size) {
     team.replaceChildren();
     healthLabels.clear();
@@ -1025,7 +1089,11 @@ function lobby(quick = false) {
     ? game
       ? button("resume", "Resume", "play", "gold") + link("pause", "Back to pause")
       : button("start", "Start game", "play", "gold") + homeLink()
-    : "<p>Waiting for the game to start.</p>" + homeLink();
+    : (debugRoom
+        ? "<p>Waiting for the game to start.</p>"
+        : '<p id="ready-status" role="status"></p>' +
+          button("ready", '<span id="ready-label">Mark as ready</span>', "play", "gold")) +
+      link("home", "Back to main menu");
   modal(
     "lobby",
     label,
@@ -1044,6 +1112,7 @@ function lobby(quick = false) {
       '<div class="lobby-team">' +
       nameField() +
       '<div id="players" role="status"></div></div>' +
+      (isHost && !game && !debugRoom ? '<ul id="lobby-guests" aria-label="Guest readiness"></ul>' : "") +
       (__OPENGAME__ && isHost ? "<p>Your name can appear on the public leaderboard.</p>" : "") +
       (debugRoom && isHost && !game
         ? '<p id="debug-ready"></p>' + link("debug-add", "+ Add test player")
@@ -1084,6 +1153,16 @@ function resumeSolo(seat: ReturnSeat, world: World) {
   enter();
   if (paused) pauseMenu();
 }
+function playerSeat(match: string): ReturnSeat {
+  return {
+    match,
+    code: room?.code,
+    key: room?.returnKey,
+    paused,
+    slot: controls.slot,
+    sequence: prediction.sequence,
+  };
+}
 function failed(reason: string) {
   if (returning?.world && !game && room?.host) {
     // Nobody else was in the room. Keep the full game even if a slow
@@ -1093,11 +1172,6 @@ function failed(reason: string) {
     toast("The room closed. Continuing solo.");
     return;
   }
-  if (returning && room && !game && reason === "replaced") {
-    // The old seat may have expired while this page was loading.
-    // Joining by the public code still works while the room is alive.
-    return openRoom(false, room.code);
-  }
   if (view === "over" && game?.w.over) {
     closeRoom();
     const waiting = document.getElementById("rematch-wait");
@@ -1105,8 +1179,15 @@ function failed(reason: string) {
     return;
   }
   const wasHost = host(),
-    survivor = own();
-  if (reason === "replaced" && room) retryCode = room.code;
+    survivor = own(),
+    replaced = reason === "replaced",
+    expired = replaced && !!returning && !game,
+    ended = reason === "closed" || (reason === "missing" && !!match);
+  // Keep the private seat key through the prompt. The new host has the
+  // confirmed fighter and inventory, even if this browser fell behind.
+  const rejoin = replaced && wasHost && room?.returnKey && match ? playerSeat(match) : undefined;
+  const retrySeat = returning && !game && (reason === "timeout" || reason === "network");
+  if (replaced && room) retryCode = room.code;
   closeRoom();
   roster = [1];
   updateTeam();
@@ -1118,7 +1199,7 @@ function failed(reason: string) {
     game &&
     !game.viewOnly &&
     reason !== "recovery" &&
-    (reason !== "replaced" || game.w.players.length === 1)
+    (!replaced || game.w.players.length === 1)
   ) {
     for (const p of game.w.players.slice()) if (p.id !== survivor) game.leave(p.id);
     makeSolo(game.w);
@@ -1129,45 +1210,53 @@ function failed(reason: string) {
   }
   game = null;
   paused = false;
-  if (match) {
+  if (rejoin) returning = rejoin;
+  else if (match && !retrySeat) {
     clearMatch();
     matchLocation(hosted);
   }
-  const version = reason === "version",
-    missing = reason === "missing",
-    full = reason === "full",
-    replaced = reason === "replaced",
-    closed = reason === "closed";
-  modal(
-    "fail",
-    version
-      ? "Game updated"
-      : missing
-        ? "Game not found"
-        : full
-          ? "Game full"
-          : replaced
-            ? "Connection lost"
-            : closed
-              ? "Game ended"
-              : "Couldn’t connect",
-    "<p>" +
-      (reason === "recovery"
-        ? "Too many players disconnected to recover the battle. Start a new game to play again."
-        : version
-          ? "Refresh the page with your friends, then start a new game."
-          : missing
-            ? "Check the game code or ask your friend for a new invite."
-            : full
-              ? "There’s no room for another player yet. Try again when someone leaves."
-              : replaced
-                ? "Your place expired. Try again to rejoin your friends."
-                : closed
-                  ? "Ask your friend for a new invite to play again."
-                  : "Try again in a moment.") +
-      "</p>" +
-      button(!retryCode && location.hash === "#debug" ? "debug" : "retry", "Try again", "restart", "gold") +
-      link("home", "Back to menu"),
+  const message = (
+    title: string,
+    detail: string,
+    action = button(
+      !retryCode && location.hash === "#debug" ? "debug" : "retry",
+      "Try again",
+      "restart",
+      "gold",
+    ),
+  ) => modal("fail", title, "<p>" + detail + "</p>" + action + link("home", "Back to menu"));
+  if (ended)
+    return message(
+      "Game ended",
+      "No one is hosting this match anymore. Start a new game or ask for a new invite.",
+      button("coop", "Play co-op", "team", "gold"),
+    );
+  if (expired)
+    return message(
+      "Your place expired",
+      "Your character is no longer in this match. You can join as a new player with starting gear.",
+      button("retry-new", "Join as new player", "team", "gold"),
+    );
+  if (replaced && wasHost)
+    return message(
+      "You’re no longer the host",
+      rejoin
+        ? `Your connection timed out. Rejoin within ${HOST_REJOIN_MS / 60_000}&nbsp;minutes to keep your character and gear.`
+        : "Your connection timed out. You can rejoin your team as a guest.",
+      button("retry", "Rejoin as guest", "team", "gold"),
+    );
+  if (replaced) return message("Connection lost", "Your place expired. Try again to rejoin your friends.");
+  if (reason === "missing")
+    return message("Game not found", "Check the invite link or game code. The game may have ended.");
+  if (reason === "full")
+    return message("Game full", "There’s no room for another player yet. Try again when someone leaves.");
+  if (reason === "version")
+    return message("Game updated", "Refresh the page with your friends, then start a new game.");
+  message(
+    "Couldn’t connect",
+    reason === "recovery"
+      ? "Too many players disconnected to recover the battle. Start a new game to play again."
+      : "Try again in a moment.",
   );
 }
 function playerChange(text: string) {
@@ -1212,6 +1301,9 @@ function continueRoom(compact: boolean) {
   if (game?.viewOnly) return room.failure("recovery");
   waiting = false;
   if (!game) {
+    // Lobby updates only carry a headcount. A guest promoted before
+    // the first match hasn't received the host's area settings yet.
+    if (room.regions.enabled) room.sharding = room.observeAreas = true;
     lobby();
     room.lobby(roster.length);
     return;
@@ -1234,7 +1326,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
   modal(
     "connect",
     seat ? "Rejoining game" : asHost ? "Creating game" : "Joining game",
-    "<p>Connecting…</p>" + link(game ? "cancel" : "home", "Cancel"),
+    "<p>Connecting…</p>" + (game ? link("cancel", "Cancel") : link("home", "Back to main menu")),
   );
   room = new Room(asHost, code, {
     debug,
@@ -1325,7 +1417,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
         if (event === "restore" && game && room.host) {
           // The room owner's confirmed copy is the fallback checkpoint.
           // Reconcile any admission or departure still in flight.
-          const keep = new Set([own(), ...room.paths.keys()]);
+          const keep = new Set(room.participants);
           roster = roster.filter((id) => keep.has(id));
           for (const id of keep)
             if (!roster.includes(id)) {
@@ -1354,7 +1446,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
       view: (frame, initial, ids, held) => {
         if (!room) return;
         const fresh = !game;
-        const was = game?.w.intermission ?? frame.w.intermission;
+        const was = game?.w.wave ?? frame.w.wave;
         if (initial) {
           roster = ids;
           paused = held;
@@ -1437,6 +1529,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
   if (seat) {
     if (seat.key) room.reclaim(seat.key);
     room.match = match = seat.match;
+    if (seat.world) room.departures.restore(seat.departures);
   } else if (asHost && game) room.match = match;
   room.splitAuthority = !__TEST__ || options.get("authority") !== "0";
   room.regions.enabled =
@@ -1486,7 +1579,6 @@ function receive(id: number, msg: Packet) {
   }
   if (msg.type === "lobby" && !game) {
     waiting = false;
-    room.lobbyCount = msg.count;
     if (view === "lobby") updateTeam();
     else lobby();
     return;
@@ -1587,14 +1679,14 @@ function sampleGuest() {
 }
 function advance(inputs: Frame, early: boolean, ack?: number, moves?: Uint8Array) {
   if (!game) return;
-  const was = game.w.intermission;
+  const was = game.w.wave;
   const battle = room?.play;
   if (battle?.observeAreas) battle.placement.routes.frame(battle, game.w, inputs);
   arena.motion.capture(game.w.tick, game.w.players);
   const started = room ? performance.now() : 0;
   const next = game.w.tick + 1;
   const turn =
-    battle?.host && battle.sharding && !was
+    battle?.host && battle.sharding && !game.w.intermission
       ? battle.placement.shards.turn(next, battle.placement.routes.current(next), battle.term)
       : undefined;
   game.step(inputs, early, moves ?? turn?.orders);
@@ -1608,7 +1700,15 @@ function advance(inputs: Frame, early: boolean, ack?: number, moves?: Uint8Array
 }
 function effects(was: number, ack?: number) {
   if (!game) return;
-  if (game.w.tick % 6 === 0 || !!was !== !!game.w.intermission) updateMusic();
+  if (game.w.tick % 6 === 0 || was !== game.w.wave) updateMusic();
+  if (game.w.wave > was) {
+    announceWave(game.w.wave);
+    if (game.w.wave > 1) {
+      // A late release must not fire a newly refilled rocket.
+      controls.finishWave();
+      showReward(game.w.wave - 1, game.w.tick);
+    }
+  }
   lastStep = performance.now();
   const myId = own();
   if (!game.viewOnly && game.w.players.length > 1) {
@@ -1637,7 +1737,6 @@ function effects(was: number, ack?: number) {
       (!e.pellet && remoteSounds++ < 3)
     )
       sound.effect(e, focus);
-    if (e.type === "wave") announceWave(game.w.wave);
     if (e.type === "pickup" && e.who === myId) {
       sawCrate = true;
       hintUntil = 0;
@@ -1646,13 +1745,12 @@ function effects(was: number, ack?: number) {
   }
   if (!sawCrate && game.w.crates.length) {
     sawCrate = true;
-    hint("Run over gold crates for health, ammo and rapid fire", 4000);
-  }
-  if (!was && game.w.intermission) {
-    notice("", 0);
-    controls.finishWave();
-    showReward(game.w.wave);
-    hint("Health, ammo and defenses replenished", 2000);
+    hint(
+      controls.touch
+        ? "Grab gold crates\nfor ammo and defenses"
+        : "Move near gold crates for health, ammo, defenses and rapid fire",
+      4000,
+    );
   }
   if (game.w.over) end();
 }
@@ -1749,7 +1847,7 @@ function touchHint(player: Player, plan?: Plan) {
   return "";
 }
 function openingHint() {
-  if (bar?.pad.active) return canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
+  if (bar?.pad.active) return debugRoom && canManage() ? "Hold LT to build · A to start" : "Hold LT to build";
   if (controls.touch) return bar ? "Tap arrows to switch\nTap weapon for wheel" : "Tap the hammer to build";
   return "Right-click or press B to build";
 }
@@ -1773,7 +1871,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       hint(empty + "  /  Switched to " + equipment[controls.gun].name, 1900);
     }
   }
-  if (w.intermission < HZ * 3 || (controls.build && controls.aiming === "ground")) reward.hidden = true;
+  if (w.tick >= rewardUntil || (controls.build && controls.aiming === "ground")) reward.hidden = true;
   const repair =
     plan?.existing &&
     !controls.salvage &&
@@ -1789,24 +1887,19 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
   const pct = player.health + "%";
   const hp = el("health").firstElementChild as HTMLElement;
   if (hp.style.width !== pct) hp.style.width = pct;
-  const opening = w.wave === 0;
+  const opening = !w.wave || (w.wave === 1 && w.tick < 8 * HZ);
   el("hud").classList.toggle("opening", opening);
   el("hud").classList.toggle("build-time", !!w.intermission);
-  setText("number", w.intermission ? "Build time" : "Wave " + String(w.wave).padStart(2, "0"));
-  if (w.intermission)
-    el("wave").style.setProperty(
-      "--remaining",
-      String(w.intermission / (opening ? (debugRoom ? DEBUG_BUILD_TICKS : OPENING_TICKS) : BREAK_TICKS)),
-    );
+  setText("number", w.intermission ? "Build time" : "Wave " + String(w.wave || 1).padStart(2, "0"));
+  if (w.intermission) el("wave").style.setProperty("--remaining", String(w.intermission / DEBUG_BUILD_TICKS));
   const seconds = Math.ceil(w.intermission / HZ);
   const countdown =
     debugRoom && seconds >= 60
       ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
       : seconds + "s";
-  setText(
-    "left",
-    w.intermission ? "Wave " + (w.wave + 1) + " in " + countdown : w.zombies.length + w.spawning + " left",
-  );
+  // The room roster is ready one frame before the first spawn count.
+  const left = w.wave ? w.zombies.length + w.spawning : waveBudget(1, roster.length);
+  setText("left", w.intermission ? "Wave " + (w.wave + 1) + " in " + countdown : left + " left");
   if (healthLabels.size)
     for (const p of w.players) {
       const label = healthLabels.get(p.id);
@@ -1850,10 +1943,6 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     setText("hint", repair.error ?? "Repair uses 1 " + equipment[repair.kind].name.toLowerCase());
   else if (plan?.recover === false && now > hintUntil)
     setText("hint", removalReason(plan) + " · Remove only");
-  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[LASHER].wave)
-    setText("hint", "Lashers next! Build two rows");
-  else if (now > hintUntil && w.intermission && !controls.build && w.wave + 1 === variants[COLOSSUS].wave)
-    setText("hint", "Colossus next! Build two fortified rows");
   else if (now > hintUntil)
     setText(
       "hint",
@@ -2089,6 +2178,9 @@ async function action(act: string) {
     case "debug-add":
       debugRoom?.add();
       break;
+    case "ready":
+      if (view === "lobby" && !game) room?.markReady();
+      break;
     case "join": {
       const code = (el("join-code") as HTMLInputElement).value.trim().toUpperCase();
       if (!/^[A-Z2-9]{6}$/.test(code)) {
@@ -2149,8 +2241,10 @@ async function action(act: string) {
       pauseMenu();
       break;
     case "retry":
-      if (retryCode) openRoom(false, retryCode);
+    case "retry-new":
+      if (retryCode) openRoom(false, retryCode, false, false, returning);
       else openRoom(true, roomCode());
+      if (act === "retry-new") room?.markReady();
       break;
     case "skip":
       if (
@@ -2281,26 +2375,22 @@ window.addEventListener("resize", resizeGame);
 function saveForReload() {
   if (!match || debugRoom || game?.w.over) return false;
   if (returning && !game) return keepSeat(returning);
-  const key = room?.returnKey;
+  const seat = playerSeat(match);
   // An offline file can own a local room without a signaling service.
-  if (room && !key && !(room.local && room.host && !room.paths.size && location.protocol === "file:"))
+  if (room && !seat.key && !(room.local && room.host && !room.hasTeammates && location.protocol === "file:"))
     return false;
   let world: World | undefined;
-  if (!room || (room.host && room.paths.size === 0)) {
+  if (!room || (room.host && !room.hasTeammates)) {
     if (game && !game.viewOnly) world = game.w;
     else world = room?.regions.soloWorld();
     if (!world || world.players.length !== 1 || world.over) return false;
   }
   return keepSeat({
-    match,
-    code: room?.code,
-    key,
+    ...seat,
     world,
+    departures: world ? room?.departures.snapshot() : undefined,
     ticket: soloTicket,
     exitAttempt: room ? undefined : exitAttempt,
-    paused,
-    slot: controls.slot,
-    sequence: prediction.sequence,
   });
 }
 window.addEventListener("pagehide", () => {
@@ -2372,6 +2462,7 @@ function followLocation(inviteCode?: string) {
   const invitation = (params.get("room") ?? path ?? inviteCode)?.toUpperCase();
   const id = params.get("match");
   if (invitation && !/^[A-Z2-9]{6}$/.test(invitation)) return;
+  if (invitation && validMatch(id) && playedHere(id, invitation)) match = id;
   const seat = validMatch(id) ? takeSeat(id, invitation) : undefined;
   if (!invitation) {
     if (seat?.world) {

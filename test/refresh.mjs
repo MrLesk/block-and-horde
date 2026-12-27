@@ -96,11 +96,11 @@ try {
   const solo = a.url();
   sameMatch(a, solo);
   assert.equal(new URL(solo).pathname, "/");
-  await click(a, "skip");
   await a.keyboard.press("2");
-  await a.keyboard.down("Space");
+  await a.mouse.move(890, 330);
+  await a.mouse.down();
   await a.waitForFunction(() => lab.game.w.players[0].ammo < 57);
-  await a.keyboard.up("Space");
+  await a.mouse.up();
   await click(a, "pause");
   await click(a, "friendly");
   const alive = await state(a);
@@ -138,6 +138,7 @@ try {
   assert.deepEqual(await state(a), lone);
   await click(a, "resume");
   const b = await page(url, true);
+  await b.click("[data-act=ready]");
   await live(b);
   await settled(b);
   assert.equal(
@@ -151,8 +152,7 @@ try {
   await b.fill("#player-name", "Bee");
   await b.press("#player-name", "Enter");
   await click(b, "resume");
-  await click(a, "skip");
-  await b.waitForFunction(() => lab.game.w.wave === 1);
+  await b.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(b, 1);
   const pad = await b.locator("#attack").boundingBox();
   await b.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
@@ -188,6 +188,27 @@ try {
   assert.equal(await a.evaluate(() => lab.game.w.tick), tick);
   assert.equal(await b.locator("#teammates bdi").textContent(), "Alex");
   assert.equal(await a.locator("#teammates bdi").textContent(), "Bee");
+
+  // The new host was originally P2. Let its authority expire with the
+  // game paused so that every item and stat can be compared exactly.
+  await b.evaluate(() => lab.room.heartbeat.stop());
+  await view(b, "fail");
+  await view(a, "pause");
+  assert.equal(await b.locator("#heading").textContent(), "You’re no longer the host");
+  await b.getByRole("button", { name: /^Rejoin as guest$/i }).click();
+  await view(b, "waiting");
+  await settled(b);
+  sameMatch(b, url);
+  assert.equal(await b.evaluate(() => lab.room.host), false);
+  assert.deepEqual(await state(b), second);
+  assert.deepEqual(await state(a), first);
+  assert.deepEqual(await a.evaluate(() => lab.room.departures.snapshot()), []);
+  assert.equal(await a.locator("#teammates bdi").textContent(), "Bee");
+  console.log("PASS timed-out host rejoined as the same guest with their supplies and selected weapon");
+
+  await reload(a, "waiting");
+  await settled(a);
+  await view(b, "pause");
   await click(b, "resume");
   await a.keyboard.down("KeyD");
   await a.waitForFunction((x) => lab.game.w.players.find((p) => p.id === 1).x > x + 6, first.x);
@@ -210,6 +231,7 @@ try {
   if (worker) assert.equal(starts.length, 4, "reload must not issue a new score ticket");
   // A stale link in a new tab follows the live room, never the old seat.
   const friend = await page(url);
+  await friend.click("[data-act=ready]");
   await live(friend);
   await settled(friend);
   sameMatch(friend, next);
@@ -225,7 +247,13 @@ try {
   await view(a, "waiting");
   await click(a, "home");
   assert.equal(a.url(), home);
-  await b.waitForFunction(() => lab.room.paths.size === 0);
+  await b.waitForFunction(
+    () => lab.room.paths.size === 0 && lab.room.regions.stable && lab.room.regions.soloWorld(),
+  );
+  const left = () => b.locator("#match-board tbody tr:has(small:text-is('Left')) bdi").allTextContents();
+  assert.deepEqual(await left(), ["Alex", "P3"]);
+  await reload(b, "pause");
+  assert.deepEqual(await left(), ["Alex", "P3"]);
   if (process.argv.includes("--slow")) {
     // Let the reservation actually expire between pagehide and re-opening
     // the same address. This owner was originally the second player.
@@ -247,7 +275,43 @@ try {
   await b.reload();
   await view(b, "home");
   assert.equal(b.url(), home);
-  assert.equal(finishes.length, 0);
+  // Returning to the menu after the solo restart now ends a live wave.
+  // Reloads and restarts themselves must never submit a result.
+  assert.equal(finishes.length, worker ? 1 : 0);
+  if (worker) assert.equal(finishes[0], a);
+
+  // A guest taking over in the lobby must be able to start the game.
+  await click(b, "coop");
+  await click(b, "host");
+  await a.goto(await b.locator("#invite").inputValue());
+  await a.waitForFunction(() => lab.room?.registered);
+  await click(b, "home");
+  await a.waitForFunction(() => lab.view === "lobby" && lab.room?.host);
+  const code = await a.locator("#code").textContent();
+  await click(a, "start");
+  await live(a);
+  // The results screen has no private seat to restore. Reloading it
+  // closes the last host, while the same URL in a new tab is an invite.
+  const finished = a.url();
+  await a.waitForFunction(() => lab.game.w.wave === 1);
+  await click(a, "pause");
+  await a.evaluate(() => lab.room.regions.runtime.audit({ health: 0 }));
+  await click(a, "resume");
+  await view(a, "over");
+  await a.reload();
+  await view(a, "fail");
+  assert.equal(await a.locator("#heading").textContent(), "Game ended");
+  await click(a, "coop");
+  await view(a, "coop");
+  await a.fill("#join-code", code);
+  await click(a, "join");
+  await view(a, "fail");
+  assert.equal(await a.locator("#heading").textContent(), "Game not found");
+  await b.goto(finished);
+  await view(b, "fail");
+  assert.equal(await b.locator("#heading").textContent(), "Game not found");
+  assert.match(await b.locator("#panel p").textContent(), /invite link or game code/);
+  console.log("PASS a finished match reload is distinct from a new invite or a typed code");
   assert.deepEqual(errors, []);
   console.log(
     "PASS active gameplay, shared rematch URL, explicit leave, clean reload",

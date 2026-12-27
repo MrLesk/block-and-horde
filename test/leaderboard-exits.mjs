@@ -37,8 +37,7 @@ const name = async (p, label) => {
   await p.press("#player-name", "Enter");
 };
 async function fight(p) {
-  await click(p, "skip");
-  await p.waitForFunction(() => document.getElementById("number").textContent === "Wave 01");
+  await p.waitForFunction(() => document.getElementById("left").textContent.endsWith(" left"));
   await click(p, "pause");
   await p.locator('[data-act="resume"]').waitFor();
 }
@@ -76,10 +75,6 @@ try {
     assert.equal((await post("/api/exit", data)).status, 204);
 
   const solo = await open(origin, true);
-  await click(solo, "solo");
-  await click(solo, "pause");
-  await name(solo, "Build");
-  await click(solo, "home");
   await click(solo, "solo");
   await fight(solo);
   await name(solo, "Restart");
@@ -144,6 +139,7 @@ try {
 
   const first = await host("Original");
   const guest = await open(await first.locator("#invite").inputValue(), true);
+  await guest.click("[data-act=ready]");
   await name(guest, "Second");
   await first.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(first, "start");
@@ -162,6 +158,7 @@ try {
 
   const staying = await host("Staying");
   const other = await open(await staying.locator("#invite").inputValue());
+  await other.click("[data-act=ready]");
   await staying.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(staying, "start");
   await fight(staying);
@@ -177,7 +174,7 @@ try {
   assert.deepEqual(await names(), ["Closed", "Fallback", "Lone host", "Menu", "Second", "Staying"]);
   assert.ok((await rows()).every((r) => r.wave === 1 && r.players === 1));
   assert.deepEqual(errors, []);
-  console.log("Closed tabs, refused beacon, reload, restart and opening build time passed", engine.name());
+  console.log("Closed tabs, refused beacon, reload and immediate wave one restart passed", engine.name());
 } finally {
   await browser.close();
   await worker.dispose();

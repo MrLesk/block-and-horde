@@ -8,8 +8,6 @@ import {
   variants,
   equipment,
   HZ,
-  OPENING_TICKS,
-  BREAK_TICKS,
   CRATE_TICKS,
   CRATE_HEALTH,
   REVIVE_TICKS,
@@ -122,9 +120,10 @@ test("the camp arithmetic, join example and placement scores follow the game rul
   game.leave(4);
   assert.equal(w.zombies.length + w.spawning, 76);
   assert.equal(w.peak, 4);
+  assert.equal(w.intermission, 0);
   assert.deepEqual(
-    [OPENING_TICKS, BREAK_TICKS, CRATE_TICKS, REVIVE_TICKS].map((n) => n / HZ),
-    [15, 10, 12, 2],
+    [CRATE_TICKS, REVIVE_TICKS].map((n) => n / HZ),
+    [12, 2],
   );
   assert.equal(CRATE_HEALTH, 25);
   const gear = Object.fromEntries(equipment.map((e) => [e.name, e]));

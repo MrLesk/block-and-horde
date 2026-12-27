@@ -108,7 +108,7 @@ async function desktop() {
       );
   assert.equal(await lookUp("#arena"), false, "firm clicks stay in the game");
   assert.equal(await lookUp("#item"), false);
-  await checkLookupTarget(p, "#skip");
+  assert.ok(await p.locator("#skip").isHidden());
   await checkLookupTarget(p, "#item");
   await checkLookupTarget(p, "button[data-group=Build]");
   await press("7");
@@ -120,11 +120,17 @@ async function desktop() {
   await selected(p, "Grenade");
   await p.getByRole("button", { name: "Build", exact: true }).click();
   await selected(p, "Barricade");
+  for (const [name, key] of Object.entries({ Fight: "F", Build: "B", Map: "M" })) {
+    const tab = p.getByRole("button", { name, exact: true });
+    assert.equal(await tab.locator("kbd").textContent(), key);
+    assert.equal(await tab.getAttribute("aria-keyshortcuts"), key);
+  }
   await checkLookupTarget(p, "#amount");
   await press("3");
   await selected(p, "Barricade");
   assert.match(await p.locator("#hint").textContent(), /after wave 2/);
-  await press("Escape");
+  await press("f");
+  assert.equal(await p.getAttribute("#hud", "data-group"), "Fight", "F works before wave 6");
   await selected(p, "Pistol");
   await lateWave(p);
   for (const [i, id] of toolbar.slice(0, 8).entries()) {
@@ -143,6 +149,14 @@ async function desktop() {
   await selected(p, "Sniper");
   await press("b");
   await press("Numpad3");
+  await selected(p, "Spike wall");
+  await press("m");
+  await selected(p, "Rally");
+  await press("f");
+  await selected(p, "Sniper");
+  await press("f");
+  await selected(p, "Sniper");
+  await press("b");
   await selected(p, "Spike wall");
   const spot = await tileAt(p, 3, 2);
   await p.mouse.click(spot.x, spot.y);
@@ -202,7 +216,7 @@ async function desktop() {
   await selected(p, "Sniper");
   await p.close();
   console.log(
-    "Classic keys, all eight Fight slots, locks, row cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
+    "Classic keys, F/B shortcuts, all eight Fight slots, locks, cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
   );
 }
 

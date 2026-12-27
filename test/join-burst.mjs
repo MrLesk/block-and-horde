@@ -34,6 +34,7 @@ try {
   await owner.click("[data-act=host]");
   const code = await owner.locator("#code").textContent();
   const friend = await tab("#room=" + code);
+  await friend.click("[data-act=ready]");
   await friend.waitForFunction(() => lab.room?.registered);
   for (const p of [owner, friend])
     await p.evaluate(() => {
@@ -49,7 +50,6 @@ try {
     }),
   );
   await owner.click("[data-act=start]");
-  await owner.click("#skip");
   await friend.waitForFunction(() => lab.game?.w.wave === 1 && lab.game.w.tick > 15);
   await owner.evaluate((makeExit) => {
     const room = lab.room,

@@ -45,8 +45,7 @@ try {
   const name = "Ranger_1234567890123";
   await host.fill("#player-name", name);
   await click(host, "solo");
-  await click(host, "skip");
-  await host.waitForFunction(() => document.querySelector("#number")?.textContent === "Wave 01");
+  await host.waitForFunction(() => document.querySelector("#left")?.textContent === "38 left");
   await click(host, "pause");
   assert.equal(await host.inputValue("#player-name"), name);
   await click(host, "home");
@@ -59,6 +58,7 @@ try {
   assert.match(code, /^[A-Z2-9]{6}$/);
   // The hosted invite route joins the same room as the OpenGame export.
   const guest = await open(openGameServer + "/join/" + code, true);
+  await guest.click("[data-act=ready]");
   await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(host, "start");
   await guest.waitForSelector("#arena:visible");
