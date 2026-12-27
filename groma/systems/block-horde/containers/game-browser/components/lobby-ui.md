@@ -31,7 +31,7 @@ groma:
 description: Starts a game, shares the room and shows the right controls.
 ---
 
-A player can start alone or invite friends by link, code or QR. The host can start the match, skip build time or pause the team. A friend joining mid-wave gets a view of the current fight. Names are optional. The host can turn on friendly fire in the pause menu. This lets players hurt each other and lets explosions damage their own walls and characters. A gold crown marks the host. A mint crown marks an area owner. A single gold crown with a mint center means both. The pause and result screens show the team’s kills, blocks built and crates collected. Everyone can sort their own copy. Only a summary goes to the public top 100.
+A player can start alone or invite friends by link, code or QR. The host can see which guests are ready, start the match, skip build time or pause the team. Guests who are still in the lobby can choose Join to enter the current fight. Names are optional. The host can turn on friendly fire in the pause menu. This lets players hurt each other and lets explosions damage their own walls and characters. A gold crown marks the host. A mint crown marks an area owner. A single gold crown with a mint center means both. The pause and result screens show the team’s kills, blocks built and crates collected. Everyone can sort their own copy. Only a summary goes to the public top 100.
 
 The address changes with each match. Refreshing the same tab can restore a solo game or reclaim a fighter in a live room. The tab keeps the return ticket private. Sending the address to a friend lets them join as a new player.
 

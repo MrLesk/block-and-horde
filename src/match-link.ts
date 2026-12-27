@@ -19,9 +19,27 @@ export type ReturnSeat = {
 };
 
 const storageKey = "bh-return";
+const playedKey = "bh-played";
+// A finished match has no seat to reclaim. Remember the public IDs only
+// so this tab can tell a reload from a new invite, even after a redirect.
+export function rememberMatch(match: string, code: string) {
+  try {
+    sessionStorage.setItem(playedKey, code + "." + match);
+  } catch {
+    // The game can still run when tab storage is unavailable.
+  }
+}
+export function playedHere(match: string, code: string) {
+  try {
+    return sessionStorage.getItem(playedKey) === code + "." + match;
+  } catch {
+    return false;
+  }
+}
 export function forgetSeat() {
   try {
     sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem(playedKey);
   } catch {
     // Private storage may be unavailable, especially for file:// games.
   }

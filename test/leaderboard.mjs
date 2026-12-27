@@ -53,6 +53,7 @@ try {
   const guest = await open(invite, true);
   await guest.fill("#player-name", "Crew mate");
   await guest.press("#player-name", "Enter");
+  await guest.click("[data-act=ready]");
   await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(host, "start");
   await host.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "Crew mate");
@@ -158,6 +159,7 @@ try {
   const later = await open(invite);
   await later.fill("#player-name", "Newcomer");
   await later.press("#player-name", "Enter");
+  await later.click("[data-act=ready]");
   await later.locator('[data-act="friendly"]:disabled').waitFor();
   await guest.waitForFunction(() => document.querySelector("#teammates")?.textContent.includes("Newcomer"));
   await host.close();

@@ -84,6 +84,7 @@ async function divided(origin) {
         Array.from({ length: Math.min(4, size - i) }, async () => {
           const p = await player(invite);
           await p.locator("#players").waitFor();
+          await p.click("[data-act=ready]");
         }),
       );
     await host.waitForFunction(

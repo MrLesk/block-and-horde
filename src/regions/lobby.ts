@@ -33,6 +33,7 @@ export class LobbyPool {
       !link.closing &&
       !link.viaTurn &&
       r.paths.has(id) &&
+      !r.unready.has(id) &&
       !r.branches.parent.has(id) &&
       r.pathFor(id) !== "relayed" &&
       !overBudget(link.ms ?? 0, active)

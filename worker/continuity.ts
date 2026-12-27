@@ -1,4 +1,4 @@
-import { FENCE_MS, BALLOT_WINDOW, VOTE_MS } from "../src/session.ts";
+import { FENCE_MS, HOST_REJOIN_MS, BALLOT_WINDOW, VOTE_MS } from "../src/session.ts";
 import type { Endpoint, Peer } from "./handoff.ts";
 
 // Keep only a short-lived claim to the old seat. Nothing here is an invite
@@ -10,12 +10,12 @@ export class Reservations {
   get size() {
     return this.seats.size;
   }
-  hold(state: Peer, expire: (state: Peer) => void) {
+  hold(state: Peer, expire: (state: Peer) => void, timeout = FENCE_MS) {
     const key = state.token!;
     if (state.counter !== undefined) this.owner = state;
     const timer = setTimeout(() => {
       if (this.take(key)) expire(state);
-    }, FENCE_MS);
+    }, timeout);
     this.seats.set(key, { state, timer });
   }
   find(key: string) {
@@ -59,16 +59,24 @@ export class Reservations {
     }
     leave(state);
   }
-  prepareVote(owner: Peer, peers: Endpoint[], expire: (peer: Peer) => void) {
+  prepareVote(owner: Peer, peers: Endpoint[], expire: (peer: Peer) => void, timedOut = false) {
     // A second disconnect may change the voter list. Keep the original
     // reservation and its deadline while the same vote is in progress.
     if (owner.vacancy) return;
     this.clear(owner.session);
-    if (!owner.returning || !peers.some((p) => p.peer.standby)) return;
+    if (!peers.some((p) => p.peer.standby)) return;
+    // Version 18 introduced the guest reservation for a refreshing host.
+    // An expired host can use the same path after the player confirms.
+    if (timedOut && owner.token && !owner.debug && (owner.version ?? 1) >= 18) owner.returning = owner.id;
+    if (!owner.returning) return;
     // Keep only the fighter. Authority and the score ticket go to the
     // winner of the vote, never to the returning guest.
     const { session, id, token } = owner;
-    this.hold({ session, id, token, term: (owner.term ?? 0) + 1 }, expire);
+    this.hold(
+      { session, id, token, term: (owner.term ?? 0) + 1 },
+      expire,
+      timedOut ? HOST_REJOIN_MS : FENCE_MS,
+    );
   }
 }
 

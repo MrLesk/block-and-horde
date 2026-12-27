@@ -129,6 +129,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 ### Core rules
 
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
+- **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
 - **Personal defenses** — Start with **24 barricades** and **6 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
 - **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
@@ -220,6 +221,8 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 
 Open **Play co-op -> Create game** (or **Pause -> Invite friends** mid-run) to share an invite link, a 6-character code, or a scannable QR code. Set an optional display name of up to 20 characters in the lobby or pause menu. On OpenGame, you can also edit your name on the title screen. Only the host’s name appears on the public leaderboard.
 
+Choose **Mark as ready** to let the host know you’re ready. The host can start at any time. Ready guests enter together. If the game has already started, choose **Join** to enter right away. You can also return to the main menu from the lobby.
+
 Your own marker is gold. Teammates display a live WebRTC connection indicator (hover in crowded rooms to inspect names and ping):
 
 | Indicator | Connection type |
@@ -258,7 +261,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v26**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v27**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

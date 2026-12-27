@@ -55,6 +55,7 @@ try {
   for (let i = 1; i < 6; i++) {
     const guest = await tab();
     await guest.goto(invite);
+    await guest.click("[data-act=ready]");
     await guest.locator("#players").waitFor();
     await guest.fill("#player-name", "Secret" + i);
     await guest.press("#player-name", "Enter");
@@ -208,6 +209,7 @@ try {
   await next.locator("#area-preview").waitFor();
   const late = await tab();
   await late.goto(invite);
+  await late.click("[data-act=ready]");
   await late.locator("#hud").waitFor({ state: "visible" });
   if (!remote) {
     await late.waitForFunction(() => lab.room?.observeAreas && lab.view === "game");

@@ -41,6 +41,7 @@ try {
       : await host.locator("#invite").inputValue(),
   );
   await guest.waitForFunction(() => lab.view === "lobby" && lab.room.registered);
+  await guest.click("[data-act=ready]");
   assert.equal(await host.evaluate(() => lab.room.retries.get(2)), 1);
   async function checkRelay() {
     if (!relay) return;

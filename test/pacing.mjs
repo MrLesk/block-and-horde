@@ -43,6 +43,7 @@ try {
         };
       });
       await page.goto(await pages[0].locator("#invite").inputValue());
+      await page.click("[data-act=ready]");
       await page.waitForFunction(() => lab.room?.registered && !lab.room.socket);
       assert.equal(await page.evaluate(() => window.audioContexts.length), 1);
     }

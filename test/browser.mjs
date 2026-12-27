@@ -92,9 +92,10 @@ try {
   const friend = await file.context().newPage();
   friend.setDefaultTimeout(7500);
   await friend.goto(await file.locator("#invite").inputValue());
+  await friend.click("[data-act=ready]");
   await file.waitForFunction(() => document.getElementById("players").textContent === "2 players ready");
   assert.equal(await exitLabel(file), "Cancel game");
-  assert.equal(await exitLabel(friend), "Leave game");
+  assert.equal(await exitLabel(friend), "Back to main menu");
   await click(file, "start");
   await friend.locator("#arena").waitFor({ state: "visible" });
   await friend.close();
@@ -337,6 +338,7 @@ try {
   // Previously shared links still work, even from a tab already showing the game.
   const b = await tab();
   await b.goto(url + "#room=" + code);
+  await b.click("[data-act=ready]");
   await view(b, "game");
   assert.equal(b.url(), a.url());
   assert.equal(b.url().split("#")[0], invite);
@@ -399,6 +401,7 @@ try {
   await b.locator("#player-name").fill("Blue Fox");
   await b.locator("#join-code").fill(code);
   await click(b, "join");
+  await b.click("[data-act=ready]");
   await view(b, "waiting");
   await a.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "Blue Fox");
   await same(a, b);
@@ -418,6 +421,7 @@ try {
   // the STUN candidate metadata that a second network would provide.
   const c = await tab();
   await c.goto(invite);
+  await c.click("[data-act=ready]");
   await view(c, "game");
   const third = await c.evaluate(() => lab.room.id);
   assert.ok(await c.evaluate(() => lab.game.w.intermission > 0 && lab.game.w.tick > 65));

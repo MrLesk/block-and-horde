@@ -219,7 +219,7 @@ export class Regions {
     this.timer = window.setTimeout(action, ms);
   }
   private get roster() {
-    return [this.root.id, ...this.root.paths.keys()];
+    return this.root.participants;
   }
   private get allowed() {
     const r = this.root;
@@ -248,7 +248,7 @@ export class Regions {
   // a complete copy, and only while this tab is the sole player.
   soloWorld() {
     const rt = this.runtime;
-    if (!this.root.host || this.root.paths.size) return;
+    if (!this.root.host || this.root.hasTeammates) return;
     if (this.seeded?.players.length === 1) return this.seeded;
     if (!rt || rt.d.seats.size !== 1 || rt.d.layout.regions.length !== 1) return;
     const copy = rt instanceof Coordinator ? rt.soloCopy() : rt.copy(0);

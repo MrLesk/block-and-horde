@@ -38,6 +38,10 @@ export class PlayerNames {
     return true;
   }
 
+  get(id: number) {
+    return this.names.get(id) ?? "";
+  }
+
   label(id: number) {
     const name = this.names.get(id);
     if (!name) return "";

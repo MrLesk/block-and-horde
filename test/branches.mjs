@@ -27,6 +27,7 @@ try {
   async function guest(name) {
     const page = await tab(name);
     await page.goto(invite);
+    await page.click("[data-act=ready]");
     await page.waitForFunction(() => ["lobby", "game", "waiting"].includes(lab.view));
     const id = await page.evaluate(() => lab.room.id);
     clients.set(id, page);

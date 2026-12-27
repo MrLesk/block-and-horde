@@ -276,6 +276,7 @@ async function newPlayer(code) {
   }
   await page.waitForFunction(() => window.lab?.view === "lobby" || window.lab?.view === "fail");
   assert.equal(await page.evaluate(() => lab.view), "lobby", "could not connect");
+  if (code) await page.click("[data-act=ready]");
   return page;
 }
 

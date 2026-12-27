@@ -44,7 +44,16 @@ import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { beginSolo, finishSolo, leaderboard, soloExit } from "./leaderboard.ts";
 import { finish } from "./results.ts";
-import { forgetSeat, keepSeat, matchLocation, takeSeat, validMatch, type ReturnSeat } from "./match-link.ts";
+import {
+  forgetSeat,
+  keepSeat,
+  matchLocation,
+  playedHere,
+  rememberMatch,
+  takeSeat,
+  validMatch,
+  type ReturnSeat,
+} from "./match-link.ts";
 import { resultRow, type ResultRow } from "./match.ts";
 import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
@@ -53,6 +62,7 @@ import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
 import { lookupGuard, shortcut, toolIcon } from "./tools.ts";
 import { Room, roomCode, type Packet } from "./room.ts";
+import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
 import { cleanName, NAME_LIMIT } from "./names.ts";
@@ -803,6 +813,7 @@ function clearMatch() {
 function syncMatchUrl() {
   if (debugRoom) return;
   if (room) match = room.match;
+  if (room && match) rememberMatch(match, room.code);
   if (match) matchLocation(hosted && !room?.local, match, room?.code);
 }
 function home() {
@@ -886,7 +897,7 @@ function start(opening?: World) {
   if (!canManage()) return;
   if (owner?.regions.working) owner.regions.cancel();
   if (owner?.authority.layer) owner.authority.restore();
-  const ids = debugRoom && owner ? [owner.id, ...owner.paths.keys()] : [...roster];
+  const ids = debugRoom && owner ? owner.participants : roster.filter((id) => !owner?.unready.has(id));
   const fresh = new Game(ids, crypto.getRandomValues(new Uint32Array(1))[0], opening);
   if (debugRoom && !opening) fresh.w.intermission = DEBUG_BUILD_TICKS;
   // All peers use the same public match ID. The six-character room code
@@ -897,6 +908,7 @@ function start(opening?: World) {
     owner.match = match;
     return toast("Reconnecting…");
   }
+  roster = ids;
   clearMatch();
   match = id;
   if (ranked && !room) {
@@ -923,7 +935,8 @@ function coop() {
       (__OPENGAME__
         ? "<p>Join at any time. Only the host’s name appears on the public leaderboard.</p>"
         : "<p>You can join before or during a wave.</p>") +
-      (!__OPENGAME__ && location.protocol !== "file:" ? link("debug", "Debug room") : ""),
+      (!__OPENGAME__ && location.protocol !== "file:" ? link("debug", "Debug room") : "") +
+      link("home", "Back to main menu"),
   );
 }
 function debugMenu() {
@@ -961,13 +974,60 @@ function inviteQR(url: string) {
   }
 }
 const healthLabels = new Map<number, HTMLElement>();
+function showGuestList(guests: HTMLElement, r: Room) {
+  // Coalesce bursts of arrivals and name changes into one list per frame.
+  if (guests.ariaBusy === "true") return;
+  guests.ariaBusy = "true";
+  requestAnimationFrame(() => {
+    if (!guests.isConnected || room !== r || view !== "lobby") return;
+    const rows = document.createDocumentFragment();
+    for (const id of r.paths.keys()) {
+      const row = document.createElement("li");
+      const name = document.createElement("bdi");
+      name.textContent = labelFor(id);
+      const status = document.createElement("span");
+      const ready = !r.unready.has(id);
+      status.textContent = ready ? "Ready" : "Not ready";
+      row.classList.toggle("ready", ready);
+      row.append(name, status);
+      rows.append(row);
+    }
+    guests.replaceChildren(rows);
+    guests.ariaBusy = "false";
+  });
+}
+function updateLobby(r: Room) {
+  const count = game ? roster.length : r.host ? r.paths.size + 1 : r.lobbyCount;
+  const ready = r.host ? count - r.unready.size : r.lobbyReady;
+  const playing = game || r.waitingToJoin;
+  setText(
+    "players",
+    !playing && ready !== count
+      ? ready + " of " + count + " ready"
+      : count + (count === 1 ? " player" : " players") + (playing ? " in game" : " ready"),
+  );
+  const guests = document.getElementById("lobby-guests");
+  if (guests) showGuestList(guests, r);
+  const action = document.querySelector<HTMLButtonElement>('[data-act="ready"]');
+  if (action) {
+    setText("ready-label", r.waitingToJoin ? "Join" : "Mark as ready");
+    action.hidden = r.guestReady;
+    setText(
+      "ready-status",
+      r.waitingToJoin
+        ? r.guestReady
+          ? "Joining game…"
+          : "The game has started."
+        : r.guestReady
+          ? "You’re ready. Waiting for the host to start."
+          : "Ready players join when the host starts.",
+    );
+  }
+}
 function updateTeam() {
   if (view !== "over") updateScores();
   const team = el("teammates");
-  if (document.getElementById("players")) {
-    const count = room && !room.host && !game ? room.lobbyCount : roster.length;
-    setText("players", count + (count === 1 ? " player ready" : " players ready"));
-  }
+  if (view === "lobby" && room && document.getElementById("players")) updateLobby(room);
   if (healthLabels.size) {
     team.replaceChildren();
     healthLabels.clear();
@@ -1025,7 +1085,11 @@ function lobby(quick = false) {
     ? game
       ? button("resume", "Resume", "play", "gold") + link("pause", "Back to pause")
       : button("start", "Start game", "play", "gold") + homeLink()
-    : "<p>Waiting for the game to start.</p>" + homeLink();
+    : (debugRoom
+        ? "<p>Waiting for the game to start.</p>"
+        : '<p id="ready-status" role="status"></p>' +
+          button("ready", '<span id="ready-label">Mark as ready</span>', "play", "gold")) +
+      link("home", "Back to main menu");
   modal(
     "lobby",
     label,
@@ -1044,6 +1108,7 @@ function lobby(quick = false) {
       '<div class="lobby-team">' +
       nameField() +
       '<div id="players" role="status"></div></div>' +
+      (isHost && !game && !debugRoom ? '<ul id="lobby-guests" aria-label="Guest readiness"></ul>' : "") +
       (__OPENGAME__ && isHost ? "<p>Your name can appear on the public leaderboard.</p>" : "") +
       (debugRoom && isHost && !game
         ? '<p id="debug-ready"></p>' + link("debug-add", "+ Add test player")
@@ -1084,6 +1149,16 @@ function resumeSolo(seat: ReturnSeat, world: World) {
   enter();
   if (paused) pauseMenu();
 }
+function playerSeat(match: string): ReturnSeat {
+  return {
+    match,
+    code: room?.code,
+    key: room?.returnKey,
+    paused,
+    slot: controls.slot,
+    sequence: prediction.sequence,
+  };
+}
 function failed(reason: string) {
   if (returning?.world && !game && room?.host) {
     // Nobody else was in the room. Keep the full game even if a slow
@@ -1093,11 +1168,6 @@ function failed(reason: string) {
     toast("The room closed. Continuing solo.");
     return;
   }
-  if (returning && room && !game && reason === "replaced") {
-    // The old seat may have expired while this page was loading.
-    // Joining by the public code still works while the room is alive.
-    return openRoom(false, room.code);
-  }
   if (view === "over" && game?.w.over) {
     closeRoom();
     const waiting = document.getElementById("rematch-wait");
@@ -1105,8 +1175,15 @@ function failed(reason: string) {
     return;
   }
   const wasHost = host(),
-    survivor = own();
-  if (reason === "replaced" && room) retryCode = room.code;
+    survivor = own(),
+    replaced = reason === "replaced",
+    expired = replaced && !!returning && !game,
+    ended = reason === "closed" || (reason === "missing" && !!match);
+  // Keep the private seat key through the prompt. The new host has the
+  // confirmed fighter and inventory, even if this browser fell behind.
+  const rejoin = replaced && wasHost && room?.returnKey && match ? playerSeat(match) : undefined;
+  const retrySeat = returning && !game && (reason === "timeout" || reason === "network");
+  if (replaced && room) retryCode = room.code;
   closeRoom();
   roster = [1];
   updateTeam();
@@ -1118,7 +1195,7 @@ function failed(reason: string) {
     game &&
     !game.viewOnly &&
     reason !== "recovery" &&
-    (reason !== "replaced" || game.w.players.length === 1)
+    (!replaced || game.w.players.length === 1)
   ) {
     for (const p of game.w.players.slice()) if (p.id !== survivor) game.leave(p.id);
     makeSolo(game.w);
@@ -1129,45 +1206,53 @@ function failed(reason: string) {
   }
   game = null;
   paused = false;
-  if (match) {
+  if (rejoin) returning = rejoin;
+  else if (match && !retrySeat) {
     clearMatch();
     matchLocation(hosted);
   }
-  const version = reason === "version",
-    missing = reason === "missing",
-    full = reason === "full",
-    replaced = reason === "replaced",
-    closed = reason === "closed";
-  modal(
-    "fail",
-    version
-      ? "Game updated"
-      : missing
-        ? "Game not found"
-        : full
-          ? "Game full"
-          : replaced
-            ? "Connection lost"
-            : closed
-              ? "Game ended"
-              : "Couldn’t connect",
-    "<p>" +
-      (reason === "recovery"
-        ? "Too many players disconnected to recover the battle. Start a new game to play again."
-        : version
-          ? "Refresh the page with your friends, then start a new game."
-          : missing
-            ? "Check the game code or ask your friend for a new invite."
-            : full
-              ? "There’s no room for another player yet. Try again when someone leaves."
-              : replaced
-                ? "Your place expired. Try again to rejoin your friends."
-                : closed
-                  ? "Ask your friend for a new invite to play again."
-                  : "Try again in a moment.") +
-      "</p>" +
-      button(!retryCode && location.hash === "#debug" ? "debug" : "retry", "Try again", "restart", "gold") +
-      link("home", "Back to menu"),
+  const message = (
+    title: string,
+    detail: string,
+    action = button(
+      !retryCode && location.hash === "#debug" ? "debug" : "retry",
+      "Try again",
+      "restart",
+      "gold",
+    ),
+  ) => modal("fail", title, "<p>" + detail + "</p>" + action + link("home", "Back to menu"));
+  if (ended)
+    return message(
+      "Game ended",
+      "No one is hosting this match anymore. Start a new game or ask for a new invite.",
+      button("coop", "Play co-op", "team", "gold"),
+    );
+  if (expired)
+    return message(
+      "Your place expired",
+      "Your character is no longer in this match. You can join as a new player with starting gear.",
+      button("retry-new", "Join as new player", "team", "gold"),
+    );
+  if (replaced && wasHost)
+    return message(
+      "You’re no longer the host",
+      rejoin
+        ? `Your connection timed out. Rejoin within ${HOST_REJOIN_MS / 60_000}&nbsp;minutes to keep your character and gear.`
+        : "Your connection timed out. You can rejoin your team as a guest.",
+      button("retry", "Rejoin as guest", "team", "gold"),
+    );
+  if (replaced) return message("Connection lost", "Your place expired. Try again to rejoin your friends.");
+  if (reason === "missing")
+    return message("Game not found", "Check the invite link or game code. The game may have ended.");
+  if (reason === "full")
+    return message("Game full", "There’s no room for another player yet. Try again when someone leaves.");
+  if (reason === "version")
+    return message("Game updated", "Refresh the page with your friends, then start a new game.");
+  message(
+    "Couldn’t connect",
+    reason === "recovery"
+      ? "Too many players disconnected to recover the battle. Start a new game to play again."
+      : "Try again in a moment.",
   );
 }
 function playerChange(text: string) {
@@ -1212,6 +1297,9 @@ function continueRoom(compact: boolean) {
   if (game?.viewOnly) return room.failure("recovery");
   waiting = false;
   if (!game) {
+    // Lobby updates only carry a headcount. A guest promoted before
+    // the first match hasn't received the host's area settings yet.
+    if (room.regions.enabled) room.sharding = room.observeAreas = true;
     lobby();
     room.lobby(roster.length);
     return;
@@ -1234,7 +1322,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
   modal(
     "connect",
     seat ? "Rejoining game" : asHost ? "Creating game" : "Joining game",
-    "<p>Connecting…</p>" + link(game ? "cancel" : "home", "Cancel"),
+    "<p>Connecting…</p>" + (game ? link("cancel", "Cancel") : link("home", "Back to main menu")),
   );
   room = new Room(asHost, code, {
     debug,
@@ -1325,7 +1413,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
         if (event === "restore" && game && room.host) {
           // The room owner's confirmed copy is the fallback checkpoint.
           // Reconcile any admission or departure still in flight.
-          const keep = new Set([own(), ...room.paths.keys()]);
+          const keep = new Set(room.participants);
           roster = roster.filter((id) => keep.has(id));
           for (const id of keep)
             if (!roster.includes(id)) {
@@ -1486,7 +1574,6 @@ function receive(id: number, msg: Packet) {
   }
   if (msg.type === "lobby" && !game) {
     waiting = false;
-    room.lobbyCount = msg.count;
     if (view === "lobby") updateTeam();
     else lobby();
     return;
@@ -2089,6 +2176,9 @@ async function action(act: string) {
     case "debug-add":
       debugRoom?.add();
       break;
+    case "ready":
+      if (view === "lobby" && !game) room?.markReady();
+      break;
     case "join": {
       const code = (el("join-code") as HTMLInputElement).value.trim().toUpperCase();
       if (!/^[A-Z2-9]{6}$/.test(code)) {
@@ -2149,8 +2239,10 @@ async function action(act: string) {
       pauseMenu();
       break;
     case "retry":
-      if (retryCode) openRoom(false, retryCode);
+    case "retry-new":
+      if (retryCode) openRoom(false, retryCode, false, false, returning);
       else openRoom(true, roomCode());
+      if (act === "retry-new") room?.markReady();
       break;
     case "skip":
       if (
@@ -2281,26 +2373,21 @@ window.addEventListener("resize", resizeGame);
 function saveForReload() {
   if (!match || debugRoom || game?.w.over) return false;
   if (returning && !game) return keepSeat(returning);
-  const key = room?.returnKey;
+  const seat = playerSeat(match);
   // An offline file can own a local room without a signaling service.
-  if (room && !key && !(room.local && room.host && !room.paths.size && location.protocol === "file:"))
+  if (room && !seat.key && !(room.local && room.host && !room.hasTeammates && location.protocol === "file:"))
     return false;
   let world: World | undefined;
-  if (!room || (room.host && room.paths.size === 0)) {
+  if (!room || (room.host && !room.hasTeammates)) {
     if (game && !game.viewOnly) world = game.w;
     else world = room?.regions.soloWorld();
     if (!world || world.players.length !== 1 || world.over) return false;
   }
   return keepSeat({
-    match,
-    code: room?.code,
-    key,
+    ...seat,
     world,
     ticket: soloTicket,
     exitAttempt: room ? undefined : exitAttempt,
-    paused,
-    slot: controls.slot,
-    sequence: prediction.sequence,
   });
 }
 window.addEventListener("pagehide", () => {
@@ -2372,6 +2459,7 @@ function followLocation(inviteCode?: string) {
   const invitation = (params.get("room") ?? path ?? inviteCode)?.toUpperCase();
   const id = params.get("match");
   if (invitation && !/^[A-Z2-9]{6}$/.test(invitation)) return;
+  if (invitation && validMatch(id) && playedHere(id, invitation)) match = id;
   const seat = validMatch(id) ? takeSeat(id, invitation) : undefined;
   if (!invitation) {
     if (seat?.world) {

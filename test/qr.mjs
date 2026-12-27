@@ -74,6 +74,12 @@ try {
     );
   }
   await guest.goto(invite);
+  await host.locator("#lobby-guests li").waitFor();
+  assert.equal(await host.locator("#lobby-guests span").textContent(), "Not ready");
+  await host.setViewportSize({ width: 568, height: 320 });
+  assert.ok(await host.locator("#panel").evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+  await host.setViewportSize({ width: 1280, height: 720 });
+  await guest.click("[data-act=ready]");
   await host.waitForFunction(() => document.getElementById("players")?.textContent === "2 players ready");
   await guest.locator("#players").waitFor();
   assert.equal(guest.url(), invite);

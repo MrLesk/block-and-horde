@@ -35,7 +35,8 @@ export function attachSignal(server) {
     const held = sleeping || (key && room?.seats.find(key));
     const reload = query.get("reload") === "1";
     if (socket.protocol) {
-      if (reload && (room?.owner.peer.vacancy || room?.detached.former))
+      if (reload && !room) return socket.close(4005, "Room closed");
+      if (reload && (room.owner.peer.vacancy || room.detached.former))
         return socket.close(4004, "Changing host");
       if (
         !held ||
@@ -114,10 +115,10 @@ export function attachSignal(server) {
       });
       if (!host) room.owner.send({ type: "hello", id, term });
     }
-    const elect = () => {
+    const elect = (timedOut = false) => {
       if (rooms.get(code) !== room) return;
       const peers = all();
-      room.seats.prepareVote(room.owner.peer, peers, (state) => leave(state));
+      room.seats.prepareVote(room.owner.peer, peers, (state) => leave(state), timedOut);
       if (room.owner.peer.version < 3 || !peers.some((p) => p.peer.standby)) rooms.delete(code);
       const deadline = vacate(room.owner.peer, peers, {});
       room.vote.arm(deadline, () => {
@@ -127,7 +128,8 @@ export function attachSignal(server) {
     const leave = (state, waitedForOwner = false) => {
       if (rooms.get(code) !== room || room.detached.former) return;
       if (room.owner.peer.vacancy) return elect();
-      if (state.counter !== undefined) return room.detached.recall(state, waitedForOwner, elect);
+      if (state.counter !== undefined)
+        return room.detached.recall(state, waitedForOwner, () => elect(waitedForOwner));
       room.owner.send({ type: "bye", id: state.id, term: room.owner.peer.term });
     };
     socket.on("close", (status, reason) => {

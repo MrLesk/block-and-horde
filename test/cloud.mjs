@@ -85,6 +85,7 @@ try {
   await guest.locator("#players, [data-act=retry]").first().waitFor();
   assert.equal(await guest.locator("#heading").textContent(), "Co-op lobby");
   assert.equal(guest.url(), invite);
+  await guest.click("[data-act=ready]");
   await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   for (const p of [host, guest]) assert.equal(await p.locator("#lobby-route, .mate").count(), 0);
   await guest.fill("#player-name", "Ash");

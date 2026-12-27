@@ -102,6 +102,7 @@ try {
   await host.until("lab.room?.ready && lab.view==='lobby'");
   const guest = await tab(url + "#room=" + (await host.run("lab.room.code")));
   await guest.until("lab.room?.registered");
+  await guest.run("document.querySelector('[data-act=ready]').click()");
   await host.front();
   await host.run("document.querySelector('[data-act=start]').click()");
   await host.until("lab.game?.w.tick>12");

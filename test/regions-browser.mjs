@@ -182,7 +182,10 @@ async function join() {
     await p.waitForFunction(() => lab.room?.ready);
     await p.evaluate((n) => (lab.room.directLimit = n), direct);
     invite = await p.locator("#invite").inputValue();
-  } else await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  } else {
+    await p.click("[data-act=ready]");
+    await p.waitForFunction(() => lab.room?.registered && !lab.room.socket);
+  }
   if (inline)
     await p.evaluate(() => {
       lab.room.regions.threaded = false;

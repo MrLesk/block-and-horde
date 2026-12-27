@@ -40,6 +40,7 @@ async function disconnect(lead, rewind) {
   const code = await host.locator("#code").textContent();
   const next = await tab();
   await next.goto(url + "?shards=0#room=" + code);
+  await next.click("[data-act=ready]");
   await next.waitForFunction(() => lab.room?.registered);
   const elected = await next.evaluate(() => {
     window.results = { fullCopies: 0, fullBytes: 0 };

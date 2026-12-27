@@ -1192,6 +1192,20 @@ kbd {
 #panel .link {
   font-size: 25px;
 }
+#panel:has([data-act^="retry"]) h2 {
+  align-self: center;
+  max-width: 7.3em;
+  font-size: min(10.3vw, clamp(36px, 6vh, 56px));
+}
+#panel:has([data-act^="retry"]) p {
+  text-wrap: balance;
+}
+@media (max-width: 440px) {
+  #panel .button[data-act^="retry"] {
+    font-size: 6.5vw;
+    padding-inline: 6px;
+  }
+}
 #panel .small {
   width: auto;
   font-size: 22px;
@@ -1271,6 +1285,43 @@ kbd {
 .lobby-team #players {
   font-size: clamp(18px, 5vw, 23px);
   white-space: nowrap;
+}
+#lobby-guests {
+  margin: 0;
+  padding: 0;
+  max-height: 3.6em;
+  overflow: auto;
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--paper);
+}
+#lobby-guests:empty {
+  display: none;
+}
+#lobby-guests li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+#lobby-guests bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lobby-guests span {
+  flex: none;
+  color: var(--gold);
+}
+#lobby-guests .ready span {
+  color: #91ded7;
+}
+#ready-status {
+  text-wrap: balance;
+}
+@media (min-height: 701px) and (max-height: 760px) {
+  #panel:has(#lobby-guests:not(:empty)) {
+    gap: 10px;
+  }
 }
 #code {
   font: 32px Silk;
@@ -1512,10 +1563,10 @@ kbd {
   }
 }
 @media (max-height: 600px) {
-  #overlay:has(#invite-qr, #join-code) {
+  #overlay:has(#invite-qr, #join-code, #ready-status) {
     padding-block: 6px;
   }
-  #panel:has(#invite-qr, #join-code) {
+  #panel:has(#invite-qr, #join-code, #ready-status) {
     gap: 8px;
     padding-block: 12px;
   }
@@ -1548,7 +1599,7 @@ kbd {
     font-size: 19px;
   }
   .invite-card {
-    grid-row: 2 / span 6;
+    grid-row: 2 / span 7;
     grid-template-columns: 1fr;
     justify-items: center;
     align-content: center;
@@ -1563,6 +1614,22 @@ kbd {
   }
   .scan::after {
     transform: rotate(90deg);
+  }
+}
+@media (min-width: 530px) and (max-height: 365px) {
+  #overlay:has(#invite-qr) {
+    padding-block: 2px;
+  }
+  #panel:has(#invite-qr, #ready-status) {
+    row-gap: 2px;
+    padding-block: 4px;
+  }
+  #panel:has(#invite-qr, #ready-status) .link {
+    min-height: 34px;
+  }
+  #lobby-guests {
+    font-size: 18px;
+    max-height: 2.4em;
   }
 }
 @media (pointer: coarse), (max-width: 760px), (max-height: 570px) {

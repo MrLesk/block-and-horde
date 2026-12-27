@@ -1,8 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claim, vacate, finishVote, passHost } from "../worker/handoff.ts";
+import { Reservations } from "../worker/continuity.ts";
 import { Room } from "../src/room.ts";
-import { BALLOT_WINDOW, FENCE_MS, VOTE_MS } from "../src/session.ts";
+import { BALLOT_WINDOW, FENCE_MS, HOST_REJOIN_MS, VOTE_MS } from "../src/session.ts";
+import { GAME_VERSION } from "../src/version.ts";
+
+test("a host timeout preserves only the guest seat for a limited time after the vote starts", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const seats = new Reservations();
+  const token = crypto.randomUUID();
+  const owner = { session: "one", id: 3, term: 2, counter: 4, version: GAME_VERSION, token, run: {} };
+  const voters = [{ peer: { standby: true } }];
+  const expired = [];
+  const release = (state) => expired.push(state.id);
+  seats.close(owner, 1006, "", false, (state, timedOut) =>
+    seats.prepareVote(state, voters, release, timedOut),
+  );
+  assert.equal(seats.owner, owner);
+  t.mock.timers.tick(FENCE_MS);
+  assert.equal(seats.owner, undefined);
+  assert.equal(owner.returning, 3);
+  assert.deepEqual(seats.find(token), { session: "one", id: 3, term: 3, token });
+  t.mock.timers.tick(HOST_REJOIN_MS - 1);
+  assert.deepEqual(expired, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(expired, [3]);
+  assert.equal(seats.find(token), undefined);
+});
 
 test("after a handoff the upstream route and ping belong to the new host, not P1", () => {
   const room = new Room(false, "TEST23", {}, {});

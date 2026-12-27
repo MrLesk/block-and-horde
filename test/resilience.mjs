@@ -48,11 +48,18 @@ async function join(name, initial = false, holdFirstAnswer = false) {
     errors.push(name + " " + e.message);
     console.error(name, e.name, e.message, e.stack);
   });
+  let beganRun = false;
   page.on("websocket", (s) => {
     sockets.set(page, [...(sockets.get(page) ?? []), s]);
     if (new URL(s.url()).searchParams.has("token")) errors.push("seat key in URL");
     s.on("framesent", ({ payload }) => {
       const { type } = JSON.parse(payload);
+      // Hosted games start one ranked run. Rejoining or taking over
+      // the same match must never start another one.
+      if (remote && initial && type === "begin" && !beganRun) {
+        beganRun = true;
+        return;
+      }
       if (
         ![
           "offer",
@@ -96,7 +103,10 @@ async function join(name, initial = false, holdFirstAnswer = false) {
     await page.waitForFunction(() => lab.room?.canOrder && lab.view === "lobby");
     invite = url + "#room=" + (await page.locator("#code").textContent());
   } else if (holdFirstAnswer) await page.waitForFunction(() => window.skipped);
-  else await page.waitForFunction(() => lab.room?.registered);
+  else {
+    await page.click("[data-act=ready]");
+    await page.waitForFunction(() => lab.room?.registered);
+  }
   return page;
 }
 const each = (pages, fn) => Promise.all(pages.map(fn));
@@ -137,7 +147,7 @@ async function match(pages) {
   const hash = await pages[0].evaluate(() => lab.checksum);
   await each(pages, (p) => p.waitForFunction((h) => lab.checksum === h, hash));
 }
-async function finish() {
+async function finish(afterClose) {
   // Tear down the room from the outside in. A simultaneous goodbye on
   // every socket can race WebKit's native channel shutdown during cleanup.
   const live = [...players].filter((p) => !p.isClosed());
@@ -152,6 +162,7 @@ async function finish() {
     if (owner && id) await owner.p.waitForFunction((id) => !lab.room?.paths.has(id), id);
   }
   if (owner) await owner.p.evaluate(() => lab.room?.close());
+  await afterClose?.();
   await each(live, (p) => p.close());
   players.clear();
   if (emulator) {
@@ -270,18 +281,33 @@ try {
     await each(all.slice(1), (p) =>
       p.waitForFunction(
         () =>
-          lab.room?.term === 1 && lab.game?.w.players.length === 3 && ["waiting", "pause"].includes(lab.view),
+          lab.room?.term === 1 && lab.game?.w.players.length === 4 && ["waiting", "pause"].includes(lab.view),
       ),
     );
     const remaining = (await status()).filter((p) => p.term === 1);
     assert.equal(remaining.filter((p) => p.host).length, 1);
     assert.equal(new Set(remaining.map((p) => p.leader)).size, 1);
+    const successor = all.slice(1)[remaining.findIndex((p) => p.host)];
+    assert.ok(await successor.evaluate(() => lab.room.reconnecting(1)));
     await match(all.slice(1));
     console.log(
       "PASS open but silent host was fenced, one successor resumed after",
       Math.round(performance.now() - inactive),
       "ms",
     );
+    // Release the reserved fighter as the expiry timer would. The
+    // original tab must not silently join as a new player.
+    await successor.evaluate(() => lab.room.drop(1));
+    await host.setViewportSize({ width: 320, height: 568 });
+    await host.getByRole("button", { name: /^Rejoin as guest$/i }).click();
+    const joinFresh = host.getByRole("button", { name: /^Join as new player$/i });
+    await joinFresh.waitFor();
+    assert.equal(await host.locator("#heading").textContent(), "Your place expired");
+    assert.ok(await joinFresh.evaluate((button) => button.scrollWidth <= button.clientWidth));
+    assert.equal(await host.evaluate(() => lab.room), null);
+    await joinFresh.click();
+    await host.waitForFunction(() => lab.view === "waiting" && lab.room?.id > 4);
+    console.log("PASS a new player is only created after confirming the old place expired");
   }
   await finish();
 
@@ -305,18 +331,31 @@ try {
   await old.click("[data-act=start]");
   await survivor.waitForFunction(() => lab.game?.w.tick >= 5);
   for (const p of peers) assert.equal(await p.evaluate(() => lab.view), "lobby");
+  // The host can leave after announcing a new fighter to the team but
+  // before that guest receives the acknowledgement and first snapshot.
+  await old.evaluate(() => {
+    const r = lab.room;
+    const send = r.send.bind(r);
+    r.send = (id, msg) => {
+      if (msg.type !== "admitted") send(id, msg);
+    };
+  });
+  const joining = await join("Joining");
+  await survivor.waitForFunction(() => lab.game.w.players.length === 5);
+  assert.equal(await joining.evaluate(() => lab.room.waitingToJoin && !lab.game), true);
   const pending = await join("Pending", false, true);
   await old.evaluate(() => lab.room.close());
+  await pending.click("[data-act=ready]");
   await survivor.waitForFunction(
-    () => lab.room?.host && lab.game.w.tick > 10 && lab.game.w.players.length === 4,
+    () => lab.room?.host && lab.game.w.tick > 10 && lab.game.w.players.length === 5,
   );
-  await each([...peers, pending], (p) =>
+  await each([...peers, joining, pending], (p) =>
     p.waitForFunction(() => lab.room?.registered && lab.view === "game" && lab.game?.w.tick > 10),
   );
   assert.equal(await survivor.evaluate(() => lab.room.compact), true);
   await survivor.keyboard.press("Escape");
-  await match([survivor, ...peers, pending]);
-  console.log("PASS a running game beat two fast lobby votes and an unfinished join resumed on the new host");
+  await match([survivor, ...peers, joining, pending]);
+  console.log("PASS a running game survived a host change during two unfinished joins");
   await finish();
 
   const starter = await join("Original", true),
@@ -364,6 +403,7 @@ try {
     const connected = await each(["LiveA", "LiveB"], (name) => join(name));
     await original.click("[data-act=start]");
     await each([isolated, ...connected], (p) => p.waitForFunction(() => lab.game?.w.tick > 8));
+    const matchId = await original.evaluate(() => lab.room.match);
     await each([original, isolated], (p) =>
       p.evaluate(() => {
         const open = lab.room.openSocket;
@@ -404,7 +444,7 @@ try {
     assert.ok(await newcomer.evaluate(() => lab.room.electionRetries > 4));
     await each(connected, (p) =>
       p.waitForFunction(
-        () => lab.room?.term === 1 && lab.game?.w.players.length === 3 && lab.view === "game",
+        () => lab.room?.term === 1 && lab.game?.w.players.length === 4 && lab.view === "game",
       ),
     );
     const oldTick = await original.evaluate(() => lab.game.w.tick);
@@ -419,13 +459,26 @@ try {
     assert.equal(active.filter(Boolean).length, 1);
     await each([original, isolated], (p) => p.evaluate(() => reopen()));
     await each([original, isolated], (p) => p.waitForFunction(() => lab.view === "fail"));
-    await original.click("[data-act=retry]");
+    assert.equal(await original.locator("#heading").textContent(), "You’re no longer the host");
+    assert.equal(await isolated.locator("#heading").textContent(), "Connection lost");
+    assert.equal(await isolated.locator("[data-act=retry]").textContent(), "Try again");
+    await original.getByRole("button", { name: /^Rejoin as guest$/i }).click();
     await original.waitForFunction(
       () => lab.room?.term === 1 && lab.view === "game" && lab.game?.w.players.length === 4,
     );
-    await each(connected, (p) => p.waitForFunction(() => lab.game?.w.players.length === 4));
-    console.log("PASS a split left one active host, the previous host rejoined the same match");
-    await finish();
+    assert.equal(await original.evaluate(() => lab.room.host), false);
+    assert.equal(await original.evaluate(() => lab.room.id), 1);
+    assert.equal(await original.evaluate(() => lab.room.match), matchId);
+    await each(connected, (p) =>
+      p.waitForFunction(() => lab.game?.w.players.length === 4 && !lab.room.reconnecting(1)),
+    );
+    console.log("PASS a split left one active host, the previous host rejoined the same match as P1");
+    await finish(async () => {
+      await original.reload();
+      await original.waitForFunction(() => lab.view === "fail");
+      assert.equal(await original.locator("#heading").textContent(), "Game ended");
+      console.log("PASS reloading after the last host left explains that the game ended");
+    });
 
     const boss = await join("Boss", true);
     await boss.evaluate(() => (lab.room.directLimit = 0));

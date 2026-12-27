@@ -130,6 +130,7 @@ try {
   assert.ok(start.crates[0].end - start.tick <= CRATE_TICKS);
   await click(host, "pause");
   const guest = await open(false, invite);
+  await guest.click("[data-act=ready]");
   await ready(guest);
   assert.deepEqual(
     (await world(guest)).crates,
@@ -195,6 +196,7 @@ try {
   await guest.waitForFunction(() => lab.game.w.friendlyFire);
   assert.equal(await toggle(guest).getAttribute("aria-checked"), "true");
   const later = await open(true, invite);
+  await later.click("[data-act=ready]");
   await ready(later, 3);
   assert.equal(await toggle(later).getAttribute("aria-checked"), "true");
   assert.deepEqual(await saved(later, 3), await saved(host, 3), "new backup must keep the active boost");

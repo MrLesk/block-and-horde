@@ -144,6 +144,7 @@ try {
 
   const first = await host("Original");
   const guest = await open(await first.locator("#invite").inputValue(), true);
+  await guest.click("[data-act=ready]");
   await name(guest, "Second");
   await first.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(first, "start");
@@ -162,6 +163,7 @@ try {
 
   const staying = await host("Staying");
   const other = await open(await staying.locator("#invite").inputValue());
+  await other.click("[data-act=ready]");
   await staying.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await click(staying, "start");
   await fight(staying);

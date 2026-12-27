@@ -144,6 +144,7 @@ async function wake() {
 async function stalledOwner() {
   const { p, invite } = await host();
   const guest = await page(invite);
+  await guest.click("[data-act=ready]");
   await guest.waitForFunction(() => lab.room?.regions.runtime?.stats.replicated > 5);
   const { delta, epoch, tick, stalls } = await p.evaluate(async () => {
     const region = lab.room.regions,
@@ -177,6 +178,7 @@ async function stalledOwner() {
 async function loss(silent) {
   const { p, invite } = await host();
   const guest = await page(invite, "absent");
+  await guest.click("[data-act=ready]");
   await guest.waitForFunction(() => lab.game?.viewOnly && lab.room.regions.runtime?.stats.replicated > 5);
   await click(p, "skip");
   await guest.waitForFunction(() => lab.game.w.wave === 1 && lab.room.regions.runtime?.totals.count === 2);
