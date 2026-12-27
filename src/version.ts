@@ -1,3 +1,4 @@
+// Version 34 adds teammate activity and shared commands to the expanded map.
 // Version 33 adds turret supplies, automated fire and hits across area boundaries.
 // Version 32 adds arena-wide minimap positions to co-op cameras.
 // Version 31 places the horde around living players and uses the edges when the team spreads out.
@@ -28,4 +29,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 33;
+export const GAME_VERSION = 34;

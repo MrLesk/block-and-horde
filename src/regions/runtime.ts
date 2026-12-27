@@ -12,7 +12,8 @@ import { Viewer, Publisher, Access, camera, type LocalView, type Stream } from "
 import { Journal, Standby, WINDOW, type Commit, type Location } from "./journal.ts";
 import { score, MAX_HINT, type Score, type Copy, type Letter } from "./state.ts";
 import { Sector } from "./sector.ts";
-import { MAP_INTERVAL, mapTiles, readMap, writeMap } from "./minimap.ts";
+import { MAP_INTERVAL, mapTiles, readMap, writeMap, trackActions, type Activity } from "./minimap.ts";
+import type { Screen } from "./thread-protocol.ts";
 import { sealed, type Preview } from "./resize.ts";
 
 const INPUT = 1,
@@ -75,7 +76,7 @@ export type RuntimePort = {
   busyViewer?: (id: number) => boolean;
   send: (id: number, bytes: Bytes, urgent: boolean) => void;
   view: (v: LocalView) => void;
-  screen: () => [number, number, boolean?];
+  screen: () => Screen;
 };
 const write = (k: number) => new Writer().byte(k);
 const samePage = new Uint8Array(0);
@@ -195,6 +196,7 @@ export class Runtime {
   private sentTiles?: number[];
   private nextMap = 0;
   private mapWave = -1;
+  private recent = new Map<number, Activity>();
   private space: number[];
   private lastTally?: Commit["summary"];
   private team?: Score;
@@ -210,6 +212,7 @@ export class Runtime {
   private width = 0;
   private height = 0;
   private wider = false;
+  private bird = false;
   readonly stats = runtimeStats();
   constructor(d: Directory, id: number, port: RuntimePort, copy?: Copy) {
     this.d = d;
@@ -376,15 +379,16 @@ export class Runtime {
     this.packet(this.d.layout.workers[this.service], data);
   }
   private screen() {
-    const [width, height, wider = false] = this.port.screen();
-    if (width === this.width && height === this.height && wider === this.wider) return;
+    const [width, height, wider = false, bird = false] = this.port.screen();
+    if (width === this.width && height === this.height && wider === this.wider && bird === this.bird) return;
     this.width = width;
     this.height = height;
     this.wider = wider;
-    // The top bit of width requests the bounded, two-tile extension.
-    // The area serving this view still controls its actual center.
+    this.bird = bird;
+    // The top two bits request a prediction margin and bird view. Neither
+    // can move the camera or subscribe it to another camp's simulation.
     this.upstream(
-      new Uint8Array([WATCH, width & 255, (width >> 8) | (wider ? 128 : 0), height & 255, height >> 8]),
+      new Uint8Array([WATCH, width & 255, (width >> 8) | (wider ? 128 : 0) | (bird ? 64 : 0), height & 255, height >> 8]),
     );
   }
   mute(id: number) {
@@ -412,7 +416,7 @@ export class Runtime {
       return this.access.cycle(id, data[1] ? 1 : -1);
     if (data[0] === WATCH && data.length === 5) {
       if (
-        !this.access.resize(id, data[1] | ((data[2] & 127) << 8), data[3] | (data[4] << 8), !!(data[2] & 128))
+        !this.access.resize(id, data[1] | ((data[2] & 63) << 8), data[3] | (data[4] << 8), !!(data[2] & 128), !!(data[2] & 64))
       )
         return;
       if (this.access.unmute(id) && this.team) this.client(id, writeScore(TOTAL, this.team).done());
@@ -596,13 +600,16 @@ export class Runtime {
     this.multicast(this.spawnPeers, out.done());
   }
   private shareMap(c: Commit) {
+    trackActions(this.recent, c.stage.events);
     if (c.stage.tick < this.nextMap && this.mapWave === c.wave) return;
     this.nextMap = c.stage.tick + MAP_INTERVAL;
     this.mapWave = c.wave;
     const access = this.access!;
-    const tiles = mapTiles(c.pages);
+    const prior = access.minimap.part(this.worker);
+    const tiles = mapTiles(c.pages, this.recent, prior);
+    this.recent.clear();
     const out = write(MINIMAP);
-    if (!writeMap(out, tiles, access.minimap.part(this.worker))) return;
+    if (!writeMap(out, tiles, prior, true)) return;
     access.updateMap(this.worker, tiles);
     if (this.d.layout.workers.length > 1)
       this.multicast(
@@ -751,7 +758,7 @@ export class Runtime {
         const area = this.d.layout.regions[from];
         if (!area) throw Error("Unknown minimap area");
         const access = this.access!;
-        const tiles = readMap(r, access.minimap.part(from), area);
+        const tiles = readMap(r, access.minimap.part(from), area, true);
         r.end();
         access.updateMap(from, tiles);
         return;

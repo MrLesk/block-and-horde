@@ -222,6 +222,7 @@ type Spectator = {
   width: number;
   height: number;
   wider: boolean;
+  bird?: boolean;
   wire: VisualSender;
 };
 export type Subscriptions = Tracking & {
@@ -426,10 +427,11 @@ export class Access {
     this.ready = lens.ready = true;
     if (this.center(lens, x, y)) this.refresh();
   }
-  resize(id: number, width: number, height: number, wider = false) {
+  resize(id: number, width: number, height: number, wider = false, bird = false) {
     if (!validCanvas(width, height)) return false;
     const lens = this.lens(id);
-    if (lens.width === width && lens.height === height && lens.wider === wider) return true;
+    if (lens.width === width && lens.height === height && lens.wider === wider && !!lens.bird === bird) return true;
+    lens.bird = bird;
     lens.wider = wider;
     this.ready = lens.ready = true;
     lens.width = width;
@@ -625,6 +627,7 @@ export class Access {
       const frame = sample(id, lens, this.sectors, this.directory, focus);
       if (!frame) continue;
       frame.minimap = this.minimap.current;
+      frame.bird = lens.bird;
       if (me[5] && this.fallen.size) frame.rescue = nearestRescue(this.fallen.values(), me[0], me[1]);
       frame.spectateIn = spectateIn;
       frame.canCycle = !!target && this.living.ids.length > 1;

@@ -43,6 +43,8 @@ import { chooseTarget, nearestRescue, SPECTATE_TICKS } from "./regions/spectate.
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
 import { Minimap, mapKey } from "./minimap.ts";
+import { BirdView } from "./bird-view.ts";
+import { TeamOrders, zone, type Order } from "./map-orders.ts";
 import { beginSolo, finishSolo, leaderboard, soloExit } from "./leaderboard.ts";
 import { finish } from "./results.ts";
 import {
@@ -94,11 +96,29 @@ const el = (id: string) => document.getElementById(id)!;
 const homeTitle = document.title;
 const canvas = el("arena") as HTMLCanvasElement;
 const arena = new Arena(canvas, el("build-lens") as HTMLCanvasElement);
-const minimap = new Minimap(el("minimap") as HTMLCanvasElement, arena);
+const teamOrders = new TeamOrders();
+const minimap = new Minimap(el("minimap") as HTMLCanvasElement, arena, teamOrders);
 const controls = new Controls(arena, canPlay, guide, active);
+const bird = new BirdView(arena, teamOrders, {
+  player: () =>
+    active() && !platformPaused && !waiting ? game?.w.players.find((p) => p.id === own()) : undefined,
+  interrupt: () => {
+    controls.clear();
+    controls.mouse = null;
+  },
+  label: (id) => labelFor(id),
+  issue: (kind, tile) => {
+    const order = { id: own(), kind, tile };
+    markOrder(order);
+    if (!room?.match) return;
+    const packet = { type: "mapOrder" as const, match: room.match, ...order };
+    if (room.host) room.broadcast(packet);
+    else room.send(1, packet);
+  },
+});
 // Browsers can drop the synthetic click when another finger is already
 // steering. Activate on first contact and suppress the later native click.
-for (const area of [el("slots"), el("mobile"), el("spectate")]) {
+for (const area of [el("slots"), el("mobile"), el("spectate"), el("minimap-frame")]) {
   area.addEventListener(
     "touchstart",
     (event) => {
@@ -111,7 +131,7 @@ for (const area of [el("slots"), el("mobile"), el("spectate")]) {
   );
 }
 const grouped = options.get("controls") !== "classic";
-const bar = grouped ? new ActionBar(controls, canPlay, guide, hint) : undefined;
+const bar = grouped ? new ActionBar(controls, canPlay, guide, hint, bird) : undefined;
 const slots = grouped
   ? []
   : equipment.map((item, index) => {
@@ -224,6 +244,8 @@ const matchBoard = new MatchBoard();
 let matchRows: ResultRow[] | undefined;
 let lastRole: Role = "";
 function newMatch() {
+  bird.close();
+  teamOrders.reset();
   matchRows = undefined;
   matchBoard.reset();
 }
@@ -287,7 +309,7 @@ function active() {
   return !!game && !game.w.over && !paused && view === "game";
 }
 function canPlay() {
-  return !platformPaused && active() && !!game?.w.players.find((p) => p.id === own())?.health;
+  return !bird.open && !platformPaused && active() && !!game?.w.players.find((p) => p.id === own())?.health;
 }
 function localTarget(w: World, direction = 0) {
   const live = w.players
@@ -310,6 +332,7 @@ function spectator(w: World, me: Player) {
     el("hud").classList.toggle("down", down);
     el("spectate").hidden = el("death").hidden = true;
     if (down) {
+      bird.close();
       if (!game?.viewOnly) watchAt = w.tick + SPECTATE_TICKS;
       notice("", 0);
       hintUntil = 0;
@@ -382,6 +405,7 @@ function homeLink() {
 }
 
 function show(layer: string) {
+  if (layer !== "game") bird.close();
   document.getElementById("player-name")?.blur();
   if (layer === "field" || layer === "leaderboard" || view === "field" || view === "leaderboard")
     document.title =
@@ -578,7 +602,17 @@ function how() {
       " seconds. If you go down, the camera stays with you for " +
       SPECTATE_TICKS / HZ +
       " seconds. Then you can watch teammates until you're revived or the wave ends.</p><hr>" +
-      "<p>The minimap shows the whole arena. The frame marks your view.</p>" + mapKey + "<hr>" +
+      "<p>The minimap shows the whole arena. The frame marks your view.</p>" +
+      mapKey +
+      "<p>Open bird view with " +
+      (bar?.pad.active
+        ? "the View button"
+        : touch
+          ? "a tap on the minimap"
+          : keys("V") + " or a click on the minimap") +
+      ". You stand still and can take damage. Choose Attack or Defend, then " +
+      (bar?.pad.active ? "aim with the stick and press A" : touch ? "tap a point" : "click a point") +
+      " to signal your team for 10 seconds. Close the map to fight again.</p><hr>" +
       (bar
         ? bar.instructions(line)
         : line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
@@ -1460,7 +1494,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
       }
     },
     regions: {
-      screen: () => [canvas.width, canvas.height, prediction.widerView],
+      screen: () => [canvas.width, canvas.height, prediction.widerView, bird.open],
       view: (frame, initial, ids, held) => {
         if (!room) return;
         const fresh = !game;
@@ -1577,8 +1611,18 @@ function state(id?: number, start = false, reuse = false) {
   if (id) room.play.send(id, msg);
   else room.play.broadcast(msg);
 }
+function markOrder(order: Order) {
+  const name = order.id === own() ? "You" : labelFor(order.id);
+  teamOrders.add(order, name, performance.now());
+  if (bird.open) bird.notify(order, name);
+  else hint(name + " · " + order.kind + " " + zone(order.tile), 2300);
+}
 function receive(id: number, msg: Packet) {
   if (!room) return;
+  if (msg.type === "mapOrder") {
+    if (game && !game.w.over && !paused && roster.includes(msg.id)) markOrder(msg);
+    return;
+  }
   if (room.play.host) {
     if (!room.play.paths.has(id)) return;
     if (msg.type === "sync") state(id);
@@ -1679,14 +1723,14 @@ function sync() {
 function readCommand() {
   const me = game?.w.players.find((p) => p.id === own());
   if (!game || !me?.health || !active() || platformPaused) return idle();
-  return cleanInput(controls.read(me, game));
+  return bird.open ? idle() : cleanInput(controls.read(me, game));
 }
 function sampleGuest() {
   if (!room || !game || waiting || paused || game.w.over) return;
   const me = game.w.players.find((p) => p.id === own());
   if (!me) return;
   const input =
-    !platformPaused && active() && me.health
+    !platformPaused && !bird.open && active() && me.health
       ? cleanInput(controls.read(prediction.player ?? me, game))
       : idle();
   const command = prediction.sample(game, me, input, (e) => {
@@ -1990,11 +2034,11 @@ function paint(now: number) {
     const target = spectator(game.w, player);
     const predicted = player.health && active() ? prediction.visual(now) : undefined;
     const local = predicted ?? player;
-    const command = !platformPaused && player.health ? controls.read(local) : idle();
+    const command = !platformPaused && !bird.open && player.health ? controls.read(local) : idle();
     // The preview and the text above the player's thumb share one placement check.
     const { touch, salvage, aiming } = controls;
     const plan =
-      controls.build && !bar?.picking && active() && local.health && (!touch || aiming || bar?.pad.active)
+      !bird.open && controls.build && !bar?.picking && active() && local.health && (!touch || aiming || bar?.pad.active)
         ? game.plan(local, { ...command, action: salvage ? 2 : 1 })
         : undefined;
     arena.draw(
@@ -2022,7 +2066,11 @@ function paint(now: number) {
       roles,
     );
     sound.setFlame(document.hidden ? 0 : arena.flameVolume);
-    if (view === "game") minimap.draw(now, game, local, target ?? local, controls.mouse);
+    if (view === "game") {
+      teamOrders.draw(now, arena);
+      if (bird.open) bird.draw(now, game, minimap.tiles, local);
+      else minimap.draw(now, game, local, target ?? local);
+    }
     bar?.draw(now, local);
     hud(game.w, now, command.ay, plan);
   }

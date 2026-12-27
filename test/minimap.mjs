@@ -37,11 +37,12 @@ export async function checkMinimap(page) {
   await pin(page, "wall", wall, false);
   await page.mouse.click(target.x, target.y, { button: "right" });
   await pin(page, "wall", wall);
-  const rect = await map.boundingBox();
-  assert.equal(
-    await page.evaluate(({ x, y }) => document.elementFromPoint(x + 10, y + 10).id, rect),
-    "arena",
-  );
+  await map.click();
+  await page.locator("#bird-team .is-you").waitFor();
+  assert.equal(await page.locator("#minimap-frame").getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  await map.waitFor();
+  assert.equal(await page.evaluate(() => lab.view), "game");
   await page.keyboard.press("Escape");
   await map.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
@@ -59,4 +60,72 @@ export async function checkMinimap(page) {
   });
   await pin(page, "wall", wall, false);
   console.log("PASS minimap locations, build input, pause, restart and corner clearance");
+}
+
+// Real hits and the simulation clock must continue while all combat input
+// (including input held as the map opened) is suppressed.
+export async function checkBirdView(page) {
+  const game = new Game([1], 435);
+  const { w } = game;
+  Object.assign(w, { wave: 8, intermission: 0, spawning: 2, countdown: 1800 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate((w) => lab.launch(w), w);
+  await page.waitForFunction(() => lab.controls.cleared === 7);
+  const field = page.locator("#bird-map");
+  const press = (key) => page.keyboard.press(key);
+  await press("8");
+  await page.keyboard.down("d");
+  await page.mouse.move(840, 340);
+  await page.mouse.down();
+  await page.waitForFunction((x) => lab.game.w.players[0].x > x, w.players[0].x);
+  await press("v");
+  await field.waitFor();
+  const stats = () =>
+    page.evaluate(() => {
+      const w = lab.game.w;
+      const { x, y, rounds, barricades, grenades, slot } = w.players[0];
+      return { x, y, rounds, barricades, grenades, slot, walls: w.walls.length, selected: lab.controls.slot };
+    });
+  const start = await stats();
+  const before = await page.evaluate(() => lab.game.w.tick);
+  await page.mouse.up();
+  for (const key of ["w", "a", "s", "b", "x", "q", "g", "m", "Space", "BracketRight"]) await press(key);
+  await page.mouse.wheel(0, 200);
+  await field.click({ button: "right" });
+  assert.equal(await page.locator(".team-order").count(), 0);
+  await page.keyboard.up("d");
+  await field.click({ position: { x: 1, y: 1 } });
+  await page.waitForFunction(() => document.querySelector("#bird-hint")?.textContent.includes("Attack A1"));
+  await page.waitForFunction((t) => lab.game.w.tick > t + 18, before);
+  await press("2");
+  const { width, height } = await field.boundingBox();
+  await field.click({ position: { x: width - 2, y: height - 2 } });
+  await page.waitForFunction(() => document.querySelector("#bird-hint")?.textContent.includes("Defend G5"));
+  assert.deepEqual(await page.locator(".team-order").allTextContents(), ["Defend G5 · You"]);
+  assert.deepEqual(await stats(), start);
+  assert.equal(await page.locator("#equipment").isVisible(), false);
+  assert.equal(await page.locator("#pause").isVisible(), false);
+  await press("v");
+  await field.waitFor({ state: "hidden" });
+  await page.keyboard.down("a");
+  await page.waitForFunction((x) => lab.game.w.players[0].x < x, start.x);
+  await page.keyboard.up("a");
+  assert.equal((await stats()).rounds, start.rounds);
+  game.spawnAt(CY * COLS + CX + 1, w.nextId++, 0, 0);
+  w.zombies[0].delay = 500;
+  await page.evaluate((w) => lab.launch(w), w);
+  await press("v");
+  await field.waitFor();
+  assert.equal(await page.locator(".team-order").count(), 0);
+  await page.evaluate(() => {
+    lab.game.w.players[0].inv = 0;
+    lab.game.w.zombies[0].delay = 1;
+  });
+  await page.waitForFunction(() => Number(document.getElementById("bird-hp").innerText) < 100);
+  assert.ok(await field.isVisible());
+  await page.evaluate(() => Object.assign(lab.game.w.players[0], { inv: 0, health: 1 }));
+  await page.waitForFunction(() => lab.game.w.over);
+  await field.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => lab.game.w.players[0].health), 0);
+  console.log("PASS bird view control lock, order placement, resume, real damage, death and rematch");
 }

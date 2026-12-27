@@ -3,6 +3,7 @@ import { COLOSSUS } from "./infected.ts";
 import { ACROSS, BLOCK, type MapTiles } from "./regions/minimap.ts";
 import type { Arena } from "./render.ts";
 import { PAD, surface } from "./scenery.ts";
+import { drawSignal, type TeamOrders } from "./map-orders.ts";
 
 const ink = "#100f1c",
   you = "#ffca53",
@@ -26,18 +27,65 @@ export const mapKey =
     .join("") +
   "</div>";
 
+// The map and bird view use tile coordinates. A short phone crops the
+// top of the game canvas, so the visible edge can be below the camera.
+export function viewBounds(arena: Arena) {
+  const left = Math.max(0, arena.x / S),
+    top = Math.max(0, arena.worldPoint(0, 0).y / S);
+  const right = Math.min(COLS, (arena.x + arena.canvas.width) / S);
+  const bottom = Math.min(ROWS, (arena.y + arena.canvas.height) / S);
+  const inside = (x: number, y: number) => x >= left && x < right && y >= top && y < bottom;
+  return { left, top, right, bottom, inside };
+}
+
+// Replace the slower co-op overview inside the camera with the live frame.
+// Use the same block center on both sides so a horde can't vanish at the edge.
+export function fieldPositions(
+  game: Game,
+  map: MapTiles | undefined,
+  inside: ReturnType<typeof viewBounds>["inside"],
+  enemy: (x: number, y: number, size: number) => void,
+  defense: (x: number, y: number) => void,
+) {
+  if (map) {
+    for (const i of map.zombies) {
+      const x = ((i % ACROSS) + 0.5) * BLOCK,
+        y = (Math.floor(i / ACROSS) + 0.5) * BLOCK;
+      if (!inside(x, y)) enemy(x, y, 1);
+    }
+  }
+  const middle = (n: number) => (Math.floor(n / BLOCK) + 0.5) * BLOCK;
+  for (const z of game.w.zombies) {
+    if (map && !inside(middle(z.x), middle(z.y))) continue;
+    const size = z.kind === COLOSSUS ? 2 : 1;
+    enemy(z.x + size / 2, z.y + size / 2, size);
+  }
+  if (map) {
+    for (const i of map.walls) {
+      const x = (i % COLS) + 0.5,
+        y = Math.floor(i / COLS) + 0.5;
+      if (!inside(x, y)) defense(x, y);
+    }
+  }
+  for (const b of game.w.walls) if (!map || inside(b.x + 0.5, b.y + 0.5)) defense(b.x + 0.5, b.y + 0.5);
+}
+
 // Two pixels per tile keep single defenses visible and adjacent walls joined.
 // The backing image uses the same roads and obstacles as the main camera.
 export class Minimap {
   private ground = surface(COLS * 2, ROWS * 2);
   private ctx: CanvasRenderingContext2D;
   private arena: Arena;
-  private frame: HTMLElement;
+  private frame: HTMLButtonElement;
   private bounds = { left: Infinity, top: 0, right: 0, bottom: 0 };
   private next = 0;
   private compact = false;
   tiles?: MapTiles;
-  constructor(canvas: HTMLCanvasElement, arena: Arena) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    arena: Arena,
+    private orders: TeamOrders,
+  ) {
     this.arena = arena;
     const c = this.ground;
     canvas.width = c.canvas.width;
@@ -49,7 +97,7 @@ export class Minimap {
     c.fillRect(0, 0, canvas.width, canvas.height);
     this.ctx = canvas.getContext("2d")!;
     canvas.insertAdjacentHTML("afterend", mapKey);
-    const frame = canvas.parentElement!;
+    const frame = canvas.parentElement as HTMLButtonElement;
     this.frame = frame;
     // Measure the unscaled box, so shrinking near a corner never causes
     // the map to alternate between the two sizes.
@@ -62,7 +110,7 @@ export class Minimap {
     size.observe(arena.canvas);
   }
 
-  draw(now: number, game: Game, me: Player, focus: Player, mouse: { x: number; y: number } | null) {
+  draw(now: number, game: Game, me: Player, focus: Player) {
     if (now < this.next) return;
     this.next = now + 1000 / 20;
     const c = this.ctx,
@@ -77,10 +125,7 @@ export class Minimap {
     const near =
       (pos.x > box.left - 44 && pos.y < box.bottom + 58) || w.players.some((p) => behind(p.x, p.y));
     this.frame.classList.toggle("near-player", near);
-    this.frame.classList.toggle(
-      "aim-through",
-      !!mouse && mouse.x >= box.left && mouse.x <= box.right && mouse.y >= box.top && mouse.y <= box.bottom,
-    );
+    this.frame.disabled = !me.health;
     const extra = this.compact || near ? 1 : 0;
     // Let incoming enemies show through the terrain. The markers and
     // camera outline stay bright even on a narrow phone.
@@ -92,55 +137,38 @@ export class Minimap {
     }
     c.drawImage(this.ground.canvas, 0, 0);
     c.globalAlpha = 1;
-    // The top of the game canvas is cropped on short touch screens.
     const px = (value: number) => Math.round((value * 2) / S);
-    const left = Math.max(0, px(arena.x)),
-      top = Math.max(0, px(arena.worldPoint(0, 0).y));
-    const right = Math.min(COLS * 2, px(arena.x + arena.canvas.width));
-    const bottom = Math.min(ROWS * 2, px(arena.y + arena.canvas.height));
+    const { left, top, right, bottom, inside } = viewBounds(arena);
+    const width = (right - left) * 2,
+      height = (bottom - top) * 2;
     c.fillStyle = "#e5f4ff15";
-    c.fillRect(left, top, right - left, bottom - top);
+    c.fillRect(left * 2, top * 2, width, height);
     c.lineWidth = 2 + extra;
     c.strokeStyle = "#c8d6edbc";
-    c.strokeRect(left + 1, top + 1, right - left - 2, bottom - top - 2);
-
-    // In co-op, replace the slower overview inside the camera with the
-    // current frame. New walls and nearby hits show up immediately.
+    c.strokeRect(left * 2 + 1, top * 2 + 1, width - 2, height - 2);
     const map = game.viewOnly ? this.tiles : undefined;
-    const inside = (x: number, y: number) => x >= left && x < right && y >= top && y < bottom;
-    const distant = (cells: Set<number>, draw: (x: number, y: number) => void) => {
-      for (const i of cells) {
-        const x = (i % COLS) * 2 + 1,
-          y = Math.floor(i / COLS) * 2 + 1;
-        if (!inside(x, y)) draw(x, y);
-      }
-    };
     const dot = (x: number, y: number, radius: number) =>
       c.fillRect(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1);
-    c.fillStyle = zombie;
-    if (map) {
-      for (const i of map.zombies) {
-        const x = (i % ACROSS) * BLOCK * 2 + BLOCK,
-          y = Math.floor(i / ACROSS) * BLOCK * 2 + BLOCK;
-        if (!inside(x, y)) dot(x, y, 2 + extra);
+    fieldPositions(
+      game,
+      map,
+      inside,
+      (x, y, size) => {
+        c.fillStyle = zombie;
+        dot(x * 2, y * 2, 2 * size + extra);
+      },
+      (x, y) => {
+        c.fillStyle = wall;
+        dot(x * 2, y * 2, 1 + extra);
+      },
+    );
+    const distant = (cells: Set<number>, draw: (x: number, y: number) => void) => {
+      for (const i of cells) {
+        const x = (i % COLS) + 0.5,
+          y = Math.floor(i / COLS) + 0.5;
+        if (!inside(x, y)) draw(x * 2, y * 2);
       }
-    }
-    // Use the same block center on both sides of the camera edge. The
-    // camera carries a margin of at least four tiles around the screen.
-    const middle = (n: number) => Math.floor(n / BLOCK) * BLOCK * 2 + BLOCK;
-    for (const z of w.zombies) {
-      if (map && !inside(middle(z.x), middle(z.y))) continue;
-      const size = z.kind === COLOSSUS ? 2 : 1;
-      dot(z.x * 2 + size, z.y * 2 + size, 2 * size + extra);
-    }
-    c.fillStyle = wall;
-    const barricade = (x: number, y: number) => dot(x, y, 1 + extra);
-    if (map) distant(map.walls, barricade);
-    for (const b of w.walls) {
-      const x = b.x * 2 + 1,
-        y = b.y * 2 + 1;
-      if (!map || inside(x, y)) barricade(x, y);
-    }
+    };
     const friend = (x: number, y: number) => {
       c.fillStyle = ink;
       dot(x, y, 4 + 2 * extra);
@@ -157,6 +185,8 @@ export class Minimap {
       c.fillRect(x - r, y - t, 2 * r + 1, 2 * t + 1);
       c.fillRect(x - t, y - r, 2 * t + 1, 2 * r + 1);
     };
+    for (const order of this.orders.active)
+      drawSignal(c, order, (order.tile % COLS) * 2 + 1, Math.floor(order.tile / COLS) * 2 + 1, 8 + 4 * extra);
     if (map) {
       distant(map.allies, friend);
       distant(map.down, fallen);
@@ -165,7 +195,7 @@ export class Minimap {
       if (p.id === me.id) continue;
       const x = px(p.x),
         y = px(p.y);
-      if (!map || inside(x, y)) (p.health ? friend : fallen)(x, y);
+      if (!map || inside(p.x / S, p.y / S)) (p.health ? friend : fallen)(x, y);
     }
     const r = 5 + 2 * extra;
     const x = Math.max(r, Math.min(c.canvas.width - r, px(me.x)));

@@ -1,0 +1,412 @@
+.team-order {
+  position: absolute;
+  transform: translate(-50%, calc(-100% + 13px));
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 26px;
+  filter: drop-shadow(0 2px var(--ink));
+}
+.team-order span {
+  padding: 1px 5px 2px;
+  font-size: 19px;
+  background: #141221ec;
+}
+.team-order .icon {
+  background: var(--ink);
+  padding: 2px;
+  clip-path: var(--cut);
+}
+
+#stage:has(#bird-view:not([hidden])) :is(#hud, #utility, #toast),
+html:has(#bird-view:not([hidden])) :is(#debug-toggle, #debug-panel) {
+  visibility: hidden;
+}
+/* Size the map inside the safe area. Axis labels sit outside the field,
+   so every point on the canvas is a real destination, including the edges. */
+#bird-view {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background:
+    repeating-linear-gradient(#18162580 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 42% 42%, #302d46, #100e1cf8 85%);
+  display: grid;
+  place-items: center;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  container-type: size;
+}
+.bird-layout {
+  --side: clamp(185px, 23cqw, 350px);
+  --gap: clamp(10px, 1.6cqw, 28px);
+  --axis: clamp(16px, 3.8cqh, 30px);
+  --field: min(
+    calc(100cqw - var(--axis) - var(--side) - var(--gap)),
+    calc((100cqh - var(--axis) - 6px) * 1.4)
+  );
+  display: grid;
+  grid-template-columns: var(--field) var(--side);
+  grid-template-rows: calc(var(--field) * 5 / 7);
+  column-gap: var(--gap);
+  padding: var(--axis) 0 0 var(--axis);
+}
+#bird-field {
+  position: relative;
+  box-shadow:
+    0 0 0 2px #72667d,
+    0 0 0 5px #0e0b19,
+    0 6px 0 4px #0e0b19;
+}
+#bird-map {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  outline: none;
+}
+.bird-columns,
+.bird-rows {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: #b7aecb;
+  font:
+    clamp(10px, 1.8cqh, 14px) Silk,
+    monospace;
+}
+.bird-columns {
+  bottom: 100%;
+  left: 0;
+  height: var(--axis);
+  width: 100%;
+  grid-template-columns: repeat(7, 1fr);
+}
+.bird-rows {
+  right: 100%;
+  top: 0;
+  width: var(--axis);
+  height: 100%;
+  grid-template-rows: repeat(5, 1fr);
+}
+.bird-panel {
+  display: flex;
+  flex-direction: column;
+  background: #1d1b2e;
+  padding: clamp(8px, 1.2cqw, 18px);
+  box-shadow:
+    inset 0 2px #514456,
+    inset 0 -4px #0d0b1c;
+  clip-path: var(--cut);
+  font-size: clamp(18px, 1.85cqw, 26px);
+  text-shadow: 1px 2px var(--ink);
+  height: 100%;
+  min-height: min(calc(100cqh - var(--axis)), 282px);
+  align-self: center;
+}
+.bird-head,
+.bird-warning,
+.bird-commands {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+#bird-title,
+#bird-count {
+  margin: 0;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+}
+#bird-title {
+  color: var(--gold);
+  font-size: 1.65em;
+}
+#bird-close {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+}
+.bird-warning {
+  justify-content: start;
+  gap: 0.2em;
+  color: #ff998d;
+  background: #471e30;
+  margin: 0.48em 0 0.8em;
+  padding: 0.32em;
+  white-space: nowrap;
+}
+#bird-hp {
+  color: var(--paper);
+  font-weight: normal;
+}
+.bird-warning span {
+  margin-left: auto;
+  font-size: 0.88em;
+}
+.bird-commands {
+  gap: 6px;
+}
+#bird-attack {
+  --accent: #ff8e69;
+  --tint: #582939;
+}
+#bird-defend {
+  --accent: #62f7b0;
+  --tint: #174339;
+}
+.bird-commands button {
+  flex: 1 1 0;
+  height: clamp(44px, 7.5cqh, 60px);
+  gap: 0.24em;
+  background: #2e2b43;
+  border: 2px solid #49445e;
+  box-shadow: inset 0 -3px #100f1c77;
+}
+.bird-commands button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.bird-commands .icon {
+  color: var(--accent);
+  font-size: 0.87em;
+}
+.bird-commands kbd {
+  font:
+    11px Silk,
+    monospace;
+  color: #c8bfdc;
+}
+@media (pointer: coarse), (max-width: 1010px) {
+  .bird-commands kbd {
+    display: none;
+  }
+}
+#bird-hint {
+  font-size: 0.9em;
+  margin: 0.4em 0 0.8em;
+  color: #d3cde6;
+  text-align: center;
+  min-height: 1em;
+  overflow-wrap: anywhere;
+}
+.bird-roster {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-top: 2px solid #464158;
+}
+#bird-count {
+  font:
+    clamp(11px, 1.2cqw, 14px) Silk,
+    monospace;
+  margin: 1em 0;
+  color: #d3cde6;
+}
+#bird-team {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #7a718d #151426;
+  scrollbar-width: thin;
+}
+html.playing #bird-team,
+html.playing #bird-team * {
+  touch-action: pan-y;
+}
+.bird-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto 1.3em;
+  gap: 0.3em;
+  height: 1.6em;
+  color: #54efff;
+  font-size: 0.95em;
+}
+.bird-row.is-you {
+  color: var(--gold);
+}
+.bird-row.is-down {
+  color: #ff88bd;
+}
+.bird-row:hover {
+  background: #37344c;
+}
+.bird-row small {
+  font:
+    0.6em Silk,
+    monospace;
+  padding: 0.25em;
+  background: #100e1c;
+}
+.bird-row bdi {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bird-row span {
+  color: var(--paper);
+  font-size: 0.88em;
+}
+.bird-row i {
+  text-align: right;
+  font-style: normal;
+  font-size: 0.9em;
+}
+#bird-key {
+  padding-top: 0.6em;
+  border-top: 2px solid #464158;
+}
+#bird-key .map-key {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 12px;
+  font-size: 0.86em;
+}
+@container (height < 510px) or (width < 790px) {
+  .bird-panel {
+    padding: 6px 8px;
+    font-size: 18px;
+  }
+  #bird-title {
+    font-size: 27px;
+  }
+  #bird-close {
+    width: 44px;
+    height: 44px;
+  }
+  .bird-warning {
+    margin: 3px 0 7px;
+    padding: 4px;
+  }
+  .bird-commands {
+    gap: 4px;
+  }
+  .bird-commands button {
+    height: 44px;
+  }
+  .bird-commands kbd {
+    display: none;
+  }
+  #bird-hint {
+    margin: 5px 0 7px;
+  }
+  #bird-count {
+    margin: 6px 0 4px;
+  }
+  #bird-key {
+    padding-top: 6px;
+  }
+  #bird-key .map-key {
+    gap: 3px 8px;
+  }
+}
+@container (height < 370px) or (width < 670px) {
+  #bird-key .map-key {
+    font-size: 16px;
+    gap: 3px 8px;
+  }
+}
+@container (height < 300px) or (width < 535px) {
+  #bird-count {
+    display: none;
+  }
+  .bird-layout {
+    --side: 169px;
+  }
+  .bird-panel {
+    padding: 3px 5px;
+  }
+  .bird-warning {
+    margin: 0 0 4px;
+  }
+  .bird-commands button {
+    font-size: 17px;
+  }
+}
+@container (aspect-ratio < 11/10) {
+  .bird-layout {
+    --axis: 20px;
+    --field: min(calc(100cqw - var(--axis) - 4px), max(195px, calc((100cqh - 305px) * 1.4)));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto calc(var(--field) * 5 / 7) auto auto minmax(0, 1fr) auto;
+    padding: 0;
+    width: calc(var(--field) + var(--axis));
+    height: min(100cqh, calc(var(--field) * 5 / 7 + 475px));
+  }
+  .bird-panel {
+    display: contents;
+  }
+  .bird-row {
+    font-size: 22px;
+  }
+  .bird-head {
+    order: -3;
+  }
+  #bird-title {
+    font-size: 34px;
+  }
+  .bird-warning {
+    order: -2;
+    margin: 4px 0 calc(var(--axis) + 6px);
+    padding: 5px 10px;
+    font-size: 22px;
+  }
+  #bird-field {
+    order: -1;
+    margin-left: var(--axis);
+  }
+  .bird-commands {
+    margin-top: 16px;
+    gap: 8px;
+  }
+  .bird-commands button {
+    height: 48px;
+    font-size: 24px;
+  }
+  #bird-hint {
+    margin: 7px 0 12px;
+    font-size: 21px;
+  }
+  #bird-count {
+    display: block;
+    margin: 9px 0 5px;
+    font-size: 13px;
+  }
+  #bird-key {
+    padding-top: 8px;
+  }
+  #bird-key .map-key {
+    font-size: 19px;
+  }
+}
+@container (aspect-ratio < 11/10) and (height < 670px) {
+  #bird-key .map-key {
+    font-size: 16px;
+    gap: 3px 8px;
+  }
+  .bird-row {
+    font-size: 20px;
+  }
+  #bird-count {
+    margin: 5px 0 2px;
+  }
+  #bird-hint {
+    margin-bottom: 5px;
+    font-size: 18px;
+  }
+}
+
+#bird-view.hit {
+  box-shadow: inset 0 0 28px 4px #f0364399;
+}
+#bird-view.hit .bird-warning {
+  background: #972e40;
+  color: #fff1d2;
+}

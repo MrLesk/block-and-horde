@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, CX, CY, COLS, coord } from "../src/game.ts";
+import { checkBirdRoom } from "./bird-view.mjs";
 import { tileAt } from "./build-rows.mjs";
-import { checkMinimap } from "./minimap.mjs";
+import { checkMinimap, checkBirdView } from "./minimap.mjs";
 
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
 const server = await serve({ port: 0, test: true });
@@ -134,7 +135,7 @@ async function desktop() {
   await selected(p, "Grenade");
   await p.getByRole("button", { name: "Build", exact: true }).click();
   await selected(p, "Barricade");
-  for (const [name, key] of Object.entries({ Fight: "F", Build: "B", Map: "M" })) {
+  for (const [name, key] of Object.entries({ Fight: "F", Build: "B", Mark: "M" })) {
     const tab = p.getByRole("button", { name, exact: true });
     assert.equal(await tab.locator("kbd").textContent(), key);
     assert.equal(await tab.getAttribute("aria-keyshortcuts"), key);
@@ -357,6 +358,14 @@ async function mobile() {
             );
           }).length,
       );
+    await tap("#minimap-frame");
+    await p.locator("#bird-team .is-you").waitFor();
+    assert.equal(await usable("#bird-view button"), 3, "bird controls at " + width + " × " + height);
+    for(const selector of ["#bird-map",".bird-warning","#bird-key .map-key","#bird-hp"]) {
+      const r=await p.locator(selector).boundingBox();
+      assert.ok(r && r.x>=0 && r.y>=0 && r.x+r.width<=width && r.y+r.height<=height,selector+" at "+width+" × "+height);
+    }
+    await tap("#bird-close");
     assert.equal(await usable("#touch-tools button"), 2, "arrows at " + width + " × " + height);
     await checkArrows("Fight");
     await tap("#picker");
@@ -446,6 +455,14 @@ async function mobile() {
     const move = await center(p, "#stick"),
       aim = await center(p, "#attack", 2);
     const left = { ...move, x: move.x - 32 };
+    await touch("Start", move);
+    await touch("Move", left);
+    await touch("Start", left, await center(p, "#minimap-frame", 2));
+    await p.locator("#bird-map").waitFor();
+    await touch("End");
+    assert.equal(await p.evaluate(() => lab.controls.pad[0]), 0);
+    assert.equal(await p.locator(".team-order").count(), 0);
+    await tap("#bird-close");
     await touch("Start", aim);
     await touch("Move", { ...aim, x: aim.x + 36 });
     await touch("Cancel");
@@ -615,6 +632,18 @@ async function gamepad() {
   await selected(p, "Sniper");
   assert.equal(await p.locator("#tool-wheel").isVisible(), false);
   assert.ok((await player(p)).x < x);
+  await tap(8);
+  await p.locator("#bird-map").waitFor();
+  const before = await player(p);
+  await input([5, 7], [1, 0, 1, 0]);
+  await input([0, 7]);
+  await p.waitForFunction(() => document.querySelector("#bird-hint").textContent.includes("Defend"));
+  await input([1, 7]);
+  await input([7]);
+  await input();
+  assert.equal(await p.locator("#bird-map").isVisible(), false);
+  assert.equal((await player(p)).rounds, before.rounds);
+  assert.equal((await player(p)).x, before.x);
   await tap(9);
   await p.locator("[data-act=resume]").first().waitFor();
   await tap(9);
@@ -631,11 +660,13 @@ async function gamepad() {
 try {
   const map = await open();
   await checkMinimap(map);
+  await checkBirdView(map);
   await map.close();
   await desktop();
   await turret();
   await mobile();
   await gamepad();
+  await checkBirdRoom(browser, url, errors);
   assert.deepEqual(errors, []);
 } finally {
   if (errors.length) console.error(errors);

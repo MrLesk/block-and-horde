@@ -222,6 +222,7 @@ class VisibleRows {
 export type CameraSample = {
   tick: number;
   minimap?: MapTiles;
+  bird?: boolean;
   wave: number;
   rest: number;
   me: number[];
@@ -245,6 +246,7 @@ export class VisualSender {
   }
   private tick = 0;
   private minimap?: MapTiles;
+  private bird = false;
   private rescue?: Rescue;
   encode(tag: number, c: CameraSample) {
     const t = Math.max(this.tick, c.tick);
@@ -256,15 +258,17 @@ export class VisualSender {
     const stockChanged = EXTRA_STOCK.some((initial, i) => c.me[STOCK_START + i] !== initial);
     const changed =
       c.rescue?.id !== this.rescue?.id || c.rescue?.x !== this.rescue?.x || c.rescue?.y !== this.rescue?.y;
-    const map = c.minimap !== this.minimap ? c.minimap : undefined;
+    const bird = !!c.bird;
+    const map = c.minimap !== this.minimap || bird !== this.bird ? c.minimap : undefined;
     const out = new Writer(256)
       .byte(tag)
       .uint(t)
       .uint(c.wave)
-      .uint(16 * c.rest + (map ? 8 : 0) + (stockChanged ? 4 : 0) + (airborne ? 2 : 0) + Number(changed));
+      .uint(32 * c.rest + (map ? (bird ? 24 : 8) : 0) + (stockChanged ? 4 : 0) + (airborne ? 2 : 0) + Number(changed));
     if (map) {
-      writeMap(out, map, this.minimap);
+      writeMap(out, map, this.bird === bird ? this.minimap : undefined, bird);
       this.minimap = map;
+      this.bird = bird;
     }
     if (changed) {
       this.rescue = c.rescue;
@@ -378,8 +382,8 @@ export class VisualReceiver {
     if (t < this.tick) throw Error("View went backwards");
     this.wave = r.uint();
     const rest = r.uint();
-    this.rest = Math.floor(rest / 16);
-    if (rest & 8) this.minimap = readMap(r, this.minimap);
+    this.rest = Math.floor(rest / 32);
+    if (rest & 8) this.minimap = readMap(r, this.minimap, undefined, !!(rest & 16));
     if (rest % 2) {
       const id = r.uint(0xffffffff);
       if (id === this.id) throw Error("Invalid rescue target");

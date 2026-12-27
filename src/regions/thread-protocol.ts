@@ -7,7 +7,7 @@ import type { Seal } from "./resize.ts";
 import type { Runtime } from "./runtime.ts";
 import type { Copy } from "./state.ts";
 
-export type Screen = [number, number, boolean?];
+export type Screen = [width: number, height: number, wider?: boolean, bird?: boolean];
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Delivery = [to: number, data: Bytes, urgent: boolean];
 export type Settings = { until: number; paused: boolean; screen: Screen; busy: number[] };

@@ -42,7 +42,7 @@ import { packPaths, restorePaths, sendControl, Messages, type Intent, type Msg }
 import { reading, Survey, type RegionReport } from "./report.ts";
 
 export type RegionCallbacks = {
-  screen: () => [number, number, boolean?];
+  screen: RuntimePort["screen"];
   view: (frame: LocalView, initial: boolean, roster: number[], paused: boolean) => void;
   restore: (w: World, roster: number[], paused: boolean) => void;
   member: (id: number, join: boolean) => void;

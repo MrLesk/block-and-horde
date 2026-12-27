@@ -2217,7 +2217,7 @@ kbd {
   min-width: 0;
 }
 
-/* Keep the map under the utility buttons and let aim and touch pass through. */
+/* Keep the minimap under the utility buttons. */
 #hud {
   --map-width: clamp(214px, min(18vw, 30vh), 266px);
   --map-right: max(22px, env(safe-area-inset-right));
@@ -2229,17 +2229,61 @@ kbd {
   width: var(--map-width);
   padding: 5px;
   gap: 4px;
-  flex-direction: column;
+  cursor: zoom-in;
+  /* Put the shortcut on the rim, clear of the playable top-right corner. */
+  clip-path: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   transform-origin: top right;
   background: #12112226;
+}
+#minimap-frame .map-key { font-size: 16px; }
+#minimap-frame .map-key span { gap: 3px; }
+#hud #minimap-frame:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+#minimap-frame:disabled .expand-tip {
+  display: none;
+}
+.expand-tip {
+  padding: 0 1px;
+  background: #121122df;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--gold);
+  font-size: 13px;
+  pointer-events: none;
+}
+.expand-tip kbd {
+  padding: 0 2px;
+  font: 11px Silk, monospace;
+  color: var(--paper);
+}
+#hud[data-input="pad"] .expand-tip kbd { display:none; }
+#hud[data-input="pad"] .expand-tip::before { content:"View"; font-size:14px; }
+@media (max-width: 895px), (max-height: 570px), (pointer: coarse) {
+  .expand-tip {
+    position:absolute;
+    right:-2px;
+    top:100%;
+    padding:3px 4px;
+    pointer-events:auto;
+    background:var(--ink);
+  }
+  .near-player .expand-tip {display:none;}
+}
+@media (pointer:coarse), (max-width: 1010px) {
+  .expand-tip kbd {display:none;}
+  .expand-tip {font-size:12px;}
 }
 #minimap-frame.near-player {
   transform: scale(0.66);
 }
-#minimap-frame.aim-through {
-  opacity: 0.22;
-}
 #minimap {
+  grid-column: 1 / -1;
   display: block;
   width: 100%;
   height: auto;
@@ -2295,6 +2339,8 @@ html:not(.playing) #hud #minimap-frame {
     --map-width: clamp(102px, min(30vw, 34vh), 170px);
   }
   #hud #minimap-frame {
+    display: flex;
+    flex-direction: column;
     padding: 3px;
     border-width: 2px;
   }

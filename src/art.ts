@@ -1,6 +1,7 @@
 import { defenses } from "./defenses.ts";
 
 const paths: Record<string, string> = {
+  shield: "M6 1h4v1h3v1h2v6h-1v2h-2v2h-2v1H9v1H7v-1H6v-1H4v-2H2V9H1V3h2V2h3zM7 3v1H4v1H3v4h1v1h2v2h2v1h1v-1h1v-2h2V9h1V5h-1V4H9V3z",
   sliders: "M0 2h3V1h4v1h9v2H7v1H3V4H0zM0 7h9V6h4v1h3v2h-3v1H9V9H0zM0 12h5v-1h4v1h7v2H9v1H5v-1H0z",
   music: "M5 3h4V2h4V1h2v11h-1v1h-1v1h-3v-1H9v-3h1V9h3V5H9v1H7v7H6v1H5v1H2v-1H1v-3h1v-1h3z",
   play: "M3 1h2v1h2v1h2v1h2v1h2v2h2v2h-2v2h-2v1H9v1H7v1H5v1H3z",

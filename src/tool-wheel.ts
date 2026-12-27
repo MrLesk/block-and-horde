@@ -1,4 +1,4 @@
-import { lookupGuard, sector, toolName } from "./tools.ts";
+import { groupTitle, lookupGuard, sector, toolName } from "./tools.ts";
 import type { ActionBar } from "./action-bar.ts";
 
 // The stick, tap and keyboard versions share the same buttons and angle math.
@@ -132,7 +132,7 @@ export class ToolWheel {
     this.root.style.left = this.x + "px";
     this.root.style.top = this.y + "px";
     this.root.style.setProperty("--diameter", dim + "px");
-    this.root.setAttribute("aria-label", this.bar.group + " wheel");
+    this.root.setAttribute("aria-label", groupTitle(this.bar.group) + " wheel");
     this.button.setAttribute("aria-expanded", "true");
     this.bar.hud.classList.add("picking");
     this.root.hidden = false;
@@ -166,7 +166,7 @@ export class ToolWheel {
             ? "Tap an item"
             : "Point to pick";
     this.hub.innerHTML =
-      "<small>" + this.bar.group + "</small>" + toolName(tool) + "<span>" + hint + "</span>" + lookupGuard;
+      "<small>" + groupTitle(this.bar.group) + "</small>" + toolName(tool) + "<span>" + hint + "</span>" + lookupGuard;
   }
   close(commit = false) {
     this.heldQ = undefined;

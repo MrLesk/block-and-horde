@@ -10,6 +10,7 @@ const A = 0,
   RB = 5,
   LT = 6,
   RT = 7,
+  VIEW = 8,
   MENU = 9;
 const el = (id: string) => document.getElementById(id)!;
 const click = (id: string) => {
@@ -139,7 +140,19 @@ export class GamepadInput {
       this.suppress = false;
       bar.render();
     }
+    if (bar.bird.open) {
+      const bird = bar.bird;
+      if (press(B) || press(VIEW) || press(MENU)) return bird.close();
+      if (press(LB)) bird.select("Attack");
+      if (press(RB)) bird.select("Defend");
+      if (press(12) || press(13) || press(14) || press(15))
+        bird.move(+press(15) - +press(14), +press(13) - +press(12));
+      bird.moveStick(mx, my, dt);
+      if (press(A)) bird.issue();
+      return;
+    }
     if (!player || !bar.active()) return this.menu(press);
+    if (press(VIEW)) return bar.bird.show(true);
     if (press(MENU)) return click("pause");
     if (press(A) && !bar.picking) click("skip");
     this.dx = Math.abs(mx) > 0.36 ? Math.sign(mx) : 0;

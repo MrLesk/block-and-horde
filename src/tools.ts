@@ -12,6 +12,7 @@ export const rows: Record<"Fight" | "Build" | "Map", readonly Tool[]> = {
   Map: markers,
 };
 export type Group = keyof typeof rows;
+export const groupTitle = (group: Group) => group === "Map" ? "Mark" : group;
 export const groups: Group[] = ["Fight", "Build", "Map"];
 export const toolName = (tool: Tool) => (typeof tool === "number" ? equipment[tool].name : tool);
 export const shortcut = (slot: Slot) => {

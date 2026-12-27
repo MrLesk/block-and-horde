@@ -212,7 +212,8 @@ export class Coordinator {
           if (frame) {
             this.stats.frames++;
             this.port.view(frame);
-            this.view.follow(camera(frame.watching ?? this.view.position!, ...this.port.screen()));
+            const [width, height, wider] = this.port.screen();
+            this.view.follow(camera(frame.watching ?? this.view.position!, width, height, wider));
           }
         }
         return;

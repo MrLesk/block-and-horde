@@ -1,4 +1,5 @@
 import type { Controls } from "./controls.ts";
+import type { BirdView } from "./bird-view.ts";
 import { equipment, isStructure, GRENADE, PISTOL, SNIPER, TURRET, type Slot, type Gun, type Player } from "./game.ts";
 import { icon } from "./art.ts";
 import { unlock, select } from "./audio.ts";
@@ -7,6 +8,7 @@ import { MapMarkers } from "./map-markers.ts";
 import { ToolWheel } from "./tool-wheel.ts";
 import {
   groupIcon,
+  groupTitle,
   groups,
   lookupGuard,
   pickerIcon,
@@ -65,6 +67,7 @@ export class ActionBar {
     readonly active: () => boolean,
     private change: (attempt?: Slot) => void,
     private notify: (text: string) => void,
+    readonly bird: BirdView,
   ) {
     this.hud.classList.add("grouped");
     this.equipment.innerHTML =
@@ -84,7 +87,7 @@ export class ActionBar {
     for (const group of groups) {
       const button = this.button(() => this.activate(group));
       button.dataset.group = group;
-      button.setAttribute("aria-label", group);
+      button.setAttribute("aria-label", groupTitle(group));
       button.setAttribute("aria-keyshortcuts", groupKeys[group]);
       el("action-groups").append(button);
       this.tabs.push(button);
@@ -286,7 +289,7 @@ export class ActionBar {
   }
   private showItem(tool: Tool) {
     if (this.picker.dataset.tool === String(tool)) return;
-    this.picker.setAttribute("aria-label", "Open " + this.group + " wheel · " + toolName(tool));
+    this.picker.setAttribute("aria-label", "Open " + groupTitle(this.group) + " wheel · " + toolName(tool));
     this.picker.querySelector(".tool-image")!.innerHTML = toolIcon(tool);
     this.picker.dataset.tool = String(tool);
   }
@@ -322,19 +325,19 @@ export class ActionBar {
     this.hud.dataset.input = pad ? "pad" : touch ? "touch" : "keys";
     if (touch) {
       const item = group === "Fight" ? "weapon" : group === "Build" ? "build tool" : "marker";
-      el("touch-tools").setAttribute("aria-label", group);
+      el("touch-tools").setAttribute("aria-label", groupTitle(group));
       el("tool-prev").setAttribute("aria-label", "Previous " + item);
       el("tool-next").setAttribute("aria-label", "Next " + item);
     }
     this.tabs.forEach((tab, i) => {
       const name = groups[i];
       const hot = pad ? padKeys[name] : groupKeys[name];
-      tab.innerHTML = groupIcon[name] + name + (touch ? "" : key(hot)) + lookupGuard;
+      tab.innerHTML = groupIcon[name] + groupTitle(name) + (touch ? "" : key(hot)) + lookupGuard;
       tab.setAttribute("aria-pressed", String(name === group));
-      tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
+      tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name === "Map" ? "Place a private marker" : name;
     });
     this.showItem(selected);
-    this.rail.setAttribute("aria-label", group === "Build" ? "Defenses and salvage" : group);
+    this.rail.setAttribute("aria-label", group === "Build" ? "Defenses and salvage" : groupTitle(group));
     if (this.mounted !== group) {
       this.mounted = group;
       this.buttons = this.tools.map((tool) => this.button(() => this.choose(tool)));
@@ -459,8 +462,8 @@ export class ActionBar {
       line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a defense or B then " + rows.Build.length) +
       line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "F (also B or Esc in Build)") +
       line(
-        "Map marker",
-        pad ? "Y, aim and press RT" : touch ? "Map, pick a marker, tap ground" : "M then 1–3, click ground",
+        "Private marker",
+        pad ? "Y, aim and press RT" : touch ? "Mark, pick a marker, tap ground" : "M then 1–3, click ground",
       ) +
       line(
         "Switch teammate",
@@ -471,7 +474,7 @@ export class ActionBar {
         : touch
           ? "<p>In Build, hold and drag on the ground to place a row. Drag the right stick and release to place one item. Slide back to the center to cancel. The same gesture aims grenades and the bazooka in Fight.</p>"
           : line("Quick build / grenade", "Right-click / G")) +
-      "<p>Only you can see your map markers. After marking, you return to your previous tool.</p>"
+      "<p>Only you can see your personal markers. After marking, you return to your previous tool. Use bird view for team orders.</p>"
     );
   }
 }

@@ -132,6 +132,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.
 - **Minimap** — The gold triangle marks your position. Blue squares show allies, pink crosses show downed allies, red dots show zombies and white lines show barricades. The frame follows the part of the arena you see.
+- **Bird view** — Expand the minimap to see the whole arena, teammate names, health and recent actions. Your character stays in place and can take damage. You can only send map commands until you close it.
 - **Personal defenses** — Start with **16 barricades** and **12 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair a damaged defense, including a teammate’s. You can remove your own defenses and the starting walls. Only intact defenses return to your supply, up to the limit for that type.
 - **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. Turrets only come from crates. Place them behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
 - **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **a refill of each unlocked wall** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
@@ -140,7 +141,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 ### Controls
 
-Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets), or `M` for **Map** (markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets), or `M` for **Mark** (private markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
 
 | Action | Desktop | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -153,11 +154,15 @@ Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets),
 | Build defenses | B, then 1–5. T selects a turret directly. | Tap Build, then choose a defense | Hold LT and select a defense |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
 | Salvage | X over a defense or Build 6 | Choose Salvage in Build and tap a defense | Choose Salvage in Build and press RT |
-| Return to Fight | F from Build or Map. B and Esc also work in Build. | Tap Fight | Release LT |
-| Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
+| Return to Fight | F from Build or Mark. B and Esc also work in Build. | Tap Fight | Release LT |
+| Expand or collapse the minimap | Click the minimap or press V. Esc also closes it. | Tap the minimap or the collapse button | View opens or closes it. B also closes it. |
+| Signal the team in bird view | Choose Attack (1) or Defend (2) and click a point. You can also use arrows and Enter. | Choose Attack or Defend and tap a point | LB for Attack, RB for Defend, left stick to aim, A to signal |
+| Place a personal marker | M, then 1–3 and click | Tap Mark, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
 | Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
 
-After placing a marker, you return to your previous tool. Only you can see your markers. Touch players can release the right stick to fire the bazooka or throw a grenade, or slide back to the center to cancel.
+A team order marks a point in the arena and on both maps for **10 seconds**. The letter and number identify a grid square. A new order replaces your previous one. The team sees up to eight recent orders. Each player decides how to respond.
+
+Only you can see markers placed with **Mark**. After placing one, you return to your previous tool. Touch players can release the right stick to fire the bazooka or throw a grenade, or slide back to the center to cancel.
 
 The [classic controls](https://blockandhorde.com/?controls=classic) are still available. Players in one room can use either layout.
 
@@ -264,7 +269,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v33**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v34**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

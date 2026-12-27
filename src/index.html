@@ -40,9 +40,11 @@
     </div>
     <div id="wave" class="plate"><div id="number"></div><div class="sub" id="left"></div><span id="friendly-badge" hidden>Friendly fire</span></div>
     <div class="plate" id="tally"><i data-icon="skull"></i><span id="kills"></span></div>
-    <div class="plate" id="minimap-frame">
+    <button class="plate" id="minimap-frame" aria-label="Expand minimap for bird view" aria-keyshortcuts="V" aria-controls="bird-view" aria-expanded="false" title="Bird view (V) · You stay vulnerable">
       <canvas id="minimap" role="img" aria-label="Arena minimap. Gold triangle for you, blue squares for allies, pink crosses for downed allies, red dots for zombies and white lines for barricades. The frame shows your view."></canvas>
-    </div>
+      <span class="expand-tip"><kbd>V</kbd><i data-icon="expand"></i></span>
+    </button>
+    <div id="team-orders"></div>
     <div id="teammates"></div>
     <div id="notice" role="status" aria-atomic="true"></div>
     <div id="dock">
@@ -93,6 +95,30 @@
   </div>
   <div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
   <div id="toast" role="status" hidden></div>
+  <section id="bird-view" role="dialog" aria-modal="true" aria-labelledby="bird-title" hidden>
+    <div class="bird-layout">
+      <div id="bird-field">
+        <canvas id="bird-map" tabindex="0" role="application" aria-label="Arena. Use arrows to aim and Enter to signal."></canvas>
+      </div>
+      <div class="bird-panel">
+        <div class="bird-head">
+          <h2 id="bird-title">Bird view</h2>
+          <button id="bird-close" class="square" aria-label="Collapse minimap" aria-keyshortcuts="V Escape" title="Return to fight (Esc)"><i data-icon="shrink"></i></button>
+        </div>
+        <div class="bird-warning"><i data-icon="heart"></i><b id="bird-hp"></b><span>You're vulnerable</span></div>
+        <div class="bird-commands" role="group" aria-label="Map commands">
+          <button id="bird-attack" aria-keyshortcuts="1"><i data-icon="target"></i>Attack<kbd>1</kbd></button>
+          <button id="bird-defend" aria-keyshortcuts="2"><i data-icon="shield"></i>Defend<kbd>2</kbd></button>
+        </div>
+        <div id="bird-hint" role="status" aria-live="polite"></div>
+        <div class="bird-roster">
+          <h3 id="bird-count"></h3>
+          <div id="bird-team"></div>
+        </div>
+        <div id="bird-key"></div>
+      </div>
+    </div>
+  </section>
 </main>
 <script>/* SCRIPT */</script>
 <!-- BUNDLE_LICENSES -->

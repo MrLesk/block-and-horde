@@ -1,5 +1,5 @@
 import { Branches, CHILDREN, DIRECT_LINKS, GROUP_INPUT, InputBatch } from "./fanout.ts";
-import { checkpointHash, type World } from "./game.ts";
+import { COLS, ROWS, checkpointHash, type World } from "./game.ts";
 import { Departures, resultRow, type Departure, type ResultRow } from "./match.ts";
 import { validMatch } from "./match-link.ts";
 import { GAME_VERSION } from "./version.ts";
@@ -41,7 +41,9 @@ import { frameArea, readArea, AREA_PACKET } from "./regions/room-frame.ts";
 import { collectCandidates, discoveryServers } from "./regions/links.ts";
 import { SHARD_RESULT } from "./shards.ts";
 declare const __SIGNAL__: string, __STUN__: string;
+export type MapOrder = { type: "mapOrder"; match: string; id: number; kind: "Attack" | "Defend"; tile: number };
 export type Packet =
+  | MapOrder
   | { type: "preparePass"; request: number }
   | { type: "passReady"; request: number; unavailable?: true }
   | { type: "input"; command: Sample }
@@ -162,12 +164,16 @@ export function roomCode() {
 export class Room {
   code: string;
   private matchId?: string;
+  private lastOrder = new Map<number,number>();
   departures = new Departures();
   get match() {
     return this.matchId;
   }
   set match(id: string | undefined) {
-    if (this.matchId !== id) this.departures = new Departures();
+    if (this.matchId !== id) {
+      this.departures = new Departures();
+      this.lastOrder.clear();
+    }
     this.matchId = id;
   }
   host: boolean;
@@ -1703,6 +1709,39 @@ export class Room {
       this.waitingToJoin = msg.started === true;
     }
     if (msg?.type === "preparePass") return this.preparePass(msg.request);
+    if (msg?.type === "mapOrder") {
+      // These short-lived signals go through the room, never the combat
+      // input stream. Only the sending seat can issue its own orders.
+      const { id: who, kind, tile } = msg;
+      if (
+        !this.match ||
+        msg.match !== this.match ||
+        this.cb.paused?.() ||
+        (kind !== "Attack" && kind !== "Defend") ||
+        !Number.isInteger(tile) ||
+        tile < 0 ||
+        tile >= COLS * ROWS ||
+        !Number.isInteger(who) ||
+        who < 1 ||
+        who > 0xffffffff ||
+        who === this.id
+      )
+        return;
+      const order: MapOrder = { type: "mapOrder", match: this.match, id: who, kind, tile };
+      if (this.host) {
+        if (who !== id || !this.paths.has(id) || this.unready.has(id)) return;
+        const now = performance.now();
+        // Let a player correct Attack to Defend immediately.
+        const key = id * 2 + Number(kind === "Defend");
+        if (now - (this.lastOrder.get(key) ?? -Infinity) < 300) return;
+        this.lastOrder.set(key, now);
+        // Include helpers even when they sent the order: their children
+        // also need the broadcast. The origin ignores its own echo.
+        this.broadcast(order);
+      } else if (id !== 1) return;
+      this.cb.packet(id, order);
+      return;
+    }
     if (msg?.type === "passReady") return this.passReady(id, msg.request, msg.unavailable === true);
     if (msg?.type === "load") {
       if (this.observeAreas && this.host && !this.authority.active && this.paths.has(id)) {

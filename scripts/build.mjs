@@ -62,7 +62,7 @@ export async function bundle({
       __STUN__: JSON.stringify(openGameServer ? "" : process.env.STUN_URL || ""),
     },
   });
-  const styles = ((await text("src/style.css")) + "\n" + (await text("src/action-bar.css")))
+  const styles = (await Promise.all(["src/style.css", "src/action-bar.css", "src/bird-view.css"].map(text))).join("\n")
     .replace("TITLE_ART", await data("image/png", "assets/last-light.png"))
     .replace(
       "JERSEY",

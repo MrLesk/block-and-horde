@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 33 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 34 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -138,6 +138,8 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | Situation | What travels |
 | --- | --- |
 | Finding a distant camp | About twice a second, each area checks its confirmed positions. It shares occupied tiles for walls, living players and downed players, plus one dot per occupied 4 × 4 group of zombie tiles. Camera workers merge the areas and send changes relative to each viewer’s last update. The minimap uses live positions inside the camera. |
+| Opening bird view | The same camera can ask for player IDs, health and recent actions in place of anonymous teammate dots. It keeps its usual field of view. The player sends idle input while looking at the map, so combat and damage continue. |
+| Giving an order | A player marks a tile with Attack or Defend. The room host checks the sender, match, command and tile, then shares the signal with the team. The marker expires after ten seconds. It never changes the simulation or a saved game. |
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
 | A turret fires across a boundary | The turret’s area uses the existing nearby pages to find the nearest visible zombie within eight tiles. It sends the target’s ID and position with the builder’s ID. The zombie’s area checks the hit, applies damage and credits the builder. The turret’s tile and the simulation tick determine when it fires, so recovery needs no extra timer. |
@@ -211,7 +213,7 @@ The limits are real. The room protocol admits at most 1,701 seats. At most 100 b
 | Room connections and recovery | [Session](../src/regions/session.ts), [control messages](../src/regions/control.ts), [WebRTC links](../src/regions/links.ts), [replacement](../src/regions/replacement.ts), [recovery](../src/regions/recovery.ts) |
 | Game rules | [Common game](../src/game.ts), [area simulation](../src/regions/sector.ts), [construction](../src/regions/building.ts), [spawn locations](../src/spawn.ts), [waves](../src/regions/waves.ts) |
 | Replicas and messages | [Runtime](../src/regions/runtime.ts), [mailbox](../src/regions/state.ts), [journal](../src/regions/journal.ts), [events](../src/regions/events.ts) |
-| What a player sees | [Subscriptions](../src/regions/interest.ts), [spectating](../src/regions/spectate.ts), [camera updates](../src/regions/visual.ts), [minimap data](../src/regions/minimap.ts), [minimap display](../src/minimap.ts), [prediction](../src/prediction.ts), [interpolation](../src/motion.ts) |
+| What a player sees | [Subscriptions](../src/regions/interest.ts), [spectating](../src/regions/spectate.ts), [camera updates](../src/regions/visual.ts), [minimap data](../src/regions/minimap.ts), [minimap display](../src/minimap.ts), [bird view](../src/bird-view.ts), [map commands](../src/map-orders.ts), [prediction](../src/prediction.ts), [interpolation](../src/motion.ts) |
 
 ## Repeat the tests
 
