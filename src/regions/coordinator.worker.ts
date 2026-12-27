@@ -223,7 +223,7 @@ function handle(c: Command) {
       stop = c.drain;
       break;
     case "scores":
-      scope.postMessage({ op: "scores", rows: areaResults(rt) });
+      scope.postMessage({ op: "scores", rows: areaResults(rt, c.only) });
       return;
     case "inspect":
       scope.postMessage({ op: "inspection", value: reading(rt) });

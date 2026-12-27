@@ -48,7 +48,7 @@ A player carries three cumulative counters through every transfer and recovery. 
 
 When the host pauses or the game ends, [each active area reports its own rows](../src/match.ts) through the existing room connections. An outbound transfer can appear at the old and new owners. For each player the host takes the maximum of each counter, then filters the result by current membership. Reports carry a request number and an assignment version so a late reply from an old pause cannot replace a fresh result. The host waits up to 1.6 seconds for the areas. Missing rows show a dash.
 
-The [local table](../src/match-board.ts) keeps a copy of the final names, roles and totals. Guests can sort it even after losing the host. A rematch starts with a fresh table. Player stats stay in the room. The group result below is a separate submission.
+When a player leaves, the host keeps their name and asks the area running that player for their last counters. If the room has to change owners, it reads those counters from the saved game before removing the player. The [local table](../src/match-board.ts) shows these scores with a **Left** label, including for people who join later. Guests can sort the final table even after losing the host. A rematch starts with a fresh table. The public score still uses the team present at the end.
 
 ## When a run counts
 

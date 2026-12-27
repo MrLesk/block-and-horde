@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MatchResults, areaResults, validFinish, validResults } from "../src/match.ts";
+import { Departures, MatchResults, areaResults, validFinish, validResults } from "../src/match.ts";
 import { roleOf, roleIcon } from "../src/roles.ts";
+import { PlayerNames } from "../src/names.ts";
 import { MAX_PLAYERS } from "../src/session.ts";
 
 test("one role icon covers the host, a primary, both roles and neither", () => {
@@ -24,9 +25,12 @@ test("one role icon covers the host, a primary, both roles and neither", () => {
 
 test("in-flight scores count once across a handoff, even with repeated or late replies", () => {
   const p = { id: 1, kills: 5, built: 1, looted: 0 };
-  const outgoing = areaResults({
+  const source = {
     sector: { w: { players: [{ ...p, id: 2 }] }, m: { out: [{ op: { k: "arrive", p } }] } },
-  });
+  };
+  const outgoing = areaResults(source);
+  assert.deepEqual(areaResults(source, 1), [[1, 5, 1, 0]]);
+  assert.deepEqual(areaResults(source, 3), []);
   const incoming = areaResults({
     sector: { w: { players: [{ ...p, kills: 6, built: 2, looted: 1 }] }, m: { out: [] } },
   });
@@ -42,6 +46,34 @@ test("in-flight scores count once across a handoff, even with repeated or late r
   ]);
   assert.deepEqual(board.list([1]), [[1, 6, 2, 1]]);
   assert.deepEqual(outgoing[0], [1, 5, 1, 0]);
+});
+
+test("departures keep one name and the highest confirmed counters per seat", () => {
+  const left = new Departures();
+  left.record({ name: " Ada ", row: [3, 5, 1, 0] });
+  const first = left.snapshot();
+  left.update([3, 4, 2, 1]);
+  left.update([2, 12, 0, 0]); // An area report alone cannot create a former player.
+  left.record({ name: "", row: [3, 0, 0, 0] });
+  left.record({ name: "Ada", row: [4, 0, 0, 0] });
+  assert.deepEqual(first, [{ name: "Ada", row: [3, 5, 1, 0] }]);
+  assert.deepEqual(left.snapshot(), [
+    { name: "Ada", row: [3, 5, 2, 1] },
+    { name: "Ada", row: [4, 0, 0, 0] },
+  ]);
+  const active = new PlayerNames();
+  active.set(1, "Ada");
+  const labels = left.labels(active, [1]);
+  assert.deepEqual(
+    [1, 3, 4].map((id) => labels.label(id)),
+    ["Ada #1", "Ada #3", "Ada #4"],
+  );
+  assert.equal(active.label(1), "Ada");
+  const joining = new Departures();
+  joining.restore([...left.snapshot(), null, {}, { name: "Bad", row: [5, -1, 0, 0] }]);
+  assert.deepEqual(joining.snapshot(), left.snapshot());
+  joining.restore([]);
+  assert.deepEqual(joining.snapshot(), []);
 });
 
 test("match messages stay bounded and accept a whole room", () => {

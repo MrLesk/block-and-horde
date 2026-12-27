@@ -1,4 +1,5 @@
 import type { Layout } from "./regions/layout.ts";
+import { surface } from "./scenery.ts";
 
 export type Role = "" | "host" | "area" | "both";
 // Assignments are immutable for the life of a layout. In a crowd this
@@ -51,10 +52,7 @@ const icons = new Map<Role, HTMLCanvasElement>();
 export function roleSprite(role: Exclude<Role, "">) {
   const saved = icons.get(role);
   if (saved) return saved;
-  const canvas = document.createElement("canvas");
-  canvas.width = 14;
-  canvas.height = 12;
-  const c = canvas.getContext("2d")!;
+  const c = surface(14, 12);
   c.translate(0, 1);
   c.lineWidth = 2;
   c.strokeStyle = ink;
@@ -70,6 +68,10 @@ export function roleSprite(role: Exclude<Role, "">) {
     c.fillStyle = mint;
     c.fill(center);
   }
-  icons.set(role, canvas);
-  return canvas;
+  // Scale once at the origin. Scaling on a moving camera can pick different
+  // source rows for the same crown on consecutive frames.
+  const sprite = surface(12, 10);
+  sprite.drawImage(c.canvas, 0, 0, 12, 10);
+  icons.set(role, sprite.canvas);
+  return sprite.canvas;
 }

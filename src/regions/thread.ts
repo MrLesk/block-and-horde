@@ -320,10 +320,10 @@ export class Coordinator {
   drain(drain: Drain) {
     this.post({ op: "seal", drain });
   }
-  results(done: (rows: ResultRow[]) => void) {
+  results(done: (rows: ResultRow[]) => void, only?: number) {
     if (this.closed || this.stopping) return;
     this.scores.push(done);
-    this.post({ op: "scores" });
+    this.post({ op: "scores", only });
   }
   inspect(done: (value?: Reading) => void) {
     if (this.closed || this.stopping) return;
