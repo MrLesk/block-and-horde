@@ -74,6 +74,11 @@ function describe(item: Item): [string, string] {
       return [item.damage + " damage per hit", item.tip + "."];
     case "blastwall":
       return [`${item.damage} damage within ${item.radius / S} tiles`, item.tip + "."];
+    case "turret":
+      return [
+        `${item.damage} damage · ${pace(item.interval)} shots/s · ${item.range / S} tiles`,
+        "Only found in gold crates. Fires at the nearest visible zombie. Protect it behind a barricade.",
+      ];
   }
 }
 
@@ -84,7 +89,7 @@ function gear(defenses: boolean): Entry[] {
       const [trait, tip] = describe(item);
       const stats =
         "hp" in item
-          ? [item.hp, item.capacity, "+" + item.refill, "fuse" in item ? "—" : 1]
+          ? [item.hp, item.capacity, "crate" in item ? "Crate" : "+" + item.refill, "fuse" in item ? "—" : 1]
           : [
               "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
               "manual" in item ? pace(item.manual) : "—",
@@ -122,7 +127,7 @@ const sections = [
     icon: "hammer",
     headings: ["Defense", "HP", "Max", "Refill", "Repair"],
     entries: () => gear(true),
-    note: "You get the listed refill after each wave and from every gold crate you collect. Repair with one matching defense. Salvage intact walls to reuse them.",
+    note: "Walls refill after each wave and from gold crates. After wave 8, each crate you collect also gives you 1 turret. Repair with one matching defense. Salvage intact defenses to reuse them.",
   },
 ];
 

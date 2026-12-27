@@ -45,7 +45,7 @@ const rate = (ticks) => String(Math.round((HZ * 100) / ticks) / 100);
 function numbers(item) {
   if ("bite" in item)
     return [item.hp, item.bite, rate(item.stepTicks / (item.name === "Colossus" ? 2 : 1)), item.drop + "%"];
-  if ("hp" in item) return [item.hp, item.capacity, "+" + item.refill, "fuse" in item ? "—" : 1];
+  if ("hp" in item) return [item.hp, item.capacity, item.icon === "turret" ? "Crate" : "+" + item.refill, "fuse" in item ? "—" : 1];
   return [
     "spread" in item ? item.damage + "×" + (item.spread.length + 1) : item.damage,
     "manual" in item ? rate(item.manual) : "—",
@@ -117,6 +117,10 @@ try {
         if (item.icon === "fortified") assert.match(await page.textContent(".caption p"), /Colossus/);
         if (item.icon === "flamethrower") assert.match(await page.textContent(".caption span"), /Narrow cone, 8 tiles/);
         if (item.icon === "sniper") assert.match(await page.textContent(".caption span"), /8 in a line/);
+        if (item.icon === "turret") {
+          assert.match(await page.textContent(".caption span"), /1 damage · 2 shots\/s · 8 tiles/);
+          assert.match(await page.textContent(".caption p"), /only found in gold crates.*nearest visible zombie.*behind a barricade/i);
+        }
         const art = await page.evaluate((markup) => {
           const template = document.createElement("template");
           template.innerHTML = markup;
@@ -145,7 +149,7 @@ try {
     }
   }
   assert.equal(sprites.size, variants.length);
-  await page.waitForURL(/#guide\/defenses\/blast-wall$/);
+  await page.waitForURL(/#guide\/defenses\/turret$/);
   const address = page.url();
   await page.goBack();
   await page.waitForSelector("#home");
@@ -153,7 +157,7 @@ try {
   assert.equal(await page.locator(guide + ":focus").count(), 1);
   await page.goForward();
   await page.waitForSelector(preview);
-  assert.equal(await page.textContent(preview), "Blast wall");
+  assert.equal(await page.textContent(preview), "Turret");
   await page.keyboard.press("ArrowLeft");
   assert.equal(await page.textContent(preview), "Pistol");
   await page.keyboard.press("Tab");
@@ -186,7 +190,7 @@ try {
   await oldLink.close();
 
   const phone = await open(address, true);
-  assert.equal(await phone.textContent(preview), "Blast wall");
+  assert.equal(await phone.textContent(preview), "Turret");
   await phone.tap(close);
   await phone.waitForSelector("#home");
   assert.equal(new URL(phone.url()).hash, "");

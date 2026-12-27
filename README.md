@@ -132,14 +132,15 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.
 - **Minimap** — The gold triangle marks your position. Blue squares show allies, pink crosses show downed allies, red dots show zombies and white lines show barricades. The frame follows the part of the arena you see.
-- **Personal defenses** — Start with **16 barricades** and **12 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
-- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **one wave’s refill of each unlocked defense** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
+- **Personal defenses** — Start with **16 barricades** and **12 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair a damaged defense, including a teammate’s. You can remove your own defenses and the starting walls. Only intact defenses return to your supply, up to the limit for that type.
+- **Turrets** — After you clear **wave 8**, each gold crate you collect gives you **1 turret**. You can carry 2. Turrets only come from crates. Place them behind barricades so they can fire over the walls while you fight elsewhere. A single Brute hit can destroy an exposed turret. The blue outline shows where it can shoot.
+- **Gold crates** — Your team’s first kill always drops a crate. Quick streaks of 6 or 16 kills in two seconds earn bonus drops. Move close to a crate within **12 seconds** for **+25 health**, ammo, **a refill of each unlocked wall** and **5 seconds of double fire rate**. Teammates get a smaller ammo refill.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops and eases off as you clear the area. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
 ### Controls
 
-Press `F` for **Fight** (weapons), `B` for **Build** (walls and traps), or `M` for **Map** (markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+Press `F` for **Fight** (weapons), `B` for **Build** (walls, traps and turrets), or `M` for **Map** (markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
 
 | Action | Desktop | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -149,9 +150,9 @@ Press `F` for **Fight** (weapons), `B` for **Build** (walls and traps), or `M` f
 | Pick by direction | Hold Q, point and release | Slide from the current item and lift | Hold RB, point the right stick and release RB |
 | Swap guns in Fight | Tap Q | Tap the active Fight button | X |
 | Throw a grenade | G at cursor or 3 then click | Tap ground or aim and release right stick | Select grenade, aim and press RT |
-| Build walls and traps | B, then 1–4 | Tap Build, then choose a defense | Hold LT and select a defense |
+| Build defenses | B, then 1–5. T selects a turret directly. | Tap Build, then choose a defense | Hold LT and select a defense |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
-| Salvage | X over a wall or Build 5 | Choose Salvage in Build and tap a wall | Choose Salvage in Build and press RT |
+| Salvage | X over a defense or Build 6 | Choose Salvage in Build and tap a defense | Choose Salvage in Build and press RT |
 | Return to Fight | F from Build or Map. B and Esc also work in Build. | Tap Fight | Release LT |
 | Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
 | Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
@@ -171,7 +172,7 @@ The [classic controls](https://blockandhorde.com/?controls=classic) are still av
 
 ### Arsenal & defenses
 
-Everyone unlocks new slots together as waves are cleared. Every weapon starts full, including for late joiners. The starting amount is also the **carry limit** for that weapon. Crates, team rewards and wave refills can only replace what you’ve spent.
+Everyone unlocks new slots together as waves are cleared. Guns and grenades start full, including for late joiners. Their starting amounts are their **carry limits**. Everyone starts with zero turrets, even when joining after wave 8.
 
 | Key | Unlock | Item | Role & stats |
 | :---: | --- | --- | --- |
@@ -187,6 +188,7 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 12. Get 2 per wave or crate. |
 | Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 8. Get 1 per wave or crate. Deals 1 damage to each attacker per hit. |
 | Build `4` | Wave 4 | **Blast wall** | Carry 4. Get 1 per wave or crate. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
+| Build `5` or `T` | Wave 8 | **[Turret](https://blockandhorde.com/#guide/defenses/turret)** | 24 HP. Carry 2. Get 1 per gold crate only. Fires twice per second at the nearest visible zombie within 8 tiles. Each shot deals 1 damage and uses no player ammo. |
 
 ---
 
@@ -262,7 +264,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v32**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v33**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

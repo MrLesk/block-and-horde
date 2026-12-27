@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import { S, COLS, CX, CY, equipment, BARRICADE, FORTIFIED } from "../src/game.ts";
 
 // Use the rendered canvas bounds, including the portrait camera crop.
-export function tileAt(page, x, y) {
+export function tileAt(page, x, y, origin) {
   return page.evaluate(
-    ([dx, dy]) => {
+    ([dx, dy, origin]) => {
       const { arena, game } = lab;
       const rect = arena.canvas.getBoundingClientRect();
-      const p = game.w.players[0];
+      const p = origin ?? game.w.players[0];
       return {
         x: rect.left + ((p.x + dx - arena.x) * rect.width) / arena.canvas.width,
         y: rect.top + ((p.y + dy - arena.y) * rect.height) / arena.canvas.height,
       };
     },
-    [x * S, y * S],
+    [x * S, y * S, origin],
   );
 }
 
@@ -79,13 +79,13 @@ export async function desktopRows(page) {
   // With every item unlocked, buttons, shortcuts and cycling must agree.
   await page.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 9, intermission: 0, spawning: 1, countdown: 99999 });
     lab.game.w.players[0].shells = 1;
   });
   await page.locator('#action-row [data-tool="11"]:not(.locked)').waitFor();
   const selected = () => page.locator("#item").textContent();
   const weapons = ["Pistol", "Uzi", "Grenade", "Shotgun", "Bazooka", "Minigun", "Flamethrower", "Sniper"];
-  const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Salvage"];
+  const defenses = ["Barricade", "Fortified wall", "Spike wall", "Blast wall", "Turret", "Salvage"];
   for (const names of [weapons, defenses]) {
     for (const [i, name] of names.entries()) {
       await page.keyboard.press(String(i + 1));

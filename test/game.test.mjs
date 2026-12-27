@@ -26,6 +26,7 @@ import {
   SPIKES,
   BAZOOKA,
   BLAST_WALL,
+  TURRET,
   MINIGUN,
   FLAMETHROWER,
   SNIPER,
@@ -252,22 +253,23 @@ test("building respects space, uses a barricade, blocks movement and permits sal
   g.build(p, { ...c, ax: coord(CX + 5) - p.x });
   assert.equal(g.w.walls.length, 0);
 });
-test("all four defenses fit side by side, restore and change one tile at a time", () => {
+test("all five defenses fit side by side, restore and change one tile at a time", () => {
   const g = new Game();
   clear(g);
-  g.w.wave = 5;
+  g.w.wave = 9;
   const [p] = g.w.players;
-  const kinds = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL];
+  g.pickup(p, p.x, p.y);
+  const kinds = defenseSlots;
   const actions = kinds.map((slot, i) => ({ ...idle(), slot, ax: 3 * S, ay: (i - 1) * S, action: 1 }));
   for (const action of actions) {
     assert.equal(g.plan(p, action).error, undefined);
     g.build(p, action);
     verify(g);
   }
-  assert.deepEqual(counts(p), [15, 11, 7, 3]);
+  assert.deepEqual(counts(p), [15, 11, 7, 3, 0]);
   const copy = new Game([], 0, structuredClone(g.w));
   const [builder] = copy.w.players;
-  const [barricade, steel, spikes, blast] = copy.w.walls;
+  const [barricade, steel, spikes, blast, turret] = copy.w.walls;
   assert.deepEqual(
     copy.w.walls.map((b) => b.kind),
     kinds,
@@ -278,8 +280,8 @@ test("all four defenses fit side by side, restore and change one tile at a time"
   assert.equal(steel.hp, equipment[FORTIFIED].hp);
   copy.build(builder, { ...actions[1], action: 2 });
   assert.equal(copy.barriers[wallCell(steel)], undefined);
-  assert.deepEqual(copy.w.walls, [barricade, spikes, blast]);
-  assert.deepEqual(counts(builder), [15, 11, 7, 3]);
+  assert.deepEqual(copy.w.walls, [barricade, spikes, blast, turret]);
+  assert.deepEqual(counts(builder), [15, 11, 7, 3, 0]);
   assert.equal(copy.plan(builder, actions[1]).error, undefined);
   verify(copy);
 });
@@ -835,10 +837,10 @@ test("grenades are personal, require a deliberate action, and refill by one per 
 });
 
 test("a full repair uses one matching defense, even with another tool selected", () => {
-  for (const kind of [BARRICADE, FORTIFIED, SPIKES]) {
+  for (const kind of [BARRICADE, FORTIFIED, SPIKES, TURRET]) {
     const g = new Game();
     clear(g);
-    g.w.wave = 5;
+    g.w.wave = 9;
     const [p] = g.w.players;
     const { hp, stock, name } = equipment[kind];
     const c = { ...idle(), slot: kind === BARRICADE ? FORTIFIED : BARRICADE, ax: 3 * S, action: 1 };
@@ -848,7 +850,8 @@ test("a full repair uses one matching defense, even with another tool selected",
     for (const damaged of [1, hp - 1]) {
       wall.hp = damaged;
       p[stock] = 0;
-      assert.equal(g.construct(p, c), "No " + name.toLowerCase() + "s left");
+      const empty = kind === TURRET ? "Find a turret in a gold crate" : "No " + name.toLowerCase() + "s left";
+      assert.equal(g.construct(p, c), empty);
       assert.deepEqual([wall.hp, p[stock], p[other]], [damaged, 0, equipment[c.slot].capacity]);
       p[stock] = 1;
       p[other] = 0;
@@ -865,7 +868,7 @@ test("salvage returns only intact defenses, with no free repairs or overfilling"
   for (const slot of defenseSlots) {
     const g = new Game();
     clear(g);
-    g.w.wave = 5;
+    g.w.wave = 9;
     const [p] = g.w.players;
     const { stock, hp, capacity } = equipment[slot];
     const c = { ...idle(), slot, ax: 48, action: 1 };
@@ -1012,10 +1015,10 @@ test("each of 20 opening layouts can finish the wave without a stuck enemy", () 
   }
 });
 
-test("every clear unlocks a slot for immediate use in the next wave, with no early access", () => {
+test("each new slot unlocks on its wave clear, with no early access", () => {
   const g = new Game([1, 2]);
   const w = g.w;
-  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER, SNIPER]) {
+  for (const slot of [SHOTGUN, SPIKES, BAZOOKA, BLAST_WALL, MINIGUN, FLAMETHROWER, SNIPER, TURRET]) {
     clear(g);
     const item = equipment[slot];
     assert.equal(cleared(w), item.after - 1);
@@ -1027,18 +1030,19 @@ test("every clear unlocks a slot for immediate use in the next wave, with no ear
     };
     g.step({ 2: cmd });
     assert.equal(w.players[1].slot, PISTOL);
-    assert.equal(w.players[1][item.stock], item.capacity);
+    const p = w.players[1];
+    assert.equal(p[item.stock], slot === TURRET ? 0 : item.capacity);
     assert.equal(w.walls.length + w.rockets.length, 0);
     assert.ok(!g.events.some((e) => e.type === "fire"));
     assert.equal(cleared(w), item.after);
     assert.equal(w.intermission, 0);
-    w.players[1].cool = 0;
+    if (slot === TURRET) g.pickup(p, p.x, p.y);
+    const before = p[item.stock];
+    p.cool = 0;
     g.step({ 2: cmd });
-    assert.equal(w.players[1].slot, slot);
-    if ("hp" in item) {
-      assert.equal(w.walls[0].kind, slot);
-      assert.equal(w.players[1][item.stock], item.capacity - 1);
-    } else assert.equal(w.players[1][item.stock], item.capacity - 1);
+    assert.equal(p.slot, slot);
+    if ("hp" in item) assert.equal(w.walls[0].kind, slot);
+    assert.equal(p[item.stock], before - 1);
     g.step({});
     assert.equal(cleared(w), item.after);
     g.step({ 2: { ...idle(), slot: PISTOL } });
@@ -1134,7 +1138,7 @@ test("a spike wall takes wear, hurts its attacker once and credits its builder",
   g.step({ 1: cmd });
   assert.equal(wall.hp, equipment[SPIKES].hp);
   g.step({ 1: { ...cmd, action: 2 } });
-  assert.deepEqual(counts(p), [16, 12, 7, 4]);
+  assert.deepEqual(counts(p), [16, 12, 7, 4, 0]);
   verify(g);
 });
 
@@ -1370,20 +1374,20 @@ test("each player refills unlocked defenses independently up to the limit for ea
   const g = new Game([1, 2]);
   clear(g);
   const [a, b] = g.w.players;
-  assert.deepEqual(counts(a), [16, 12, 8, 4]);
+  assert.deepEqual(counts(a), [16, 12, 8, 4, 0]);
   assert.deepEqual(counts(b), counts(a));
   for (const kind of defenseSlots) b[equipment[kind].stock] = 0;
   a.barricades--;
   g.step({});
-  assert.deepEqual(counts(a), [16, 12, 8, 4]);
-  assert.deepEqual(counts(b), [6, 2, 0, 0]);
+  assert.deepEqual(counts(a), [16, 12, 8, 4, 0]);
+  assert.deepEqual(counts(b), [6, 2, 0, 0, 0]);
   clear(g);
   g.w.wave = 5;
   g.step({});
-  assert.deepEqual(counts(b), [12, 4, 1, 1]);
+  assert.deepEqual(counts(b), [12, 4, 1, 1, 0]);
   g.leave(2);
   g.addPlayer(3);
-  assert.deepEqual(counts(g.w.players[1]), [16, 12, 8, 4]);
+  assert.deepEqual(counts(g.w.players[1]), [16, 12, 8, 4, 0]);
 });
 
 test("each ten kills earn only the killer a barricade, up to 16", () => {
@@ -1391,15 +1395,15 @@ test("each ten kills earn only the killer a barricade, up to 16", () => {
   clear(g);
   const [a, b] = g.w.players;
   b.barricades = 0;
-  a.fortified = a.spikes = a.blastWalls = 0;
+  a.fortified = a.spikes = a.blastWalls = a.turrets = 0;
   for (let i = 1; i <= 20; i++) {
     if (i === 6) g.build(a, { ...idle(), slot: BARRICADE, ax: -3 * S, action: 1 });
     zombie(g, CX + 4, CY);
     g.damageZombie(g.w.zombies.pop(), 1, a);
     assert.equal(a.barricades, i >= 6 && i < 10 ? 15 : 16);
   }
-  assert.deepEqual(counts(a), [16, 0, 0, 0]);
-  assert.deepEqual(counts(b), [0, 12, 8, 4]);
+  assert.deepEqual(counts(a), [16, 0, 0, 0, 0]);
+  assert.deepEqual(counts(b), [0, 12, 8, 4, 0]);
 });
 test("repair is open to everyone but salvage belongs to the builder", () => {
   const g = new Game([1, 2]);
@@ -1559,18 +1563,19 @@ test("a gold crate restocks each unlocked defense even when ammo and health are 
   w.countdown = 1000;
   for (const kind of defenseSlots) p[equipment[kind].stock] = other[equipment[kind].stock] = 0;
   for (const [wave, expected] of [
-    [1, [6, 2, 0, 0]],
-    [3, [12, 4, 1, 0]],
-    [5, [16, 6, 2, 1]],
+    [1, [6, 2, 0, 0, 0]],
+    [3, [12, 4, 1, 0, 0]],
+    [5, [16, 6, 2, 1, 0]],
+    [9, [16, 8, 3, 2, 1]],
   ]) {
     w.wave = wave;
     w.crates.push({ x: p.x + S, y: p.y, end: w.tick + CRATE_TICKS });
     g.step({ 1: { ...idle(), dx: 1 } });
     assert.deepEqual(counts(p), expected);
-    assert.deepEqual(counts(other), [0, 0, 0, 0]);
-    assert.equal(g.events.find((e) => e.type === "pickup").msg, "+Defenses");
+    assert.deepEqual(counts(other), [0, 0, 0, 0, 0]);
+    assert.equal(g.events.find((e) => e.type === "pickup").msg, wave === 9 ? "+Defenses  +Turret" : "+Defenses");
   }
-  assert.equal(p.looted, 3);
+  assert.equal(p.looted, 4);
   assert.equal(p.rapid, RAPID_TICKS);
 });
 
@@ -1578,17 +1583,17 @@ test("personal, shared and wave supplies stop at each carry limit", () => {
   const g = new Game([1, 2]);
   clear(g);
   const w = g.w;
-  w.wave = 8;
+  w.wave = 9;
   const [collector, teammate] = w.players;
-  const supplies = equipment.filter((e) => "crate" in e);
+  const supplies = equipment.filter((e) => "shared" in e);
   for (const kind of defenseSlots) collector[equipment[kind].stock] = 0;
   for (const item of supplies) {
     collector[item.stock] = 0;
     teammate[item.stock] = item.capacity - 1;
   }
   g.pickup(collector, collector.x, collector.y);
-  assert.equal(g.events.at(-1).msg, "+Ammo  +Defenses");
-  assert.deepEqual(counts(collector), [6, 2, 1, 1]);
+  assert.equal(g.events.at(-1).msg, "+Ammo  +Defenses  +Turret");
+  assert.deepEqual(counts(collector), [6, 2, 1, 1, 1]);
   for (const item of supplies) {
     assert.equal(collector[item.stock], item.crate);
     assert.equal(teammate[item.stock], item.capacity - Number(!item.shared));
@@ -1606,8 +1611,9 @@ test("personal, shared and wave supplies stop at each carry limit", () => {
     teammate[item.stock] = item.capacity - 1;
   }
   g.step({});
-  assert.equal(w.wave, 9);
+  assert.equal(w.wave, 10);
   assert.equal(w.intermission, 0);
+  assert.equal(teammate.turrets, 0);
   for (const item of supplies) {
     assert.equal(collector[item.stock], item.capacity);
     assert.equal(teammate[item.stock], item.capacity);

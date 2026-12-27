@@ -1,5 +1,5 @@
 import type { Controls } from "./controls.ts";
-import { equipment, isStructure, GRENADE, PISTOL, SNIPER, type Slot, type Gun, type Player } from "./game.ts";
+import { equipment, isStructure, GRENADE, PISTOL, SNIPER, TURRET, type Slot, type Gun, type Player } from "./game.ts";
 import { icon } from "./art.ts";
 import { unlock, select } from "./audio.ts";
 import { GamepadInput } from "./gamepad.ts";
@@ -23,6 +23,7 @@ const el = (id: string) => document.getElementById(id)!;
 const key = (name: string) => (name ? "<kbd>" + name + "</kbd>" : "");
 const hint = (name: string, action: string) => "<span>" + key(name) + action + "</span>";
 const groupKeys = { Fight: "F", Build: "B", Map: "M" };
+const buildKeys = "1–" + (rows.Build.length - 1);
 const padKeys = { Fight: "", Build: "LT", Map: "Y" };
 
 // One action model drives number keys, mouse wheel, buttons and both sticks.
@@ -265,6 +266,9 @@ export class ActionBar {
         case "KeyR":
           this.choose(SNIPER);
           break;
+        case "KeyT":
+          this.choose(TURRET);
+          break;
         default:
           return !!this.marking && ["Space", "KeyG", "KeyX"].includes(code);
       }
@@ -274,7 +278,7 @@ export class ActionBar {
   }
 
   detail(tool: Tool) {
-    if (typeof tool !== "number") return tool === "Salvage" ? "Recover intact walls" : "Mark once";
+    if (typeof tool !== "number") return tool === "Salvage" ? "Recover intact defenses" : "Mark once";
     const item = equipment[tool];
     if (item.after > this.controls.cleared) return "After wave " + item.after;
     if ("stock" in item && this.player) return this.player[item.stock] + " left";
@@ -330,7 +334,7 @@ export class ActionBar {
       tab.title = name === "Fight" && group === "Fight" ? "Swap guns" : name;
     });
     this.showItem(selected);
-    this.rail.setAttribute("aria-label", group === "Build" ? "Walls, traps and salvage" : group);
+    this.rail.setAttribute("aria-label", group === "Build" ? "Defenses and salvage" : group);
     if (this.mounted !== group) {
       this.mounted = group;
       this.buttons = this.tools.map((tool) => this.button(() => this.choose(tool)));
@@ -349,7 +353,7 @@ export class ActionBar {
       b.setAttribute("aria-label", name + lockedHint);
       if (locked) b.removeAttribute("aria-description");
       b.setAttribute("aria-pressed", String(selected === tool));
-      const alias = tool === GRENADE ? " G" : tool === SNIPER ? " R" : "";
+      const alias = tool === GRENADE ? " G" : tool === SNIPER ? " R" : tool === TURRET ? " T" : "";
       b.setAttribute("aria-keyshortcuts", String(i + 1) + alias);
       b.innerHTML =
         key(String(i + 1)) +
@@ -394,7 +398,7 @@ export class ActionBar {
               hint("", "Return to " + (c.salvage ? "Salvage" : toolName(c.slot)))
             : c.build
               ? hint("Click", verb) +
-                (c.salvage ? hint("1–4", "Place") : hint("Drag", "Row") + hint("X", "Salvage")) +
+                (c.salvage ? hint(buildKeys, "Place") : hint("Drag", "Row") + hint("X", "Salvage")) +
                 hint("Space", "Cover fire")
               : hint("Click", verb) +
                 hint("Q", "Swap / hold for wheel") +
@@ -443,7 +447,7 @@ export class ActionBar {
             : "Hold Q, point and release",
       ) +
       line("Swap last two guns", pad ? "X in Fight" : touch ? "Tap active Fight" : "Tap Q") +
-      line("Build walls and traps", pad ? "Hold LT" : touch ? "Tap Build" : "B then 1–4") +
+      line("Build defenses", pad ? "Hold LT" : touch ? "Tap Build" : "B then " + buildKeys + " or T for turret") +
       line(
         "Place or repair",
         pad
@@ -452,7 +456,7 @@ export class ActionBar {
             ? "Tap ground or aim and release the hammer"
             : "Click or drag a row",
       ) +
-      line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a wall or Build 5") +
+      line("Salvage", pad || touch ? "Pick Salvage in Build" : "X over a defense or B then " + rows.Build.length) +
       line("Return to Fight", pad ? "Release LT" : touch ? "Tap Fight" : "F (also B or Esc in Build)") +
       line(
         "Map marker",

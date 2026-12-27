@@ -911,8 +911,8 @@ kbd {
   gap: var(--slot-gap);
 }
 #defenses {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-column: 1 / 5;
+  grid-template-columns: repeat(var(--defense-slots), minmax(0, 1fr));
+  grid-column: 1 / span var(--defense-slots);
 }
 #slots button {
   position: relative;
@@ -983,7 +983,7 @@ kbd {
 }
 #selected {
   position: relative;
-  grid-column: 5 / -1;
+  grid-column: calc(var(--defense-slots) + 1) / -1;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -2152,26 +2152,39 @@ kbd {
     padding-block: 2px;
   }
 }
-/* On narrow screens, wrap the last two weapons onto the defense row
-   and move ammo above the buttons to preserve 44px touch targets. */
+/* On narrow screens, wrap the last weapon onto the defense row
+   and move ammo above the buttons. */
 @media (max-width: 387px), (pointer: coarse) and (orientation: landscape) and (max-width: 609px) {
   #hud {
     --bar-height: 130px;
   }
   #slots {
-    grid-template: 22px repeat(2, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr));
+    grid-template: 22px repeat(2, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
+  }
+  #slots .icon {
+    margin: 0;
   }
   #weapons {
     display: contents;
   }
   #defenses {
-    grid-area: 3 / 3 / 4 / -1;
+    grid-area: 3 / 2 / 4 / -1;
   }
   #selected {
     grid-area: 1 / 1 / 2 / -1;
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+}
+@media (max-width: 340px) {
+  #hud:not(.grouped) #equipment {
+    width: 100%;
+    padding-inline: 0;
+    border-inline: 0;
+  }
+  #dock {
+    --slot-gap: 2px;
   }
 }
 /* Keep the release hint on the opposite side of the player's aim. */
@@ -3504,7 +3517,8 @@ html.playing #debug-panel * {
   }
   #dock {
     --columns: calc(var(--weapon-slots) * (var(--slot) + var(--slot-gap)) + 12px)
-      clamp(112px, 11vw, 134px) minmax(0, 1fr) calc(4 * var(--slot) + 28px);
+      clamp(112px, 11vw, 134px) minmax(0, 1fr)
+      calc(var(--defense-slots) * (var(--slot) + var(--slot-gap)) + 12px);
     --gap: clamp(5px, 0.6vw, 10px);
     position: absolute;
     inset: auto max(12px, 1.5vw) var(--bar-bottom);
@@ -3640,7 +3654,8 @@ html.playing #debug-panel * {
   #unlock small {
     font-size: 10px;
   }
-  #unlock em, #unlock kbd {
+  /* Only the classic layout squeezes the reward between equipment slots. */
+  #hud:not(.grouped) #unlock :is(em, kbd) {
     display: none;
   }
   #hud #hint:not(:empty) {
@@ -3649,6 +3664,9 @@ html.playing #debug-panel * {
 }
 
 @media (pointer: fine) and (orientation: landscape) and (min-width: 720px) and (max-width: 935px) {
+  #hud {
+    --slot: min(5vw, 40px);
+  }
   #hud #hint:not(:empty),
   #hud #unlock {
     position: absolute;

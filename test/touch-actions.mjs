@@ -105,7 +105,7 @@ export async function checkTouchActions(browser) {
     assert.equal(await page.locator("#action-row .locked").count(), 5);
     await tap('button[data-group="Build"]');
     assert.deepEqual(await order(), [...toolbar.slice(8).map(String), "Salvage"]);
-    assert.equal(await page.locator("#action-row .locked").count(), 2);
+    assert.equal(await page.locator("#action-row .locked").count(), 3);
     await tap('button[data-group="Fight"]');
     await pick(5);
     await hint("Shotgun unlocks after wave 1");
@@ -379,7 +379,7 @@ export async function checkTouchActions(browser) {
         const misses = await page.evaluate((selector) => {
           const failed = [];
           const buttons = [...document.querySelectorAll(selector)];
-          if (buttons.length !== (selector.startsWith("#tool-wheel") ? 5 : 4)) failed.push("missing targets");
+          if (buttons.length !== (selector.startsWith("#tool-wheel") ? 6 : 4)) failed.push("missing targets");
           for (const slot of buttons) {
             const r = slot.getBoundingClientRect();
             if (r.width < 44 || r.height < 44) failed.push(slot.title + " too small");

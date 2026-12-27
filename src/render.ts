@@ -28,10 +28,12 @@ import {
   SNIPER,
   BAZOOKA,
   BLAST_WALL,
+  TURRET,
   MINIGUN,
   FLAMETHROWER,
   UZI,
   coord,
+  wallCell,
   equipment,
   grenadeTarget,
   grid,
@@ -48,7 +50,7 @@ import {
 } from "./game.ts";
 import { cameraOrigin, canvasSize } from "./camera.ts";
 import { surface, landscape, PAD } from "./scenery.ts";
-import { defenses } from "./defenses.ts";
+import { defenses, turretBase, turretHead } from "./defenses.ts";
 import { COLOSSUS, LASHER } from "./infected.ts";
 import { charge, aimX, aimY, strideTicks } from "./charge.ts";
 import {
@@ -96,14 +98,25 @@ const body = [
 const ink = "#141424";
 // Cache the outlined icons at the same pixel scale as the character art.
 const blocks = new Map<Structure, HTMLCanvasElement>();
-for (const slot of defenseSlots) {
+function blockSprite(layers: readonly (readonly [string, string])[]) {
   const c = surface(S, S);
-  for (const [fill, d] of defenses[equipment[slot].icon]) {
+  for (const [fill, d] of layers) {
     c.fillStyle = fill;
     c.fill(new Path2D(d));
   }
-  blocks.set(slot, c.canvas);
+  return c.canvas;
 }
+for (const slot of defenseSlots) blocks.set(slot, blockSprite(defenses[equipment[slot].icon]));
+const stand = blockSprite(turretBase);
+const cannon = blockSprite(turretHead);
+const turretViews = Array.from({ length: 16 }, (_, heading) => {
+  const c = surface(20, 20);
+  c.drawImage(stand, 4, 4);
+  c.translate(9, 8);
+  c.rotate((heading * Math.PI) / 8);
+  c.drawImage(cannon, -5, -4);
+  return c.canvas;
+});
 const markers = new Map(
   Object.values(badges).map((badge) => {
     const c = surface(13, 13);
@@ -243,7 +256,7 @@ const splashes = Array.from({ length: 10 }, (_, i) => {
   return c.canvas;
 });
 type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number };
-type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun };
+type Streak = { mine: boolean; x: number; y: number; tx: number; ty: number; end: number; gun: Gun | typeof TURRET };
 type Float = { x: number; y: number; color: string; msg: string; start: number };
 type Burst = { x: number; y: number; start: number };
 type Tumble = Burst & { dx: number; dy: number; kind: number };
@@ -308,6 +321,7 @@ export class Arena {
   shake = 0;
   last = 0;
   aim = new Map<number, { x: number; y: number; until: number; gun: Gun }>();
+  private turretAim = new Map<number, number>();
   readonly motion = new Motion();
   private headings = new Headings();
   visible(e: Effect) {
@@ -362,6 +376,7 @@ export class Arena {
     this.motion.reset();
     this.stains.clearRect(0, 0, W, H);
     this.aim.clear();
+    this.turretAim.clear();
     this.jets.length = this.flameVolume = 0;
     this.headings.reset();
     this.particles = [];
@@ -403,6 +418,19 @@ export class Arena {
     if (Math.abs(this.x - tx) < 4) this.x = tx;
     if (Math.abs(this.y - ty) < 4) this.y = ty;
   }
+  private tracer(e: Effect, own: number, x: number, y: number, now: number) {
+    if (this.dense && e.who !== own && this.tracerBudget-- <= 0) return;
+    if (this.streaks.length >= 100) this.streaks.shift();
+    this.streaks.push({
+      mine: e.who === own,
+      gun: e.gun!,
+      x,
+      y,
+      tx: e.tx!,
+      ty: e.ty! - 8,
+      end: now + tracerMs,
+    });
+  }
   impact(e: Effect, own: number) {
     const now = performance.now(),
       { x, y, type } = e;
@@ -439,7 +467,20 @@ export class Arena {
         dy: Math.sin(a) * distance,
       });
     }
+    if (type === "place" || type === "break" || type === "remove")
+      this.turretAim.delete(grid(x) + COLS * grid(y));
     if (type === "fire") {
+      if (e.gun === TURRET) {
+        // A confirmed tracer turns only the mount, never the builder.
+        const pivotX = x - 1,
+          pivotY = y - 2;
+        const heading = bearing(e.tx! - pivotX, e.ty! - 8 - pivotY);
+        this.turretAim.set(grid(x) + COLS * grid(y), heading);
+        const angle = (heading * Math.PI) / 8;
+        const muzzleX = pivotX + Math.round(7 * Math.cos(angle)),
+          muzzleY = pivotY + Math.round(7 * Math.sin(angle));
+        return this.tracer(e, own, muzzleX, muzzleY, now);
+      }
       const dx = e.tx! - x,
         dy = e.ty! - y,
         len = Math.hypot(dx, dy) || 1;
@@ -453,19 +494,8 @@ export class Arena {
       if (!e.pellet) this.aim.set(e.who!, { x: dx / len, y: dy / len, until: now + 140, gun: e.gun! });
       if ((e.gun === SHOTGUN || e.gun === BAZOOKA || e.gun === SNIPER) && e.who === own) this.shake = now + 65;
       if (e.gun === BAZOOKA) return;
-      if (this.dense && e.who !== own && this.tracerBudget-- <= 0) return;
-      if (this.streaks.length >= 100) this.streaks.shift();
       const tip = barrel(e.gun!, bearing(dx, dy), dx / len, dy / len, len);
-      this.streaks.push({
-        mine: e.who === own,
-        gun: e.gun!,
-        x: x + tip.x,
-        y: y - 8 + tip.y,
-        tx: e.tx!,
-        ty: e.ty! - 8,
-        end: now + tracerMs,
-      });
-      return;
+      return this.tracer(e, own, x + tip.x, y - 8 + tip.y, now);
     }
     const blood = type === "kill" || type === "hit" || type === "ouch" || type === "down";
     if ((type === "ouch" || type === "down") && e.who === own) {
@@ -533,9 +563,10 @@ export class Arena {
       y = w.y * S;
     c.fillStyle = "#14142180";
     c.fillRect(x + 1, y + 2, S, S);
-    c.drawImage(blocks.get(w.kind)!, x, y);
+    if (w.kind === TURRET) c.drawImage(turretViews[this.turretAim.get(wallCell(w)) ?? 0], x - 4, y - 4);
+    else c.drawImage(blocks.get(w.kind)!, x, y);
     const health = w.hp / equipment[w.kind].hp;
-    if (health < 0.66) {
+    if (health < 0.66 && w.kind !== TURRET) {
       c.fillStyle = ink;
       c.fillRect(x + 5, y + 1, 2, 3);
       c.fillRect(x + 6, y + 4, 2, 2);
@@ -736,6 +767,29 @@ export class Arena {
       c.strokeStyle = "#fff4ba27";
       c.stroke();
       c.restore();
+      if (!salvage && plan?.kind === TURRET && (!plan.error || plan.existing)) {
+        // Show coverage from the snapped tile. Scenery cuts the outline
+        // using the same sight check as an actual shot.
+        const x = coord(plan.x),
+          y = coord(plan.y);
+        c.save();
+        c.beginPath();
+        for (let i = 0; i < 128; i++) {
+          const angle = (i * Math.PI) / 64,
+            dx = Math.cos(angle),
+            dy = Math.sin(angle);
+          const reach = g.ray(x, y, dx, dy, equipment[TURRET].range);
+          c.lineTo(x + reach * dx, y + reach * dy);
+        }
+        c.closePath();
+        c.fillStyle = "#45ddff12";
+        c.fill();
+        c.lineWidth = 1;
+        c.strokeStyle = "#6ef2ffd9";
+        c.setLineDash([4, 2]);
+        c.stroke();
+        c.restore();
+      }
     }
     const actors: Array<{ x: number; y: number; z?: (typeof w.zombies)[number]; p?: Player }> = [];
     for (const z of w.zombies) {
@@ -1002,15 +1056,16 @@ export class Arena {
       c.beginPath();
       c.moveTo(f.x, f.y);
       c.lineTo(f.tx, f.ty);
-      const sniper = f.gun === SNIPER,
+      const turret = f.gun === TURRET,
+        sniper = f.gun === SNIPER,
         spread = f.gun === SHOTGUN;
-      c.strokeStyle = sniper ? "#b777ff" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
+      c.strokeStyle = turret ? "#27cce9" : sniper ? "#b777ff" : f.gun === MINIGUN ? "#ff5632" : "#ff932f";
       c.lineWidth = spread ? 2 : 3;
       c.stroke();
       c.lineWidth = 1;
-      c.strokeStyle = sniper ? "#fcf4ff" : "#fffab5";
+      c.strokeStyle = turret ? "#eaffff" : sniper ? "#fcf4ff" : "#fffab5";
       c.stroke();
-      c.fillStyle = "#ffb337";
+      c.fillStyle = turret ? "#6ef2ff" : "#ffb337";
       c.fillRect(Math.round(f.x - 4), Math.round(f.y) - 2, 8, 4);
       c.fillStyle = "#fffdd9";
       c.fillRect(Math.round(f.x - 2), Math.round(f.y) - 4, 4, 8);

@@ -3,7 +3,7 @@ import { pickTool } from "./pick-tool.mjs";
 import { tileAt } from "./build-rows.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { Game, idle, HZ, CRATE_TICKS, RAPID_TICKS, FORTIFIED, equipment } from "../src/game.ts";
+import { Game, COLS, CX, CY, CRATE_TICKS, RAPID_TICKS, FORTIFIED, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: true });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -81,13 +81,20 @@ async function spendWalls(page, touch) {
   return left + wall.refill;
 }
 
+// Keep the first kill and the path to its crate independent of the spawn pattern.
+function firstDrop(wave, dx, dy) {
+  const game = new Game([1], 15);
+  const w = game.w;
+  Object.assign(w, { wave, spawning: 2, countdown: 9999 });
+  game.spawnAt(CX + dx + (CY + dy) * COLS, w.nextId++, w.spawned++, 0);
+  w.zombies[0].delay = 500;
+  return w;
+}
+
 try {
-  // Walk east on the real map until the approaching horde is just
-  // outside the phone camera. All actors and timers come from play.
-  const approach = new Game([1], 15);
-  for (let t = 0; t < 208; t++) approach.step({ 1: { ...idle(), dx: 1 } });
+  // The target is east of the phone camera. Wave 8 still has no turrets.
   const phone = await open(true);
-  await phone.evaluate((w) => lab.launch(w), approach.w);
+  await phone.evaluate((w) => lab.launch(w), firstDrop(8, 16, 0));
   const expected = await spendWalls(phone, true);
   await pickTool(phone, 1);
   await dragRight(phone, "#attack");
@@ -120,6 +127,7 @@ try {
   assert.equal((await world(phone)).crates.length, 0);
   assert.ok(before + 32 > 60);
   assert.equal((await world(phone)).players[0].ammo, 60);
+  assert.equal((await world(phone)).players[0].turrets, 0);
   assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
   assert.ok(await phone.evaluate(() => lab.arena.labels.some((label) => label.msg.includes("+Defenses"))));
   await pickTool(phone, FORTIFIED);
@@ -142,11 +150,8 @@ try {
   await click(host, "coop");
   await click(host, "host");
   const invite = await host.locator("#invite").inputValue();
-  // Start at camp just before the walkers reach automatic firing range.
-  // This seed puts the first drop south of the second player's spawn.
-  const camp = new Game([1], 1);
-  for (let t = 0; t < 29 * HZ; t++) camp.step({});
-  await host.evaluate((w) => lab.launch(w), camp.w);
+  // On wave 9, leave an unclaimed drop south of the second player's spawn.
+  await host.evaluate((w) => lab.launch(w), firstDrop(9, -3, 5));
   await host.waitForFunction(() => lab.view === "game" && lab.room.regions.runtime?.primary);
   await host.keyboard.down("Space");
   await host.waitForFunction(() => lab.game.w.crates.length === 1);
@@ -219,6 +224,7 @@ try {
   const boost = collector.rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
   assert.equal(collector.fortified, guestWalls);
+  assert.deepEqual(collected.players.map((p) => p.turrets), [0, 1]);
   assert.equal(collector.grenades, 3, "grenade pouch is full");
   assert.ok(!collected.players[0].rapid);
   assert.deepEqual(await saved(guest, 2), collected);
@@ -248,6 +254,7 @@ try {
   const afterJoin = await saved(later, 3);
   assert.equal(afterJoin.players.find((p) => p.id === 2).rapid, boost);
   assert.equal(afterJoin.players.find((p) => p.id === 3).ammo, 60, "joining does not replay old bonuses");
+  assert.deepEqual(afterJoin.players.map((p) => p.turrets), [0, 1, 0]);
   assert.equal((await world(later)).players.find((p) => p.id === 2)?.rapid, undefined);
   // The original coordinator leaves while the collector still has the boost.
   await host.close();
@@ -260,6 +267,7 @@ try {
   assert.equal(recovered.rapid, boost);
   assert.equal(recovered.grenades, 3, "limit survives takeover");
   assert.equal(recovered.fortified, guestWalls, "one refill after takeover");
+  assert.equal(recovered.turrets, 1, "the only turret stays with the collector after takeover");
   assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");
   assert.ok(await toggle(leader).isEnabled());
   await click(leader, "friendly");

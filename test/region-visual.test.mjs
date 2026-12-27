@@ -53,8 +53,8 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       if (t === 7) p.fuel = 89;
       if (t === 8) p.rounds = 0;
       if (t === 9) p.rounds = 11;
-      if (t === 10) Object.assign(p, { barricades: 15, fortified: 11, spikes: 7, blastWalls: 3 });
-      if (t === 11) Object.assign(p, { barricades: 0, fortified: 0, spikes: 0, blastWalls: 0 });
+      if (t === 10) Object.assign(p, { barricades: 15, fortified: 11, spikes: 7, blastWalls: 3, turrets: 1 });
+      if (t === 11) Object.assign(p, { barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0 });
       if (t === 45 && p.id === 7) {
         p.health = 0;
         p.revive = 10;
@@ -99,7 +99,7 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       assert.equal(p.ammo, 0);
       assert.equal(p.fuel, 0);
       assert.equal(p.rounds, 0);
-      assert.deepEqual([p.barricades, p.fortified, p.spikes, p.blastWalls], [0, 0, 0, 0]);
+      assert.deepEqual([p.barricades, p.fortified, p.spikes, p.blastWalls, p.turrets], [0, 0, 0, 0, 0]);
       const full = w.players[p.id - 1];
       for (const field of ["x", "y", "health", "revive", "walk", "face", "inv", "slot", "gun"])
         assert.equal(p[field], full[field]);
@@ -609,6 +609,7 @@ test("a full player row keeps changed defenses and knockback in the same update"
   for (const n of [0, 1, 2]) {
     p.knockback.age = n;
     p.blastWalls = 2 - n;
+    p.turrets = n;
     p.fortified = n;
     const row = playerRow(p, w.tick);
     const out = new Writer();
@@ -629,7 +630,7 @@ test("public player pages retain border generation and facing without dropping a
       return w.length;
     };
   const before = [
-    345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    345, 75, 23, -1, 1, 87, 321, 0, 1, 1, 0, 0, 0, 0, 0, 3, 0, -1, 145, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   ];
   assert.ok(encode(undefined, before) < 18);
   for (const face of [-1, 1])
@@ -641,10 +642,10 @@ test("public player pages retain border generation and facing without dropping a
         after[2] = (after[2] + n) % 24;
         after[4] = face;
         assert.ok(encode(before, after) <= 3);
-        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]) {
+        for (const k of [3, 7, 10, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]) {
           const privateRow = after.slice();
-          const supply = (k >= 10 && k <= 14) || k === 19 || (k >= 23 && k <= 27);
-          privateRow[k] = supply ? 1 : k === 28 ? 10 : 501;
+          const supply = (k >= 10 && k <= 14) || k === 19 || (k >= 23 && k <= 28);
+          privateRow[k] = supply ? 1 : k === 29 ? 10 : 501;
           assert.ok(encode(undefined, privateRow) > 18);
           encode(before, privateRow);
           encode(privateRow, after);

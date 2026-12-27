@@ -3,6 +3,8 @@ import { chromium, webkit, firefox } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { serve } from "../scripts/serve.mjs";
+import { Game, TURRET, CX, CY, COLS, coord } from "../src/game.ts";
+import { tileAt } from "./build-rows.mjs";
 import { WINDOW } from "../src/regions/journal.ts";
 
 assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL, "Use only local signaling");
@@ -208,6 +210,46 @@ async function loss(silent) {
   await p.close();
   console.log("PASS mixed room recovered from the other browser after", silent ? "a silent stop" : "a crash");
 }
+async function turret() {
+  const p = await page();
+  await click(p, "coop");
+  await click(p, "host");
+  const guest = await page(await p.locator("#invite").inputValue());
+  await click(guest, "ready");
+  await p.waitForFunction(() => lab.room.participants.length === 2 && !lab.room.unready.size);
+  const ids = await p.evaluate(() => lab.room.participants);
+  const builder = await guest.evaluate(() => lab.room.id);
+  const g = new Game(ids, 518);
+  const w = g.w;
+  Object.assign(w, { wave: 9, spawning: 2, countdown: 9999 });
+  const collector = w.players.find((a) => a.id === builder);
+  w.crates.push({ x: collector.x, y: collector.y, end: w.tick + 300 });
+  g.spawnAt(CX + 3 + (CY - 7) * COLS, w.nextId++, w.spawned++, 0);
+  w.zombies[0].delay = 999;
+  await p.evaluate((w) => lab.launch(w), w);
+  for (const tab of [p, guest])
+    await tab.waitForFunction(() => lab.game?.viewOnly && lab.controls.cleared === 8 && lab.game.w.tick > 10);
+  await guest.keyboard.down("d");
+  await guest.waitForFunction(() => lab.game.w.players.find((a) => a.id === lab.room.id).turrets === 1);
+  await guest.keyboard.up("d");
+  await guest.keyboard.press("b");
+  await guest.keyboard.press("5");
+  await guest.waitForFunction(() => document.getElementById("item").textContent === "Turret");
+  const { x, y } = await tileAt(guest, 3, -4, { x: coord(CX), y: coord(CY) });
+  await guest.mouse.click(x, y);
+  for (const tab of [p, guest]) {
+    await tab.waitForFunction(() => lab.arena.turretAim.size && lab.game.w.kills === 1);
+    const tower = await tab.evaluate((slot) => lab.game.w.walls.find((a) => a.kind === slot), TURRET);
+    assert.deepEqual([tower.x, tower.y, tower.who, tower.hp], [CX + 3, CY - 4, builder, 24]);
+  }
+  for (const [tab, count] of [[p, 0], [guest, 1]]) {
+    const me = await tab.evaluate(() => lab.game.w.players.find((a) => a.id === lab.room.id));
+    assert.deepEqual([me.turrets, me.looted, me.kills], [0, count, count]);
+  }
+  await guest.close();
+  await p.close();
+  console.log("PASS both co-op cameras saw the guest’s turret fire over the starting barricade");
+}
 async function offline() {
   const p = await page(pathToFileURL(resolve("dist/index.html")).href);
   assert.equal(await p.evaluate(() => "lab" in window), false);
@@ -235,6 +277,7 @@ try {
   await stalledOwner();
   await loss(false);
   await loss(true);
+  await turret();
   await offline();
   assert.deepEqual(errors, []);
 } finally {

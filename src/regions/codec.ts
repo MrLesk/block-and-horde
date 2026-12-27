@@ -124,8 +124,9 @@ export class Reader {
 }
 
 export type Rows = Map<number, number[]>;
-// Bits 1 through 30 of the positive change mask are field flags.
-const MAX_FIELDS = 30;
+// Bit zero selects the operation. The other 31 bits flag changed fields,
+// including knockback at the end of a full player row.
+const MAX_FIELDS = 31;
 
 // The ordinary format handles arbitrary rows. Scene pages can also
 // encode common starting states with a known template. Private journal
@@ -162,6 +163,7 @@ export function writeRow(
   }
   let mask = 0;
   for (let i = 0; i < row.length; i++) if (row[i] !== old[i]) mask |= 2 << i;
+  mask >>>= 0; // Bitwise operators return a signed integer when bit 31 is set.
   if (!mask) return;
   const code = template?.change?.(id, row, old, mask);
   out.uint(id).uint(code || mask);
@@ -177,7 +179,7 @@ export function readRows(
   const b = new Reader(data);
   while (b.remaining) {
     const id = b.uint(0xffffffff * 16 + 15),
-      mask = b.uint(0x7fffffff);
+      mask = b.uint(0xffffffff);
     if (mask === 0) {
       if (!rows.delete(id)) throw Error("Unknown removed entity");
       continue;

@@ -1,4 +1,4 @@
-import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, UZI, SHOTGUN, SNIPER, type Effect, type World } from "./game.ts";
+import { gore, BAZOOKA, FLAMETHROWER, MINIGUN, UZI, SHOTGUN, SNIPER, TURRET, type Effect, type World } from "./game.ts";
 import { Music, musicCue, type Cue } from "./music.ts";
 export function saved(key: string) {
   try {
@@ -201,9 +201,10 @@ export function colossus() {
   tone(114, 38, 1.5, 0.2, "sawtooth", 0.48);
   tone(146, 41, 1.25, 0.13, "sawtooth", 0.56);
 }
-// One sound per kind of explosion is enough when a chain reaches
-// several Bloaters in the same frame, even across consecutive updates.
-let nextBlast = 0,
+// Cap overlapping turret shots and explosions, including bursts spread
+// across consecutive updates.
+let nextTurret = 0,
+  nextBlast = 0,
   nextCloud = 0;
 export function effect(e: Effect, own: number) {
   const strength = e.who === own ? 1 : 0.4;
@@ -236,6 +237,13 @@ export function effect(e: Effect, own: number) {
       break;
     case "fire":
       if (e.pellet) break;
+      if (e.gun === TURRET) {
+        if (performance.now() < nextTurret) break;
+        nextTurret = performance.now() + 55;
+        tone(630, 150, 0.065, 0.16 * strength, "triangle");
+        tone(5400, 620, 0.055, 0.21 * strength, "noise");
+        break;
+      }
       if (e.gun === SNIPER) {
         tone(8400, 680, 0.1, 0.56 * strength, "noise");
         tone(245, 39, 0.35, 0.5 * strength, "triangle");

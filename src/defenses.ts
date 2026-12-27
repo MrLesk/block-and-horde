@@ -1,5 +1,24 @@
 // Each defense fills one 12 × 12 map tile. The toolbar, field guide and
 // canvas use the same pixel shapes so a selected block matches its preview.
+// The turret swivels around (5, 4) while the feet stay on the ground.
+export const turretBase = [
+  ["#121426", "M3 5h5v2h2v1h1v1h1v3H8v-1H4v1H0V9h1V8h2z"],
+  ["#495775", "M4 6h3v2h2v1h1v1h1v1H9v-1H3v1H1v-1h1V9h2z"],
+  ["#b8d5eb", "M3 8h6v1H3zM1 10h2v1H1zM9 10h2v1H9z"],
+  ["#f39831", "M4 9h4v1H4z"],
+] as const;
+export const turretHead = [
+  ["#101325", "M2 0h5v1h1v1h4v4H8v1H1V6H0V2h1V1h1z"],
+  ["#829ab9", "M7 3h4v2H7z"],
+  ["#effaff", "M8 3h3v1H8z"],
+  ["#b45523", "M1 2h1V1h5v5H1z"],
+  ["#ffb32f", "M1 2h1V1h5v1H6v3H1z"],
+  ["#fff292", "M2 1h4v1H2zM1 2h1v1H1z"],
+  ["#172437", "M3 3h4v3H3z"],
+  ["#48eaff", "M4 3h2v2H4z"],
+  ["#e8ffff", "M4 3h1v1H4z"],
+] as const;
+
 export const defenses = {
   barricade: [
     ["#231925", "M0 1h1V0h3v1h4V0h3v1h1v10h-1v1H8v-1H4v1H1v-1H0z"],
@@ -35,4 +54,5 @@ export const defenses = {
     ["#ffe356", "M2 8h2v1H3v1H1V9h1zM6 8h2v1H7v1H5V9h1zM10 8h1v2H9V9h1z"],
     ["#fff2be", "M5 4h2v2H5z"],
   ],
+  turret: [...turretBase, ...turretHead],
 } as const;

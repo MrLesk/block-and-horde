@@ -2,7 +2,7 @@ import { charge, aimX, aimY, readCharge, strideTicks, strideToward } from "../ch
 import { COLOSSUS, variants } from "../infected.ts";
 import { publicActor } from "./appearance.ts";
 import { nearestRescue, type Rescue } from "./spectate.ts";
-import { COLS, ROWS, W, H, S, HZ, grid, type Player, type Effect, type World } from "../game.ts";
+import { COLS, ROWS, W, H, S, HZ, grid, TURRET, equipment, type Player, type Effect, type World } from "../game.ts";
 import { type Directory, intersects, distance, type Rect, MAX_REGIONS } from "./layout.ts";
 import {
   apply,
@@ -640,18 +640,23 @@ export class Access {
     ring.focus = focus;
     ring.space = space;
     if (!b) return ring;
+    // These pages already travel for nearby players. Only materialize the
+    // extra zombie positions once turrets unlock. Collision still uses 3 tiles.
+    const turret = equipment[TURRET];
     for (let i = 0; i < this.sectors.length; i++)
       if (i !== this.own) {
         const c = this.sectors[i];
+        const reach = c.wave > turret.after ? turret.range / S : 3;
         for (const [p, rows] of c.pages)
           if (has(this.fringe, p)) {
             for (const [k, a] of rows) {
               const id = identity(k);
               if (kind(k) === PLAYER && distance(b, grid(a[0]), grid(a[1])) <= 10)
                 ring.players.push(player(id, a, c.tick));
-              else if (kind(k) === ZOMBIE && distance(b, a[0] % COLS, Math.floor(a[0] / COLS)) <= 3)
-                ring.zombies.push(zombie(id, a, c.tick));
-              else if (kind(k) === CRATE && distance(b, id % COLS, Math.floor(id / COLS)) <= 1)
+              else if (kind(k) === ZOMBIE) {
+                const gap = distance(b, a[0] % COLS, Math.floor(a[0] / COLS));
+                if (gap > 0 && gap <= reach) ring.zombies.push(zombie(id, a, c.tick));
+              } else if (kind(k) === CRATE && distance(b, id % COLS, Math.floor(id / COLS)) <= 1)
                 ring.crates.push({ ...tileCenter(id), end: a[0] });
             }
           }

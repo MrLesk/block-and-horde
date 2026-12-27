@@ -39,6 +39,7 @@ const kinds = [
   "end",
   "crash",
   "flame",
+  "turret",
 ] as const satisfies readonly Action["k"][];
 const maxCell = COLS * ROWS - 1;
 function writeProject(b: Writer, p: Project) {
@@ -149,8 +150,10 @@ function writeAction(b: Writer, op: Action) {
     case "free":
       b.uint(op.cell).int(op.actor);
       break;
+    case "turret":
     case "impact":
-      b.uint(op.z).uint(op.x).uint(op.y).uint(op.who).byte(op.gun).float(op.ux).float(op.uy);
+      b.uint(op.z).uint(op.x).uint(op.y).uint(op.who);
+      if (op.k === "impact") b.byte(op.gun).float(op.ux).float(op.uy);
       break;
     case "flame": {
       const { who, x, y, ux, uy, friendlyFire } = op.flame;
@@ -311,17 +314,11 @@ function readAction(r: Reader): Action {
     }
     case "free":
       return { k, cell: r.uint(maxCell), actor: r.int() };
-    case "impact":
-      return {
-        k,
-        z: r.uint(),
-        x: r.uint(COLS - 1),
-        y: r.uint(ROWS - 1),
-        who: r.uint(0xffffffff),
-        gun: gun(r),
-        ux: axis(r),
-        uy: axis(r),
-      };
+    case "turret":
+    case "impact": {
+      const hit = { z: r.uint(), x: r.uint(COLS - 1), y: r.uint(ROWS - 1), who: r.uint(0xffffffff) };
+      return k === "turret" ? { k, ...hit } : { k, ...hit, gun: gun(r), ux: axis(r), uy: axis(r) };
+    }
     case "flame": {
       const who = r.uint(0xffffffff),
         x = r.uint(W - 1),

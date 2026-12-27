@@ -44,6 +44,7 @@ const fields = {
     fortified: 0,
     spikes: 0,
     blastWalls: 0,
+    turrets: 0,
     packs: 0,
     rapid: 0,
     lastBite: 0,

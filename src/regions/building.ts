@@ -45,7 +45,9 @@ export class Construction {
     this.post.post(area, { k: "construct", who: p.id, x: p.x, y: p.y, reserved, c });
   }
   start(who: number, x: number, y: number, reserved: Structure | 0, c: Command) {
-    const p: Builder = { id: who, x, y, built: 0, barricades: 0, fortified: 0, spikes: 0, blastWalls: 0 };
+    const p: Builder = {
+      id: who, x, y, built: 0, barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0,
+    };
     if (reserved) p[equipment[reserved].stock] = 1;
     this.apply(p, c);
     // A failed attempt returns its reservation. Salvaging returns the

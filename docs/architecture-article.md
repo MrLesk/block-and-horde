@@ -24,6 +24,8 @@ Suppose a fourth player joins when half the wave is gone. You have 57 Walkers le
 
 Every ten zombies you kill earn you a barricade until you have 16. Anyone can fully repair a damaged wall with one spare of the same type. Only the builder can take it apart. An intact wall goes back into the builder’s supply if there’s room. As soon as a wave ends, your supplies refill and the next horde starts walking in. That gives you time to repair the damage. Everyone gets a shotgun after the first wave. By the fifth, you can line the road with blast walls and set off the whole row with one rocket.
 
+After you clear wave eight, you can find turrets in gold crates. Put one behind a barricade. It can shoot over the wall, and a single hit from a Brute would destroy it out in the open. You still get credit for each kill when you leave camp to help a friend.
+
 ![All eight zombies, from the Walker in wave one to the Ravager in wave twelve.](article/horde.svg)
 
 *A Walker on wave 30 is as slow as a Walker on wave one. What changes is the mix. A Runner can slip through a gap while a Brute tears down the wall beside it.*
@@ -164,7 +166,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked defenses and five seconds of rapid fire. Everyone else gets a few rounds. Each supply stops at its starting amount. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked walls and five seconds of rapid fire. After wave eight, the winner also gets one turret. Everyone else gets a few rounds. Each supply stops at its carry limit. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -340,4 +342,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 32 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 33 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

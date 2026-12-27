@@ -15,6 +15,7 @@ import {
   idle,
   ACTIVE_LIMIT,
   BARRICADE,
+  TURRET,
   equipment,
   KILLS_PER_BARRICADE,
 } from "../src/game.ts";
@@ -192,6 +193,40 @@ test("a last stride across a delayed area border keeps the giant visible and hit
   );
   assert.equal(w.zombies.length, 1);
   assert.equal(w.zombies[0].x, CX);
+});
+
+test("a turret sees over cover into the next area and keeps one kill through recovery", () => {
+  const l = new Lab(10, "split", {
+    live: false,
+    regions: 2,
+    rtt: 2,
+    edit(w) {
+      Object.assign(w, { wave: 9, peak: 10, spawning: 2, countdown: 99999, walls: [] });
+      Object.assign(w.players[0], { x: coord(CX - 4), y: coord(CY) });
+      w.crates.push({ x: coord(CX - 4), y: coord(CY), end: 1000 });
+      const g = new Game([], 0, w);
+      g.place(CX, CY, BARRICADE, 1);
+      g.spawnAt(CX + 6 + CY * COLS, w.nextId++, w.spawned++, 0);
+      w.zombies[0].delay = 500;
+    },
+  });
+  let fired = false;
+  for (let i = 0; i < 75; i++) {
+    l.play((id, t) => {
+      if (id === 1 && t === 4) return { ...idle(), dx: 1 };
+      if (id === 1 && t === 9) return { ...idle(), ax: 3 * S, slot: TURRET, action: 1 };
+      return idle();
+    });
+    if (l.views.get(1)?.events.some((e) => e.type === "fire" && e.gun === TURRET)) fired = true;
+  }
+  assert.ok(fired);
+  l.verifyBackups();
+  for (const owner of l.owners) {
+    const w = l.recover(new Set([owner.id]));
+    const p = w.players.find((p) => p.id === 1);
+    assert.deepEqual([p.looted, p.built, p.turrets, p.kills, w.kills, w.zombies.length], [1, 1, 0, 1, 1, 0]);
+    assert.equal(w.walls.find((wall) => wall.kind === TURRET).x, CX - 1);
+  }
 });
 
 test("a region with no reachable standby freezes while an unrelated fight keeps advancing", () => {

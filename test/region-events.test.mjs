@@ -2,7 +2,7 @@ import { LASHER, COLOSSUS } from "../src/infected.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, W, H, coord, grid } from "../src/grid.ts";
-import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER } from "../src/game.ts";
+import { Game, GORE, idle, BARRICADE, UZI, GRENADE, FLAMETHROWER, SNIPER, TURRET } from "../src/game.ts";
 import { readEvent, writeEvent } from "../src/regions/scene.ts";
 import { Reader, Writer } from "../src/regions/codec.ts";
 import { readLetters, writeLetters } from "../src/regions/events.ts";
@@ -56,6 +56,7 @@ function examples() {
     { k: "ray", ray: { ...aim, x, y, start: 12.12345, end: 336.12545678, left: 1, skip: [] } },
     { k: "ray", ray: { ...aim, gun: SNIPER, x, y, start: 72, end: 480, left: 5, skip: [8, 201, 539] } },
     { k: "impact", z: z.id, x: project.x, y: project.y, ...aim },
+    { k: "turret", z: z.id, x: project.x, y: project.y, who },
     { k: "flame", flame: { who, x, y, ux: aim.ux, uy: aim.uy, friendlyFire: true } },
     { k: "blast", token: 33, hit, kind: GRENADE, friendlyFire: true },
     { k: "blast", token: 34, hit, kind: GORE, friendlyFire: false },
@@ -163,7 +164,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     assert.deepEqual(got, expect);
     assert.throws(() => readEvent(new Reader(w.done().subarray(0, w.length - 1))));
   }
-  for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER]) {
+  for (const gun of [0, 1, 5, 7, 9, FLAMETHROWER, SNIPER, TURRET]) {
     for (const [x, y, dx, dy] of [
       [0, 0, -512, 511],
       [W - 1, H - 1, 381, -360],
@@ -174,7 +175,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     ]) {
       const event = { type: "fire", x, y, tx: x + dx, ty: y + dy, who: 1000, gun };
       check(event, 8);
-      check({ ...event, pellet: true }, 8);
+      check({ ...event, pellet: true }, gun === TURRET ? undefined : 8);
       check({ ...event, who: 0xffffffff });
       check({ ...event, tx: x + 740 });
       check({ ...event, who: 0xffffffff, msg: "Long range" });
@@ -201,7 +202,7 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
   check({ type: "slam", x: coord(42), y: coord(35) }, 3);
   check({ type: "kill", x: 516, y: 348, who: 12, kind: 7 });
   check({ type: "down", x: 516, y: 348, tx: 510, ty: 354, who: 12 });
-  assert.throws(() => readEvent(new Reader(new Uint8Array([0x6e, 5]))), /trail/);
+  assert.throws(() => readEvent(new Reader(new Uint8Array([0x6e, 5]))), /Short frame/);
   assert.throws(() => readEvent(new Reader(new Uint8Array([0x57, 5]))), /hit/);
   assert.throws(() => readEvent(new Reader(new Uint8Array([0x6f, 0x45]))), /extension/);
 });

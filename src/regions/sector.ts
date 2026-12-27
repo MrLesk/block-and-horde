@@ -306,10 +306,25 @@ export class Sector extends Game {
     this.detonate(op, false);
     this.nearbyAreas(hit.tx, hit.ty, payload(kind).radius + S, (to) => this.mail.post(to, op));
   }
-  protected nearby(x: number, y: number, r: number) {
+  protected nearby(x: number, y: number, r: number, turret = false) {
     const visible = super.nearby(x, y, r);
-    if (this.areaBlast || !this.boundaryZombies.length) return visible;
-    return visible.concat(this.boundaryZombies);
+    // Turrets can see farther across the border than the collision strip.
+    // Only the owner of the actual zombie can apply the hit.
+    const remote = turret ? this.fringe.zombies : this.boundaryZombies;
+    return this.areaBlast || !remote.length ? visible : visible.concat(remote);
+  }
+  private zombieOwner(z: Zombie) {
+    const to = this.d.at(z.x, z.y);
+    // A held tile can also belong to a crossing accepted by a neighbor
+    // whose receipt has not reached us yet. Only hit the exact local object.
+    if (to !== this.area && this.m.holds[z.from] === z.id && this.w.zombies.includes(z)) return this.area;
+    return to;
+  }
+  protected turretHit(z: Zombie, who: number) {
+    this.stats.shots++;
+    const to = this.zombieOwner(z);
+    if (to === this.area) super.turretHit(z, who);
+    else this.mail.post(to, { k: "turret", z: z.id, x: z.x, y: z.y, who });
   }
   protected spray(flame: Flame, owner?: Player) {
     super.spray(flame, owner);
@@ -375,11 +390,8 @@ export class Sector extends Game {
         this.impact(z, this.local(who), gun, ux, uy);
         continue;
       }
-      const to = this.d.at(z.x, z.y);
-      // A held tile can also belong to a crossing accepted by a
-      // neighbor whose receipt has not reached us yet. Only the exact
-      // local object may take a hit during the remainder of this step.
-      if (to === this.area || (this.m.holds[z.from] === z.id && this.w.zombies.includes(z))) {
+      const to = this.zombieOwner(z);
+      if (to === this.area) {
         this.credit = who;
         this.impact(z, this.local(who), gun, ux, uy);
         this.credit = 0;
@@ -400,16 +412,19 @@ export class Sector extends Game {
     }
     return end;
   }
-  private hit(op: Extract<Action, { k: "impact" }>) {
+  private hit(op: Extract<Action, { k: "impact" | "turret" }>) {
     const z = this.w.zombies.find((z) => z.id === op.z);
     if (
       z &&
       z.hp > 0 &&
       Math.max(Math.abs(op.x - z.x), Math.abs(op.y - z.y)) <= (z.kind === COLOSSUS ? 2 : 1)
     ) {
-      this.credit = op.who;
-      this.impact(z, this.local(op.who), op.gun, op.ux, op.uy);
-      this.credit = 0;
+      if (op.k === "turret") super.turretHit(z, op.who);
+      else {
+        this.credit = op.who;
+        this.impact(z, this.local(op.who), op.gun, op.ux, op.uy);
+        this.credit = 0;
+      }
       this.stats.remoteHits++;
     } else if (!z) {
       const f = this.m.departed[op.z];
@@ -605,6 +620,7 @@ export class Sector extends Game {
       case "ray":
         this.cast(op.ray);
         return;
+      case "turret":
       case "impact":
         return this.hit(op);
       case "flame":

@@ -22,9 +22,11 @@ groma:
 description: Resolves movement, zombies, hits and pickups on the owning side.
 ---
 
-The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the largest ammo refill and one wave’s refill of each unlocked defense. The rest of the team gets a smaller ammo refill, including players in other areas. Each supply stops at its starting amount.
+The same rules drive one area and many. A neighbor’s copy helps with collisions, but only the owner changes a character or crate. With two claims, the first valid one the owner processes wins. A player with 52 health reaches 77 on pickup. They get the largest ammo refill and one wave’s refill of each unlocked wall. The rest of the team gets a smaller ammo refill, including players in other areas. Each supply stops at its carry limit.
 
 Shots fly over barricades. A blast carries the friendly fire setting from the moment it went off. Each area applies that rule to its own walls and players. A dying Bloater can hurt players within three tiles even with friendly fire off.
+
+After wave eight, each gold crate gives its collector one turret. Players can carry up to two and place them behind barricades. The area that owns a turret picks the nearest visible zombie within eight tiles. The zombie’s area applies the hit and credits the builder for a kill.
 
 A Lasher can reach over one row of walls. When a strike crosses a boundary, the area that owns the player checks for a second row before it applies the damage.
 

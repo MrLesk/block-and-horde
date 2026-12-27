@@ -16,7 +16,7 @@ export const groups: Group[] = ["Fight", "Build", "Map"];
 export const toolName = (tool: Tool) => (typeof tool === "number" ? equipment[tool].name : tool);
 export const shortcut = (slot: Slot) => {
   const group = isStructure(slot) ? "Build" : "Fight";
-  return group + " " + (rows[group].indexOf(slot) + 1);
+  return (group === "Build" ? "B then " : "Fight ") + (rows[group].indexOf(slot) + 1);
 };
 
 // Twelve o'clock is the first slot. Never close a gap for an empty or locked

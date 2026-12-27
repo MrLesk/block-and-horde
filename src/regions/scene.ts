@@ -19,6 +19,7 @@ import {
   rocketPoint,
   equipment,
   supplies,
+  startingStock,
   isSlot,
   isStructure,
   variants,
@@ -32,6 +33,7 @@ import {
   FORTIFIED,
   SPIKES,
   BLAST_WALL,
+  TURRET,
   GRENADE,
   type World,
   type Effect,
@@ -122,6 +124,7 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.fortified,
     p.spikes,
     p.blastWalls,
+    p.turrets,
     p.lastBite ?? 0,
   ];
   if (p.knockback) row.push(knockCode(p.knockback));
@@ -165,9 +168,9 @@ export function picture(w: World, m: Data) {
 }
 // Only simulation and backup copies need the last bite. Movement
 // prediction never applies incoming damage, so cameras omit this tail.
-// The camera omits trailing supplies while they are all full.
-export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL] as const).map(
-  (id) => equipment[id].capacity,
+// The camera omits trailing supplies while they match their starting amounts.
+export const EXTRA_STOCK = ([FLAMETHROWER, SNIPER, FORTIFIED, SPIKES, BLAST_WALL, TURRET] as const).map(
+  (id) => startingStock(equipment[id]),
 );
 export const STOCK_START = 23;
 export const CAMERA_FIELDS = STOCK_START + EXTRA_STOCK.length;
@@ -184,6 +187,7 @@ const stockColumn = {
   fortified: 25,
   spikes: 26,
   blastWalls: 27,
+  turrets: 28,
 };
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 6, 7];
 export function valid(k: number, a: number[]) {
@@ -281,6 +285,7 @@ export function player(id: number, a: number[], tick: number): Player {
     fortified: a[25],
     spikes: a[26],
     blastWalls: a[27],
+    turrets: a[28],
   };
   if (a[CAMERA_FIELDS]) p.lastBite = a[CAMERA_FIELDS];
   if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
@@ -559,7 +564,7 @@ const names: Effect["type"][] = [
 // across the whole arena can use the same five coordinate bytes. Zombie hits
 // land at the center of a tile. Reserve 15 for the general form, including
 // any future effect with a longer trail, a subtitle or an off-grid hit.
-const guns: Gun[] = [PISTOL, UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER];
+const guns: (Gun | typeof TURRET)[] = [PISTOL, UZI, SHOTGUN, BAZOOKA, MINIGUN, FLAMETHROWER, SNIPER, TURRET];
 const EXTENDED = 15;
 // Hit and kill code 7 are free. Colossus hits are between tiles and always use
 // extended coordinates. A wall slam only needs the impacted tile.
@@ -578,12 +583,14 @@ export function writeEvent(w: Writer, e: Effect) {
   const tag = names.indexOf(e.type) * 16;
   if (e.type === "fire") {
     const gun = guns.indexOf(e.gun!);
+    const code = gun + (e.pellet ? guns.length : 0);
     const x = Math.round(e.x),
       y = Math.round(e.y);
     const dx = Math.round(e.tx!) - x + 512,
       dy = Math.round(e.ty!) - y + 512;
     if (
       gun >= 0 &&
+      code < EXTENDED &&
       !e.msg &&
       !e.burst &&
       x >= 0 &&
@@ -596,7 +603,7 @@ export function writeEvent(w: Writer, e: Effect) {
       dy < 1024
     ) {
       const quadrant = (x >> 10) + 2 * (y >> 10);
-      w.byte(tag + gun + (e.pellet ? guns.length : 0)).uint(4 * (e.who ?? 0) + quadrant);
+      w.byte(tag + code).uint(4 * (e.who ?? 0) + quadrant);
       w.byte(x).byte(y).byte(dx).byte(dy);
       w.byte(((x >> 8) & 3) | (((y >> 8) & 3) << 2) | ((dx >> 8) << 4) | ((dy >> 8) << 6));
       return;
@@ -656,7 +663,6 @@ export function readEvent(r: Reader) {
   if (type === "fire" || type === "hit" || type === "kill") {
     if (code !== EXTENDED) {
       if (type === "fire") {
-        if (code >= 2 * guns.length) throw Error("Invalid trail");
         const source = r.uint(4 * 0xffffffff + 3),
           who = Math.floor(source / 4),
           a = r.byte(),
@@ -700,7 +706,7 @@ export function readEvent(r: Reader) {
   }
   if (type === "fire") {
     const gun = r.byte();
-    if (!isSlot(gun) || isStructure(gun) || gun === GRENADE) throw Error("Invalid effect");
+    if (!isSlot(gun) || (isStructure(gun) && gun !== TURRET) || gun === GRENADE) throw Error("Invalid effect");
     event.gun = gun;
   }
   if (type === "kill" || type === "hit") {

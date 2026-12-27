@@ -15,6 +15,7 @@ import {
   PISTOL,
   UZI,
   SNIPER,
+  TURRET,
   RAPID_TICKS,
   checksum,
   checkpointHash,
@@ -141,8 +142,10 @@ const slots = grouped
     });
 if (!bar) {
   const weapons = el("weapons");
-  for (const slot of toolbar) (isStructure(slot) ? el("defenses") : weapons).append(slots[slot]);
+  const defenses = el("defenses");
+  for (const slot of toolbar) (isStructure(slot) ? defenses : weapons).append(slots[slot]);
   el("dock").style.setProperty("--weapon-slots", String(weapons.childElementCount));
+  el("dock").style.setProperty("--defense-slots", String(defenses.childElementCount));
 }
 let rewardSlot = -1,
   rewardUntil = 0;
@@ -157,16 +160,22 @@ function showReward(wave: number, tick: number) {
   if (!isSlot(rewardSlot)) return;
   const item = equipment[rewardSlot];
   if (!("tip" in item)) return;
+  const turret = rewardSlot === TURRET;
+  const caption = turret ? "In gold crates" : "Unlocked";
+  let key = bar ? shortcut(rewardSlot) : hotkey(rewardSlot);
+  if (bar?.pad.active) key = turret ? "Hold LT" : "";
+  else if (controls.touch) key = "";
+  else if (turret && controls.build) key = hotkey(rewardSlot);
   reward.innerHTML =
     icon(item.icon) +
-    "<span><small>Unlocked</small> " +
+    "<span><small>" +
+    caption +
+    "</small> " +
     item.name +
     "<em>" +
     item.tip +
     "</em></span>" +
-    (controls.touch || bar?.pad.active
-      ? ""
-      : "<kbd>" + (bar ? shortcut(rewardSlot) : hotkey(rewardSlot)) + "</kbd>") +
+    (key ? "<kbd>" + key + "</kbd>" : "") +
     lookupGuard;
   rewardUntil = tick + 5 * HZ;
   reward.hidden = false;
@@ -579,7 +588,7 @@ function how() {
           (touch
             ? line("Switch item", "Tap a slot")
             : line("Weapons", keys("1–6", hotkey(FLAMETHROWER), hotkey(SNIPER))) +
-              line("Defenses", keys("7–9", "0")) +
+              line("Defenses", keys("7–9", "0", hotkey(TURRET))) +
               line("Cycle items", "Mouse wheel")) +
           line(
             "Grenade",
@@ -594,11 +603,12 @@ function how() {
           line("Build mode", touch ? "Bottom row or hammer" : keys("B")) +
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
           line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
-          line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall")) +
+          line("Salvage", touch ? "Minus, then tap a defense" : keys("X") + " over a defense")) +
       "<p>When you collect a gold crate or clear a wave, you get 6 barricades, 2 fortified walls and 1 of each unlocked trap. You also earn a barricade every " +
       KILLS_PER_BARRICADE +
       " kills, up to your limit.</p>" +
-      "<p>Use one matching defense to fully repair a wall. You can salvage your own walls and the starting walls. Only intact walls return to your supply.</p>" +
+      "<p>Use one matching defense to repair damage. You can salvage your own defenses and the starting walls. Only intact defenses return to your supply.</p>" +
+      "<p>After wave 8, each gold crate you collect gives you 1 turret. Carry up to 2. Place them behind barricades. They fire at nearby zombies on their own, but a single Brute hit can destroy one.</p>" +
       "<hr><p>When a gun runs dry, you switch to the next lower gun with ammo. This skips grenades. The pistol never runs out. The Uzi can hit two zombies in a line and gets " +
       equipment[UZI].refill +
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
@@ -842,7 +852,9 @@ function announceWave(wave: number) {
   const title = document.createElement("span");
   title.textContent = newType === variants[COLOSSUS] ? "Colossus!" : "Wave " + wave;
   const reminder = document.createElement("small");
-  reminder.textContent = newType === variants[COLOSSUS] ? "Build two fortified rows!" : "Build barricades!";
+  if (newType === variants[COLOSSUS]) reminder.textContent = "Build two fortified rows!";
+  else if (wave === equipment[TURRET].after + 1) reminder.textContent = "Find turrets in crates!";
+  else reminder.textContent = "Build barricades!";
   el("notice").append(title, " ", reminder);
   if (wave === 1 && controls.touch && !controls.build && controls.slot !== GRENADE)
     return hint("Drag the right stick to fire", 3000);
@@ -1734,7 +1746,7 @@ function effects(was: number, ack?: number) {
     if (e.type === "barricade" && e.who !== myId) continue;
     if (e.who === myId && prediction.played(e, ack)) continue;
     const focus = watching && e.type === "fire" ? watching : myId;
-    if (e.who !== focus && e.type !== "wave" && !arena.visible(e)) continue;
+    if ((e.who !== focus || e.gun === TURRET) && e.type !== "wave" && !arena.visible(e)) continue;
     arena.impact(e, focus);
     if (
       e.who === focus ||
@@ -1809,17 +1821,21 @@ function setText(id: string, text: string | number) {
   if (el(id).textContent !== String(text)) el(id).textContent = String(text);
 }
 function removalReason(plan: Plan) {
-  return plan.existing?.hp === equipment[plan.kind].hp ? "Supply full" : "Damaged wall";
+  if (plan.existing?.hp === equipment[plan.kind].hp) return "Supply full";
+  return plan.kind === TURRET ? "Damaged turret" : "Damaged wall";
 }
 function buildHint(player: Player) {
   const touch = bar ? bar.touch : controls.touch;
   if (controls.salvage) {
-    if (bar?.pad.active) return "Aim at a wall and press RT";
-    return touch ? "Tap a wall to salvage" : "Click a wall to salvage";
+    if (bar?.pad.active) return "Aim at a defense and press RT";
+    return touch ? "Tap a defense to salvage" : "Click a defense to salvage";
   }
   const wall = equipment[controls.wall];
+  if (controls.wall === TURRET && !player.turrets)
+    return touch ? "Find a turret\nin a gold crate" : "Find a turret in a gold crate";
   if (!player[wall.stock])
-    return touch ? "Switch defenses\nor salvage a wall" : "Switch defenses or salvage a wall";
+    return touch ? "Switch defenses\nor salvage one" : "Switch defenses or salvage one";
+  if (touch && controls.wall === TURRET) return "Tap to place behind\na barricade";
   if (touch) return bar ? "Tap to place\nHold and drag for a row" : "Tap to place · Hold to build a row";
   const gun = equipment[controls.gun];
   const ammo = "stock" in gun ? gun.name + " " + ammoText(player[gun.stock], gun.capacity) : "";

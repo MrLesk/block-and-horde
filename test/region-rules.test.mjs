@@ -15,6 +15,7 @@ import {
   waveBudget,
   BAZOOKA,
   BLAST_WALL,
+  TURRET,
   BARRICADE,
   KILLS_PER_BARRICADE,
   FORTIFIED,
@@ -130,6 +131,7 @@ test("a transfer survives failure before delivery, after delivery and before the
 
 test("players racing from both sides of a border win a single crate", () => {
   const h = setup((w) => {
+    w.wave = 9;
     const a = fighter(w.players[0], 41, 30),
       b = fighter(w.players[1], 42, 31);
     a.x += 3;
@@ -142,6 +144,7 @@ test("players racing from both sides of a border win a single crate", () => {
   for (let i = 0; i < 5; i++) {
     const w = h.recovered();
     assert.equal(w.players.filter((p) => p.rapid).length, 1);
+    for (const p of w.players) assert.equal(p.turrets, Number(!!p.rapid));
     for (const p of w.players) assert.equal(p.fortified, p.rapid ? equipment[FORTIFIED].refill : 0);
     assert.deepEqual(
       w.players.map((p) => p.ammo).sort((a, b) => a - b),
@@ -248,6 +251,37 @@ test("adjoining blocks on either side of an area boundary can both commit", () =
     h.recovered().players.map((p) => p.barricades),
     [capacity, capacity - 1],
   );
+});
+
+test("a remote turret spends, credits, repairs and refunds the right players exactly once", () => {
+  const h = setup((w) => {
+    w.wave = 9;
+    for (const p of w.players) w.crates.push({ x: p.x, y: p.y, end: w.tick + 200 });
+    zombie(w, 45, 30, 1, 500);
+  });
+  const build = { ...idle(), action: 1, slot: TURRET, ax: 4 * S };
+  h.step({ 1: build }, true);
+  h.steps(5);
+  assert.equal(h.recovered().walls.length, 0);
+  h.step({ 1: { ...idle(), dx: 1 }, 2: { ...idle(), dx: -1 } }, true);
+  h.steps(5);
+  assert.deepEqual(h.recovered().players.map((p) => p.turrets), [1, 1]);
+  h.step({ 1: build }, true);
+  h.steps(25);
+  const w = h.recovered();
+  assert.equal(w.walls.length, 1);
+  assert.deepEqual(w.players.map((p) => [p.built, p.turrets, p.kills]), [[1, 0, 1], [0, 1, 0]]);
+  const turret = h.sectors[1].w.walls[0];
+  assert.equal(turret.kind, TURRET);
+  turret.hp = 1;
+  h.step({ 2: { ...idle(), action: 1, slot: BARRICADE, ax: -4 * S, ay: -S } }, true);
+  h.steps(5);
+  assert.equal(turret.hp, equipment[TURRET].hp);
+  h.step({ 1: { ...build, action: 2 } }, true);
+  h.steps(5);
+  const recovered = h.recovered();
+  assert.equal(recovered.walls.length, 0);
+  assert.deepEqual(recovered.players.map((p) => p.turrets), [1, 0]);
 });
 
 test("a build in the next area uses one personal barricade and protects the owner’s refund", () => {

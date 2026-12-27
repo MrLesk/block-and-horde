@@ -65,7 +65,8 @@ export const PISTOL = 0,
   BLAST_WALL = 8,
   MINIGUN = 9,
   FLAMETHROWER = 10,
-  SNIPER = 11;
+  SNIPER = 11,
+  TURRET = 12;
 // "after" counts completed waves. The next wave starts on the last kill.
 export const equipment = [
   { name: "Pistol", icon: "pistol", after: 0, manual: 10, auto: 14, damage: 1 },
@@ -220,9 +221,27 @@ export const equipment = [
     crate: 6,
     shared: 1,
   },
+  {
+    name: "Turret",
+    icon: "turret",
+    after: 8,
+    tip: "Auto-fires over barricades",
+    stock: "turrets",
+    capacity: 2,
+    initial: 0,
+    refill: 0,
+    crate: 1,
+    hp: 24,
+    damage: 1,
+    range: 8 * S,
+    interval: HZ / 2,
+  },
 ] as const;
 export const supplies = equipment.filter((item) => "stock" in item);
 const ammoSupplies = supplies.filter((item) => "shared" in item);
+export function startingStock(item: (typeof supplies)[number]) {
+  return "initial" in item ? item.initial : item.capacity;
+}
 function restock(p: Player, item: (typeof supplies)[number], amount: number) {
   const before = p[item.stock];
   p[item.stock] = Math.min(item.capacity, before + amount);
@@ -241,8 +260,8 @@ export function hitLimit(gun: Gun) {
   const item = equipment[gun];
   return "maxHits" in item ? item.maxHits : 1;
 }
-export type Structure = typeof BARRICADE | typeof FORTIFIED | typeof SPIKES | typeof BLAST_WALL;
-export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL] as const;
+export const defenseSlots = [BARRICADE, FORTIFIED, SPIKES, BLAST_WALL, TURRET] as const;
+export type Structure = (typeof defenseSlots)[number];
 export function returnDefense(p: Builder, kind: Structure) {
   const { stock, capacity } = equipment[kind];
   if (p[stock] < capacity) p[stock]++;
@@ -437,6 +456,7 @@ export type Player = {
   fortified: number;
   spikes: number;
   blastWalls: number;
+  turrets: number;
   packs: number;
   rapid?: number;
 };
@@ -562,7 +582,7 @@ export type Effect = {
   ty?: number;
   who?: number;
   msg?: string;
-  gun?: Gun;
+  gun?: Gun | typeof TURRET;
   pellet?: boolean;
   radius?: number;
   burst?: Impact;
@@ -682,7 +702,7 @@ export class Game {
     if (snapshot) {
       for (const p of snapshot.players) {
         // Older local saves can contain surplus ammo or lack newer supplies.
-        for (const item of supplies) p[item.stock] = Math.min(item.capacity, p[item.stock] ?? item.capacity);
+        for (const item of supplies) p[item.stock] = Math.min(item.capacity, p[item.stock] ?? startingStock(item));
       }
       for (const z of snapshot.zombies) occupy(this.crowd, z);
       for (const wall of snapshot.walls) this.indexWall(wall);
@@ -798,6 +818,7 @@ export class Game {
       fortified: equipment[FORTIFIED].capacity,
       spikes: equipment[SPIKES].capacity,
       blastWalls: equipment[BLAST_WALL].capacity,
+      turrets: equipment[TURRET].initial,
       packs: w.packs,
     });
     if (w.players.length > w.peak) {
@@ -913,10 +934,13 @@ export class Game {
         return plan;
       }
       if (existing.hp >= item.hp) return { ...plan, error: "Already repaired" };
-    } else if (c.action === 2) return { ...plan, error: "Aim at a wall" };
+    } else if (c.action === 2) return { ...plan, error: "Aim at a defense" };
     else if (isEntrance(x, y)) return { ...plan, error: "Keep the map edge clear" };
     const item = equipment[plan.kind];
-    if (!p[item.stock]) return { ...plan, error: "No " + item.name.toLowerCase() + "s left" };
+    if (!p[item.stock]) {
+      const error = plan.kind === TURRET ? "Find a turret in a gold crate" : "No " + item.name.toLowerCase() + "s left";
+      return { ...plan, error };
+    }
     if (!existing && (overlapsPlayer(x, y, p.x, p.y) || !this.canPlace(x, y)))
       return { ...plan, error: "Space blocked" };
     return plan;
@@ -1023,7 +1047,7 @@ export class Game {
     this.playerCounts.fill(0);
     for (const p of this.w.players) this.playerCounts[cell(p)]++;
   }
-  protected nearby(x: number, y: number, r: number) {
+  protected nearby(x: number, y: number, r: number, _turret = false) {
     return this.nearbyLocal(x, y, r);
   }
   private nearbyLocal(x: number, y: number, r: number) {
@@ -1081,6 +1105,53 @@ export class Game {
     }
     return limit;
   }
+  private autoTarget(x: number, y: number, range: number, turret = false) {
+    let best: Zombie | undefined;
+    let nearest = range ** 2;
+    for (const z of this.nearby(x, y, range, turret)) {
+      const dx = center(z, "x") - x,
+        dy = center(z, "y") - y,
+        d2 = dx * dx + dy * dy;
+      if (z.hp <= 0 || d2 > nearest || (d2 === nearest && best && z.id >= best.id)) continue;
+      const d = Math.sqrt(d2) || 1;
+      if (this.ray(x, y, dx / d, dy / d, d) < d) continue;
+      nearest = d2;
+      best = z;
+    }
+    return best;
+  }
+  protected turretHit(z: Zombie, who: number) {
+    // The builder can be down, in another area or gone. Never spend the
+    // builder's ammo or treat the turret as a player for friendly fire.
+    this.damageZombie(z, equipment[TURRET].damage, this.w.players.find((p) => p.id === who), undefined, who);
+  }
+  private fireTurrets() {
+    const w = this.w,
+      item = equipment[TURRET];
+    if (w.wave <= item.after || w.intermission) return;
+    // Stagger shots by tile without storing a timer. Recovery may reorder
+    // walls, so simultaneous shots also use tile order for kill credit.
+    const due = w.walls.filter(
+      (wall) => wall.kind === TURRET && (w.tick + wallCell(wall)) % item.interval === 0,
+    );
+    if (due.length > 1) due.sort((a, b) => wallCell(a) - wallCell(b));
+    for (const wall of due) {
+      const x = coord(wall.x),
+        y = coord(wall.y);
+      const z = this.autoTarget(x, y, item.range, true);
+      if (!z) continue;
+      this.events.push({
+        type: "fire",
+        gun: TURRET,
+        who: wall.who,
+        x,
+        y,
+        tx: center(z, "x"),
+        ty: center(z, "y"),
+      });
+      this.turretHit(z, wall.who);
+    }
+  }
   fire(p: Player, c: Command, preview?: Effect[]) {
     // Auto-fire keeps using the last gun, even while building or holding a grenade.
     // A held or delayed manual shot for an empty gun must not spend the
@@ -1094,22 +1165,10 @@ export class Game {
       ay = c.ay;
     if (c.fire === 2) {
       const range = gun === FLAMETHROWER ? equipment[FLAMETHROWER].range : AUTO_RANGE;
-      let nearest = range ** 2;
-      ax = 0;
-      ay = 0;
-      let nearestId = Infinity;
-      for (const z of this.nearby(p.x, p.y, range)) {
-        const dx = center(z, "x") - p.x,
-          dy = center(z, "y") - p.y,
-          d2 = dx * dx + dy * dy;
-        if (z.hp <= 0 || d2 > nearest || (d2 === nearest && z.id >= nearestId)) continue;
-        const d = Math.sqrt(d2) || 1;
-        if (this.ray(p.x, p.y, dx / d, dy / d, d) < d) continue;
-        nearest = d2;
-        nearestId = z.id;
-        ax = dx;
-        ay = dy;
-      }
+      const z = this.autoTarget(p.x, p.y, range);
+      if (!z) return;
+      ax = center(z, "x") - p.x;
+      ay = center(z, "y") - p.y;
       if (!ax && !ay) return;
     }
     if (!ax && !ay) ax = p.face;
@@ -1352,12 +1411,13 @@ export class Game {
     const health = Math.min(CRATE_HEALTH, 100 - p.health);
     p.health += health;
     let ammo = false,
-      defenses = false;
+      defenses = false,
+      turret = false;
     for (const item of supplies) {
       if (item.after > wave) continue;
-      // The collector gets one wave's refill of each unlocked defense.
-      // Only weapon ammo has a separate team share.
-      if ("hp" in item) {
+      // Only the collector gets a turret. Only weapon ammo has a team share.
+      if (item.stock === "turrets") turret = restock(p, item, item.crate);
+      else if ("hp" in item) {
         if (restock(p, item, item.refill)) defenses = true;
       } else if (restock(p, item, item.crate - item.shared)) ammo = true;
     }
@@ -1368,6 +1428,7 @@ export class Game {
     if (health) rewards.push("+" + health + " HP");
     if (ammo) rewards.push("+Ammo");
     if (defenses) rewards.push("+Defenses");
+    if (turret) rewards.push("+Turret");
     const msg = rewards.join("  ") || "Supplies full";
     this.events.push({ type: "pickup", x, y, who: p.id, msg });
   }
@@ -2052,6 +2113,7 @@ export class Game {
       // sees the remaining crates, even when both arrive on the same tick.
       if (thrown || command.dx || command.dy) this.collect(p);
     }
+    this.fireTurrets();
     this.resolveExplosives();
     this.indexed = false;
     if (w.kills !== priorKills) w.zombies = w.zombies.filter((z) => z.hp > 0);
@@ -2166,6 +2228,7 @@ export function checksum(w: World) {
     add(p.fortified);
     add(p.spikes);
     add(p.blastWalls);
+    add(p.turrets);
     add(p.packs);
     if (p.rapid !== undefined) add(p.rapid);
   }

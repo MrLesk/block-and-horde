@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER } from "../src/game.ts";
+import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER, TURRET, CX, CY, COLS, coord } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
 import { checkMinimap } from "./minimap.mjs";
 
@@ -79,11 +79,21 @@ async function open({ touch = false, controller = false, classic = false } = {})
 async function lateWave(p) {
   await p.evaluate(() => {
     lab.launch();
-    Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 1, countdown: 99999 });
+    Object.assign(lab.game.w, { wave: 9, intermission: 0, spawning: 1, countdown: 99999 });
   });
-  await p.waitForFunction(() => lab.controls.cleared === 7);
+  await p.waitForFunction(() => lab.controls.cleared === 8);
   assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
   assert.equal(await p.locator(".tool.locked").count(), 0);
+}
+async function collectCrate(p) {
+  await p.evaluate(() => {
+    const g = lab.game;
+    const [player] = g.w.players;
+    g.w.crates.push({ x: player.x, y: player.y, end: g.w.tick + 300 });
+    g.collect(player);
+  });
+  await frames(p);
+  assert.equal((await player(p)).turrets, 1);
 }
 async function desktop() {
   const classic = await open({ classic: true });
@@ -96,6 +106,9 @@ async function desktop() {
   assert.equal(await classic.evaluate(({ x, y }) => document.elementFromPoint(x, y).id, item), "arena");
   await classic.setViewportSize({ width: 640, height: 480 });
   await checkLookupTarget(classic, "#item");
+  await lateWave(classic);
+  await classic.keyboard.press("t");
+  assert.equal(await classic.textContent("#item"), "Turret");
   await classic.close();
 
   const p = await open();
@@ -130,6 +143,9 @@ async function desktop() {
   await press("3");
   await selected(p, "Barricade");
   assert.match(await p.locator("#hint").textContent(), /after wave 2/);
+  await press("5");
+  await selected(p, "Barricade");
+  assert.match(await p.locator("#hint").textContent(), /after wave 8/);
   await press("f");
   assert.equal(await p.getAttribute("#hud", "data-group"), "Fight", "F works before wave 6");
   await selected(p, "Pistol");
@@ -177,7 +193,7 @@ async function desktop() {
   await selected(p, "Spike wall");
   assert.equal(await p.locator(".marker").count(), 1);
   assert.equal((await player(p)).spikes, spikes);
-  await press("5");
+  await press("6");
   await press("m");
   await press("Escape");
   await selected(p, "Salvage");
@@ -222,6 +238,53 @@ async function desktop() {
   console.log(
     "Classic keys, F/B shortcuts, all eight Fight slots, locks, cycling, swap, placement, salvage, Map, cancel, wheel and fallback passed",
   );
+}
+
+async function turret() {
+  const p = await open();
+  await p.setViewportSize({ width: 960, height: 600 });
+  // End wave 8 through the normal simulation and use the actual reward button.
+  await p.evaluate(() => {
+    lab.launch();
+    Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 0 });
+  });
+  await p.locator("#unlock").waitFor();
+  assert.match(await p.textContent("#unlock"), /In gold crates.*Turret.*barricades.*B then 5/);
+  assert.ok(await p.locator("#unlock kbd").isVisible());
+  assert.ok(await p.locator("#unlock em").isVisible());
+  await p.locator("#unlock").click();
+  await selected(p, "Turret");
+  assert.equal((await player(p)).turrets, 0);
+  const empty = await tileAt(p, 3, -4);
+  await p.mouse.click(empty.x, empty.y);
+  await p.waitForFunction(() => document.getElementById("hint").textContent.includes("gold crate"));
+  assert.equal((await player(p)).built, 0);
+  await p.evaluate(() => {
+    const w = lab.game.w;
+    const [player] = w.players;
+    w.crates.push({ x: player.x, y: player.y, end: w.tick + 300 });
+  });
+  await p.keyboard.down("d");
+  await p.waitForFunction(() => lab.game.w.players[0].turrets === 1);
+  await p.keyboard.up("d");
+  await p.waitForFunction(() => lab.arena.labels.some((a) => a.msg.includes("+Turret")));
+  const spot = await tileAt(p, 3, -4, { x: coord(CX), y: coord(CY) });
+  await p.mouse.click(spot.x, spot.y);
+  await placed(p, TURRET, 0);
+  await p.keyboard.press("f");
+  await selected(p, "Pistol");
+  await p.evaluate((tile) => {
+    const g = lab.game;
+    g.spawnAt(tile, g.w.nextId++, g.w.spawned++, 0);
+    g.w.zombies.at(-1).delay = 100;
+  }, CX + 3 + (CY - 7) * COLS);
+  await p.waitForFunction(() => lab.game.w.players[0].kills === 1);
+  assert.equal(await p.evaluate(() => lab.arena.turretAim.size), 1);
+  assert.equal(await p.evaluate(() => lab.arena.aim.has(1)), false, "turret fire never turns the player");
+  await p.keyboard.press("t");
+  await selected(p, "Turret");
+  await p.close();
+  console.log("Crate-only turret, placement behind a barricade, automatic fire and shortcut passed");
 }
 
 async function mobile() {
@@ -454,6 +517,23 @@ async function mobile() {
   await tap("#tool-next");
   await selected(p, "Fortified wall");
   assert.equal(await p.textContent("#amount"), equipment[FORTIFIED].capacity + " left");
+  await collectCrate(p);
+  await pick(TURRET);
+  await selected(p, "Turret");
+  const mount = await tileAt(p, 2, -2);
+  await p.touchscreen.tap(mount.x, mount.y);
+  await placed(p, TURRET, 0);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.evaluate(() => {
+    lab.launch();
+    Object.assign(lab.game.w, { wave: 8, intermission: 0, spawning: 0 });
+  });
+  await p.locator("#unlock").waitFor();
+  assert.equal(await p.textContent("#unlock small"), "In gold crates");
+  await tap("#unlock");
+  await selected(p, "Turret");
+  assert.equal(await p.textContent("#amount"), "0 left");
+  await p.waitForFunction(() => document.getElementById("hint").textContent.includes("gold crate"));
   await p.close();
   console.log("Touch arrows, wheels, six layouts, empty supplies, salvage, placement and markers passed");
 }
@@ -501,6 +581,16 @@ async function gamepad() {
   await input([6, 7]);
   await placed(p, FORTIFIED, equipment[FORTIFIED].capacity - 1);
   assert.equal((await player(p)).barricades, equipment[BARRICADE].capacity);
+  await collectCrate(p);
+  for (let i = 0; i < 3; i++) {
+    await input([6, 5]);
+    await input([6]);
+  }
+  await selected(p, "Turret");
+  await input([6], [0, 0, 0, -1]);
+  await p.waitForFunction(() => lab.controls.bar.pad.command(false).ay <= -12);
+  await input([6, 7]);
+  await placed(p, TURRET, 0);
   await input([7]);
   await selected(p, "Sniper");
   assert.equal((await player(p)).rounds, 12, "releasing Build must not fire");
@@ -543,6 +633,7 @@ try {
   await checkMinimap(map);
   await map.close();
   await desktop();
+  await turret();
   await mobile();
   await gamepad();
   assert.deepEqual(errors, []);
