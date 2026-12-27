@@ -165,9 +165,9 @@ try {
       .evaluateAll((buttons) =>
         buttons.map((b) => [b.querySelector("kbd").textContent, b.getAttribute("aria-keyshortcuts")]),
       ),
-    ["1", "2", "3 G", "4", "5", "6", "7 F", "8 R"].map((keys) => [keys[0], keys]),
+    ["1", "2", "3 G", "4", "5", "6", "7", "8 R"].map((keys) => [keys[0], keys]),
   );
-  for (const key of ["4", "5", "6", "7", "8", "f", "r", "9", "0"]) await a.keyboard.press(key);
+  for (const key of ["4", "5", "6", "7", "8", "r", "9", "0"]) await a.keyboard.press(key);
   await selected(a, "Pistol", "∞");
   for (const [key, slot] of [
     ["1", 0],
@@ -543,9 +543,9 @@ try {
   await b.keyboard.press("b");
   await b.keyboard.press("3");
   await selected(b, "Spike wall", "4 left");
-  await b.keyboard.press("KeyB");
-  await selected(b, "Bazooka", "4 / 5");
   await b.keyboard.press("KeyF");
+  await selected(b, "Bazooka", "4 / 5");
+  await b.keyboard.press("7");
   await selected(b, "Flamethrower", "90 / 90");
   await b.waitForFunction(() => lab.game.w.players[1].cool === 0);
   await b.mouse.click(820, 350);

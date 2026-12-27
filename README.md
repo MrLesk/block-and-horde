@@ -138,7 +138,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 ### Controls
 
-Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a spot. Number keys and scrolling work within the active group. Locked and empty items keep their positions.
+Press `F` for **Fight** (weapons), `B` for **Build** (walls and traps), or `M` for **Map** (markers). Number keys and scrolling work within the active group. Locked and empty items keep their positions.
 
 | Action | Desktop | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ Use **Fight** for weapons, **Build** for walls and traps, and **Map** to mark a 
 | Build walls and traps | B, then 1–4 | Tap Build, then choose a defense | Hold LT and select a defense |
 | Place or repair | Click or drag a row, right-click for quick build | Tap nearby, drag a row or aim and release the hammer | Aim at a tile and press RT |
 | Salvage | X over a wall or Build 5 | Choose Salvage in Build and tap a wall | Choose Salvage in Build and press RT |
-| Return to Fight | B or Esc | Tap Fight | Release LT |
+| Return to Fight | F from Build or Map. B and Esc also work in Build. | Tap Fight | Release LT |
 | Place a personal marker | M, then 1–3 and click | Tap Map, choose a marker and tap the ground | Y, select with LB / RB, aim and press RT |
 | Spectate / Pause | Left and right arrows while down / Esc | On-screen arrows / Pause | D-pad left and right / Menu |
 
@@ -180,7 +180,7 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | `4` | Wave 1 | **Shotgun** | Wide 7-pellet spread (1 dmg/pellet) at close range. Starts 20, +10/wave, +10 crate (+1 team). |
 | `5` | Wave 3 | **Bazooka** | Rocket explodes for 5 dmg in 6-tile radius; triggers blast walls. Starts 5, +2/wave, +2 crate. |
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
-| `7` / `F` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
+| `7` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
 | Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave and 1 every 10 kills. |
 | Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave. |
