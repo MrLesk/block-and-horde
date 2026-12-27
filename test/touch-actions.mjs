@@ -349,6 +349,10 @@ export async function checkTouchActions(browser) {
     }
 
     await page.evaluate(() => {
+      // Leftover wave 5 zombies can reach the grenade targets on a slow
+      // phone. A first-kill crate hint would mask the aiming hints here.
+      lab.game.w.zombies = [];
+      lab.game.crowd.fill(0);
       Object.assign(lab.game.w, { wave: 16, intermission: 0, spawning: 1, countdown: 99999 });
     });
     await tap('button[data-group="Fight"]');

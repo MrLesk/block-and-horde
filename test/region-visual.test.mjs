@@ -58,7 +58,14 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       if (t === 11) Object.assign(p, { barricades: 0, fortified: 0, spikes: 0, blastWalls: 0, turrets: 0 });
       if (t === 12) p.drum = 0;
       if (t === 13) p.drum = 5;
+      // Armor changes even when health doesn't. Some actors walk back
+      // into view wearing it, so cover both full appearances and updates.
+      if (t === 13) Object.assign(p, { armor: 10, looted: 1 });
+      if (t === 20) p.armor = 2;
+      if (t === 25) p.armor = 0;
+      if (t === 31) Object.assign(p, { armor: 30, looted: 6 });
       if (t === 45 && p.id === 7) {
+        p.armor = 0;
         p.health = 0;
         p.revive = 10;
       }
@@ -105,6 +112,8 @@ test("only the holder receives full inventory, the rest arrive as precise visual
       assert.equal(p.drum, 0);
       assert.deepEqual([p.barricades, p.fortified, p.spikes, p.blastWalls, p.turrets], [0, 0, 0, 0, 0]);
       const full = w.players[p.id - 1];
+      assert.equal(p.looted, 0, "teammates' crate counts stay private");
+      assert.equal(p.armor, full.health ? full.armor : undefined);
       for (const field of ["x", "y", "health", "revive", "walk", "face", "inv", "slot", "gun"])
         assert.equal(p[field], full[field]);
     }

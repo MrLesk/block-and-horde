@@ -83,7 +83,7 @@ function store(c: PageCache, s: Stream, filter?: Mask) {
     if (p.full) include(c.ready, p.page);
     return has(c.ready, p.page);
   });
-  apply(c.pages, patches);
+  apply(c.pages, patches, true);
   c.tick = s.tick;
   c.wave = s.wave;
   c.rest = s.rest;

@@ -10,7 +10,7 @@ import {
   validKnock,
 } from "./charge.ts";
 import { COLOSSUS, canFitGiant } from "./infected.ts";
-import { COLS, ROWS, GRENADE, isLob, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
+import { COLS, ROWS, GRENADE, armorCapacity, isLob, isSlot, isStructure, supplies, variants, type World } from "./game.ts";
 import { MAX_PLAYERS } from "./session.ts";
 
 // Repeated field names dominate the full copy sent on a mid-game join.
@@ -51,6 +51,7 @@ const fields = {
     fuel: 0,
     rounds: 0,
     drum: 0,
+    armor: 0,
     knockback: 0,
   },
   zombies: { id: 0, kind: 0, x: 0, y: 0, from: 0, moved: 0, delay: 0, hp: 0, hit: 0, charge: 0 },
@@ -141,7 +142,7 @@ export function unpackWorld(packed: Snapshot): World | undefined {
       for (let i = 0; i < row.length; i++) {
         const value = row[i],
           name = columns[i];
-        if (value === null && (name === "rapid" || name === "lastBite")) continue;
+        if (value === null && (name === "rapid" || name === "lastBite" || name === "armor")) continue;
         if (!Number.isSafeInteger(value)) return;
         if (name === "charge") {
           if (entity.kind !== COLOSSUS || !value || !validCharge(value, row[2]! + COLS * row[3]!)) return;
@@ -162,6 +163,8 @@ export function unpackWorld(packed: Snapshot): World | undefined {
   if (!result.players.length) return;
   for (const p of result.players) {
     if (p.id < 1 || p.id > 0xffffffff || ids.has(p.id) || !isSlot(p.slot) || !isGun(p.gun)) return;
+    if (p.looted < 0 || p.health < 0 || p.health > 100) return;
+    if (p.armor !== undefined && (!p.looted || p.armor < 0 || p.armor > (p.health ? armorCapacity(p.looted) : 0))) return;
     if (p.lastBite !== undefined && (!p.inv || p.lastBite < 1 || p.lastBite >= charge.damage)) return;
     for (const { stock, capacity } of supplies) if (p[stock] < 0 || p[stock] > capacity) return;
     ids.add(p.id);

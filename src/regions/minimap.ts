@@ -2,6 +2,7 @@ import { COLS, ROWS, HZ, TURRET, type Effect } from "../game.ts";
 import { MAX_PLAYERS } from "../session.ts";
 import type { Reader, Writer } from "./codec.ts";
 import { type Pages, kind, identity, PLAYER, WALL, ZOMBIE } from "./scene.ts";
+import { healthOf } from "./appearance.ts";
 import { pixelTile } from "./state.ts";
 import { contains, type Rect } from "./layout.ts";
 
@@ -60,7 +61,7 @@ export function mapTiles(pages: Pages, recent?: Map<number, Activity>, prior?: M
         case PLAYER: {
           const id = identity(k),
             tile = pixelTile(a[0], a[1]),
-            health = a[5];
+            health = healthOf(a[5]);
           const last = prior?.team.get(id);
           const activity = !health
             ? a[15]

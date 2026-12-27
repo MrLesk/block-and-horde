@@ -146,6 +146,7 @@ test("players racing from both sides of a border win a single crate", () => {
     const w = h.recovered();
     assert.equal(w.players.filter((p) => p.rapid).length, 1);
     for (const p of w.players) assert.equal(p.turrets, Number(!!p.rapid));
+    for (const p of w.players) assert.equal(p.armor, p.rapid ? 10 : undefined);
     for (const p of w.players) assert.equal(p.fortified, p.rapid ? equipment[FORTIFIED].refill : 0);
     assert.deepEqual(
       w.players.map((p) => p.ammo).sort((a, b) => a - b),
@@ -180,6 +181,7 @@ test("a close pass along an area border collects a neighboring crate exactly onc
   assert.equal(w.crates.length, 0);
   assert.equal(w.packs, 1);
   assert.equal(w.players[0].looted, 1);
+  assert.equal(w.players[0].armor, 10);
   assert.equal(h.d.player(w.players[0]), 0);
 });
 
@@ -188,6 +190,8 @@ test("a remote crate claim follows the player without granting the bonus twice",
     const a = fighter(w.players[0], 41, 30);
     a.x += 5;
     a.health = 40;
+    a.looted = 2;
+    a.armor = 4;
     a.ammo = 42;
     a.barricades = a.spikes = a.blastWalls = 0;
     a.fortified = w.players[1].fortified = 2;
@@ -198,6 +202,8 @@ test("a remote crate claim follows the player without granting the bonus twice",
   for (let i = 0; i < 6; i++) {
     const w = h.recovered();
     assert.equal(w.players[0].health, 65);
+    assert.equal(w.players[0].armor, 20);
+    assert.equal(w.players[0].looted, 3);
     const { barricades, fortified, spikes, blastWalls } = w.players[0];
     assert.deepEqual([barricades, fortified, spikes, blastWalls], [6, 4, 1, 1]);
     assert.deepEqual(

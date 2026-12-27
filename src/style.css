@@ -601,21 +601,66 @@ h1 {
   width: 22px;
   height: 22px;
 }
-#you {
+#hud #you {
   left: 22px;
   top: 20px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.vital {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#health,
+#armor-plates {
+  width: min(8vw, 130px);
+  height: 14px;
 }
 #health {
-  width: min(8vw, 130px);
   background: #50303b;
-  height: 14px;
   border: 2px solid #070919;
 }
-#health b {
+#health b,
+#armor-plates b {
   display: block;
   background: linear-gradient(#ff8770 22%, #ed423b 22%, #ed423b 75%, #9c2233 75%);
   height: 100%;
   transition: width 0.12s;
+}
+#armor,
+#watch-armor {
+  color: #81deff;
+}
+#armor-points {
+  min-width: 1.95em;
+}
+#armor-plates,
+#watch-armor {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+#armor-plates span {
+  flex: 1;
+  height: 100%;
+  background: #273b56;
+  border: 2px solid #070919;
+}
+#armor-plates b {
+  background: linear-gradient(#bdf8ff 22%, #50c2ff 22%, #50c2ff 75%, #3064bc 75%);
+}
+#armor-plates span.locked {
+  background: #1d1b2c;
+  border-color: #363047;
+}
+#watch-armor {
+  margin-left: 4px;
+}
+#hud:has(#armor:not([hidden])) #teammates {
+  top: 109px;
 }
 #hud #wave {
   left: 50%;
@@ -1907,12 +1952,17 @@ kbd {
     padding: 5px 8px;
     gap: 6px;
   }
-  #you {
+  #hud #you {
     top: 9px;
     left: max(10px, env(safe-area-inset-left));
+    gap: 1px;
   }
-  #health {
+  #health,
+  #armor-plates {
     display: none;
+  }
+  #hud:has(#armor:not([hidden])) #teammates {
+    top: 73px;
   }
   .big,
   #tally {
@@ -3525,7 +3575,8 @@ html:not(.playing) #hud #minimap-frame {
   }
 }
 @media (min-width: 1200px) and (max-width: 1350px) and (pointer: fine) {
-  html.debug-open #health {
+  html.debug-open #health,
+  html.debug-open #armor-plates {
     width: 52px;
   }
   html.debug-open #hud.build-time #number {

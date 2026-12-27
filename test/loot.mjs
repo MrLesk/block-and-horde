@@ -3,7 +3,7 @@ import { pickTool } from "./pick-tool.mjs";
 import { tileAt } from "./build-rows.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { Game, COLS, CX, CY, CRATE_TICKS, RAPID_TICKS, FORTIFIED, equipment } from "../src/game.ts";
+import { Game, COLS, CX, CY, S, GRENADE, CRATE_TICKS, RAPID_TICKS, FORTIFIED, equipment } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: true });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -102,6 +102,8 @@ try {
   await phone.mouse.up();
   await hint(phone, "gold crates");
   assert.match(await phone.textContent("#hint"), /defenses/);
+  assert.match(await phone.textContent("#hint"), /armor/);
+  assert.equal(await phone.locator("#armor").isVisible(), false);
   assert.ok(
     await phone.evaluate(() => {
       const { arena, game } = lab;
@@ -124,6 +126,9 @@ try {
   await phone.waitForFunction(() => lab.game.w.players[0].rapid > 0);
   await phone.mouse.up();
   await hint(phone, "Rapid fire");
+  assert.match(await phone.textContent("#hint"), /2 crates/);
+  assert.equal(await phone.getByRole("meter", { name: "Armor" }).getAttribute("aria-valuenow"), "10");
+  assert.equal(await phone.textContent("#armor-points"), "10/10");
   assert.equal((await world(phone)).crates.length, 0);
   assert.ok(before + 32 > 60);
   assert.equal((await world(phone)).players[0].ammo, 60);
@@ -143,8 +148,49 @@ try {
   await click(phone, "pause");
   await click(phone, "restart");
   assert.equal((await world(phone)).friendlyFire, false);
+  assert.equal(await phone.locator("#armor").isVisible(), false);
+  assert.equal((await world(phone)).players[0].armor, undefined);
   await phone.close();
   console.log("Phone aim, crate marker, movement, ammo, mid-wave fortified walls and rapid fire passed");
+
+  // Walk the east road through all three upgrades. A point-blank
+  // grenade with friendly fire on takes exactly the final 30 points.
+  const runner = await open(false);
+  const trail = new Game([1], 27).w;
+  Object.assign(trail, { wave: 1, spawning: 1, countdown: 9999, friendlyFire: true });
+  const startAt = trail.players[0];
+  startAt.inv = 0;
+  for (let i = 0; i < 6; i++)
+    trail.crates.push({ x: startAt.x + (2 + 4 * i) * S, y: startAt.y, end: CRATE_TICKS });
+  await runner.evaluate((w) => lab.launch(w), trail);
+  const meter = runner.getByRole("meter", { name: "Armor" });
+  await runner.keyboard.down("KeyD");
+  for (const n of [10, 20, 30])
+    await runner.waitForFunction((n) => document.querySelector("#armor-points").textContent === n + "/" + n, n);
+  await runner.keyboard.up("KeyD");
+  assert.equal(await meter.getAttribute("aria-valuemax"), "30");
+  assert.equal(await runner.locator("#armor-plates span:not(.locked)").count(), 3);
+  assert.doesNotMatch(await runner.textContent("#hint"), /crate/i);
+  await runner.evaluate((kind) => {
+    const { tick, grenades, players } = lab.game.w;
+    const { id, x, y } = players[0];
+    grenades.push({ kind, who: id, x, y, tx: x, ty: y, end: tick + 1 });
+  }, GRENADE);
+  await runner.waitForFunction(() => document.querySelector("#armor-points").textContent === "0/30");
+  assert.equal(await meter.getAttribute("aria-valuenow"), "0");
+  assert.equal(await runner.textContent("#hp"), "100");
+  assert.ok(await runner.evaluate(() => lab.arena.labels.some((a) => a.msg === "Armor broken!")));
+  await runner.evaluate(({ step, life }) => {
+    const { players, crates, tick } = lab.game.w;
+    const { x, y } = players[0];
+    crates.push({ x: x + step, y, end: tick + life });
+  }, { step: 2 * S, life: CRATE_TICKS });
+  await runner.keyboard.down("KeyD");
+  await runner.waitForFunction(() => document.querySelector("#armor-points").textContent === "30/30");
+  await runner.keyboard.up("KeyD");
+  assert.ok(await runner.evaluate(() => lab.arena.labels.some((a) => a.msg === "Armor repaired")));
+  await runner.close();
+  console.log("Desktop armor upgrades, absorption, break and full repair passed");
 
   const host = await open(false);
   await click(host, "coop");
@@ -187,6 +233,9 @@ try {
   await guest.keyboard.up("KeyS");
   await guest.keyboard.up("Space");
   await hint(guest, "Rapid fire");
+  assert.equal(await guest.textContent("#armor-points"), "10/10");
+  assert.equal(await guest.locator("#armor-plates span:not(.locked)").count(), 1);
+  assert.equal(await host.locator("#armor").isVisible(), false);
   await click(host, "pause");
   await ready(guest);
   const collected = await saved(host, 2);
@@ -221,6 +270,8 @@ try {
     "team ammo cannot exceed the limit",
   );
   const collector = collected.players.find((p) => p.id === 2);
+  assert.equal(collector.armor, 10);
+  assert.equal(collected.players[0].armor, undefined);
   const boost = collector.rapid;
   assert.ok(boost > 0 && boost <= RAPID_TICKS);
   assert.equal(collector.fortified, guestWalls);
@@ -253,6 +304,8 @@ try {
   );
   const afterJoin = await saved(later, 3);
   assert.equal(afterJoin.players.find((p) => p.id === 2).rapid, boost);
+  assert.equal(afterJoin.players.find((p) => p.id === 3).armor, undefined);
+  assert.equal((await world(later)).players.find((p) => p.id === 2)?.armor, 10);
   assert.equal(afterJoin.players.find((p) => p.id === 3).ammo, 60, "joining does not replay old bonuses");
   assert.deepEqual(afterJoin.players.map((p) => p.turrets), [0, 1, 0]);
   assert.equal((await world(later)).players.find((p) => p.id === 2)?.rapid, undefined);
@@ -266,6 +319,7 @@ try {
   const recovered = (await world(guest)).players.find((p) => p.id === 2);
   assert.equal(recovered.rapid, boost);
   assert.equal(recovered.grenades, 6, "limit survives takeover");
+  assert.equal(recovered.armor, 10, "armor survives the original host leaving");
   assert.equal(recovered.fortified, guestWalls, "one refill after takeover");
   assert.equal(recovered.turrets, 1, "the only turret stays with the collector after takeover");
   assert.equal(await toggle(leader).getAttribute("aria-checked"), "true");
@@ -278,6 +332,7 @@ try {
   await guest.keyboard.down("Space");
   await guest.waitForFunction(() => lab.game.w.players.find((p) => p.id === 2).rapid === 0);
   await guest.keyboard.up("Space");
+  assert.equal(await guest.locator("#armor").isVisible(), true, "armor outlasts rapid fire");
   await click(leader, "pause");
   await ready(other);
   assert.deepEqual(await saved(other, 2), await saved(leader, 2));

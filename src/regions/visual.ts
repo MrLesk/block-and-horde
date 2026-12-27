@@ -22,7 +22,7 @@ import {
   ROCKET,
   TOSS,
 } from "./scene.ts";
-import { walk, stride, pose, readActor, writeActor, allowedSlots } from "./appearance.ts";
+import { walk, stride, pose, readActor, writeActor, allowedSlots, validVitals } from "./appearance.ts";
 import { SPECTATE_TICKS } from "./spectate.ts";
 import { MAX_REGIONS } from "./layout.ts";
 import { readMap, writeMap, type MapTiles } from "./minimap.ts";
@@ -60,7 +60,7 @@ function writeChange(out: Writer, a: number[], b: number[]) {
     (Number(a[15] !== b[15]) << 3);
   if (flags) {
     out.byte(STATUS).byte(flags);
-    if (flags & 1) out.byte(b[5]);
+    if (flags & 1) out.uint(b[5]);
     if (flags & 2) out.int(b[6] - a[6]);
     if (flags & 4) out.byte(b[8] * 16 + b[9]);
     if (flags & 8) out.byte(b[15]);
@@ -84,7 +84,7 @@ function advance(r: Reader, a: number[], n: number) {
   if (n === STATUS) {
     const flags = r.byte();
     if (!flags || flags > 15) throw Error("Invalid actor fields");
-    if (flags & 1) a[5] = r.byte();
+    if (flags & 1) a[5] = r.uint();
     if (flags & 2) a[6] += r.int();
     if (flags & 4) {
       const slots = r.byte();
@@ -92,7 +92,7 @@ function advance(r: Reader, a: number[], n: number) {
       a[9] = slots & 15;
     }
     if (flags & 8) a[15] = r.byte();
-    if (a[5] > 100 || !Number.isSafeInteger(a[6]) || !allowedSlots(a[8], a[9])) throw Error("Invalid actor");
+    if (!validVitals(a[5]) || !Number.isSafeInteger(a[6]) || !allowedSlots(a[8], a[9])) throw Error("Invalid actor");
     n = r.byte();
     if (n === STILL) return;
     if (n > POSE) throw Error("Invalid status movement");

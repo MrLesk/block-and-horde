@@ -17,6 +17,7 @@ import {
   S,
   grid,
   rocketPoint,
+  armorCapacity,
   equipment,
   supplies,
   startingStock,
@@ -52,7 +53,7 @@ import { MAX_PLAYERS } from "../session.ts";
 import { Reader, Writer, diff, readRows, type Rows, type RowTemplate } from "./codec.ts";
 import { tile, pixelTile, tileCenter, type Data } from "./state.ts";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Rect } from "./layout.ts";
-import { readActor, writeActor, stride, walk } from "./appearance.ts";
+import { readActor, writeActor, stride, walk, vitals, healthOf, armorOf, validVitals } from "./appearance.ts";
 
 // Visibility uses fixed 7 x 6 tile pages. Changing authority boundaries
 // doesn't change page addresses or the way the camera selects them.
@@ -104,7 +105,7 @@ export function playerRow(p: Player, t: number, sample = -1, generation = 0, w?:
     p.walk,
     sample,
     p.face,
-    p.health,
+    vitals(p),
     timer(t, p.inv, !p.health || w?.wave === 0),
     p.cool,
     p.slot,
@@ -197,7 +198,7 @@ const stockColumn = {
 const lengths = [PLAYER_FIELDS, 7, 5, 1, 7, 7];
 // The same player can throw hand grenades while launcher rounds are airborne.
 const tossLimit = MAX_PLAYERS * (equipment[GRENADE].capacity + equipment[LAUNCHER].capacity);
-export function valid(k: number, a: number[]) {
+export function valid(k: number, a: number[], publicView = false) {
   const type = kind(k),
     id = identity(k);
   const size =
@@ -217,8 +218,7 @@ export function valid(k: number, a: number[]) {
       a[1] >= H ||
       a[3] < -1 ||
       a[3] > 65535 ||
-      a[5] < 0 ||
-      a[5] > 100 ||
+      !validVitals(a[5], publicView ? undefined : armorCapacity(a[22])) ||
       !isSlot(a[8]) ||
       !isSlot(a[9]) ||
       isStructure(a[9]) ||
@@ -272,7 +272,7 @@ export function player(id: number, a: number[], tick: number): Player {
     y: a[1],
     walk: a[2],
     face: a[4],
-    health: a[5],
+    health: healthOf(a[5]),
     inv: timeLeft(tick, a[6]),
     cool: a[7],
     slot: a[8] as Slot,
@@ -296,6 +296,9 @@ export function player(id: number, a: number[], tick: number): Player {
     turrets: a[28],
     drum: a[29],
   };
+  const armor = armorOf(a[5]);
+  if (armor >= 0) p.armor = armor;
+  else if (!p.health && p.looted) p.armor = 0;
   if (a[CAMERA_FIELDS]) p.lastBite = a[CAMERA_FIELDS];
   if (a[PLAYER_FIELDS]) p.knockback = readKnock(a[PLAYER_FIELDS]);
   if (a[17] !== -1) p.rapid = timeLeft(tick, a[17]);
@@ -540,11 +543,13 @@ export function snapshot(pages: Pages, p: number): Patch {
   diff(out, pages.get(p), undefined, initial);
   return { page: p, full: true, data: out.done() };
 }
-export function apply(pages: Pages, patches: Patch[]) {
+// A public appearance never includes the crate count that sets the private limit.
+const validAppearance = (k: number, a: number[]) => valid(k, a, true);
+export function apply(pages: Pages, patches: Patch[], publicView = false) {
   for (const patch of patches) {
     if (patch.full) pages.delete(patch.page);
     const rows = rowsFor(pages, patch.page);
-    readRows(patch.data, rows, valid, false, initial);
+    readRows(patch.data, rows, publicView ? validAppearance : valid, false, initial);
     if (!rows.size) pages.delete(patch.page);
     if (rows.size > MAX_PLAYERS * 6 + COLS * ROWS) throw Error("Overfull page");
   }
@@ -579,6 +584,9 @@ const EXTENDED = 15;
 // extended coordinates. A wall slam only needs the impacted tile.
 const SLAM = names.indexOf("hit") * 16 + 7;
 const CHARGE = names.indexOf("kill") * 16 + 7;
+// Pickups and player hits never carry a blast origin. Reuse that flag
+// for a one-byte armor cue without changing ordinary events.
+const armorCues = ["upgrade", "repair", "block", "depleted", "break"] as const;
 export function writeEvent(w: Writer, e: Effect) {
   if (e.type === "windup" || e.type === "crash") {
     // Giant centers are grid intersections, not tile centers.
@@ -646,7 +654,7 @@ export function writeEvent(w: Writer, e: Effect) {
   // draws a tentacle. One without an origin lifts the player instead.
   const special =
     e.type === "ouch" || e.type === "down" ? e.kind === (e.tx === undefined ? COLOSSUS : LASHER) : !!e.pellet;
-  const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!e.burst << 2) | (+special << 3);
+  const flags = Number(e.tx !== undefined) | (+!!e.msg << 1) | (+!!(e.burst || e.armor) << 2) | (+special << 3);
   w.byte(tag + flags)
     .int(Math.round(e.x))
     .int(Math.round(e.y))
@@ -656,6 +664,7 @@ export function writeEvent(w: Writer, e: Effect) {
   if (e.type === "kill" || e.type === "hit") w.byte(e.kind!);
   if (e.type === "burst") w.byte(e.radius!);
   if (flags & 2) w.text(e.msg!);
+  if (e.armor) w.byte(armorCues.indexOf(e.armor));
   if (e.burst) w.int(e.burst.tx).int(e.burst.ty);
 }
 export function readEvent(r: Reader) {
@@ -724,7 +733,13 @@ export function readEvent(r: Reader) {
   }
   if (type === "burst") event.radius = r.byte();
   if (flags & 2) event.msg = r.text(200);
-  if (flags & 4) event.burst = { who, tx: r.int(), ty: r.int() };
+  if (flags & 4) {
+    if (type === "pickup" || type === "ouch" || type === "down") {
+      const code = r.byte();
+      if (code >= armorCues.length || (code < 2) !== (type === "pickup")) throw Error("Invalid armor cue");
+      event.armor = armorCues[code];
+    } else event.burst = { who, tx: r.int(), ty: r.int() };
+  }
   if (flags & 8) {
     if (type === "ouch" || type === "down") event.kind = event.tx === undefined ? COLOSSUS : LASHER;
     else event.pellet = true;

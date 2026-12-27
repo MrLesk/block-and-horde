@@ -4,6 +4,9 @@ import { og } from "@opengamehq/sdk";
 import { marque, decorate, embers, icon } from "./art.ts";
 import {
   Game,
+  ARMOR_CRATES,
+  ARMOR_PLATE,
+  armorLevel,
   BAZOOKA,
   CRATE_TICKS,
   FLAMETHROWER,
@@ -371,6 +374,8 @@ function spectator(w: World, me: Player) {
   setText("watch-title", target ? "Watching" : "You're down");
   setText("watch-name", target ? labelFor(target.id) : "Waiting for a teammate");
   setText("watch-hp", target?.health ?? "");
+  el("watch-armor").hidden = !target?.armor;
+  setText("watch-points", target?.armor ?? "");
   el("watch-return").classList.toggle("reviving", !!me.revive);
   setText("watch-return", revive || "Back next wave or when revived");
   return target;
@@ -661,9 +666,14 @@ function how() {
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
       "<p>Tougher zombies drop gold crates more often. Move close to one within " +
       CRATE_TICKS / HZ +
-      " seconds for health, ammo, defenses and " +
+      " seconds for armor, health, ammo, defenses and " +
       RAPID_TICKS / HZ +
       " seconds of rapid fire. Teammates get a little ammo too. Quick kills earn extra drops.</p>" +
+      "<p><strong>Armor</strong> takes damage before health. Your first gold crate equips a vest. " +
+      "Every crate you collect repairs it. Your level lasts until the end of the match.</p>" +
+      ARMOR_CRATES.map((count, i) =>
+        line(count + (count === 1 ? " crate" : " crates"), "Level " + (i + 1) + " · " + (i + 1) * ARMOR_PLATE + " armor"),
+      ).join("") +
       "<p>Follow the pink arrow to revive a teammate. The host can switch on friendly fire in Pause. Teammates can then hit each other, and explosions can damage you and your walls.</p>" +
       "<hr><p>Clear waves to unlock gear for the whole team. A new run resets your gear.</p>" +
       equipment
@@ -1808,6 +1818,8 @@ function effects(was: number, ack?: number) {
     const focus = watching && e.type === "fire" ? watching : myId;
     if ((e.who !== focus || e.gun === TURRET) && e.type !== "wave" && !arena.visible(e)) continue;
     arena.impact(e, focus);
+    // Let the pickup or hit text take the space above the player.
+    if (e.who === myId && e.armor) noticeUntil = 0;
     if (
       e.who === focus ||
       e.type === "wave" ||
@@ -1826,8 +1838,8 @@ function effects(was: number, ack?: number) {
     sawCrate = true;
     hint(
       controls.touch
-        ? "Grab gold crates\nfor ammo and defenses"
-        : "Move near gold crates for health, ammo, defenses and rapid fire",
+        ? "Grab gold crates\nfor armor and defenses"
+        : "Move near gold crates for armor, health, ammo, defenses and rapid fire",
       4000,
     );
   }
@@ -1879,6 +1891,40 @@ function clock() {
 }
 function setText(id: string, text: string | number) {
   if (el(id).textContent !== String(text)) el(id).textContent = String(text);
+}
+const armorMeter = el("armor");
+const armorPlates = ARMOR_CRATES.map(() => {
+  const plate = document.createElement("span");
+  plate.append(document.createElement("b"));
+  el("armor-plates").append(plate);
+  return plate;
+});
+function showArmor(p: Player) {
+  if (!p.health || p.armor === undefined) {
+    if (!armorMeter.hidden) armorMeter.hidden = true;
+    return;
+  }
+  const level = armorLevel(p.looted);
+  const capacity = level * ARMOR_PLATE;
+  const points = p.armor + "/" + capacity;
+  if (!armorMeter.hidden && el("armor-points").textContent === points) return;
+  armorMeter.hidden = false;
+  setText("armor-points", points);
+  armorMeter.setAttribute("aria-valuenow", String(p.armor));
+  armorMeter.setAttribute("aria-valuemax", String(capacity));
+  armorMeter.setAttribute("aria-valuetext", `Level ${level}, ${p.armor} of ${capacity} armor`);
+  for (const [i, plate] of armorPlates.entries()) {
+    plate.classList.toggle("locked", i >= level);
+    const fill = Math.max(0, Math.min(1, p.armor / ARMOR_PLATE - i));
+    (plate.firstElementChild as HTMLElement).style.width = fill * 100 + "%";
+  }
+}
+function crateHint(p: Player, touch: boolean) {
+  const rapid = "Rapid fire  ·  " + Math.ceil(p.rapid! / HZ) + "s";
+  const next = ARMOR_CRATES[armorLevel(p.looted)];
+  if (!next) return rapid;
+  const left = next - p.looted;
+  return rapid + (touch ? "\n" : "   /   ") + "Armor up in " + left + (left === 1 ? " crate" : " crates");
 }
 function removalReason(plan: Plan) {
   if (plan.existing?.hp === equipment[plan.kind].hp) return "Supply full";
@@ -1969,6 +2015,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
       : undefined;
   supply(player, repair, plan?.recover === false);
   setText("hp", player.health || "Down");
+  showArmor(player);
   setText("kills", w.kills);
   el("friendly-badge").hidden = !w.friendlyFire;
   const pct = player.health + "%";
@@ -2034,7 +2081,7 @@ function hud(w: World, now: number, aimY = 0, plan?: Plan) {
     setText(
       "hint",
       player.rapid
-        ? "Rapid fire  ·  " + Math.ceil(player.rapid / HZ) + "s"
+        ? crateHint(player, touch)
         : controls.build
           ? buildHint(player)
           : opening

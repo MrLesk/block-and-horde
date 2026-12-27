@@ -170,7 +170,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked walls and five seconds of rapid fire. After wave eight, the winner also gets one turret. Everyone else gets a few rounds. Each supply stops at its carry limit. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, one wave’s refill of unlocked walls and five seconds of rapid fire. The first crate you collect gives you 10 armor. The third raises your limit to 20 and the sixth to 30. Each crate refills your armor. After wave eight, the winner also gets one turret. Everyone else gets a few rounds. Each supply stops at its carry limit. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -223,7 +223,7 @@ You head west with 77 health. Your screen scrolls past the barricade. Two browse
 
 Sometimes a third area owner supplies the camera view. In that case the east tells it, “P10 is heading west.” The west later confirms, “I have P10.” This is **membership gossip**. Only the browsers handling that move need the news. Each crossing has a number, so an old message can’t send you back to the wrong side.
 
-The transfer includes health, supplies and the last control the east used. The west can hold new controls while the transfer is in flight. In the replay, P10 is between owners at step 26 and in the west at 28. Recover either step and you get exactly one P10 with all 77 health.
+The transfer includes health, armor, your crate count, supplies and the last control the east used. The west can hold new controls while the transfer is in flight. In the replay, P10 is between owners at step 26 and in the west at 28. Recover either step and you get exactly one P10 with all 77 health.
 
 ### How does it feel immediate?
 
@@ -348,4 +348,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 36 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 37 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

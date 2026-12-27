@@ -11,7 +11,7 @@ function examples() {
   const g = new Game([1, 2], 44);
   g.w.wave = 7;
   g.startWave();
-  const p = { ...g.w.players[1], rapid: 0, inv: 10, lastBite: 10 },
+  const p = { ...g.w.players[1], rapid: 0, inv: 10, lastBite: 10, looted: 5, armor: 10 },
     z = { ...g.w.zombies.at(-1), moved: -4 };
   const cell = grid(p.x) + COLS * grid(p.y);
   const x = coord(42),
@@ -197,8 +197,13 @@ test("frequent camera events keep their exact pixels, source and kind in both fo
     const bite = { type, who: 2, x: coord(43), y: coord(30), tx: coord(40), ty: coord(30) };
     check(bite, 10);
     check({ ...bite, kind: LASHER }, 10);
+    check({ ...bite, kind: LASHER, armor: "break" }, 11);
     check({ type, who: 2, x: coord(43), y: coord(30), kind: COLOSSUS }, 6);
   }
+  for (const armor of ["block", "depleted"])
+    check({ type: "ouch", who: 2, x: coord(3), y: coord(5), armor });
+  for (const armor of ["upgrade", "repair"])
+    check({ type: "pickup", who: 2, x: coord(3), y: coord(5), armor, msg: "+Ammo" });
   check({ type: "windup", x: 492, y: 372 }, 3);
   check({ type: "crash", x: 504, y: 372 }, 3);
   check({ type: "slam", x: coord(42), y: coord(35) }, 3);

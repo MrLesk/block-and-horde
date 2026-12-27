@@ -47,6 +47,12 @@ const equipmentArt: Record<string, string> = {
     <path fill="#fff3ac" d="M13 14h5v1h-5z"/>
     <path fill="#ff613b" d="M20 6h1v3h-1zM27 9h1v1h-1z"/>
   </g>`,
+  armor: `<path fill="#438ac4" d="M6 0h4v1h3v1h2v7h-1v2h-1v1h-1v1h-1v1H9v1H7v-1H5v-1H4v-1H3v-1H2V9H1V2h2V1h3z"/>
+    <path fill="#92eeff" d="M6 0h4v1h3v1h2v2h-2V3h-3V2H6v1H3v6H2V8H1V2h2V1h3z"/>
+    <path fill="#1e497c" d="M6 2h4v1h3v6h-1v2h-2v1H9v1H7v-1H6v-1H4V9H3V3h3z"/>
+    <path fill="#55c8ff" d="M6 4h2v7H7v-1H6V9H5V5h1z"/>
+    <path fill="#3281d3" d="M8 4h2v1h1v4h-1v1H9v1H8z"/>
+    <path fill="#edfdff" d="M6 0h4v1H6zM3 1h2v1H3zM1 2h2v2H1z"/>`,
   sniper: `<g transform="scale(.5)">
     <path fill="#100f1c" d="M0 14h6v1h2v-3H6V7h4v1h2V6h3v2h1V6h5v7h-3v1h9v-1h5v6h-5v-1h-6v2h-4v4h-5v-4h-1v2h-1v2H6v-3h1v-1H5v1H4v2H0z"/>
     <path fill="#7551a7" d="M1 15h4v1h5v3H8v-1H5v1H3v2H1zM8 19h2v2H9v2H7v-2h1zM15 16h5v3h-5z"/>

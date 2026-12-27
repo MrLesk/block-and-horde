@@ -14,12 +14,14 @@ import {
 } from "./sprite-layout.ts";
 import { roleSprite, type Role } from "./roles.ts";
 import {
+  ARMOR_PLATE,
   BUILD_RANGE,
   gore,
   COLS,
   Game,
   H,
   HZ,
+  MAX_ARMOR,
   REVIVE_TICKS,
   S,
   W,
@@ -451,7 +453,18 @@ export class Arena {
     const now = performance.now(),
       { x, y, type } = e;
     if (type === "pickup") {
-      if (e.who === own) this.labels.push({ x, y: y - 16, msg: e.msg!, start: now, color: "#fff293" });
+      if (e.who !== own) return;
+      // On the smallest phones the map sits lower, beside the floating text.
+      const center = this.viewWidth <= 370 ? Math.min(x, this.x + Math.round(this.canvas.width * 0.44)) : x;
+      if (e.msg) this.labels.push({ x: center, y: y - 16, msg: e.msg, start: now, color: "#fff293" });
+      if (e.armor)
+        this.labels.push({
+          x: center,
+          y: y - (e.msg ? 28 : 16),
+          start: now,
+          color: "#89eaff",
+          msg: e.armor === "upgrade" ? "+" + ARMOR_PLATE + " max armor" : "Armor repaired",
+        });
       return;
     }
     if (type === "ouch" && e.kind === COLOSSUS && e.who && !this.reduced) this.airborne.set(e.who, now);
@@ -514,10 +527,21 @@ export class Arena {
       const tip = barrel(e.gun!, bearing(dx, dy), dx / len, dy / len, len);
       return this.tracer(e, own, x + tip.x, y - 8 + tip.y, now);
     }
+    const blocked = e.armor === "block" || e.armor === "depleted";
     const blood = type === "kill" || type === "hit" || type === "ouch" || type === "down";
     if ((type === "ouch" || type === "down") && e.who === own) {
-      this.flash = now + 350;
-      this.shake = now + 115;
+      if (e.armor && type !== "down")
+        this.labels.push({
+          x,
+          y: y - 16,
+          start: now,
+          color: "#89eaff",
+          msg: e.armor === "block" ? "Blocked" : "Armor broken!",
+        });
+      if (!blocked) {
+        this.flash = now + 350;
+        this.shake = now + 115;
+      }
     }
     if (type === "kill" || type === "break") {
       const stamp = blood ? (x * 7 + y * 13 + (x >> 3)) & 7 : 8 + ((x + y) & 1);
@@ -556,7 +580,11 @@ export class Arena {
     }
     if (type === "slam" && this.visible(e)) this.shake = now + 95;
     if (!blood && !["place", "remove", "break", "repair", "slam"].includes(type)) return;
-    const colors = blood ? ["#ec4d34", "#af1e2d", "#711933", "#ff9255"] : ["#ffc969", "#ed9852", "#9d5234"];
+    const colors = blocked
+      ? ["#aefaff", "#50c2ff", "#3587ee", "#ffffff"]
+      : blood
+        ? ["#ec4d34", "#af1e2d", "#711933", "#ff9255"]
+        : ["#ffc969", "#ed9852", "#9d5234"];
     for (
       let i = 0;
       i < (e.burst ? 3 : type === "kill" || type === "break" || type === "slam" ? 12 : 5);
@@ -1056,9 +1084,13 @@ export class Arena {
         else {
           tags.push({ id: p.id, x, y, color: marker, badge, role: roleFor?.(p.id) });
           c.fillStyle = ink;
-          c.fillRect(x - 8, y + 5, 16, 3);
+          c.fillRect(x - 8, y + 5, 16, p.armor ? 5 : 3);
           c.fillStyle = marker;
           c.fillRect(x - 7, y + 6, Math.round(p.health * 0.14), 1);
+          if (p.armor) {
+            c.fillStyle = "#70dcff";
+            c.fillRect(x - 7, y + 8, Math.ceil((p.armor * 14) / MAX_ARMOR), 1);
+          }
         }
       }
     }

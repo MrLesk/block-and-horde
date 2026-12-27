@@ -1,4 +1,4 @@
-import { W, H, isSlot, isStructure, GRENADE } from "../game.ts";
+import { W, H, isSlot, isStructure, GRENADE, MAX_ARMOR, type Player } from "../game.ts";
 import type { Reader, Writer } from "./codec.ts";
 
 // Encode a straight walk of 1..7 steps, including blocked movement on
@@ -60,12 +60,30 @@ export function walk(a: number[], n: number) {
 }
 
 export const pose = (p: number[]) => p[2] + (p[4] < 0 ? 32 : 0);
+// Keep health and armor in one field so a hit changes one value. A zero
+// still means down. Unarmored players still take one byte. While alive,
+// distinguish a broken vest from a fresh spawn for cross-border rescues.
+const HP_RANGE = 128;
+export function vitals(p: Player) {
+  if (!Number.isSafeInteger(p.health) || p.health < 0 || p.health > 100) return -1;
+  if (p.armor === undefined) return p.health;
+  if (!Number.isSafeInteger(p.armor) || p.armor < 0 || (!p.health && p.armor)) return -1;
+  return p.health ? p.health + HP_RANGE * (p.armor + 1) : 0;
+}
+export const healthOf = (value: number) => value % HP_RANGE;
+export const armorOf = (value: number) => Math.floor(value / HP_RANGE) - 1;
+export function validVitals(value: number, limit = MAX_ARMOR) {
+  if (value === 0) return true;
+  const hp = healthOf(value);
+  const armor = armorOf(value);
+  return hp > 0 && hp <= 100 && (armor < 0 || (limit > 0 && armor <= limit));
+}
 export function writeActor(out: Writer, p: number[]) {
   out
     .uint(p[0])
     .uint(p[1])
     .byte(pose(p))
-    .byte(p[5])
+    .uint(p[5])
     .int(p[6])
     .byte(p[8] * 16 + p[9])
     .byte(p[15]);
@@ -86,13 +104,13 @@ export function readActor(r: Reader, fields: number) {
   const x = r.uint(W - 1),
     y = r.uint(H - 1),
     f = r.byte(),
-    hp = r.byte(),
+    hp = r.uint(),
     inv = r.int(),
     slots = r.byte(),
     revive = r.byte();
   const slot = slots >> 4,
     gun = slots & 15;
-  if ((f & 31) > 23 || f >= 64 || hp > 100 || !allowedSlots(slot, gun)) throw Error("Invalid actor");
+  if ((f & 31) > 23 || f >= 64 || !validVitals(hp) || !allowedSlots(slot, gun)) throw Error("Invalid actor");
   const row = publicActor(fields);
   row[0] = x;
   row[1] = y;

@@ -26,13 +26,14 @@ type Bite = {
   ty: number;
   dx: number;
   dy: number;
+  blocked: boolean;
   zombie?: number;
   kind?: number;
 };
 
 // Three tapered cuts in the same whole-pixel grid as the character art.
 // Paint each phase once, including its outline against bright backgrounds.
-function swipe(frame: number) {
+function swipe(frame: number, blocked: boolean) {
   const c = surface(17, 17);
   for (const k of [-1, 0, 1]) {
     const start = Math.max(0, (frame - 2) * 3) + Math.abs(k);
@@ -41,12 +42,12 @@ function swipe(frame: number) {
       const x = 3 + Math.round(i + (i * (10 - i)) / 16) + k * 2;
       const y = 2 + i - k * 2;
       const thin = i === start || i === end;
-      c.fillStyle = "#68132f";
+      c.fillStyle = blocked ? "#173664" : "#68132f";
       c.fillRect(x - 1, y + 1, 2, 1);
-      c.fillStyle = "#ff3a27";
+      c.fillStyle = blocked ? "#3eaeff" : "#ff3a27";
       c.fillRect(x, y, thin ? 1 : 2, 1);
       if (!thin) {
-        c.fillStyle = frame < 3 ? "#fff6be" : "#ff9f45";
+        c.fillStyle = blocked ? "#d5fcff" : frame < 3 ? "#fff6be" : "#ff9f45";
         c.fillRect(x + 1, y, 1, 1);
       }
     }
@@ -54,6 +55,7 @@ function swipe(frame: number) {
   return c.canvas;
 }
 const swipes: HTMLCanvasElement[] = new Array(5);
+const blocks: HTMLCanvasElement[] = new Array(5);
 
 // Keep the tentacle above the barricade and snap the curve to the
 // same pixel grid as the Lasher. The light tip marks the actual hit.
@@ -124,6 +126,7 @@ export class Bites {
       ty: e.y,
       dx: dx / length,
       dy: dy / length,
+      blocked: e.armor === "block" || e.armor === "depleted",
       who: e.who,
       kind: e.kind,
       start: now,
@@ -169,7 +172,8 @@ export class Bites {
       c.translate(Math.round(x - hit.dx * offset), Math.round(y - 7 - hit.dy * offset));
       c.scale(hit.dx < 0 ? -1 : 1, hit.dy < -0.5 ? -1 : 1);
       if (frame >= 3) c.globalAlpha = 0.75;
-      c.drawImage((swipes[frame] ??= swipe(frame)), -8, -8);
+      const cuts = hit.blocked ? blocks : swipes;
+      c.drawImage((cuts[frame] ??= swipe(frame, hit.blocked)), -8, -8);
       c.restore();
     }
   }

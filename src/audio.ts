@@ -301,6 +301,14 @@ export function effect(e: Effect, own: number) {
       break;
     case "ouch":
     case "down":
+      if (e.armor) {
+        // A short metal tap. Add a crack on the last point and keep the
+        // ordinary injury sound only when some damage reaches health.
+        tone(2150, 1120, 0.09, 0.13 * strength, "triangle");
+        tone(5300, 800, 0.08, 0.27 * strength, "noise");
+        if (e.armor !== "block") tone(1900, 145, 0.14, 0.32 * strength, "noise", 0.055);
+        if (e.armor === "block" || e.armor === "depleted") break;
+      }
       if (e.tx !== undefined) tone(120, 1480, 0.14, 0.28 * strength, "noise");
       tone(160, 42, 0.35, 0.15 * strength, "sawtooth");
       tone(480, 70, 0.21, 0.6 * strength, "noise");

@@ -36,7 +36,11 @@
   <div id="hud" hidden>
     <div id="you" class="plate">
       <span id="your-role"></span>
-      <span class="big"><i data-icon="heart"></i><span id="hp"></span></span><div id="health"><b></b></div>
+      <div class="vital"><span class="big"><i data-icon="heart"></i><span id="hp"></span></span><div id="health"><b></b></div></div>
+      <div class="vital" id="armor" role="meter" aria-label="Armor" aria-valuemin="0" hidden>
+        <span class="big"><i data-icon="armor"></i><span id="armor-points"></span></span>
+        <div id="armor-plates" aria-hidden="true"></div>
+      </div>
     </div>
     <div id="wave" class="plate"><div id="number"></div><div class="sub" id="left"></div><span id="friendly-badge" hidden>Friendly fire</span></div>
     <div class="plate" id="tally"><i data-icon="skull"></i><span id="kills"></span></div>
@@ -72,7 +76,7 @@
       <button id="watch-prev" class="square" data-act="watch-prev" aria-keyshortcuts="ArrowLeft" aria-label="Previous teammate" title="Previous teammate (←)" hidden><i data-icon="play"></i></button>
       <div class="watch-info">
         <div id="watch-title">Watching</div>
-        <div class="watch-player"><bdi id="watch-name" aria-live="polite"></bdi><span id="watch-health"><i data-icon="heart"></i><span id="watch-hp"></span></span></div>
+        <div class="watch-player"><bdi id="watch-name" aria-live="polite"></bdi><span id="watch-health"><i data-icon="heart"></i><span id="watch-hp"></span><span id="watch-armor" hidden><i data-icon="armor"></i><span id="watch-points"></span></span></span></div>
         <div id="watch-return"></div>
       </div>
       <button id="watch-next" class="square" data-act="watch-next" aria-keyshortcuts="ArrowRight" aria-label="Next teammate" title="Next teammate (→)" hidden><i data-icon="play"></i></button>

@@ -26,6 +26,8 @@ The same rules drive one area and many. A neighbor’s copy helps with collision
 
 Shots fly over barricades. A blast carries the friendly fire setting from the moment it went off. Each area applies that rule to its own walls and players. A dying Bloater can hurt players within three tiles even with friendly fire off.
 
+Each gold crate refills the collector’s armor. The first, third and sixth personal pickups raise the limit to 10, 20 and 30 points. Armor absorbs damage before health. The player carries the current points and crate count across area boundaries.
+
 After wave eight, each gold crate gives its collector one turret. Players can carry up to two and place them behind barricades. The area that owns a turret picks the nearest visible zombie within eight tiles. The zombie’s area applies the hit and credits the builder for a kill.
 
 Each player carries up to six hand grenades. After wave 15, a grenade launcher adds six separate rounds. The firing area tracks each projectile until it lands, so a faster round can pass a hand grenade. Neighboring areas apply the blast once to their own targets.

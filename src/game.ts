@@ -46,6 +46,17 @@ export const CRATE_TICKS = 12 * HZ,
   CRATE_GAP = 8 * HZ,
   CRATE_HEALTH = 25,
   RAPID_TICKS = 5 * HZ;
+// Personal pickups count even when the vest is full. A broken vest keeps
+// its level for the next crate, including after a revive.
+export const ARMOR_CRATES = [1, 3, 6] as const;
+export const ARMOR_PLATE = 10;
+export const MAX_ARMOR = ARMOR_CRATES.length * ARMOR_PLATE;
+export function armorLevel(looted: number) {
+  let level = 0;
+  while (level < ARMOR_CRATES.length && looted >= ARMOR_CRATES[level]) level++;
+  return level;
+}
+export const armorCapacity = (looted: number) => armorLevel(looted) * ARMOR_PLATE;
 export const WALL_HP = 360,
   BUILD_RANGE = 88,
   BUILD_TILES = Math.ceil(BUILD_RANGE / S);
@@ -455,6 +466,7 @@ export type Player = {
   y: number;
   face: number;
   health: number;
+  armor?: number; // Absent before the first pickup, zero when broken.
   inv: number;
   lastBite?: number;
   knockback?: Knockback;
@@ -606,6 +618,7 @@ export type Effect = {
   ty?: number;
   who?: number;
   msg?: string;
+  armor?: "upgrade" | "repair" | "block" | "depleted" | "break";
   gun?: Gun | typeof TURRET;
   pellet?: boolean;
   radius?: number;
@@ -1456,7 +1469,11 @@ export class Game {
         if (restock(p, item, item.refill)) defenses = true;
       } else if (restock(p, item, item.crate - item.shared)) ammo = true;
     }
+    const previous = armorCapacity(p.looted);
     p.looted++;
+    const capacity = armorCapacity(p.looted);
+    const armor = capacity > previous ? "upgrade" : p.armor !== capacity ? "repair" : undefined;
+    p.armor = capacity;
     this.sharePack();
     p.rapid = RAPID_TICKS;
     const rewards = [];
@@ -1464,8 +1481,8 @@ export class Game {
     if (ammo) rewards.push("+Ammo");
     if (defenses) rewards.push("+Defenses");
     if (turret) rewards.push("+Turret");
-    const msg = rewards.join("  ") || "Supplies full";
-    this.events.push({ type: "pickup", x, y, who: p.id, msg });
+    const msg = rewards.join("  ") || (armor ? undefined : "Supplies full");
+    this.events.push({ type: "pickup", x, y, who: p.id, msg, armor });
   }
   // Include the collector in the small shared portion. When an avatar
   // crosses a border, its count prevents both lost and repeated rewards.
@@ -2076,6 +2093,13 @@ export class Game {
     if (p.health && damage > 0 && damage < charge.damage) p.lastBite = damage;
   }
   protected hurt(p: Player, damage: number, grace: number, tx?: number, ty?: number) {
+    let armor: Effect["armor"];
+    if (p.armor) {
+      const absorbed = Math.min(damage, p.armor);
+      p.armor -= absorbed;
+      damage -= absorbed;
+      armor = damage ? "break" : p.armor ? "block" : "depleted";
+    }
     p.health = Math.max(0, p.health - damage);
     if (!p.health && p.knockback) delete p.knockback;
     p.inv = grace;
@@ -2083,6 +2107,7 @@ export class Game {
     // Keep the source of the accepted attack. The closest zombie on a
     // later camera frame may be a different one, especially in a crowd.
     const hit: Effect = { type: p.health ? "ouch" : "down", x: p.x, y: p.y, who: p.id, tx, ty };
+    if (armor) hit.armor = armor;
     this.events.push(hit);
     return hit;
   }
@@ -2130,11 +2155,14 @@ export class Game {
     this.indexCombat();
     for (const p of w.players) {
       if (p.health <= 0) {
-        // A rescuer taking bites or still protected from their own revive
-        // can't sustain an endless chain of revives in a packed group.
+        // A rescuer taking hits or still protected from their own revive
+        // can't sustain a chain of revives. A hit can leave health at 100
+        // once they have armor, even when it takes the last point.
         const near = rescuers.some(
           (q) =>
-            q.health > 0 && (!q.inv || q.health === 100) && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < 36 ** 2,
+            q.health > 0 &&
+            (!q.inv || (q.health === 100 && q.armor === undefined)) &&
+            (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < 36 ** 2,
         );
         p.revive = near ? p.revive + 1 : 0;
         if (p.revive >= REVIVE_TICKS) {
@@ -2241,6 +2269,7 @@ export function checksum(w: World) {
     add(p.y);
     add(p.face);
     add(p.health);
+    if (p.armor !== undefined) add(p.armor);
     add(p.inv);
     if (p.lastBite) add(p.lastBite);
     if (p.knockback) add(knockCode(p.knockback));
