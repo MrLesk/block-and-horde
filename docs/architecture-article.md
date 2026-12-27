@@ -164,7 +164,7 @@ After the replies arrived, we paused and compared the two copies. They matched.
 
 ## Two players, one crate
 
-A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill and five seconds of rapid fire. Everyone else gets a few rounds. Each weapon can only hold its starting amount. In 12 seconds the crate will disappear.
+A gold crate lands between you and a friend in a gap in the camp. You each have 52 health. Whoever reaches it first gets 25 health, a big ammo refill, more of each unlocked defense and five seconds of rapid fire. Everyone else gets a few rounds. Each weapon can only hold its starting amount. In 12 seconds the crate will disappear.
 
 ![Two players stand on either side of a gold crate between the camp walls.](one-crate.png)
 
@@ -338,4 +338,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 27 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 28 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)

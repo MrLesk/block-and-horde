@@ -132,7 +132,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Build breaks:** Every run starts with **15 seconds of Build Time** (and **10 seconds** after each wave). The host can press `Enter` or **Start wave 1** to skip ahead.
 - **Personal defenses** — Start with **24 barricades** and **6 fortified walls**. Each defense has its own supply. Build shows how many you have left. Use **one matching defense** to fully repair any damaged wall, including a teammate’s. You can remove your own walls and the starting walls. Only intact walls return to your supply, up to the limit for that type.
-- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
+- **Gold crates:** Your team's first kill always drops a crate, and quick kill streaks (6+ or 16+ kills within 2s) unlock bonus drops. Grab one within **12 seconds** for **+25 health**, ammo for unlocked weapons, **one wave’s refill of each unlocked defense**, **shared ammo for teammates**, and **5 seconds of 2x fire rate**.
 - **Revives & friendly fire:** Follow the **pink arrow** to a downed teammate and stay close without taking a hit for **2 seconds** to revive (downed players spectate teammates after 4 seconds with `←` / `→`). Friendly fire starts off; the host can toggle **Pause -> Friendly fire** (survives host handoff, resets next game) to let teammate shots hurt players and let explosions damage both you (even in solo) and friendly walls (one rocket or two grenades within 2 tiles breaks a barricade; half damage farther out; gold crates stay safe; blast walls still chain in either mode).
 - **Adaptive soundtrack:** Procedural Web Audio music builds as zombies close in or health drops, eases off during build breaks, and counts down to the next wave with drums. Use the sliders icon on the title screen or open the pause menu to set music and sound effects from 0% to 100% independently. The top bar lets you mute either one without losing your saved levels.
 
@@ -182,10 +182,10 @@ Everyone unlocks new slots together as waves are cleared. Every weapon starts fu
 | `6` | Wave 5 | **Minigun** | 30 shots/s rapid fire piercing 2 zombies (1 dmg each). Starts 180, +84/wave, +84 crate (+10 team). |
 | `7` | Wave 6 | **Flamethrower** | Damages every zombie in a narrow 8-tile cone (1 dmg each, 10 times/s). Starts 90 fuel, +42/wave, +48 crate (+6 team). |
 | `8` / `R` | Wave 7 | **Sniper** | Fires once per second and pierces up to 8 zombies in a line for 5 damage each. Starts with 12 rounds, +6/wave, +6 crate (+1 team). |
-| Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave and 1 every 10 kills. |
-| Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave. |
-| Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 4. Get 1 per wave. Deals 1 damage to each attacker per hit. |
-| Build `4` | Wave 4 | **Blast wall** | Carry 2. Get 1 per wave. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
+| Build `1` | Start | **Barricade** | 360 HP. Carry 24. Get 6 per wave or crate and 1 every 10 kills. |
+| Build `2` | Start | **Fortified wall** | 1,000 HP. Carry 6. Get 2 per wave or crate. |
+| Build `3` | Wave 2 | **Spike wall** | 40 HP. Carry 4. Get 1 per wave or crate. Deals 1 damage to each attacker per hit. |
+| Build `4` | Wave 4 | **Blast wall** | Carry 2. Get 1 per wave or crate. A hit or nearby blast starts a 0.3s fuse. Deals 4 damage within 5 tiles and triggers nearby blast walls. |
 
 ---
 
@@ -261,7 +261,7 @@ For LAN playtesting across devices, run `HOST=0.0.0.0 PORT=5173 npm run dev` and
 | [`game-core/`](game-core/) | Experimental zero-dependency Rust/WASM zombie pathing & horde engine ([report](docs/wasm.md)) |
 | [`docs/`](docs/) | Deep technical docs: [developing.md](docs/developing.md), [architecture-article.md](docs/architecture-article.md), [regions.md](docs/regions.md), [benchmarks.md](docs/benchmarks.md), [balance.md](docs/balance.md), [wasm.md](docs/wasm.md), [multiplayer.md](docs/multiplayer.md) |
 
-For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v27**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
+For the full **Debug room walkthrough**, **multiplayer/balance/WASM benchmarks**, **updating the Groma map & article**, **Cloudflare Workers + D1 + TURN deployment & cost limits**, **signaling protocol v28**, and the **complete test suite matrix**, see **[docs/developing.md](docs/developing.md)**.
 
 ---
 

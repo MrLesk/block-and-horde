@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 26 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 28 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -142,7 +142,7 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 | A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. Piercing shots carry the remaining hit count and the IDs of zombies already hit. A sniper round can hit eight zombies in total across all areas. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
 | Two players build near a boundary | The player’s area reserves one defense. For repairs it uses the type of wall on the tile. The target area checks the tile, applies the first valid build, tells its neighbors about the wall and returns any unused defense. Anyone can repair a teammate’s wall. Only the builder can remove it. |
 | A crate drops | The local owner checks the zombie type and counts kills in a two-second window. At 6 and 16 kills a higher tier can pass the usual cooldown once. Area zero enforces the cooldown, minimum distance and total number of crates. |
-| A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health and rapid fire. Area zero sends one short message to each area for the shared ammo. Both amounts stop at each weapon’s carry limit. Each player carries the last pickup count applied to them through transfers and recovery. |
+| A crate is claimed | The tile owner picks one winner. The collector gets extra ammo, health, rapid fire and one wave’s refill of each unlocked defense. Area zero sends one short message to each area for the shared ammo. Both amounts stop at each weapon’s carry limit. Each player carries the last pickup count applied to them through transfers and recovery. |
 | A teammate falls | Areas announce a change in downed status and the position. Each camera gets only its nearest rescue marker. Reviving or leaving removes it. No offscreen crowd needs to travel with it. |
 | Friendly fire changes | The host sends one ordered instruction on the room links while paused. Area workers apply the setting before resuming. New and returning players get the current value with the area plan. |
 | Starting a wave | Area zero divides a budget into unique ranges of zombie IDs. Every active or traveling zombie consumes a slot. Areas can transfer unused slots and pending spawns. The global limit is 1,400 active zombies. |

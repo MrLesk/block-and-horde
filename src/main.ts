@@ -591,7 +591,7 @@ function how() {
           line("Place or repair", touch ? "Tap nearby or drag and lift" : keys("Click") + " in build mode") +
           line("Build a row", touch ? "Hold, then drag" : "Hold and drag") +
           line("Salvage", touch ? "Minus, then tap wall" : keys("X") + " over wall")) +
-      "<p>Each defense has its own supply. The number shows how many you have left. You get more after each wave and one extra barricade every " +
+      "<p>When you collect a gold crate or clear a wave, you get 6 barricades, 2 fortified walls and 1 of each unlocked trap. You also earn a barricade every " +
       KILLS_PER_BARRICADE +
       " kills, up to your limit.</p>" +
       "<p>Use one matching defense to fully repair a wall. You can salvage your own walls and the starting walls. Only intact walls return to your supply.</p>" +
@@ -600,7 +600,7 @@ function how() {
       " rounds back per wave. Each weapon starts full. Crates and wave refills stop at its ammo limit.</p>" +
       "<p>Tougher zombies drop gold crates more often. Run over one within " +
       CRATE_TICKS / HZ +
-      " seconds for health, ammo and " +
+      " seconds for health, ammo, defenses and " +
       RAPID_TICKS / HZ +
       " seconds of rapid fire. Teammates get a little ammo too. Quick kills earn extra drops.</p>" +
       "<p>Follow the pink arrow to revive a teammate. The host can switch on friendly fire in Pause. Teammates can then hit each other, and explosions can damage you and your walls.</p>" +
@@ -1736,7 +1736,7 @@ function effects(was: number, ack?: number) {
   }
   if (!sawCrate && game.w.crates.length) {
     sawCrate = true;
-    hint("Run over gold crates for health, ammo and rapid fire", 4000);
+    hint("Grab gold crates for ammo, defenses, health and rapid fire", 4000);
   }
   if (!was && game.w.intermission) {
     notice("", 0);

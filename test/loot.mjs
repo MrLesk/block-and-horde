@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
-import { CRATE_TICKS, RAPID_TICKS } from "../src/game.ts";
+import { tileAt } from "./build-rows.mjs";
+import { CRATE_TICKS, FORTIFIED, RAPID_TICKS } from "../src/game.ts";
 
 const server = await serve({ port: 0, test: true });
 const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -66,6 +67,16 @@ try {
   const phone = await open(true);
   await click(phone, "solo");
   await phone.evaluate(() => (lab.game.w.seed = 7));
+  // Spend four fortified walls without blocking the route to the first drop.
+  await pickTool(phone, FORTIFIED);
+  let left = 6;
+  for (const x of [-2, -1, 0, 1]) {
+    const tile = await tileAt(phone, x, -2);
+    await phone.touchscreen.tap(tile.x, tile.y);
+    left--;
+    await phone.waitForFunction((n) => lab.game.w.players[0].fortified === n, left);
+  }
+  assert.equal(await phone.textContent("#amount"), "2 left");
   await pickTool(phone, 1);
   await click(phone, "skip");
   await dragRight(phone, "#attack");
@@ -98,6 +109,10 @@ try {
   assert.ok(before + 32 > 60);
   assert.equal((await world(phone)).players[0].ammo, 60);
   assert.equal(await phone.locator("#amount").textContent(), "60 / 60");
+  assert.ok(await phone.evaluate(() => lab.arena.labels.some((label) => label.msg.includes("+Defenses"))));
+  await pickTool(phone, FORTIFIED);
+  assert.equal(await phone.textContent("#amount"), "4 left");
+  assert.equal((await world(phone)).intermission, 0, "walls refill before the end of the wave");
   await click(phone, "pause");
   const toggle = (p) => p.locator('[data-act="friendly"]');
   assert.equal(await toggle(phone).getAttribute("aria-checked"), "false");
@@ -109,7 +124,7 @@ try {
   await click(phone, "restart");
   assert.equal((await world(phone)).friendlyFire, false);
   await phone.close();
-  console.log("Phone aim, offscreen crate marker, movement, ammo and rapid-fire display passed");
+  console.log("Phone aim, crate marker, movement, ammo, fortified walls and rapid fire passed");
 
   const host = await open(false);
   await click(host, "coop");

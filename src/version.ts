@@ -1,3 +1,4 @@
+// Version 28 gives each crate collector a wave refill of every unlocked defense.
 // Version 27 waits for a guest’s ready message before adding them to a match.
 // Version 26 carries each player's separate defense supplies and typed building refunds.
 // Version 25 raises Colossus health from 36 to 40.
@@ -22,4 +23,4 @@
 // Version 8 separates room membership from game authority and adds sub-area masks.
 // Version 7 adds compact zombie decisions to ordered steps. Version 6
 // introduced guest WebSocket detachment. Rooms keep matching versions.
-export const GAME_VERSION = 27;
+export const GAME_VERSION = 28;

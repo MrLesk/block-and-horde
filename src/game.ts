@@ -225,7 +225,7 @@ export const equipment = [
   },
 ] as const;
 export const supplies = equipment.filter((item) => "stock" in item);
-const crateSupplies = supplies.filter((item) => "crate" in item);
+const ammoSupplies = supplies.filter((item) => "shared" in item);
 function restock(p: Player, item: (typeof supplies)[number], amount: number) {
   const before = p[item.stock];
   p[item.stock] = Math.min(item.capacity, before + amount);
@@ -1426,16 +1426,27 @@ export class Game {
     }
   }
   protected pickup(p: Player, x: number, y: number) {
-    const w = this.w;
+    const wave = cleared(this.w);
     const health = Math.min(CRATE_HEALTH, 100 - p.health);
     p.health += health;
-    let gained = false;
-    for (const item of crateSupplies)
-      if (item.after <= cleared(w) && restock(p, item, item.crate - item.shared)) gained = true;
+    let ammo = false,
+      defenses = false;
+    for (const item of supplies) {
+      if (item.after > wave) continue;
+      // The collector gets one wave's refill of each unlocked defense.
+      // Only weapon ammo has a separate team share.
+      if ("hp" in item) {
+        if (restock(p, item, item.refill)) defenses = true;
+      } else if (restock(p, item, item.crate - item.shared)) ammo = true;
+    }
     p.looted++;
     this.sharePack();
     p.rapid = RAPID_TICKS;
-    const msg = (health ? "+" + health + " HP  " : "") + (gained ? "+Ammo" : "Ammo full");
+    const rewards = [];
+    if (health) rewards.push("+" + health + " HP");
+    if (ammo) rewards.push("+Ammo");
+    if (defenses) rewards.push("+Defenses");
+    const msg = rewards.join("  ") || "Supplies full";
     this.events.push({ type: "pickup", x, y, who: p.id, msg });
   }
   // Include the collector in the small shared portion. When an avatar
@@ -1447,7 +1458,7 @@ export class Game {
   protected catchUpPacks(p: Player) {
     const n = this.w.packs - p.packs;
     if (n <= 0) return;
-    for (const item of crateSupplies)
+    for (const item of ammoSupplies)
       if (item.shared && item.after <= cleared(this.w)) restock(p, item, n * item.shared);
     p.packs = this.w.packs;
   }

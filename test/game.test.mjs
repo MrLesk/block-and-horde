@@ -1538,7 +1538,31 @@ test("the first living player to run over a crate gets the full ammo bonus for u
   assert.equal(second.health, 52);
 });
 
-test("personal, shared and wave ammo stop at each weapon's carry limit", () => {
+test("a gold crate restocks each unlocked defense even when ammo and health are full", () => {
+  const g = new Game([1, 2]);
+  clear(g);
+  const w = g.w;
+  const [p, other] = w.players;
+  w.spawning = 1;
+  w.countdown = 1000;
+  for (const kind of defenseSlots) p[equipment[kind].stock] = other[equipment[kind].stock] = 0;
+  for (const [wave, expected] of [
+    [1, [6, 2, 0, 0]],
+    [3, [12, 4, 1, 0]],
+    [5, [18, 6, 2, 1]],
+  ]) {
+    w.wave = wave;
+    w.crates.push({ x: p.x + S, y: p.y, end: w.tick + CRATE_TICKS });
+    g.step({ 1: { ...idle(), dx: 1 } });
+    assert.deepEqual(counts(p), expected);
+    assert.deepEqual(counts(other), [0, 0, 0, 0]);
+    assert.equal(g.events.find((e) => e.type === "pickup").msg, "+Defenses");
+  }
+  assert.equal(p.looted, 3);
+  assert.equal(p.rapid, RAPID_TICKS);
+});
+
+test("personal, shared and wave supplies stop at each carry limit", () => {
   const g = new Game([1, 2]);
   clear(g);
   const w = g.w;
@@ -1551,13 +1575,18 @@ test("personal, shared and wave ammo stop at each weapon's carry limit", () => {
     teammate[item.stock] = item.capacity - 1;
   }
   g.pickup(collector, collector.x, collector.y);
+  assert.equal(g.events.at(-1).msg, "+Ammo  +Defenses");
+  assert.deepEqual(counts(collector), [6, 2, 1, 1]);
   for (const item of supplies) {
     assert.equal(collector[item.stock], item.crate);
     assert.equal(teammate[item.stock], item.capacity - Number(!item.shared));
   }
   for (let i = 0; i < 30; i++) g.pickup(collector, collector.x, collector.y);
-  assert.equal(g.events.at(-1).msg, "Ammo full");
-  assert.deepEqual(counts(collector), [0, 0, 0, 0]);
+  assert.equal(g.events.at(-1).msg, "Supplies full");
+  assert.deepEqual(
+    counts(collector),
+    defenseSlots.map((id) => equipment[id].capacity),
+  );
   assert.equal(collector.rapid, RAPID_TICKS);
   for (const item of supplies) {
     assert.equal(collector[item.stock], item.capacity);

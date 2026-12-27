@@ -159,6 +159,7 @@ test("a remote crate claim follows the player without granting the bonus twice",
     a.x += 5;
     a.health = 40;
     a.ammo = 42;
+    a.fortified = w.players[1].fortified = 2;
     w.players[1].ammo = 59;
     w.crates = [{ x: coord(42), y: coord(30), end: w.tick + 200 }];
   });
@@ -166,6 +167,10 @@ test("a remote crate claim follows the player without granting the bonus twice",
   for (let i = 0; i < 6; i++) {
     const w = h.recovered();
     assert.equal(w.players[0].health, 65);
+    assert.deepEqual(
+      w.players.map((p) => p.fortified),
+      [4, 2],
+    );
     assert.deepEqual(
       w.players.map((p) => p.ammo),
       [60, 60],
