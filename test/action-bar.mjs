@@ -3,6 +3,7 @@ import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { equipment, toolbar, BARRICADE, SPIKES, FORTIFIED, SNIPER, FLAMETHROWER } from "../src/game.ts";
 import { tileAt } from "./build-rows.mjs";
+import { checkMinimap } from "./minimap.mjs";
 
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
 const server = await serve({ port: 0, test: true });
@@ -538,6 +539,9 @@ async function gamepad() {
   );
 }
 try {
+  const map = await open();
+  await checkMinimap(map);
+  await map.close();
   await desktop();
   await mobile();
   await gamepad();

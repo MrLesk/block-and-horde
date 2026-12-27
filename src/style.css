@@ -2073,8 +2073,12 @@ kbd {
   #hud.build-time {
     --prep-top: calc(max(9px, env(safe-area-inset-top)) + 91px);
   }
+  #hud.build-time #wave,
+  #hud.build-time #skip {
+    left: calc((100% - var(--map-width)) / 2);
+  }
   #hud.build-time #teammates {
-    width: calc(100% - 26px);
+    width: calc(100% - var(--map-width) - 30px);
     max-width: none;
     max-height: 39px;
     column-gap: 8px;
@@ -2087,11 +2091,6 @@ kbd {
     bottom: calc(var(--bar-bottom) + var(--bar-height) + 6px);
     max-width: 90%;
     padding-block: 4px;
-  }
-}
-@media (max-width: 370px) and (orientation: portrait) {
-  #hud.build-time #teammates {
-    max-width: calc(100% - 115px);
   }
 }
 @media (orientation: landscape) and (max-height: 450px) {
@@ -2140,15 +2139,6 @@ kbd {
   }
   #hud.build-time {
     --prep-height: 54px;
-  }
-  #hud.build-time:has(#skip:not([hidden])) #wave {
-    left: calc(50% - 61px);
-  }
-  #hud.build-time #skip {
-    top: calc(var(--prep-top) + 10px);
-    left: calc(50% + 28px);
-    transform: none;
-    padding-inline: 8px;
   }
   .build-time #number {
     font-size: 28px;
@@ -2214,6 +2204,118 @@ kbd {
   min-width: 0;
 }
 
+/* Keep the map under the utility buttons and let aim and touch pass through. */
+#hud {
+  --map-width: clamp(214px, min(18vw, 30vh), 266px);
+  --map-right: max(22px, env(safe-area-inset-right));
+  --map-top: calc(max(20px, env(safe-area-inset-top)) + 56px);
+}
+#hud #minimap-frame {
+  right: var(--map-right);
+  top: var(--map-top);
+  width: var(--map-width);
+  padding: 5px;
+  gap: 4px;
+  flex-direction: column;
+  transform-origin: top right;
+  background: #12112226;
+}
+#minimap-frame.near-player {
+  transform: scale(0.66);
+}
+#minimap-frame.aim-through {
+  opacity: 0.22;
+}
+#minimap {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: 0 0 0 1px #544d64;
+}
+#hud .map-key {
+  background: #121122ed;
+}
+.map-key,
+.map-key span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.map-key {
+  justify-content: space-between;
+  width: 100%;
+  font-size: 17px;
+}
+.map-key i {
+  width: 8px;
+  height: 8px;
+}
+.map-key .pin-you {
+  width: 10px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.map-key .pin-zombie {
+  width: 6px;
+  height: 6px;
+}
+.map-key .pin-wall {
+  width: 10px;
+  height: 4px;
+}
+.map-key .pin-down {
+  width: 10px;
+  height: 10px;
+  clip-path: polygon(30% 0, 70% 0, 70% 30%, 100% 30%, 100% 70%, 70% 70%, 70% 100%, 30% 100%, 30% 70%, 0 70%, 0 30%, 30% 30%);
+}
+#hud .map-key span:last-child,
+html:not(.playing) #hud #minimap-frame {
+  display: none;
+}
+#panel .map-key {
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 21px;
+}
+@media (max-width: 895px), (max-height: 570px), (pointer: coarse) {
+  #hud {
+    --map-width: clamp(102px, min(30vw, 34vh), 170px);
+  }
+  #hud #minimap-frame {
+    padding: 3px;
+    border-width: 2px;
+  }
+  #hud .map-key {
+    display: none;
+  }
+}
+@media (max-width: 760px), (max-height: 570px), (pointer: coarse) {
+  #hud {
+    --map-top: calc(max(9px, env(safe-area-inset-top)) + 47px);
+    --map-right: max(10px, env(safe-area-inset-right));
+  }
+}
+@media (min-width: 611px) and (max-width: 690px), (min-width: 761px) and (max-width: 895px) {
+  #hud #tally {
+    right: calc(var(--map-right) + var(--map-width) + 7px);
+    top: var(--map-top);
+  }
+}
+@media (max-width: 370px) {
+  #hud {
+    --map-top: calc(max(9px, env(safe-area-inset-top)) + 91px);
+  }
+}
+@media (max-width: 610px) and (orientation: portrait) {
+  #hud #notice {
+    top: max(18%, var(--map-top) + var(--map-width) * 5 / 7 + 12px);
+  }
+}
+@media (min-width: 691px) and (min-height: 471px) {
+  #hud:has(#area-preview) #minimap-frame {
+    display: none;
+  }
+}
 /* Optional area diagnostics. The strip takes no input from either joystick. */
 #hud #area-preview {
   right: max(20px, env(safe-area-inset-right));

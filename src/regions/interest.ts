@@ -32,6 +32,7 @@ import { emptyFringe, type Fringe } from "./sector.ts";
 import { VisualReceiver, VisualSender, onCameraClock, type CameraSample } from "./visual.ts";
 import { Living, DOWN, SPECTATE_TICKS, chooseTarget, type Tracking } from "./spectate.ts";
 import { Writer, diff, type Rows, type Reader } from "./codec.ts";
+import { MapFeed, type MapTiles } from "./minimap.ts";
 
 import { cameraOrigin, validCanvas } from "../camera.ts";
 
@@ -344,6 +345,8 @@ function sample(
 // only the union of subscribed pages, and forwards a different subset to
 // each player. A cache entry is not authority over the entities it shows.
 export class Access {
+  readonly minimap = new MapFeed();
+  private mapChanged = false;
   ready = false;
   private readonly sectors: PageCache[];
   private readonly directory: Directory;
@@ -461,6 +464,10 @@ export class Access {
     lens.muted = false;
     return true;
   }
+  updateMap(area: number, tiles: MapTiles) {
+    this.minimap.update(area, tiles);
+    this.ready = this.mapChanged = true;
+  }
   receive(stream: Stream) {
     const c = this.sectors[stream.area];
     if (!c) throw Error("Unknown publisher");
@@ -533,6 +540,8 @@ export class Access {
   }
   flush(force = false) {
     this.ready = false;
+    const mapChanged = this.mapChanged;
+    this.mapChanged = false;
     let changed = false;
     // Read every served player's own committed row first. Two deaths in
     // the same step must never make the viewers start watching each other.
@@ -566,6 +575,9 @@ export class Access {
       const me = lens.me;
       if (lens.muted || !me) continue;
       if (!lens.ready && !lens.pending && (!force || !lens.events.length)) {
+        // Let nearby updates from different areas share the next camera
+        // frame. Still refresh a completely stationary camp on that flush.
+        if (mapChanged) this.ready = lens.pending = true;
         if (lens.watching) watching?.add(lens.watching);
         continue;
       }
@@ -612,6 +624,7 @@ export class Access {
       lens.pending = false;
       const frame = sample(id, lens, this.sectors, this.directory, focus);
       if (!frame) continue;
+      frame.minimap = this.minimap.current;
       if (me[5] && this.fallen.size) frame.rescue = nearestRescue(this.fallen.values(), me[0], me[1]);
       frame.spectateIn = spectateIn;
       frame.canCycle = !!target && this.living.ids.length > 1;
@@ -649,6 +662,7 @@ export class Access {
 
 export type LocalView = {
   w: World;
+  minimap?: MapTiles;
   events: Effect[];
   ack?: number;
   watching?: Player;
@@ -727,7 +741,7 @@ export class Viewer {
     w.spawning = Math.max(0, s.left - w.zombies.length);
     const events = raw.events;
     raw.events = [];
-    const frame: LocalView = { w, events, ack: raw.ack };
+    const frame: LocalView = { w, events, ack: raw.ack, minimap: raw.minimap };
     if (raw.rescue && raw.me.health && !w.over) frame.rescue = raw.rescue;
     if (raw.spectateIn && !w.over) frame.spectateIn = raw.spectateIn;
     if (raw.watching && !w.over) {

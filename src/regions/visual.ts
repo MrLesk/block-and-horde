@@ -25,6 +25,7 @@ import {
 import { walk, stride, pose, readActor, writeActor, allowedSlots } from "./appearance.ts";
 import { SPECTATE_TICKS } from "./spectate.ts";
 import { MAX_REGIONS } from "./layout.ts";
+import { readMap, writeMap, type MapTiles } from "./minimap.ts";
 
 // A viewer only needs the appearance of other players. The full inventory,
 // input receipt and movement generation travel once, to their owner. The
@@ -220,6 +221,7 @@ class VisibleRows {
 
 export type CameraSample = {
   tick: number;
+  minimap?: MapTiles;
   wave: number;
   rest: number;
   me: number[];
@@ -242,22 +244,28 @@ export class VisualSender {
     return { people: this.people.start(), objects: this.objects.start() };
   }
   private tick = 0;
+  private minimap?: MapTiles;
   private rescue?: Rescue;
   encode(tag: number, c: CameraSample) {
     const t = Math.max(this.tick, c.tick);
-    // Reserve the low bits for a changed rescue marker, a local throw and
-    // non-default supplies. A player with full reserves pays no extra bytes.
+    // Reserve the low bits for a rescue marker, a local throw, non-default
+    // supplies and an updated minimap. Ordinary frames need no extra bytes.
     // After landing only the simulation needs to remember who hit us.
     const impact = c.me[PLAYER_FIELDS];
     const airborne = impact && readKnock(impact).age < charge.throwSteps.length;
     const stockChanged = EXTRA_STOCK.some((initial, i) => c.me[STOCK_START + i] !== initial);
     const changed =
       c.rescue?.id !== this.rescue?.id || c.rescue?.x !== this.rescue?.x || c.rescue?.y !== this.rescue?.y;
+    const map = c.minimap !== this.minimap ? c.minimap : undefined;
     const out = new Writer(256)
       .byte(tag)
       .uint(t)
       .uint(c.wave)
-      .uint(8 * c.rest + (stockChanged ? 4 : 0) + (airborne ? 2 : 0) + Number(changed));
+      .uint(16 * c.rest + (map ? 8 : 0) + (stockChanged ? 4 : 0) + (airborne ? 2 : 0) + Number(changed));
+    if (map) {
+      writeMap(out, map, this.minimap);
+      this.minimap = map;
+    }
     if (changed) {
       this.rescue = c.rescue;
       out.uint(c.rescue?.id ?? 0);
@@ -347,6 +355,7 @@ function validVisual(k: number, a: number[]) {
 }
 
 export class VisualReceiver {
+  minimap?: MapTiles;
   private people: Rows = new Map();
   private objects: Rows = new Map();
   private pages = new Map([[0, this.objects]]);
@@ -369,7 +378,8 @@ export class VisualReceiver {
     if (t < this.tick) throw Error("View went backwards");
     this.wave = r.uint();
     const rest = r.uint();
-    this.rest = Math.floor(rest / 8);
+    this.rest = Math.floor(rest / 16);
+    if (rest & 8) this.minimap = readMap(r, this.minimap);
     if (rest % 2) {
       const id = r.uint(0xffffffff);
       if (id === this.id) throw Error("Invalid rescue target");

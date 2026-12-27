@@ -41,6 +41,7 @@ import { Prediction } from "./prediction.ts";
 import { chooseTarget, nearestRescue, SPECTATE_TICKS } from "./regions/spectate.ts";
 import { markFacingOnly, type Sample } from "./wire.ts";
 import { Arena } from "./render.ts";
+import { Minimap, mapKey } from "./minimap.ts";
 import { beginSolo, finishSolo, leaderboard, soloExit } from "./leaderboard.ts";
 import { finish } from "./results.ts";
 import {
@@ -92,6 +93,7 @@ const el = (id: string) => document.getElementById(id)!;
 const homeTitle = document.title;
 const canvas = el("arena") as HTMLCanvasElement;
 const arena = new Arena(canvas, el("build-lens") as HTMLCanvasElement);
+const minimap = new Minimap(el("minimap") as HTMLCanvasElement, arena);
 const controls = new Controls(arena, canPlay, guide, active);
 // Browsers can drop the synthetic click when another finger is already
 // steering. Activate on first contact and suppress the later native click.
@@ -567,6 +569,7 @@ function how() {
       " seconds. If you go down, the camera stays with you for " +
       SPECTATE_TICKS / HZ +
       " seconds. Then you can watch teammates until you're revived or the wave ends.</p><hr>" +
+      "<p>The minimap shows the whole arena. The frame marks your view.</p>" + mapKey + "<hr>" +
       (bar
         ? bar.instructions(line)
         : line("Move", touch ? "Left stick" : keys("WASD") + " or arrows") +
@@ -1462,6 +1465,7 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
         if (!game) game = new Game([], 0, frame.w);
         else if (!initial) arena.motion.capture(game.w.tick, game.w.players);
         game.display(frame.w, frame.events);
+        minimap.tiles = frame.minimap;
         watchAt = frame.spectateIn ? frame.w.tick + frame.spectateIn : 0;
         watching = frame.watching?.id ?? 0;
         canCycle = !!frame.canCycle;
@@ -2002,6 +2006,7 @@ function paint(now: number) {
       roles,
     );
     sound.setFlame(document.hidden ? 0 : arena.flameVolume);
+    if (view === "game") minimap.draw(now, game, local, target ?? local, controls.mouse);
     bar?.draw(now, local);
     hud(game.w, now, command.ay, plan);
   }

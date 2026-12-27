@@ -49,6 +49,7 @@ export class RescueArrow {
         "skip",
         "utility",
         "tally",
+        "minimap-frame",
         "weapons",
         "defenses",
         "selected",

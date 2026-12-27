@@ -1,6 +1,6 @@
 # One arena, independent areas
 
-Version 31 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
+Version 32 runs every co-op game as a set of independently owned rectangles. The first rectangle can cover the entire arena. Each one has a single writer, called an area owner or coordinator. It runs movement, combat, construction, loot and spawning within its boundaries.
 
 Suppose two teams are fighting on opposite sides of the map. A player in the west takes a crate at the same time as another player reaches it. The browser responsible for that tile awards the pickup once. The east side can keep fighting without waiting for that decision.
 
@@ -137,6 +137,7 @@ Membership gossip is directed. A change of owner reaches the relevant camera ser
 
 | Situation | What travels |
 | --- | --- |
+| Finding a distant camp | About twice a second, each area checks its confirmed positions. It shares occupied tiles for walls, living players and downed players, plus one dot per occupied 4 × 4 group of zombie tiles. Camera workers merge the areas and send changes relative to each viewer’s last update. The minimap uses live positions inside the camera. |
 | Looking across a boundary | Changed pieces of subscribed 7 × 6 tile pages. The view browser trims players and zombies beyond a four-tile prediction margin, or six tiles while prediction is extended. A flag in the screen-size message requests the two extra tiles. To avoid repeated subscriptions the view stays wider for two seconds of input after the delay settles. The area owner supplies the camera center. |
 | Moving or fighting nearby | Read-only observations around each area for navigation, contact, revives and collisions. A distant group can attract zombies through a single target tile. |
 | A shot crosses into another area | The remaining path or a request to hit a specific observed zombie. Piercing shots carry the remaining hit count and the IDs of zombies already hit. A sniper round can hit eight zombies in total across all areas. A moving projectile transfers to the next owner. An explosion reaches areas in range with one event ID and the friendly fire setting at the moment of impact. The setting shares a byte with the blast type. |
@@ -209,7 +210,7 @@ The limits are real. The room protocol admits at most 1,701 seats. At most 100 b
 | Room connections and recovery | [Session](../src/regions/session.ts), [control messages](../src/regions/control.ts), [WebRTC links](../src/regions/links.ts), [replacement](../src/regions/replacement.ts), [recovery](../src/regions/recovery.ts) |
 | Game rules | [Common game](../src/game.ts), [area simulation](../src/regions/sector.ts), [construction](../src/regions/building.ts), [spawn locations](../src/spawn.ts), [waves](../src/regions/waves.ts) |
 | Replicas and messages | [Runtime](../src/regions/runtime.ts), [mailbox](../src/regions/state.ts), [journal](../src/regions/journal.ts), [events](../src/regions/events.ts) |
-| What a player sees | [Subscriptions](../src/regions/interest.ts), [spectating](../src/regions/spectate.ts), [camera updates](../src/regions/visual.ts), [prediction](../src/prediction.ts), [interpolation](../src/motion.ts) |
+| What a player sees | [Subscriptions](../src/regions/interest.ts), [spectating](../src/regions/spectate.ts), [camera updates](../src/regions/visual.ts), [minimap data](../src/regions/minimap.ts), [minimap display](../src/minimap.ts), [prediction](../src/prediction.ts), [interpolation](../src/motion.ts) |
 
 ## Repeat the tests
 

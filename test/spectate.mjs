@@ -1,6 +1,7 @@
 // Real co-op cameras. One host, three backups and a touch-only guest.
 import assert from "node:assert/strict";
 import { pickTool } from "./pick-tool.mjs";
+import { pin } from "./minimap.mjs";
 import { chromium, webkit } from "playwright";
 import { serve } from "../scripts/serve.mjs";
 import { Game, coord, MINIGUN, BAZOOKA, W, COLS, CX, CY } from "../src/game.ts";
@@ -115,6 +116,11 @@ try {
   assert.equal(await mobile.evaluate(() => lab.room.regions.runtime.worker), -1);
   if (relay) await server.inspect(mobile, 1, true);
   assert.equal(await host.evaluate(() => !!lab.room.regions.runtime.thread), true);
+  for (const p of [host, mobile]) {
+    assert.ok(!(await p.evaluate(() => lab.game.w.players.some((player) => player.id === 3))));
+    await pin(p, "ally", w.players[2]);
+    await pin(p, "wall", { x: coord(CX), y: coord(CY - 5) });
+  }
   // One final minigun round. The HUD, simulation and next input must agree.
   await friend.keyboard.press("6");
   assert.equal(await friend.evaluate(() => lab.controls.gun), MINIGUN);
@@ -190,6 +196,9 @@ try {
   await host.click("#watch-next");
   await focus(host, 3);
   await choose(mobile, 3, true);
+  await pin(host, "down", w.players[4]);
+  await pin(mobile, "down", w.players[0]);
+  await pin(mobile, "you", w.players[4]);
   assert.equal(
     await mobile.evaluate(() =>
       document
@@ -220,6 +229,14 @@ try {
   await focus(mobile, 4);
   await mobile.tap("#watch-prev");
   await focus(mobile, 3);
+  // The other survivor stands under the corner of the unscaled map.
+  await mobile.waitForFunction(() => {
+    const p = lab.game.w.players.find((p) => p.id === 4);
+    if (!p) return false;
+    const { x, y } = lab.arena.screenPoint(p.x, p.y);
+    const map = document.getElementById("minimap-frame").getBoundingClientRect();
+    return x + 12 < map.left || y - 28 > map.bottom;
+  });
   if (process.env.SPECTATE_PREVIEWS)
     await mobile.screenshot({ path: process.env.SPECTATE_PREVIEWS + "/landscape.png" });
   assert.equal(await host.evaluate(() => lab.game.w.players.some((p) => p.id === 2)), false);

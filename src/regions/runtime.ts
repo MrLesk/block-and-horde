@@ -12,6 +12,7 @@ import { Viewer, Publisher, Access, camera, type LocalView, type Stream } from "
 import { Journal, Standby, WINDOW, type Commit, type Location } from "./journal.ts";
 import { score, MAX_HINT, type Score, type Copy, type Letter } from "./state.ts";
 import { Sector } from "./sector.ts";
+import { MAP_INTERVAL, mapTiles, readMap, writeMap } from "./minimap.ts";
 import { sealed, type Preview } from "./resize.ts";
 
 const INPUT = 1,
@@ -35,7 +36,8 @@ const REPLICA = 5,
   OBSERVE = 19,
   LIVING = 20,
   RESCUE = 21,
-  SPAWN_TILES = 22;
+  SPAWN_TILES = 22,
+  MINIMAP = 23;
 export const traffic = [
   "",
   "input",
@@ -60,6 +62,7 @@ export const traffic = [
   "living players",
   "rescue markers",
   "spawn tiles",
+  "minimap",
 ];
 type Bytes = Uint8Array<ArrayBuffer>;
 export type RuntimePort = {
@@ -190,6 +193,8 @@ export class Runtime {
   private readonly spawnPeers: number[] = [];
   private readonly spawnTiles = new Map<number, number[]>();
   private sentTiles?: number[];
+  private nextMap = 0;
+  private mapWave = -1;
   private space: number[];
   private lastTally?: Commit["summary"];
   private team?: Score;
@@ -344,7 +349,7 @@ export class Runtime {
       tag === TALLY
         ? from === 0
         : tag === RESCUE ||
-          (tag === SPAWN_TILES && from < this.d.layout.regions.length) ||
+          ((tag === SPAWN_TILES || tag === MINIMAP) && from < this.d.layout.regions.length) ||
           (tag === PUBLISH && data[3 + n] === from && from < this.d.layout.regions.length);
     if (n < 2 || n >= workers.length || !valid) throw Error("Invalid multicast");
     const targets = new Set(data.subarray(2, 2 + n));
@@ -590,10 +595,26 @@ export class Runtime {
     for (const i of tiles) out.uint(i);
     this.multicast(this.spawnPeers, out.done());
   }
+  private shareMap(c: Commit) {
+    if (c.stage.tick < this.nextMap && this.mapWave === c.wave) return;
+    this.nextMap = c.stage.tick + MAP_INTERVAL;
+    this.mapWave = c.wave;
+    const access = this.access!;
+    const tiles = mapTiles(c.pages);
+    const out = write(MINIMAP);
+    if (!writeMap(out, tiles, access.minimap.part(this.worker))) return;
+    access.updateMap(this.worker, tiles);
+    if (this.d.layout.workers.length > 1)
+      this.multicast(
+        this.d.layout.workers.map((_, i) => i),
+        out.done(),
+      );
+  }
   private publish(c: Commit) {
     this.stats.commits++;
     if (c.summary) this.ledger(c.summary);
     this.shareSpawnTiles(c.spawnTiles);
+    this.shareMap(c);
     for (const p of c.locations) {
       const worker = this.d.seats.get(p.id);
       if (worker === undefined) continue;
@@ -724,6 +745,15 @@ export class Runtime {
         }
         r.end();
         this.spawnTiles.set(from, tiles);
+        return;
+      }
+      case MINIMAP: {
+        const area = this.d.layout.regions[from];
+        if (!area) throw Error("Unknown minimap area");
+        const access = this.access!;
+        const tiles = readMap(r, access.minimap.part(from), area);
+        r.end();
+        access.updateMap(from, tiles);
         return;
       }
       case LIVING: {

@@ -229,6 +229,8 @@ The camera asks for changes to **map blocks**, each seven tiles wide and six hig
 
 *The frame follows your friend. Your browser still gets updates about your own character, so the camera can return when you revive.*
 
+The **minimap** shows the whole arena. About twice a second each owner checks which tiles hold players or walls. A single red dot can stand for several distant zombies in a four-by-four square. This lets you spot a horde approaching a friend’s camp without downloading the whole fight.
+
 Neighboring owners share positions near the edge so a zombie can chase you across it. If you build on the other side of the line, the owner of the square you picked checks that it’s free. It handles requests in order so two players can’t build there at once.
 
 Your supplies travel with your character. Suppose you try to place your last barricade across a border. The browser running your area sets it aside. The area that owns the square decides who gets to build. If your friend claimed it first, the unused barricade comes back to you, even if you have moved again.
@@ -338,4 +340,4 @@ In [Repartitioner-Rebalancer Coexistence](https://www.ledjonbehluli.com/posts/or
 
 ---
 
-This article describes version 31 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
+This article describes version 32 of the Block & Horde multiplayer protocol. [Play Block & Horde](https://blockandhorde.com/) · [Explore the architecture map](https://blockandhorde.com/map) · [View the source on GitHub](https://github.com/MrLesk/block-and-horde)
