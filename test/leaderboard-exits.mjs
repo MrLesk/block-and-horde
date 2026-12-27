@@ -105,6 +105,7 @@ try {
   await name(solo, "Menu");
   await click(solo, "survivor");
   await solo.tap('[data-preset="Nova"]');
+  await solo.tap("#survivors form button");
   await click(solo, "home");
   await click(solo, "leaderboard");
   await solo.locator("#scores tbody tr").waitFor();

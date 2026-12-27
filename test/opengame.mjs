@@ -47,6 +47,7 @@ try {
   await click(host, "survivor");
   await host.fill("#survivor-name", "Ranger");
   await host.click('[data-preset="Scout"]');
+  await host.click("#survivors form button");
   assert.equal(await host.inputValue("#player-name"), "Ranger");
   await host.setViewportSize({ width: 1280, height: 720 });
   const name = "Ranger_1234567890123";

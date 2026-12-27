@@ -126,6 +126,7 @@ try {
   await a.fill("#player-name", "Alex");
   await click(a, "survivor");
   await a.click('[data-preset="Scout"]');
+  await a.click("#survivors form button");
   await click(a, "host");
   const invite = await a.locator("#invite").inputValue();
   assert.equal(a.url(), home);
@@ -155,6 +156,7 @@ try {
   await b.press("#player-name", "Enter");
   await click(b, "survivor");
   await b.tap('[data-preset="Bolt"]');
+  await b.tap("#survivors form button");
   await click(b, "resume");
   await b.waitForFunction(() => lab.game?.w.wave === 1);
   await pickTool(b, 1);

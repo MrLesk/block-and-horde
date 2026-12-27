@@ -122,7 +122,7 @@ export class SurvivorPicker {
     this.button.title = "Choose survivor and name (" + (this.preset ?? "Auto · " + current) + ")";
     this.button.setAttribute("aria-label", this.button.title);
     const label = document.createElement("span");
-    label.textContent = "Survivor";
+    label.textContent = current;
     this.button.replaceChildren(portrait(current), label);
   }
 
@@ -142,12 +142,13 @@ export class SurvivorPicker {
         option.append(portrait(this.auto), "Auto", label);
       }
       option.onclick = () => {
-        if (preset !== this.preset) {
-          this.preset = preset;
-          this.refresh();
-          this.change(preset);
-        }
-        this.dialog.close();
+        if (preset === this.preset) return;
+        // Keep the focused button and the name field in place while browsing.
+        grid.querySelector('[aria-pressed="true"]')!.setAttribute("aria-pressed", "false");
+        option.setAttribute("aria-pressed", "true");
+        this.preset = preset;
+        this.refresh();
+        this.change(preset);
       };
       grid.append(option);
     }

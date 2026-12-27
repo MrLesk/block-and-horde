@@ -128,7 +128,7 @@ Open **[blockandhorde.com](https://blockandhorde.com/)** to play immediately, or
 
 ### Core rules
 
-- **Choose a survivor** — Select the portrait on the main menu or beside your name in co-op or pause. Enter an optional name and choose a survivor, or press **Done** to change only your name. Your browser remembers both. **Auto** assigns one of six looks by player number. All six play the same.
+- **Choose a survivor** — Select the portrait on the main menu or beside your name in co-op or pause. Enter an optional public name and try different characters. Each choice takes effect right away. Press **Done** to close the picker. Your browser remembers both settings. **Auto** assigns one of six looks by player number. All six play the same.
 - **Resume on refresh:** Every match has its own URL. Refresh the same tab to resume a solo run or return to your character in an online room (a teammate can take over hosting while you refresh). Starting another match rotates the address for everyone; leaving clears it.
 - **If your connection times out while hosting**, a teammate can take over. Choose **Rejoin as guest** in the same tab to return to your character and gear. The room holds your place for up to 2 minutes. If your place expires, the game asks before you join as a new player.
 - **Continuous waves** — Wave 1 starts immediately. When you clear a wave, the team gets its refills and the next horde starts walking toward you. Use the approach to build barricades and repair your camp.

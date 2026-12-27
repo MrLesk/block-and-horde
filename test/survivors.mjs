@@ -61,7 +61,11 @@ const click = (p, action) => p.click('[data-act="' + action + '"]:visible');
 const choose = async (p, preset) => {
   await click(p, "survivor");
   await p.click('[data-preset="' + preset + '"]');
+  assert.equal(await p.locator("#survivors").isVisible(), true);
+  assert.equal(await selected(p), preset);
+  await p.click("#survivors form button");
   assert.equal(await p.locator("#survivors").isVisible(), false);
+  if (preset !== "auto") assert.equal(await p.innerText("#survivor"), preset);
 };
 const live = (p) => p.waitForFunction(() => lab.view === "game" && lab.game.w.tick > 2);
 const waiting = (p) => p.waitForFunction(() => lab.view === "waiting");
@@ -90,6 +94,7 @@ try {
   const host = await open();
   await host.evaluate(() => localStorage.setItem("bh-preset", "invalid"));
   await host.reload();
+  assert.equal(await host.innerText("#survivor"), "Blaze");
   await click(host, "survivor");
   assert.equal(await selected(host), "auto");
   assert.equal(await host.locator("#survivors canvas").count(), presets.length);
@@ -129,9 +134,14 @@ try {
   assert.equal(await host.inputValue("#survivor-name"), "Sky");
   await host.fill("#survivor-name", "  River  ");
   await host.click('[data-preset="Nova"]');
+  assert.equal(await selected(host), "Nova");
+  assert.equal(await host.locator("#survivors").isVisible(), true);
   assert.equal(await host.inputValue("#player-name"), "River");
   assert.equal(await host.inputValue("#join-code"), "ABC234");
+  await host.click("#survivors .square");
+  assert.equal(await host.innerText("#survivor"), "Nova");
   await host.reload();
+  assert.equal(await host.innerText("#survivor"), "Nova");
   await click(host, "coop");
   assert.equal(await host.inputValue("#player-name"), "River");
   await host.press("#survivor", "Enter");
@@ -139,6 +149,12 @@ try {
   await host.keyboard.press("ArrowUp");
   await host.keyboard.press("ArrowRight");
   assert.equal(await host.evaluate(() => document.activeElement?.dataset.preset), "Bolt");
+  await host.keyboard.press("Enter");
+  assert.equal(await selected(host), "Bolt");
+  await host.keyboard.press("ArrowLeft");
+  await host.keyboard.press("ArrowDown");
+  await host.keyboard.press("Space");
+  assert.equal(await selected(host), "Nova");
   await host.keyboard.press("Escape");
   assert.equal(await host.evaluate(() => lab.view), "coop");
   assert.equal(await host.evaluate(() => localStorage.getItem("bh-preset")), "Nova");
@@ -146,7 +162,9 @@ try {
 
   await click(host, "host");
   const invite = await host.inputValue("#invite");
+  assert.equal(await host.innerText("#survivor"), "Nova");
   const guest = await open(invite, true);
+  assert.equal(await guest.innerText("#survivor"), "Echo");
   await guest.tap("#survivor");
   assert.equal(await selected(guest), "auto");
   for (const [width, height] of [
@@ -162,7 +180,13 @@ try {
         .evaluate((d) => d.scrollWidth === d.clientWidth && d.scrollHeight === d.clientHeight),
     );
   }
+  await guest.tap('[data-preset="Blaze"]');
+  await host.waitForFunction(() => lab.room.names.preset(2) === "Blaze");
+  assert.equal(await selected(guest), "Blaze");
   await guest.tap('[data-preset="Scout"]');
+  await guest.tap('[data-preset="Scout"]');
+  assert.equal(await guest.locator("#survivors").isVisible(), true);
+  assert.equal(await selected(guest), "Scout");
   await host.waitForFunction(() => lab.room.names.preset(2) === "Scout");
   // The host batches the visible guest list until the next paint.
   await host.locator('#lobby-guests img[alt="Scout"]').waitFor();
@@ -171,6 +195,8 @@ try {
     await guest.getAttribute("#survivor img", "src"),
   );
   assert.equal(await host.evaluate(() => lab.room.names.get(2)), "");
+  await guest.tap("#survivors form button");
+  assert.equal(await guest.innerText("#survivor"), "Scout");
   await click(guest, "ready");
   await host.waitForFunction(() => !lab.room.unready.size);
   await click(host, "start");
@@ -181,6 +207,7 @@ try {
   await guest.tap("#survivor");
   await guest.fill("#survivor-name", "Pip");
   await guest.tap('[data-preset="Frost"]');
+  await guest.tap("#survivors form button");
   assert.equal(await guest.inputValue("#player-name"), "Pip");
   await host.waitForFunction(() => lab.room.names.preset(2) === "Frost" && lab.room.names.get(2) === "Pip");
   await choose(host, "auto");
@@ -200,6 +227,7 @@ try {
     await checkSprites(p, { 1: "Blaze", 2: "Frost", 3: "Echo" });
   }
   await choose(guest, "auto");
+  assert.equal(await guest.textContent("#survivor span"), "Echo");
   await click(late, "survivor");
   // A new area can confirm the current pause again just after a late join.
   // Refreshing the same menu must not dismiss a choice in progress.
@@ -208,6 +236,7 @@ try {
   assert.equal(await late.locator("#survivors").isVisible(), true);
   assert.equal(await late.inputValue("#survivor-name"), "Willow");
   await late.click('[data-preset="auto"]');
+  await late.click("#survivors form button");
   await host.waitForFunction(() => lab.room.names.get(3) === "Willow");
   await host.waitForFunction(() => !lab.room.names.preset(2) && !lab.room.names.preset(3));
   await checkSprites(host, { 1: "Blaze", 2: "Echo", 3: "Bolt" });
