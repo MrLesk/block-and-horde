@@ -10,8 +10,9 @@ if Alex explicitly asks for one.
 Show Block & Horde at its most absurd and fun in all marketing materials,
 including link previews, screenshots, artwork, trailers and videos.
 Show hundreds of players surviving a late wave together in a spectacular
-fortress, surrounded by hundreds or thousands of zombies. Include every
-zombie type and put every defense, offensive building and trap to work.
+fortress, surrounded by hundreds or thousands of zombies. Show every zombie
+type, including Leviathan, the largest boss in the Field Guide. Put every
+defense, offensive building and trap to work.
 Let the battle show how late the wave is. Leave wave labels off the artwork
 and make the siege easy to read even in a small preview.
 

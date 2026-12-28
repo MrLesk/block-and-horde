@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://blockandhorde.com/">
-  <img src="assets/share/home.jpg" alt="Hundreds of players defend a fortress with turrets, spikes and explosive walls against a zombie horde." width="100%" />
+  <img src="assets/share/home.jpg" alt="Hundreds of players defend a fortress as the six-eyed Leviathan rises above a zombie horde." width="100%" />
 </a>
 
 <h1>Block &amp; Horde</h1>

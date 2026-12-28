@@ -1,14 +1,14 @@
 # Link preview artwork
 
-These five pictures show the same siege from different angles. We staged a battle with 256 defenders and 1,400 zombies using the game's own sprites, weapons and buildings. The built-in ImageGen tool used that scene as a reference for the illustrations.
+These five pictures show the same siege from different angles. We staged a battle with 256 defenders and 1,400 zombies using the game's own sprites, weapons and buildings. We used the built-in ImageGen tool to illustrate the battle and add [Leviathan](../../src/leviathan-art.ts) from the Field Guide. This boss appears in the guide's preview only.
 
 | Link | What should be clear at a glance | Source | Preview |
 | --- | --- | --- | --- |
-| Home | A whole army built this fortress. The horde is closing in from every direction. | [WebP](art/home.webp) | [JPEG](home.jpg) |
+| Home | Leviathan grips the rear wall while the horde closes in from every direction. | [WebP](art/home.webp) | [JPEG](home.jpg) |
 | Room invite | One teammate repairs the wall while the other covers them. | [WebP](art/invite.webp) | [JPEG](invite.jpg) |
-| Wave challenge | A survivor and a Colossus face off across a besieged fort. | [WebP](art/challenge.webp) | [JPEG](challenge.jpg) |
-| Architecture article | Three connected monitors share one enormous battle. | [WebP](art/architecture.webp) | [JPEG](architecture.jpg) |
-| Interactive map | A route through town leads to the last stronghold. | [WebP](art/map.webp) | [JPEG](map.jpg) |
+| Wave challenge | A survivor and Leviathan face off across a besieged fort. | [WebP](art/challenge.webp) | [JPEG](challenge.jpg) |
+| Architecture article | Leviathan reaches for a gold crate above three screens sharing one battle. | [WebP](art/architecture.webp) | [JPEG](architecture.jpg) |
+| Interactive map | Leviathan breaks through the road leading to the stronghold. | [WebP](art/map.webp) | [JPEG](map.jpg) |
 
 ## Rebuild and check
 
@@ -22,6 +22,6 @@ Follow the [marketing rule](../../AGENTS.md#marketing). Use wide, edge-to-edge a
 
 For the homepage, look down on a highway crossing. Center the red headband survivor firing a minigun between two teammates and a gold crate. Build several rings of wooden barricades and steel walls. Fire turrets from the towers. Protect the gates with spike walls, striped blast walls and open snares. Check the [building art](../../src/defenses.ts) and [active zombie types](../../src/infected.ts) as the game changes.
 
-Make each enemy easy to find. Put spiked Colossi in the upper corners and reaching Walkers in the foreground. Give the Brutes with yellow shoulder pads room on the road. Mix orange-haired Runners, blue-helmeted Armored zombies, purple Lashers, lime Bloaters and horned Ravagers into both flanks.
+Make each enemy easy to find. Check the [Field Guide size comparison](../../src/leviathan.ts) as well as the regular enemies. Leviathan is twice as wide as a Colossus. Show its six eyes, huge claws and glowing throat. Put spiked Colossi in the upper corners and reaching Walkers in the foreground. Give the Brutes with yellow shoulder pads room on the road. Mix orange-haired Runners, blue-helmeted Armored zombies, purple Lashers, lime Bloaters and horned Ravagers into both flanks.
 
 Use the same cast for the other four angles. Move close to two teammates on the moonlit wall for the invite. Frame the sunset challenge between two rivals in profile. Spread one continuous panorama across the article's three screens, with a supply crate flying out of the center screen. For the map, set the fort on a floating town block and mark it with a red pin.

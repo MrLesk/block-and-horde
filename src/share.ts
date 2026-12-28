@@ -15,8 +15,8 @@ export function shareTags(inviteCode?: string) {
       ? "You build the barricades. I’ll cover you. How many waves of zombies can we survive together? Tap to join my room."
       : "Build a fortress, set traps and blast through endless waves of zombies. Play solo or invite friends mid-battle. Free in your browser.",
     alt: inviteCode
-      ? "One teammate repairs the barricade while another fires a minigun. Hundreds more defend the fortress behind them."
-      : "Hundreds of players defend a fortress with turrets, spikes and explosive walls as zombies attack from every side.",
+      ? "One teammate repairs the barricade while another fires a minigun. Leviathan grips the wall behind them."
+      : "Hundreds of players defend a fortress against a zombie horde. The six-eyed Leviathan towers over two armored Colossi.",
   });
 }
 
@@ -42,7 +42,7 @@ export function preview({
   alt: string;
 }) {
   const url = origin + path;
-  const image = origin + "/share/" + card + ".jpg?v=4";
+  const image = origin + "/share/" + card + ".jpg?v=5";
   return `<link rel="canonical" href="${url}">
 <meta name="description" content="${description}">
 <meta property="og:site_name" content="Block &amp; Horde">
@@ -82,7 +82,7 @@ export function sharePage(path: string) {
           "Start at wave 1. Build barricades, loot gold crates and keep the zombies out. Get past wave " +
           wave +
           " to beat the challenge.",
-        alt: "A survivor faces a giant armored zombie across a fortress packed with players at sunset.",
+        alt: "A survivor faces Leviathan and its glowing jaws across a fortress packed with players at sunset.",
       });
   const href = code ? "/#room=" + code : "/#beat=" + wave;
   const redirect = code

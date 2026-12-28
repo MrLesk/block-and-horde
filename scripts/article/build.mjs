@@ -211,7 +211,7 @@ const [headline, lead, context, hero, tagline] = tokens;
 const title = escape(headline.text);
 const description =
   "How we built Block &amp; Horde without a dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.";
-const imgAlt = "Three linked monitors show one battle. A fortress full of players holds off a sea of zombies.";
+const imgAlt = "Leviathan reaches for a gold crate above three linked monitors showing one fortress under siege.";
 const copy = (token) => marked.parser([token]).trim();
 const caption = (t) => {
   assert.equal(t.tokens[0].type, "em");
