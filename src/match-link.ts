@@ -9,6 +9,7 @@ export const validMatch = (id: unknown): id is string => typeof id === "string" 
 // private seat key or the last playable copy of a one-player world.
 export type ReturnSeat = {
   match: string;
+  goal?: number;
   code?: string;
   key?: string;
   world?: World;
@@ -84,6 +85,7 @@ export function takeSeat(match: string, code?: string): ReturnSeat | undefined {
     }
     return {
       match,
+      goal: Number.isInteger(saved.goal) && saved.goal > 0 && saved.goal <= 99999 ? saved.goal : undefined,
       code,
       world,
       departures: world && code ? saved.departures : undefined,
@@ -102,7 +104,7 @@ export function takeSeat(match: string, code?: string): ReturnSeat | undefined {
 
 export function matchLocation(hosted: boolean, match?: string, code?: string) {
   const url = new URL(location.href);
-  if (hosted && url.pathname.startsWith("/join/")) url.pathname = "/";
+  if (hosted && (url.pathname.startsWith("/join/") || url.pathname.startsWith("/beat/"))) url.pathname = "/";
   if (code && hosted) url.pathname = "/join/" + code;
   const hash = new URLSearchParams();
   if (code && !hosted) hash.set("room", code);

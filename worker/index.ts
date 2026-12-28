@@ -1,7 +1,7 @@
 import { exitScore, leaderboard, newRun, recordGame, type ScoreEnv, type SoloExit } from "./leaderboard.ts";
 import { DurableObject } from "cloudflare:workers";
 import { claim, vacate, finishVote, passHost, type Endpoint, type Peer } from "./handoff.ts";
-import { invitePage } from "../src/share.ts";
+import { sharePage } from "../src/share.ts";
 import { GAME_VERSION } from "../src/version.ts";
 import { Reservations, VoteTimer, ticket, resumed } from "./continuity.ts";
 import { DetachedGuests, verifier } from "./detached.ts";
@@ -54,7 +54,7 @@ export default {
       return response;
     }
     if (request.method === "GET" || request.method === "HEAD") {
-      const html = invitePage(url.pathname);
+      const html = sharePage(url.pathname);
       if (html)
         return new Response(request.method === "HEAD" ? null : html, {
           headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },

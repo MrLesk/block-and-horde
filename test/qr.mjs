@@ -50,6 +50,14 @@ try {
   await host.press("#player-name", "Enter");
   assert.equal(await host.locator("#player-name").inputValue(), "Alex");
   await host.reload();
+  await host.evaluate(() => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data) => {
+        window.sentInvite = data;
+      },
+    });
+  });
   const invite = await create();
   assert.equal(await host.locator("#player-name").inputValue(), "Alex");
   assert.notEqual(invite, first);
@@ -58,6 +66,12 @@ try {
       value: { writeText: async (value) => (window.copiedInvite = value) },
     });
   });
+  await click("share-room");
+  const sent = await host.evaluate(() => window.sentInvite);
+  assert.equal(sent.url, invite);
+  assert.match(sent.text, /zombies/);
+  assert.doesNotMatch(JSON.stringify(sent), /Alex|#match=|play=1/);
+  assert.equal(await host.evaluate(() => window.copiedInvite), undefined);
   await click("copy");
   assert.equal(await host.evaluate(() => window.copiedInvite), invite);
   assert.equal(await host.locator("#copy-label").textContent(), "Link copied!");
@@ -69,6 +83,13 @@ try {
   ]) {
     await host.setViewportSize({ width, height });
     assert.equal(await scan(), invite);
+    assert.ok(
+      await host
+        .locator(".invite-actions button")
+        .evaluateAll(
+          (buttons) => buttons.length === 2 && buttons.every((btn) => btn.scrollWidth <= btn.clientWidth),
+        ),
+    );
     assert.ok(
       await host.locator("#panel").evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
     );
@@ -110,6 +131,11 @@ try {
   await host.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "P2");
   await guest.waitForFunction(() => document.querySelector("#teammates bdi")?.textContent === "Alex");
   await click("host");
+  await host.evaluate(() => {
+    delete window.sentInvite;
+  });
+  await click("share-room");
+  assert.equal(await host.evaluate(() => window.sentInvite.url), invite);
   await click("copy");
   assert.equal(await host.evaluate(() => window.copiedInvite), invite);
   assert.equal(await scan(), invite);

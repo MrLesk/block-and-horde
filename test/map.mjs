@@ -211,10 +211,8 @@ try {
   assert.equal(await staticPage.locator("noscript details").count(), 7);
   assert.equal(await staticPage.locator("noscript li").count(), 51);
   const imageURL = await staticPage.locator('meta[property="og:image"]').getAttribute("content");
-  const cover = await staticPage.request.get(site + new URL(imageURL).pathname);
-  assert.equal(cover.status(), 200);
-  assert.equal((await cover.body()).readUInt32BE(16), 1200);
-  assert.equal((await cover.body()).readUInt32BE(20), 630);
+  assert.equal(new URL(imageURL).pathname, "/share/map.jpg");
+  assert.equal(await staticPage.locator('meta[property="og:image:type"]').getAttribute("content"), "image/jpeg");
   await staticPage.close();
   assert.ok(!requests.some((p) => p.startsWith("/atlas/")));
   const page = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true });
@@ -223,6 +221,7 @@ try {
   await page.goto(site + "/");
   await page.evaluate(() => document.fonts.ready);
   const link = page.getByRole("link", { name: "Architecture map" });
+  await page.locator("#best").waitFor();
   const best = await page.locator("#best").boundingBox(),
     story = await page.locator(".story-links").boundingBox();
   assert.ok(best.x + best.width <= story.x);

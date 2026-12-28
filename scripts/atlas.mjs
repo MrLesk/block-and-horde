@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { preview, siteIcon } from "../src/share.ts";
 import { GAME_VERSION } from "../src/version.ts";
 
 export const covers = ["cover-dusk.png", "cover-paper.png"];
@@ -111,7 +112,16 @@ export async function mapPage(files) {
     }),
   );
   const guide = JSON.stringify({ parts, flows: world.flows }).replaceAll("<", "\\u003c");
+  const tags = preview({
+    path: "/map",
+    card: "map",
+    title: "Inside Block &amp; Horde — Interactive architecture map",
+    description:
+      "Follow a player, a crate and a host change through seven interactive walks across the browsers behind one zombie game.",
+    alt: "An isometric town at dusk with a glowing route between buildings. Block &amp; Horde architecture map.",
+  });
   return template
+    .replace("<!-- MAP_PREVIEW -->", () => tags + "\n" + siteIcon)
     .replace("/* MAP_CSS */", () => styles.replace("JERSEY", font(jersey)).replace("SILK", font(silk)))
     .replace(/ICON\((\w+)\)/g, (_, name) => icon(name))
     .replace("<!-- WALKS -->", () => walks)
@@ -123,6 +133,18 @@ export async function mapPage(files) {
 
 export async function mapFiles() {
   const files = await atlasFiles();
+  // Groma embeds five full desktop fonts for offline use. The site's map
+  // already specifies system fallbacks, including monospace for code.
+  const viewer = files
+    .get("atlas/index.html")
+    .toString()
+    .replace(/@font-face \{[^}]+?data:font\/ttf[^}]+\}/g, "")
+    .replace("<html><head>", '<html lang="en"><head>' + siteIcon)
+    .replace(
+      '<nav class="controls tabs">',
+      '<nav class="controls tabs" role="tablist" aria-label="Map details">',
+    );
+  files.set("atlas/index.html", viewer);
   files.set("map.html", await mapPage(files));
   return files;
 }

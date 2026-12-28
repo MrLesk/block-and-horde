@@ -2,20 +2,51 @@
 // assets, so a link preview can read the entire card from the first few KB.
 export const origin = "https://blockandhorde.com";
 
+export const siteIcon = `<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23120f20' d='M0 0h16v16H0z'/%3E%3Cpath fill='%2398bf60' d='M3 2h10v2h2v8h-3v2H4v-2H1V4h2z'/%3E%3Cpath fill='%23261e2d' d='M2 5h5v4H2zm7 0h5v4H9zm-4 6h6v2H5z'/%3E%3Cpath fill='%23ffcb5f' d='M4 6h2v2H4zm6 0h2v2h-2z'/%3E%3C/svg%3E">`;
+
+const inviteTitle = "Join my camp in Block &amp; Horde";
+
 export function shareTags(inviteCode?: string) {
-  const url = origin + (inviteCode ? "/join/" + inviteCode : "/");
-  const image = origin + (inviteCode ? "/share/invite.jpg" : "/share/home.jpg");
-  const title = inviteCode ? "Join me in Block &amp; Horde" : "Block &amp; Horde — Arcade Zombie Survival";
-  const description = inviteCode
-    ? "Join my co-op game right in your browser. Let’s build barricades and see how many waves of zombies we can survive."
-    : "Build barricades and survive endless waves of zombies. Play solo or with friends in your browser. No download or account needed.";
-  const alt = inviteCode
-    ? "Block &amp; Horde logo and a gold Join my game banner beside a survivor facing a horde of zombies."
-    : "Block &amp; Horde logo beside a pixel art survivor defending a barricade at sunset.";
+  return preview({
+    path: inviteCode ? "/join/" + inviteCode : "/",
+    card: inviteCode ? "invite" : "home",
+    title: inviteCode ? inviteTitle : "Block &amp; Horde — Can you survive 10 waves of zombies?",
+    description: inviteCode
+      ? "You build the barricades. I’ll cover you. How many waves of zombies can we survive together? Tap to join my room."
+      : "Build barricades and blast zombies solo or with friends. On wave 10, the Colossus charges through your walls. Free in your browser.",
+    alt: inviteCode
+      ? "I need backup! Two teammates fight off zombies and repair a wooden barricade."
+      : "Block &amp; Horde. Three players defend a camp on a highway against a wave of zombies.",
+  });
+}
+
+export function challengeTitle(wave: number) {
+  return "Can you beat wave " + wave + " in Block & Horde?";
+}
+
+export function challengeWave(link: string) {
+  return Number(/^(?:\/beat\/|#beat=)([1-9]\d{0,4})\/?$/.exec(link)?.[1] ?? 0);
+}
+
+export function preview({
+  path,
+  card,
+  title,
+  description,
+  alt,
+}: {
+  path: string;
+  card: "home" | "invite" | "challenge" | "architecture" | "map";
+  title: string;
+  description: string;
+  alt: string;
+}) {
+  const url = origin + path;
+  const image = origin + "/share/" + card + ".jpg?v=3";
   return `<link rel="canonical" href="${url}">
 <meta name="description" content="${description}">
 <meta property="og:site_name" content="Block &amp; Horde">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${card === "architecture" ? "article" : "website"}">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="${url}">
 <meta property="og:title" content="${title}">
@@ -34,11 +65,31 @@ export function shareTags(inviteCode?: string) {
 <meta name="twitter:image:alt" content="${alt}">`;
 }
 
-// Only a valid code can enter the HTML. Serving the preview never opens or
-// checks a room. Browsers continue to the same game as legacy hash links.
-export function invitePage(path: string) {
+// These pages need no room or leaderboard lookup. A challenge is a target,
+// never a claim about a verified score. No names or match IDs enter the card.
+export function sharePage(path: string) {
   const code = /^\/join\/([A-Z2-9]{6})\/?$/i.exec(path)?.[1].toUpperCase();
-  if (!code) return null;
+  const wave = challengeWave(path);
+  if (!code && !wave) return null;
+  const title = code ? inviteTitle : challengeTitle(wave).replace("&", "&amp;");
+  const tags = code
+    ? shareTags(code)
+    : preview({
+        path: "/beat/" + wave,
+        card: "challenge",
+        title,
+        description:
+          "Start at wave 1. Build barricades, loot gold crates and keep the zombies out. Get past wave " +
+          wave +
+          " to beat the challenge.",
+        alt: "Beat my wave! A survivor faces a towering zombie across the barricades at sunset.",
+      });
+  const href = code ? "/#room=" + code : "/#beat=" + wave;
+  const redirect = code
+    ? '"/"+location.search+"#room=' +
+      code +
+      '"+(/^#match=[A-Z2-9]{12}$/.test(location.hash)?"&"+location.hash.slice(1):"")'
+    : JSON.stringify(href);
   return `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
 <head>
@@ -47,13 +98,14 @@ export function invitePage(path: string) {
 <meta name="theme-color" content="#110f20">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Join me in Block &amp; Horde</title>
-${shareTags(code)}
+<title>${title}</title>
+${tags}
+${siteIcon}
 <style>body{background:#110f20;color:#fff1d2;text-align:center;font:20px system-ui}a{color:#ffca53}</style>
 </head>
 <body>
-<script>location.replace("/"+location.search+"#room=${code}"+(/^#match=[A-Z2-9]{12}$/.test(location.hash)?"&"+location.hash.slice(1):""))</script>
-<p><a href="/#room=${code}">Join Block &amp; Horde</a></p>
+<script>location.replace(${redirect})</script>
+<p><a href="${href}">${code ? "Join Block &amp; Horde" : "Play the wave " + wave + " challenge"}</a></p>
 <noscript>Turn on JavaScript to play.</noscript>
 </body>
 </html>`;

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { attachSignal } from "./signal.mjs";
-import { articlePage, cardNames, hostedFiles } from "./build.mjs";
-import { invitePage } from "../src/share.ts";
+import { articleFiles, cardNames, hostedFiles } from "./build.mjs";
+import { sharePage } from "../src/share.ts";
 import { mapFiles } from "./atlas.mjs";
 import { watch } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -11,6 +11,9 @@ const types = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
+  ".avif": "image/avif",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
   ".jpg": "image/jpeg",
 };
 
@@ -21,7 +24,7 @@ export async function serve({
 } = {}) {
   let game = await hostedFiles({ test, ranked: false });
   const cards = new Set(cardNames.map((name) => "/share/" + name + ".jpg"));
-  let atlas;
+  let atlas, article;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/architecture/" || url.pathname === "/architecture.html") {
@@ -46,11 +49,15 @@ export async function serve({
       }
       // Re-read the generated article and cards on refresh, even during a long playtest.
       else if (cards.has(url.pathname)) content = await readFile("assets" + url.pathname);
-      else if (url.pathname === "/architecture") content = await articlePage();
-      else if (test && url.pathname === "/load-peer") content = "<!doctype html><title>Load peers</title>";
-      else content = game.get(url.pathname.slice(1) || "index.html") ?? invitePage(url.pathname);
+      else if (url.pathname === "/architecture" || url.pathname.startsWith("/article/")) {
+        if (url.pathname === "/architecture" || !article) article = articleFiles();
+        content = (await article).get(
+          url.pathname === "/architecture" ? "architecture.html" : url.pathname.slice(1),
+        );
+      } else if (test && url.pathname === "/load-peer") content = "<!doctype html><title>Load peers</title>";
+      else content = game.get(url.pathname.slice(1) || "index.html") ?? sharePage(url.pathname);
     } catch (error) {
-      atlas = undefined;
+      atlas = article = undefined;
       console.error("Could not read the generated page or share card", error);
       res.writeHead(500);
       return res.end();
@@ -80,14 +87,16 @@ export async function serve({
     const watcher = watch("src", { recursive: true }, rebuild);
     // The exporter writes the coordinates last, after the new pixels are ready.
     const spriteWatcher = watch("assets", (_, file) => {
-      if (file === "actors.json" || file === "last-light.png") rebuild();
+      if (file === "actors.json") rebuild();
     });
+    const artworkWatcher = watch("assets/site", rebuild);
     const mapWatcher = watch("assets/atlas", () => {
       atlas = undefined;
     });
     server.on("close", () => {
       watcher.close();
       spriteWatcher.close();
+      artworkWatcher.close();
       mapWatcher.close();
     });
   }

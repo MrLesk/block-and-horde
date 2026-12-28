@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { marked } from "marked";
+import { origin, preview, siteIcon } from "../../src/share.ts";
 import { icon } from "../../src/art.ts";
 import { crateReplay } from "../../docs/examples/area-crate.mjs";
 import { illustrations, report, traits, lineup } from "./figures.mjs";
 
-const origin = "https://blockandhorde.com";
 const file = (path) => readFileSync(path, "utf8");
 const escape = (text) =>
   String(text)
@@ -211,7 +211,7 @@ const [headline, lead, context, hero, tagline] = tokens;
 const title = escape(headline.text);
 const description =
   "How we built Block &amp; Horde without a dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.";
-const imgAlt = "Three players’ browsers run different stretches of the same road in Block &amp; Horde.";
+const imgAlt = "How co-op works. Three linked monitors show one zombie battle and a glowing supply crate.";
 const copy = (token) => marked.parser([token]).trim();
 const caption = (t) => {
   assert.equal(t.tokens[0].type, "em");
@@ -254,7 +254,7 @@ const fonts = [
 const fontCSS = fonts
   .map(
     ([family, id]) =>
-      `@font-face{font-family:${family};src:url(${uri("node_modules/@fontsource/" + id + "/files/" + id + "-latin-400-normal.woff2", "font/woff2")}) format("woff2");font-display:swap}`,
+      `@font-face{font-family:${family};src:url(${uri("node_modules/@fontsource/" + id + "/files/" + id + "-latin-400-normal.woff2", "font/woff2")}) format("woff2");font-display:block}`,
   )
   .join("\n");
 const licenses = ["LICENSE", ...fonts.map(([, id]) => "node_modules/@fontsource/" + id + "/LICENSE")]
@@ -266,30 +266,12 @@ const markup = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} — Block &amp; Horde</title>
-<meta name="description" content="${description}">
 <meta name="theme-color" content="#201a32">
-<link rel="canonical" href="${origin}/architecture">
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="Block &amp; Horde">
-<meta property="og:locale" content="en_US">
-<meta property="og:url" content="${origin}/architecture">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
+${preview({ path: "/architecture", card: "architecture", title, description, alt: imgAlt })}
+${siteIcon}
 <meta property="article:published_time" content="2026-12-13">
 <meta property="article:modified_time" content="2026-12-18">
 <meta property="article:section" content="Architecture">
-<meta property="og:image" content="${origin}/share/architecture.jpg">
-<meta property="og:image:url" content="${origin}/share/architecture.jpg">
-<meta property="og:image:secure_url" content="${origin}/share/architecture.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${imgAlt}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${title}">
-<meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${origin}/share/architecture.jpg">
-<meta name="twitter:image:alt" content="${imgAlt}">
 <!-- Generated from docs/architecture-article.md by npm run article. -->
 <style>
 ${fontCSS}

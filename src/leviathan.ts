@@ -99,7 +99,7 @@ function portrait(stage: HTMLElement, frames: HTMLCanvasElement[], reduced: bool
   if (!reduced) requestAnimationFrame(tick);
 }
 
-export function leviathanGuide(root: HTMLElement, ground: HTMLCanvasElement, back: () => void) {
+export function leviathanGuide(root: HTMLElement, ground: () => HTMLCanvasElement, back: () => void) {
   const frames = leviathanFrames();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   root.innerHTML = `<section class="leviathan" aria-label="Leviathan preview" tabindex="-1">
@@ -139,7 +139,7 @@ export function leviathanGuide(root: HTMLElement, ground: HTMLCanvasElement, bac
     info.hidden = true;
     demo.hidden = false;
     prev.innerHTML = icon("turn") + "Leviathan";
-    devourPreview(demo, ground, frames, reduced);
+    devourPreview(demo, ground(), frames, reduced);
   };
   prev.onclick = () => {
     select();

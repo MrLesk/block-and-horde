@@ -1,7 +1,7 @@
 import { COLOSSUS, LASHER, BLOATER } from "./infected.ts";
 import { renderSVG } from "uqr";
 import { og } from "@opengamehq/sdk";
-import { marque, decorate, embers, icon } from "./art.ts";
+import { embers, icon } from "./art.ts";
 import {
   Game,
   ARMOR_CRATES,
@@ -66,7 +66,10 @@ import {
 import { resultRow, type ResultRow } from "./match.ts";
 import { MatchBoard } from "./match-board.ts";
 import { roleIcon, roleOf, type Role } from "./roles.ts";
-import { fieldGuide } from "./field-guide.ts";
+import { button, link, close, nameField } from "./menu-markup.ts";
+import { fillMenu, initial, type LinkView } from "./menu.ts";
+import { keepPanelFocus, labelChallenge } from "./menu-controls.ts";
+import { challengeTitle, challengeWave } from "./share.ts";
 import { Controls, hotkey } from "./controls.ts";
 import { ActionBar } from "./action-bar.ts";
 import { categoryOf, lookupGuard, shortcut, toolIcon } from "./tools.ts";
@@ -75,7 +78,7 @@ import { HOST_REJOIN_MS } from "./session.ts";
 import { DebugRoom, DEBUG_BUILD_TICKS } from "./debug-room.ts";
 import { badgeIcon, badges } from "./connection.ts";
 import { cleanName } from "./names.ts";
-import { SurvivorPicker, nameInput, portrait } from "./survivor-picker.ts";
+import { SurvivorPicker, portrait } from "./survivor-picker.ts";
 import { autoPreset, cleanPreset } from "./survivors.ts";
 import { GAME_VERSION } from "./version.ts";
 import * as sound from "./audio.ts";
@@ -101,9 +104,10 @@ let preview = options.get("placement") === "1";
 // production invite always runs the same game, regardless of query flags.
 const shards = !__TEST__ || (options.has("shards") ? options.get("shards") === "1" : !preview);
 const el = (id: string) => document.getElementById(id)!;
-const homeTitle = document.title;
+const homeTitle = document.documentElement.dataset.title || document.title;
+let goal = 0;
 const canvas = el("arena") as HTMLCanvasElement;
-const arena = new Arena(canvas, el("build-lens") as HTMLCanvasElement);
+const arena = new Arena(canvas, el("build-lens") as HTMLCanvasElement, initial.scenery);
 const teamOrders = new TeamOrders();
 const minimap = new Minimap(el("minimap") as HTMLCanvasElement, arena, teamOrders);
 const controls = new Controls(arena, canPlay, guide, active);
@@ -140,6 +144,10 @@ for (const area of [el("slots"), el("mobile"), el("spectate"), el("minimap-frame
 }
 const grouped = options.get("controls") !== "classic";
 const bar = grouped ? new ActionBar(controls, canPlay, guide, hint, bird) : undefined;
+// The hosted menu may have received a controller tap before this code loaded.
+export function menuPress(index: number, held: boolean[]) {
+  if (!game && !room && !document.hidden && document.hasFocus()) bar?.pad.menuPress(index, held);
+}
 const slots = grouped
   ? []
   : equipment.map((item, index) => {
@@ -288,7 +296,6 @@ const picker = new SurvivorPicker(cleanPreset(sound.saved("preset")), (preset) =
 });
 const presetFor = (id: number) => (id === own() ? picker.preset : room?.names.preset(id)) ?? autoPreset(id);
 let editedName = savedName !== null;
-const nameField = (label = "Name") => '<div class="identity">' + nameInput("player-name", label) + "</div>";
 
 function setPlayerName(name: string, editing?: HTMLInputElement) {
   playerName = name;
@@ -413,19 +420,6 @@ function updateMusic() {
   const menu = view === "home" || view === "volume";
   sound.updateMusic(game?.w ?? null, watching || own(), document.hidden || (!menu && !active()));
 }
-const button = (act: string, label: string, img = "", color = "slate") =>
-  '<button class="button ' +
-  color +
-  '" data-act="' +
-  act +
-  '">' +
-  (img ? icon(img) : "") +
-  label +
-  "</button>";
-const link = (act: string, label: string) =>
-  '<button class="link" data-act="' + act + '">' + label + "</button>";
-const close = (act: string) =>
-  '<button class="square" aria-label="Close" data-act="' + act + '">' + icon("close") + "</button>";
 const versionLabel = '<small class="game-version">v' + GAME_VERSION + "</small>";
 function homeLink() {
   if (!room || game?.w.over) return link("home", "Back to menu");
@@ -433,12 +427,26 @@ function homeLink() {
   return link("home", game ? "End game for everyone" : "Cancel game");
 }
 
+let gameClock: number | undefined;
 function show(layer: string) {
+  // Keep the 10 ms input timer running through every live match, including
+  // co-op menus. There is nothing to sample before a match or after defeat.
+  if (game && !game.w.over) gameClock ??= window.setInterval(clock, 10);
+  else if (gameClock !== undefined) {
+    clearInterval(gameClock);
+    gameClock = undefined;
+  }
   if (layer !== "game") bird.close();
   document.getElementById("player-name")?.blur();
   // A roster update can rebuild the same menu while the picker is open.
   if (layer !== view) picker.unmount();
-  if (layer === "field" || layer === "leaderboard" || view === "field" || view === "leaderboard")
+  if (
+    layer === "field" ||
+    layer === "leaderboard" ||
+    view === "field" ||
+    view === "leaderboard" ||
+    view === "debug"
+  )
     document.title =
       layer === "field"
         ? "Field Guide · " + homeTitle
@@ -482,7 +490,21 @@ function show(layer: string) {
 }
 function modal(layer: string, title: string, content: string) {
   show(layer);
-  el("panel").innerHTML = '<h2 id="heading">' + title + "</h2>" + content;
+  const panel = el("panel");
+  const heading = panel.querySelector(":scope > #heading");
+  const joining = layer === "fail" && document.getElementById("joining");
+  if (joining && heading) {
+    // Keep the room code visible so someone with an old or mistyped
+    // invite can check it against the original message.
+    heading.removeAttribute("id");
+    joining.nextElementSibling?.remove();
+    joining.insertAdjacentHTML("afterend", '<h3 id="heading">' + title + "</h3>" + content);
+    joining.remove();
+  } else if (layer === "lobby" && heading && heading.textContent === title) {
+    // Keep an existing lobby heading in place when the connection settles.
+    while (heading.nextSibling) heading.nextSibling.remove();
+    heading.insertAdjacentHTML("afterend", content);
+  } else panel.innerHTML = '<h2 id="heading">' + title + "</h2>" + content;
   if (layer === "pause" || layer === "waiting") {
     el("panel").insertAdjacentHTML(
       "beforeend",
@@ -850,6 +872,11 @@ function end(complete = false) {
     '<div class="stat">Wave ' +
       w.wave +
       "</div><hr>" +
+      (goal && !debugRoom
+        ? "<p>" +
+          (w.wave > goal ? "You beat wave " + goal + "!" : "Reach wave " + (goal + 1) + " to win!") +
+          "</p>"
+        : "") +
       '<div class="rule">Team kills <b>' +
       w.kills +
       "</b></div>" +
@@ -874,6 +901,7 @@ function end(complete = false) {
       (canManage()
         ? button("restart", "Fight again", "restart", "gold")
         : '<p id="rematch-wait">Waiting for a rematch.</p>') +
+      (hosted && !debugRoom && w.wave > 0 ? button("challenge", "Challenge friends", "team") : "") +
       (preview && room?.placement.latest ? link("report", "Save area report") : "") +
       '<div class="row result">' +
       link("score", "Copy result") +
@@ -906,6 +934,10 @@ function syncMatchUrl() {
   if (match) matchLocation(hosted && !room?.local, match, room?.code);
 }
 function home() {
+  if (goal) {
+    goal = 0;
+    labelChallenge(0);
+  }
   clearMatch();
   newMatch();
   closeRoom();
@@ -1034,19 +1066,19 @@ function coop() {
       link("home", "Back to main menu"),
   );
 }
-function debugMenu() {
-  modal(
-    "debug",
-    "Debug room",
-    close("home") +
-      nameField() +
-      "<p>See who runs each area. Pass hosting between players or disconnect a test host.</p>" +
-      button("debug-quick", "Quick test", "play", "gold") +
-      "<p>You and two test players on this device.</p>" +
-      button("debug-host", "Invite friends", "team") +
-      "<p>Share a room code and try it together.</p>" +
-      link("coop", "Back to co-op"),
-  );
+function linkedMenu(layer: LinkView) {
+  show(layer);
+  const template = el(layer + "-template") as HTMLTemplateElement;
+  el("panel").replaceChildren(template.content.cloneNode(true));
+  el("overlay").scrollTop = 0;
+  fillMenu(layer, () => arena.ground, ranked, savingScore);
+  if (layer === "debug") bindDebug();
+  else if (layer === "leaderboard") el("scores").focus({ preventScroll: true });
+}
+function bindDebug() {
+  (el("player-name") as HTMLInputElement).disabled = false;
+  bindNameField();
+  el("panel").querySelector<HTMLElement>(".button")?.focus({ preventScroll: true });
 }
 function invite() {
   if (!room) return "";
@@ -1066,6 +1098,26 @@ function inviteQR(url: string) {
   } catch {
     // Unusually long addresses can exceed QR capacity. Link and code still work.
     return "";
+  }
+}
+function inviteActions(canShare: boolean) {
+  const copy = button(
+    "copy",
+    '<span id="copy-label" aria-live="polite">' + (canShare ? "Copy link" : "Copy invite link") + "</span>",
+    "copy",
+  );
+  return canShare
+    ? '<div class="invite-actions">' + copy + button("share-room", "Share", "share") + "</div>"
+    : copy;
+}
+async function offerShare(data: ShareData) {
+  if (!navigator.share) return false;
+  try {
+    await navigator.share(data);
+    return true;
+  } catch (error) {
+    // Cancelling the system share sheet must leave the clipboard alone.
+    return error instanceof DOMException && error.name === "AbortError";
   }
 }
 const healthLabels = new Map<number, HTMLElement>();
@@ -1197,7 +1249,9 @@ function lobby(quick = false) {
       (url
         ? (qr ? "" : "<p>" + info + "</p>") +
           '<input id="invite" readonly aria-label="Invite link">' +
-          button("copy", '<span id="copy-label" aria-live="polite">Copy invite link</span>', "copy")
+          inviteActions(
+            hosted && !room.local && !debugRoom && !loopback && typeof navigator.share === "function",
+          )
         : isHost && room.ready
           ? "<p>Share the game code with a friend.</p>"
           : isHost
@@ -1250,6 +1304,7 @@ function resumeSolo(seat: ReturnSeat, world: World) {
 function playerSeat(match: string): ReturnSeat {
   return {
     match,
+    goal: goal || undefined,
     code: room?.code,
     key: room?.returnKey,
     paused,
@@ -1341,7 +1396,11 @@ function failed(reason: string) {
     );
   if (replaced) return message("Connection lost", "Your place expired. Try again to rejoin your friends.");
   if (reason === "missing")
-    return message("Game not found", "Check the invite link or game code. The game may have ended.");
+    return message(
+      "Game not found",
+      "Check the invite link or game code.",
+      button("retry", "Try again", "restart", "gold") + button("host", "Create a new room", "team"),
+    );
   if (reason === "full")
     return message("Game full", "There’s no room for another player yet. Try again when someone leaves.");
   if (reason === "version")
@@ -1417,15 +1476,20 @@ function openRoom(asHost: boolean, code: string, debug = false, quick = false, s
   retryCode = asHost ? "" : code;
   returning = seat;
   let converting = asHost && game && !game.w.over ? soloRun : undefined;
-  modal(
-    "connect",
-    seat ? "Rejoining game" : asHost ? "Creating game" : "Joining game",
-    "<p>Connecting…</p>" + (game ? link("cancel", "Cancel") : link("home", "Back to main menu")),
-  );
+  if (document.getElementById("joining")) show("connect");
+  else
+    modal(
+      "connect",
+      seat ? "Rejoining game" : asHost ? "Creating game" : "Joining game",
+      "<p>Connecting…</p>" + (game ? link("cancel", "Cancel") : link("home", "Back to main menu")),
+    );
   room = new Room(asHost, code, {
     debug,
     ready: () => {
       if (debug && room && !room.debug) return room.failure("network");
+      // Start the connection before preparing the guest's audio device.
+      // Expired links never need it. A live guest is still in the lobby.
+      if (room?.ready && !room.host) sound.prepareInviteAudio();
       if (room?.debug && !debugRoom) {
         debugRoom = new DebugRoom(room, arena, resizeGame, invite() || room.code, toast);
       }
@@ -2207,6 +2271,11 @@ function audioButtons() {
     if (button.closest(".mix")) button.append((music ? "Music" : "Effects") + (muted ? " off" : " on"));
   }
 }
+// A guide or ranking opened from a challenge must still be a shareable
+// menu link. Back returns to the original challenge.
+function menuLink(hash: string) {
+  return goal ? "/" + hash : hash;
+}
 async function action(act: string) {
   if (act !== "audio" && act !== "music") {
     sound.unlock();
@@ -2229,14 +2298,14 @@ async function action(act: string) {
       how();
       break;
     case "leaderboard":
-      history.pushState({ fromMenu: true }, "", "#leaderboard");
+      history.pushState({ fromMenu: true }, "", menuLink("#leaderboard"));
       followLocation();
       break;
     case "scores-retry":
       void leaderboard(el("scores"), ranked, savingScore);
       break;
     case "field":
-      history.pushState({ fromMenu: true }, "", "#guide");
+      history.pushState({ fromMenu: true }, "", menuLink("#guide"));
       followLocation();
       break;
     case "scores-close":
@@ -2326,8 +2395,8 @@ async function action(act: string) {
       openRoom(true, roomCode());
       break;
     case "debug":
-      if (location.hash !== "#debug") history.pushState(null, "", "#debug");
-      debugMenu();
+      if (location.hash !== "#debug") history.pushState(null, "", menuLink("#debug"));
+      linkedMenu("debug");
       break;
     case "debug-quick":
     case "debug-host":
@@ -2348,9 +2417,18 @@ async function action(act: string) {
       openRoom(false, code);
       break;
     }
+    case "share-room":
     case "copy": {
       const field = el("invite") as HTMLInputElement;
       const label = el("copy-label");
+      if (act === "share-room") {
+        const shared = await offerShare({
+          title: "Join my camp in Block & Horde",
+          text: "I need backup! Help me hold the barricades against the zombies.",
+          url: field.value,
+        });
+        if (shared || !field.isConnected) break;
+      }
       let copied = true;
       try {
         await navigator.clipboard.writeText(field.value);
@@ -2361,15 +2439,20 @@ async function action(act: string) {
       }
       if (!label.isConnected) break;
       // Keep the QR clear even when copying an invite during a game.
-      label.textContent = copied ? "Link copied!" : "Copy selected link";
+      const compact = !!label.closest(".invite-actions");
+      label.textContent = copied ? "Link copied!" : compact ? "Link selected" : "Copy selected link";
       clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => (label.textContent = "Copy invite link"), 2400);
+      copyTimer = window.setTimeout(
+        () => (label.textContent = compact ? "Copy link" : "Copy invite link"),
+        2400,
+      );
       break;
     }
+    case "challenge":
     case "score": {
       if (!game?.w.over) return;
       const { wave, kills, tick, peak } = game.w;
-      const text =
+      let text =
         "Block & Horde — Wave " +
         wave +
         " · " +
@@ -2380,15 +2463,30 @@ async function action(act: string) {
         peak +
         (peak === 1 ? " player" : " players") +
         " in the final wave";
+      if (act === "challenge") {
+        const url = new URL("/beat/" + wave, location.origin).href;
+        const message =
+          (peak === 1 ? "I" : "We") + " reached wave " + wave + " in Block & Horde. Can you last longer?";
+        if (await offerShare({ title: challengeTitle(wave), text: message, url })) break;
+        text = message + " " + url;
+      }
       try {
         await navigator.clipboard.writeText(text);
-        toast("Result copied");
+        toast(act === "challenge" ? "Challenge link copied!" : "Result copied");
       } catch {
-        const out = document.createElement("input");
-        out.id = "invite";
-        out.readOnly = true;
+        // Keep both actions usable if a browser blocks clipboard access.
+        const row = el("panel").querySelector(".result");
+        if (!row) break;
+        let out = row.querySelector<HTMLInputElement>(".share-copy");
+        if (!out) {
+          out = document.createElement("input");
+          out.className = "share-copy";
+          out.readOnly = true;
+          row.prepend(out);
+        }
+        out.setAttribute("aria-label", act === "challenge" ? "Challenge link" : "Game result");
         out.value = text;
-        el("panel").querySelector("[data-act=score]")?.replaceWith(out);
+        out.focus();
         out.select();
       }
       break;
@@ -2450,16 +2548,7 @@ async function action(act: string) {
   }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Tab" && !el("overlay").hidden) {
-    const fields = el("panel").querySelectorAll<HTMLElement>('button:not([tabindex="-1"]),input');
-    if (e.shiftKey && document.activeElement === fields[0]) {
-      e.preventDefault();
-      fields[fields.length - 1]?.focus();
-    } else if (!e.shiftKey && document.activeElement === fields[fields.length - 1]) {
-      e.preventDefault();
-      fields[0]?.focus();
-    }
-  }
+  keepPanelFocus(e);
   if (e.repeat) return;
   if (
     down &&
@@ -2580,38 +2669,29 @@ window.addEventListener("pageshow", (event) => {
   updateMusic();
 });
 
-decorate();
-marque();
 embers();
 el("home").insertAdjacentHTML("afterend", versionLabel);
 audioButtons();
 el("screen").hidden = __OPENGAME__ || !document.fullscreenEnabled;
-show("home");
 function followLocation(inviteCode?: string) {
   if (game || room) return;
-  if (!__OPENGAME__ && location.hash === "#debug" && location.protocol !== "file:") return debugMenu();
-  if (view === "debug") show("home");
-  if (location.hash === "#leaderboard") {
-    modal(
-      "leaderboard",
-      "Leaderboard",
-      close("scores-close") +
-        '<div class="score-rules"><strong>Global top 100</strong><span>Highest wave wins. Team kills break ties.</span></div>' +
-        '<div id="scores" tabindex="0" role="region" aria-label="Game rankings"></div>' +
-        '<p class="score-note">From wave 1, games count on defeat or when the last player leaves. Restarts don’t count. We keep the best 1,000 games and their final teams. Only the host’s name is public.</p>',
-    );
-    void leaderboard(el("scores"), ranked, savingScore);
-    return;
+  const challenge = hosted && challengeWave(location.hash || location.pathname);
+  if (challenge) {
+    goal = challenge;
+    labelChallenge(goal);
+    // Keep the address copyable. Starting a run replaces it with a match URL.
+    history.replaceState(null, "", "/beat/" + goal);
   }
+  if (!__OPENGAME__ && location.hash === "#debug" && location.protocol !== "file:")
+    return linkedMenu("debug");
+  if (view === "debug") show("home");
+  if (location.hash === "#leaderboard") return linkedMenu("leaderboard");
   if (view === "leaderboard") {
     show("home");
     el("home").querySelector<HTMLElement>('[data-act="leaderboard"]')?.focus();
   }
-  if ((view === "home" || view === "field") && /^#guide(\/|$)/.test(location.hash)) {
-    modal("field", "Field guide", close("field-close") + '<div id="field"></div>');
-    fieldGuide(el("field"), arena.ground);
-    return;
-  }
+  if ((view === "home" || view === "field") && /^#guide(\/|$)/.test(location.hash))
+    return linkedMenu("field");
   if (view === "field") {
     show("home");
     el("home").querySelector<HTMLElement>('[data-act="field"]')?.focus();
@@ -2626,6 +2706,7 @@ function followLocation(inviteCode?: string) {
   if (invitation && !/^[A-Z2-9]{6}$/.test(invitation)) return;
   if (invitation && validMatch(id) && playedHere(id, invitation)) match = id;
   const seat = validMatch(id) ? takeSeat(id, invitation) : undefined;
+  if (hosted && seat?.goal) goal = seat.goal;
   if (!invitation) {
     if (seat?.world) {
       resumeSolo(seat, seat.world);
@@ -2636,11 +2717,27 @@ function followLocation(inviteCode?: string) {
     return;
   }
   matchLocation(hosted, validMatch(id) ? id : undefined, invitation);
-  sound.prepareInviteAudio();
+  // Reclaimed seats can go straight back to the arena without a ready event.
+  if (seat) sound.prepareInviteAudio();
   openRoom(!!seat?.world, invitation, false, false, seat);
 }
-window.addEventListener("hashchange", () => followLocation());
-followLocation();
+// Back and Forward can also change the path between /beat/N and /#guide.
+// A hashchange listener alone misses transitions that change the path.
+window.addEventListener("popstate", () => followLocation());
+if (
+  initial.view &&
+  (initial.hash === location.hash || (initial.view === "field" && /^#guide(\/|$)/.test(location.hash)))
+) {
+  // Keep the actual menu, including focus, selection and any rankings in flight.
+  show(initial.view);
+  if (initial.view === "debug") bindDebug();
+} else if (document.getElementById("joining") && /^#room=[A-Z2-9]{6}$/i.test(location.hash)) {
+  // Keep the lobby and its cancel link in place through the first connection.
+  followLocation();
+} else {
+  show("home");
+  followLocation();
+}
 if (__OPENGAME__ && platformReady) {
   // The host can load the frame behind a poster. Keep solo playable without
   // a network connection, and never let a late invite interrupt a match.
@@ -2676,7 +2773,6 @@ if (__OPENGAME__ && platformReady) {
     requestAnimationFrame(() => og.ready());
   });
 }
-setInterval(clock, 10);
 requestAnimationFrame(paint);
 if (__TEST__) {
   Object.assign(window, {

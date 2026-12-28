@@ -73,7 +73,7 @@ The game draws six survivors and eight zombie types from one lossless WebP sheet
 
 The survivors share [one palette list](../src/survivors.ts) across the exporter, picker and fallback sprites. The browser saves a chosen preset in `bh-preset` with the same storage helpers as `bh-name`. Auto uses the room seat number. The host shares each choice with the name, including for unnamed players. Scores exclude presets.
 
-The build embeds `assets/actors.webp` and the coordinates in `assets/actors.json`. While the image loads, or if it fails to decode, the original pixel drawings work offline. To change the art, edit the models under `scripts/sprites/` and run the exporter. Only the exporter needs the `cwebp` and `dwebp` commands from libwebp. On first use it downloads a pinned copy of Daniel White's [Sprite Stacking](https://github.com/danielwh2/sprite-stacking) tools and license, then checks their hashes. Regular game builds use the files in the repository.
+The hosted game loads `assets/actors.webp` separately. The offline and OpenGame builds embed the sheet. All builds include the coordinates from `assets/actors.json`. While the image loads, or if it fails to decode, the original pixel drawings work offline. To change the art, edit the models under `scripts/sprites/` and run the exporter. Only the exporter needs the `cwebp` and `dwebp` commands from libwebp. On first use it downloads a pinned copy of Daniel White's [Sprite Stacking](https://github.com/danielwh2/sprite-stacking) tools and license, then checks their hashes. Regular game builds use the files in the repository.
 
 ```sh
 npm run sprites:build
@@ -214,9 +214,9 @@ The [export script](../scripts/export-map.mjs) copies reviewed map records and t
 
 ## Update share cards and the architecture article
 
-- **Open Graph & X preview cards:** Edit game and invite cards in [src/share.ts](../src/share.ts). Run `npm run cards` (requires Playwright Chromium) to regenerate all three images in [assets/share/](../assets/share/), then verify with `npm run test:share`.
+- The **Open Graph and X previews** for the game, room invites, wave challenges, article and map use [one set of tags](../src/share.ts). Each has its own [original artwork](../assets/share/README.md). Run `npm run cards` with Playwright Chromium to rebuild the five 1200 × 630 JPEGs. Bump the image version in `src/share.ts` when changing the artwork. Rebuild the article after changing its tags. Run `npm run test:share` to check the HTML without JavaScript and verify the actual image responses.
 - **Architecture article:** Edit the [article manuscript](architecture-article.md) and the [illustrations/layout scripts](../scripts/article/).
-  1. Run `npm run article:capture` if game art or camp scenes change.
+  1. Run `npm run article:capture` if game art or camp scenes change. Run `node scripts/site-art.mjs` after updating the title background or article sky.
   2. Run `npm run article` to regenerate diagrams and the standalone page ([architecture-article.html](architecture-article.html)).
   3. Run `npm run cards -- --article` to refresh its share preview.
   4. Verify with `npm test` (validates examples against game rules and saved measurements) and `npm run test:article` (or `npm run test:article -- https://blockandhorde.com/architecture`; set `BROWSER=webkit` for WebKit).
@@ -225,15 +225,19 @@ The [export script](../scripts/export-map.mjs) copies reviewed map records and t
 
 ## Cloudflare deployment
 
-Cloudflare serves `dist/index.html`, the article at `/architecture`, the interactive map at `/map`, and three preview images from `dist/share/`. The Worker accepts WebSockets at `/signal` from the site and the configured [OpenGame origin](#opengame). It routes each connection to [one Durable Object per room](../worker/index.ts), which keeps socket identities and setup state through hibernation and runs automatic owner elections. All gameplay runs strictly in player browsers (see [regions.md](regions.md)).
+Cloudflare serves `dist/index.html`, the article at `/architecture`, the interactive map at `/map`, and five preview images from `dist/share/`. The Worker accepts WebSockets at `/signal` from the site and the configured [OpenGame origin](#opengame). It routes each connection to [one Durable Object per room](../worker/index.ts), which keeps socket identities and setup state through hibernation and runs automatic owner elections. All gameplay runs strictly in player browsers (see [regions.md](regions.md)).
 
-The homepage and co-op invites (`/join/ABC234`) serve distinct [Open Graph](https://ogp.me/) and X preview cards. Link previews never contact the room. Opening an invite in a browser starts the normal join flow (legacy `/#room=ABC234` links also continue to work).
+The homepage, co-op invites (`/join/ABC234`) and challenges (`/beat/12`) serve distinct [Open Graph](https://ogp.me/) and X preview cards. Link previews never contact the room. Opening an invite in a browser starts the normal join flow (legacy `/#room=ABC234` links also continue to work). On browsers with native sharing, the host can use **Share** in the lobby and during a match. **Copy link** and the QR code still work. Only the public room link goes into the invitation.
 
-The hosted build serves `game.css`, `game.js` and `last-light.png` alongside `index.html`. Publish these files together. Keeping the game assets outside the HTML lets preview readers fetch the complete page. [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) expects the full `<head>` within the first 300 KB and [Apple Messages](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages) limits the main page to 1 MB.
+After a hosted match, **Challenge friends** opens the system share sheet. When sharing is unavailable, the game copies a short message and link or lets the player select the text. Cancelling leaves the clipboard alone. The address contains only a target wave, with no identity, room or match data. Opening it sets the solo button to **Beat wave 12**, for example. Players start at wave 1 and must reach wave 13 to beat that target. The target is a friendly challenge and carries no proof of a leaderboard result.
+
+Publish the complete `dist/` directory from `npm run build -- --hosted`. The homepage loads `home.css`, `game.css`, `silk.woff2` and a [background sized for the screen](../assets/README.md#hosted-images). The scripts `main.js` and `menu.js` share `shared.js` and `actors.webp`. Direct links to the guide and leaderboard work without downloading the full game. The hosted article loads its larger illustrations from `article/` as readers scroll. Standalone HTML exports still include their own artwork and code.
+
+Keeping the game assets outside the hosted HTML lets preview readers fetch the complete page. [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) expects the full `<head>` within the first 300 KB and [Apple Messages](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages) limits the main page to 1 MB.
 
 **Hosting a fork:**
 1. Set a unique Worker name in [cloudflare.config.ts](../cloudflare.config.ts) and replace `domains` with your own hostnames (or remove `domains` to use `workers.dev`).
-2. Update public URLs and share metadata in [src/share.ts](../src/share.ts) and [src/map/index.html](../src/map/index.html).
+2. Update the public origin in [src/share.ts](../src/share.ts) and the article links in [docs/architecture-article.md](architecture-article.md). Regenerate the standalone article with `npm run article`.
 3. Create the D1 leaderboard database once and apply [migrations/0001_leaderboard.sql](../migrations/0001_leaderboard.sql) using the database ID returned by `d1 create` (the binding in [cloudflare.config.ts](../cloudflare.config.ts) selects it by name):
    ```sh
    npx cf d1 create --name block-and-horde-scores
@@ -279,7 +283,7 @@ For a new game or fork, put the exact `data.gameOrigin` returned by OpenGame in 
 
 ## Other static hosting and signaling protocol
 
-`npm run build` outputs a single `dist/index.html` using `#room=` invites for ordinary static hosts, with no asset CDN or external library requests. Other hosts can build with `npm run build -- --hosted` if they also serve the `/join/` invite handler from [src/share.ts](../src/share.ts).
+`npm run build` outputs a single `dist/index.html` using `#room=` invites for ordinary static hosts, with no asset CDN or external library requests. Other hosts can build with `npm run build -- --hosted` if they also serve the `/join/` and `/beat/` handlers from [src/share.ts](../src/share.ts).
 
 For cross-device co-op, route `/signal` to a WebSocket server running [scripts/signal.mjs](../scripts/signal.mjs) (or an equivalent service), or bake a separate signaling URL into the bundle:
 
@@ -305,6 +309,21 @@ Safety limits cap each room at 100 direct connections and 16 children per helper
 ---
 
 ## Verification matrix
+
+### Lighthouse
+
+Install the separate audit tools once, then run the checks with a local Chrome installation. Set `CHROME` to its executable path if Chrome is outside the standard location.
+
+```sh
+npm ci --prefix test/lighthouse
+npm run test:lighthouse
+```
+
+Open `tmp/lighthouse/index.html` for the scores and links to the full reports. The test uses muted headless Chrome and the local Cloudflare worker. It runs the standard mobile and desktop audits for the homepage, wave challenge, direct menu links, article, map, and active and expired room invites. The local leaderboard contains 100 sample results. The invite's first response stays out of search results. The browser continues to the game and shows the lobby.
+
+Lighthouse snapshots check open menus and game controls. They have no page-load score. A separate timespan measures switching between menus. The command fails on a scored category below 100 or an unexpected browser error. Performance can vary with CPU load, so run this separately from other browser tests.
+
+### Local suite
 
 Run the full local suite:
 

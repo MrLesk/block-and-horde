@@ -104,7 +104,9 @@ export class MatchBoard {
     // Keep controls close to the standings on wide screens. On a
     // phone the same elements fall into a single scrollable column.
     if (actions.querySelector(".stat")) {
-      for (const item of actions.querySelectorAll('[data-act="restart"], #rematch-wait, .result'))
+      for (const item of actions.querySelectorAll(
+        '[data-act="restart"], #rematch-wait, [data-act="challenge"], .result',
+      ))
         side.append(item);
       if (actions.lastElementChild?.matches("hr")) actions.lastElementChild.remove();
     } else if (actions.querySelector('[data-act="resume"]')) {

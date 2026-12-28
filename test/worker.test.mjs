@@ -39,6 +39,20 @@ async function signaling(t, turn = false) {
   if (!turn) t.after(() => assert.deepEqual(calls, [], "Room setup made an external request"));
   return { connect, origin, calls, worker };
 }
+test("wave links accept only a target and never include a room, name or match ID", async (t) => {
+  const { origin } = await signaling(t);
+  const url = origin + "/beat/12?name=NeverInTheCard&room=ABC234";
+  const preview = await fetch(url);
+  assert.equal(preview.status, 200);
+  const html = await preview.text();
+  assert.ok(html.includes('property="og:url" content="https://blockandhorde.com/beat/12"'));
+  assert.ok(html.includes('property="og:title" content="Can you beat wave 12 in Block &amp; Horde?"'));
+  assert.ok(html.includes('href="/#beat=12"'));
+  assert.doesNotMatch(html, /ABC234|NeverInTheCard|#match=/);
+  assert.equal(await (await fetch(url, { method: "HEAD" })).text(), "");
+  for (const path of ["/beat/0", "/beat/001", "/beat/-1", "/beat/2.1", "/beat/123456", "/beat/3/go"])
+    assert.equal((await fetch(origin + path)).status, 404);
+});
 test("invite cards preserve only the validated code and never create or join rooms", async (t) => {
   const { connect, origin } = await signaling(t);
   const url = origin + "/join/uth234?name=NeverInTheCard";

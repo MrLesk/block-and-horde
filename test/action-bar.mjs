@@ -47,7 +47,7 @@ async function checkLookupTarget(p, selector) {
   });
   assert.deepEqual(hit, { inside: true, text: false }, selector);
 }
-async function open({ touch = false, controller = false, classic = false } = {}) {
+async function open({ touch = false, controller, classic = false } = {}) {
   const page = await browser.newPage({
     viewport: touch ? { width: 844, height: 390 } : { width: 1280, height: 720 },
     hasTouch: touch,
@@ -55,7 +55,11 @@ async function open({ touch = false, controller = false, classic = false } = {})
   });
   page.setDefaultTimeout(4000);
   page.on("pageerror", (e) => errors.push(e.message));
-  if (controller)
+  if (controller) {
+    await page.route("**/main.js", async (route) => {
+      await controller;
+      await route.continue();
+    });
     await page.addInitScript(() => {
       window.pad = {
         connected: true,
@@ -66,7 +70,10 @@ async function open({ touch = false, controller = false, classic = false } = {})
       };
       Object.defineProperty(navigator, "getGamepads", { value: () => (window.pad ? [window.pad] : []) });
     });
-  await page.goto(url + (classic ? "?controls=classic" : ""));
+  }
+  await page.goto(url + (classic ? "?controls=classic" : ""), {
+    waitUntil: controller ? "domcontentloaded" : "load",
+  });
   await page.evaluate(() => document.fonts.ready);
   if (!controller) {
     await page.locator("[data-act=solo]").first()[touch ? "tap" : "click"]();
@@ -658,7 +665,8 @@ async function mobile() {
 }
 
 async function gamepad() {
-  const p = await open({ controller: true });
+  const download = Promise.withResolvers();
+  const p = await open({ controller: download.promise });
   const input = async (buttons = [], axes = [0, 0, 0, 0]) => {
     await p.evaluate(
       ({ buttons, axes }) => {
@@ -676,8 +684,12 @@ async function gamepad() {
     await input([i]);
     await input();
   };
+  // Both press and release happen while the game code is still in flight.
   await tap(0);
+  assert.ok(await p.locator("#arena").isHidden());
+  download.resolve();
   await p.locator("#arena").waitFor();
+  assert.equal(await p.locator("#hud").getAttribute("data-input"), "pad");
   await selected(p, "Pistol");
   await lateWave(p);
   await tap(4);

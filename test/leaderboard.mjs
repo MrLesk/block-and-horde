@@ -146,6 +146,47 @@ try {
     ],
   );
   console.log("Finished solo and two-player runs submitted exactly once with the final names");
+  // Capture an explicit share locally. A challenge must never send the
+  // current address, which can include a private room and a match ID.
+  for (const p of [solo, guest]) {
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data) => {
+          window.sent = data;
+        },
+      });
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.copied = text;
+          },
+        },
+      });
+    });
+    await click(p, "challenge");
+    const data = await p.evaluate(() => window.sent);
+    const wave = (await p.locator("#panel .stat").textContent()).split(" ")[1];
+    assert.equal(data.url, origin + "/beat/" + wave);
+    assert.match(data.title, new RegExp("beat wave " + wave));
+    assert.match(data.text, p === solo ? /^I reached/ : /^We reached/);
+    assert.doesNotMatch(JSON.stringify(data), /Runner|Leader|Crew mate|Builder|#match|\/join\//);
+    await p.evaluate(() =>
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async () => {
+          throw new DOMException("Cancelled", "AbortError");
+        },
+      }),
+    );
+    await click(p, "challenge");
+    assert.equal(await p.evaluate(() => window.copied), undefined);
+    await p.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined }));
+    await click(p, "challenge");
+    assert.equal(await p.evaluate(() => window.copied), data.text + " " + data.url);
+  }
+  console.log("Solo and co-op challenges shared only the wave. Cancellation and copy fallback passed.");
   await click(solo, "home");
   await click(solo, "leaderboard");
   await solo.locator("#scores tbody tr:nth-child(2)").waitFor();

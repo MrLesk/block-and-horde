@@ -40,11 +40,11 @@ try {
       .first()
       .evaluate((element) => getComputedStyle(element).touchAction);
   assert.equal(await scale(), 1);
-  assert.equal(await gesture("#cover", "gesturestart"), true);
-  assert.equal(await gesture("#cover", "gesturechange"), true);
-  assert.equal(await gesture("#cover", "gestureend"), true);
-  assert.equal(await gesture("#cover", "touchmove", 2), true);
-  assert.equal(await gesture("#cover", "dblclick"), true);
+  assert.equal(await gesture("#cover", "gesturestart"), false);
+  assert.equal(await gesture("#cover", "gesturechange"), false);
+  assert.equal(await gesture("#cover", "gestureend"), false);
+  assert.equal(await gesture("#cover", "touchmove", 2), false);
+  assert.equal(await gesture("#cover", "dblclick"), false);
   await tap("[data-act=coop]");
   for (const event of ["contextmenu", "selectstart", "copy"]) {
     assert.equal(await gesture("#player-name", event), false);
@@ -74,12 +74,22 @@ try {
   await tap("[data-act=help]");
   assert.match(await page.locator("#panel").textContent(), /Drag the right stick/);
   assert.doesNotMatch(await page.locator("#panel").textContent(), /auto-fire|nearest/i);
-  assert.equal(await action("#overlay"), "pan-y");
+  assert.equal(await action("#overlay"), "pan-y pinch-zoom");
   assert.equal(await gesture("#panel", "touchmove", 1), false);
-  assert.equal(await gesture("#panel", "touchmove", 2), true);
+  assert.equal(await gesture("#panel", "touchmove", 2), false);
   const cdp = engine === chromium ? await page.context().newCDPSession(page) : null;
   const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const pinch = async () => {
+    await touch("touchStart", { id: 1, x: 165, y: 420 }, { id: 2, x: 225, y: 420 });
+    for (let i = 1; i <= 8; i++)
+      await touch("touchMove", { id: 1, x: 165 - 14 * i, y: 420 }, { id: 2, x: 225 + 14 * i, y: 420 });
+    await touch("touchEnd");
+  };
   if (cdp) {
+    await pinch();
+    await page.waitForFunction(() => visualViewport.scale > 1);
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+    await page.waitForFunction(() => visualViewport.scale === 1);
     await page.setViewportSize({ width: 844, height: 390 });
     const p = { id: 1, x: 420, y: 290 };
     await touch("touchStart", p);
@@ -171,10 +181,8 @@ try {
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".joystick b")].every((knob) => !knob.style.transform),
     );
-    await touch("touchStart", { id: 1, x: 165, y: 420 }, { id: 2, x: 225, y: 420 });
-    for (let i = 1; i <= 8; i++)
-      await touch("touchMove", { id: 1, x: 165 - 14 * i, y: 420 }, { id: 2, x: 225 + 14 * i, y: 420 });
-    await touch("touchEnd");
+    await pinch();
+    assert.equal(await scale(), 1);
   } else {
     // Playwright's WebKit supports taps, plus pointer drags via the mouse.
     await page.mouse.move(attack.x, attack.y);

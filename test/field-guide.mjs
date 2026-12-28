@@ -58,6 +58,8 @@ try {
   const page = await open(site);
   const title = await page.title();
   await page.click(guide);
+  // On the hosted page the first click can precede the game download.
+  await page.waitForSelector("#field");
   assert.equal(new URL(page.url()).hash, "#guide");
   assert.match(await page.title(), /Field Guide/);
   assert.equal(await page.textContent(preview), "Walker");

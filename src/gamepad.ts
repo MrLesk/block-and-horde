@@ -48,6 +48,12 @@ export class GamepadInput {
       }
     });
   }
+  private activate() {
+    this.bar.controls.clear();
+    this.active = true;
+    this.suppress = false;
+    this.bar.render();
+  }
   private deactivate() {
     if (!this.active) return;
     this.active = false;
@@ -93,6 +99,13 @@ export class GamepadInput {
         ?.click();
     else if (press(A)) (buttons[target] ?? root.querySelector<HTMLElement>('[data-act="solo"]'))?.click();
   }
+  menuPress(index: number, held: boolean[]) {
+    // Keep a held button from triggering a second action on the next screen.
+    this.index = index;
+    this.previous = held;
+    this.activate();
+    this.menu((i) => held[i]);
+  }
   poll(now: number, player?: Player) {
     if (!this.available || document.hidden || !document.hasFocus()) return;
     const dt = Math.max(0.001, Math.min(0.045, (now - this.lastPoll) / 1000));
@@ -135,10 +148,7 @@ export class GamepadInput {
         Math.max(Math.abs(mx), Math.abs(my), Math.abs(ax), Math.abs(ay)) < 0.4
       )
         return;
-      bar.controls.clear();
-      this.active = true;
-      this.suppress = false;
-      bar.render();
+      this.activate();
     }
     if (bar.bird.open) {
       const bird = bar.bird;

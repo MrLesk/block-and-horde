@@ -19,7 +19,17 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("websocket", (ws) => errors.push("unexpected socket " + ws.url()));
   page.on("request", (r) => {
-    if (r.url() !== url && !r.url().startsWith("data:")) errors.push(r.url());
+    if (r.url() === url || r.url().startsWith("data:")) return;
+    if (
+      url.startsWith("http") &&
+      r.resourceType() === "image" &&
+      r.url().startsWith(new URL("/article/", url).href)
+    )
+      return;
+    errors.push(r.url());
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) errors.push(response.url());
   });
   const result = await page.goto(url);
   if (url.startsWith("http")) assert.equal(result.status(), 200);

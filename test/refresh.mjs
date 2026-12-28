@@ -294,7 +294,7 @@ try {
   await click(b, "coop");
   await click(b, "host");
   await a.goto(await b.locator("#invite").inputValue());
-  await a.waitForFunction(() => lab.room?.registered);
+  await a.waitForFunction(() => window.lab?.room?.registered);
   await click(b, "home");
   await a.waitForFunction(() => lab.view === "lobby" && lab.room?.host);
   const code = await a.locator("#code").textContent();
@@ -321,7 +321,53 @@ try {
   await view(b, "fail");
   assert.equal(await b.locator("#heading").textContent(), "Game not found");
   assert.match(await b.locator("#panel p").textContent(), /invite link or game code/);
+  await click(b, "host");
+  const replacement = await b.locator("#invite").inputValue();
+  assert.notEqual(new URL(replacement).pathname, new URL(finished).pathname);
+  assert.equal(new URL(replacement).hash, "");
+  await click(b, "home");
   console.log("PASS a finished match reload is distinct from a new invite or a typed code");
+
+  const challenge = await page(origin + "/beat/1", true);
+  await challenge.setViewportSize({ width: 320, height: 568 });
+  await view(challenge, "home");
+  await click(challenge, "solo");
+  await live(challenge);
+  await reload(challenge, "game");
+  await challenge.waitForFunction(() => lab.game.w.wave === 1);
+  await challenge.evaluate(() => (lab.game.w.players[0].health = 0));
+  await view(challenge, "over");
+  assert.match(await challenge.locator("#panel").innerText(), /Reach wave 2 to win/);
+  const share = challenge.locator("[data-act=challenge]");
+  assert.ok(await share.evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight));
+  await click(challenge, "restart");
+  await live(challenge);
+  await challenge.evaluate(() => {
+    lab.game.w.wave = 2;
+    lab.game.w.players[0].health = 0;
+  });
+  await view(challenge, "over");
+  assert.match(await challenge.locator("#panel").innerText(), /You beat wave 1!/);
+  await challenge.evaluate(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await click(challenge, "challenge");
+  assert.match(await challenge.getByLabel("Challenge link").inputValue(), /\/beat\/2$/);
+  await click(challenge, "score");
+  assert.match(await challenge.getByLabel("Game result").inputValue(), /Wave 2/);
+  await click(challenge, "challenge");
+  assert.equal(await challenge.locator(".result input").count(), 1);
+  assert.match(await challenge.getByLabel("Challenge link").inputValue(), /\/beat\/2$/);
+  assert.ok(
+    await challenge.getByLabel("Challenge link").evaluate(
+      (field) =>
+        field.clientWidth > 200 && field.selectionStart === 0 && field.selectionEnd === field.value.length,
+    ),
+  );
+  await click(challenge, "home");
+  assert.equal(await challenge.locator("#solo-label").textContent(), "Play solo");
+  console.log("PASS challenge target through reload, rematch, win and exit");
   assert.deepEqual(errors, []);
   console.log(
     "PASS active gameplay, shared rematch URL, explicit leave, clean reload",

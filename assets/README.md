@@ -2,7 +2,7 @@
 
 [actors.webp](actors.webp) contains six selectable survivors and eight zombie types. The original models live in [scripts/sprites](../scripts/sprites/). The picker uses the same frames you see in the arena. Each model is built from layers of colored pixels. The exporter turns it, lights it, adds outlines and finishes details such as eyes and teeth at the game's pixel scale.
 
-[actors.json](actors.json) records the rectangle and foot position of each pose. The same pose number selects a frame during export and during play. The build checks that the image and coordinates belong together and embeds both in the HTML. The weapons in [held.ts](../src/held.ts) rotate independently so the aim stays precise.
+[actors.json](actors.json) records the rectangle and foot position of each pose. The same pose number selects a frame during export and during play. The build checks that the image and coordinates belong together. The hosted game loads the WebP separately. Standalone HTML includes both. The weapons in [held.ts](../src/held.ts) rotate independently so the aim stays precise.
 
 The [development guide](../docs/developing.md#character-art-and-rendering-speed) explains how to rebuild and test the sheet.
 
@@ -10,6 +10,12 @@ The [development guide](../docs/developing.md#character-art-and-rendering-speed)
 
 The built-in imagegen tool created [last-light.png](last-light.png) for this game.
 The title, menus, characters, scenery and effects are drawn separately in code.
+
+## Hosted images
+
+The hosted build uses the files in [site/](site/). The full-size PNG remains the source for offline play and captures. Run `node scripts/site-art.mjs` to refresh both title backgrounds and the article sky. The narrow version crops the survivor and sunset for portrait screens. The [build script](../scripts/build.mjs) also exports the article screenshots as lossless WebP and the map terrain as AVIF. The offline article keeps all illustrations embedded.
+
+The [link preview artwork](share/README.md) has its own source illustrations and generation prompts.
 
 ## Generation prompt
 

@@ -18,7 +18,9 @@ try {
   page.on("websocket", (ws) => sockets.push(ws.url()));
   for (const [path, card, title] of [
     ["/", "home", /^Block & Horde/],
+    ["/map", "map", /^Inside Block & Horde/],
     ["/join/ABC234", "invite", /^Join .*Block & Horde/],
+    ["/beat/12", "challenge", /^Can you beat wave 12 in Block & Horde\?$/],
     [
       "/architecture",
       "architecture",
@@ -32,16 +34,21 @@ try {
     const bytes = await response.body();
     const start = bytes.subarray(0, 4096);
     assert.ok(start.includes('name="twitter:image:alt"'), "Late or missing preview tags for " + url);
-    if (card === "home" || card === "invite") {
-      // WhatsApp needs the entire head early. Apple Messages also limits the whole page.
+    // WhatsApp needs the entire head early. Apple Messages also limits the whole page.
+    assert.ok(bytes.subarray(0, 300_000).includes("</head>"), "Incomplete preview head for " + url);
+    assert.ok(bytes.length < 1_000_000, "Oversized preview page for " + url);
+    const redirect = card === "invite" || card === "challenge";
+    if (card === "home" || redirect) {
       assert.ok(start.includes("</head>"), "Incomplete preview head for " + url);
       assert.ok(bytes.length < 64 * 1024, "Oversized preview page for " + url);
     }
-    if (card !== "invite") {
+    if (!redirect) {
       assert.ok(bytes.includes(license), "Missing project license in " + card);
-      const code = page.getByRole("link", { name: /GitHub/ });
-      assert.equal(await code.getAttribute("href"), source);
-      assert.ok(await code.isVisible());
+      if (card !== "map") {
+        const code = page.getByRole("link", { name: /GitHub/ });
+        assert.equal(await code.getAttribute("href"), source);
+        assert.ok(await code.isVisible());
+      }
     }
     const meta = await page
       .locator("head meta")
@@ -55,7 +62,10 @@ try {
     assert.equal(tags["og:locale"], "en_US");
     assert.match(tags["og:title"], title);
     assert.equal(tags["og:description"], tags.description);
-    assert.equal(tags["og:image"], canonical + "/share/" + card + ".jpg");
+    const preview = new URL(tags["og:image"]);
+    assert.equal(preview.origin, canonical);
+    assert.equal(preview.pathname, "/share/" + card + ".jpg");
+    assert.ok(preview.searchParams.has("v"));
     assert.equal(tags["og:image:url"], tags["og:image"]);
     assert.equal(tags["og:image:secure_url"], tags["og:image"]);
     assert.equal(tags["og:image:type"], "image/jpeg");
@@ -67,7 +77,11 @@ try {
       assert.doesNotMatch(tags["og:" + name], /ABC234/);
       assert.equal(tags["twitter:" + name], tags["og:" + name]);
     }
-    if (card === "invite") assert.match(tags.robots, /noindex/);
+    if (redirect) assert.match(tags.robots, /noindex/);
+    if (card === "home" || card === "invite") {
+      assert.match(tags.description, /zombies?|zombie waves/i);
+      assert.match(tags.description, /build/i);
+    }
     if (card === "home") assert.equal(await page.locator('a[href="/architecture"]').count(), 1);
     if (card === "architecture") {
       assert.equal(await page.locator("article h1").textContent(), tags["og:title"]);
@@ -132,7 +146,7 @@ try {
       assert.equal(await page.locator("article .zone-view svg[aria-labelledby] desc").count(), 1);
       assert.equal(await page.locator("script").count(), 0);
     }
-    const image = await page.goto(new URL(new URL(tags["og:image"]).pathname, site).href);
+    const image = await page.goto(new URL(preview.pathname + preview.search, site).href);
     assert.equal(image.status(), 200);
     assert.equal(image.headers()["content-type"], tags["og:image:type"]);
     assert.ok((await image.body()).length < 600_000, "Preview image exceeds WhatsApp's limit on " + url);
@@ -171,6 +185,7 @@ try {
   await reader.goto(new URL("/", site).href);
   const link = reader.getByRole("link", { name: "Behind the game" });
   await reader.evaluate(() => document.fonts.ready);
+  await reader.locator("#best").waitFor();
   const best = await reader.locator("#best").boundingBox();
   assert.ok(best.y + best.height <= (await link.boundingBox()).y, "score overlaps the article link");
   await link.press("Enter");
@@ -190,6 +205,36 @@ try {
   assert.equal(await code.isVisible(), false);
   assert.deepEqual(sockets, []);
   console.log("PASS article navigation, phone layout and return to play without a room");
+
+  const challenger = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  challenger.on("websocket", (ws) => sockets.push(ws.url()));
+  await challenger.route(new URL("/api/run", site).href, (route) => route.fulfill({ json: {} }));
+  const target = new URL("/beat/12", site).href;
+  await challenger.goto(target);
+  await challenger.locator("#survivor").waitFor();
+  assert.equal(challenger.url(), target);
+  const accept = challenger.getByRole("button", { name: "Beat wave 12 in solo play" });
+  assert.equal(await accept.innerText(), "BEAT WAVE 12");
+  assert.ok(await accept.evaluate((button) => button.scrollWidth <= button.clientWidth));
+  await challenger.tap("[data-act=field]");
+  await challenger.locator("#field").waitFor();
+  assert.equal(new URL(challenger.url()).pathname, "/");
+  await challenger.tap("[data-act=field-close]");
+  await challenger.waitForURL(target);
+  await challenger.tap("[data-act=leaderboard]");
+  await challenger.waitForURL(new URL("/#leaderboard", site).href);
+  await challenger.tap("[data-act=scores-close]");
+  await challenger.waitForURL(target);
+  await accept.tap();
+  await challenger.locator("#hud.opening").waitFor();
+  assert.equal(await challenger.locator("#number").textContent(), "Wave 01");
+  assert.equal(new URL(challenger.url()).pathname, "/");
+  assert.deepEqual(sockets, []);
+  console.log("PASS challenge links show the target and start a fresh run at wave 1");
 } finally {
   await browser.close();
   server?.close();

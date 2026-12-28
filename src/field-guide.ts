@@ -1,3 +1,5 @@
+import { guideControls } from "./menu-controls.ts";
+import { guideTabs } from "./menu-markup.ts";
 import { charge } from "./charge.ts";
 import { COLOSSUS, debutOrder } from "./infected.ts";
 import { icon } from "./art.ts";
@@ -116,23 +118,19 @@ function gear(item: Item): Entry {
 
 const sections = [
   {
-    name: "Zombies",
-    icon: "skull",
+    ...guideTabs[0],
     headings: ["Zombie", "HP", "Bite", "Speed", "Loot"],
     groups: () => [{ entries: zombies() }],
     note: "Speed is in tiles per second. The first kill drops a crate. Get 6 or 16 kills in two seconds for extra chances.",
   },
   {
-    name: "Weapons",
-    icon: "target",
+    ...guideTabs[1],
     headings: ["Weapon", "Damage", "Shots/s", "Max", "Refill"],
     groups: () => [{ entries: equipment.filter((item) => !("hp" in item)).map(gear) }],
     note: "Shots/s uses manual aim. Weapons start full. Crates and wave refills stop at each weapon’s limit.",
   },
   {
-    name: "Buildings",
-    slug: "defenses", // Keep shared links to existing field guide entries.
-    icon: "hammer",
+    ...guideTabs[2],
     headings: ["Building", "HP", "Max", "Refill", "Repair"],
     groups: () => buildingGroups.map(({ name, slots }) => ({
       category: name,
@@ -198,25 +196,9 @@ function illustrate(target: Element, art: Entry["art"], large = false) {
     });
 }
 
-export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
+export function fieldGuide(root: HTMLElement, ground: () => HTMLCanvasElement) {
   const [, page, item] = location.hash.split("/");
-  root.innerHTML = `<div role="tablist" aria-label="Field guide">
-    ${sections
-      .map(
-        (s) => `<button role="tab" id="tab-${slug(s)}" data-section="${slug(s)}"
-      aria-controls="field-page" class="button">${icon(s.icon)}${s.name}</button>`,
-      )
-      .join("")}
-    </div>
-    <div id="field-page" role="tabpanel">
-      <div class="exhibit">
-        <div class="scene" aria-hidden="true"><div class="specimen"></div></div>
-        <div class="caption" aria-live="polite" aria-atomic="true"></div>
-      </div>
-      <div class="comparison"></div>
-    </div>`;
-  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[role=tab]"));
-  const panel = root.querySelector<HTMLElement>("#field-page")!;
+  const highlight = guideControls(root, (index) => open(sections[index]));
   const comparison = root.querySelector<HTMLElement>(".comparison")!;
   const specimen = root.querySelector(".specimen")!;
   const caption = root.querySelector(".caption")!;
@@ -245,14 +227,7 @@ export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
 
   function open(section: (typeof sections)[number], initial = false) {
     const current = sections.indexOf(section);
-    for (const [i, tab] of tabs.entries()) {
-      tab.setAttribute("aria-selected", String(current === i));
-      tab.tabIndex = current === i ? 0 : -1;
-      tab.classList.toggle("gold", current === i);
-      tab.classList.toggle("slate", current !== i);
-    }
-    tabs[current].focus({ preventScroll: true });
-    panel.setAttribute("aria-labelledby", tabs[current].id);
+    highlight(current);
     const groups = section.groups();
     const entries = groups.flatMap((group) => group.entries);
     comparison.innerHTML = `<table aria-label="${section.name} stats">
@@ -306,16 +281,5 @@ export function fieldGuide(root: HTMLElement, ground: HTMLCanvasElement) {
     }
   }
 
-  for (const [i, tab] of tabs.entries()) {
-    tab.onclick = () => open(sections[i]);
-    tab.onkeydown = (event) => {
-      const n = tabs.length;
-      const next = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[event.key];
-      if (next !== undefined) {
-        event.preventDefault();
-        open(sections[next]);
-      }
-    };
-  }
   open(first, true);
 }

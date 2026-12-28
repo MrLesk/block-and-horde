@@ -13,7 +13,10 @@ export function surface(w: number, h: number) {
 }
 const dark = "#191c2a";
 // Prepaint the weathered highway. Changing scenery never uses the match seed.
-export function landscape() {
+// Let the browser paint the menu and handle input between batches. Advancing
+// the same iterator at game start finishes any work still outstanding.
+function* paint() {
+  yield;
   const c = surface(W + PAD * 2, H + PAD * 2);
   let seed = 63871;
   function roll(n: number) {
@@ -35,6 +38,7 @@ export function landscape() {
   rect(-PAD, -PAD, c.canvas.width, c.canvas.height, "#425c47");
   const area = W * H;
   for (let i = 0; i < area / 230; i++) {
+    if (i % 512 === 0) yield;
     const x = roll(W + 120) - 60,
       y = roll(H + 120) - 60;
     const col = pick(["#4d6549", "#425947", "#556d48", "#375549", "#526744"]);
@@ -49,6 +53,7 @@ export function landscape() {
     rect(x - 3, y - 1, 2, 2, "#617c41");
   }
   for (let i = 0; i < area / 180; i++) {
+    if (i % 4096 === 0) yield;
     const x = roll(W),
       y = roll(H);
     if (roll(7) === 1) grass(x, y);
@@ -138,6 +143,7 @@ export function landscape() {
   }
   const streets = [X - sideX, X, X + sideX];
   for (const x of streets) {
+    yield;
     c.save();
     c.translate(x, 0);
     c.rotate(Math.PI / 2);
@@ -145,6 +151,7 @@ export function landscape() {
     c.restore();
   }
   for (const y of [Y - sideY, Y, Y + sideY]) {
+    yield;
     const half = y === Y ? 97 : 36;
     lane(0, y, W, half);
     for (const x of streets) {
@@ -172,6 +179,7 @@ export function landscape() {
     rect(X - 65, Y + a * 103, 130, 6, "#424653");
   }
   for (let i = 0; i < area / 4600; i++) {
+    if (i % 512 === 0) yield;
     let x = roll(W),
       y = roll(H);
     if (!onRoad(x, y)) continue;
@@ -205,6 +213,7 @@ export function landscape() {
   }
   // Worn fragments, leaf clusters and old stains.
   for (let i = 0; i < area / 1060; i++) {
+    if (i % 512 === 0) yield;
     const x = roll(W),
       y = roll(H),
       road = onRoad(x, y);
@@ -240,6 +249,7 @@ export function landscape() {
     }
   }
   for (let i = 0; i < area / 760; i++) {
+    if (i % 512 === 0) yield;
     const x = roll(W + 160) - 80,
       y = roll(H + 180) - 90;
     if (x >= 0 && y >= 0 && x < W && y < H) continue;
@@ -444,6 +454,7 @@ export function landscape() {
     if (!p.hp) drawProp(p);
     for (let j = 0; j < 8; j++) grass(p.x * S + roll(p.w * S + 12) - 6, (p.y + p.h) * S + roll(6) - 3);
   }
+  yield;
   // Save just the ground beneath the destructible objects in one small
   // sheet. A hit repaints only its own patch, including the shadow.
   const cells = props.filter((p) => p.hp);
@@ -470,4 +481,26 @@ export function landscape() {
     return changed;
   }
   return { canvas: c.canvas, update };
+}
+
+export function landscape() {
+  const drawing = paint();
+  let step = drawing.next();
+  function warm() {
+    if (step.done) return;
+    const until = performance.now() + 4;
+    do {
+      step = drawing.next();
+    } while (!step.done && performance.now() < until);
+    if (!step.done) schedule();
+  }
+  function schedule() {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 100 });
+    else setTimeout(warm, 0);
+  }
+  schedule();
+  return () => {
+    while (!step.done) step = drawing.next();
+    return step.value;
+  };
 }

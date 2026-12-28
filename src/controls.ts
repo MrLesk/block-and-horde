@@ -59,12 +59,12 @@ const opposite = new Map([
   ...right.map((key) => [key, left] as const),
 ]);
 
-// Safari can zoom even with a fixed viewport. Cancel browser gestures, leaving
-// pointer events available for simultaneous movement, aiming and button taps.
+// Block browser gestures only during two-thumb play. Menus, including
+// the pause screen, keep native pinch zoom.
 function preventTouchZoom() {
   const options = { capture: true, passive: false };
   const cancel = (event: Event) => {
-    if (event.cancelable) event.preventDefault();
+    if (event.cancelable && document.documentElement.classList.contains("playing")) event.preventDefault();
   };
   for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
     document.addEventListener(type, cancel, options);

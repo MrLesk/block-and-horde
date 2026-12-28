@@ -29,6 +29,7 @@ const paths: Record<string, string> = {
   remove: "M1 6h14v4H1z",
   cup: "M3 1h10v2h3v5h-2v1h-3v1H9v3h3v2H4v-2h3v-3H5V9H2V8H0V3h3zM2 5v2h2V5zm10 0v2h2V5z",
   copy: "M5 0h10v12h-2V2H5zM1 4h10v12H1zM3 6v8h6V6z",
+  share: "M7 0h2v2h2v2h2v2h-3V5H9v6H7V5H6v1H3V4h2V2h2zM1 8h4v2H3v4h10v-4h-2V8h4v8H1z",
   restart: "M5 2h7v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2h3v1h5v-1h1V5h-1V4H6v1H5v1h2v2H1V2h2v2h1V3h1z",
 };
 // Layered pixel art for the equipment buttons.
@@ -121,10 +122,6 @@ export const icon = (name: string) =>
   '" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd" shape-rendering="crispEdges">' +
   (equipmentArt[name] ?? '<path d="' + paths[name] + '"/>') +
   "</svg>";
-export function decorate() {
-  document.querySelectorAll<HTMLElement>("[data-icon]").forEach((i) => (i.outerHTML = icon(i.dataset.icon!)));
-}
-
 // Draw the two-color marquee on its own pixel grid, including a stepped
 // black keyline, relief, broken paint and the amber separator.
 const alphabet: Record<string, string[]> = {
@@ -258,13 +255,25 @@ const alphabet: Record<string, string[]> = {
   ],
 };
 export function marque() {
-  const m = document.querySelector<HTMLCanvasElement>("#title")!,
-    c = m.getContext("2d")!;
+  const width = 154, height = 96;
+  const data = new Uint8Array(width * height * 4);
+  function rect(x: number, y: number, w: number, h: number, color: string) {
+    const rgb = parseInt(color.slice(1), 16);
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        const offset = (j * width + i) * 4;
+        data[offset] = rgb >> 16;
+        data[offset + 1] = rgb >> 8;
+        data[offset + 2] = rgb;
+        data[offset + 3] = 255;
+      }
+    }
+  }
   const black = "#100e19";
   function word(label: string, top: number, pal: string[], unit = 3) {
-    const mask = new Uint8Array(m.width * m.height);
+    const mask = new Uint8Array(width * height);
     let x = Math.floor(
-      (m.width - (Array.from(label).reduce((a, l) => a + alphabet[l][0].length + 1, 0) - 1) * unit) / 2,
+      (width - (Array.from(label).reduce((a, l) => a + alphabet[l][0].length + 1, 0) - 1) * unit) / 2,
     );
     for (const letter of label) {
       const shape = alphabet[letter];
@@ -274,17 +283,16 @@ export function marque() {
             for (let k = 0; k < unit; k++)
               mask.fill(
                 1,
-                x + i * unit + (top + j * unit + k) * m.width,
-                x + i * unit + unit + (top + j * unit + k) * m.width,
+                x + i * unit + (top + j * unit + k) * width,
+                x + i * unit + unit + (top + j * unit + k) * width,
               );
         }),
       );
       x += unit * (shape[0].length + 1);
     }
     function stamp(dx: number, dy: number, r: number, color: string) {
-      c.fillStyle = color;
       mask.forEach((v, i) => {
-        if (v) c.fillRect((i % m.width) + dx - r, Math.floor(i / m.width) + dy - r, r * 2 + 1, r * 2 + 1);
+        if (v) rect((i % width) + dx - r, Math.floor(i / width) + dy - r, r * 2 + 1, r * 2 + 1, color);
       });
     }
     stamp(0, 0, 2, black);
@@ -293,11 +301,11 @@ export function marque() {
     for (let d = 3; d >= 1; d--) stamp(0, d, 0, pal[3]);
     mask.forEach((v, i) => {
       if (!v) return;
-      const x = i % m.width,
-        y = Math.floor(i / m.width);
-      let color = !mask[i - m.width]
+      const x = i % width,
+        y = Math.floor(i / width);
+      let color = !mask[i - width]
         ? pal[0]
-        : !mask[i + m.width]
+        : !mask[i + width]
           ? pal[2]
           : y > top + unit * 7
             ? pal[2]
@@ -307,21 +315,18 @@ export function marque() {
         if (r === 0 || r === 1) color = pal[3];
         if ((r === 7 || r === 9) && (!mask[i - 1] || !mask[i + 1])) color = black;
       }
-      c.fillStyle = color;
-      c.fillRect(x, y, 1, 1);
+      rect(x, y, 1, 1, color);
     });
   }
   word("BLOCK", 4, ["#fffef2", "#fff3ce", "#efcf9d", "#9d7460"]);
   word("HORDE", 54, ["#ff9752", "#ff5334", "#f03628", "#8c1f26"]);
   for (const x of [13, 89]) {
-    c.fillStyle = black;
-    c.fillRect(x - 2, 42, 56, 8);
-    c.fillStyle = "#bc4826";
-    c.fillRect(x, 45, 52, 3);
-    c.fillStyle = "#ffae3e";
-    c.fillRect(x, 44, 52, 2);
+    rect(x - 2, 42, 56, 8, black);
+    rect(x, 45, 52, 3, "#bc4826");
+    rect(x, 44, 52, 2, "#ffae3e");
   }
   word("&", 36, ["#fff079", "#ffca49", "#ffac30", "#ad4925"], 2);
+  return { width, height, data };
 }
 export function embers() {
   const layer = document.getElementById("embers")!;

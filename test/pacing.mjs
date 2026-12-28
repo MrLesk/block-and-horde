@@ -43,19 +43,36 @@ try {
         };
       });
       await page.goto(await pages[0].locator("#invite").inputValue());
+      await page.waitForSelector("[data-act=ready]");
+      assert.equal(
+        await page.evaluate(() => window.audioContexts.length),
+        1,
+        "audio ready before the first tap",
+      );
       await page.click("[data-act=ready]");
       await page.waitForFunction(() => lab.room?.registered && !lab.room.socket);
       assert.equal(await page.evaluate(() => window.audioContexts.length), 1);
     }
   }
   const host = pages[0];
+  // The guest's ready message passes through the same simulated delays.
+  await host.waitForFunction(() => document.querySelector("#players")?.textContent === "2 players ready");
   await host.click("[data-act=start]");
-  // Sample the fight once the edge walkers approach automatic firing range.
-  await host.waitForFunction(() => lab.game?.w.tick >= 29 * 30, null, { timeout: 55_000 });
+  // The horde can overrun idle players before the old 29-second mark.
+  // Start firing from spawn and measure motion once the first shot lands.
+  await Promise.all(
+    pages.map(async (page) => {
+      await page.waitForFunction(
+        () => lab.room.regions.running && lab.game?.w.tick > 10 && lab.game.w.wave === 1,
+      );
+      await page.keyboard.down("Space");
+    }),
+  );
+  await host.waitForFunction(() => lab.game.w.kills > 0, null, { timeout: 55_000 });
   for (const page of pages) {
-    await page.waitForFunction(() => lab.room.regions.running && lab.game?.w.tick > 10);
     await page.evaluate(() => {
       const { arena } = lab;
+      const startKills = lab.game.w.kills;
       const draw = arena.draw.bind(arena),
         advance = arena.motion.advance.bind(arena.motion);
       const samples = [];
@@ -93,15 +110,13 @@ try {
           longestAnimationMs: changes(3).gap,
           delayed: window.bytes.delayed,
           ticks: rows.at(-1)[1] - rows[0][1],
-          kills: lab.game.w.kills,
+          kills: lab.game.w.kills - startKills,
         };
       };
     });
   }
   await Promise.all(
     pages.map(async (page) => {
-      await page.waitForFunction(() => lab.game?.w.wave === 1);
-      await page.keyboard.down("Space");
       // Run back and forth inside the initial walls.
       for (let i = 0; i < 20; i++) {
         const key = i % 2 ? "KeyA" : "KeyD";

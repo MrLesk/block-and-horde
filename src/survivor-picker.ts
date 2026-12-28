@@ -1,22 +1,10 @@
 import { actors, artReady, drawActor } from "./actor-sheet.ts";
 import { icon } from "./art.ts";
-import { NAME_LIMIT } from "./names.ts";
+import { nameInput } from "./menu-markup.ts";
 import { pose } from "./render.ts";
 import { surface } from "./scenery.ts";
 import { directions, gait } from "./sprite-layout.ts";
 import { autoPreset, outfits, presets, survivorKind, type Preset } from "./survivors.ts";
-
-export function nameInput(id: string, label = "Name") {
-  return (
-    '<label class="nickname"><span>' +
-    label +
-    '</span><input id="' +
-    id +
-    '" aria-label="Player name" placeholder="Optional" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="' +
-    NAME_LIMIT +
-    '"></label>'
-  );
-}
 
 // Share the six small portraits across the lobby, even for very large teams.
 const portraits = new Map<Preset, string>();
@@ -30,7 +18,7 @@ export function portrait(preset: Preset) {
     src = c.canvas.toDataURL();
     if (actors) portraits.set(preset, src);
   }
-  const image = new Image();
+  const image = new Image(20, 20);
   image.src = src;
   image.alt = "";
   image.className = "portrait";

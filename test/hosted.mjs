@@ -17,6 +17,7 @@ try {
   assert.equal(new URL(origin).hostname, "127.0.0.1");
   if (process.argv.includes("--split")) await divided(origin);
   else {
+    await slowStart(origin);
     const { stdout } = await promisify(execFile)(
       process.execPath,
       ["test/cloud.mjs", origin, ...(process.argv.includes("--touch") ? ["--touch"] : [])],
@@ -27,6 +28,86 @@ try {
   assert.equal(calls.length, 0, "unexpected external Worker request");
 } finally {
   await worker.dispose();
+}
+
+// Keep the game module in flight while using the actual phone controls.
+// Shared menus work independently, and the first press must survive loading.
+async function slowStart(origin) {
+  const browser = await chromium.launch();
+  try {
+    for (const [hash, action, result] of [
+      ["", "help", "#panel .button[data-act=back]"],
+      ["", "solo", "#hud"],
+      ["", "coop", "#join-code"],
+      ["#guide", "field-close", "#home"],
+      ["#leaderboard", "scores-close", "#home"],
+      ["#debug", "coop", "#join-code"],
+    ]) {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      page.setDefaultTimeout(7500);
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const gate = Promise.withResolvers();
+      const guide = Promise.withResolvers();
+      if (hash === "#guide")
+        await page.route("**/menu.js", async (route) => {
+          await guide.promise;
+          await route.continue();
+        });
+      let downloads = 0;
+      await page.route("**/main.js", async (route) => {
+        downloads++;
+        await gate.promise;
+        await route.continue();
+      });
+      try {
+        await page.goto(origin + "/" + hash, { waitUntil: "commit" });
+        if (hash === "#guide") {
+          await page.locator("#tab-zombies[aria-selected=true]").waitFor();
+          await page.locator("#tab-zombies").press("ArrowRight");
+          await page.locator("#tab-weapons[aria-selected=true]").waitFor();
+          await page.tap("#tab-defenses");
+          guide.resolve();
+          await page.locator("#field [data-entry=turret]").waitFor();
+          await page.tap("#tab-weapons");
+          await page.locator("#field [data-entry=pistol]").waitFor();
+          assert.equal(downloads, 0);
+        } else if (hash === "#leaderboard") {
+          await page.locator("#scores .first-score, #scores table").waitFor();
+          assert.equal(downloads, 0);
+        }
+        const target = page.locator((hash ? "#panel " : "#home ") + '[data-act="' + action + '"]');
+        await target.tap();
+        assert.equal(await target.getAttribute("aria-busy"), "true");
+        gate.resolve();
+        await page.locator(result).waitFor();
+        assert.equal(downloads, 1);
+        assert.deepEqual(errors, []);
+      } finally {
+        guide.resolve();
+        gate.resolve();
+        await page.close();
+      }
+    }
+    const challenge = await browser.newPage({
+      viewport: { width: 320, height: 568 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await challenge.route("**/main.js", (route) => route.abort(), { times: 1 });
+    await challenge.goto(origin + "/beat/12");
+    await challenge.getByRole("button", { name: "Try again" }).tap();
+    await challenge.waitForURL(origin + "/beat/12");
+    await challenge.getByRole("button", { name: "Beat wave 12 in solo play" }).waitFor();
+    await challenge.close();
+    console.log("PASS direct menu links, early phone taps and retry after a broken game download");
+  } finally {
+    await browser.close();
+  }
 }
 
 async function divided(origin) {

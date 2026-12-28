@@ -321,8 +321,10 @@ export class Arena {
   // Only the standalone sprite benchmark replaces the charging giant.
   declare chargeSprite?: (z: Zombie, target: number) => HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  private scenery = landscape();
-  ground = this.scenery.canvas;
+  private scenery: ReturnType<typeof landscape>;
+  get ground() {
+    return this.scenery().canvas;
+  }
   groundVersion = 0;
   stains = surface(W, H);
   x = 0;
@@ -364,7 +366,8 @@ export class Arena {
   }
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private lens?: CanvasRenderingContext2D;
-  constructor(canvas: HTMLCanvasElement, lens?: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, lens?: HTMLCanvasElement, scenery = landscape()) {
+    this.scenery = scenery;
     if (lens) {
       lens.width = lens.height = S * 3;
       this.lens = lens.getContext("2d", { alpha: false })!;
@@ -761,8 +764,9 @@ export class Arena {
     this.last = now;
     const sx = now < this.shake && !this.reduced ? Math.round(Math.random() * 4 - 2) : 0;
     c.setTransform(1, 0, 0, 1, -this.x + sx, -this.y);
-    if (this.scenery.update(w.propDamage)) this.groundVersion++;
-    c.drawImage(this.ground, -PAD, -PAD);
+    const ground = this.scenery();
+    if (ground.update(w.propDamage)) this.groundVersion++;
+    c.drawImage(ground.canvas, -PAD, -PAD);
     c.drawImage(this.stains.canvas, 0, 0);
     if (this.crashes.length) {
       this.crashes = this.crashes.filter((f) => now - f.start < CRASH_MS);

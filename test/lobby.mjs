@@ -21,7 +21,7 @@ const click = (p, key) =>
     .locator('[data-act="' + key + '"]:visible')
     .first()
     .click();
-const live = (p) => p.waitForFunction(() => lab.view === "game" && lab.game.w.tick > 0);
+const live = (p) => p.waitForFunction(() => window.lab?.view === "game" && lab.game.w.tick > 0);
 const ready = (p, count) =>
   p.waitForFunction((text) => document.querySelector("#players")?.textContent === text, count);
 const fighters = (p) => p.evaluate(() => lab.game.w.players.map((p) => p.id).sort((a, b) => a - b));

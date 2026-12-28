@@ -44,6 +44,7 @@ async function tab(address = url, touch = false) {
     console.error(err);
   });
   await page.goto(address);
+  if (address === url) await page.waitForFunction(() => window.lab?.view === "home");
   await page.evaluate(() => document.fonts.ready);
   return page;
 }

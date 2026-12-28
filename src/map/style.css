@@ -1,7 +1,12 @@
 @font-face {
   font-family: Jersey;
   src: url(JERSEY) format("woff2");
-  font-display: swap;
+  font-display: block;
+}
+@font-face {
+  font-family: JerseyFallback;
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 68%;
 }
 @font-face {
   font-family: Silk;
@@ -28,7 +33,7 @@
   --orange: #ff9759;
   --pink: #f692bc;
   --violet: #c3a9ff;
-  --display: Jersey, monospace;
+  --display: Jersey, JerseyFallback, monospace;
   --pixel: Silk, monospace;
   --pad: clamp(20px, 2.1vw, 38px);
   font:

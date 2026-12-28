@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://blockandhorde.com/">
-  <img src="assets/share/home.jpg" alt="Block & Horde: pixel art survivor defending a wooden barricade against a zombie horde at sunset" width="100%" />
+  <img src="assets/share/home.jpg" alt="Three survivors build barricades and fight a zombie horde on a highway in Block &amp; Horde." width="100%" />
 </a>
 
 <h1>Block &amp; Horde</h1>
@@ -229,6 +229,8 @@ See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/ba
 ---
 
 ## Leaderboards
+
+On the website, choose **Challenge friends** after a game to share the wave you reached. Your friends start at wave 1 and try to get further. The link leaves out your name and room code.
 
 - **Match leaderboard (`This game`)** — Pause as host to show the table to everyone. Players who leave keep their scores and get a **Left** label. The table stays available at game over until you start a new match or return to the menu. Sort by name, kills, blocks placed, or crates collected, and use **You** to jump straight to your row. A **gold crown** marks the host, a **mint crown** marks an area coordinator, and a **gold crown with a mint center** marks both.
 - **[Global leaderboard](https://blockandhorde.com/#leaderboard)** counts hosted games from wave 1 when the team falls or the last player leaves. A restart discards the current run. Closing a tab allows a short time to reconnect. Debug rooms and local files do not submit scores. Cloudflare D1 keeps the best **1,000** games and shows the **top 100** by wave, team kills, then earliest finish. Only the final host's name or player number is public. The server checks whether the scores are possible, but browsers run the game.

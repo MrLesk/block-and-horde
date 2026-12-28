@@ -1,4 +1,10 @@
 /* This file is inlined in both reading editions by scripts/article/build.mjs. */
+/* Match the pixel font's narrow letter widths while it decodes. */
+@font-face {
+  font-family: JerseyFallback;
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 80%;
+}
 :root {
   --night: #201a32;
   --deep: #120f21;
@@ -11,7 +17,7 @@
   --line: #d7d1c8;
   --gutter: clamp(20px, 5vw, 72px);
   --max: 1152px;
-  --pixel: Jersey, "Arial Black", sans-serif;
+  --pixel: Jersey, JerseyFallback, "Arial Black", sans-serif;
   --label: Silkscreen, ui-monospace, monospace;
   --read: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
