@@ -5,14 +5,13 @@ import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { chromium } from "playwright";
-import { bundle } from "../scripts/build.mjs";
 import { GAME_VERSION } from "../src/version.ts";
 import { OWNER_LIMIT } from "../src/regions/policy.ts";
 import { targetRegions } from "../src/regions/layout.ts";
 import { localSignalWorker } from "./signal-worker.mjs";
 
 assert.ok(!process.env.SIGNAL_URL && !process.env.STUN_URL, "Use the local room service");
-const { worker, calls } = await localSignalWorker(false, await bundle({ hosted: true }));
+const { worker, calls } = await localSignalWorker(false, undefined, { assets: "dist" });
 try {
   const origin = (await worker.ready).origin;
   assert.equal(new URL(origin).hostname, "127.0.0.1");

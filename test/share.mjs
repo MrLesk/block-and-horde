@@ -29,10 +29,16 @@ try {
     const response = await page.goto(url);
     assert.equal(response.status(), 200);
     assert.equal(page.url(), url);
-    const body = await response.text();
-    assert.match(body.slice(0, 4096), /name="twitter:image:alt"/);
+    const bytes = await response.body();
+    const start = bytes.subarray(0, 4096);
+    assert.ok(start.includes('name="twitter:image:alt"'), "Late or missing preview tags for " + url);
+    if (card === "home" || card === "invite") {
+      // WhatsApp needs the entire head early. Apple Messages also limits the whole page.
+      assert.ok(start.includes("</head>"), "Incomplete preview head for " + url);
+      assert.ok(bytes.length < 64 * 1024, "Oversized preview page for " + url);
+    }
     if (card !== "invite") {
-      assert.ok(body.includes(license), "Missing project license in " + card);
+      assert.ok(bytes.includes(license), "Missing project license in " + card);
       const code = page.getByRole("link", { name: /GitHub/ });
       assert.equal(await code.getAttribute("href"), source);
       assert.ok(await code.isVisible());
@@ -129,6 +135,7 @@ try {
     const image = await page.goto(new URL(new URL(tags["og:image"]).pathname, site).href);
     assert.equal(image.status(), 200);
     assert.equal(image.headers()["content-type"], tags["og:image:type"]);
+    assert.ok((await image.body()).length < 600_000, "Preview image exceeds WhatsApp's limit on " + url);
     assert.deepEqual(
       await page.locator("img").evaluate((img) => [img.naturalWidth, img.naturalHeight]),
       [1200, 630],
@@ -143,7 +150,10 @@ try {
   await reader
     .context()
     .route(source, (route) => route.fulfill({ contentType: "text/html", body: "GitHub" }));
+  // The return-to-play check should never start a ranked run on the public site.
+  await reader.route(new URL("/api/run", site).href, (route) => route.fulfill({ json: {} }));
   await reader.goto(new URL("/", site).href);
+  assert.equal(await reader.locator("#cover .game-version:visible").innerText(), "v" + GAME_VERSION);
   await reader.evaluate(() => document.fonts.ready);
   const code = reader.getByRole("link", { name: /GitHub/ });
   await reader.setViewportSize({ width: 480, height: 320 });
@@ -168,7 +178,8 @@ try {
   await reader.setViewportSize({ width: 320, height: 568 });
   assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await reader.locator("article nav a.play").click();
-  await link.waitFor();
+  // The article link is static. Wait for the game script to restore the saved score.
+  await reader.locator("#best").waitFor();
   await reader.evaluate(() => document.fonts.ready);
   const score = await reader.locator("#best").boundingBox();
   assert.ok(score.x + score.width <= (await link.boundingBox()).x, "score overlaps links in portrait");

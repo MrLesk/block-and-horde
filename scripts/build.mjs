@@ -23,7 +23,7 @@ export async function articlePage() {
     '<a href="/',
   );
 }
-// A separately compiled worker, embedded in the same standalone HTML.
+// The game script includes the separately compiled coordinator worker.
 export async function coordinatorSource(test = false) {
   const result = await build({
     entryPoints: ["src/regions/coordinator.worker.ts"],
@@ -36,7 +36,7 @@ export async function coordinatorSource(test = false) {
   });
   return result.outputFiles[0].text;
 }
-export async function bundle({
+async function gameSource({
   test = false,
   hosted = false,
   openGameServer = "",
@@ -62,8 +62,8 @@ export async function bundle({
       __STUN__: JSON.stringify(openGameServer ? "" : process.env.STUN_URL || ""),
     },
   });
-  const styles = (await Promise.all(["src/style.css", "src/action-bar.css", "src/bird-view.css"].map(text))).join("\n")
-    .replace("TITLE_ART", await data("image/png", "assets/last-light.png"))
+  const styles = (await Promise.all(["src/style.css", "src/action-bar.css", "src/bird-view.css"].map(text)))
+    .join("\n")
     .replace(
       "JERSEY",
       await data("font/woff2", "node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2"),
@@ -82,19 +82,42 @@ export async function bundle({
   );
   // The SDK declares Apache-2.0 but omits the standard license text from its package.
   if (openGameServer) licenses.push("@opengamehq/sdk\n" + (await text("node_modules/cf/LICENSE-APACHE")));
-  const script = result.outputFiles[0].text.replaceAll("</script", "<\\/script");
   const link = (url, newTab = false) =>
     openGameServer
       ? `href="#" data-external="${url}"`
       : `href="${url}"` + (newTab ? ' target="_blank" rel="noopener noreferrer"' : "");
-  return (await text("src/index.html"))
+  const html = (await text("src/index.html"))
     .replace("ARTICLE_LINK", link(hosted ? "/architecture" : siteOrigin + "/architecture"))
     .replace("MAP_LINK", link(hosted ? "/map" : siteOrigin + "/map"))
     .replace("SOURCE_LINK", link("https://github.com/MrLesk/block-and-horde", true))
     .replace("<!-- SHARE_TAGS -->", () => (openGameServer ? "" : shareTags()))
-    .replace("/* STYLE */", () => styles)
-    .replace("/* SCRIPT */", () => script)
     .replace("BUNDLE_LICENSES", () => licenses.join("\n").replaceAll("--", "=="));
+  return { html, styles, script: result.outputFiles[0].text };
+}
+// Offline downloads, OpenGame and single-document test fixtures embed every asset.
+export async function bundle(options) {
+  const { html, styles, script } = await gameSource(options);
+  const css = styles.replace("TITLE_ART", await data("image/png", "assets/last-light.png"));
+  return html
+    .replace("<!-- GAME_STYLE -->", () => `<style>${css}</style>`)
+    .replace("<!-- GAME_SCRIPT -->", () => `<script>${script.replaceAll("</script", "<\\/script")}</script>`);
+}
+// Preview readers can stop before </head> or reject an oversized page outright.
+// Keep the full HTML small for everyone, including clients that never run JS.
+export async function hostedFiles(options) {
+  const { html, styles, script } = await gameSource({ ...options, hosted: true });
+  const page = html
+    .replace(
+      "<!-- GAME_STYLE -->",
+      '<link rel="stylesheet" href="/game.css">\n<link rel="preload" as="image" href="/last-light.png">',
+    )
+    .replace("<!-- GAME_SCRIPT -->", '<script src="/game.js"></script>');
+  return new Map([
+    ["index.html", page],
+    ["game.css", styles.replace("TITLE_ART", "/last-light.png")],
+    ["game.js", script],
+    ["last-light.png", await readFile("assets/last-light.png")],
+  ]);
 }
 if (import.meta.main && process.argv.includes("--opengame")) {
   // Never mix the website, maps, or a stale export into the OpenGame upload.
@@ -114,7 +137,8 @@ if (import.meta.main && process.argv.includes("--opengame")) {
     await mkdir("dist/atlas", { recursive: true });
     for (const [name, bytes] of await mapFiles()) await writeFile("dist/" + name, bytes);
   } else await copyFile("docs/architecture-article.html", "dist/architecture.html");
-  const html = await bundle({ hosted });
-  await writeFile("dist/index.html", html);
-  console.log("Built standalone dist/index.html (" + Math.round(html.length / 1024) + " KiB)");
+  const files = hosted ? await hostedFiles() : new Map([["index.html", await bundle()]]);
+  for (const [name, content] of files) await writeFile("dist/" + name, content);
+  const size = Math.round(Buffer.byteLength(files.get("index.html")) / 1024);
+  console.log(`Built ${hosted ? "hosted" : "standalone"} dist/index.html (${size} KiB)`);
 }

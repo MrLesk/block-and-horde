@@ -227,7 +227,9 @@ The [export script](../scripts/export-map.mjs) copies reviewed map records and t
 
 Cloudflare serves `dist/index.html`, the article at `/architecture`, the interactive map at `/map`, and three preview images from `dist/share/`. The Worker accepts WebSockets at `/signal` from the site and the configured [OpenGame origin](#opengame). It routes each connection to [one Durable Object per room](../worker/index.ts), which keeps socket identities and setup state through hibernation and runs automatic owner elections. All gameplay runs strictly in player browsers (see [regions.md](regions.md)).
 
-The homepage and co-op invites (`/join/ABC234`) serve distinct [Open Graph](https://ogp.me/) and X preview cards. Link previews never contact the room; opening the link in a browser starts the normal join flow (legacy `/#room=ABC234` links also continue to work).
+The homepage and co-op invites (`/join/ABC234`) serve distinct [Open Graph](https://ogp.me/) and X preview cards. Link previews never contact the room. Opening an invite in a browser starts the normal join flow (legacy `/#room=ABC234` links also continue to work).
+
+The hosted build serves `game.css`, `game.js` and `last-light.png` alongside `index.html`. Publish these files together. Keeping the game assets outside the HTML lets preview readers fetch the complete page. [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) expects the full `<head>` within the first 300 KB and [Apple Messages](https://developer.apple.com/documentation/technotes/tn3156-create-rich-previews-for-messages) limits the main page to 1 MB.
 
 **Hosting a fork:**
 1. Set a unique Worker name in [cloudflare.config.ts](../cloudflare.config.ts) and replace `domains` with your own hostnames (or remove `domains` to use `workers.dev`).

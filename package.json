@@ -17,6 +17,7 @@
     "test": "node --experimental-strip-types --test test/*.test.mjs",
     "test:browser": "node test/browser.mjs && node test/action-bar.mjs",
     "test:cloud": "node test/cloud.mjs",
+    "pretest:hosted": "npm run build -- --hosted",
     "test:hosted": "node test/hosted.mjs",
     "test:opengame": "node test/opengame.mjs",
     "test:debug": "node test/debug-room.mjs",

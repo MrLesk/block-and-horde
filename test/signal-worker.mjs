@@ -4,7 +4,7 @@ import { Miniflare } from "miniflare";
 
 // Run the same room Worker as the public site. External relay requests only
 // reach the test stub, and are disabled by default.
-export async function localSignalWorker(turn = false, html, { gameOrigin } = {}) {
+export async function localSignalWorker(turn = false, html, { gameOrigin, assets } = {}) {
   const script = await build({
     entryPoints: ["worker/index.ts"],
     bundle: true,
@@ -35,6 +35,7 @@ export async function localSignalWorker(turn = false, html, { gameOrigin } = {})
         config: {
           name: "block-and-horde-test",
           compatibilityDate: "2026-12-01",
+          ...(assets ? { assets: { directory: assets, hasUserWorker: true } } : {}),
           manifest: {
             mainModule: html ? "site.js" : "index.js",
             modules,
@@ -83,7 +84,7 @@ export async function localSignalWorker(turn = false, html, { gameOrigin } = {})
       },
     ],
   });
-  if (html) await scoreDatabase(worker);
+  if (html || assets) await scoreDatabase(worker);
   return { worker, calls };
 }
 
