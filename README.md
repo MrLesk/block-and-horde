@@ -224,6 +224,8 @@ Zombies normally appear 26–32 tiles from the nearest living player. When playe
 
 **Colossus charge:** Marks a lane for **1.1 seconds** (dodge sideways), then charges **12 tiles** horizontally or vertically, or **8 tiles along each axis** diagonally, throwing players aside for **70 damage** once. It smashes straight through a single fortified row, while a **second fortified row stops the charge** (650 damage per block in range) and **dazes the giant for 3 seconds (2x damage taken)**. It waits six normal turns before charging again.
 
+The six-eyed giant in the cover art is [**Leviathan**](https://blockandhorde.com/#guide/zombies/leviathan). This 4×4 boss appears only in the Field Guide preview. Choose **Compare sizes** to see it next to a Colossus, or **Watch Devour** to see it swallow a wall.
+
 See the interactive [Field Guide](https://blockandhorde.com/#guide) and [docs/balance.md](docs/balance.md) for wave math, spawn shares, and solo/group tuning benchmarks.
 
 ---
