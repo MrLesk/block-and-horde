@@ -81,6 +81,9 @@ try {
     if (card === "home" || card === "invite") {
       assert.match(tags.description, /zombies?|zombie waves/i);
       assert.match(tags.description, /build/i);
+      // Only a challenge link should give the reader a fixed wave to beat.
+      for (const key of ["og:title", "og:description", "og:image:alt"])
+        assert.doesNotMatch(tags[key], /\b(?:wave\s*#?\d+|\d+\s+waves?)\b/i);
     }
     if (card === "home") assert.equal(await page.locator('a[href="/architecture"]').count(), 1);
     if (card === "architecture") {

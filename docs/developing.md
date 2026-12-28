@@ -214,7 +214,7 @@ The [export script](../scripts/export-map.mjs) copies reviewed map records and t
 
 ## Update share cards and the architecture article
 
-- The **Open Graph and X previews** for the game, room invites, wave challenges, article and map use [one set of tags](../src/share.ts). Each has its own [original artwork](../assets/share/README.md). Run `npm run cards` with Playwright Chromium to rebuild the five 1200 × 630 JPEGs. Bump the image version in `src/share.ts` when changing the artwork. Rebuild the article after changing its tags. Run `npm run test:share` to check the HTML without JavaScript and verify the actual image responses.
+- The **Open Graph and X previews** for the game, room invites, wave challenges, article and map use [one set of tags](../src/share.ts). Each has its own [original artwork](../assets/share/README.md). Keep captions and scores in the tags so the artwork also works in square crops. Run `npm run cards` to rebuild the five 1200 × 630 JPEGs. Bump the image version in `src/share.ts` when changing the artwork. Rebuild the article after changing its tags. Run `npm run test:share` to check the HTML without JavaScript and verify the actual image responses.
 - **Architecture article:** Edit the [article manuscript](architecture-article.md) and the [illustrations/layout scripts](../scripts/article/).
   1. Run `npm run article:capture` if game art or camp scenes change. Run `node scripts/site-art.mjs` after updating the title background or article sky.
   2. Run `npm run article` to regenerate diagrams and the standalone page ([architecture-article.html](architecture-article.html)).

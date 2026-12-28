@@ -118,7 +118,7 @@ export async function mapPage(files) {
     title: "Inside Block &amp; Horde — Interactive architecture map",
     description:
       "Follow a player, a crate and a host change through seven interactive walks across the browsers behind one zombie game.",
-    alt: "An isometric town at dusk with a glowing route between buildings. Block &amp; Horde architecture map.",
+    alt: "A red map pin marks a fortress full of players. Zombies pour through the surrounding streets.",
   });
   return template
     .replace("<!-- MAP_PREVIEW -->", () => tags + "\n" + siteIcon)
