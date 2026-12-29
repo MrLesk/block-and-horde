@@ -210,7 +210,7 @@ const tokens = marked
 const [headline, lead, context, hero, tagline] = tokens;
 const title = escape(headline.text);
 const description =
-  "How we built Block &amp; Horde without a dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.";
+  "How we built Block &amp; Horde as a decentralized, peer-to-peer multiplayer game with no dedicated game server. See browsers divide the arena, share decisions and recover a match when a player leaves.";
 const imgAlt = "Leviathan reaches for a gold crate above three linked monitors showing one fortress under siege.";
 const copy = (token) => marked.parser([token]).trim();
 const caption = (t) => {

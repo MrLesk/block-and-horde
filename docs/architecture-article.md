@@ -2,7 +2,7 @@
 
 I wanted to send friends a link, build a camp together and see how many waves of zombies we could survive. Anyone with the link could join, even halfway through a wave.
 
-We had a place to host **Block & Horde** and a way to introduce browsers to each other. How could the players’ own devices **share the work of running one arena** without a dedicated game server?
+We had a place to host **Block & Horde** and a way to introduce browsers to each other. How could we build a decentralized multiplayer game where the players’ own devices **share the work of running one arena** over WebRTC without a dedicated game server?
 
 ![Three browsers each run a different stretch of the same road, with a camp in the middle.](article/shared.svg)
 

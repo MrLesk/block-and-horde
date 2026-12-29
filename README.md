@@ -8,7 +8,7 @@
 
 <p>
   <strong>Build a camp. Fight endless waves of zombies. Invite friends mid-wave.</strong><br />
-  A browser-native co-op survival game where players' browsers share one arena over WebRTC, with zero dedicated game servers.
+  A browser-native, decentralized multiplayer survival game where players' browsers split and run one shared arena over WebRTC, with zero dedicated game servers.
 </p>
 
 <p>
@@ -48,7 +48,7 @@
 ## Why Block & Horde
 
 - **Zero installs, zero accounts, zero game servers:** Send a link, 6-character code, or scannable QR code and drop friends straight into an active wave on desktop or mobile.
-- **Multiplayer that scales with its players:** One browser runs the arena up to 20 players. Beyond that, the map dynamically splits across players' Web Workers with 2-of-3 quorum backups and automatic host election.
+- **Decentralized multiplayer that scales with its players:** One browser runs the arena up to 20 players. Beyond that, the map dynamically splits across players' Web Workers with 2-of-3 quorum backups and automatic host election.
 - **Single-file offline build:** `npm run build` packs the entire game, pixel art, embedded fonts, Web Worker, and a procedural 150 BPM adaptive synth soundtrack into one standalone `dist/index.html`, with only two runtime dependencies (`uqr` and `ws`).
 - **Playable distributed-systems lab:** Open the [Debug Room](https://blockandhorde.com/#debug) (or press `Shift+F8` as room owner) to watch area borders split, pass hosting, or cut the host link mid-match and see quorum recovery live.
 
